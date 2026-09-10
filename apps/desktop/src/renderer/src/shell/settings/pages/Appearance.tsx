@@ -272,7 +272,7 @@ function Tile({
         onPreview?.(false);
       }}
       data-sel={selected ? 'true' : 'false'}
-      data-interactive={onClick ? 'true' : 'false'}
+      data-interactive={onClick && !selected ? 'true' : 'false'}
     >
       <div className="hs-theme-preview">{children}</div>
       <span className="hs-theme-caption">
@@ -478,9 +478,7 @@ function Stepper({
 }) {
   const button = (label: string, next: number, enabled: boolean) => (
     <span
-      className={[`hs-glassbtn hs-inktext${enabled ? ' hs-hovink' : ''}`, 'hs-size-step']
-        .filter(Boolean)
-        .join(' ')}
+      className={`hs-glassbtn hs-inktext hs-size-step${enabled ? ' hs-hovink' : ''}`}
       onClick={enabled ? () => onChange(next) : undefined}
       style={{ cursor: enabled ? 'pointer' : 'default', opacity: enabled ? 1 : 0.4 }}
     >

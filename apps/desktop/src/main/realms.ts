@@ -43,7 +43,7 @@ export class RealmManager {
     void this.forwardEvents();
   }
 
-  applyTheme(): void {
+  applyAppearance(): void {
     const appearance = this.appearance();
     for (const realm of this.realms.values()) {
       realm.view.webContents.send('hs:realm:appearance', appearance);

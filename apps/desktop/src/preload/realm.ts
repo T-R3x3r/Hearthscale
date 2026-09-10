@@ -17,7 +17,7 @@ const info = ipcRenderer.sendSync('hs:realm:info') as {
 let appearance = info.appearance;
 let sheet: HTMLStyleElement | null = null;
 let preferences: CSSStyleDeclaration | null = null;
-const applyTheme = () => {
+const applyAppearance = () => {
   const root = document.getElementById('root');
   if (!root) return;
   document.documentElement.dataset.theme = appearance.scheme;
@@ -44,10 +44,10 @@ const applyTheme = () => {
   else preferences.removeProperty('--font-mono');
   webFrame.setZoomFactor(appearance.zoom);
 };
-document.addEventListener('DOMContentLoaded', applyTheme, { once: true });
+document.addEventListener('DOMContentLoaded', applyAppearance, { once: true });
 ipcRenderer.on('hs:realm:appearance', (_event, next: RealmAppearance) => {
   appearance = next;
-  applyTheme();
+  applyAppearance();
 });
 
 contextBridge.exposeInMainWorld('hearthscale', {

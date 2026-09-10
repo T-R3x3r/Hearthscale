@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -21,6 +22,9 @@ const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 mkdirSync(cache, { recursive: true });
 mkdirSync(resources, { recursive: true });
+for (const name of readdirSync(resources)) {
+  if (name.startsWith('.stage-')) rmSync(join(resources, name), { recursive: true, force: true });
+}
 for (const { folder, url, sha256 } of pins) {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(folder) || !/^[a-f0-9]{64}$/.test(sha256)) {
     throw new Error('Invalid bundled theme pin');
@@ -55,7 +59,7 @@ for (const { folder, url, sha256 } of pins) {
       throw new Error(`${folder}: manifest must name the theme`);
     }
     const target = join(resources, folder);
-    rmSync(target, { recursive: true, force: true });
+    if (existsSync(target)) renameSync(target, join(stage, `${folder}.old`));
     renameSync(source, target);
   } finally {
     rmSync(stage, { recursive: true, force: true });

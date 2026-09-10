@@ -343,12 +343,7 @@ export function SettingsButton({
 }) {
   return (
     <span
-      className={[
-        `hs-glassbtn ${danger ? 'hs-inkbad' : 'hs-inktext'}${strong ? ' hs-hovink' : ''}`,
-        'hs-settings-button',
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      className={`hs-glassbtn hs-settings-button ${danger ? 'hs-inkbad' : 'hs-inktext'}${strong ? ' hs-hovink' : ''}`}
       onClick={onClick}
       data-strong={strong ? 'true' : 'false'}
       data-danger={danger ? 'true' : 'false'}

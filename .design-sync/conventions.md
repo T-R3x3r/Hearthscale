@@ -225,7 +225,7 @@ depth, material and motion; the colourway owns colour and beats the theme on
 it. Because a colourway assigns variables, and a variable is inherited rather
 than overridden per rule, a colourway still recolours the guarded surfaces.
 
-### Theme authoring contract ? 2026-09-10
+### Theme authoring contract — 2026-09-10
 
 Sheets reject imports, remote URLs, `!important`, and unbalanced braces.
 Approval class names are ordinary styling hooks. The final guard layer pins
@@ -256,7 +256,7 @@ App views use the supplied root and UI library so that these choices inherit.
 
 ### The house style binds us, not a theme
 
-The corner rule in ?4 binds the built-in look. Themes may give each component
+The corner rule in §4 binds the built-in look. Themes may give each component
 its own geometry: Cupertino uses modest rounded rectangles for text controls
 and cards, circular icon buttons, and pill switches. A global pill radius is
 not a substitute for styling those roles.

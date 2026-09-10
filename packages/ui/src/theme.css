@@ -1549,6 +1549,13 @@
     opacity: 1;
     position: static;
   }
+  .hs-confirm-footer {
+    display: flex;
+    visibility: visible;
+    opacity: 1;
+    pointer-events: auto;
+    position: static;
+  }
   .hs-confirm-cancel {
     display: block;
     visibility: visible;

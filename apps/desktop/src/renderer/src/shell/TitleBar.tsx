@@ -180,6 +180,8 @@ export function TitleBar({
     <div
       className="hs-titlebar"
       style={{
+        // The system's caption buttons occupy the right of the bar; the
+        // environment reports the strip left over for us.
         paddingRight: isMac ? undefined : 'calc(100% - env(titlebar-area-width, 100%))',
         ...drag,
       }}

@@ -105,14 +105,9 @@ export function MItem({
 }) {
   return (
     <div
-      className={[
-        `hs-mitem ${
-          danger ? 'hs-inkbad hs-hovbox' : disabled ? 'hs-inkdim' : 'hs-inkmut hs-hovbox-ink'
-        }`,
-        'hs-menu-item-row',
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      className={`hs-mitem hs-menu-item-row ${
+        danger ? 'hs-inkbad hs-hovbox' : disabled ? 'hs-inkdim' : 'hs-inkmut hs-hovbox-ink'
+      }`}
       data-sel={selected ? 'true' : 'false'}
       data-disabled={disabled ? 'true' : 'false'}
       onClick={disabled ? undefined : onClick}
@@ -154,7 +149,6 @@ export function MSub({
   return (
     <div
       className="hs-submenu-wrap"
-
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
     >

@@ -13,12 +13,7 @@ export interface ShellConfirmProps {
 export function ShellConfirm({ title, body, action, onConfirm, onCancel }: ShellConfirmProps) {
   const button = (label: string, onClick: () => void, danger: boolean) => (
     <span
-      className={[
-        danger ? 'hs-glassbtn hs-confirm-action' : 'hs-glassbtn hs-hovink hs-confirm-cancel',
-        'hs-confirm-button',
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      className={`hs-glassbtn hs-confirm-button ${danger ? 'hs-confirm-action' : 'hs-hovink hs-confirm-cancel'}`}
       onClick={onClick}
       data-danger={danger ? 'true' : 'false'}
     >

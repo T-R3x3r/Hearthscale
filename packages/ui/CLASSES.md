@@ -121,12 +121,13 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 - A theme overrides token values and selects on these names; it never
   depends on DOM structure between them.
 - `hs-confirm*`, `hs-grantrow` and `hs-tog` are the approval surfaces: their
-  presence, size and ink are pinned in `theme.css`'s `hs.guard` layer, which
-  no theme can reach past.
+  presence and operability (`display`, `visibility`, `opacity`,
+  `pointer-events`, `position`) are pinned in `theme.css`'s `hs.guard` layer,
+  which no theme can reach past; their colour, type and shape are themeable.
 - New UI lands with an `hs-*` name when a theme could reasonably want it.
 - Removing a class, or moving what it marks, is recorded as a break.
 
-## Component presentation hooks ? 2026-09-10
+## Component presentation hooks
 
 The selectors in [`src/shell.css`](src/shell.css) are the full inventory of
 named shell presentation hooks. They follow these component families:

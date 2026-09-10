@@ -26,8 +26,8 @@ plan was approved with them. Build phases are the ones in
 
 Every question in this file is answered. Q01 to Q168 each carry a **Decided**
 line, and Simon approved the launch plan on 2026-09-06 in the same message that
-answered the last two: _"Approved. Hold off on coding, I want to make sure this
-is the full plan first, no more questions."_ Nothing in `docs/launch/` waits on
+answered the last two: *"Approved. Hold off on coding, I want to make sure this
+is the full plan first, no more questions."* Nothing in `docs/launch/` waits on
 him, and no plan's "Open questions for Simon" section holds a question. The one
 slice still tagged `[needs Simon]` is 12-1, which is his own design pass over the
 two onboarding step lists rather than an unanswered question.
@@ -38,7 +38,7 @@ recorded below.
 
 ## Decided by Simon after approval (2026-09-06)
 
-### Q132. The Server window ships inside the combined install, and the title bar opens it _(01, 03, 05, 08, 09, 10)_
+### Q132. The Server window ships inside the combined install, and the title bar opens it *(01, 03, 05, 08, 09, 10)*
 
 **Why it mattered.** Q130 made an ungranted peer's knock a durable question on
 `hearthd`'s local plane and left the surface that answers it to whichever program
@@ -48,14 +48,14 @@ command on a headless box. That is three surfaces for one question, and it also
 left the client spawning and supervising `hearthd` itself while the Server
 download supervised its own.
 
-**Decided by Simon, 2026-09-06.** In his words: _"the desktop client should ship
+**Decided by Simon, 2026-09-06.** In his words: *"the desktop client should ship
 with the same server window on the combined client! It should be an option to
 open that window from the top bar, next to the help icon, should be the CPU icon
 which then opens a separate app which is just the server. So basically it just
 tacks onto the desktop client. It's the same as the server only installs but can
-be opened from the desktop client if both are installed on the same machine."_
-And on the headless case: _"on headless boxes I guess it shows in the terminal
-and the user can approve in the terminal UI or with a command."_
+be opened from the desktop client if both are installed on the same machine."*
+And on the headless case: *"on headless boxes I guess it shows in the terminal
+and the user can approve in the terminal UI or with a command."*
 
 What that settles:
 
@@ -89,7 +89,7 @@ Each entry names a gap a plan found in itself after the approval of 2026-09-06,
 the recommendation that closed it, and the plan and slice that now carry it —
 never a question waiting on an answer.
 
-### Q133. Which role, glyph and size the title bar's Server mark takes _(08, 09, 10, 01)_
+### Q133. Which role, glyph and size the title bar's Server mark takes *(08, 09, 10, 01)*
 
 **Why it mattered.** Q132 names the CPU icon and leaves the role name and the
 optical size to the reviser, and two plans were separately about to add a mark
@@ -103,7 +103,7 @@ slice 9 draws the button, plan 10 owns the launch-and-forward, and plan 01 slice
 would otherwise replace the title bar's mark too, which is why it is its own
 role.
 
-### Q134. What `CatalogModel.location` may say _(01, 02)_
+### Q134. What `CatalogModel.location` may say *(01, 02)*
 
 **Why it mattered.** Plan 01 gave the field four values and plan 02 gave the
 merged card three under the same name, and `hearthd` can produce only one of
@@ -116,7 +116,7 @@ merged catalogue's location is plan 02's `ModelCard.location` — `local`, `lan`
 vocabulary. Plan 02 deletes `CatalogModel.location` and `CatalogModel.provider`
 in its slice 1, with the merge that made them necessary.
 
-### Q135. One id scheme across the contract, the log and the UI _(01, 02)_
+### Q135. One id scheme across the contract, the log and the UI *(01, 02)*
 
 **Why it mattered.** Plan 01 spelled an external runtime `ollama:<model>` and a
 cloud upstream `cloud:<provider>/<model>`; plan 02 owns the scheme and spells
@@ -128,7 +128,7 @@ segment: `hearthd`, `hearthd-<endpointId8>`, `ollama`, `lmstudio`, one per
 configured provider. There is no `cloud:` prefix, and plan 02's slice 1 deletes
 the synthesis that made one.
 
-### Q136. Where a cloud upstream is configured _(01, 02)_
+### Q136. Where a cloud upstream is configured *(01, 02)*
 
 **Why it mattered.** Plan 01 slice 12 kept `cloud_chat` proxying inside
 `hearthd`, added `providers.json` under the inference data root and served four
@@ -143,7 +143,7 @@ slice; the upstream record and its key live in `hearthp`'s
 proxies no cloud turn and serves no `/local/providers*` route. Plan 01 slice 12
 keeps only its app-manifest half.
 
-### Q137. Where the `bundle` engine root resolves before packaging exists _(01, 10)_
+### Q137. Where the `bundle` engine root resolves before packaging exists *(01, 10)*
 
 **Why it mattered.** Plan 01 slice 1 is phase 2 and verifies that the Runtime
 page shows which root each engine lives in; the first slice that packages
@@ -155,7 +155,7 @@ where a `cargo build` leaves it and where plan 10 places it inside the app bundl
 unchanged. One rule finds the engines in a source checkout and in an installed
 tree; `engines.json` records `root: "bundle" | "data"` and no third value.
 
-### Q138. Which file parts a model may declare _(01)_
+### Q138. Which file parts a model may declare *(01)*
 
 **Why it mattered.** `part: weights | projector | shard | vae` admitted a value
 no curated row and no extension rule produces.
@@ -164,7 +164,7 @@ no curated row and no extension rule produces.
 arrives with the first model that has one, in the same change as that model's
 row.
 
-### Q139. One list of `settings.json`'s keys _(01)_
+### Q139. One list of `settings.json`'s keys *(01)*
 
 **Why it mattered.** Three lists of the same file disagreed:
 `imageUnderstanding` had no reader anywhere, `renderGateSeconds` reached no route
@@ -175,7 +175,7 @@ in the slices: keepAlive, maxLoaded, port, engine selection, autostart, JIT,
 `renderGateSeconds` (slice 4) and `visionModel` (slice 9, with the one control on
 the dashboard's My models page). `imageUnderstanding` is deleted.
 
-### Q140. Who presses `POST /local/models/estimate` _(01)_
+### Q140. Who presses `POST /local/models/estimate` *(01)*
 
 **Why it mattered.** The route was built in slice 2 and no surface called it,
 which is the stub the plan's own rule refuses.
@@ -185,7 +185,7 @@ and prints one line — `fits`, the device bytes and the total, labelled an
 estimate and never a promise — so a context length that cannot fit is seen before
 the load rather than after it. Slice 6 builds it and verifies it.
 
-### Q141. How a download reports its progress _(01)_
+### Q141. How a download reports its progress *(01)*
 
 **Why it mattered.** `GET /control/events` carried both `download/progress` and
 `model/residency`, and the same plan's D13 states that progress has one channel.
@@ -195,7 +195,7 @@ state of a catalogue row, so `model/residency` carries it with `receivedBytes`
 and `totalBytes`, and a pull started from the client and one started from the
 dashboard report through the same frame.
 
-### Q142. How `CatalogModel.role` maps onto a card kind _(01, 02)_
+### Q142. How `CatalogModel.role` maps onto a card kind *(01, 02)*
 
 **Why it mattered.** The mapping read "everything else is `chat`", which turned
 the vision helper into a chat card an app could name, and it named an `image`
@@ -209,7 +209,7 @@ described-image helper; `embedding` has no `hearthd` producer until the first
 memory work, so an embedding card comes only from a runtime the user brought. A
 role outside that set breaks loudly.
 
-### Q143. How a paired computer becomes a provider record _(02, 03)_
+### Q143. How a paired computer becomes a provider record *(02, 03)*
 
 **Why it mattered.** Plan 03 sent `POST /provider { kind: 'hearthd-remote', … }`
 and plan 02's union has no such kind.
@@ -219,7 +219,7 @@ and plan 02's union has no such kind.
 engine and this machine's engine speak the same wire and differ only in whether
 `remote` is set, and a sixth kind would be a second code path for one adapter.
 
-### Q144. Which rows may be candidates on an enable card _(02, 07, 08)_
+### Q144. Which rows may be candidates on an enable card *(02, 07, 08)*
 
 **Why it mattered.** Plan 02 pushed an id test onto the surfaces — draw a
 Download only where the id starts `hearthd/` — while plans 07 and 08 state that
@@ -231,7 +231,7 @@ only rows this device's engine can pull — a curated `hearthd/` row in
 row from a runtime the user brought is another program's library, so neither is a
 candidate at all. The surfaces test nothing about an id.
 
-### Q145. Whether a paired computer can be re-pointed _(02)_
+### Q145. Whether a paired computer can be re-pointed *(02)*
 
 **Why it mattered.** `PATCH /provider/:id` accepted `remote`, and no surface
 calls it.
@@ -241,7 +241,7 @@ record's identity — it is what `hearthd-<endpointId8>` is derived from and wha
 every stored session model names — so a computer is detached and added again
 rather than re-pointed, which is what the Providers page draws.
 
-### Q146. What happens to the fields the merge made dead _(01, 02)_
+### Q146. What happens to the fields the merge made dead *(01, 02)*
 
 **Why it mattered.** After the merge moved into `hearthp`,
 `CatalogModel.location` and `CatalogModel.provider` had no reader, and no plan's
@@ -251,7 +251,7 @@ delete table named them.
 that stops merging anything into `hearthd`'s document. A row is a fact about a
 model; where it runs and who serves it are facts about the record.
 
-### Q147. Who deletes `SurfaceStore.noteAddresses` _(03)_
+### Q147. Who deletes `SurfaceStore.noteAddresses` *(03)*
 
 **Why it mattered.** Plan 03 named it dead code with no caller anywhere in the
 tree and handed it to "whoever touches that file next", which is nobody.
@@ -259,7 +259,7 @@ tree and handed it to "whoever touches that file next", which is nobody.
 **Decided 2026-09-06.** Plan 03 slice 6 deletes it, in the slice that already
 edits the remote-surface path it was written for.
 
-### Q148. When `AppToolDecl.icon` lands _(04)_
+### Q148. When `AppToolDecl.icon` lands *(04)*
 
 **Why it mattered.** The field was added in 04-1 with no declarer anywhere in the
 product until 04-8, which is the stub principle 2 forbids — and the neighbouring
@@ -269,7 +269,7 @@ product until 04-8, which is the stub principle 2 forbids — and the neighbouri
 `delegate`, its only declarer, checked at install against the 20 chat role names
 plan 09 slice 2 published.
 
-### Q149. Which level answers a cross-app spawn _(04, 05)_
+### Q149. Which level answers a cross-app spawn *(04, 05)*
 
 **Why it mattered.** Plan 05's table silenced `sessions.spawn` at Auto and Skip
 all, while the same plan's floor rule says no level answers an ask raised outside
@@ -280,7 +280,7 @@ and target at every level and mints the grant; the row in the Permissions page's
 **Other** list is what plan 05 owns, and the card and the grant are the delegate
 work's.
 
-### Q150. What the shipped ask kinds are, and what a click means _(05, 06)_
+### Q150. What the shipped ask kinds are, and what a click means *(05, 06)*
 
 **Why it mattered.** Plan 06 waited on a "closed shipped set" plan 05 never
 wrote, and on a user-click rule plan 05 stated for one list only.
@@ -293,7 +293,7 @@ its own; the kinds a shipped build raises are named in plan 05 — `tool`,
 session-less asks no level answers. A card a user's own click raised is never
 auto-answered, at any level.
 
-### Q151. The cap on open asks per session _(05)_
+### Q151. The cap on open asks per session *(05)*
 
 **Why it mattered.** The clause named no number, so an agent could not build the
 slice without inventing one, and the archived canon it came from carries none
@@ -303,7 +303,7 @@ either.
 time and an unattended ask now fails at once, so a cap could only drop a card a
 person is looking at.
 
-### Q152. What mark a contributed panel's launcher row draws _(06)_
+### Q152. What mark a contributed panel's launcher row draws *(06)*
 
 **Why it mattered.** The plan deleted the `DocGlyph` stand-in and fell back to
 "the panel's kind mark", and `kind` is `'own' | 'markdown'` — neither has a mark.
@@ -313,7 +313,7 @@ own folder, served by the `assets/**` arm of `GET /app/:id/ui/*`; where the
 manifest names none, the row draws the app's own `AppManifest.icon`. No new
 interface role is spent on a panel kind.
 
-### Q153. What happens if `node-pty` cannot load in both runtimes _(06)_
+### Q153. What happens if `node-pty` cannot load in both runtimes *(06)*
 
 **Why it mattered.** The stated second outcome shipped the terminal under
 `hearthp` and not under the client, which is the per-host degradation the same
@@ -324,7 +324,7 @@ prebuilds load from one install: slice 6 becomes blocked, slice 7 and the
 terminal halves of slice 8 go with it, and Ash's manifest declares
 `corePanels: ["browser", "files", "diff"]`. The diff half is unaffected.
 
-### Q154. The declared fields no surface reads _(06)_
+### Q154. The declared fields no surface reads *(06)*
 
 **Why it mattered.** `GET /vcs/repo`'s `upstream` and `dirty`, `GET /vcs/refs`'s
 `remotes`, `GET /vcs/diff`'s `base` and `head`, `TerminalSnapshot.pid` and
@@ -335,7 +335,7 @@ durability rule three lines below it.
 with the surface that draws it, which is the rule the plan already applies to the
 terminal list route it refuses to build.
 
-### Q155. What the compiled registry document carries _(07)_
+### Q155. What the compiled registry document carries *(07)*
 
 **Why it mattered.** `schema`, `generated` and `source.visibility` had no reader:
 the client replaces its cache wholesale, shows its own `fetchedAt`, and prints
@@ -345,7 +345,7 @@ the client replaces its cache wholesale, shows its own `fetchedAt`, and prints
 format version would be a compatibility field with no reader; the crawler's audit
 trail stays in `status.json` and in the Action's commit history.
 
-### Q156. When the publishing page is written _(07, 11)_
+### Q156. When the publishing page is written *(07, 11)*
 
 **Why it mattered.** 07-13 was tagged `[agent]` in phase 8, and every artefact it
 writes — the repository README, the policies, the removed list, the de-listing —
@@ -355,7 +355,7 @@ lives in the `hearthscale/registry` repository slice 8 is blocked on.
 of slice 8 and moves to phase 12, after 07-8. Its landing-page half is handed to
 plan 11 slice 9 as the publishing half of `apps/landing/docs/marketplace.md`.
 
-### Q157. Whether a nav group header's mark is optional _(08)_
+### Q157. Whether a nav group header's mark is optional *(08)*
 
 **Why it mattered.** The prop was optional and every one of the three call sites
 passes one.
@@ -363,7 +363,7 @@ passes one.
 **Decided 2026-09-06.** `NavHeader`'s `icon` is required. A header with no mark
 is a state the nav does not have.
 
-### Q158. The blur token nothing reached, and the sites that stay computed _(09)_
+### Q158. The blur token nothing reached, and the sites that stay computed *(09)*
 
 **Why it mattered.** The tooltip's `blur(1px)` veil mapped to no token, so a
 theme that turned the glass off left one blurred surface; and four radius sites
@@ -375,7 +375,7 @@ and `ConnectorMark`'s corner join the reconciliations; `Appearance.tsx`'s previe
 pill and `ConnectorMark`'s glyph size stay computed, because a tile draws a
 picture of a control and a mark's size is derived from its own box.
 
-### Q159. Where the theme format is documented _(09, 11)_
+### Q159. Where the theme format is documented *(09, 11)*
 
 **Why it mattered.** Plan 09 invents a format a person authors and asked plan 11
 for a page plan 11 does not carry.
@@ -386,7 +386,7 @@ lint — written when 11-9 lands, from the "The theme API" section plan 09 slice
 writes into `packages/ui/README.md`. A format a person authors gets a page of its
 own rather than a paragraph inside the appearance page.
 
-### Q160. How far an app may author the transcript's marks _(04, 09)_
+### Q160. How far an app may author the transcript's marks *(04, 09)*
 
 **Why it mattered.** Q102 ends "chat icons may even be authored by the app it is
 running it if wanted by that app", and both plans build the naming half only.
@@ -396,7 +396,7 @@ running it if wanted by that app", and both plans build the naming half only.
 because app-authored markup must never enter the document that holds the platform
 token. The drawing half is deferred with that as its trigger.
 
-### Q161. The release checklist _(10)_
+### Q161. The release checklist *(10)*
 
 **Why it mattered.** Three passages invoked "the release checklist written into
 this plan", and no such list existed, so a slice's change list read "write the
@@ -407,14 +407,14 @@ section as six numbered steps — the version stamp, `--publish never`,
 `publisherName`, the enumeration of every signed binary, the installed-artefact
 rule and the one-release upload — and slice 8 runs it for the first time.
 
-### Q162. `UpdateState.context` _(10)_
+### Q162. `UpdateState.context` *(10)*
 
 **Why it mattered.** Two reducers wrote it and nothing read it.
 
 **Decided 2026-09-06.** The field is deleted. The renderer derives its one
 available action from `status`, and the human error text is `message`.
 
-### Q163. Where the engine binaries come from at build time _(01, 10)_
+### Q163. Where the engine binaries come from at build time *(01, 10)*
 
 **Why it mattered.** Plan 01 assigns plan 10 the mirroring of the upstream
 llama.cpp and `sd-cli` assets so a first run never depends on GitHub, and plan
@@ -426,7 +426,7 @@ pin, unpacks it into `resources/inference/engines/…`, and skips the fetch when
 the directory already carries that build. A hash that does not match fails the
 build.
 
-### Q164. Where the Hearthscale Server download is documented _(10, 11)_
+### Q164. Where the Hearthscale Server download is documented *(10, 11)*
 
 **Why it mattered.** Plan 10 ships a second download and README's phase 12
 promises pages that claim two downloads; plan 11's page set described one.
@@ -436,7 +436,7 @@ machine lends, the second download and its two-step install, the dashboard
 window, opening it from the client, and how a new version is installed — waiting
 on plan 10 slice 13 and plan 01 slice 7.
 
-### Q165. What the documentation pages load _(11)_
+### Q165. What the documentation pages load *(11)*
 
 **Why it mattered.** Every page was told to copy `index.html`'s Google Fonts
 links, on a site that promises no telemetry and pages built to ship no script.
@@ -446,7 +446,7 @@ faces are vendored and declared by `@font-face` in `packages/ui/src/theme.css`,
 which the landing already imports, so the typeface arrives on a stylesheet the
 manifest links and an offline copy keeps its face.
 
-### Q166. `DOCS_ROOT` _(11)_
+### Q166. `DOCS_ROOT` *(11)*
 
 **Why it mattered.** It was an exported constant with no importer: the build
 script reads the JSON map, and the client calls the two functions.
@@ -455,7 +455,7 @@ script reads the JSON map, and the client calls the two functions.
 produce comes out of `docsUrl` and `helpUrl`, and a second way to build one is a
 second place a URL can be wrong.
 
-### Q167. What the bootstrapper hands the client _(12)_
+### Q167. What the bootstrapper hands the client *(12)*
 
 **Why it mattered.** The plan gave the launched client "a single argument, a hint
 for the window it opens", and no slice built a reader for it.
@@ -464,7 +464,7 @@ for the window it opens", and no slice built a reader for it.
 arguments. The client opens the flow because its own "first run seen" fact is
 unset, and it opens at the first step whose live state is not yet true.
 
-### Q168. Who adds an icon role when two plans draw the same mark _(01, 05, 06, 07, 08, 09)_
+### Q168. Who adds an icon role when two plans draw the same mark *(01, 05, 06, 07, 08, 09)*
 
 **Why it mattered.** Plan 05 slice 9 and plan 09 slice 2 both added the three
 `level-*` roles, and plan 01 slice 7 and plan 09 both wanted the Server mark; the
@@ -489,7 +489,7 @@ Q131 from the fourth — each with the answer that settled it. They stay here
 rather than moving into the per-plan sections below, because every one of them
 was asked by more than one plan or by the plan set as a whole.
 
-### Q103. Which Mac and which Linux machine is everything verified on, and is the Apple membership current? _(01, 05, 09, 10, and read by 06 and 11)_
+### Q103. Which Mac and which Linux machine is everything verified on, and is the Apple membership current? *(01, 05, 09, 10, and read by 06 and 11)*
 
 **Why it matters.** macOS arm64 and Linux x64 ship at launch, and a GitHub
 Actions runner builds, signs, notarises and staples both without anyone owning
@@ -527,10 +527,10 @@ been written against three.
 (phase 12), and the two non-Windows rows of 01-13's tier check.
 
 **Decided 2026-09-06.** macOS and Linux are built now, from Windows, and Simon
-verifies them on his own machines afterwards. Simon: _"I'll do the checks for Mac
+verifies them on his own machines afterwards. Simon: *"I'll do the checks for Mac
 later, you won't be able to test them that's fine for now. Linux do as best as
 you can on windows and I'll test it later too, try as best as you can even if
-you can't test live, we'll fix it later"_. Every slice for the two platforms is
+you can't test live, we'll fix it later"*. Every slice for the two platforms is
 therefore `[agent]`, and each Verified paragraph is split in two: what is checked
 here — WSL2, a Hyper-V Ubuntu 24.04 guest, a GitHub Actions macOS runner — and
 what Simon checks on the real machine later. No slice waits on a Mac or on a
@@ -538,7 +538,7 @@ Linux desktop, and the blocked table loses both machine rows. The one half that
 still waits on the outside world is macOS signing and notarisation, which needs
 the Apple Developer ID.
 
-### Q104. Confirm that no voice capability ships at launch. _(01, and read by 04 and 08)_
+### Q104. Confirm that no voice capability ships at launch. *(01, and read by 04 and 08)*
 
 **Why it matters.** Q04 answered "dictation only" and Q12 answered "hold off
 entirely, neither engine". Read together they mean the first release has **no
@@ -559,11 +559,11 @@ one at arm's length — and the winning arm becomes one more row in
 composer's microphone control in plans 04 and 08, so answer it before phase 6
 draws that row.
 
-**Decided 2026-09-06.** The recommended answer. Simon: _"default skip voice input
-for now"_. No voice ships: no microphone button, no dictation key and no
+**Decided 2026-09-06.** The recommended answer. Simon: *"default skip voice input
+for now"*. No voice ships: no microphone button, no dictation key and no
 transcription route, so the composer's action row is drawn once.
 
-### Q105. Is the production database migrated in place, or replaced, at the first deploy from the merged tree? _(03 and 10)_
+### Q105. Is the production database migrated in place, or replaced, at the first deploy from the merged tree? *(03 and 10)*
 
 **Why it matters.** The merge to `main` is a fast-forward, and the api applies
 committed migrations at start, so the first deploy from the merged tree runs
@@ -591,9 +591,9 @@ rehearsed against a copy, because the drop cannot be undone.
 URL a client ships.
 
 **Decided 2026-09-06.** Neither branch as it was written: the Hearthscale tables
-are replaced and nothing else is touched. Simon: _"replace the old tables but
+are replaced and nothing else is touched. Simon: *"replace the old tables but
 make sure you only replace these specific tables since this DB is also used for
-my personal website on other tables! They shouldn't be impacted obviously"_. The
+my personal website on other tables! They shouldn't be impacted obviously"*. The
 PlanetScale database is kept and `DATABASE_URL` is unchanged. Every Hearthscale
 table is already schema-qualified into the Postgres schema `hearthscale`
 (`packages/db/src/schema.ts:13`), so the cutover is one statement run by hand —
@@ -604,7 +604,7 @@ cannot be a migration file; plan 10's cutover runs it. The price is stated
 rather than softened: every pre-greenfield account signs in again, and the
 waitlist rows come back only from the dump.
 
-### Q106. Which GitHub account owns Ash's repository? _(04, read by 07)_
+### Q106. Which GitHub account owns Ash's repository? *(04, read by 07)*
 
 **Why it matters.** Ash is no longer bundled: it is released like every other
 app, from a repository with the registry's GitHub App installed on it and one
@@ -628,7 +628,7 @@ the registry repository and the releases repository, so one identity carries the
 product's whole public GitHub surface and the "Published by" line on the
 product's own app is a crawled fact.
 
-### Q107. What does a first run with no network show? _(04, 07 and 12)_
+### Q107. What does a first run with no network show? *(04, 07 and 12)*
 
 **Why it matters.** Ash arrives from the marketplace and the model bundle is
 downloaded, so a machine that has never been online can finish neither step. It
@@ -651,17 +651,17 @@ being how the product's own main app arrives.
 **Blocks.** 04-1's first-run verification (phase 1), 07-3's seed (phase 8), and
 plan 12's install-Ash step.
 
-**Decided 2026-09-06.** The recommended answer. Simon: _"default, this isn't
+**Decided 2026-09-06.** The recommended answer. Simon: *"default, this isn't
 really an issue since users will likely have an internet connection since they
 just downloaded the installer, but yes it just doesn't show anything and points
 to the fact they don't have an internet connection to download anything and
-that's needed obviously"_. The Marketplace lists the seeded entries and Install
+that's needed obviously"*. The Marketplace lists the seeded entries and Install
 refuses with one line — "Hearthscale needs a connection to install this" — the
 onboarding step says the same and offers Try again, and the product opens with
 no app installed, which every settings page reads correctly. No copy of any app
 hides in the installer.
 
-### Q108. Which shield mark stands for Auto and Skip all, and do the picker's words read Manual / Auto / Skip all? _(05, read by 09)_
+### Q108. Which shield mark stands for Auto and Skip all, and do the picker's words read Manual / Auto / Skip all? *(05, read by 09)*
 
 **Why it matters.** The answer to Q47 names a "warning shield", and Remix Icon
 4.9.1 has no shield-with-warning glyph. Verified present in the pack:
@@ -683,16 +683,16 @@ three words are a straight substitution inside one component.
 saves a second pass over the icon table.
 
 **Decided 2026-09-06.** Two different shield glyphs, not one glyph in two
-colours. Simon: _"let's use shield-check-fill for auto and just shield-line for
+colours. Simon: *"let's use shield-check-fill for auto and just shield-line for
 the skip all mode, with the line colored, the empty shield shows it's not
-stopping anything"_. Manual is `hand` in the dim ink, Auto is `shield-check-fill`
+stopping anything"*. Manual is `hand` in the dim ink, Auto is `shield-check-fill`
 in the text ink, and Skip all is `shield-line` in the accent — an empty shield,
 because it stops nothing — with the words exactly Manual, Auto and Skip all. The
 levels therefore read without colour. It is **three** icon roles rather than two
 — `level-manual`, `level-auto` and `level-skip` — because a drop-in icon set
 replaces marks by role, and one shield role could not tell Auto from Skip all.
 
-### Q109. Does the GitHub pull-request plugin ship inside the client, or from the marketplace like Ash? _(06, read by 04 and 07)_
+### Q109. Does the GitHub pull-request plugin ship inside the client, or from the marketplace like Ash? *(06, read by 04 and 07)*
 
 **Why it matters.** Ash is no longer bundled, so "first-party means bundled"
 stopped being the rule. When this was asked, plans 04, 07 and 12 said one thing —
@@ -716,11 +716,11 @@ machine under test.
 but it settles `installBundledApps` before 07-3 seeds the catalogue in phase 8.
 
 **Decided 2026-09-06.** From the marketplace, and not that plugin alone. Simon:
-_"should ship from the marketplace, ideally all of these plugins that ash is
+*"should ship from the marketplace, ideally all of these plugins that ash is
 using should just come with ash, so ash publishes them all. When ash is
 installed it can be added to other apps, but also maybe as standalone plugins so
 ash doesn't need to be installed? Not actually sure, what's the advantage of
-having it in core?"_. Every plugin of Ash's own is published by Ash's account as
+having it in core?"*. Every plugin of Ash's own is published by Ash's account as
 its own registry entry from its own repository, because the publish signal is a
 release tagged with the manifest's `version` and two products in one repository
 would collide on tags. **Q126 leaves Ash one plugin**: the pull-request plugin is
@@ -742,7 +742,7 @@ uses. Only the browser and `schedules` earn it, because the platform depends on
 them before a catalogue can exist. No plugin competes with the seeded GitHub MCP
 connector for the id `github`, because Q126 leaves no second GitHub entry.
 
-### Q110. Does a settings nav group header carry a mark? _(08)_
+### Q110. Does a settings nav group header carry a mark? *(08)*
 
 **Why it matters.** Q74 gives Integrations `puzzle-fill`, and today nothing
 would draw it. A group is a header, and `NavHeader`
@@ -770,7 +770,7 @@ Integrations `puzzle-fill` under a new `integrations` role, Apps `app`, Plugins
 `plugin`. It costs one optional prop on `NavHeader` and one new role, and 08-6
 no longer waits on anything.
 
-### Q111. Does an installed app draw its own icon? _(08, and it gates 04-1 in phase 1)_
+### Q111. Does an installed app draw its own icon? *(08, and it gates 04-1 in phase 1)*
 
 **Why it matters.** Ash installs from the marketplace, so no app is known to the
 client by name any more, and every app and plugin — in the nav, on its page and
@@ -800,9 +800,9 @@ draws its own mark.
 re-add a contract field an earlier slice deleted, which rule 3 forbids. It also
 decides what the settings header's plate and the nav row hold.
 
-**Decided 2026-09-06.** The recommended answer. Simon: _"default yes each app or
+**Decided 2026-09-06.** The recommended answer. Simon: *"default yes each app or
 plugin should be able to bring its own svg or I guess png icon which is drawn
-everywhere it's used automatically"_. An app or plugin ships `icon.svg` or
+everywhere it's used automatically"*. An app or plugin ships `icon.svg` or
 `icon.png` and names it in `AppManifest.icon`
 (`packages/contract/src/app.ts:139`); the client draws it in the nav row, the
 settings header plate, the grant list, the marketplace card and the enable card,
@@ -815,7 +815,7 @@ no app-authored SVG source reaches the document that holds the token. 04-1
 therefore keeps the field and deletes `contributes.toolViews` and
 `contributes.commands` only.
 
-### Q112. Does the shell get a visible keyboard focus ring? _(09)_
+### Q112. Does the shell get a visible keyboard focus ring? *(09)*
 
 **Why it matters.** `packages/ui/src/theme.css` declares no `:focus-visible`
 rule and no ring token, and the only focus styling in the whole shell is
@@ -842,7 +842,7 @@ control later.
 buttons, rows and inputs, added in 09-4. The shell's vocabulary becomes 41 new
 properties and 113 in all, and a theme restyles the ring like any other token.
 
-### Q113. Is the bundled port called Cupertino, and does its tile credit its author? _(09)_
+### Q113. Is the bundled port called Cupertino, and does its tile credit its author? *(09)*
 
 **Why it matters.** The proof theme now ships another author's values under MIT.
 The licence asks only that the notice travels, and `LICENSE.txt` inside the
@@ -864,7 +864,7 @@ changes.
 **Decided 2026-09-06.** The recommended answer. The folder id is `cupertino`, the
 display name is Cupertino, and the tile credits its author.
 
-### Q114. Does Hearthscale Server ship as its own download at launch? _(10)_
+### Q114. Does Hearthscale Server ship as its own download at launch? *(10)*
 
 **Why it matters.** The answer to Q85 distinguishes the all-in-one install from
 separate Hearthscale Desktop and Hearthscale Server installs on one machine, and
@@ -884,9 +884,9 @@ compute.
 
 **Blocks.** 10-13 (phase 12).
 
-**Decided 2026-09-06.** The recommended answer. Simon: _"default, yes the
+**Decided 2026-09-06.** The recommended answer. Simon: *"default, yes the
 Hearthscale server can ship standalone with its own electron app and tray icon
-and hearthd"_. Hearthscale Server is its own download on all three platforms,
+and hearthd"*. Hearthscale Server is its own download on all three platforms,
 carrying `hearthd`, the dashboard and the engine set with no client, its own
 tray and its own uninstall entry, built and signed in the same run as the
 client. 10-13 is `[agent]`.
@@ -898,7 +898,7 @@ renderer with two hosts — a window of the installed client in the client
 download, and that Tauri shell in Hearthscale Server — and the client download
 is the only place an Electron runtime is installed.
 
-### Q115. What does the marketing page say at launch, and does the Pricing section survive? _(11)_
+### Q115. What does the marketing page say at launch, and does the Pricing section survive? *(11)*
 
 **Why it matters.** The documentation and the marketing page sit on one origin
 and a reader treats them as one voice. Today the FAQ answers "Which platforms
@@ -922,16 +922,16 @@ not repeat, so both surfaces must be read side by side before either publishes.
 **Blocks.** 11-13 (phase 13), and with it the Docs link from the marketing
 header.
 
-**Decided 2026-09-06.** The marketing page is out of scope. Simon: _"let's ignore
+**Decided 2026-09-06.** The marketing page is out of scope. Simon: *"let's ignore
 the marketing page for now, I'll do it after we've build everything, the current
-one will be completely replaced in design and content"_. No plan writes marketing
+one will be completely replaced in design and content"*. No plan writes marketing
 copy and no plan touches the marketing surface of `apps/landing/src/App.tsx`.
 What the origin owes the launch is two things: the documentation tree, which
 plan 11 builds, and a download URL that resolves to a real asset, which plan 10
 builds. 11-13 leaves the build order and sits in Deferred with the trigger "the
 build is done and Simon redesigns the site, in design and in content".
 
-### Q116. Does a documentation page draw a "Copy Markdown" button? _(11)_
+### Q116. Does a documentation page draw a "Copy Markdown" button? *(11)*
 
 **Why it matters.** LM Studio draws one, and "i want the same" is the ask — but
 it is the only part of their page that needs JavaScript, and a documentation
@@ -951,8 +951,8 @@ and "no script tag of any kind" stops being a property the build can check.
 cheapest to settle before the pages publish in 11-2, which is in phase 1.
 
 **Decided 2026-09-06.** The recommended answer, and the page's shape with it.
-Simon: _"default but look at the LMStudio docs website please, I want the same
-basically if it's a download or not but the same site structure"_. No Copy
+Simon: *"default but look at the LMStudio docs website please, I want the same
+basically if it's a download or not but the same site structure"*. No Copy
 button: the Markdown link in the article header and the `rel="alternate"` line
 in the head deliver the whole stated purpose, and a documentation page ships no
 script of any kind. The rest of `lmstudio.ai/docs`'s shape is copied — the band,
@@ -963,7 +963,7 @@ behind a drawer. Front matter gains a `section` key naming one of Start here,
 Everyday use, Extending, and Settings and privacy, and `llms.txt` emits one H2
 per section.
 
-### Q117. Is the installer literally one surface with onboarding, or does it hand over? _(12, read by 10)_
+### Q117. Is the installer literally one surface with onboarding, or does it hand over? *(12, read by 10)*
 
 **Why it matters.** Simon wants the installer and onboarding combined. When this
 was asked, plan 10 made the installer NSIS chrome with no pages of its own, and
@@ -981,10 +981,10 @@ of every user before the product has started.
 **Blocks.** 12-1, and 10-4's install and uninstall copy.
 
 **Decided 2026-09-06.** Neither branch: one surface, and the installer is ours.
-Simon: _"ohh I want to combine them, I want a fully custom installer too, which
+Simon: *"ohh I want to combine them, I want a fully custom installer too, which
 fits our design, so not just an NSIS installer default but a fully styled
 installer than while downloading walks through onboarding, I'll design this when
-we get to it"_. On Windows a small signed program of ours opens our own window
+we get to it"*. On Windows a small signed program of ours opens our own window
 about a second after the double click, reads `latest.yml`, downloads the package
 while the first onboarding steps are answered, checks its `sha512`, runs the
 package silently, starts the installed client and holds its window until the
@@ -997,7 +997,7 @@ the installer, and Q123, whether macOS and Linux get one too — are both answer
 on 2026-09-06: a signed Tauri bootstrapper on Windows, and the platform
 convention on the other two with the client drawing the same flow.
 
-### Q118. Can the onboarding flow be re-opened, and from where? _(12, read by 08)_
+### Q118. Can the onboarding flow be re-opened, and from where? *(12, read by 08)*
 
 **Why it matters.** Raycast keeps a Show Onboarding command for the user who
 skipped a step, and the account step is explicitly skippable, so somebody will
@@ -1017,7 +1017,7 @@ page re-opens the flow — a title, a second line naming what the flow covers, a
 a `Re-open` button — written by plan 12 in the commit that builds the flow, so no
 row lands ahead of the destination it opens.
 
-### Q119. Does onboarding mention the permission level, and may it set one? _(12, read by 05)_
+### Q119. Does onboarding mention the permission level, and may it set one? *(12, read by 05)*
 
 **Why it matters.** Q41 puts a fresh install at Manual, and plan 05 leaves it to
 onboarding whether a first run mentions the level at all. The sandbox step and
@@ -1037,7 +1037,7 @@ level in one sentence beside its sandbox step and sets nothing; a fresh install
 reaches its first conversation at Manual and meets the level in the composer,
 where the work is.
 
-### Q120. Does the Ash step end on the enable card, or does the install stand as consent? _(12, read by 04)_
+### Q120. Does the Ash step end on the enable card, or does the install stand as consent? *(12, read by 04)*
 
 **Why it matters.** `packages/platform/src/boot.ts:280-287` enables the chat app
 today on the ground that installing the product is the consent that covers it.
@@ -1058,7 +1058,7 @@ card, drawn inside the flow exactly as it is drawn outside it, and
 `packages/platform/src/boot.ts:281-288` — the block that enables the chat app on
 the ground that installing the product is the consent — is deleted with it.
 
-### Q121. Are `PLATFORM.md` and `DESKTOP.md` deleted or archived once the launch plan is approved? _(cross-plan; every plan carries a supersedes list)_
+### Q121. Are `PLATFORM.md` and `DESKTOP.md` deleted or archived once the launch plan is approved? *(cross-plan; every plan carries a supersedes list)*
 
 **Why it matters.** The answer to Q98 says the older documents do not bind and
 that Simon may want them deleted "to not cause any confusion", but it does not
@@ -1105,7 +1105,7 @@ amend its entries. Every plan's supersedes list is therefore a record of what
 the archived documents say that a reader must not carry forward, not a to-do
 list, and no slice edits either document.
 
-### Q122. Which technology draws the custom installer: Tauri, or NSIS with an embedded browser? _(10 and 12)_
+### Q122. Which technology draws the custom installer: Tauri, or NSIS with an embedded browser? *(10 and 12)*
 
 **Why it matters.** Q117 makes the Windows installer a signed program of ours
 that must open our design about a second after a double click, on a machine
@@ -1133,8 +1133,8 @@ is the thing the answer to Q117 rejects.
 **Blocks.** 10-6, and 12-1's step list, because which steps the installer can
 draw at all depends on what draws them.
 
-**Decided 2026-09-06.** The recommended answer. Simon: _"default, but what about
-the dashboard moving off tauri? is that the tray icon?"_. The Windows download is
+**Decided 2026-09-06.** The recommended answer. Simon: *"default, but what about
+the dashboard moving off tauri? is that the tray icon?"*. The Windows download is
 a **signed Tauri bootstrapper** of four to eight megabytes that draws the first
 onboarding steps while it fetches the NSIS package and runs it silently, its
 renderer built exactly as `apps/inference/shell/ui` is. The `+crt-static`
@@ -1152,7 +1152,7 @@ shell stays Tauri, so the bootstrapper is the second user of a toolchain the
 release already builds and signs rather than a lone crate, and `apps/installer`
 is the tree's second Tauri program rather than its only one.
 
-### Q123. Do macOS and Linux get the custom installer too, or the platform convention? _(10 and 12)_
+### Q123. Do macOS and Linux get the custom installer too, or the platform convention? *(10 and 12)*
 
 **Why it matters.** On Windows the installer fills the download window with the
 first onboarding steps. macOS has no equivalent window to fill: a downloader
@@ -1190,7 +1190,7 @@ launch argument that is a hint for the window. The rejected option is recorded
 with its trigger: a downloader `.app` on macOS returns if a macOS install turns
 out to be something the client's first window cannot explain.
 
-### Q124. An app needs a capability no model on this machine has — does enabling it offer a download? _(01, read by 02, 07 and 08)_
+### Q124. An app needs a capability no model on this machine has — does enabling it offer a download? *(01, read by 02, 07 and 08)*
 
 **Why it matters.** Q08 settles that an app declares a requirement — a kind and
 the capabilities it needs — and that the platform picks the best model on this
@@ -1219,9 +1219,9 @@ are the same either way. It settles one thing: what the enable card offers in
 categories 07 and 08. Category 02's refusal stands under either branch.
 
 **Decided 2026-09-06.** The recommended answer, **plus a seam that is stated
-rather than built**. Simon: _"default but we should note that this is the
+rather than built**. Simon: *"default but we should note that this is the
 opportunity to upsell an eventual cloud product, when the user cannot run it, not
-something we build now but to keep in mind when initially building this"_.
+something we build now but to keep in mind when initially building this"*.
 
 `resolve()` answers `no_match` carrying the missing capability in words **and the
 catalogue rows that meet it** — the smallest curated row per missing capability
@@ -1242,7 +1242,7 @@ built for it now: plans 01, 02, 07 and 08 each carry one Deferred row for the
 hosted offering, all behind plan 02's existing trigger, pricing decided. No price
 enters this surface's design, and no plan invents one.
 
-### Q125. Does a model whose vendor publishes no parameter count ever qualify for `delegate`? _(02 and 04)_
+### Q125. Does a model whose vendor publishes no parameter count ever qualify for `delegate`? *(02 and 04)*
 
 **Why it matters.** Q38 puts `delegate` behind a parameter count of a hundred
 billion and above, measured against the `params` a catalogue row carries, and a
@@ -1273,9 +1273,9 @@ changes 04-8's gate and the maintained model table's contents.
 
 **Decided 2026-09-06.** Neither of the two branches the plans wrote: **an absent
 count is read as the vendor's silence on a hosted card, and it qualifies.** Simon:
-_"when a model does not carry a param count, it is likely coming from a codex sub
+*"when a model does not carry a param count, it is likely coming from a codex sub
 or other source, or its a cloud model that means its big and powerful so it should
-have all the things enabled including delegate"_.
+have all the things enabled including delegate"*.
 
 `delegate`, and every other strength-gated capability, is admitted on a card at or
 above a hundred billion parameters **and** on a `location: 'cloud'` card carrying
@@ -1295,7 +1295,7 @@ stale the day a vendor changes a model behind an unchanged id. The parameter
 strings the two local runtimes already publish are read as raw counts —
 Ollama's `details.parameter_size` and LM Studio's `params_string`.
 
-### Q126. Does `github-pulls` publish agent tools at all, when the catalogue's other GitHub row already gives an agent read-only pull requests? _(06, read by 07)_
+### Q126. Does `github-pulls` publish agent tools at all, when the catalogue's other GitHub row already gives an agent read-only pull requests? *(06, read by 07)*
 
 **Why it matters.** Q109 moves the pull-request plugin into the marketplace,
 which puts it beside plan 07's `github` connector — the GitHub MCP server with
@@ -1317,10 +1317,10 @@ keeps its token, and an agent reads pull requests only through plan 07's
 **Blocks.** Nothing; it deletes one manifest field and one slice, or keeps both.
 
 **Decided 2026-09-06.** Not the recommendation, and further than the alternative:
-**there is no pull-request surface at launch at all.** Simon: _"i think we should
+**there is no pull-request surface at launch at all.** Simon: *"i think we should
 just remove this github pulls entirely for now, we just create the github mcp
 connector and thats it, it can be enabled with everything it offers by a user,
-lets not do more than that for github"_.
+lets not do more than that for github"*.
 
 The `github-pulls` plugin is removed from the launch entirely — no plugin, no
 panel, no agent tools, no registry row, and no repository to publish it from.
@@ -1356,10 +1356,10 @@ row and names no GitHub plugin. Plan 07's registry seed is three rows — the Gi
 connector, Ash, and Ash's artifacts plugin. Plan 12 has no pull-request step. The
 diff viewer and the terminal are untouched.
 
-### Q127. Does Hearthscale Server's dashboard shell stay on Tauri, as built today, or move to Electron? _(Simon; 01, read by 03, 10 and 12)_
+### Q127. Does Hearthscale Server's dashboard shell stay on Tauri, as built today, or move to Electron? *(Simon; 01, read by 03, 10 and 12)*
 
-**Why it matters.** Simon's answer to Q122 carried a sub-question — _"but what
-about the dashboard moving off tauri? is that the tray icon?"_ — and it deserves
+**Why it matters.** Simon's answer to Q122 carried a sub-question — *"but what
+about the dashboard moving off tauri? is that the tray icon?"* — and it deserves
 its own entry, because it names a change three plans make and none of them puts
 to him.
 
@@ -1372,8 +1372,8 @@ that same shell and not a separate thing:** `apps/inference/shell/src/main.rs:1-
 opens "The Tauri shell: the supervisor daemon with a tray", and the tray itself is
 built at `:65`. Moving the dashboard moves the tray with it, in either direction.
 
-**Why the plans moved it.** The answer to Q114 reads _"the Hearthscale server can
-ship standalone with its own electron app and tray icon and hearthd"_, and the
+**Why the plans moved it.** The answer to Q114 reads *"the Hearthscale server can
+ship standalone with its own electron app and tray icon and hearthd"*, and the
 plans took the word literally on 2026-09-06. That sentence answers a question
 about a **download** — whether the server ships as its own product — and it is not
 obvious it was also meant to choose a toolkit.
@@ -1406,9 +1406,9 @@ one branch; neither starts before this is answered. Nothing else depends on it:
 plans 02, 04, 05, 06, 07, 08, 09 and 11 name neither toolkit, and no slice is
 added, deleted or retagged whichever way it goes.
 
-**Decided 2026-09-06.** **Tauri.** Simon: _"if we do tauri can the desktop app
+**Decided 2026-09-06.** **Tauri.** Simon: *"if we do tauri can the desktop app
 look the same as the electron app basically? if so then yes lets do tauri for
-tray and desktop app for the server"_. The condition holds, and it holds today
+tray and desktop app for the server"*. The condition holds, and it holds today
 rather than after a port: the dashboard's renderer already draws
 `@hearthscale/ui` and already reads the machine-shared appearance from the
 daemon's local plane into `ThemeRoot`
@@ -1441,7 +1441,7 @@ covered by the question and became new ones: Q130, because the consent dialog
 lives in a shell a client-only machine does not run, and Q131, because the
 server's Windows file is now the Tauri bundler's own installer.
 
-### Q128. Does `contributes.corePanels` survive as the launcher's switch, or is it deleted? _(04 and 06)_
+### Q128. Does `contributes.corePanels` survive as the launcher's switch, or is it deleted? *(04 and 06)*
 
 **Why it matters.** Two plans decide one manifest field in opposite directions,
 and both slices are tagged `[agent]`, so whichever runs second silently undoes the
@@ -1500,7 +1500,7 @@ union. `PLATFORM.md` §7.2's `corePanels` row is superseded by plan 06 alone.
 Plans 04 and 06 state the decision in the same words
 (`04-ash-agent-harness.md:968-970`, `06-coding-and-workspace-surfaces.md:787-789`).
 
-### Q129. Which route lets the client start a model download? _(01 and 02, read by 08 and 12)_
+### Q129. Which route lets the client start a model download? *(01 and 02, read by 08 and 12)*
 
 **Why it matters.** Two surfaces the plans build press a button that starts a
 model pull from the desktop client, and no plan names the route behind it.
@@ -1569,7 +1569,7 @@ builds it, and the same slice verifies that a pull started through it shows the
 same row, the same progress and the same finish on the dashboard as one started
 there.
 
-### Q130. Where the client supervises `hearthd`, what asks the person to approve an incoming engine? _(03, read by 01, 05 and 10)_
+### Q130. Where the client supervises `hearthd`, what asks the person to approve an incoming engine? *(03, read by 01, 05 and 10)*
 
 **Why it matters.** The consent dialog belongs to Hearthscale Server's Tauri
 shell, which runs the daemon inside its own process
@@ -1603,10 +1603,10 @@ presenting as the design.
 one machine. It stands before a client-only computer is offered as a source of
 models, which is the cross-machine verification plan 03 already defers.
 
-**Decided 2026-09-06.** The recommended answer. Simon: _"default the connections
+**Decided 2026-09-06.** The recommended answer. Simon: *"default the connections
 has to be approved if not approved it just stays on has not approved forever, but
 the incoming connection should be a UI popup on the server, if I understand
-correctly?"_. A knock is a **durable question on `hearthd`'s local plane**. An
+correctly?"*. A knock is a **durable question on `hearthd`'s local plane**. An
 ungranted iroh peer that dials is refused at once with `not_approved`, the knock
 is written to `knocks.json` beside `grants.json` with its endpoint id, its first
 and last sighting and its dial count, it never expires, and nothing is ever
@@ -1638,7 +1638,7 @@ which surface. Unapproved stays unapproved for ever: no timer, no first-turn
 exception, and no automatic grant for a computer on the same account. **Check
 again** asks the question at that machine again.
 
-### Q131. Does the Hearthscale Server download get the installer's own surface, or the bundler's chrome? _(12, read by 10)_
+### Q131. Does the Hearthscale Server download get the installer's own surface, or the bundler's chrome? *(12, read by 10)*
 
 **Why it matters.** Windows has two downloads: the client, and **Hearthscale
 Server** — `hearthd`, the dashboard and the engine set with no client, its own
@@ -1701,11 +1701,11 @@ context length and an engine selection, and it opens from an icon in the
 desktop's own top row. §1 cannot stand unchanged beside it. This is an amendment
 to approve, not a choice that leaves §1 alone.
 
-**Recommended.** A dated §1 amendment: _"The default path picks nothing: a first
+**Recommended.** A dated §1 amendment: *"The default path picks nothing: a first
 run surveys the machine, takes the bundle it offers, and never asks about a
 model, a quantization or a context size. The dashboard is a separate surface a
 person opens on purpose, and everything an expert would change lives there and
-nowhere else."_ The desktop client stays read-only about models.
+nowhere else."* The desktop client stays read-only about models.
 
 **Otherwise.** If the client itself gains a model settings page, §1 needs a
 different amendment and the client grows a surface no plan designs.
@@ -1734,7 +1734,7 @@ dashboard.
 /local/discover*` and a keychain-held Hugging Face token for gated repositories
 are in slice 01-7, and the curated set is shown first.
 
-### Q03. Ollama and LM Studio: read-only, and where does discovery live? _(01 and 02)_
+### Q03. Ollama and LM Studio: read-only, and where does discovery live? *(01 and 02)*
 
 **Why it matters.** Two plans build the same discovery in two places. Plan 01
 slice 8 probes both runtimes inside `hearthd` and merges their catalogues there;
@@ -1814,7 +1814,7 @@ download.
 on every platform; CUDA (645 MB) and ROCm (218 MB) are offered packs that land
 in the data root, and slice 01-1 becomes `[agent]`.
 
-### Q07. Which platforms ship at launch? _(01, 05, 06, 10, 11)_
+### Q07. Which platforms ship at launch? *(01, 05, 06, 10, 11)*
 
 **Why it matters.** `hearthd` cannot run outside Windows today. §13 records the
 macOS and Linux sandbox providers as unbuilt and reporting `none`, so on those
@@ -1863,12 +1863,12 @@ bridge and keeps two enable-card lines.
 **Blocks.** 01-12, which lands every part of the answer.
 
 **Decided 2026-09-06.** The answer redefines the question, and the redefinition
-is the decision. Simon: _"idk where this comes from but maybe it's a
+is the decision. Simon: *"idk where this comes from but maybe it's a
 misunderstanding of what I wanted, I want apps to basically say: to use this app
 you need text models that can do tools and visions and then they can in theory
 have a list of all models to select from that are possible to run this app on.
 Then when the app is installed the user may choose any of these models, it picks
-the best model based on the hardware from the list of models"_. So an app never
+the best model based on the hardware from the list of models"*. So an app never
 provides a model and never reaches one outside a turn: `AppModel`,
 `AppProvider`, `AppManifest.models`, `AppManifest.providers` and `ctx.models`
 are all deleted. What an app states instead is a **requirement**, carried in the
@@ -1900,7 +1900,7 @@ so a hand-dropped GGUF with a `model.json` appears with no UI at all, and a
 Hugging Face token for gated repositories is written into the keychain and
 never read back.
 
-### Q10. Does `hearthd` keep its own linking client, and its Account card? _(01 and 03)_
+### Q10. Does `hearthd` keep its own linking client, and its Account card? *(01 and 03)*
 
 **Why it matters.** §11 says today that the linking client "moves from
 `hearthd/link.rs` into `hearthp`". But a device token is bound to the key that
@@ -2071,9 +2071,9 @@ provider that reports no window is simply unusable.**
 
 **Blocks.** 02-5's Defaults section, and the §1 amendment.
 
-**Decided 2026-09-06.** The recommended answer. Simon: _"for LMStudio and ollama
+**Decided 2026-09-06.** The recommended answer. Simon: *"for LMStudio and ollama
 users they should now these details, it's not the default user. The normal user
-is using the Hearthscale server"_. The Context window field, the tool toggle and
+is using the Hearthscale server"*. The Context window field, the tool toggle and
 the image toggle exist only on rows for software the user brought — Ollama, LM
 Studio, an OpenAI-compatible endpoint, a subscription. The normal user runs
 Hearthscale's own engine, which reports every window and every capability, and
@@ -2097,8 +2097,8 @@ subscription at launch.
 
 **Blocks.** 02-8.
 
-**Decided 2026-09-06.** The recommended answer. Simon: _"sounds good private
-adapter, this is for the ChatGPT sub usage right?"_ — and yes, it is the Codex
+**Decided 2026-09-06.** The recommended answer. Simon: *"sounds good private
+adapter, this is for the ChatGPT sub usage right?"* — and yes, it is the Codex
 and ChatGPT-subscription path. The per-turn stdio server is an adapter, not a
 tier: it is recorded in §8 as one named exception with its confinement stated,
 reachable only by the child the core spawned, and `SOMEDAY.md`'s inbound-server
@@ -2223,7 +2223,7 @@ email login later post launch.” Google is the only launch provider, and Apple
 and email sign-in leave plan 03 for Deferred with the trigger “post-launch,
 when Simon wants them”.
 
-### Q24. Who owns the settings page that names the engine, and does it stop being read-only? _(01, 02, 03, 08)_
+### Q24. Who owns the settings page that names the engine, and does it stop being read-only? *(01, 02, 03, 08)*
 
 **Why it matters.** Four plans write one page. `DESKTOP.md` slice 2 says "The
 `Providers` page stays read-only"; plan 01 renames it **Compute** and keeps it
@@ -2359,7 +2359,7 @@ loopback pairing needs no account and no sign-in, and a local and a remote
 engine are two records in one merged catalogue, both in the picker and either
 usable as a role default.
 
-### Q30. What are the privacy policy and terms URLs? _(03 and 11)_
+### Q30. What are the privacy policy and terms URLs? *(03 and 11)*
 
 **Why it matters.** Google's external consent screen needs both before it is
 verified, and an unverified screen caps the flow and warns every new user. The
@@ -2390,7 +2390,7 @@ legal writes them.
 it namespaces every contributed id. Under principle 3 there is no migration
 code, so a new id means the old `chat` sessions become "unavailable: `chat`" and
 are cleared with the leftover route. **Either answer renames the workspace
-folder**, because D5 keys the folder on the app _name_: `~/Hearthscale/Chat`
+folder**, because D5 keys the folder on the app *name*: `~/Hearthscale/Chat`
 becomes `~/Hearthscale/Ash`. That changes a disclosed path, which is a consented
 fact, which shows one review card — and it changes the literal at
 `backend.js:24` that finds the workspace root, which silently removes `bash`
@@ -2405,7 +2405,7 @@ saying `chat` for ever; the plan changes by two manifest lines and nothing else.
 
 **Blocks.** 04-8.
 
-**Decided 2026-09-06.** The recommended answer. Simon: _"okay makes sense"_. The
+**Decided 2026-09-06.** The recommended answer. Simon: *"okay makes sense"*. The
 id is `ash`, `bundled/chat` and its installed copy go, and the workspace folder
 becomes `~/Hearthscale/Ash`.
 
@@ -2558,9 +2558,9 @@ name (`sessions.depth`, `sessions.fanout`) so the model can work with the error.
 **Blocks.** 04-7.
 
 **Decided 2026-09-06.** Depth 1 and fan-out 4 stand, and the answer adds a rule.
-Simon: _"are helpers subagents? … And yes I guess 1 and 4 is fine but I think
+Simon: *"are helpers subagents? … And yes I guess 1 and 4 is fine but I think
 subagents should probably not be used unless it's like a 120+B param model which
-is hard to run locally"_. A catalogue row therefore carries the model's own
+is hard to run locally"*. A catalogue row therefore carries the model's own
 parameter count — read from GGUF metadata for a local model, and from a
 maintained model table in our source for a cloud or subscription row — and
 `admitTools` withholds `delegate` below a hundred billion.
@@ -2717,7 +2717,7 @@ one card per app, minting one grant with subject `profile`; the `httpOnly`
 predicate stays and the ten-site measurement step is deleted, because it only
 existed to choose between the two options.
 
-### Q46. Does a connector's first use raise a card, or is the attachment alone the grant? _(05 and 07)_
+### Q46. Does a connector's first use raise a card, or is the attachment alone the grant? *(05 and 07)*
 
 **Why it matters.** Today an attached connector's tool runs silently whatever
 its `mutating` flag, and on Windows it has no fence either. The `connector`
@@ -3014,7 +3014,7 @@ default connector; the four missing parts are its trigger.
 
 **Why it matters.** The store leaving §1's internal list is the trigger
 `SOMEDAY.md` names, and §12 says the trademark check against Blizzard's
-_Hearthstone_ is due before publication. **It is the longest lead time in the
+*Hearthstone* is due before publication. **It is the longest lead time in the
 whole plan.**
 
 **Recommended.** Build the whole client path now and seed the registry with
@@ -3252,7 +3252,8 @@ with no mark, and the row has a mark, so the two do not look alike.
 **Recommended.** Keep both.
 
 **Otherwise.** Rename the **group** to Client — one string — never the page,
-which would touch `CORE_PAGES`, `search.ts`'s fixed list and `DESKTOP.md` slice 2.
+which would touch `CORE_PAGES`, `search.ts`'s fixed list and `DESKTOP.md` slice
+2.
 
 **Blocks.** 08-6.
 
@@ -3590,7 +3591,7 @@ sitting.
 ### Q88. Is "an app you opened stays warm" part of the product?
 
 **Why it matters.** The contract does not already guarantee it: §7.8 governs the
-backend's Node access, and §7.4 gives an app a storage capability it _may_ use,
+backend's Node access, and §7.4 gives an app a storage capability it *may* use,
 not a duty to use it.
 
 **Recommended.** Evict at 60 seconds, and accept that an app keeping state only
@@ -3732,7 +3733,7 @@ there is one source of truth and no hand-edited second copy.
 
 **Blocks.** 11-8.
 
-**Decided 2026-09-06.** The recommended answer. Simon: _"okay yes"_.
+**Decided 2026-09-06.** The recommended answer. Simon: *"okay yes"*.
 `https://hearthscale.com/app.schema.json` is served, copied out of
 `packages/app-sdk/app.schema.json` by `scripts/build-docs.mjs`, so there is one
 source of truth and no hand-edited second copy.

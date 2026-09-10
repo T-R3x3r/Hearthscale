@@ -46,9 +46,7 @@ export function SettingsNav(props: {
         key={key}
         title={title}
         onClick={() => props.onPage(key)}
-        className={[selected ? 'hs-boxact' : 'hs-hovbox', 'hs-nav-rail-item']
-          .filter(Boolean)
-          .join(' ')}
+        className={`${selected ? 'hs-boxact' : 'hs-hovbox'} hs-nav-rail-item`}
         style={{ cursor: selected ? undefined : 'pointer' }}
       >
         {icon}

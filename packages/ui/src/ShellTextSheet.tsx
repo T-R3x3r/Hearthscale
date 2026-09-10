@@ -27,9 +27,7 @@ export function ShellTextSheet({
   const [text, setText] = useState(initial);
   const button = (label: string, onClick: () => void, strong: boolean) => (
     <span
-      className={[`hs-glassbtn hs-inktext${strong ? ' hs-hovink' : ''}`, 'hs-sheet-button']
-        .filter(Boolean)
-        .join(' ')}
+      className={`hs-glassbtn hs-inktext hs-sheet-button${strong ? ' hs-hovink' : ''}`}
       onClick={onClick}
       data-strong={strong ? 'true' : 'false'}
     >

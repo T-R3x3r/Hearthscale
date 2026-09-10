@@ -16,7 +16,7 @@
   flex: none;
 }
 
-.hs-navrow {
+.hs-mitem.hs-navrow {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -636,6 +636,9 @@
   height: 100%;
 }
 
+/* The column spans the whole transcript on the opening screen, where a card
+ * the transcript holds sits beneath it; only the composer itself takes the
+ * pointer. */
 .hs-compose-position {
   position: absolute;
   left: 29px;
@@ -942,20 +945,14 @@
   gap: 2px;
 }
 
-.hs-error-tool {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.hs-error-tool-header {
+.hs-running-tool-header {
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: 24px;
 }
 
-.hs-error-tool-mark {
+.hs-running-tool-mark {
   display: grid;
   place-items: center;
   width: 24px;
@@ -964,7 +961,7 @@
   flex: none;
 }
 
-.hs-error-tool-label {
+.hs-running-tool-label {
   font-size: var(--fs-md);
   color: var(--mut);
 }
@@ -1474,13 +1471,6 @@
   margin-top: 4px;
 }
 
-.hs-sheet-button {
-  padding: 5px 14px;
-  font-size: var(--fs-body);
-  cursor: pointer;
-  user-select: none;
-}
-
 .hs-sheet-shell {
   position: fixed;
   inset: 0;
@@ -1518,7 +1508,7 @@
   color: var(--mut);
 }
 
-.hs-sheet-input {
+.hs-ta.hs-sheet-input {
   width: 100%;
   min-height: 150px;
   max-height: 320px;
@@ -1557,6 +1547,7 @@
   align-items: center;
   font-size: var(--fs-sm);
   user-select: none;
+  cursor: pointer;
 }
 
 .hs-menu-label {
@@ -2353,16 +2344,7 @@
   user-select: none;
 }
 
-.hs-provider-notice {
-  padding: 12px 14px;
-  border-radius: var(--r-mark);
-  border: var(--bw) dashed var(--cardb);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.hs-provider-form {
+.hs-provider-box {
   padding: 12px 14px;
   border-radius: var(--r-mark);
   border: var(--bw) dashed var(--cardb);
@@ -2954,7 +2936,7 @@
 .hs-list-row[data-divided='true'] {
   border-top: 1px solid var(--line);
 }
-.hs-product-menu {
+.hs-menu.hs-product-menu {
   border-color: var(--line);
   background: var(--panel);
   box-shadow: var(--shadow);

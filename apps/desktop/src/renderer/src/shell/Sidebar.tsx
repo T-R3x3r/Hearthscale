@@ -1,4 +1,3 @@
-import { SidebarRowMetrics } from '@hearthscale/ui';
 /**
  * The sidebar: the enabled apps, each opening its projects and sessions
  * behind the app row. A project is a folder that holds sessions; loose
@@ -26,6 +25,7 @@ import {
   PlusGlyph,
   ProjectGlyph,
   SessionStatusGlyph,
+  SidebarRowMetrics,
 } from '@hearthscale/ui';
 
 export interface ShellApp {
@@ -444,9 +444,7 @@ export function Sidebar(props: SidebarProps) {
                 key={p.id}
                 title={p.name}
                 onClick={() => props.onOpenApp(p.id)}
-                className={[active ? 'hs-boxact' : 'hs-hovbox', 'hs-sidebar-rail-item']
-                  .filter(Boolean)
-                  .join(' ')}
+                className={`${active ? 'hs-boxact' : 'hs-hovbox'} hs-sidebar-rail-item`}
                 style={{ cursor: active ? undefined : 'pointer' }}
               >
                 <span
@@ -486,12 +484,7 @@ export function Sidebar(props: SidebarProps) {
     return (
       <div key={s.id} className="hs-session-slot">
         <div
-          className={[
-            `hs-sessrow hs-hovbox-ink hs-inkmut${open || picked || sMenuOpen ? ' hs-boxsel' : ''}`,
-            'hs-session-row',
-          ]
-            .filter(Boolean)
-            .join(' ')}
+          className={`hs-sessrow hs-hovbox-ink hs-inkmut hs-session-row${open || picked || sMenuOpen ? ' hs-boxsel' : ''}`}
           data-drop={`row:${s.id}`}
           data-drop-app={appId}
           data-ins={ins}
@@ -524,12 +517,7 @@ export function Sidebar(props: SidebarProps) {
           )}
           <span className="hs-rowact hs-session-actions" data-open={sMenuOpen ? 'true' : 'false'}>
             <span
-              className={[
-                `hs-hovink ${s.pinned ? 'hs-inktext' : 'hs-inkmut'}`,
-                'hs-session-pin-action',
-              ]
-                .filter(Boolean)
-                .join(' ')}
+              className={`hs-hovink ${s.pinned ? 'hs-inktext' : 'hs-inkmut'} hs-session-pin-action`}
               title={s.pinned ? 'Unpin' : 'Pin'}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
@@ -563,12 +551,7 @@ export function Sidebar(props: SidebarProps) {
     return (
       <div key={s.id} className="hs-subagent-slot">
         <div
-          className={[
-            `hs-sessrow hs-hovbox-ink hs-inkmut${open ? ' hs-boxsel' : ''}`,
-            'hs-subagent-row',
-          ]
-            .filter(Boolean)
-            .join(' ')}
+          className={`hs-sessrow hs-hovbox-ink hs-inkmut hs-subagent-row${open ? ' hs-boxsel' : ''}`}
           onClick={() => props.onSessionClick(s.id, { shift: false, ctrl: false }, [s.id])}
           style={{ marginLeft: (list ? 14 : 0) + 16 }}
         >
@@ -595,16 +578,11 @@ export function Sidebar(props: SidebarProps) {
     return (
       <div key={project.id} className="hs-project-slot">
         <div
-          className={[
-            `hs-projrow hs-hovbox-ink hs-inkmut${pMenuOpen || over ? ' hs-boxsel' : ''}`,
-            'hs-project-row',
-          ]
-            .filter(Boolean)
-            .join(' ')}
+          className={`hs-projrow hs-hovbox-ink hs-inkmut hs-project-row${pMenuOpen || over ? ' hs-boxsel' : ''}`}
           data-drop={`project:${project.id}`}
           data-drop-app={appId}
           onClick={() => props.onToggleProject(project.id)}
-          style={{ ...(over ? dropOutline : {}) }}
+          style={over ? dropOutline : undefined}
         >
           <span className="hs-project-mark">
             <ProjectGlyph open={open} empty={count === 0} size={16} />
@@ -663,9 +641,7 @@ export function Sidebar(props: SidebarProps) {
       danger?: boolean,
     ) => (
       <span
-        className={[`hs-hovink ${danger ? 'hs-inkbad' : 'hs-inkmut'}`, 'hs-selection-action']
-          .filter(Boolean)
-          .join(' ')}
+        className={`hs-hovink ${danger ? 'hs-inkbad' : 'hs-inkmut'} hs-selection-action`}
         onMouseDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.stopPropagation();
@@ -701,16 +677,11 @@ export function Sidebar(props: SidebarProps) {
           return (
             <div key={p.id} style={{ display: 'contents' }}>
               <div
-                className={[
-                  `hs-plugrow hs-hovbox hs-inktext${menuOpen || over ? ' hs-boxsel' : ''}`,
-                  'hs-app-row',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
+                className={`hs-plugrow hs-hovbox hs-inktext hs-app-row${menuOpen || over ? ' hs-boxsel' : ''}`}
                 data-drop={`app:${p.id}`}
                 data-drop-app={p.id}
                 onClick={() => (listed ? props.onToggleList(p.id) : props.onOpenApp(p.id))}
-                style={{ ...(over ? dropOutline : {}) }}
+                style={over ? dropOutline : undefined}
               >
                 <span className="hs-sidebar-mark">{p.logo}</span>
                 {p.name}

@@ -2006,12 +2006,12 @@ function ToolLine({
   const phrase = toolPhrase(tool.name, tool.arguments, tool.done, icon);
   if (!tool.done) {
     return (
-      <div className="hs-error-tool">
-        <div className="hs-error-tool-header">
-          <span className="hs-error-tool-mark">
+      <div className="hs-tool">
+        <div className="hs-running-tool-header">
+          <span className="hs-running-tool-mark">
             <ChatIcon name={phrase.icon} />
           </span>
-          <span className="hs-error-tool-label">{phrase.text}…</span>
+          <span className="hs-running-tool-label">{phrase.text}…</span>
         </div>
         {tool.output && <pre className="hs-scroll hs-tool-output">{tool.output}</pre>}
       </div>

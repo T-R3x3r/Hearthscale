@@ -655,7 +655,7 @@ async function start(): Promise<void> {
     win.setBackgroundColor(next.bg);
     // Where the system draws the symbols, they follow the colourway too.
     if (process.platform === 'linux') win.setTitleBarOverlay(captionOverlay(next.symbol));
-    realms.applyTheme();
+    realms.applyAppearance();
   };
   nativeTheme.on('updated', recolorFrame);
 

@@ -1269,12 +1269,7 @@ export function Shell() {
                     <span style={{ flex: 1 }} />
                     {showChat && (
                       <span
-                        className={[
-                          `hs-tipwrap hs-hovbox${menu?.key === 'model' ? ' hs-boxsel' : ''}`,
-                          'hs-model-picker',
-                        ]
-                          .filter(Boolean)
-                          .join(' ')}
+                        className={`hs-tipwrap hs-hovbox hs-model-picker${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
                         onClick={
                           modelRow
                             ? (e) => {
@@ -1795,9 +1790,7 @@ function AskButton({
 }) {
   return (
     <span
-      className={[strong ? 'hs-glassbtn hs-hovink' : 'hs-glassbtn', 'hs-sheet-button']
-        .filter(Boolean)
-        .join(' ')}
+      className={`hs-glassbtn hs-sheet-button${strong ? ' hs-hovink' : ''}`}
       onClick={onClick}
       data-strong={strong ? 'true' : 'false'}
     >

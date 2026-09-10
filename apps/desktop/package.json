@@ -9,8 +9,7 @@
     "build": "node ../../tools/release/stage-themes.mjs && electron-vite build",
     "package": "node ../../tools/release/package.mjs",
     "start": "node ../../tools/release/stage-themes.mjs && electron-vite preview",
-    "typecheck": "tsc --noEmit",
-    "themes": "node ../../tools/release/stage-themes.mjs"
+    "typecheck": "tsc --noEmit"
   },
   "build": {
     "appId": "com.hearthscale.client",

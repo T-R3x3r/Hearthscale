@@ -9,6 +9,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -184,12 +185,7 @@ function StripButton({
   return (
     <span
       onClick={onClick}
-      className={[
-        `hs-hovbox-ink hs-tipwrap hs-inkdim${boxed ? ' hs-boxsel' : ''}`,
-        'hs-panel-button',
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      className={`hs-hovbox-ink hs-tipwrap hs-inkdim hs-panel-button${boxed ? ' hs-boxsel' : ''}`}
     >
       {children}
     </span>
@@ -363,7 +359,6 @@ export function RightPanel({
           alt=""
           width={13}
           height={13}
-
           onError={() => setDeadIcons((dead) => new Set(dead).add(tab.icon!))}
         />
       ) : (
@@ -743,18 +738,9 @@ function BrowserTab({
           data-loaded={loaded}
         >
           {loaded && !bare && (
-            <span
-              className="hs-browser-site-anchor"
-
-              onMouseLeave={() => setSiteInfo(false)}
-            >
+            <span className="hs-browser-site-anchor" onMouseLeave={() => setSiteInfo(false)}>
               <span
-                className={[
-                  `hs-hovbox-ink hs-inkmut${siteInfo ? ' hs-boxsel' : ''}`,
-                  'hs-site-button',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
+                className={`hs-hovbox-ink hs-inkmut hs-site-button${siteInfo ? ' hs-boxsel' : ''}`}
                 onClick={() => setSiteInfo((open) => !open)}
               >
                 <TuneGlyph size={15} />
@@ -1134,7 +1120,7 @@ function useRowWindow(at: string) {
   const metric = useRef<HTMLDivElement>(null);
   const [rowHeight, setRowHeight] = useState(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = box.current;
     const sample = metric.current;
     if (!el || !sample) return;
@@ -1212,9 +1198,7 @@ function BarChoice({
   return (
     <span
       onClick={onClick}
-      className={[`hs-hovbox-ink hs-inkmut${open ? ' hs-boxsel' : ''}`, 'hs-panel-picker']
-        .filter(Boolean)
-        .join(' ')}
+      className={`hs-hovbox-ink hs-inkmut hs-panel-picker${open ? ' hs-boxsel' : ''}`}
     >
       <span className="hs-panel-branch-name">{label}</span>
       <ChevronDownGlyph className="hs-panel-fixed-icon" size={10} />
@@ -2008,7 +1992,6 @@ function TerminalTab({
   return (
     <div
       className="hs-rview hs-terminal-view"
-
       onContextMenu={(e) => {
         const box = e.currentTarget.getBoundingClientRect();
         e.preventDefault();

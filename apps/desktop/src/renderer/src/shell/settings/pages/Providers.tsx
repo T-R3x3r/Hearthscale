@@ -305,7 +305,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
         each other.
       </div>
       {offering && (
-        <div className="hs-provider-notice" data-row="add-computer">
+        <div className="hs-provider-box" data-row="add-computer">
           {listing === null && <span style={note}>Reading your computers…</span>}
           {listing === 'unlinked' && (
             <span style={note}>
@@ -458,7 +458,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
         Add provider
       </SettingsSection>
       {adding && (
-        <div className="hs-provider-form" data-row="add">
+        <div className="hs-provider-box" data-row="add">
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               className="hs-in hs-provider-field"
