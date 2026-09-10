@@ -32,6 +32,10 @@
         "to": "icon.png"
       },
       {
+        "from": "resources/tray.ico",
+        "to": "tray.ico"
+      },
+      {
         "from": "../../THIRD-PARTY-NOTICES.md",
         "to": "THIRD-PARTY-NOTICES.md"
       },
