@@ -3931,3 +3931,13 @@ is running it if wanted by that app.” The transcript’s marks become Remix li
 variants in their own role table; `chat-icons.tsx` survives with
 `setChatIconSet` and a `chat/` subfolder in an icon set, an app may name its
 own marks through `AppToolDecl.icon`, and `lucide-react` is deleted.
+
+## Installable Cupertino and complete styling - answered 2026-09-10
+
+Cupertino becomes a separately published GitHub theme repository and the community
+authoring example. Hearthscale packages a pinned verified release through the normal
+theme loader. Rework the whole desktop look against Apple interfaces and Obsidian
+Cupertino, including blue selection and consistent role-specific corners; remove
+inline presentation barriers and expose switch/dialog styling. Preserve colourway,
+font and icon composition and approval operability. Plan 09 owns the implementation;
+plan 07 maps theme marketplace support, which is not implemented in this slice.

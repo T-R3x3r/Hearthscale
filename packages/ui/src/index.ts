@@ -287,4 +287,5 @@ export {
   anchorFrom,
   type MenuAnchor,
 } from './ShellMenu.js';
+export { SidebarRowMetrics, type SidebarRowHeights } from './SidebarRowMetrics.js';
 export * from './UnknownPart.js';

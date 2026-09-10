@@ -6,6 +6,7 @@
  * app-originated request with the app before it reaches the platform.
  */
 import { join } from 'node:path';
+import type { RealmAppearance } from '../shared/realm-appearance.ts';
 import { WebContentsView, ipcMain, shell, type BrowserWindow } from 'electron';
 
 interface Connection {
@@ -35,18 +36,17 @@ export class RealmManager {
   constructor(
     private readonly win: BrowserWindow,
     private readonly conn: Connection,
-    /** The effective colourway; realms carry it as `data-theme`. */
-    private readonly theme: () => 'dark' | 'light',
+    private readonly appearance: () => RealmAppearance,
   ) {
     this.registerIpc();
     void this.refreshCatalog();
     void this.forwardEvents();
   }
 
-  /** Pushes the current colourway into every realm document. */
-  applyTheme(): void {
+  applyAppearance(): void {
+    const appearance = this.appearance();
     for (const realm of this.realms.values()) {
-      realm.view.webContents.send('hs:realm:theme', this.theme());
+      realm.view.webContents.send('hs:realm:appearance', appearance);
     }
   }
 
@@ -137,6 +137,7 @@ export class RealmManager {
         sandbox: false,
       },
     });
+    view.setBackgroundColor('#00000000');
     const realm: Realm = { view, appId, attached: false, lastSlot: null, idle: null };
     // Half of the headless verification hook: realm pages print to the
     // terminal like the shell renderer does. Dev-run only, off unless set.
@@ -243,7 +244,7 @@ export class RealmManager {
             id: appId,
             name: meta?.name ?? appId,
             version: meta?.version ?? '',
-            theme: this.theme(),
+            appearance: this.appearance(),
           }
         : null;
     });

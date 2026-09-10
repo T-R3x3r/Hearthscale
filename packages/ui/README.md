@@ -118,7 +118,8 @@ this order:
 theme's sheet into `hs.theme` and each palette into `hs.colourway`. A later
 layer wins whatever the selectors say, which is why a theme beats the base
 and a colourway recolours a theme without either knowing about the other.
-`hs.guard` is last and pins the approval surfaces.
+`hs.guard` is last and pins approval presence and interaction. Their visual
+style remains themeable; the guard is not a sandbox for untrusted CSS.
 
 **The lint.** A sheet is read before it is worn, and rejected — listed with
 the file and the line, and unwearable — when it contains:
@@ -127,7 +128,6 @@ the file and the line, and unwearable — when it contains:
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `@import`, `url(http…)`, `url(https…)`, `url(//…)` | the client reads nothing off the network                                                    |
 | `!important`                                       | it would outrank the colourway layer above it                                               |
-| `.hs-confirm`, `.hs-grantrow`, `.hs-tog`           | the approval surfaces stay legible                                                          |
 | unbalanced braces                                  | a stray `}` would close the layer wrapper and leave the rest of the sheet above every layer |
 
 A scheme sheet also names `--bg` or `--capt` written as anything but a plain
@@ -152,3 +152,20 @@ patching the rig.
 scan is what puts this library's Tailwind utilities into a consumer's
 build — see the comment in that file and `.design-sync/conventions.md` before
 touching it.
+
+## Shell styling
+
+`src/shell.css` holds the shell component presentation in the base layer.
+Use named classes and `data-*` state hooks instead of static inline styles.
+`--selection` / `--selection-ink` separate selection from hover; switches use
+`--switch-radius`, `--switch-thumb-radius`, `--switch-thumb`, and
+`--switch-thumb-on`. Product tokens map to the shell palette inside `.hs-shell`,
+including embedded app realms.
+
+`SidebarRowMetrics` measures the themed virtual slots. Set positive heights
+through `--session-row-height`, `--subagent-row-height`, and `--project-row-height`;
+avoid margins on virtual slots. The selection toolbar uses `--selection-bar-height`. ResizeObserver
+updates the sidebar's prefix sums when a theme changes density.
+
+[Cupertino](https://github.com/T-R3x3r/hearthscale-cupertino) is the installable
+example. Its source and release tooling live in that repository.

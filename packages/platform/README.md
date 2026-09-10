@@ -47,3 +47,7 @@ process hosts it in-process, and `dev/serve.ts` runs it headless.
 - `mvdan-sh` ships no types; the declaration beside `src/review/judge.ts` is
   what carries them, and a project that compiles the judge reaches it through
   the reference at the top of that file.
+
+App realm documents load the app stylesheet in `hs.base`, so the desktop's
+selected theme layer can restyle it. The realm CSP permits local data font
+faces used by installed font sets; theme loading still rejects network CSS.

@@ -121,7 +121,37 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 - A theme overrides token values and selects on these names; it never
   depends on DOM structure between them.
 - `hs-confirm*`, `hs-grantrow` and `hs-tog` are the approval surfaces: their
-  presence, size and ink are pinned in `theme.css`'s `hs.guard` layer, which
-  no theme can reach past.
+  presence and operability (`display`, `visibility`, `opacity`,
+  `pointer-events`, `position`) are pinned in `theme.css`'s `hs.guard` layer,
+  which no theme can reach past; their colour, type and shape are themeable.
 - New UI lands with an `hs-*` name when a theme could reasonably want it.
 - Removing a class, or moving what it marks, is recorded as a break.
+
+## Component presentation hooks
+
+The selectors in [`src/shell.css`](src/shell.css) are the full inventory of
+named shell presentation hooks. They follow these component families:
+
+| Surface             | Class families                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| Frame and title bar | `hs-frame-*`, `hs-window*`, `hs-titlebar*`, `hs-toolbar*`                               |
+| Sidebar             | `hs-sidebar-*`, `hs-session-*`, `hs-project-*`, `hs-app-*`                              |
+| Chat and composer   | `hs-chat*`, `hs-composer-*`, `hs-user-*`, `hs-assistant-*`                              |
+| Panels              | `hs-panel-*`, `hs-browser-*`, `hs-file-*`, `hs-document-*`, `hs-terminal-*`             |
+| Settings            | `hs-settings-*`, `hs-setting-*`, `hs-appearance-*`, `hs-provider-*`, `hs-marketplace-*` |
+| Overlays            | `hs-menu-*`, `hs-confirm-*`, `hs-sheet-*`, `hs-tooltip-*`                               |
+
+Selection uses `data-sel="true"`; settings buttons expose `data-strong` and
+`data-danger`, menu items expose `data-disabled`, and selects expose `data-open`.
+Prefer these hooks to selectors coupled to child order or inline styles.
+
+Virtual slot classes (`hs-session-slot`, `hs-subagent-slot`, `hs-project-slot`) are measured by `SidebarRowMetrics`. Give each role a
+positive uniform height; put visual padding inside its slot, without external
+margins. Theme row-height tokens provide the defaults.
+
+Approval classes can be selected directly for cosmetic changes. The final
+layer reserves presence and interaction; it does not pin typography or shape.
+
+The file tree measures `hs-file-row` too, including live density edits. Glyphs
+accept `className` for role-specific styling in both the SVG and masked-icon
+paths; `hs-glyph` and `hs-mask` identify those two renderers.

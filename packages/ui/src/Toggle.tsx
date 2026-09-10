@@ -5,11 +5,7 @@ export interface ToggleProps {
   'aria-label'?: string;
 }
 
-/**
- * The switch used by settings rows. It is a squared-off track, not a pill —
- * the product has no circular knobs.
- * @category Forms
- */
+/** A controlled settings switch. @category Forms */
 export function Toggle({ checked, onChange, disabled = false, ...rest }: ToggleProps) {
   return (
     <button
@@ -19,17 +15,9 @@ export function Toggle({ checked, onChange, disabled = false, ...rest }: ToggleP
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange?.(!checked)}
-      className="hs-toggle flex h-[23px] w-10 shrink-0 cursor-pointer items-center rounded-md border p-0.5 disabled:cursor-default"
-      style={{
-        background: checked ? 'var(--grad)' : 'var(--bubble)',
-        borderColor: checked ? 'transparent' : 'var(--line2)',
-        justifyContent: checked ? 'flex-end' : 'flex-start',
-      }}
+      className="hs-toggle"
     >
-      <span
-        className="size-[19px] rounded"
-        style={{ background: checked ? 'var(--goldink)' : 'var(--fg3)' }}
-      />
+      <span className="hs-toggle-thumb" />
     </button>
   );
 }

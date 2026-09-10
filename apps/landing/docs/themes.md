@@ -1,6 +1,6 @@
 ---
 title: Themes
-description: Writing a theme — the folder shape, the 42 tokens, the four cascade layers, the classes a theme may select on, what a theme cannot change, and the check that refuses a bad one.
+description: Writing a theme — the folder shape, the styling tokens, the four cascade layers, the classes a theme may select on, what a theme cannot change, and the check that refuses a bad one.
 section: Extending
 order: 110
 ---
@@ -52,7 +52,7 @@ tile can resolve, so it draws as if the token were absent.
 
 ## The tokens {#tokens}
 
-A theme writes custom properties on the shell, and there are **42** of them
+A theme writes custom properties on the shell, including these groups
 beyond the colour set a colourway already owns:
 
 | Group           | Count | What is in it                                                                |
@@ -69,10 +69,14 @@ beyond the colour set a colourway already owns:
 They all land on the shell, except the conversation line height. A theme may
 also scope any of them to the light scheme or the dark scheme separately.
 
-There is no corner-shape token, no icon-size token, and no spacing, row-height
-or density token — and there will not be one. A mark's size and a row's
-rhythm are layout, and layout stays the product's. Density is reached, where a
-theme should reach it at all, through the class rules below.
+Virtual sidebar rows have explicit height tokens: `--session-row-height`,
+`--subagent-row-height`, `--project-row-height`, and `--selection-bar-height`.
+Their styled slots are measured so scrolling follows the chosen density. Keep
+each slot a positive, uniform height and avoid margins on the slot itself.
+
+`--selection` and `--selection-ink` control selected rows. Switches expose
+`--switch-radius`, `--switch-thumb-radius`, `--switch-thumb`, and
+`--switch-thumb-on`. Other component geometry is styled through its classes.
 
 ## The four layers {#layers}
 
@@ -104,21 +108,19 @@ class keeps its value inline, and a theme reaches it through the token only.
 
 ## What a theme cannot change {#limits}
 
-**The approval surfaces.** A theme is arbitrary CSS in the same window as
-everything else, and a theme that hid a confirmation's text, or shrank a
-Cancel button to nothing while leaving the confirming one, would make a person
-approve something they cannot read. So the confirmation dialog, the permission
-row and the switch inside one have their display, visibility, opacity, pointer
-events, position, font size and colour pinned in `hs.guard`, which is declared
-after the theme's layer. A colourway still recolours them, because the colours
-are variables and variables inherit. A theme cannot unset them.
+**Native surfaces and content.** Operating system window controls, system
+menus, the application's identity, and the avatar artwork belong to their own
+renderers. A theme styles Hearthscale's UI, not websites opened in the browser
+or the contents of a document. Interface size remains a user's page-zoom choice.
 
-**The window caption glyphs**, beyond their colour. **The avatar rig.** The
-application's icon, its name and the operating system's own menus, which
-belong to the operating system rather than to a stylesheet. **The interface
-size**, which is page zoom rather than a theme axis. And an app's own view: a
-theme's CSS reaches the shell, and an app realm is told which scheme is in
-force and nothing more.
+**Approval operability.** Confirmation and permission surfaces expose their
+colours, typography, spacing, and shapes to themes. The final guard layer pins
+presence and interaction properties. This does not sandbox arbitrary CSS;
+install themes from authors you trust.
+
+**Embedded apps.** App realms receive the selected theme, colourway, fonts,
+glass setting, text size, and zoom. Apps build inside the supplied theme root
+with the shared UI library, so those choices reach their controls too.
 
 ## The check {#lint}
 
@@ -129,7 +131,6 @@ sheet is refused when it holds:
 - `@import`, or a `url()` pointing at `http`, `https` or `//` — the client
   reads nothing off the network, which is the whole promise;
 - `!important`, which would beat the colourway layer above it;
-- the approval-surface class names, named directly;
 - unbalanced braces. A theme's sheet is wrapped in its layer by
   concatenation, so one stray closing brace would end the wrapper early and
   drop every rule after it out of any layer at all. The check counts braces
@@ -146,9 +147,13 @@ is not indexed by settings search either, so it cannot be reached by accident.
 
 ## An example {#example}
 
-Hearthscale ships one theme beside the built-in look — Cupertino, by Alexis C,
-under the MIT licence, with its notice in the folder beside the files it
-covers. It is a complete example of all four axes at once: a shape sheet, a
-light and a dark sheet, an icon set and a font set, the last of which names
-the operating system's own faces and bundles none, because that typeface
-cannot be redistributed.
+[Cupertino](https://github.com/T-R3x3r/hearthscale-cupertino) is the installable
+example, inspired by Alexis C's MIT-licensed Obsidian Cupertino theme. Download
+the release archive, extract its `cupertino` folder into the Themes folder,
+and select it in Appearance. The desktop bundles a verified release of these
+same files. User folders take precedence over bundled folders of the same name.
+
+The repository contains CSS, light and dark colourways, Remix Icon sets,
+font-stack manifests, licences, and scripts to regenerate icons and package a
+release. Apple font files are not distributed; the stack uses installed faces.
+There is no theme marketplace installation yet.

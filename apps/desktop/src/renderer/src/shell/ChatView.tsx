@@ -178,19 +178,10 @@ function TurnRail({
   const active = hover === null ? null : marks[hover];
   return (
     <div
+      className="hs-turn-rail"
       ref={railRef}
       onMouseLeave={() => setHover(null)}
-      style={{
-        position: 'absolute',
-        left: 6,
-        top: '50%',
-        transform: 'translateY(-50%)',
-        zIndex: 5,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'flex-start',
-        padding: `${RAIL_PAD}px 8px`,
-      }}
+      style={{ padding: `${RAIL_PAD}px 8px` }}
     >
       {marks.map((mark, i) => {
         const d = hover === null ? 9 : Math.abs(i - hover);
@@ -227,52 +218,11 @@ function TurnRail({
       })}
       {active && (
         <div
-          className="hs-menu"
-          style={{
-            position: 'absolute',
-            left: 'calc(100% + 6px)',
-            top: (hover as number) * step + RAIL_PAD + step / 2,
-            transform: 'translateY(-50%)',
-            width: 320,
-            padding: '11px 13px',
-            background: 'var(--tipbg)',
-            backdropFilter: 'var(--blur-surface)',
-            WebkitBackdropFilter: 'var(--blur-surface)',
-            pointerEvents: 'none',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 7,
-          }}
+          className="hs-menu hs-turn-preview"
+          style={{ top: (hover as number) * step + RAIL_PAD + step / 2 }}
         >
-          <span
-            style={{
-              fontSize: 'var(--fs-row)',
-              fontWeight: 'var(--fw-strong)',
-              lineHeight: 1.45,
-              color: 'var(--text)',
-              display: '-webkit-box',
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: 'vertical',
-              overflow: 'hidden',
-            }}
-          >
-            {active.prompt}
-          </span>
-          {active.reply && (
-            <span
-              style={{
-                fontSize: 'var(--fs-body)',
-                lineHeight: 1.5,
-                color: 'var(--mut)',
-                display: '-webkit-box',
-                WebkitLineClamp: 3,
-                WebkitBoxOrient: 'vertical',
-                overflow: 'hidden',
-              }}
-            >
-              {active.reply}
-            </span>
-          )}
+          <span className="hs-turn-preview-title">{active.prompt}</span>
+          {active.reply && <span className="hs-turn-preview-sub">{active.reply}</span>}
         </div>
       )}
     </div>
@@ -1391,41 +1341,11 @@ export function ChatView(props: ChatViewProps) {
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <div style={{ position: 'absolute', inset: 0 }}>
-        <ThreadPrimitive.Viewport
-          ref={viewportRef}
-          className="hs-scroll"
-          style={{
-            position: 'absolute',
-            inset: 0,
-            overflow: 'hidden auto',
-            scrollbarGutter: 'stable both-edges',
-            padding: '40px 0 224px',
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
-          <div
-            style={{
-              width: '100%',
-              maxWidth: 836,
-              margin: 'auto auto 0',
-              padding: '0 32px',
-              boxSizing: 'border-box',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-            }}
-          >
+      <div className="hs-chat">
+        <ThreadPrimitive.Viewport ref={viewportRef} className="hs-scroll hs-chat-scroll">
+          <div className="hs-transcript">
             {props.forkedFrom && (
-              <span
-                style={{
-                  alignSelf: 'center',
-                  fontSize: 'var(--fs-cap)',
-                  color: 'var(--dim)',
-                  margin: '0 0 6px',
-                }}
-              >
+              <span className="hs-chat-date">
                 Forked from{' '}
                 <span
                   className="hs-hovink hs-inkmut"
@@ -1454,21 +1374,7 @@ export function ChatView(props: ChatViewProps) {
                 onAlways={(folder) => void answer(true, folder)}
               />
             )}
-            {props.serverAsk && (
-              <div
-                style={{
-                  margin: '8px 0 2px',
-                  padding: '13px 15px',
-                  borderRadius: 'var(--r-card)',
-                  border: 'var(--bw) dashed var(--cardb)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                }}
-              >
-                {props.serverAsk}
-              </div>
-            )}
+            {props.serverAsk && <div className="hs-interruption">{props.serverAsk}</div>}
 
             {running && !streamText && !ask && (
               <LiveStatus icon={<ChatIcon name={activity.icon} />} label={activity.text} />
@@ -1489,44 +1395,15 @@ export function ChatView(props: ChatViewProps) {
           />
         )}
 
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'flex',
-            justifyContent: 'center',
-            pointerEvents: 'none',
-          }}
-        >
-          <div style={{ position: 'relative', width: '100%', maxWidth: 836, height: '100%' }}>
+        <div className="hs-compose-layer">
+          <div className="hs-compose-wrap">
             <div
+              className="hs-compose-position"
               style={{
-                position: 'absolute',
-                left: 29,
-                right: 29,
                 ...(empty ? { top: 0, bottom: 0, justifyContent: 'center' } : { bottom: 6 }),
-                display: 'flex',
-                flexDirection: 'column',
-                // The column spans the whole transcript on the opening
-                // screen, where a card the transcript holds sits beneath
-                // it; only the composer itself takes the pointer.
-                pointerEvents: 'none',
               }}
             >
-              {empty && (
-                <span
-                  style={{
-                    marginBottom: 24,
-                    textAlign: 'center',
-                    fontSize: 'var(--fs-hero)',
-                    fontWeight: 'var(--fw-strong)',
-                    letterSpacing: '-0.01em',
-                    color: 'var(--text)',
-                  }}
-                >
-                  {greeting}
-                </span>
-              )}
+              {empty && <span className="hs-chat-greeting">{greeting}</span>}
               {!empty && (
                 <div
                   style={{
@@ -1547,18 +1424,6 @@ export function ChatView(props: ChatViewProps) {
                       e.preventDefault();
                       const vp = viewportRef.current;
                       vp?.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
-                    }}
-                    style={{
-                      pointerEvents: 'auto',
-                      display: 'grid',
-                      placeItems: 'center',
-                      width: 30,
-                      height: 30,
-                      backdropFilter: 'var(--blur-surface)',
-                      WebkitBackdropFilter: 'var(--blur-surface)',
-                      color: 'var(--text)',
-                      cursor: 'pointer',
-                      padding: 0,
                     }}
                   >
                     <ChevronDownGlyph size={12} />
@@ -1682,43 +1547,10 @@ function Composer({
           onDismiss={() => setClosedAt(menu.start)}
         />
       )}
-      <div
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          borderRadius: 'var(--r-card)',
-          background: 'var(--pane)',
-          backdropFilter: 'var(--blur-surface)',
-          WebkitBackdropFilter: 'var(--blur-surface)',
-          border: 'var(--bw) solid var(--tipline)',
-          boxShadow: 'inset 0 1px 0 var(--glossline), var(--shadow-float)',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        <span
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: '9%',
-            right: '9%',
-            height: 1,
-            background: 'linear-gradient(90deg,transparent,var(--glimmer) 50%,transparent)',
-            pointerEvents: 'none',
-          }}
-        />
+      <div className="hs-chat-composer">
+        <span className="hs-composer-glimmer" />
         {(attached.length > 0 || quotes.length > 0 || comments.length > 0) && (
-          <div
-            className="hs-scroll"
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 5,
-              padding: '10px 12px 0',
-              maxHeight: 104,
-              overflow: 'hidden auto',
-            }}
-          >
+          <div className="hs-scroll hs-composer-files">
             {quotes.map((quote) => (
               <FileChip
                 key={quote.id}
@@ -1758,7 +1590,7 @@ function Composer({
         )}
         <textarea
           ref={taRef}
-          className="hs-ta hs-scroll"
+          className="hs-ta hs-scroll hs-composer-input"
           value={draft}
           onChange={(e) => {
             onDraftChange(e.target.value);
@@ -1772,32 +1604,12 @@ function Composer({
             }
           }}
           placeholder="Ask anything, attach pictures or files, let it do work for you"
-          style={{
-            margin: '14px 16px 4px',
-            padding: 0,
-            border: 'none',
-            outline: 'none',
-            background: 'transparent',
-            resize: 'none',
-            fontFamily: 'var(--font-app)',
-            fontSize: 'var(--chat-size)',
-            lineHeight: 1.55,
-            color: 'var(--text)',
-          }}
         />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 8px 8px' }}>
+        <div className="hs-composer-toolbar">
           <span
-            className="hs-hovink hs-inkdim"
+            className="hs-hovink hs-inkdim hs-composer-attach"
             title="Attach"
             onClick={onPlusClick}
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 30,
-              height: 30,
-              borderRadius: 'var(--r-row)',
-              cursor: 'pointer',
-            }}
           >
             <AttachPlusGlyph size={16} />
           </span>
@@ -1813,73 +1625,22 @@ function Composer({
           )}
           <span style={{ flex: 1 }} />
           {contextPct !== null && (
-            <span
-              onClick={onCtxClick}
-              style={{
-                position: 'relative',
-                display: 'grid',
-                placeItems: 'center',
-                width: 26,
-                height: 26,
-                marginRight: 4,
-                cursor: 'pointer',
-              }}
-            >
+            <span className="hs-composer-status" onClick={onCtxClick}>
               <ContextRing pct={contextPct} />
             </span>
           )}
           {running ? (
-            <span
-              onClick={onStop}
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 30,
-                height: 30,
-                borderRadius: 'var(--r-round)',
-                background: 'var(--accent-grad)',
-                color: 'var(--accent-ink)',
-                cursor: 'pointer',
-                boxShadow: 'var(--accent-shadow)',
-              }}
-            >
+            <span className="hs-composer-stop" onClick={onStop}>
               <svg width={12} height={12} viewBox="0 0 20 20">
                 <rect x={5} y={5} width={10} height={10} rx={1.5} fill="currentColor" />
               </svg>
             </span>
           ) : draft.trim() ? (
-            <span
-              onClick={onSend}
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 30,
-                height: 30,
-                borderRadius: 'var(--r-round)',
-                background: 'var(--accent-grad)',
-                color: 'var(--accent-ink)',
-                cursor: 'pointer',
-                boxShadow: 'var(--accent-shadow)',
-              }}
-            >
+            <span className="hs-composer-send" onClick={onSend}>
               <SendGlyph size={18} />
             </span>
           ) : (
-            <span
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 30,
-                height: 30,
-                borderRadius: 'var(--r-round)',
-                background: 'var(--accent-grad-off)',
-                color: 'var(--accent-ink)',
-                cursor: 'default',
-                opacity: 0.6,
-                boxShadow:
-                  'inset 0 0 0 1px rgba(255,255,255,.18),inset 0 1.5px 0 rgba(255,255,255,.45)',
-              }}
-            >
+            <span className="hs-composer-disabled">
               <SendGlyph size={18} />
             </span>
           )}
@@ -1920,16 +1681,7 @@ function PromptPicture({ image, sessionId }: { image: TurnImage; sessionId: stri
     <DescribedImage
       picture={
         picture ? (
-          <img
-            src={picture}
-            alt={image.name}
-            style={{
-              maxWidth: '100%',
-              maxHeight: 260,
-              borderRadius: 'var(--r-mark)',
-              display: 'block',
-            }}
-          />
+          <img className="hs-prompt-picture" src={picture} alt={image.name} />
         ) : (
           <FileChip mark={<DocGlyph size={13} />} name={image.name} title={image.path} />
         )
@@ -1987,46 +1739,17 @@ const UserBubble = memo(function UserBubble({
   pager: { index: number; count: number; onStep: (delta: -1 | 1) => void } | null;
 }) {
   const action = (title: string, glyph: ReactNode, onClick: () => void) => (
-    <span
-      className="hs-hovink hs-inkdim"
-      title={title}
-      onClick={onClick}
-      style={{
-        display: 'grid',
-        placeItems: 'center',
-        width: 24,
-        height: 24,
-        cursor: 'pointer',
-      }}
-    >
+    <span className="hs-hovink hs-inkdim hs-chat-action" title={title} onClick={onClick}>
       {glyph}
     </span>
   );
   return (
-    <div
-      className="hs-turn"
-      data-turn={id}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'flex-end',
-        gap: 5,
-        margin: '12px 0 2px',
-      }}
-    >
+    <div className="hs-turn hs-user-turn" data-turn={id}>
       {images.map((image) => (
         <PromptPicture key={image.handle} image={image} sessionId={sessionId} />
       ))}
       {files.length > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            justifyContent: 'flex-end',
-            gap: 5,
-            maxWidth: '62%',
-          }}
-        >
+        <div className="hs-user-files">
           {files.map((file) => (
             <FileChip
               key={file.handle}
@@ -2051,7 +1774,7 @@ const UserBubble = memo(function UserBubble({
       )}
       {editing !== null ? (
         <textarea
-          className="hs-ta"
+          className="hs-ta hs-user-edit"
           autoFocus
           value={editing}
           onChange={(e) => onEditChange(e.target.value)}
@@ -2065,62 +1788,13 @@ const UserBubble = memo(function UserBubble({
             }
           }}
           rows={Math.min(12, Math.max(1, editing.split('\n').length))}
-          style={{
-            width: '62%',
-            padding: '9px 14px',
-            fontSize: 'var(--chat-size)',
-            lineHeight: 1.5,
-            borderRadius: 'var(--r-mark) var(--r-mark) var(--r-xs) var(--r-mark)',
-            background: 'var(--bubu)',
-            color: 'var(--bubut)',
-            border: 'var(--bw) solid var(--accent)',
-            outline: 'none',
-            resize: 'none',
-            fontFamily: 'inherit',
-            boxSizing: 'border-box',
-          }}
         />
       ) : (
-        text && (
-          <span
-            style={{
-              maxWidth: '62%',
-              padding: '9px 14px',
-              fontSize: 'var(--chat-size)',
-              lineHeight: 1.5,
-              borderRadius: 'var(--r-mark) var(--r-mark) var(--r-xs) var(--r-mark)',
-              background: 'var(--bubu)',
-              color: 'var(--bubut)',
-              whiteSpace: 'pre-wrap',
-            }}
-          >
-            {text}
-          </span>
-        )
+        text && <span className="hs-user-bubble">{text}</span>
       )}
-      <div
-        className="hs-abar"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 2,
-          paddingRight: 2,
-          margin: '-3px 0 -5px',
-        }}
-      >
+      <div className="hs-abar hs-user-actions">
         {pager && (
-          <span
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2,
-              marginRight: 6,
-              fontFamily: 'var(--font-mono)',
-              fontSize: 'var(--fs-mono)',
-              color: 'var(--dim)',
-              userSelect: 'none',
-            }}
-          >
+          <span className="hs-chat-pager">
             <span
               className={pager.index > 0 ? 'hs-hovink' : undefined}
               onClick={pager.index > 0 ? () => pager.onStep(-1) : undefined}
@@ -2192,18 +1866,9 @@ const AssistantTurn = memo(function AssistantTurn({
   const diff = turnDiff(changed, repos);
   const timed = turn.running ? startedAt !== null : turn.workedMs !== undefined;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+    <div className="hs-turn-details">
       {timed && (
-        <div
-          style={{
-            padding: '4px 4px 8px',
-            borderBottom: 'var(--bw) solid var(--line)',
-            fontSize: 'var(--fs-md)',
-            color: 'var(--mut)',
-            fontVariantNumeric: 'tabular-nums',
-            userSelect: 'none',
-          }}
-        >
+        <div className="hs-turn-summary">
           {turn.running ? (
             <>
               Working for <Elapsed since={startedAt!} />
@@ -2214,7 +1879,7 @@ const AssistantTurn = memo(function AssistantTurn({
         </div>
       )}
       {tools.length > 0 && turn.running && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 7, margin: '6px 0 2px' }}>
+        <div className="hs-turn-section">
           {tools.map((tool) => (
             <ToolLine
               key={tool.callId}
@@ -2228,26 +1893,9 @@ const AssistantTurn = memo(function AssistantTurn({
         </div>
       )}
       {tools.length > 0 && !turn.running && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 7, margin: '6px 0 0' }}>
-          <div
-            className="hs-work"
-            onClick={() => onToggleWorked(turn.id)}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              margin: '0 -4px',
-              cursor: 'pointer',
-            }}
-          >
-            <span
-              style={{
-                display: 'grid',
-                placeItems: 'center',
-                width: 24,
-                height: 24,
-                flex: 'none',
-              }}
-            >
+        <div className="hs-work-group">
+          <div className="hs-work hs-work-toggle" onClick={() => onToggleWorked(turn.id)}>
+            <span className="hs-work-mark">
               <ChatIcon name={summaryIcon(tools, toolIcons)} />
             </span>
             {/* The sentence itself is the link, so the row keeps opening
@@ -2272,26 +1920,8 @@ const AssistantTurn = memo(function AssistantTurn({
             </span>
           </div>
           {workedOpen && (
-            <div
-              style={{
-                position: 'relative',
-                padding: '0 0 0 28px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 4,
-              }}
-            >
-              <span
-                style={{
-                  position: 'absolute',
-                  left: 11,
-                  top: 2,
-                  bottom: 2,
-                  width: 2,
-                  borderRadius: 'var(--r-xs)',
-                  background: 'var(--sline)',
-                }}
-              />
+            <div className="hs-tool-list">
+              <span className="hs-tool-line" />
               {tools.map((tool) => (
                 <ToolLine
                   key={tool.callId}
@@ -2326,50 +1956,26 @@ const AssistantTurn = memo(function AssistantTurn({
         </div>
       )}
       {turn.text && (
-        <div className="hs-turn" style={{ display: 'flex', flexDirection: 'column' }}>
-          <div
-            className="hs-md"
-            style={{
-              fontSize: 'var(--chat-size)',
-              lineHeight: 'var(--chat-lh)',
-              color: 'var(--text)',
-              margin: '6px 0 2px',
-            }}
-          >
+        <div className="hs-turn hs-assistant-turn">
+          <div className="hs-md hs-assistant-text">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
               {turn.text}
             </ReactMarkdown>
           </div>
           {!turn.running && (
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '1px 0 2px -5px' }}
-            >
-              <div className="hs-abar" style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <div className="hs-assistant-footer">
+              <div className="hs-abar hs-assistant-actions">
                 <span
-                  className="hs-hovink hs-inkdim"
+                  className="hs-hovink hs-inkdim hs-chat-action"
                   onClick={() => void navigator.clipboard.writeText(turn.text)}
-                  style={{
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 24,
-                    height: 24,
-                    cursor: 'pointer',
-                  }}
                 >
                   <CopyGlyph />
                 </span>
                 {onFork && (
                   <span
-                    className="hs-hovink hs-inkdim"
+                    className="hs-hovink hs-inkdim hs-chat-action"
                     title="Fork from here"
                     onClick={onFork}
-                    style={{
-                      display: 'grid',
-                      placeItems: 'center',
-                      width: 24,
-                      height: 24,
-                      cursor: 'pointer',
-                    }}
                   >
                     <ForkGlyph size={13} />
                   </span>
@@ -2400,59 +2006,21 @@ function ToolLine({
   const phrase = toolPhrase(tool.name, tool.arguments, tool.done, icon);
   if (!tool.done) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 24 }}>
-          <span
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 24,
-              height: 24,
-              color: 'var(--dim)',
-              flex: 'none',
-            }}
-          >
+      <div className="hs-tool">
+        <div className="hs-running-tool-header">
+          <span className="hs-running-tool-mark">
             <ChatIcon name={phrase.icon} />
           </span>
-          <span style={{ fontSize: 'var(--fs-md)', color: 'var(--mut)' }}>{phrase.text}…</span>
+          <span className="hs-running-tool-label">{phrase.text}…</span>
         </div>
-        {tool.output && (
-          <pre
-            className="hs-scroll"
-            style={{
-              margin: '0 0 0 14px',
-              padding: '8px 11px',
-              maxHeight: 180,
-              overflow: 'auto',
-              borderRadius: 'var(--r-row)',
-              background: 'var(--tipbg)',
-              border: 'var(--bw) solid var(--tipline)',
-              fontFamily: 'var(--font-mono)',
-              fontSize: 'var(--fs-mono-xs)',
-              lineHeight: 1.6,
-              color: 'var(--mut)',
-              whiteSpace: 'pre-wrap',
-            }}
-          >
-            {tool.output}
-          </pre>
-        )}
+        {tool.output && <pre className="hs-scroll hs-tool-output">{tool.output}</pre>}
       </div>
     );
   }
   const marker = tool.result ? IMAGE_MARKER.exec(tool.result) : null;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <div
-        className="hs-work"
-        onClick={onToggle}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          margin: '0 -4px',
-          cursor: 'pointer',
-        }}
-      >
+    <div className="hs-tool">
+      <div className="hs-work hs-work-toggle" onClick={onToggle}>
         <span
           className={tool.isError ? 'hs-inkbad' : undefined}
           style={{

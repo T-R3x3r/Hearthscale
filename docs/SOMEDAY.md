@@ -109,19 +109,13 @@ hook belongs to the host-drawn browser surface, not the browser app; and the
 connector rule that a new tool name waits on a card would raise one per
 navigation. _Trigger:_ the standard leaving the flag stage in stable Chromium.
 
-**Themes.** Obsidian-level: a theme is a folder with `manifest.json` and one
-`theme.css`, no code; ~150 tokens for a credible rebrand (Hearthscale has 55
-today; Obsidian documents 639 and its most-installed theme sets 409); light
-and dark on `data-theme`; documented `hs-*` class names as versioned API (the
-top maintenance cost in Obsidian is undocumented class names that move); an
-explicit `@layer` cascade (base → components → theme → snippets) and no
-`!important` in themes; a snippets folder; hot reload of `theme.css`; theme
-settings declared in the manifest and rendered by the shell. Themes are
-client-local files; only the selection follows the user; the shell pushes the
-theme string into every app realm. What a theme cannot change, even in
-Obsidian: the app icon, the app name, native menus. Frontend work entirely.
-_Trigger:_ the app contract shipping — the class names must be documented
-before it (`PLATFORM.md` §13, Slice 3); the rest when the frontend plan says.
+**Theme snippets and declared theme settings.** Folder themes, independent
+colourways/fonts/icons, cascade layers, documented component hooks, hot reload,
+and app-realm appearance propagation are built under launch plan 09 (updated
+2026-09-10). The remaining ideas are a snippets folder and theme settings declared
+in the manifest and rendered by the shell. _Trigger:_ theme authors encounter
+recurring customisation needs that cannot be expressed by the existing axes.
+Theme marketplace integration is mapped, not built, in launch plan 07.
 
 **Avatar presets and colorways** as theme content, spec JSON only; the rig is
 vendored and never patched.

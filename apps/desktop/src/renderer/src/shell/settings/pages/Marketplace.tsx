@@ -288,19 +288,9 @@ export function MarketplacePage({
             {rows.map((entry) => (
               <div
                 key={entry.id}
-                className="hs-hovbox"
+                className="hs-hovbox hs-market-row"
                 data-row={`m-${entry.id}`}
                 onClick={() => onOpen(entry.id)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  padding: '11px 8px',
-                  margin: '0 -8px',
-                  borderRadius: 'var(--r-row)',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                }}
               >
                 <EntryMark entry={entry} size={40} />
                 <span
@@ -381,26 +371,14 @@ function EntryMark({ entry, size }: { entry: MarketEntry; size: number }) {
   const role: UiIconName =
     entry.kind === 'connector' ? 'connectors' : entry.kind === 'plugin' ? 'plugin' : 'app';
   return (
-    <span
-      style={{
-        display: 'grid',
-        placeItems: 'center',
-        width: size,
-        height: size,
-        borderRadius: 'var(--r-row)',
-        background: 'var(--hov)',
-        boxShadow: 'inset 0 1px 0 var(--glossline), var(--ring)',
-        color: 'var(--mut)',
-        flex: 'none',
-      }}
-    >
+    <span className="hs-market-mark" style={{ width: size, height: size }}>
       {src ? (
         <img
+          className="hs-market-icon"
           src={src}
           alt=""
           width={Math.round(size * 0.62)}
           height={Math.round(size * 0.62)}
-          style={{ borderRadius: 'var(--r-xs)', filter: 'drop-shadow(0 0 1px var(--glimmer))' }}
         />
       ) : (
         <UiIcon name={role} size={Math.round(size * 0.55)} />

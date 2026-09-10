@@ -12,17 +12,12 @@ import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type { ServerAppStatus } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
 import { generateColourway } from '../shared/colourway.ts';
-import {
-  listSets,
-  readFontSet,
-  readIconSet,
-  type FontSetData,
-  type IconSetData,
-} from '../shared/interface.ts';
+import { listSets, readFontSet, readIconSet } from '../shared/interface.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 import type { Appearance } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
-import { listThemes, readTheme, type ThemeData } from '../shared/theme.ts';
+import { listThemes, readTheme } from '../shared/theme.ts';
+import { readWornAppearance, type WornAppearance } from '../shared/worn-appearance.ts';
 
 // Where the session server listens and the keychain token that speaks to
 // it, from the main process — never from the command line, which any code
@@ -40,30 +35,7 @@ const fontsDir = join(sharedDir, 'fonts');
 if (sharedDir) for (const dir of [iconsDir, fontsDir]) mkdirSync(dir, { recursive: true });
 const fontDirs = [fontsDir, process.env.HEARTHSCALE_BUNDLED_FONTS_DIR ?? ''];
 
-/** What a preference wears on each axis, each read on its own: the theme,
- *  the sheet each scheme takes its colours from, the icon set and the font.
- *  Null on an axis is the built-in look, and so is a folder that is gone or
- *  carries a problem — the surface says which. */
-interface WornAppearance {
-  theme: ThemeData | null;
-  light: string | null;
-  dark: string | null;
-  icons: IconSetData | null;
-  font: FontSetData | null;
-}
-
-const sound = (folder: string): ThemeData | null => {
-  const theme = readTheme(themeDirs, folder);
-  return theme && theme.problems.length === 0 ? theme : null;
-};
-
-const worn = (prefs: Appearance): WornAppearance => ({
-  theme: prefs.theme ? sound(prefs.theme) : null,
-  light: prefs.light ? (sound(prefs.light)?.light ?? null) : null,
-  dark: prefs.dark ? (sound(prefs.dark)?.dark ?? null) : null,
-  icons: prefs.icons ? readIconSet([iconsDir], themeDirs, prefs.icons) : null,
-  font: prefs.font ? readFontSet(fontDirs, themeDirs, prefs.font) : null,
-});
+const worn = (prefs: Appearance) => readWornAppearance(prefs, themeDirs, [iconsDir], fontDirs);
 
 /** The one thing a walkthrough writes: which sequences have been finished
  *  on this machine. `client` is the client's own first run; every other

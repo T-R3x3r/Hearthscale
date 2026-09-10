@@ -251,6 +251,86 @@ files six and 36).
 
 ---
 
+## Installable Cupertino and complete styling - decided 2026-09-10
+
+Cupertino is maintained in `T-R3x3r/hearthscale-cupertino`, a separate public
+repository containing the same folder format community authors use. Hearthscale
+ships a pinned, SHA-256-verified release of that repository, fetched when preparing
+the desktop build. The client loads it through the ordinary theme reader and never
+fetches theme assets at runtime. No Cupertino CSS, glyph generator or theme-name
+conditional belongs in the product source. A person can also copy the release folder
+into the user themes directory and select or remove it in Appearance.
+
+The visual reference is Obsidian Cupertino's macOS element set, with compact rounded
+text controls, softly rounded sidebar and content surfaces, blue selected navigation,
+subtle shadows, clear focus feedback and light/dark materials. Circular icon buttons
+and capsule switches have their own geometry; the mark radius must not turn text
+buttons, pickers or chat bubbles into pills. Colourways continue to control the accent,
+and the font and icon pickers remain independent.
+
+Themeable component presentation belongs in `packages/ui` styles under `hs.base`,
+with stable `hs-*` classes and state attributes. Inline styles are reserved for data
+and measured layout (for example a dragged position or virtual-list spacer), or token
+inputs; they must not block a theme from changing a component's appearance. Switch
+track/thumb geometry, focus rings, selected foreground/background and the frame's
+surfaces are explicit theme inputs. Virtual-list row measurements must follow the
+rendered themed rows, so a density change cannot break scrolling.
+
+Approval controls may be styled, including their switches, text, fill, corners and
+shadows. The guard layer keeps their presence and operability; it does not prescribe
+their cosmetic appearance. Native operating-system surfaces, embedded third-party
+websites and the avatar rig are outside the CSS theme boundary. This supersedes the
+blanket class-name ban and the pinned cosmetic declarations in section 5, and the bundled
+source location and global pill radius in section 11.
+
+App realms receive the validated theme stylesheet, selected colourway, font faces
+and font choices, chat size, glass factor and interface zoom over the local Electron
+handoff. The realm root carries the same `hs-shell` token scope. This supersedes section 12's
+scheme-only handoff; apps use the same published classes and layers as the shell.
+The generic product component tokens resolve from the shell palette when nested in
+that scope, so cards and buttons cannot retain a different accent. Embedded documents
+and websites keep their own styling.
+
+Marketplace currently installs apps/plugins and connectors only. Theme marketplace
+work is mapped in plan 07, **Theme catalogue and installation**; the integration is
+not part of this styling slice. No unused registry fields or installer stubs are added.
+
+### Implementation and verification - 2026-09-10
+
+The published example is `T-R3x3r/hearthscale-cupertino`, release `v1.0.1`.
+`tools/release/themes.json` pins its archive and SHA-256. Cold staging fetched
+and verified the public release; subsequent desktop builds used the verified cache.
+The product's vendored Cupertino folder and icon generator are deleted.
+
+The shell's component presentation lives in `packages/ui/src/shell.css`, with
+state hooks for selection, controls and dialogs. Shared buttons, switches, fields,
+segments, cards and menus expose their presentation through classes too. Interface
+glyphs accept class names in both the SVG and drop-in mask paths. The sidebar and
+file tree measure their styled row slots. App stylesheets enter `hs.base`; a realm
+wears the selected theme and colourway, and a separate preference sheet preserves
+font, glass and text settings when app code replaces its own inline layout.
+Realm view backgrounds are transparent; the CSS root paints its themed surface.
+
+Manual verification used the real Windows Electron client with an isolated data
+root. Installed the release archive through the user theme folder; inspected light
+and dark Appearance, General, search fields, selected navigation, switches, menus,
+chat composer, a user bubble and a confirmation dialog (cancelled). Selected the
+built-in shape and then Cupertino again; mixed Cupertino with Ember's dark colours.
+A live CSS edit changed session slots from 30px to 44px and visible rows from 28px
+to 42px, then restored them. Installed/enabled Ash and Artifacts in the scratch
+profile and opened the Artifact realm; inspected the theme sheet, selected accent,
+font stack and glass setting, including a live switch to light mode.
+
+`pnpm typecheck`, `pnpm lint`, and `pnpm build` passed. No programmatic tests were
+written or run. Repository-wide `pnpm format:check` reports pre-existing formatting
+issues outside this change (including launch research and the generated icon table).
+Touched source files pass formatting checks.
+
+macOS/Linux native rendering, a long-running conversation with live tool cards, and
+large-list scrolling under several densities are not verified by this Windows pass.
+The file-tree measurement is typechecked and built but still needs a large-folder
+UI pass. Theme marketplace integration remains mapped rather than implemented.
+
 ## Design
 
 ### 1. A theme is the colourway folder with more files in it
@@ -569,14 +649,10 @@ the turn mark's gradient (F16) — so beside the 70 that exist today the vocabul
 with the remainder being per-component surface colour, which is what the `hs-*` class
 API supplies.
 
-**There is no spacing, row-height or density token, and there will not be one.** The
-shell's inline spacing has no ladder to extract: counted today, the renderer's inline
-`gap` uses twelve distinct values (27 × 8, 20 × 2, 17 × 10, 14 × 6, 9 × 7, 8 × 12 and a
-tail) and its `padding` shorthand about thirty. A token set over that would be invented
-rather than found, and a theme would still have to know which surface wore which.
-Density is reached the other way — through the class rule (§5), which is how the port's
-24px controls and `4px 12px` menu rows land. `.hs-tog`'s 40 × 23 and `.hs-range`'s
-180 × 4 are already class rules in `theme.css` and are already reachable.
+**Density - revised 2026-09-10.** Component class rules own spacing. Virtual
+sidebar slots additionally expose positive role height tokens and are measured from
+the styled DOM. File-tree virtualization measures its styled row too. This keeps
+scroll offsets consistent with theme density instead of assuming fixed pixel rows.
 
 **Scope.** All of them land on `.hs-shell` except `--chat-lh`, which sits beside its
 partner. `.hs-app` keeps `--r/--r-sm/--r-lg` and
@@ -664,32 +740,18 @@ names are already versioned API. Three limits, each with its answer:
    `box-shadow`, `padding`, `gap`, `height` or `min-height` on an element that carries
    an `hs-*` class a base rule also styles.**
 
-2. **A theme must not be able to hide a consent surface.** Obsidian's "the file is the
-   user's, so let it hide what it likes" does not carry here: the Hearthscale shell is
-   also the approval surface for tool grants and destructive actions (`ShellConfirm`
-   from `ChatView.tsx:1214`, `Shell.tsx:1281` and `Permissions.tsx:207`;
-   `GrantGroups.tsx`), and a theme is arbitrary CSS in the same renderer, layered
-   above the base. A theme that hid a confirm dialog's body text, or shrank "Cancel" to
-   nothing while leaving the confirming action, would make a person approve something
-   they cannot read.
-
-   The answer is the fourth layer. `hs.guard` is declared last, after `hs.colourway`,
-   and holds one rule each for `.hs-confirm` and its title, body and both buttons, for
-   `.hs-grantrow`, and for the `.hs-tog` inside one — three classes, all already in
-   `packages/ui/CLASSES.md` — pinning `display`, `visibility`, `opacity`,
-   `pointer-events`, `position`, `font-size` and `color`. Those rules resolve through tokens, so a **colourway**
-   still recolours them — a colourway assigns variables, and a variable is inherited,
-   not overridden per rule. A **theme** cannot unset them, because `hs.guard` beats
-   `hs.theme`. The lint (limit 3) also rejects a theme sheet that names those classes
-   directly, so the common mistake is reported rather than merely overruled.
+2. **Approval presentation - revised 2026-09-10.** Themes may style confirmation
+   and permission surfaces directly. The guard pins `display`, `visibility`,
+   `opacity`, `pointer-events`, and `position`; base rules own colour, type, geometry
+   and spacing. Arbitrary CSS is trusted author code, not a security boundary. The
+   guard preserves the product's ordinary operability conventions, not protection
+   against every possible hostile selector or custom property.
 
 3. **A theme must stay offline and must not break out of its layer.** A load-time lint
    rejects a sheet and names the file and line when it contains:
    - `@import`, `url(http`, `url(https`, `url(//` — the client stays offline and
      private, which is `docs/archive/PLATFORM.md` §1's promise;
    - `!important` — it would beat the colourway layer above it;
-   - `.hs-confirm`, `.hs-grantrow` or `.hs-tog` named directly, which are the
-     approval-surface class names of limit 2;
    - **unbalanced braces.** The layer is applied by string concatenation
      (`@layer hs.theme { ${themeCss} }`), so one stray top-level `}` closes the wrapper
      early and every rule after it is parsed **unlayered** — and an unlayered rule beats
@@ -930,6 +992,11 @@ second mechanism.
 
 ### 11. Cupertino: the proof, and a port
 
+**Source and styling revised 2026-09-10.** The dated decision above replaces the
+initial port below: source and release tooling live in the external theme repository,
+the desktop pins its archive and checksum, and component-specific geometry replaces
+the global pill radius. The following values record the initial 2026-09-06 port.
+
 One bundled theme at `apps/desktop/resources/themes/cupertino/`, carrying
 `manifest.json`, `LICENSE.txt`, `theme.css`, `light.css`, `dark.css`, `icons/` and
 `fonts/`. It is a **port of `aaaaalexis/obsidian-cupertino` 3.2.12 under MIT**: its
@@ -1020,14 +1087,12 @@ the Appearance page), `apps/desktop/src/main/index.ts` (the themes-folder creati
 two watchers, the frame reader) and — for the layer wrapping only —
 `apps/landing/src/app/app.css` and `apps/landing/src/site.css`.
 
-**A theme's CSS does not reach app realms at launch.** A realm receives `data-theme`
-only, as today. Reason: injecting an author's CSS into a third-party document is a
-security and stability surface that buys almost nothing at launch — Ash, the chat app a
-person installs from the marketplace, declares `contributes.main.kind: 'core-session'`,
-so the shell draws its transcript and no realm is on screen in the ordinary case. An
-app reaches the transcript's look by **naming** a chat role instead (§7), which is the
-seam that actually matters and the one the shell renderer can accept safely. The wider
-push is in Deferred with its trigger.
+**App realms - revised 2026-09-10.** The desktop sends the effective scheme,
+validated shape and colourway sheets, local font faces, glass factor, text size and
+zoom through realm IPC. The preload applies them to the supplied root and updates
+them without discarding the app DOM. The platform's realm CSP permits data font
+faces; app stylesheets are loaded in `hs.base` so theme rules can override them. No network CSS is introduced. Product component tokens map to shell palette
+roles in this scope so shared UI controls inherit the selected colours.
 
 ### 13. What this plan provides, and what it assumes
 

@@ -170,6 +170,7 @@
     "SideWideGlyph": "src/shell-icons.tsx",
     "SidebarIcon": "src/icons.tsx",
     "SidebarItem": "src/SidebarItem.tsx",
+    "SidebarRowMetrics": "src/SidebarRowMetrics.tsx",
     "SignOutIcon": "src/icons.tsx",
     "SkillsGlyph": "src/shell-icons.tsx",
     "StackedLockup": "src/Logo.tsx",

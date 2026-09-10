@@ -44,16 +44,6 @@ const STATUS_WORDS: Record<ProviderStatus['status'], string> = {
   error: 'Not usable',
 };
 
-const field: CSSProperties = {
-  padding: '6px 10px',
-  borderRadius: 'var(--r-row)',
-  border: 'var(--bw) solid var(--cardb)',
-  background: 'var(--hov)',
-  color: 'var(--text)',
-  fontSize: 'var(--fs-body)',
-  outline: 'none',
-};
-
 const note: CSSProperties = { fontSize: 'var(--fs-sm)', color: 'var(--mut)' };
 
 const KEY_HELP =
@@ -107,7 +97,8 @@ function FieldRow({
         {help && <HelpTip text={help} />}
       </span>
       <input
-        style={{ ...field, width: 280 }}
+        className="hs-in hs-provider-field"
+        style={{ width: 280 }}
         {...(password && { type: 'password' })}
         placeholder={placeholder}
         value={draft}
@@ -314,17 +305,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
         each other.
       </div>
       {offering && (
-        <div
-          data-row="add-computer"
-          style={{
-            padding: '12px 14px',
-            borderRadius: 'var(--r-mark)',
-            border: 'var(--bw) dashed var(--cardb)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}
-        >
+        <div className="hs-provider-box" data-row="add-computer">
           {listing === null && <span style={note}>Reading your computers…</span>}
           {listing === 'unlinked' && (
             <span style={note}>
@@ -477,26 +458,18 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
         Add provider
       </SettingsSection>
       {adding && (
-        <div
-          data-row="add"
-          style={{
-            padding: '12px 14px',
-            borderRadius: 'var(--r-mark)',
-            border: 'var(--bw) dashed var(--cardb)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}
-        >
+        <div className="hs-provider-box" data-row="add">
           <div style={{ display: 'flex', gap: 8 }}>
             <input
-              style={{ ...field, width: 160 }}
+              className="hs-in hs-provider-field"
+              style={{ width: 160 }}
               placeholder="label (e.g. OpenRouter)"
               value={draft.label}
               onChange={(e) => setDraft({ ...draft, label: e.target.value })}
             />
             <input
-              style={{ ...field, flex: 1 }}
+              className="hs-in hs-provider-field"
+              style={{ flex: 1 }}
               placeholder="https://openrouter.ai/api/v1"
               value={draft.baseUrl}
               onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
@@ -504,14 +477,16 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
+              className="hs-in hs-provider-field"
               type="password"
-              style={{ ...field, flex: 1 }}
+              style={{ flex: 1 }}
               placeholder="key — goes to the OS keychain, never a file"
               value={draft.key ?? ''}
               onChange={(e) => setDraft({ ...draft, key: e.target.value })}
             />
             <input
-              style={{ ...field, width: 160 }}
+              className="hs-in hs-provider-field"
+              style={{ width: 160 }}
               placeholder="context window"
               value={draft.contextTokens ?? ''}
               onChange={(e) =>

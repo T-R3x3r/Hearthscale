@@ -2078,3 +2078,35 @@ were canon.
 | A review queue, a reviewed badge and any turnaround promise | a person to staff it; Zed's 394 and Raycast's 289 open pull requests are what a queue costs a team with staff |
 | Namespacing an app id by its publisher | a squatted id that matters — it changes `APP_ID_PATTERN` and the folder name under `<data>/apps/`, so it is a contract and a filesystem change, not a registry field |
 | A crawler over a GitHub topic, and any GitHub API call from a user's machine | never; Search caps at 1,000 results and sees no private repository, and a per-user GitHub credential is the HACS design this plan refuses |
+
+## Theme catalogue and installation - mapped 2026-09-10
+
+The implemented catalogue and installer cover apps/plugins and connectors; there is
+no theme kind or theme install endpoint. Plan 09's separate Cupertino repository is
+the reference artifact for extending this system. This is the implementation map,
+not a claim that marketplace theme installation is built.
+
+- Add a distinct theme entry to the catalogue union, with publisher, version,
+  compatible theme API major, source repository, preview, immutable artifact URL and
+  SHA-256. Keep theme files out of app manifests and app hosts; they execute no code.
+- A theme release contains the ordinary manifest, CSS, optional local icons/fonts
+  and licence notices. The registry validates the same format as the client, rejects
+  remote CSS assets and unsafe archive paths, and mirrors verified release artifacts.
+- Theme installation is machine-local client work: stage the archive, verify its
+  hash and compatibility, validate all sheets/assets, then atomically publish under
+  `<shared>/themes/<id>`. Do not route it through the platform's app installer or
+  grant broker. The client can browse the same catalogue even when paired remotely.
+- Marketplace gains Themes browse/detail/install/update/remove. Install leaves the
+  current appearance alone; **Apply** writes only the axes supplied by the theme,
+  exactly as Appearance does. Removal clears selected axes belonging to the removed
+  installation; updates preserve the user's independent axis choices.
+- Keep the last verified catalogue for offline browsing and all installed theme
+  files for offline use. Surface failed downloads, incompatible theme versions and
+  validation errors. A theme update must never leave a partial folder installed.
+- Verify a community release through browse, install, Apply, mixed colourway/font/
+  icon choices, update, removal, disconnected use and failed download/validation on
+  each supported desktop platform before declaring this integration built.
+
+Trigger: the theme marketplace slice is scheduled after the installable Cupertino
+example and styling API are reviewed. No additional registry URL or parallel theme
+marketplace is introduced.

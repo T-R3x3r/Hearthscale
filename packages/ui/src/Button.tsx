@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 export type ButtonVariant = 'gold' | 'outline' | 'ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -28,12 +28,6 @@ const VARIANTS: Record<ButtonVariant, string> = {
   gold: 'border-0 hover:brightness-105',
   outline: 'border bg-transparent hover:border-(--fg2) hover:text-(--fg)',
   ghost: 'border-0 bg-transparent hover:bg-(--hover) hover:text-(--fg)',
-};
-
-const VARIANT_STYLE: Record<ButtonVariant, CSSProperties> = {
-  gold: { background: 'var(--grad)', color: 'var(--goldink)' },
-  outline: { borderColor: 'var(--line2)', color: 'var(--fg2)' },
-  ghost: { color: 'var(--fg2)' },
 };
 
 /**
@@ -73,7 +67,7 @@ export function Button({
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{ ...VARIANT_STYLE[variant], ...style }}
+      style={style}
     >
       {icon}
       {children}
@@ -118,13 +112,6 @@ export function IconButton({
       : variant === 'bordered'
         ? 'border hover:border-(--gold)'
         : 'border-0 hover:brightness-105';
-  const variantStyle: CSSProperties =
-    variant === 'ghost'
-      ? { color: 'var(--fg3)' }
-      : variant === 'bordered'
-        ? { borderColor: 'var(--line2)', background: 'var(--panel2)', color: 'var(--fg)' }
-        : { background: 'var(--grad)', color: 'var(--goldink)' };
-
   return (
     <button
       {...rest}
@@ -141,7 +128,7 @@ export function IconButton({
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{ ...variantStyle, ...style }}
+      style={style}
     >
       {children}
     </button>

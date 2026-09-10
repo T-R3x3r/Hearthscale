@@ -34,18 +34,13 @@ export function TextField({
   return (
     <div className="hs-text-field" data-variant={appearance}>
       <label htmlFor={inputId} className="mb-2 block text-[13.5px] font-medium">
-        {label}{' '}
-        {labelNote && (
-          <span className="font-normal" style={{ color: 'var(--fg3)' }}>
-            {labelNote}
-          </span>
-        )}
+        {label} {labelNote && <span className="hs-field-note font-normal">{labelNote}</span>}
       </label>
       <input
         {...rest}
         id={inputId}
         className={[
-          'w-full rounded-(--r) border outline-none focus:border-(--gold)',
+          'hs-field-input w-full rounded-(--r) border outline-none focus:border-(--gold)',
           appearance === 'code'
             ? 'px-3.5 py-3 font-mono text-[19px] tracking-[0.2em] uppercase'
             : 'px-3.5 py-[11px] text-sm',
@@ -53,18 +48,9 @@ export function TextField({
         ]
           .filter(Boolean)
           .join(' ')}
-        style={{
-          borderColor: 'var(--line2)',
-          background: 'var(--panel2)',
-          color: 'var(--fg)',
-          ...style,
-        }}
+        style={style}
       />
-      {hint && (
-        <p className="mt-2 mb-0 text-[12.5px]" style={{ color: 'var(--fg3)' }}>
-          {hint}
-        </p>
-      )}
+      {hint && <p className="hs-field-hint mt-2 mb-0 text-[12.5px]">{hint}</p>}
     </div>
   );
 }

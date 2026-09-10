@@ -71,3 +71,23 @@ installer to `%LOCALAPPDATA%\hearthscale-package`.
 - `app-host.cjs` is forked with Node's permission model over real paths, so it
   and the iroh worker ship outside the archive, in `resources\host\`, with
   `@number0/iroh` beside them in `resources\node_modules\`.
+
+## Themes
+
+`dev`, `start`, `build`, and release staging run `tools/release/stage-themes.mjs`.
+Its `themes.json` pins an HTTPS archive and SHA-256 for each external bundled
+theme. The verified archive is cached in the OS temporary directory; a warm
+build needs no download. A cold build needs access to its release URL. Runtime
+reads installed resource folders and user themes without network access.
+
+Cupertino is developed and released in
+[T-R3x3r/hearthscale-cupertino](https://github.com/T-R3x3r/hearthscale-cupertino).
+Do not edit its generated `resources/themes/cupertino` directory: publish a
+release and update the pin. Authors can also install the same folder through
+Appearance's Themes folder. Marketplace installation for themes is mapped in
+launch plan 07, but is not implemented.
+
+`shared/worn-appearance.ts` resolves the independent appearance axes for the
+shell and app realms. `shared/realm-appearance.ts` carries the rendered theme,
+colourway, font faces, glass factor, text size and zoom. Realm changes arrive
+through the preload and preserve the app's DOM and local state.

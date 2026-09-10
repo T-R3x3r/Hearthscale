@@ -108,16 +108,8 @@ export function SettingsView(props: {
       : [{ name: pageName(props.page, props.apps) }];
   const body = props.hits ? (
     <>
-      <span
-        style={{
-          fontSize: 'var(--fs-title)',
-          fontWeight: 'var(--fw-strong)',
-          color: 'var(--text)',
-        }}
-      >
-        Search
-      </span>
-      <span style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', marginBottom: 14 }}>
+      <span className="hs-settings-title">Search</span>
+      <span className="hs-search-summary">
         {props.hits.length === 0
           ? `Nothing matches “${props.query.trim()}”.`
           : `${props.hits.length} result${props.hits.length === 1 ? '' : 's'} for “${props.query.trim()}”`}
@@ -125,30 +117,19 @@ export function SettingsView(props: {
       {props.hits.map((hit) => (
         <div
           key={`${hit.page}|${hit.id}|${hit.title}`}
-          className="hs-hovbox-ink"
+          className="hs-hovbox-ink hs-search-result"
           onClick={() => goto(hit)}
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
-            padding: '9px 10px',
-            margin: '0 -10px',
-            borderRadius: 'var(--r-row)',
-            cursor: 'pointer',
-            userSelect: 'none',
-            color: 'var(--mut)',
-          }}
         >
-          <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
-            <span style={{ color: 'var(--mut)' }}>{pageName(hit.page, props.apps)}</span>
+          <span className="hs-search-result-title">
+            <span className="hs-search-result-category">{pageName(hit.page, props.apps)}</span>
             {hit.id !== 'page' && (
               <>
-                <span style={{ color: 'var(--dim)', margin: '0 6px' }}>›</span>
+                <span className="hs-search-result-separator">›</span>
                 {hit.title}
               </>
             )}
           </span>
-          {hit.sub && <span style={{ fontSize: 'var(--fs-sm)' }}>{hit.sub}</span>}
+          {hit.sub && <span className="hs-search-result-sub">{hit.sub}</span>}
         </div>
       ))}
     </>
@@ -205,33 +186,8 @@ export function SettingsView(props: {
 
   return (
     <>
-      <div
-        style={{
-          position: 'relative',
-          zIndex: 20,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 10,
-          height: 46,
-          flex: 'none',
-          padding: '0 12px 0 8px',
-          borderBottom: 'var(--bw) solid var(--line)',
-        }}
-      >
-        <span
-          className="hs-tipwrap hs-hovmut"
-          onClick={props.onToggleCollapsed}
-          style={{
-            position: 'relative',
-            display: 'grid',
-            placeItems: 'center',
-            width: 30,
-            height: 30,
-            borderRadius: 'var(--r-ctl)',
-            color: 'var(--dim)',
-            cursor: 'pointer',
-          }}
-        >
+      <div className="hs-toolbar">
+        <span className="hs-tipwrap hs-hovmut hs-toolbar-button" onClick={props.onToggleCollapsed}>
           {props.collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
           <Tip
             style={{ top: 34, left: 0 }}
@@ -239,66 +195,22 @@ export function SettingsView(props: {
             chip={sidebarCombo ? displayCombo(sidebarCombo) : undefined}
           />
         </span>
-        <span
-          className="hs-hovbox"
-          onClick={() => props.onPage('general')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            height: 30,
-            margin: '0 -6px',
-            padding: '0 6px',
-            borderRadius: 'var(--r-ctl)',
-            cursor: 'pointer',
-            userSelect: 'none',
-          }}
-        >
-          <span
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 22,
-              height: 22,
-              color: 'var(--text)',
-            }}
-          >
+        <span className="hs-hovbox hs-settings-home" onClick={() => props.onPage('general')}>
+          <span className="hs-settings-home-mark">
             <GearGlyph size={17} />
           </span>
-          <span
-            style={{
-              fontSize: 'var(--fs-lead)',
-              fontWeight: 'var(--fw-strong)',
-              color: 'var(--mut)',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Settings
-          </span>
+          <span className="hs-toolbar-label">Settings</span>
         </span>
         {trail.map((crumb, i) => (
           <span key={crumb.name} style={{ display: 'contents' }}>
+            <span className="hs-breadcrumb-separator">/</span>
             <span
-              style={{
-                fontSize: 'var(--fs-title)',
-                fontWeight: 'var(--fw-strong)',
-                color: 'var(--dim)',
-                transform: 'scaleY(1.12)',
-              }}
-            >
-              /
-            </span>
-            <span
-              className={crumb.page ? 'hs-hovbox' : undefined}
+              className={[crumb.page ? 'hs-hovbox' : undefined, 'hs-settings-crumb']
+                .filter(Boolean)
+                .join(' ')}
               onClick={crumb.page ? () => props.onPage(crumb.page!) : undefined}
               style={{
-                fontSize: 'var(--fs-lead)',
-                fontWeight: 'var(--fw-strong)',
                 color: i === trail.length - 1 ? 'var(--text)' : 'var(--mut)',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                minWidth: 0,
                 ...(crumb.page && {
                   height: 30,
                   lineHeight: '30px',
@@ -315,22 +227,8 @@ export function SettingsView(props: {
           </span>
         ))}
       </div>
-      <div
-        ref={scrollRef}
-        className="hs-scroll"
-        style={{ flex: 1, minHeight: 0, overflow: 'hidden auto', padding: '30px 40px 36px' }}
-      >
-        <div
-          style={{
-            maxWidth: 720,
-            margin: '0 auto',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
-          }}
-        >
-          {body}
-        </div>
+      <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
+        <div className="hs-settings-content">{body}</div>
       </div>
     </>
   );

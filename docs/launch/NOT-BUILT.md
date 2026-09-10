@@ -186,3 +186,11 @@ And the ideas kept in [`../SOMEDAY.md`](../SOMEDAY.md), one line each:
 | A native phone client | The platform having something worth controlling from a phone |
 | Datacenter engines, MLX, a 1–4B thin-laptop tier, tunnelling existing runtimes | The inference project resuming |
 | CI for build, packaging and signing; the family installer's design pass; payload hosting | Release engineering, when the purchases land |
+
+## Cupertino verification and marketplace - 2026-09-10
+
+| Item                           | Owning plan                                    | Remaining work                                                                                                                                                                                 |
+| ------------------------------ | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Theme marketplace installation | 07, Theme catalogue and installation           | Implement theme listings, verified client-local install/update/remove and its UI; this slice publishes an installable folder example and maps the integration                                  |
+| Cupertino beyond Windows       | 09, Installable Cupertino and complete styling | Inspect native macOS/Linux rendering, fonts and material behaviour                                                                                                                             |
+| Extended theme UI verification | 09, Implementation and verification            | Exercise a long conversation with live tool cards and large sidebar/file-tree lists under multiple densities; the Windows pass covered core surfaces, live row resizing and the Artifact realm |

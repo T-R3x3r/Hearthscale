@@ -253,10 +253,9 @@ function Tile({
   corner?: ReactNode;
   children: ReactNode;
 }) {
-  const [ring, setRing] = useState(false);
   return (
     <div
-      className="hs-tile hs-hovbox"
+      className="hs-tile hs-hovbox hs-appearance-tile"
       tabIndex={onClick ? 0 : undefined}
       onClick={onClick}
       onKeyDown={(e) => {
@@ -266,56 +265,19 @@ function Tile({
       }}
       onMouseEnter={() => onPreview?.(true)}
       onMouseLeave={() => onPreview?.(false)}
-      onFocus={(e) => {
-        // The tile's own outline is inline, so the ring the keyboard needs is
-        // drawn here rather than by `:focus-visible`.
-        setRing(e.currentTarget.matches(':focus-visible'));
+      onFocus={() => {
         onPreview?.(true);
       }}
       onBlur={() => {
-        setRing(false);
         onPreview?.(false);
       }}
-      style={{
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        padding: 8,
-        borderRadius: 'var(--r-mark)',
-        background: 'var(--card)',
-        outline: selected ? '2px solid var(--accent)' : '1px solid var(--cardb)',
-        outlineOffset: -1,
-        boxShadow: ring ? 'var(--focus)' : undefined,
-        cursor: onClick && !selected ? 'pointer' : undefined,
-        userSelect: 'none',
-      }}
+      data-sel={selected ? 'true' : 'false'}
+      data-interactive={onClick && !selected ? 'true' : 'false'}
     >
-      <div
-        style={{
-          position: 'relative',
-          height: 104,
-          borderRadius: 'var(--r-row)',
-          overflow: 'hidden',
-        }}
-      >
-        {children}
-      </div>
-      <span style={{ display: 'flex', flexDirection: 'column', gap: 2, textAlign: 'center' }}>
-        <span
-          style={{
-            fontSize: 'var(--fs-body)',
-            fontWeight: selected ? 'var(--fw-strong)' : undefined,
-            color: selected ? 'var(--text)' : 'var(--mut)',
-          }}
-        >
-          {label}
-        </span>
-        {sub && (
-          <span style={{ fontSize: 'var(--fs-cap)', color: 'var(--dim)', wordBreak: 'break-word' }}>
-            {sub}
-          </span>
-        )}
+      <div className="hs-theme-preview">{children}</div>
+      <span className="hs-theme-caption">
+        <span className="hs-theme-name">{label}</span>
+        {sub && <span className="hs-theme-author">{sub}</span>}
       </span>
       {corner}
     </div>
@@ -369,21 +331,7 @@ function Orb({
             'radial-gradient(120% 90% at 30% 0%, rgba(255,255,255,.4) 0%, rgba(255,255,255,0) 55%)',
         }}
       />
-      <span
-        style={{
-          position: 'absolute',
-          right: -3,
-          bottom: -3,
-          display: 'grid',
-          placeItems: 'center',
-          width: 22,
-          height: 22,
-          borderRadius: 'var(--r-round)',
-          background: 'var(--tipbg)',
-          boxShadow: 'var(--ring)',
-          color: 'var(--mut)',
-        }}
-      >
+      <span className="hs-colourway-check">
         {scheme === 'light' ? <SunGlyph size={12} /> : <MoonGlyph size={12} />}
       </span>
     </span>
@@ -396,35 +344,10 @@ function EmptyOrb({ scheme, onPick }: { scheme: 'light' | 'dark'; onPick: () => 
     <span
       onClick={onPick}
       title={scheme === 'light' ? 'Pick a light colour' : 'Pick a dark colour'}
-      className="hs-orb hs-hovink hs-inkmut"
-      style={{
-        position: 'relative',
-        display: 'grid',
-        placeItems: 'center',
-        width: 66,
-        height: 66,
-        borderRadius: 'var(--r-round)',
-        boxShadow: 'var(--ring)',
-        cursor: 'pointer',
-        flex: 'none',
-      }}
+      className="hs-orb hs-hovink hs-inkmut hs-colourway-custom"
     >
       <PlusGlyph size={22} />
-      <span
-        style={{
-          position: 'absolute',
-          right: -3,
-          bottom: -3,
-          display: 'grid',
-          placeItems: 'center',
-          width: 22,
-          height: 22,
-          borderRadius: 'var(--r-round)',
-          background: 'var(--tipbg)',
-          boxShadow: 'var(--ring)',
-          color: 'var(--dim)',
-        }}
-      >
+      <span className="hs-colourway-custom-check">
         {scheme === 'light' ? <SunGlyph size={12} /> : <MoonGlyph size={12} />}
       </span>
     </span>
@@ -444,26 +367,9 @@ function ColourwayTile({
   tileRef?: (el: HTMLDivElement | null) => void;
 }) {
   return (
-    <div
-      ref={tileRef}
-      className="hs-waytile"
-      style={{
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-        padding: '18px 8px 10px',
-        borderRadius: 'var(--r-mark)',
-        background: 'var(--card)',
-        outline: '1px solid var(--cardb)',
-        outlineOffset: -1,
-        userSelect: 'none',
-      }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'center', gap: 22 }}>{children}</div>
-      <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)', textAlign: 'center' }}>
-        {label}
-      </span>
+    <div ref={tileRef} className="hs-waytile hs-colourway-tile">
+      <div className="hs-colourway-orbs">{children}</div>
+      <span className="hs-colourway-name">{label}</span>
       {corner}
     </div>
   );
@@ -487,6 +393,7 @@ function Strip({
   };
   return (
     <span
+      className="hs-colour-slider"
       onMouseDown={(e) => {
         set(e);
         const strip = e.currentTarget;
@@ -498,29 +405,9 @@ function Strip({
         document.addEventListener('mousemove', move);
         document.addEventListener('mouseup', up);
       }}
-      style={{
-        position: 'relative',
-        display: 'block',
-        height: 12,
-        borderRadius: 'var(--r-ctl)',
-        background: gradient,
-        boxShadow: 'var(--ring)',
-        cursor: 'pointer',
-      }}
+      style={{ background: gradient }}
     >
-      <span
-        style={{
-          position: 'absolute',
-          left: `${(value / max) * 100}%`,
-          top: -2,
-          width: 6,
-          height: 16,
-          marginLeft: -3,
-          borderRadius: 'var(--r-xs)',
-          background: 'var(--win)',
-          boxShadow: '0 0 0 1px rgba(0,0,0,.35)',
-        }}
-      />
+      <span className="hs-colour-slider-thumb" style={{ left: `${(value / max) * 100}%` }} />
     </span>
   );
 }
@@ -537,8 +424,8 @@ function AccentPicker({
 }) {
   const full = { ...value, s: 100, l: 50 };
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1, minWidth: 0 }}>
-      <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+    <div className="hs-colour-editor">
+      <span className="hs-colour-editor-label">
         <span
           style={{
             width: 30,
@@ -549,16 +436,8 @@ function AccentPicker({
             flex: 'none',
           }}
         />
-        <span
-          style={{ fontSize: 'var(--fs-body)', color: 'var(--text)', fontWeight: 'var(--fw-semi)' }}
-        >
-          {title}
-        </span>
-        <span
-          style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-cap)', color: 'var(--dim)' }}
-        >
-          {hex(value)}
-        </span>
+        <span className="hs-colour-editor-name">{title}</span>
+        <span className="hs-colour-editor-hex">{hex(value)}</span>
       </span>
       <Strip
         gradient="linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)"
@@ -599,35 +478,17 @@ function Stepper({
 }) {
   const button = (label: string, next: number, enabled: boolean) => (
     <span
-      className={`hs-glassbtn hs-inktext${enabled ? ' hs-hovink' : ''}`}
+      className={`hs-glassbtn hs-inktext hs-size-step${enabled ? ' hs-hovink' : ''}`}
       onClick={enabled ? () => onChange(next) : undefined}
-      style={{
-        display: 'grid',
-        placeItems: 'center',
-        width: 26,
-        height: 26,
-        fontSize: 'var(--fs-dialog)',
-        cursor: enabled ? 'pointer' : 'default',
-        opacity: enabled ? 1 : 0.4,
-        userSelect: 'none',
-      }}
+      style={{ cursor: enabled ? 'pointer' : 'default', opacity: enabled ? 1 : 0.4 }}
     >
       {label}
     </span>
   );
   return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <span className="hs-size-picker">
       {button('−', value - step, value - step >= min)}
-      <span
-        className="hs-setrow"
-        style={{
-          minWidth: 46,
-          textAlign: 'center',
-          fontFamily: 'var(--font-mono)',
-          fontSize: 'var(--fs-sm)',
-          color: 'var(--text)',
-        }}
-      >
+      <span className="hs-setrow hs-size-value">
         {value}
         {unit}
       </span>
@@ -635,20 +496,6 @@ function Stepper({
     </span>
   );
 }
-
-const rowStyle = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 14,
-  padding: '13px 2px',
-} as const;
-
-const gridStyle = {
-  display: 'grid',
-  gridTemplateColumns: 'repeat(3, 1fr)',
-  gap: 12,
-  margin: '8px 0 6px',
-} as const;
 
 type Scheme = 'light' | 'dark';
 
@@ -793,23 +640,11 @@ export function AppearancePage() {
   const removeCorner = (t: ThemeData) =>
     mine.has(t.folder) ? (
       <span
-        className="hs-hovink hs-inkbad"
+        className="hs-hovink hs-inkbad hs-theme-remove"
         title={`Remove ${t.name}`}
         onClick={(e) => {
           e.stopPropagation();
           removeTheme(t.folder);
-        }}
-        style={{
-          position: 'absolute',
-          right: 5,
-          top: 5,
-          display: 'grid',
-          placeItems: 'center',
-          width: 22,
-          height: 22,
-          borderRadius: 'var(--r-row)',
-          background: 'var(--tipbg)',
-          cursor: 'pointer',
         }}
       >
         <TrashGlyph size={12} />
@@ -861,10 +696,10 @@ export function AppearancePage() {
         <SettingsSection first>Colour scheme</SettingsSection>
       </span>
       <div
+        className="hs-appearance-grid"
         ref={(el) => {
           maker.current[2] = el;
         }}
-        style={gridStyle}
       >
         {scheme(
           'system',
@@ -889,7 +724,7 @@ export function AppearancePage() {
       >
         <span data-row="theme">Theme</span>
       </SettingsSection>
-      <div style={gridStyle}>
+      <div className="hs-appearance-grid">
         <Tile
           label="Hearthscale"
           selected={prefs.theme === null}
@@ -915,21 +750,7 @@ export function AppearancePage() {
               corner={removeCorner(t)}
             >
               {failed ? (
-                <span
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    display: 'grid',
-                    placeItems: 'center',
-                    padding: 8,
-                    fontSize: 'var(--fs-sm)',
-                    color: 'var(--bad)',
-                    textAlign: 'center',
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  {t.problems[0]}
-                </span>
+                <span className="hs-theme-problem-overlay">{t.problems[0]}</span>
               ) : (
                 <>
                   <ShellPreview
@@ -952,7 +773,7 @@ export function AppearancePage() {
       <SettingsSection>
         <span data-row="colourway">Colourways</span>
       </SettingsSection>
-      <div style={gridStyle}>
+      <div className="hs-appearance-grid">
         <ColourwayTile label="Hearthscale">
           <Orb
             p={BUILT_IN.light}
@@ -970,16 +791,7 @@ export function AppearancePage() {
         {colourways.map((c) => (
           <ColourwayTile key={c.folder} label={c.name} corner={removeCorner(c)}>
             {c.problems.length > 0 ? (
-              <span
-                style={{
-                  fontSize: 'var(--fs-sm)',
-                  color: 'var(--bad)',
-                  textAlign: 'center',
-                  wordBreak: 'break-word',
-                }}
-              >
-                {c.problems[0]}
-              </span>
+              <span className="hs-theme-problem">{c.problems[0]}</span>
             ) : (
               <>
                 <Orb
@@ -1021,38 +833,18 @@ export function AppearancePage() {
       </div>
       {draft && (
         <div
+          className="hs-colourway-editor"
           ref={(el) => {
             maker.current[1] = el;
           }}
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 14,
-            margin: '4px 0 8px',
-            padding: 16,
-            borderRadius: 'var(--r-card)',
-            background: 'var(--card)',
-            border: 'var(--bw) solid var(--cardb)',
-          }}
         >
-          <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <span className="hs-colourway-editor-toolbar">
             <input
-              className="hs-in"
+              className="hs-in hs-colourway-name-input"
               autoFocus
               value={draft.name}
               placeholder="Name"
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              style={{
-                width: 200,
-                height: 30,
-                padding: '0 10px',
-                borderRadius: 'var(--r-row)',
-                background: 'var(--hov)',
-                border: 'var(--bw) solid var(--tipline)',
-                outline: 'none',
-                fontSize: 'var(--fs-row)',
-                color: 'var(--text)',
-              }}
             />
             <span style={{ flex: 1 }} />
             <SettingsButton label="Cancel" onClick={cancelDraft} />
@@ -1066,7 +858,7 @@ export function AppearancePage() {
             onChange={(accent) => setDraft({ ...draft, [draft.editing]: accent })}
           />
           {(!validColourwayName(draft.name) || !complete) && (
-            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+            <span className="hs-colourway-error">
               {[
                 !validColourwayName(draft.name) &&
                   "A name is needed, and it becomes the folder's name.",
@@ -1098,16 +890,16 @@ export function AppearancePage() {
       >
         Interface
       </SettingsSection>
-      <div className="hs-setrow" data-row="icons" style={rowStyle}>
-        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>Icon set</span>
+      <div className="hs-setrow hs-appearance-row" data-row="icons">
+        <span className="hs-appearance-label">Icon set</span>
         <SettingsSelect
           value={prefs.icons ?? ''}
           options={[{ value: '', label: 'Default' }, ...iconOptions]}
           onPick={(icons) => applyAppearance({ icons: icons || null })}
         />
       </div>
-      <div className="hs-setrow" data-row="font" style={rowStyle}>
-        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>Font</span>
+      <div className="hs-setrow hs-appearance-row" data-row="font">
+        <span className="hs-appearance-label">Font</span>
         <SettingsSelect
           value={prefs.font ?? ''}
           options={[{ value: '', label: 'Default' }, ...fontOptions]}
@@ -1116,21 +908,9 @@ export function AppearancePage() {
       </div>
 
       <SettingsSection>Glass</SettingsSection>
-      <div className="hs-setrow" data-row="glass" style={rowStyle}>
-        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
-          Glass opacity
-        </span>
-        <span
-          style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 'var(--fs-sm)',
-            color: 'var(--text)',
-            minWidth: 40,
-            textAlign: 'right',
-          }}
-        >
-          {prefs.glass}%
-        </span>
+      <div className="hs-setrow hs-appearance-row" data-row="glass">
+        <span className="hs-appearance-label">Glass opacity</span>
+        <span className="hs-appearance-value">{prefs.glass}%</span>
         <input
           type="range"
           className="hs-range"
@@ -1143,10 +923,8 @@ export function AppearancePage() {
       </div>
 
       <SettingsSection>Typography</SettingsSection>
-      <div className="hs-setrow" data-row="uisize" style={rowStyle}>
-        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
-          Interface size
-        </span>
+      <div className="hs-setrow hs-appearance-row" data-row="uisize">
+        <span className="hs-appearance-label">Interface size</span>
         <Stepper
           value={prefs.uiSize}
           min={UI_SIZE.min}
@@ -1156,10 +934,8 @@ export function AppearancePage() {
           onChange={(uiSize) => applyAppearance({ uiSize })}
         />
       </div>
-      <div className="hs-setrow" data-row="chatsize" style={rowStyle}>
-        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
-          Chat text size
-        </span>
+      <div className="hs-setrow hs-appearance-row" data-row="chatsize">
+        <span className="hs-appearance-label">Chat text size</span>
         <Stepper
           value={prefs.chatSize}
           min={CHAT_SIZE.min}

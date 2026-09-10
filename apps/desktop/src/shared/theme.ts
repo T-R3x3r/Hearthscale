@@ -45,7 +45,7 @@ export interface ThemeData {
 }
 
 /** What a sheet may never contain: a reach off the machine, a declaration
- *  that outranks the layer above it, or the approval surfaces' classes. */
+ *  that outranks the layer above it. */
 const BANNED: { find: RegExp; why: string }[] = [
   { find: /@import/g, why: '@import — a theme reads nothing off the network' },
   {
@@ -53,10 +53,6 @@ const BANNED: { find: RegExp; why: string }[] = [
     why: 'a remote url() — a theme reads nothing off the network',
   },
   { find: /!important/g, why: '!important — it would outrank the colourway above it' },
-  {
-    find: /\.hs-(?:confirm|grantrow|tog)/g,
-    why: 'an approval surface — .hs-confirm, .hs-grantrow and .hs-tog cannot be restyled',
-  },
 ];
 
 /** The 1-based line a character index falls on. */
