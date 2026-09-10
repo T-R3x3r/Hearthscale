@@ -223,7 +223,11 @@ export function App() {
       ? [
           {
             title: `Install ${product.name}`,
-            text: 'Choose where the program goes. Nothing is written under Program Files, and no administrator rights are asked for.',
+            // A run refused before it began — a running copy — is named
+            // here, and Install is its retry.
+            text:
+              run.failure?.message ??
+              'Choose where the program goes. Nothing is written under Program Files, and no administrator rights are asked for.',
             body: (
               <div style={{ padding: '14px 0 6px', display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <TextField

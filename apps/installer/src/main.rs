@@ -307,7 +307,7 @@ fn install(app: &AppHandle, dir: PathBuf) -> Result<(), Failure> {
     if handover::running(product::RUNNING) {
         return Err(Failure {
             message: format!(
-                "{} is running. Quit it from the tray, then press Retry.",
+                "{} is running. Quit it from the tray, then press Install again.",
                 product::NAME
             ),
             retry: true,
