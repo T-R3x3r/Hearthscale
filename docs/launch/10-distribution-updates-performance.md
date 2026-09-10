@@ -539,7 +539,7 @@ the engines change rarely, so the usual patch delta stays a few tens of
 megabytes.
 
 **One dashboard renderer, one host, in both downloads** (decided 2026-09-06).
-The dashboard is the only surface with Discover (plan 01 slice 7), so without it
+The dashboard is the only surface with Explore (plan 01 slice 7), so without it
 an installed product has no way to obtain a model at all. Its renderer is
 `apps/inference/shell/ui`, and its host is the Tauri Server program in every
 install: the client download carries that program in `resources/inference/`, the
@@ -770,7 +770,7 @@ the GPU. Both the restart policy and the stop sequence are in Slice 4's
 verification.
 
 Model files are **not** in the installer: the model bundle is downloaded from
-the dashboard's Discover, so a patch release stays a small delta and the
+the dashboard's Explore, so a patch release stays a small delta and the
 blockmap keeps helping. The engine binaries **are** in the installer, which is
 what plan 01's "a first run must work offline" requires.
 
@@ -2540,11 +2540,13 @@ _2026-09-09:_ `apps/desktop/resources/icon.icns` is the ICNS
 and `icon.png` beside it were: each of those two is byte for byte a file of
 that same directory. It holds `icp4` through `ic14`, 16 px to 1024 px.
 
-_2026-09-10:_ **`web/brand/generate-icons.py` writes the Windows icons too**: the
-bare mark scaled to the full width of the square, gold for the client (`icon.ico`,
-`icon.png`, the installer's `icon.ico`, the tray's own `tray.ico`) and white for
-the Server, whose dashboard title bar wears `<Lockup server>`.
-
+_2026-09-10:_ **`web/brand/generate-icons.py` writes every icon.** The tile
+(`web/brand/icon.svg`, the mark on a white rounded square) becomes the `.icns`,
+the Linux PNG sets and the web app icons; the navy tile is gone. The bare mark
+scaled to the width of the square becomes the Windows icons — gold for the client
+(`icon.ico`, `icon.png`, the installer's `icon.ico`, the tray's own `tray.ico`),
+white for the Server, whose dashboard title bar wears `<Lockup server>` — and the
+site's favicons.
 
 **Slice 11 — macOS signing and notarisation. [blocked: the Apple Developer ID]**
 *Goal:* a Mac trusts the build on its first launch, and the updater can swap it.
