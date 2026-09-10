@@ -199,7 +199,7 @@ export function AppPage({
         <div
           style={{
             margin: '10px 0 4px',
-            padding: '12px 14px',
+            padding: '12px 18px',
             borderRadius: 'var(--r-mark)',
             border: 'var(--bw) dashed var(--cardb)',
             display: 'flex',
@@ -292,7 +292,7 @@ export function AppPage({
           />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <GrantGroups key={grantsKey} appId={id} />
-            <div style={{ padding: '12px 2px 0' }}>
+            <div style={{ padding: '12px 18px 0' }}>
               <SettingsButton
                 danger
                 icon={<LockClosedGlyph size={13} />}
@@ -335,7 +335,7 @@ export function AppPage({
             Connectors
           </SettingsSection>
           {(attached.length === 0 || unattachedRecommends.length > 0) && (
-            <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 2px' }}>
+            <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 18px' }}>
               {attached.length === 0 && 'Nothing attached. '}
               {unattachedRecommends.map((c) => (
                 <span key={c}>
@@ -359,7 +359,7 @@ export function AppPage({
                   display: 'flex',
                   alignItems: 'center',
                   gap: 14,
-                  padding: '12px 2px',
+                  padding: '12px 18px',
                 }}
               >
                 <ConnectorMark connector={c} />
@@ -386,15 +386,13 @@ export function AppPage({
                     label="Detach"
                     onClick={() => void detachConnector(id, c.config.id).then(onConnectorsChanged)}
                   />
-                  <span
-                    className="hs-tog"
-                    data-on={off ? 'false' : 'true'}
-                    onClick={() =>
+                  <Toggle
+                    checked={!off}
+                    aria-label={`Use ${c.config.id}`}
+                    onChange={() =>
                       void setConnectorDisabled(id, c.config.id, !off).then(onConnectorsChanged)
                     }
-                  >
-                    <i />
-                  </span>
+                  />
                 </span>
               </div>
             );
@@ -403,7 +401,7 @@ export function AppPage({
             <div
               key={c}
               className="hs-setrow"
-              style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 2px' }}
+              style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 18px' }}
             >
               <span
                 style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)', minWidth: 0 }}
@@ -420,7 +418,7 @@ export function AppPage({
 
           <SettingsSection>Panels</SettingsSection>
           {offers.length === 0 && (
-            <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 2px' }}>
+            <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 18px' }}>
               No other app offers a panel to this one.
             </span>
           )}
@@ -433,7 +431,7 @@ export function AppPage({
                 key={`${provider.id}/${panel.id}`}
                 className="hs-setrow"
                 data-row={`panel-${provider.id}/${panel.id}`}
-                style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 2px' }}
+                style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 18px' }}
               >
                 <span
                   style={{
@@ -490,7 +488,7 @@ export function AppPage({
               </div>
             );
           })}
-          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)', padding: '10px 2px' }}>
+          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)', padding: '10px 18px' }}>
             {'Revoking this app’s permissions also removes the panels it shows inside other apps.'}
           </span>
         </>
@@ -553,7 +551,7 @@ export function AppPage({
             help="Stored on this machine, in the platform's session log."
             value={`${sessions.length} session${sessions.length === 1 ? '' : 's'} (${formatBytes(bytes)})`}
           />
-          <div style={{ display: 'flex', gap: 8, padding: '12px 2px 0' }}>
+          <div style={{ display: 'flex', gap: 8, padding: '12px 18px 0' }}>
             <SettingsButton
               danger
               icon={<TrashGlyph size={13} />}
@@ -570,7 +568,7 @@ export function AppPage({
         </>
       )}
       {plugin && app.state === 'enabled' && (
-        <div style={{ display: 'flex', gap: 8, padding: '18px 2px 0' }}>
+        <div style={{ display: 'flex', gap: 8, padding: '18px 18px 0' }}>
           <SettingsButton
             icon={<LockClosedGlyph size={13} />}
             label={`Disable ${app.manifest.name}`}
@@ -580,7 +578,7 @@ export function AppPage({
         </div>
       )}
       {app.state !== 'enabled' && removeButton && (
-        <div style={{ padding: '18px 2px 0' }}>{removeButton}</div>
+        <div style={{ padding: '18px 18px 0' }}>{removeButton}</div>
       )}
       {doomed && (
         <ShellConfirm

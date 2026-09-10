@@ -51,7 +51,7 @@ export function EnableCard({
         }
       />
       {app.state === 'found' && (
-        <div style={{ padding: '12px 2px 0' }}>
+        <div style={{ padding: '12px 18px 0' }}>
           <SettingsButton
             strong
             label={`Enable ${app.manifest.name}`}

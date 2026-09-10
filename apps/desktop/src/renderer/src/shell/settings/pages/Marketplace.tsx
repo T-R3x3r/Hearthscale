@@ -17,6 +17,8 @@ import {
   SettingsSearch,
   SettingsSection,
   SettingsTitle,
+  BrandMark,
+  brandOfService,
   UiIcon,
   type UiIconName,
 } from '@hearthscale/ui';
@@ -194,7 +196,7 @@ export function MarketplacePage({
                 <div
                   key={entry.id}
                   className="hs-setrow"
-                  style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 2px' }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 18px' }}
                 >
                   <EntryMark entry={entry} size={32} />
                   <span
@@ -288,7 +290,7 @@ export function MarketplacePage({
             {rows.map((entry) => (
               <div
                 key={entry.id}
-                className="hs-hovbox hs-market-row"
+                className="hs-hovbox hs-market-row hs-setrow"
                 data-row={`m-${entry.id}`}
                 onClick={() => onOpen(entry.id)}
               >
@@ -370,9 +372,20 @@ function EntryMark({ entry, size }: { entry: MarketEntry; size: number }) {
   const src = drawableIcon(entry);
   const role: UiIconName =
     entry.kind === 'connector' ? 'connectors' : entry.kind === 'plugin' ? 'plugin' : 'app';
+  // A connector's mark is the logo of the service it reaches, since the
+  // catalogue carries no picture for one.
+  const brand =
+    entry.kind === 'connector'
+      ? brandOfService(
+          entry.id,
+          entry.config.transport.kind === 'http' ? entry.config.transport.url : undefined,
+        )
+      : null;
   return (
     <span className="hs-market-mark" style={{ width: size, height: size }}>
-      {src ? (
+      {brand ? (
+        <BrandMark brand={brand} size={Math.round(size * 0.55)} />
+      ) : src ? (
         <img
           className="hs-market-icon"
           src={src}

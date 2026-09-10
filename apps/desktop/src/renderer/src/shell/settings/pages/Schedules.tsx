@@ -31,7 +31,7 @@ export function ScheduleRowView({ row, onChanged }: { row: ScheduleRow; onChange
     <div
       className="hs-setrow"
       data-row={`s-${row.id}`}
-      style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '11px 2px' }}
+      style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '11px 18px' }}
     >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
         <span
@@ -92,7 +92,7 @@ export function SchedulesPage() {
     <>
       <SettingsTitle title="Schedules" />
       {rows.length === 0 && (
-        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', padding: '10px 2px' }}>
+        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', padding: '10px 18px' }}>
           No schedules yet.
         </span>
       )}

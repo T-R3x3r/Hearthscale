@@ -187,7 +187,7 @@ export function ConnectorsPage({
 
         <SettingsSection>Tools</SettingsSection>
         {c.tools.length === 0 && (
-          <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '8px 2px' }}>
+          <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '8px 18px' }}>
             This connector serves no tools.
           </span>
         )}
@@ -287,16 +287,14 @@ export function ConnectorsPage({
               return (
                 <div
                   key={c.config.id}
-                  className="hs-hovbox"
+                  className="hs-hovbox hs-setrow"
                   data-row={`c-${c.config.id}`}
                   onClick={() => onOpen(c.config.id)}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: 12,
-                    padding: '11px 8px',
-                    margin: '0 -8px',
-                    borderRadius: 'var(--r-row)',
+                    padding: '11px 18px',
                     cursor: 'pointer',
                     userSelect: 'none',
                   }}
@@ -349,7 +347,7 @@ export function ConnectorsPage({
       <div
         data-row="install"
         style={{
-          padding: '12px 14px',
+          padding: '12px 18px',
           borderRadius: 'var(--r-mark)',
           border: 'var(--bw) dashed var(--cardb)',
           display: 'flex',

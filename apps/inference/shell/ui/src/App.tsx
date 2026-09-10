@@ -1,12 +1,15 @@
 /**
  * The dashboard: the client's frame — glass, title bar, a nav column and
  * one inner window — around the seven pages this host is administered
- * from. Every page reads the same document set, refetched whenever the
- * daemon says something changed.
+ * from, in two groups: the models, and the server itself. Every page
+ * reads the same document set, refetched whenever the daemon says
+ * something changed. Explore fills the window with its own two columns;
+ * every other page is one centred column.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   BrainGlyph,
+  NavHeader,
   NavRow,
   NetworkGlyph,
   PackageGlyph,
@@ -20,22 +23,34 @@ import { get, post, subscribe } from './daemon.ts';
 import { TitleBar } from './TitleBar.tsx';
 import type { Account, DaemonSettings, EngineSet, Host, RenderRow, SurfaceRow } from './types.ts';
 import { AccountPage } from './pages/Account.tsx';
-import { DiscoverPage } from './pages/Discover.tsx';
+import { ExplorePage } from './pages/Explore.tsx';
 import { LoadedPage } from './pages/Loaded.tsx';
 import { LocalApiPage } from './pages/LocalApi.tsx';
 import { ModelsPage } from './pages/Models.tsx';
 import { RuntimePage } from './pages/Runtime.tsx';
 import { SurfacesPage } from './pages/Surfaces.tsx';
 
-const PAGES = [
-  { id: 'discover', name: 'Discover', icon: <SearchGlyph size={14} /> },
-  { id: 'models', name: 'My models', icon: <PackageGlyph size={14} /> },
-  { id: 'loaded', name: 'Loaded', icon: <BrainGlyph size={14} /> },
-  { id: 'runtime', name: 'Runtime', icon: <ServerGlyph size={14} /> },
-  { id: 'api', name: 'Local API', icon: <PlugGlyph size={14} /> },
-  { id: 'surfaces', name: 'Surfaces', icon: <NetworkGlyph size={14} /> },
-  { id: 'account', name: 'Account', icon: <PersonGlyph size={14} /> },
-] as const;
+const GROUPS: { name: string; pages: { id: string; name: string; icon: ReactNode }[] }[] = [
+  {
+    name: 'Models',
+    pages: [
+      { id: 'explore', name: 'Explore', icon: <SearchGlyph size={14} /> },
+      { id: 'models', name: 'My models', icon: <PackageGlyph size={14} /> },
+      { id: 'loaded', name: 'Loaded', icon: <BrainGlyph size={14} /> },
+    ],
+  },
+  {
+    name: 'Server',
+    pages: [
+      { id: 'runtime', name: 'Runtime', icon: <ServerGlyph size={14} /> },
+      { id: 'api', name: 'Local API', icon: <PlugGlyph size={14} /> },
+      { id: 'surfaces', name: 'Surfaces', icon: <NetworkGlyph size={14} /> },
+      { id: 'account', name: 'Account', icon: <PersonGlyph size={14} /> },
+    ],
+  },
+];
+
+const PAGES = GROUPS.flatMap((g) => g.pages);
 
 export function App() {
   const [host, setHost] = useState<Host | null>(null);
@@ -97,8 +112,6 @@ export function App() {
     }
     if (!host || !settings) return <Waiting text="Waiting for the local daemon…" />;
     switch (page) {
-      case 'discover':
-        return <DiscoverPage models={models} onChanged={() => void refresh()} />;
       case 'models':
         return (
           <ModelsPage
@@ -185,14 +198,19 @@ export function App() {
           }}
         >
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-            {PAGES.map((p) => (
-              <NavRow
-                key={p.id}
-                icon={p.icon}
-                name={p.name}
-                selected={page === p.id}
-                onClick={() => setPage(p.id)}
-              />
+            {GROUPS.map((g, i) => (
+              <Fragment key={g.name}>
+                <NavHeader first={i === 0}>{g.name}</NavHeader>
+                {g.pages.map((p) => (
+                  <NavRow
+                    key={p.id}
+                    icon={p.icon}
+                    name={p.name}
+                    selected={page === p.id}
+                    onClick={() => setPage(p.id)}
+                  />
+                ))}
+              </Fragment>
             ))}
           </div>
           <div style={{ flex: 'none', paddingRight: 10 }}>
@@ -294,22 +312,30 @@ export function App() {
                 </span>
               )}
             </div>
-            <div
-              className="hs-scroll"
-              style={{ flex: 1, minHeight: 0, overflow: 'hidden auto', padding: '18px 40px 36px' }}
-            >
+            {page === 'explore' && host && settings && !stopped ? (
+              <ExplorePage models={models} onChanged={() => void refresh()} />
+            ) : (
               <div
+                className="hs-scroll"
                 style={{
-                  maxWidth: 720,
-                  margin: '0 auto',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 2,
+                  flex: 1,
+                  minHeight: 0,
+                  overflow: 'hidden auto',
+                  padding: '18px 40px 36px',
                 }}
               >
-                {body()}
+                <div
+                  style={{
+                    maxWidth: 720,
+                    margin: '0 auto',
+                    display: 'flex',
+                    flexDirection: 'column',
+                  }}
+                >
+                  {body()}
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>

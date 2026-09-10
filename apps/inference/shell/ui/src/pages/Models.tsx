@@ -20,6 +20,7 @@ import {
 import type { CatalogModel } from '@hearthscale/contract';
 import { del, patch, post } from '../daemon.ts';
 import { LoadDefaults } from '../LoadDefaults.tsx';
+import { ModelMark } from '../ModelMark.tsx';
 import { StateDot } from '../StateDot.tsx';
 import { gb, params, stateLabel, tokens } from '../types.ts';
 
@@ -73,6 +74,7 @@ export function ModelsPage({
           title={
             <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <StateDot state={m.state} />
+              <ModelMark model={m} />
               {m.name}
               <MonoLabel size={10}>{m.role}</MonoLabel>
             </span>

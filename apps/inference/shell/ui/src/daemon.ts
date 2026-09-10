@@ -31,6 +31,13 @@ export async function get<T>(path: string): Promise<T> {
   return resp.json() as Promise<T>;
 }
 
+/** A text document, from a route that answers markdown rather than JSON. */
+export async function getText(path: string): Promise<string> {
+  const resp = await fetch(`${BASE}${path}`, { headers: headers(false) });
+  if (!resp.ok) throw new Error(`${path}: ${resp.status}`);
+  return resp.text();
+}
+
 /** Follows the daemon's event streams and calls `onEvent` for every frame
  *  of either, and once for each stream that opens — a stream that connects
  *  is a daemon whose state has not been read yet, which is the case both

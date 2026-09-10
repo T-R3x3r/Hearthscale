@@ -257,7 +257,6 @@ export {
   HelpTip,
   SettingsSearch,
   SettingsSelect,
-  ShellToggle,
   ToggleRow,
   InfoRow,
   ModeChip,
@@ -268,6 +267,15 @@ export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
 export { FileChip } from './FileChip.js';
 export { DescribedImage, type DescribedImageProps } from './DescribedImage.js';
 export { UiIcon, type UiIconName } from './ui-icons.js';
+export {
+  BrandMark,
+  BRAND_NAMES,
+  brandOfModel,
+  brandOfPublisher,
+  brandOfHost,
+  brandOfService,
+  type Brand,
+} from './brand-marks.js';
 export { ChatIcon, CHAT_ICON_NAMES, setChatIconSet, type ChatIconName } from './chat-icons.js';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';
 export {
@@ -289,3 +297,11 @@ export {
 } from './ShellMenu.js';
 export { SidebarRowMetrics, type SidebarRowHeights } from './SidebarRowMetrics.js';
 export * from './UnknownPart.js';
+
+export {
+  ModelBrowser,
+  ModelBrowserRow,
+  ModelHeader,
+  ModelTile,
+  ModelStat,
+} from './ModelBrowser.js';

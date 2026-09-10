@@ -63,3 +63,7 @@ laptop with only `hearthd.exe` dialing the desktop's GPU over iroh, approved
 through the shell's consent dialog, on one Wi-Fi and across networks; grant
 revocation closing the connection; the linking flow against a local api and
 Postgres. Not yet verified: offline LAN with mDNS only; the macOS build.
+
+Explore reads sorted GGUF listings, download candidates and sanitised model cards
+from Hugging Face. Direct repository links show metadata only when it was read
+from the listing. Download and token-save failures are shown in the page.

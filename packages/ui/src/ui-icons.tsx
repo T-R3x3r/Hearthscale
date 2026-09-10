@@ -12,7 +12,6 @@ import {
   ClockGlyph,
   DocGlyph,
   GearGlyph,
-  IntegrationsGlyph,
   KeyboardGlyph,
   LockClosedGlyph,
   MarketGlyph,
@@ -29,7 +28,6 @@ export type UiIconName =
   | 'keybindings'
   | 'providers'
   | 'connectors'
-  | 'integrations'
   | 'skills'
   | 'permissions'
   | 'schedules'
@@ -47,7 +45,6 @@ const ICONS: Record<UiIconName, ComponentType<GlyphProps>> = {
   keybindings: KeyboardGlyph,
   providers: PackageGlyph,
   connectors: PlugGlyph,
-  integrations: IntegrationsGlyph,
   skills: SkillsGlyph,
   permissions: LockClosedGlyph,
   schedules: ClockGlyph,

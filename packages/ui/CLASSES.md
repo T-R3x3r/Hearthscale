@@ -111,7 +111,7 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 `hs-segmented-control`, `hs-setting-row`, `hs-sheet`, `hs-sheet-backdrop`,
 `hs-sidebar-item`, `hs-terminal`, `hs-text-field`,
 `hs-timeline-entry`, `hs-timeline-stub`, `hs-timeline-collapse`,
-`hs-timeline-collapse-strip`, `hs-toggle`, `hs-tool-chip`,
+`hs-timeline-collapse-strip`, `hs-tool-chip`,
 `hs-web-search-card`, `hs-working-status`, `hs-gold-text`, `hs-gold-link`,
 `hs-gold-action-button`, `hs-relay-indicator`, `hs-avatar`, `hs-eye`,
 `hs-blink`.
@@ -155,3 +155,7 @@ layer reserves presence and interaction; it does not pin typography or shape.
 The file tree measures `hs-file-row` too, including live density edits. Glyphs
 accept `className` for role-specific styling in both the SVG and masked-icon
 paths; `hs-glyph` and `hs-mask` identify those two renderers.
+
+Model browsing uses `hs-model-browser*`, `hs-model-header*`, `hs-model-tile`,
+`hs-model-stat`, `hs-model-stats`, `hs-model-capabilities`, `hs-model-capability`
+and `hs-model-card`. Selected rows use `aria-pressed="true"`.

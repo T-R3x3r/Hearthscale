@@ -8,7 +8,6 @@
 import { isPlugin } from '@hearthscale/contract';
 import type { AppCatalogEntry } from '@hearthscale/contract';
 import { BackGlyph, NavHeader, NavRow, SettingsSearch, UiIcon } from '@hearthscale/ui';
-import type { UiIconName } from '@hearthscale/ui';
 import { AppIcon } from '../../appIcons.tsx';
 import { CORE_PAGES } from './corePages.tsx';
 
@@ -105,10 +104,7 @@ export function SettingsNav(props: {
         {coreRows.flatMap((p, i) => [
           ...(opensGroup(i)
             ? [
-                <NavHeader
-                  key={`head-${p.group}`}
-                  icon={<UiIcon name={p.group.toLowerCase() as UiIconName} />}
-                >
+                <NavHeader key={`head-${p.group}`} first={i === 0}>
                   {p.group}
                 </NavHeader>,
               ]
@@ -121,7 +117,7 @@ export function SettingsNav(props: {
             onClick={() => props.onPage(p.id)}
           />,
         ])}
-        {appRows.length > 0 && <NavHeader icon={<UiIcon name="app" />}>Apps</NavHeader>}
+        {appRows.length > 0 && <NavHeader first={coreRows.length === 0}>Apps</NavHeader>}
         {appRows.map((a) => (
           <NavRow
             key={a.manifest.id}
@@ -131,7 +127,9 @@ export function SettingsNav(props: {
             onClick={() => props.onPage(`p-${a.manifest.id}`)}
           />
         ))}
-        {pluginRows.length > 0 && <NavHeader icon={<UiIcon name="plugin" />}>Plugins</NavHeader>}
+        {pluginRows.length > 0 && (
+          <NavHeader first={coreRows.length + appRows.length === 0}>Plugins</NavHeader>
+        )}
         {pluginRows.map((a) => (
           <NavRow
             key={a.manifest.id}

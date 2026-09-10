@@ -13,8 +13,13 @@ import type {
   ProviderStatus,
 } from '@hearthscale/contract';
 import {
+  BrandMark,
+  brandOfHost,
+  CloudGlyph,
   HelpTip,
   InfoRow,
+  NetworkGlyph,
+  ServerGlyph,
   SettingsButton,
   SettingsSection,
   SettingsSelect,
@@ -56,6 +61,37 @@ function quoted(message: string): string {
   return `“${message}”`;
 }
 
+/** A provider's name behind its mark: this computer's engine and a paired
+ *  one wear the place they run at, a runtime or a subscription its own
+ *  logo, and a cloud endpoint the vendor its host names or else a cloud. */
+function marked(p: ProviderStatus, label: string = p.label): ReactNode {
+  const mark =
+    p.kind === 'hearthd' ? (
+      p.removable ? (
+        <NetworkGlyph size={16} style={{ color: 'var(--mut)' }} />
+      ) : (
+        <ServerGlyph size={16} style={{ color: 'var(--mut)' }} />
+      )
+    ) : p.kind === 'openai-compatible' ? (
+      (() => {
+        const brand = p.baseUrl ? brandOfHost(p.baseUrl) : null;
+        return brand ? (
+          <BrandMark brand={brand} size={16} />
+        ) : (
+          <CloudGlyph size={16} style={{ color: 'var(--mut)' }} />
+        );
+      })()
+    ) : (
+      <BrandMark brand={p.kind} size={16} />
+    );
+  return (
+    <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+      {mark}
+      {label}
+    </span>
+  );
+}
+
 /** What one row states: its status, and how many models it serves. */
 function value(provider: ProviderStatus): string {
   const models = `${provider.modelCount} model${provider.modelCount === 1 ? '' : 's'}`;
@@ -90,7 +126,7 @@ function FieldRow({
     <div
       className="hs-setrow"
       data-row={id}
-      style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '9px 2px' }}
+      style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '9px 18px' }}
     >
       <span style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 6 }}>
         <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>{title}</span>
@@ -112,9 +148,13 @@ function FieldRow({
   );
 }
 
-/** The buttons under one record's fields. */
+/** The buttons under one record's fields: the foot of the record's card. */
 function RowActions({ children }: { children: ReactNode }) {
-  return <div style={{ display: 'flex', gap: 8, padding: '4px 2px 16px' }}>{children}</div>;
+  return (
+    <div className="hs-setrow" style={{ display: 'flex', gap: 8, padding: '10px 18px' }}>
+      {children}
+    </div>
+  );
 }
 
 export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null }) {
@@ -239,7 +279,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
     <>
       <SettingsTitle title="Providers" />
       {failure && (
-        <div style={{ padding: '0 2px 10px', fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>
+        <div style={{ padding: '0 18px 10px', fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>
           {failure}
         </div>
       )}
@@ -247,19 +287,19 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
       <SettingsSection first>This device</SettingsSection>
       <InfoRow
         id="device"
-        title="This device"
+        title={device ? marked(device, 'This device') : 'This device'}
         help="The models this computer runs itself, and what a turn uses when an app asks for a kind of model instead of naming one."
         helpOpen={() => void window.hearthscale.openExternal(docsUrl('providers', 'device'))}
         value={device ? value(device) : 'Not reachable'}
         {...(sub && { sub })}
       />
       {stopped && (
-        <div style={{ padding: '0 2px 12px' }}>
+        <RowActions>
           <SettingsButton
             label="Retry"
             onClick={() => void window.hearthscale.serverRetry().then(readServer)}
           />
-        </div>
+        </RowActions>
       )}
 
       {computers.length > 0 && (
@@ -269,7 +309,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
             <div key={p.id}>
               <InfoRow
                 id={p.id}
-                title={p.label}
+                title={marked(p)}
                 // A machine approves this computer where an endpoint signs
                 // one in, and the sentence under the row is this client's
                 // own about that machine rather than the machine's words.
@@ -300,7 +340,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
       >
         Add a computer
       </SettingsSection>
-      <div style={{ padding: '0 2px 6px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+      <div style={{ padding: '0 18px 6px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
         Adding a computer publishes this computer’s address to iroh’s directory, so the two can find
         each other.
       </div>
@@ -344,7 +384,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
       {runtimes.length > 0 && (
         <>
           <SettingsSection>Runtimes on this device or network</SettingsSection>
-          <div style={{ padding: '0 2px 6px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+          <div style={{ padding: '0 18px 6px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
             Hearthscale lists and uses another runtime’s models. It never installs, starts, stops or
             loads anything inside it.
           </div>
@@ -352,7 +392,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
             <div key={p.id}>
               <InfoRow
                 id={p.id}
-                title={p.label}
+                title={marked(p)}
                 value={value(p)}
                 {...(p.message && { sub: quoted(p.message) })}
               />
@@ -378,7 +418,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
             <div key={p.id}>
               <InfoRow
                 id={p.id}
-                title={p.label}
+                title={marked(p)}
                 value={
                   p.account ? `${p.account.email} · ${p.account.plan}` : STATUS_WORDS[p.status]
                 }
@@ -408,7 +448,7 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
             <div key={p.id}>
               <InfoRow
                 id={p.id}
-                title={p.label}
+                title={marked(p)}
                 value={value(p)}
                 {...(p.message && { sub: quoted(p.message) })}
               />

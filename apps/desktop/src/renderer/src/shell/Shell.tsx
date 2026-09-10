@@ -34,6 +34,8 @@ import {
   anchorFrom,
   ArchiveGlyph,
   AttachPlusGlyph,
+  BrandMark,
+  brandOfModel,
   ChevronDownGlyph,
   DocGlyph,
   FolderGlyph,
@@ -58,6 +60,7 @@ import {
   SideWideGlyph,
   TextField,
   Tip,
+  Toggle,
   TrashGlyph,
   type ChatIconName,
   type MenuAnchor,
@@ -134,6 +137,18 @@ function PlaceGlyph({ place, size = 16 }: { place?: ModelCard['location']; size?
   if (place === 'lan') return <NetworkGlyph size={size} style={style} />;
   if (place === 'cloud') return <CloudGlyph size={size} style={style} />;
   return <LaptopGlyph size={size} style={style} />;
+}
+
+/** A card's maker beside where it runs: the maker's own mark where the
+ *  card's name states one, then the place. */
+function ModelMarks({ card, size = 16 }: { card?: ModelCard; size?: number }) {
+  const brand = card ? brandOfModel(card.name) : null;
+  return (
+    <>
+      {brand && <BrandMark brand={brand} size={size} />}
+      <PlaceGlyph place={card?.location} size={size} />
+    </>
+  );
 }
 
 function dropFrom(set: Set<string>, id: string): Set<string> {
@@ -1281,7 +1296,7 @@ export function Shell() {
                         }
                         style={{ cursor: modelRow ? 'pointer' : 'default' }}
                       >
-                        <PlaceGlyph place={modelRow?.location} />
+                        <ModelMarks {...(modelRow && { card: modelRow })} />
                         <span className="hs-model-label">{modelRow?.name ?? 'No model'}</span>
                         {modelRow && <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />}
                         {menu?.key !== 'model' && (
@@ -1661,7 +1676,7 @@ export function Shell() {
                 {models.map((m) => (
                   <MItem
                     key={m.id}
-                    icon={<PlaceGlyph place={m.location} size={14} />}
+                    icon={<ModelMarks card={m} size={14} />}
                     label={m.name}
                     disabled={provider.status !== 'ready'}
                     selected={m.id === modelId}
@@ -1718,11 +1733,7 @@ export function Shell() {
                         );
                       }
                     }}
-                    trailing={
-                      <span className="hs-tog" data-on={off ? 'false' : 'true'}>
-                        <i />
-                      </span>
-                    }
+                    trailing={<Toggle checked={!off} aria-label={`Use ${c.config.id}`} disabled />}
                   />
                 );
               })}

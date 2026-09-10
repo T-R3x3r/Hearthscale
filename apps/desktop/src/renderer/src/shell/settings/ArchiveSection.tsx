@@ -19,7 +19,7 @@ export function ArchiveSection({ app }: { app: string }) {
     <>
       <SettingsSection>Archive</SettingsSection>
       {rows.length === 0 && (
-        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 2px' }}>
+        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 18px' }}>
           Nothing archived.
         </span>
       )}
@@ -32,7 +32,7 @@ export function ArchiveSection({ app }: { app: string }) {
             display: 'flex',
             alignItems: 'center',
             gap: 10,
-            padding: '10px 2px',
+            padding: '10px 18px',
           }}
         >
           <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
