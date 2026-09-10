@@ -22,8 +22,8 @@ import {
   ServerGlyph,
   SettingsButton,
   SettingsSection,
+  SettingsCard,
   SettingsSelect,
-  SettingsTitle,
   ToggleRow,
   TrashGlyph,
 } from '@hearthscale/ui';
@@ -275,228 +275,17 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
     />
   );
 
-  return (
+  const addProvider = (
     <>
-      <SettingsTitle title="Providers" />
-      {failure && (
-        <div style={{ padding: '0 18px 10px', fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>
-          {failure}
-        </div>
-      )}
-
-      <SettingsSection first>This device</SettingsSection>
       <InfoRow
-        id="device"
-        title={device ? marked(device, 'This device') : 'This device'}
-        help="The models this computer runs itself, and what a turn uses when an app asks for a kind of model instead of naming one."
-        helpOpen={() => void window.hearthscale.openExternal(docsUrl('providers', 'device'))}
-        value={device ? value(device) : 'Not reachable'}
-        {...(sub && { sub })}
-      />
-      {stopped && (
-        <RowActions>
-          <SettingsButton
-            label="Retry"
-            onClick={() => void window.hearthscale.serverRetry().then(readServer)}
-          />
-        </RowActions>
-      )}
-
-      {computers.length > 0 && (
-        <>
-          <SettingsSection>Other computers</SettingsSection>
-          {computers.map((p) => (
-            <div key={p.id}>
-              <InfoRow
-                id={p.id}
-                title={marked(p)}
-                // A machine approves this computer where an endpoint signs
-                // one in, and the sentence under the row is this client's
-                // own about that machine rather than the machine's words.
-                value={p.status === 'unauthenticated' ? 'Not approved' : value(p)}
-                {...(p.message && { sub: p.message })}
-              />
-              <RowActions>
-                {checkButton(p)}
-                <SettingsButton
-                  danger
-                  icon={<TrashGlyph size={13} />}
-                  label="Detach"
-                  onClick={() => act(() => deleteProvider(p.id))}
-                />
-              </RowActions>
-            </div>
-          ))}
-        </>
-      )}
-
-      <SettingsSection
-        action={
-          <SettingsButton
-            label={offering ? 'Cancel' : 'Add a computer'}
-            onClick={() => setOffering(!offering)}
-          />
-        }
-      >
-        Add a computer
-      </SettingsSection>
-      <div style={{ padding: '0 18px 6px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-        Adding a computer publishes this computer’s address to iroh’s directory, so the two can find
-        each other.
-      </div>
-      {offering && (
-        <div className="hs-provider-box" data-row="add-computer">
-          {listing === null && <span style={note}>Reading your computers…</span>}
-          {listing === 'unlinked' && (
-            <span style={note}>
-              Sign in from the profile mark to list the computers on your account.
-            </span>
-          )}
-          {listing === 'unavailable' && (
-            <span style={note}>Your computers are not available right now.</span>
-          )}
-          {typeof listing === 'object' && listing !== null && offered.length === 0 && (
-            <span style={note}>
-              Every computer on this account already serves models on this one.
-            </span>
-          )}
-          {offered.map((d) => (
-            <div
-              key={d.endpointId}
-              data-row={`computer-${d.endpointId.slice(0, 8)}`}
-              style={{ display: 'flex', alignItems: 'center', gap: 14 }}
-            >
-              <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
-                {d.name}
-              </span>
-              <SettingsButton
-                strong
-                label="Add"
-                onClick={() =>
-                  act(() => addComputer(d.endpointId, d.name).then(() => setOffering(false)))
-                }
-              />
-            </div>
-          ))}
-        </div>
-      )}
-
-      {runtimes.length > 0 && (
-        <>
-          <SettingsSection>Runtimes on this device or network</SettingsSection>
-          <div style={{ padding: '0 18px 6px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-            Hearthscale lists and uses another runtime’s models. It never installs, starts, stops or
-            loads anything inside it.
-          </div>
-          {runtimes.map((p) => (
-            <div key={p.id}>
-              <InfoRow
-                id={p.id}
-                title={marked(p)}
-                value={value(p)}
-                {...(p.message && { sub: quoted(p.message) })}
-              />
-              <FieldRow
-                id={`${p.id}-url`}
-                title="Base URL"
-                text={p.baseUrl ?? ''}
-                placeholder="http://127.0.0.1:11434"
-                onCommit={(text) => patch(p.id, { baseUrl: text })}
-              />
-              {keyRow(p)}
-              {windowRow(p)}
-              <RowActions>{checkButton(p)}</RowActions>
-            </div>
-          ))}
-        </>
-      )}
-
-      {subscriptions.length > 0 && (
-        <>
-          <SettingsSection>Subscriptions</SettingsSection>
-          {subscriptions.map((p) => (
-            <div key={p.id}>
-              <InfoRow
-                id={p.id}
-                title={marked(p)}
-                value={
-                  p.account ? `${p.account.email} · ${p.account.plan}` : STATUS_WORDS[p.status]
-                }
-                {...(p.message && { sub: quoted(p.message) })}
-              />
-              {(p.status === 'not-installed' || p.binPath) && (
-                <FieldRow
-                  id={`${p.id}-bin`}
-                  title="Choose binary"
-                  help="An absolute path, for a daemon that did not inherit the login shell’s PATH."
-                  text={p.binPath ?? ''}
-                  placeholder="/opt/homebrew/bin/codex"
-                  onCommit={(text) => patch(p.id, { binPath: text })}
-                />
-              )}
-              {windowRow(p)}
-              <RowActions>{checkButton(p)}</RowActions>
-            </div>
-          ))}
-        </>
-      )}
-
-      {cloud.length > 0 && (
-        <>
-          <SettingsSection>Cloud</SettingsSection>
-          {cloud.map((p) => (
-            <div key={p.id}>
-              <InfoRow
-                id={p.id}
-                title={marked(p)}
-                value={value(p)}
-                {...(p.message && { sub: quoted(p.message) })}
-              />
-              <FieldRow
-                id={`${p.id}-url`}
-                title="Base URL"
-                text={p.baseUrl ?? ''}
-                placeholder="https://api.example.com/v1"
-                onCommit={(text) => patch(p.id, { baseUrl: text })}
-              />
-              {keyRow(p)}
-              {windowRow(p)}
-              <ToggleRow
-                id={`${p.id}-tools`}
-                title="Takes tool definitions"
-                on={p.tools ?? false}
-                onFlip={() => patch(p.id, { tools: !p.tools })}
-              />
-              <ToggleRow
-                id={`${p.id}-vision`}
-                title="Takes images"
-                on={p.vision ?? false}
-                onFlip={() => patch(p.id, { vision: !p.vision })}
-              />
-              <RowActions>
-                {checkButton(p)}
-                <SettingsButton
-                  danger
-                  icon={<TrashGlyph size={13} />}
-                  label="Remove"
-                  onClick={() => act(() => deleteProvider(p.id))}
-                />
-              </RowActions>
-            </div>
-          ))}
-        </>
-      )}
-
-      <SettingsSection
-        action={
+        title="Add provider"
+        value={
           <SettingsButton
             label={adding ? 'Cancel' : 'Add provider'}
             onClick={() => setAdding(!adding)}
           />
         }
-      >
-        Add provider
-      </SettingsSection>
+      />
       {adding && (
         <div className="hs-provider-box" data-row="add">
           <div style={{ display: 'flex', gap: 8 }}>
@@ -573,6 +362,234 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
           />
         </div>
       )}
+    </>
+  );
+
+  return (
+    <>
+      {failure && (
+        <div style={{ padding: '0 18px 10px', fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>
+          {failure}
+        </div>
+      )}
+
+      <SettingsSection first>This device</SettingsSection>
+      <SettingsCard>
+        <InfoRow
+          id="device"
+          title={device ? marked(device, 'This device') : 'This device'}
+          help="The models this computer runs itself, and what a turn uses when an app asks for a kind of model instead of naming one."
+          helpOpen={() => void window.hearthscale.openExternal(docsUrl('providers', 'device'))}
+          value={device ? value(device) : 'Not reachable'}
+          {...(sub && { sub })}
+        />
+        {stopped && (
+          <RowActions>
+            <SettingsButton
+              label="Retry"
+              onClick={() => void window.hearthscale.serverRetry().then(readServer)}
+            />
+          </RowActions>
+        )}
+
+        <InfoRow
+          title="Add a computer"
+          sub="Adding a computer publishes this computer’s address to iroh’s directory, so the two can find each other."
+          value={
+            <SettingsButton
+              label={offering ? 'Cancel' : 'Add a computer'}
+              onClick={() => setOffering(!offering)}
+            />
+          }
+        />
+        {offering && (
+          <div className="hs-provider-box" data-row="add-computer">
+            {listing === null && <span style={note}>Reading your computers…</span>}
+            {listing === 'unlinked' && (
+              <span style={note}>
+                Sign in from the profile mark to list the computers on your account.
+              </span>
+            )}
+            {listing === 'unavailable' && (
+              <span style={note}>Your computers are not available right now.</span>
+            )}
+            {typeof listing === 'object' && listing !== null && offered.length === 0 && (
+              <span style={note}>
+                Every computer on this account already serves models on this one.
+              </span>
+            )}
+            {offered.map((d) => (
+              <div
+                key={d.endpointId}
+                data-row={`computer-${d.endpointId.slice(0, 8)}`}
+                style={{ display: 'flex', alignItems: 'center', gap: 14 }}
+              >
+                <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+                  {d.name}
+                </span>
+                <SettingsButton
+                  strong
+                  label="Add"
+                  onClick={() =>
+                    act(() => addComputer(d.endpointId, d.name).then(() => setOffering(false)))
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </SettingsCard>
+      {computers.length > 0 && (
+        <>
+          <SettingsSection>Other computers</SettingsSection>
+          <SettingsCard>
+            {computers.map((p) => (
+              <div key={p.id}>
+                <InfoRow
+                  id={p.id}
+                  title={marked(p)}
+                  // A machine approves this computer where an endpoint signs
+                  // one in, and the sentence under the row is this client's
+                  // own about that machine rather than the machine's words.
+                  value={p.status === 'unauthenticated' ? 'Not approved' : value(p)}
+                  {...(p.message && { sub: p.message })}
+                />
+                <RowActions>
+                  {checkButton(p)}
+                  <SettingsButton
+                    danger
+                    icon={<TrashGlyph size={13} />}
+                    label="Detach"
+                    onClick={() => act(() => deleteProvider(p.id))}
+                  />
+                </RowActions>
+              </div>
+            ))}
+          </SettingsCard>
+        </>
+      )}
+
+      {runtimes.length > 0 && (
+        <>
+          <SettingsSection>Runtimes on this device or network</SettingsSection>
+          <SettingsCard>
+            <div className="hs-settings-note">
+              Hearthscale lists and uses another runtime’s models. It never installs, starts, stops
+              or loads anything inside it.
+            </div>
+            {runtimes.map((p) => (
+              <div key={p.id}>
+                <InfoRow
+                  id={p.id}
+                  title={marked(p)}
+                  value={value(p)}
+                  {...(p.message && { sub: quoted(p.message) })}
+                />
+                <FieldRow
+                  id={`${p.id}-url`}
+                  title="Base URL"
+                  text={p.baseUrl ?? ''}
+                  placeholder="http://127.0.0.1:11434"
+                  onCommit={(text) => patch(p.id, { baseUrl: text })}
+                />
+                {keyRow(p)}
+                {windowRow(p)}
+                <RowActions>{checkButton(p)}</RowActions>
+              </div>
+            ))}
+            {subscriptions.length === 0 && cloud.length === 0 && addProvider}
+          </SettingsCard>
+        </>
+      )}
+
+      {subscriptions.length > 0 && (
+        <>
+          <SettingsSection>Subscriptions</SettingsSection>
+          <SettingsCard>
+            {subscriptions.map((p) => (
+              <div key={p.id}>
+                <InfoRow
+                  id={p.id}
+                  title={marked(p)}
+                  value={
+                    p.account ? `${p.account.email} · ${p.account.plan}` : STATUS_WORDS[p.status]
+                  }
+                  {...(p.message && { sub: quoted(p.message) })}
+                />
+                {(p.status === 'not-installed' || p.binPath) && (
+                  <FieldRow
+                    id={`${p.id}-bin`}
+                    title="Choose binary"
+                    help="An absolute path, for a daemon that did not inherit the login shell’s PATH."
+                    text={p.binPath ?? ''}
+                    placeholder="/opt/homebrew/bin/codex"
+                    onCommit={(text) => patch(p.id, { binPath: text })}
+                  />
+                )}
+                {windowRow(p)}
+                <RowActions>{checkButton(p)}</RowActions>
+              </div>
+            ))}
+            {cloud.length === 0 && addProvider}
+          </SettingsCard>
+        </>
+      )}
+
+      {cloud.length > 0 && (
+        <>
+          <SettingsSection>Cloud</SettingsSection>
+          <SettingsCard>
+            {cloud.map((p) => (
+              <div key={p.id}>
+                <InfoRow
+                  id={p.id}
+                  title={marked(p)}
+                  value={value(p)}
+                  {...(p.message && { sub: quoted(p.message) })}
+                />
+                <FieldRow
+                  id={`${p.id}-url`}
+                  title="Base URL"
+                  text={p.baseUrl ?? ''}
+                  placeholder="https://api.example.com/v1"
+                  onCommit={(text) => patch(p.id, { baseUrl: text })}
+                />
+                {keyRow(p)}
+                {windowRow(p)}
+                <ToggleRow
+                  id={`${p.id}-tools`}
+                  title="Takes tool definitions"
+                  on={p.tools ?? false}
+                  onFlip={() => patch(p.id, { tools: !p.tools })}
+                />
+                <ToggleRow
+                  id={`${p.id}-vision`}
+                  title="Takes images"
+                  on={p.vision ?? false}
+                  onFlip={() => patch(p.id, { vision: !p.vision })}
+                />
+                <RowActions>
+                  {checkButton(p)}
+                  <SettingsButton
+                    danger
+                    icon={<TrashGlyph size={13} />}
+                    label="Remove"
+                    onClick={() => act(() => deleteProvider(p.id))}
+                  />
+                </RowActions>
+              </div>
+            ))}
+            {addProvider}
+          </SettingsCard>
+        </>
+      )}
+
+      {runtimes.length === 0 && subscriptions.length === 0 && cloud.length === 0 && (
+        <>
+          <SettingsSection>Providers</SettingsSection>
+          <SettingsCard>{addProvider}</SettingsCard>
+        </>
+      )}
 
       <SettingsSection>Defaults</SettingsSection>
       <InfoRow
@@ -595,10 +612,8 @@ export function ProvidersPage({ catalog }: { catalog: InferenceCatalog | null })
         value={
           <SettingsSelect
             value={catalog?.roles.utility ?? ''}
-            options={[
-              { value: '', label: 'Not set', disabled: true },
-              ...chatCards.map(cardOption),
-            ]}
+            placeholder="Choose a model"
+            options={chatCards.map(cardOption)}
             onPick={(model) => act(() => setInferenceRole('utility', model))}
             minWidth={240}
           />

@@ -179,8 +179,8 @@ const FIXED: SettingsHit[] = [
   {
     id: 'grant',
     page: 'permissions',
-    title: 'Grant a folder',
-    sub: 'Pick a folder on the platform machine',
+    title: 'Grant access',
+    sub: 'Choose a file or folder and the apps that may access it',
   },
   ...COMMANDS.map((c) => ({
     id: `k-${c.id}`,

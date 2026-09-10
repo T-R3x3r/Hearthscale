@@ -7,7 +7,7 @@
  * render holding the device is a row here too.
  */
 import { useEffect, useRef, useState } from 'react';
-import { InfoRow, SettingsButton, SettingsSection, SettingsTitle, Toggle } from '@hearthscale/ui';
+import { InfoRow, SettingsButton, SettingsSection, Toggle } from '@hearthscale/ui';
 import type { CatalogModel } from '@hearthscale/contract';
 import { post } from '../daemon.ts';
 import { ModelMark } from '../ModelMark.tsx';
@@ -62,7 +62,7 @@ export function LoadedPage({
 
   return (
     <>
-      <SettingsTitle title="Loaded" />
+      <SettingsSection first>Loaded models</SettingsSection>
       {loaded.length === 0 && (
         <InfoRow
           title="Nothing is loaded."

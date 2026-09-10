@@ -5,14 +5,7 @@
  * is the engine's, not the app's.
  */
 import { useEffect, useState } from 'react';
-import {
-  HearthPulse,
-  InfoRow,
-  MonoLabel,
-  SettingsButton,
-  SettingsSection,
-  SettingsTitle,
-} from '@hearthscale/ui';
+import { HearthPulse, InfoRow, MonoLabel, SettingsButton, SettingsSection } from '@hearthscale/ui';
 import { get, post } from '../daemon.ts';
 import { shortKey, type Account, type DirectoryDevice } from '../types.ts';
 
@@ -39,7 +32,7 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
 
   return (
     <>
-      <SettingsTitle title="Account" />
+      <SettingsSection first>Account</SettingsSection>
       {!account.linked && !account.linking && (
         <InfoRow
           title="This device is not linked"

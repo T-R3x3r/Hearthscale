@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { CloudGlyph, LaptopGlyph, MenuSurface, MItem, MSection } from '@hearthscale/ui';
 
 const stage: React.CSSProperties = {
@@ -11,18 +12,24 @@ const stage: React.CSSProperties = {
   border: '1px solid var(--winb)',
 };
 
-const anchor = { key: 'demo', left: 18, top: 16, right: 18, bottom: 16, closing: false };
-
 /** Mono-caps group labels, as the model picker sections them. */
 export function InAPicker() {
+  const [element, setElement] = useState<HTMLSpanElement | null>(null);
   return (
     <div className="hs-shell" style={stage}>
-      <MenuSurface anchor={anchor} minWidth={210} onDismiss={() => {}}>
-        <MSection>THIS DEVICE</MSection>
-        <MItem icon={<LaptopGlyph size={14} />} label="qwen3-4b" checked />
-        <MSection>CLOUD</MSection>
-        <MItem icon={<CloudGlyph size={14} />} label="claude-sonnet-5" chip="key" />
-      </MenuSurface>
+      <span ref={setElement} style={{ position: 'absolute', left: 18, right: 18, top: 10 }} />
+      {element && (
+        <MenuSurface
+          anchor={{ key: 'demo', element, closing: false }}
+          minWidth={210}
+          onDismiss={() => {}}
+        >
+          <MSection>THIS DEVICE</MSection>
+          <MItem icon={<LaptopGlyph size={14} />} label="qwen3-4b" checked />
+          <MSection>CLOUD</MSection>
+          <MItem icon={<CloudGlyph size={14} />} label="claude-sonnet-5" chip="key" />
+        </MenuSurface>
+      )}
     </div>
   );
 }

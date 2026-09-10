@@ -52,6 +52,7 @@ export { SettingRow, type SettingRowProps } from './SettingRow.js';
 export { Terminal, type TerminalHandle, type TerminalProps } from './Terminal.js';
 
 export { Modal, type ModalProps } from './Modal.js';
+export { SelectionDialog } from './SelectionDialog.js';
 export { Sheet, type SheetProps } from './Sheet.js';
 export { Menu, MenuItem, MenuSeparator, type MenuProps, type MenuItemProps } from './Menu.js';
 
@@ -252,6 +253,7 @@ export {
   NavHeader,
   NavRow,
   SettingsTitle,
+  SettingsCard,
   SettingsHeader,
   SettingsSection,
   HelpTip,

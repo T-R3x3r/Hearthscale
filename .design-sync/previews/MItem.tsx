@@ -1,4 +1,12 @@
-import { CloudGlyph, LaptopGlyph, MenuSurface, MItem, PencilGlyph, TrashGlyph } from '@hearthscale/ui';
+import { useState } from 'react';
+import {
+  CloudGlyph,
+  LaptopGlyph,
+  MenuSurface,
+  MItem,
+  PencilGlyph,
+  TrashGlyph,
+} from '@hearthscale/ui';
 
 const stage: React.CSSProperties = {
   position: 'relative',
@@ -11,20 +19,30 @@ const stage: React.CSSProperties = {
   border: '1px solid var(--winb)',
 };
 
-const anchor = { key: 'demo', left: 18, top: 16, right: 18, bottom: 16, closing: false };
-
 /** Every row shape: plain, glyph, sub-line, chip, checked, selected, danger. */
 export function AllKinds() {
+  const [element, setElement] = useState<HTMLSpanElement | null>(null);
   return (
     <div className="hs-shell" style={stage}>
-      <MenuSurface anchor={anchor} minWidth={220} onDismiss={() => {}}>
-        <MItem icon={<PencilGlyph size={14} />} label="Rename" />
-        <MItem icon={<LaptopGlyph size={14} />} label="Device model" sub="qwen3-4b · this device" />
-        <MItem icon={<CloudGlyph size={14} />} label="Cloud model" chip="API key" />
-        <MItem label="Current pick" checked />
-        <MItem label="Hovered look, held" selected />
-        <MItem icon={<TrashGlyph size={14} />} label="Delete" danger />
-      </MenuSurface>
+      <span ref={setElement} style={{ position: 'absolute', left: 18, right: 18, top: 10 }} />
+      {element && (
+        <MenuSurface
+          anchor={{ key: 'demo', element, closing: false }}
+          minWidth={220}
+          onDismiss={() => {}}
+        >
+          <MItem icon={<PencilGlyph size={14} />} label="Rename" />
+          <MItem
+            icon={<LaptopGlyph size={14} />}
+            label="Device model"
+            sub="qwen3-4b · this device"
+          />
+          <MItem icon={<CloudGlyph size={14} />} label="Cloud model" chip="API key" />
+          <MItem label="Current pick" checked />
+          <MItem label="Hovered look, held" selected />
+          <MItem icon={<TrashGlyph size={14} />} label="Delete" danger />
+        </MenuSurface>
+      )}
     </div>
   );
 }

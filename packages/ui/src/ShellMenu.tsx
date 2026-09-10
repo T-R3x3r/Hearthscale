@@ -6,31 +6,27 @@
  * Requires an `.hs-shell` token scope.
  */
 import {
+  useLayoutEffect,
+  useRef,
   useState,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 
 export interface MenuAnchor {
   key: string;
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
+  element: HTMLElement;
   closing: boolean;
 }
 
-/** Measures the clicked element against the shell root for menu anchoring. */
+/** Keeps the clicked element as the menu's positioning reference. */
 export function anchorFrom(key: string, e: ReactMouseEvent<HTMLElement>): MenuAnchor {
-  const r = e.currentTarget.getBoundingClientRect();
-  const shell = e.currentTarget.closest('.hs-shell')!.getBoundingClientRect();
   return {
     key,
-    left: Math.round(r.left - shell.left),
-    top: Math.round(r.bottom - shell.top + 6),
-    right: Math.round(shell.right - r.right),
-    bottom: Math.round(shell.bottom - r.top + 6),
+    element: e.currentTarget,
     closing: false,
   };
 }
@@ -38,7 +34,7 @@ export function anchorFrom(key: string, e: ReactMouseEvent<HTMLElement>): MenuAn
 /** The heavy-frost popup surface a context menu or picker sits on. @category Overlays */
 export function MenuSurface({
   anchor,
-  align = 'left',
+  align = 'auto',
   dir = 'down',
   minWidth = 180,
   maxWidth,
@@ -46,8 +42,8 @@ export function MenuSurface({
   children,
 }: {
   anchor: MenuAnchor;
-  align?: 'left' | 'right';
-  dir?: 'down' | 'up';
+  align?: 'auto' | 'left' | 'right';
+  dir?: 'down' | 'up' | 'right';
   minWidth?: number;
   /** Caps a menu whose rows carry prose, which would otherwise stretch to
    *  the width of the longest sentence. */
@@ -55,20 +51,60 @@ export function MenuSurface({
   onDismiss: () => void;
   children: ReactNode;
 }) {
-  const pos: CSSProperties = {
-    position: 'absolute',
-    zIndex: 40,
-    padding: 12,
-    margin: -12,
-    ...(align === 'left' ? { left: anchor.left } : { right: anchor.right }),
-    ...(dir === 'down' ? { top: anchor.top } : { bottom: anchor.bottom }),
-  };
+  const menu = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
+  useLayoutEffect(() => {
+    const floating = menu.current!;
+    let live = true;
+    const update = () => {
+      const rect = anchor.element.getBoundingClientRect();
+      const edge =
+        align === 'auto'
+          ? (rect.left + rect.right) / 2 > window.innerWidth / 2
+            ? 'right'
+            : 'left'
+          : align;
+      void computePosition(anchor.element, floating, {
+        placement:
+          dir === 'right'
+            ? 'right-start'
+            : `${dir === 'down' ? 'bottom' : 'top'}-${edge === 'right' ? 'end' : 'start'}`,
+        middleware: [
+          offset(6),
+          flip({ padding: 8 }),
+          shift({ padding: 8 }),
+          size({
+            padding: 8,
+            apply({ availableWidth, availableHeight, elements }) {
+              const surface = elements.floating.firstElementChild as HTMLElement;
+              surface.style.minWidth = `${Math.max(0, Math.min(minWidth, availableWidth))}px`;
+              surface.style.maxWidth = `${Math.max(0, Math.min(maxWidth ?? Infinity, availableWidth))}px`;
+              surface.style.maxHeight = `${Math.max(0, availableHeight)}px`;
+            },
+          }),
+        ],
+      }).then(({ x, y }) => {
+        if (live) setPos({ left: x, top: y, visibility: 'visible' });
+      });
+    };
+    const cleanup = autoUpdate(anchor.element, floating, update);
+    return () => {
+      live = false;
+      cleanup();
+    };
+  }, [anchor.element, align, dir, minWidth, maxWidth]);
   return (
-    <div onMouseLeave={onDismiss} onClick={(e) => e.stopPropagation()} style={pos}>
+    <div
+      ref={menu}
+      className="hs-menu-position"
+      onMouseLeave={onDismiss}
+      onClick={(e) => e.stopPropagation()}
+      style={pos}
+    >
       <div
         className="hs-menu hs-menu-surface"
         data-closing={anchor.closing ? 'true' : 'false'}
-        style={{ minWidth, maxWidth }}
+        style={{ minWidth: `min(${minWidth}px, calc(100vw - 16px))`, maxWidth }}
       >
         {children}
       </div>
@@ -108,7 +144,7 @@ export function MItem({
       className={`hs-mitem hs-menu-item-row ${
         danger ? 'hs-inkbad hs-hovbox' : disabled ? 'hs-inkdim' : 'hs-inkmut hs-hovbox-ink'
       }`}
-      data-sel={selected ? 'true' : 'false'}
+      data-sel={selected || checked ? 'true' : 'false'}
       data-disabled={disabled ? 'true' : 'false'}
       onClick={disabled ? undefined : onClick}
     >
@@ -131,8 +167,7 @@ export function MItem({
   );
 }
 
-/** A row that opens a flyout to its right while hovered. The flyout is a
- *  DOM child of the row, so the surface's leave-dismissal covers it too.
+/** A row that opens a flyout on the side with space while hovered.
  *  @category Overlays */
 export function MSub({
   icon,
@@ -145,18 +180,17 @@ export function MSub({
   minWidth?: number;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   return (
     <div
       className="hs-submenu-wrap"
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
+      onMouseEnter={(e) => setAnchor(anchorFrom('submenu', e))}
+      onMouseLeave={() => setAnchor(null)}
     >
       <MItem
         icon={icon}
         label={label}
-        selected={open}
-        onClick={() => setOpen(true)}
+        selected={anchor !== null}
         trailing={
           <svg
             width={12}
@@ -168,13 +202,18 @@ export function MSub({
           </svg>
         }
       />
-      {open && (
-        <div className="hs-submenu-position">
-          <div className="hs-menu hs-menu-surface" style={{ minWidth }}>
+      {anchor &&
+        createPortal(
+          <MenuSurface
+            anchor={anchor}
+            dir="right"
+            minWidth={minWidth}
+            onDismiss={() => setAnchor(null)}
+          >
             {children}
-          </div>
-        </div>
-      )}
+          </MenuSurface>,
+          anchor.element.closest('.hs-shell')!,
+        )}
     </div>
   );
 }

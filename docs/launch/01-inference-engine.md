@@ -1014,7 +1014,7 @@ Pages, drawn from `packages/ui`:
 
 | Page | Contents |
 | --- | --- |
-| **Explore** | Two columns. The left lists the curated set first and then Hugging Face's GGUF repositories — a search's matches, or with no query the whole set in a chosen order (trending, downloads, likes, recently updated) — each with its maker's mark or the publisher's picture, a line of its card and its facts; a pasted repository URL opens that repository. The right is the one repository picked: its files with size and quantisation and a download each, what its header states, and its model card. Every read answers a keystroke or a click; nothing polls a third party in the background. |
+| **Explore** | Two columns. The left lists Hugging Face's GGUF repositories — a search's matches, or with no query the whole set in a chosen order (trending, downloads, likes, recently updated) — each with its maker's mark or the publisher's picture, a line of its card and its facts; a pasted repository URL opens that repository. The right is the one repository picked: its files with size and quantisation and a download each, what its header states, and its model card. Every read answers a keystroke or a click; nothing polls a third party in the background. |
 | **My models** | The library: name, publisher, size, quantisation, context, capabilities, state dot, disk path, Delete, a per-model **Defaults** gear holding the five load settings and the advanced disclosure — which calls `POST /local/models/estimate` as the five fields change and prints one line, `fits`, the device bytes and the total, labelled an estimate and never a promise — and the one control that sets `visionModel`, a select over the rows whose role is `vision`, and None. |
 | **Loaded** | What is resident now, with its resolved load config, the context length the engine allocated, the engine's own tokens per second, a keep-alive countdown, a pin toggle and Stop (which refuses while busy). Any render holding the device is a row here too, with its progress and a cancel. |
 | **Runtime** | The engine set with the root each engine lives in and the build each carries, the hardware survey with reasons, the engine-kind→engine selection, and the optional CUDA or ROCm pack. There is no update control here: an engine moves with the app version, and the update card is the client's. |
@@ -1959,6 +1959,12 @@ download counts or model capabilities. A failed model-card read is shown as a
 read failure, not as an absent card. Cards render sanitised HTML; remote links
 and images accept HTTPS only. Relative links resolve against the repository.
 
-Verification note, 2026-09-10: the revised native Explore page, a completed
-download and gated-token round trip remain unverified because Windows UI control
-could not connect. `NOT-BUILT.md` records the required real-machine pass.
+Verification note, 2026-09-10: the revised native Explore list and sort menu
+were inspected with Windows Computer Use. A completed download and gated-token
+round trip remain unverified; `NOT-BUILT.md` records the remaining checks.
+
+## Explore list and controls — 2026-09-10
+
+Explore lists Hugging Face repositories without a separate curated recommendation
+section. Its compact search and sort picker share one line, with sort on the
+right. My models continues to show the models on the device.

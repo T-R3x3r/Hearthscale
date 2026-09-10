@@ -1,33 +1,28 @@
-/**
- * What runs without asking, and who may read what: the sandbox, the global
- * permission level, the grants grouped by app, the folder picker and the
- * file readers.
- * The picker browses the platform machine's filesystem through `/fs/list`,
- * so it works unchanged against a remote platform.
- */
+/** The sandbox, permission levels and durable access grants. */
 import { useContext, useEffect, useState } from 'react';
-import type { AppLeftover, GrantCapability, SandboxCapabilities } from '@hearthscale/contract';
+import { createPortal } from 'react-dom';
+import type { AppLeftover, SandboxCapabilities } from '@hearthscale/contract';
 import {
   PlusGlyph,
+  anchorFrom,
+  MenuSurface,
+  MItem,
+  type MenuAnchor,
   PERMISSION_LEVEL_LABELS,
   SettingsButton,
   SettingsSection,
   SettingsSelect,
-  SettingsTitle,
   ShellConfirm,
   TrashGlyph,
 } from '@hearthscale/ui';
 import { docsUrl } from '../../docs.ts';
 import { formatBytes } from '../format.ts';
 import {
-  createGrant,
   getHello,
-  listApps,
   listLeftovers,
   listReaderClaims,
   promoteReader,
   removeLeftover,
-  request,
   type ReaderClaim,
 } from '../../../api.ts';
 import { sandboxEnforced, useLevels } from '../../../levels.ts';
@@ -35,29 +30,42 @@ import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { GrantGroups } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
 import { SandboxCard } from '../SandboxCard.tsx';
+import { FileGrantDialog } from '../FileGrantDialog.tsx';
 
 export function PermissionsPage({ reveal }: { reveal: string | null }) {
   const { levels, set } = useLevels(useContext(PlatformEvents));
-  const [apps, setApps] = useState<string[]>([]);
+  const [pickerMenu, setPickerMenu] = useState<MenuAnchor | null>(null);
+  const [paths, setPaths] = useState<string[]>([]);
   const [picking, setPicking] = useState(false);
+  const [pickError, setPickError] = useState<string | null>(null);
   const [granted, setGranted] = useState(0);
   const [sandbox, setSandbox] = useState<SandboxCapabilities | null>(null);
 
   const refresh = () => {
-    void listApps().then((catalog) =>
-      setApps(catalog.filter((a) => a.state === 'enabled').map((a) => a.manifest.id)),
-    );
     void getHello()
       .then((hello) => setSandbox(hello.sandbox ?? null))
       .catch(() => {});
   };
   useEffect(refresh, []);
 
+  const pick = async (kind: 'folder' | 'files') => {
+    setPickerMenu(null);
+    if (picking) return;
+    setPicking(true);
+    setPickError(null);
+    try {
+      setPaths(await window.hearthscale.pick(kind));
+    } catch (error) {
+      setPickError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setPicking(false);
+    }
+  };
+
   const enforced = sandboxEnforced(sandbox);
 
   return (
     <>
-      <SettingsTitle title="Permissions" />
       <SettingsSection first>The sandbox</SettingsSection>
       {sandbox && (
         <SandboxCard
@@ -76,36 +84,42 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
         />
       )}
 
-      <SettingsSection>
-        <span data-row="access">Access</span>
-      </SettingsSection>
-      {picking && (
-        <div style={{ padding: '10px 18px 4px' }}>
-          <FolderPicker
-            apps={apps}
-            onDone={() => {
-              setPicking(false);
-              setGranted((n) => n + 1);
-            }}
-            onCancel={() => setPicking(false)}
-          />
-        </div>
-      )}
       <GrantGroups
         key={granted}
         reveal={reveal}
-        {...(!picking && {
-          action: (
-            <span data-row="grant" style={{ display: 'flex' }}>
-              <SettingsButton
-                icon={<PlusGlyph size={13} />}
-                label="Grant a folder"
-                onClick={() => setPicking(true)}
-              />
-            </span>
-          ),
-        })}
+        action={
+          <span data-row="grant" className="hs-settings-section-action">
+            <SettingsButton
+              icon={<PlusGlyph size={13} />}
+              label="Grant access"
+              onClick={(event) => {
+                const next = anchorFrom('grant', event);
+                setPickerMenu((current) => (current ? null : next));
+              }}
+            />
+            {pickerMenu &&
+              createPortal(
+                <MenuSurface anchor={pickerMenu} onDismiss={() => setPickerMenu(null)}>
+                  <MItem label="File" onClick={() => void pick('files')} />
+                  <MItem label="Folder" onClick={() => void pick('folder')} />
+                </MenuSurface>,
+                pickerMenu.element.closest('.hs-shell')!,
+              )}
+          </span>
+        }
       />
+      {pickError && (
+        <p role="alert" className="hs-selection-error">
+          {pickError}
+        </p>
+      )}
+      {paths.length > 0 && (
+        <FileGrantDialog
+          paths={paths}
+          onChanged={() => setGranted((n) => n + 1)}
+          onClose={() => setPaths([])}
+        />
+      )}
 
       <ReadersSection />
       <LeftoverSection onRemoved={() => setGranted((n) => n + 1)} />
@@ -113,9 +127,6 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
   );
 }
 
-/** File-format readers apps contribute, and which app is promoted to serve
- *  every app's reads of an extension (§7.10). A reader serves only its own
- *  app until promoted here; promotion is revocable. */
 /** What apps whose folders are gone still hold. Nothing here is touched
  *  until the user asks: an app whose folder merely moved keeps its work. */
 function LeftoverSection({ onRemoved }: { onRemoved: () => void }) {
@@ -196,6 +207,7 @@ function LeftoverSection({ onRemoved }: { onRemoved: () => void }) {
   );
 }
 
+/** Readers serve their own app until promoted to serve every app's reads. */
 function ReadersSection() {
   const [claims, setClaims] = useState<ReaderClaim[]>([]);
   const refresh = () => void listReaderClaims().then(setClaims);
@@ -246,140 +258,5 @@ function ReadersSection() {
         </div>
       ))}
     </>
-  );
-}
-
-/** Browses the platform machine's own disk; the chosen path is validated
- *  there, never on this machine. The grant needs an app named first. */
-function FolderPicker({
-  apps,
-  onDone,
-  onCancel,
-}: {
-  apps: string[];
-  onDone: () => void;
-  onCancel: () => void;
-}) {
-  const [listing, setListing] = useState<{ path: string; root: string; dirs: string[] } | null>(
-    null,
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [app, setApp] = useState('');
-
-  const load = (path?: string) => {
-    void request(`/fs/list${path ? `?path=${encodeURIComponent(path)}` : ''}`)
-      .then(async (res) => {
-        const body = (await res.json()) as {
-          path: string;
-          root: string;
-          dirs: string[];
-          error?: string;
-        };
-        if (!res.ok) setError(body.error ?? 'could not list');
-        else {
-          setError(null);
-          setListing(body);
-        }
-      })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-  };
-  useEffect(() => load(), []);
-
-  const up = () => {
-    if (!listing) return;
-    const parent = listing.path.replace(/[\\/][^\\/]+[\\/]?$/, '');
-    load(parent.length < listing.root.length ? listing.root : parent);
-  };
-
-  const grant = async (capability: GrantCapability) => {
-    if (!listing || !app) return;
-    await createGrant({
-      principal: { kind: 'app', id: app },
-      capability,
-      subject: listing.path,
-      label: `${capability === 'fs.write' ? 'read and write' : 'read'} ${listing.path}`,
-    });
-    onDone();
-  };
-
-  return (
-    <div
-      style={{
-        border: 'var(--bw) solid var(--line)',
-        borderRadius: 'var(--r-mark)',
-        padding: '10px 12px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <SettingsButton label="Up" onClick={up} />
-        <span
-          style={{
-            fontSize: 'var(--fs-sm)',
-            fontFamily: 'var(--font-mono)',
-            color: 'var(--text)',
-            wordBreak: 'break-all',
-          }}
-        >
-          {listing?.path ?? '…'}
-        </span>
-      </div>
-      {error && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{error}</span>}
-      <div
-        className="hs-scroll"
-        style={{
-          maxHeight: 180,
-          overflow: 'hidden auto',
-          display: 'flex',
-          flexDirection: 'column',
-        }}
-      >
-        {(listing?.dirs ?? []).map((d) => (
-          <span
-            key={d}
-            className="hs-hovbox-ink"
-            onClick={() =>
-              listing &&
-              load(
-                `${listing.path.replace(/[\\/]$/, '')}${listing.path.includes('\\') ? '\\' : '/'}${d}`,
-              )
-            }
-            style={{
-              padding: '4px 8px',
-              borderRadius: 'var(--r-ctl)',
-              fontSize: 'var(--fs-body)',
-              color: 'var(--mut)',
-              cursor: 'pointer',
-              userSelect: 'none',
-            }}
-          >
-            {d}
-          </span>
-        ))}
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <SettingsSelect
-          value={app}
-          options={[
-            { value: '', label: 'Grant to which app' },
-            ...apps.map((a) => ({ value: a, label: a })),
-          ]}
-          onPick={setApp}
-          minWidth={170}
-        />
-        <span style={{ flex: 1 }} />
-        <SettingsButton label="Cancel" onClick={onCancel} />
-        <span style={{ display: 'flex', gap: 8, opacity: app ? 1 : 0.45 }}>
-          <SettingsButton label="Allow read" onClick={() => void grant('fs.read')} />
-          <SettingsButton
-            strong
-            label="Allow read & write"
-            onClick={() => void grant('fs.write')}
-          />
-        </span>
-      </div>
-    </div>
   );
 }

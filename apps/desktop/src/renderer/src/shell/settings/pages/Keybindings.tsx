@@ -3,13 +3,7 @@
  * combination, done. A clash blocks the save and offers one remedy inline.
  */
 import { useEffect, useState } from 'react';
-import {
-  InfoRow,
-  SettingsButton,
-  SettingsSearch,
-  SettingsSection,
-  SettingsTitle,
-} from '@hearthscale/ui';
+import { InfoRow, SettingsButton, SettingsSearch, SettingsSection } from '@hearthscale/ui';
 import {
   bindingOf,
   COMMANDS,
@@ -74,17 +68,17 @@ export function KeybindingsPage() {
 
   return (
     <>
-      <SettingsTitle title="Keybindings" />
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '2px 0 6px' }}>
-        <SettingsSearch
-          value={filter}
-          placeholder="Filter shortcuts"
-          onChange={setFilter}
-          style={{ flex: 1, maxWidth: 360 }}
-        />
-        <span style={{ flex: 1 }} />
-        {changed && <SettingsButton label="Reset all to defaults" onClick={resetAllBindings} />}
-      </div>
+      <SettingsSection
+        first
+        action={
+          <>
+            <SettingsSearch value={filter} placeholder="Filter shortcuts" onChange={setFilter} />
+            {changed && <SettingsButton label="Reset all to defaults" onClick={resetAllBindings} />}
+          </>
+        }
+      >
+        Keybindings
+      </SettingsSection>
       {rows.map((c) => {
         const combo = bindingOf(c.id, overrides);
         const isRecording = recording === c.id;
@@ -204,7 +198,7 @@ export function KeybindingsPage() {
       <SettingsSection>Composer</SettingsSection>
       <InfoRow title="Send message" value="Enter" />
       <InfoRow title="New line" value="Shift+Enter" />
-      <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)', marginTop: 14 }}>
+      <span className="hs-setrow hs-settings-note">
         Stored in keybindings.json in the shared folder. A change made there by hand applies at the
         next launch.
       </span>

@@ -313,27 +313,10 @@ export function App() {
               )}
             </div>
             {page === 'explore' && host && settings && !stopped ? (
-              <ExplorePage models={models} onChanged={() => void refresh()} />
+              <ExplorePage onChanged={() => void refresh()} />
             ) : (
-              <div
-                className="hs-scroll"
-                style={{
-                  flex: 1,
-                  minHeight: 0,
-                  overflow: 'hidden auto',
-                  padding: '18px 40px 36px',
-                }}
-              >
-                <div
-                  style={{
-                    maxWidth: 720,
-                    margin: '0 auto',
-                    display: 'flex',
-                    flexDirection: 'column',
-                  }}
-                >
-                  {body()}
-                </div>
+              <div className="hs-scroll hs-settings-scroll">
+                <div className="hs-settings-content">{body()}</div>
               </div>
             )}
           </div>

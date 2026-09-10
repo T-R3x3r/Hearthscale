@@ -23,6 +23,7 @@ import {
   SettingsButton,
   SettingsHeader,
   SettingsSection,
+  SettingsCard,
   SettingsSelect,
   ShellConfirm,
   Toggle,
@@ -284,15 +285,15 @@ export function AppPage({
       {app.state === 'enabled' && levels && (
         <>
           <SettingsSection>Permissions</SettingsSection>
-          <LevelRow
-            app={id}
-            levels={levels}
-            enforced={enforced}
-            onChange={(level) => set(id, level)}
-          />
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <SettingsCard>
+            <LevelRow
+              app={id}
+              levels={levels}
+              enforced={enforced}
+              onChange={(level) => set(id, level)}
+            />
             <GrantGroups key={grantsKey} appId={id} />
-            <div style={{ padding: '12px 18px 0' }}>
+            <div className="hs-settings-actions">
               <SettingsButton
                 danger
                 icon={<LockClosedGlyph size={13} />}
@@ -305,7 +306,7 @@ export function AppPage({
                 }
               />
             </div>
-          </div>
+          </SettingsCard>
         </>
       )}
 
@@ -335,7 +336,7 @@ export function AppPage({
             Connectors
           </SettingsSection>
           {(attached.length === 0 || unattachedRecommends.length > 0) && (
-            <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 18px' }}>
+            <span className="hs-setrow hs-settings-note">
               {attached.length === 0 && 'Nothing attached. '}
               {unattachedRecommends.map((c) => (
                 <span key={c}>
@@ -418,7 +419,7 @@ export function AppPage({
 
           <SettingsSection>Panels</SettingsSection>
           {offers.length === 0 && (
-            <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 18px' }}>
+            <span className="hs-setrow hs-settings-note">
               No other app offers a panel to this one.
             </span>
           )}
@@ -488,7 +489,7 @@ export function AppPage({
               </div>
             );
           })}
-          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)', padding: '10px 18px' }}>
+          <span className="hs-setrow hs-settings-note">
             {'Revoking this app’s permissions also removes the panels it shows inside other apps.'}
           </span>
         </>
@@ -551,24 +552,18 @@ export function AppPage({
             help="Stored on this machine, in the platform's session log."
             value={`${sessions.length} session${sessions.length === 1 ? '' : 's'} (${formatBytes(bytes)})`}
           />
-          <div style={{ display: 'flex', gap: 8, padding: '12px 18px 0' }}>
+          <div className="hs-setrow hs-settings-actions">
             <SettingsButton
               danger
               icon={<TrashGlyph size={13} />}
               label="Delete every session of this app"
               onClick={() => void deleteSessionsOfApp(id).then(refresh)}
             />
-            <SettingsButton
-              icon={<LockClosedGlyph size={13} />}
-              label={`Disable ${app.manifest.name}`}
-              onClick={() => void disableApp(id).then(onAppsChanged)}
-            />
-            {removeButton}
           </div>
         </>
       )}
-      {plugin && app.state === 'enabled' && (
-        <div style={{ display: 'flex', gap: 8, padding: '18px 18px 0' }}>
+      {app.state === 'enabled' && (
+        <div className="hs-settings-management">
           <SettingsButton
             icon={<LockClosedGlyph size={13} />}
             label={`Disable ${app.manifest.name}`}
@@ -578,7 +573,7 @@ export function AppPage({
         </div>
       )}
       {app.state !== 'enabled' && removeButton && (
-        <div style={{ padding: '18px 18px 0' }}>{removeButton}</div>
+        <div className="hs-settings-management">{removeButton}</div>
       )}
       {doomed && (
         <ShellConfirm

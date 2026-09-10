@@ -3,9 +3,10 @@
  * the settings sidebar, and the title, toggle, info and chip rows of a
  * settings page. Presentation lives in the design system stylesheet.
  */
-import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { HelpGlyph, ChevronDownGlyph, SearchGlyph } from './shell-icons.js';
-import { MenuSurface, MItem, Tip, type MenuAnchor } from './ShellMenu.js';
+import { createPortal } from 'react-dom';
+import { anchorFrom, MenuSurface, MItem, Tip, type MenuAnchor } from './ShellMenu.js';
 import { Toggle } from './Toggle.js';
 
 /** A settings navigation group label. @category Settings */
@@ -44,6 +45,11 @@ export function NavRow({
 /** A page's title. @category Settings */
 export function SettingsTitle({ title }: { title: string }) {
   return <span className="hs-settings-title">{title}</span>;
+}
+
+/** One settings group, with a single border around its rows. @category Settings */
+export function SettingsCard({ children }: { children: ReactNode }) {
+  return <div className="hs-settings-card">{children}</div>;
 }
 
 /** A detail page's lockup: the page's mark beside its name, and a second
@@ -146,6 +152,7 @@ export function SettingsSelect<T extends string>({
   options,
   onPick,
   minWidth = 180,
+  placeholder,
 }: {
   value: T;
   /** `disabled` keeps an entry visible and inert, so the reason it cannot
@@ -153,51 +160,42 @@ export function SettingsSelect<T extends string>({
   options: { value: T; label: string; sub?: string; disabled?: boolean }[];
   onPick: (value: T) => void;
   minWidth?: number;
+  placeholder?: string;
 }) {
-  const control = useRef<HTMLSpanElement>(null);
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   const current = options.find((o) => o.value === value);
   return (
     <span className="hs-select-wrap">
       <span
         className="hs-glassbtn hs-hovink hs-inktext hs-select"
-        ref={control}
         data-open={anchor ? 'true' : 'false'}
-        onClick={() =>
-          setAnchor((current) =>
-            current
-              ? null
-              : {
-                  key: 'select',
-                  left: 0,
-                  top: control.current!.getBoundingClientRect().height + 4,
-                  right: 0,
-                  bottom: 0,
-                  closing: false,
-                },
-          )
-        }
+        onClick={(e) => {
+          const next = anchorFrom('select', e);
+          setAnchor((current) => (current ? null : next));
+        }}
       >
-        {current?.label ?? value}
+        {current?.label ?? (value || placeholder)}
         <ChevronDownGlyph size={11} style={{ color: 'var(--dim)', flex: 'none' }} />
       </span>
-      {anchor && (
-        <MenuSurface anchor={anchor} onDismiss={() => setAnchor(null)} minWidth={minWidth}>
-          {options.map((option) => (
-            <MItem
-              key={option.value}
-              label={option.label}
-              {...(option.sub && { sub: option.sub })}
-              {...(option.disabled && { disabled: true })}
-              checked={option.value === value}
-              onClick={() => {
-                setAnchor(null);
-                onPick(option.value);
-              }}
-            />
-          ))}
-        </MenuSurface>
-      )}
+      {anchor &&
+        createPortal(
+          <MenuSurface anchor={anchor} onDismiss={() => setAnchor(null)} minWidth={minWidth}>
+            {options.map((option) => (
+              <MItem
+                key={option.value}
+                label={option.label}
+                {...(option.sub && { sub: option.sub })}
+                {...(option.disabled && { disabled: true })}
+                checked={option.value === value}
+                onClick={() => {
+                  setAnchor(null);
+                  onPick(option.value);
+                }}
+              />
+            ))}
+          </MenuSurface>,
+          anchor.element.closest('.hs-shell')!,
+        )}
     </span>
   );
 }
@@ -313,7 +311,7 @@ export function SettingsButton({
   strong?: boolean;
   /** Painted in the destructive colour. */
   danger?: boolean;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLElement>) => void;
 }) {
   return (
     <span

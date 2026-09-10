@@ -1,8 +1,5 @@
 import { InfoRow, SettingsButton, SettingsSection, ToggleRow } from '@hearthscale/ui';
 
-// A heading inside a settings page. The first one carries no rule; every later one is separated
-// from the section above by a hairline it draws itself.
-
 const stage: React.CSSProperties = {
   width: 460,
   padding: 18,
@@ -14,7 +11,7 @@ const stage: React.CSSProperties = {
   flexDirection: 'column',
 };
 
-/** Two sections in a row: the first flush, the second ruled off. */
+/** Muted headings separate two settings cards. */
 export function TwoSections() {
   return (
     <div className="hs-shell" style={stage}>

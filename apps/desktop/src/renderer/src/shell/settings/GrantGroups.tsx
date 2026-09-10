@@ -20,7 +20,9 @@ import {
   PanelOpenGlyph,
   PlugGlyph,
   SettingsButton,
+  SettingsCard,
   SettingsSearch,
+  SettingsSection,
   UiIcon,
 } from '@hearthscale/ui';
 import { AppIcon } from '../../appIcons.tsx';
@@ -57,7 +59,7 @@ export function GrantGroups({
 }: {
   appId?: string;
   reveal?: string | null;
-  /** A control on the filter's line, at its end. */
+  /** A control after the search field in the section heading. */
   action?: ReactNode;
 }) {
   const { levels, enforced, set } = useLevels(useContext(PlatformEvents));
@@ -133,15 +135,9 @@ export function GrantGroups({
     const shown = all ? rows : rows.slice(0, ROWS_SHOWN);
     if (rows.length === 0 && (!empty || q)) return null;
     return (
-      <div key={key} style={{ display: 'flex', flexDirection: 'column' }}>
-        <span style={{ padding: '12px 18px 4px', fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-          {caption}
-        </span>
-        {rows.length === 0 && (
-          <span style={{ fontSize: 'var(--fs-body)', color: 'var(--dim)', padding: '4px 2px 6px' }}>
-            {empty}
-          </span>
-        )}
+      <div key={key} className="hs-settings-group">
+        <span className="hs-settings-group-title">{caption}</span>
+        {rows.length === 0 && <span className="hs-settings-note">{empty}</span>}
         {shown.map((g) => (
           <GrantRow
             key={grantRowId(g)}
@@ -218,102 +214,88 @@ export function GrantGroups({
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '8px 0 6px' }}>
-        <SettingsSearch
-          value={filter}
-          placeholder="Filter by app, folder or connector"
-          onChange={setFilter}
-          style={{ flex: 1, maxWidth: 360 }}
-        />
-        <span style={{ flex: 1 }} />
-        {action}
+    <>
+      <SettingsSection
+        action={
+          <>
+            <SettingsSearch
+              value={filter}
+              placeholder="Filter by app, folder or connector"
+              onChange={setFilter}
+              style={{ width: 240 }}
+            />
+            {action}
+          </>
+        }
+      >
+        <span data-row="access">Access</span>
+      </SettingsSection>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {groups.length === 0 && (
+          <span className="hs-setrow hs-settings-note">
+            {q ? `Nothing matches “${filter.trim()}”.` : 'Nothing granted yet.'}
+          </span>
+        )}
+        {groups.map((g) => {
+          const counts = [
+            g.local.length > 0 && `${g.local.length} folder${g.local.length === 1 ? '' : 's'}`,
+            g.sites.length > 0 && 'browser profile',
+            g.connectors.length > 0 &&
+              `${g.connectors.length} connector${g.connectors.length === 1 ? '' : 's'}`,
+            g.terminals.length > 0 &&
+              `${g.terminals.length} terminal${g.terminals.length === 1 ? '' : 's'}`,
+            g.panels.length > 0 && `${g.panels.length} panel${g.panels.length === 1 ? '' : 's'}`,
+            g.other.length > 0 && `${g.other.length} other`,
+          ].filter(Boolean);
+          return (
+            <SettingsCard key={g.id}>
+              <div
+                className="hs-hovbox hs-settings-card-header"
+                onClick={() => setOpen((m) => ({ ...m, [g.id]: !g.isOpen }))}
+              >
+                <span
+                  style={{
+                    display: 'grid',
+                    placeItems: 'center',
+                    width: 18,
+                    height: 18,
+                    color: 'var(--text)',
+                  }}
+                >
+                  <AppIcon
+                    manifest={g.entry?.manifest ?? { id: g.id }}
+                    size={16}
+                    mark={
+                      <UiIcon
+                        name={g.entry && isPlugin(g.entry.manifest) ? 'plugin' : 'app'}
+                        size={16}
+                      />
+                    }
+                  />
+                </span>
+                <span
+                  style={{
+                    fontSize: 'var(--fs-md)',
+                    fontWeight: 'var(--fw-strong)',
+                    color: 'var(--text)',
+                  }}
+                >
+                  {g.name}
+                </span>
+                <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+                  {counts.length ? counts.join(', ') : 'nothing granted'}
+                </span>
+                <span style={{ flex: 1 }} />
+                <span style={{ color: 'var(--dim)', display: 'grid', placeItems: 'center' }}>
+                  {g.isOpen ? <ChevronDownGlyph size={13} /> : <ChevronRightGlyph size={13} />}
+                </span>
+              </div>
+              {g.isOpen && body(g)}
+            </SettingsCard>
+          );
+        })}
       </div>
-      {groups.length === 0 && (
-        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', padding: '10px 18px' }}>
-          {q ? `Nothing matches “${filter.trim()}”.` : 'Nothing granted yet.'}
-        </span>
-      )}
-      {groups.map((g) => {
-        const counts = [
-          g.local.length > 0 && `${g.local.length} folder${g.local.length === 1 ? '' : 's'}`,
-          g.sites.length > 0 && 'browser profile',
-          g.connectors.length > 0 &&
-            `${g.connectors.length} connector${g.connectors.length === 1 ? '' : 's'}`,
-          g.terminals.length > 0 &&
-            `${g.terminals.length} terminal${g.terminals.length === 1 ? '' : 's'}`,
-          g.panels.length > 0 && `${g.panels.length} panel${g.panels.length === 1 ? '' : 's'}`,
-          g.other.length > 0 && `${g.other.length} other`,
-        ].filter(Boolean);
-        return (
-          <div
-            key={g.id}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              padding: '2px 12px 4px',
-              borderRadius: 'var(--r-card)',
-              background: 'var(--card)',
-              border: 'var(--bw) solid var(--cardb)',
-            }}
-          >
-            <div
-              className="hs-hovbox"
-              onClick={() => setOpen((m) => ({ ...m, [g.id]: !g.isOpen }))}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                height: 40,
-                margin: '0 -8px',
-                padding: '0 8px',
-                borderRadius: 'var(--r-row)',
-                cursor: 'pointer',
-                userSelect: 'none',
-              }}
-            >
-              <span
-                style={{
-                  display: 'grid',
-                  placeItems: 'center',
-                  width: 18,
-                  height: 18,
-                  color: 'var(--text)',
-                }}
-              >
-                <AppIcon
-                  manifest={g.entry?.manifest ?? { id: g.id }}
-                  size={16}
-                  mark={
-                    <UiIcon
-                      name={g.entry && isPlugin(g.entry.manifest) ? 'plugin' : 'app'}
-                      size={16}
-                    />
-                  }
-                />
-              </span>
-              <span
-                style={{
-                  fontSize: 'var(--fs-md)',
-                  fontWeight: 'var(--fw-strong)',
-                  color: 'var(--text)',
-                }}
-              >
-                {g.name}
-              </span>
-              <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-                {counts.length ? counts.join(', ') : 'nothing granted'}
-              </span>
-              <span style={{ flex: 1 }} />
-              <span style={{ color: 'var(--dim)', display: 'grid', placeItems: 'center' }}>
-                {g.isOpen ? <ChevronDownGlyph size={13} /> : <ChevronRightGlyph size={13} />}
-              </span>
-            </div>
-            {g.isOpen && body(g)}
-          </div>
-        );
-      })}
-    </div>
+    </>
   );
 }
 

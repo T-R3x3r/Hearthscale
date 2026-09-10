@@ -199,7 +199,7 @@ And the ideas kept in [`../SOMEDAY.md`](../SOMEDAY.md), one line each:
 
 | Item                                                                                          | Plan / slice                                                                      | Why                                                                                                                                                 | What fixing it takes                                                                                                                                                                                                           |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Settings cards, unified switch, vendor marks and Explore after integration with theme styling | 09 / Settings cards, unified switch and vendor marks; 01 / Explore request states | Windows Computer Use could not connect to its native pipe, including after retry and kernel reset. The revised native apps have not been exercised. | Walk the real desktop settings in both colour schemes and an installed theme; use the real Server window for sorting, searching, pasted repository links, cards, a completed download and a gated-repository token round trip. |
+| Settings cards, unified switch, vendor marks and Explore after integration with theme styling | 09 / Settings cards, unified switch and vendor marks; 01 / Explore request states | Native Windows dark-mode settings and Explore list/menu layout inspected on 2026-09-10; detailed checks are recorded below. | Check light mode and an installed theme; exercise Server sorting, searching, pasted repository links, cards, a completed download and a gated-repository token round trip. |
 
 ## Hidden Server ownership verification - 2026-09-10
 
@@ -213,3 +213,51 @@ independently started Server. Confirm the owned Server and engines exit after
 the desktop is killed and the independent Server survives a desktop Quit.
 Repeat these flows on macOS and Linux. Windows Computer Use cannot connect to
 its native pipe in this session.
+
+## Settings card layout verification - 2026-09-10
+
+Plan 08, **Settings card layout**: Windows Computer Use inspected the rebuilt
+desktop's General, Providers, Permissions, Ash and Browser plugin pages in
+dark mode. The settings column matches the chat composer; provider actions,
+expanded and empty permission groups, Archive and panel descriptions use the
+shared card insets. The rebuilt native Server's My models, Loaded and Runtime
+pages were inspected in dark mode as well.
+The inline Access and Keybindings searches, Appearance folder actions, and
+installed Ash Marketplace detail without an Install summary were also checked
+in the rebuilt desktop window on 2026-09-10.
+The five Server section headings, compact Explore search/sort row without the
+curated section, inward-opening and vertically flipped menus, selected-row
+contrast, nested connector menu, and separate app/plugin/connector management
+footers were inspected in rebuilt native Windows apps on the same date.
+
+Appearance, provider cards and the utility dropdown were also inspected in
+light mode, then the System colour preference was restored. The expanded Add
+provider form was inspected in dark mode.
+
+Still unverified: the remaining pages in light mode, installed themes, the
+expanded Add a computer form, and narrow desktop window sizes.
+
+
+### Settings headings and native grants verification - 2026-09-10
+
+Verified in the Windows development client: matching first-heading position
+and card edges on General, Providers, Permissions, Keybindings and Appearance;
+visible glass slider rail; utility dropdown with model entries only; native
+folder picker leading to the icon/name/toggle recipient list; native file
+picker opening and cancelling; readable popup fill; Escape returning to
+Permissions. No access grants were created or revoked during verification.
+Grant submission, partial-failure retries, multiple file selection, light
+scheme and narrow-window layouts remain manually unverified. The shared UI,
+Desktop and Server frontend builds, workspace typecheck and lint passed.
+
+The final Windows UI pass checked the single Grant access menu through the
+native folder picker, recipient popup and cancellation. Editing and recipient
+switches share the right edge, logos share the heading's left edge, and a
+`--line` divider separates the two sections. The popup opens without a focus
+outline on its editing switch and uses standard settings-button footer sizing.
+Its viewport-constrained body keeps the footer outside the shrinking scroll
+area. Overflow rules were reviewed; a catalogue large enough to require list
+scrolling was not exercised. Grant submission was not exercised because the
+Computer Use skill prohibits changing in-app security permissions.
+Workspace typecheck and lint, UI/Desktop/Server frontend builds, and formatting
+checks on changed code passed. No programmatic tests were run.

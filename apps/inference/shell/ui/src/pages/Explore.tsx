@@ -25,11 +25,8 @@ import {
   SettingsSelect,
   type Brand,
 } from '@hearthscale/ui';
-import type { CatalogModel } from '@hearthscale/contract';
 import { get, getText, post } from '../daemon.ts';
-import { ModelMark } from '../ModelMark.tsx';
-import { StateDot } from '../StateDot.tsx';
-import { gb, stateLabel, tokens, type Found, type Listing } from '../types.ts';
+import { gb, tokens, type Found, type Listing } from '../types.ts';
 
 async function request(path: string, body: unknown): Promise<void> {
   const response = await post(path, body);
@@ -44,8 +41,6 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'likes', label: 'Most liked' },
   { value: 'updated', label: 'Recently updated' },
 ];
-
-type Pick = { kind: 'hub'; repo: string } | { kind: 'catalogue'; id: string };
 
 function repoOf(text: string): string | null {
   const trimmed = text.trim().replace(/^https?:\/\/huggingface\.co\//, '');
@@ -377,73 +372,13 @@ function HubDetail({
   );
 }
 
-function CatalogueDetail({
-  m,
-  onChanged,
-  onFailure,
-}: {
-  m: CatalogModel;
-  onChanged: () => void;
-  onFailure: (message: string) => void;
-}) {
-  const facts = [
-    m.quantization || m.format,
-    gb(m.sizeBytes),
-    ...(m.maxContextLength ? [`${tokens(m.maxContextLength)} tokens of context`] : []),
-    ...(m.capabilities.tools ? ['calls tools'] : []),
-    ...(m.capabilities.vision ? ['sees images'] : []),
-  ].join(' · ');
-  return (
-    <>
-      <ModelHeader
-        tile={
-          <ModelTile size={56}>
-            <ModelMark model={m} size={32} />
-          </ModelTile>
-        }
-        name={m.name}
-        sub={m.id}
-      />
-      <SettingsSection first>On this device</SettingsSection>
-      <InfoRow
-        title={
-          <span className="hs-model-browser-line">
-            <StateDot state={m.state} />
-            {stateLabel(m)}
-          </span>
-        }
-        sub={facts}
-        value={
-          m.state === 'absent' || m.state === 'failed' ? (
-            <SettingsButton
-              label={`Download ${gb(m.sizeBytes)}`}
-              strong
-              onClick={() =>
-                void request('/local/models/pull', { catalogue: m.id })
-                  .then(onChanged)
-                  .catch((e: Error) => onFailure(e.message))
-              }
-            />
-          ) : null
-        }
-      />
-    </>
-  );
-}
-
-export function ExplorePage({
-  models,
-  onChanged,
-}: {
-  models: CatalogModel[];
-  onChanged: () => void;
-}) {
+export function ExplorePage({ onChanged }: { onChanged: () => void }) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('trending');
   const [found, setFound] = useState<Found[]>([]);
   const [searching, setSearching] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [pick, setPick] = useState<Pick | null>(null);
+  const [pick, setPick] = useState<string | null>(null);
   const [token, setToken] = useState('');
   const [tokenSaved, setTokenSaved] = useState(false);
   const [tokenRevision, setTokenRevision] = useState(0);
@@ -458,7 +393,7 @@ export function ExplorePage({
       () => {
         if (repo) {
           setFound([]);
-          setPick({ kind: 'hub', repo });
+          setPick(repo);
           return;
         }
         setSearching(true);
@@ -486,24 +421,6 @@ export function ExplorePage({
     };
   }, [query, sort]);
 
-  const curated = models.filter((m) => m.curated);
-  const picked: ReactNode = (() => {
-    if (!pick) return null;
-    if (pick.kind === 'catalogue') {
-      const m = models.find((row) => row.id === pick.id);
-      return m ? <CatalogueDetail m={m} onChanged={onChanged} onFailure={setFailure} /> : null;
-    }
-    return (
-      <HubDetail
-        key={`${pick.repo}:${tokenRevision}`}
-        repo={pick.repo}
-        f={found.find((row) => row.repo === pick.repo)}
-        onFailure={setFailure}
-        onChanged={onChanged}
-      />
-    );
-  })();
-
   return (
     <ModelBrowser
       list={
@@ -511,37 +428,15 @@ export function ExplorePage({
           <div className="hs-model-browser-search">
             <SettingsSearch
               value={query}
-              placeholder="Search Hugging Face, or paste a repository link"
+              placeholder="Search or paste a model link"
               onChange={setQuery}
             />
+            <SettingsSelect value={sort} options={SORTS} onPick={setSort} minWidth={170} />
           </div>
           {failure && (
             <span role="alert" className="hs-model-browser-error">
               {failure}
             </span>
-          )}
-          {!query.trim() && curated.length > 0 && (
-            <>
-              <span className="hs-model-browser-heading">Chosen for this machine</span>
-              {curated.map((m) => {
-                const selected = pick?.kind === 'catalogue' && pick.id === m.id;
-                return (
-                  <ModelBrowserRow
-                    key={m.id}
-                    selected={selected}
-                    onPick={() => setPick({ kind: 'catalogue', id: m.id })}
-                    tile={
-                      <ModelTile size={32}>
-                        <ModelMark model={m} size={18} />
-                      </ModelTile>
-                    }
-                    name={m.name}
-                    status={<StateDot state={m.state} />}
-                    facts={`${m.quantization || m.format} \u00b7 ${gb(m.sizeBytes)} \u00b7 ${stateLabel(m)}`}
-                  />
-                );
-              })}
-            </>
           )}
           <div className="hs-model-browser-toolbar">
             <span className="hs-model-browser-count">
@@ -551,15 +446,9 @@ export function ExplorePage({
                   ? `${found.length} repositor${found.length === 1 ? 'y' : 'ies'}`
                   : 'Hugging Face'}
             </span>
-            <SettingsSelect value={sort} options={SORTS} onPick={setSort} minWidth={170} />
           </div>
           {found.map((f) => (
-            <HubRow
-              key={f.repo}
-              f={f}
-              selected={pick?.kind === 'hub' && pick.repo === f.repo}
-              onPick={() => setPick({ kind: 'hub', repo: f.repo })}
-            />
+            <HubRow key={f.repo} f={f} selected={pick === f.repo} onPick={() => setPick(f.repo)} />
           ))}
           <div className="hs-model-browser-token">
             <TextField
@@ -594,7 +483,15 @@ export function ExplorePage({
         </>
       }
       detail={
-        picked ?? (
+        pick ? (
+          <HubDetail
+            key={`${pick}:${tokenRevision}`}
+            repo={pick}
+            f={found.find((row) => row.repo === pick)}
+            onFailure={setFailure}
+            onChanged={onChanged}
+          />
+        ) : (
           <span className="hs-model-browser-empty">
             Pick a model to see its files and its card.
           </span>

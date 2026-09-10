@@ -4,7 +4,7 @@
  * kind, the optional packs, and the hardware the selected engine can see.
  * There is no update control here: an engine moves with the app version.
  */
-import { InfoRow, SettingsButton, SettingsSection, SettingsTitle } from '@hearthscale/ui';
+import { InfoRow, SettingsButton, SettingsSection } from '@hearthscale/ui';
 import { get, post } from '../daemon.ts';
 import { gb, type EngineRow, type EngineSet, type Host } from '../types.ts';
 
@@ -14,7 +14,6 @@ export function RuntimePage({ host, engines }: { host: Host; engines: EngineSet 
   const kinds = [...new Set(engines.engines.map((e) => e.engine))];
   return (
     <>
-      <SettingsTitle title="Runtime" />
       {kinds.map((kind, i) => {
         const rows = engines.engines.filter((e) => e.engine === kind);
         const selected = rows.find((e) => key(e) === engines.selected[kind]);

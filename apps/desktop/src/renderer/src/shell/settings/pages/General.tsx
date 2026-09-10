@@ -1,10 +1,4 @@
-import {
-  InfoRow,
-  SettingsButton,
-  SettingsSection,
-  SettingsTitle,
-  ToggleRow,
-} from '@hearthscale/ui';
+import { InfoRow, SettingsButton, SettingsSection, ToggleRow } from '@hearthscale/ui';
 import { useUpdates } from '../../updates.tsx';
 
 /** The release the version text opens: the notes are the body the release
@@ -48,7 +42,7 @@ export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void
   const versionSub = trouble ?? checked;
   return (
     <>
-      <SettingsTitle title="General" />
+      <SettingsSection first>Startup</SettingsSection>
       <ToggleRow id="launch" title="Launch at startup" on={false} comingSoon />
       <ToggleRow id="minimized" title="Start minimized" on={false} comingSoon />
       <InfoRow

@@ -253,6 +253,7 @@
     --winb: #26262c;
     --line: #1e1e24;
     --card: #18181d;
+    --content-width: 778px;
     --cardb: #2b2b33;
     --hov: rgba(150, 158, 175, 0.13);
     --act: rgba(158, 166, 182, 0.19);
@@ -603,20 +604,20 @@
    * the card's border, the first of the run rounds its top corners and the
    * last its bottom ones. A row's own padding is the card's inset. */
   .hs-setrow {
-    background: var(--card);
-    border-left: var(--bw) solid var(--cardb);
-    border-right: var(--bw) solid var(--cardb);
+    background: color-mix(in srgb, var(--card) 60%, var(--win));
+    border-left: var(--bw) solid var(--line);
+    border-right: var(--bw) solid var(--line);
   }
   .hs-setrow + .hs-setrow {
     border-top: var(--bw) solid var(--line);
   }
-  .hs-setrow:not(.hs-setrow + .hs-setrow) {
-    border-top: var(--bw) solid var(--cardb);
+  .hs-setrow:where(:not(.hs-setrow + .hs-setrow)) {
+    border-top: var(--bw) solid var(--line);
     border-top-left-radius: var(--r-card);
     border-top-right-radius: var(--r-card);
   }
-  .hs-setrow:not(:has(+ .hs-setrow)) {
-    border-bottom: var(--bw) solid var(--cardb);
+  .hs-setrow:where(:not(:has(+ .hs-setrow))) {
+    border-bottom: var(--bw) solid var(--line);
     border-bottom-left-radius: var(--r-card);
     border-bottom-right-radius: var(--r-card);
   }
@@ -1052,7 +1053,7 @@
     width: 180px;
     height: 4px;
     border-radius: 2px;
-    background: var(--hov);
+    background: color-mix(in srgb, var(--mut) 45%, var(--win));
     outline: none;
   }
   .hs-range::-webkit-slider-thumb {

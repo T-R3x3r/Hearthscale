@@ -15,7 +15,6 @@ import {
   SettingsButton,
   SettingsSection,
   SettingsSelect,
-  SettingsTitle,
   SunGlyph,
   TrashGlyph,
 } from '@hearthscale/ui';
@@ -691,7 +690,6 @@ export function AppearancePage() {
 
   return (
     <>
-      <SettingsTitle title="Appearance" />
       <span data-row="scheme" style={{ display: 'contents' }}>
         <SettingsSection first>Colour scheme</SettingsSection>
       </span>

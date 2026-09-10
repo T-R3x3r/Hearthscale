@@ -422,3 +422,31 @@ Vendor logos use `BrandMark` from `packages/ui`, generated from LobeHub
 (`@lobehub/icons-static-svg`, MIT) and Simple Icons (CC0). This exception is
 limited to identifying model makers, runtimes, providers and connector services;
 interface and transcript action glyphs continue to use Remix Icon.
+
+### Settings cards — 2026-09-10
+
+`SettingsCard` encloses a logical group, including its empty state and actions.
+Outer outlines and inner dividers both use the faint `--line` colour.
+Nested `hs-setrow` elements have dividers, with no inner border or fill.
+`hs-settings-group` separates permission categories within that card. Notes
+and actions share the rows’ 18px inset. `hs-settings-content` and the chat
+composer share `--content-width` (778px); settings have 29px side gutters.
+Category pages use section headings beneath the breadcrumb, without a second
+page title. Sidebar headings align with navigation icons.
+Section search fields and folder actions sit beside the heading, aligned to
+the right edge of the cards. Heading search fields are 240px wide by default.
+App, plugin and connector management actions sit below the cards, flush with
+their right edge. Menus open toward the window interior and flip or shift to
+stay visible. Their selected and hovered rows use the shell menu palette,
+independent of the recessed settings control fill.
+
+
+Every settings group requires a `SettingsSection`, including the first group
+and empty lists. Use `first` on a first heading inside a wrapper. Headings use
+a 30px minimum row height and the shared settings scroll container reserves
+symmetric scrollbar gutters; do not add page-specific widths or top insets.
+`SelectionDialog` supplies a modal icon/name list with the shared Toggle component,
+keyboard focus containment, a cancel action and an explicit submit action.
+
+Selection-dialog rows share the header content edges, with no nested inset.
+A `--line` hairline separates the controls from the selectable list.

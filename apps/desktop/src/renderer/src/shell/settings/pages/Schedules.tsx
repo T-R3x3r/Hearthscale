@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SettingsButton, SettingsTitle, Toggle, TrashGlyph } from '@hearthscale/ui';
+import { SettingsButton, SettingsSection, Toggle, TrashGlyph } from '@hearthscale/ui';
 import {
   listSchedules,
   removeSchedule,
@@ -90,12 +90,8 @@ export function SchedulesPage() {
 
   return (
     <>
-      <SettingsTitle title="Schedules" />
-      {rows.length === 0 && (
-        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', padding: '10px 18px' }}>
-          No schedules yet.
-        </span>
-      )}
+      <SettingsSection first>Schedules</SettingsSection>
+      {rows.length === 0 && <span className="hs-setrow hs-settings-note">No schedules yet.</span>}
       {rows.map((row) => (
         <ScheduleRowView key={row.id} row={row} onChanged={refresh} />
       ))}

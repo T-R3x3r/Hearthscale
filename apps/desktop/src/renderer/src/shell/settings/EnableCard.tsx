@@ -51,7 +51,7 @@ export function EnableCard({
         }
       />
       {app.state === 'found' && (
-        <div style={{ padding: '12px 18px 0' }}>
+        <div className="hs-setrow hs-settings-actions">
           <SettingsButton
             strong
             label={`Enable ${app.manifest.name}`}

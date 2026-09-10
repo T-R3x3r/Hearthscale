@@ -174,3 +174,30 @@ example. Its source and release tooling live in that repository.
 provide the shared model browsing layout. The rows are keyboard-operable buttons;
 static presentation lives in `shell.css`. `BrandMark` uses generated vendor logos
 from LobeHub and Simple Icons; action glyphs remain Remix Icon.
+
+Settings groups use `SettingsCard` when headings, lists and actions need one
+outer border. Its nested `hs-setrow` elements only draw internal dividers.
+Use `hs-settings-note` for empty states and descriptions, and
+`hs-settings-actions` for inset action rows. Desktop and Server share
+`hs-settings-content` and the composer’s `--content-width`.
+
+`hs-settings-management` places app and connector management below cards,
+aligned to their right edge. `MenuSurface` anchors to the triggering element
+through Floating UI, flips and shifts within the window, and scrolls long
+lists. Settings pickers portal into the shell so control colours and scroll
+containers cannot obscure the popup or its selected and hovered rows.
+
+
+Every settings group starts with `SettingsSection`. Its minimum 30px height
+keeps headings aligned with and without actions. `hs-settings-scroll` reserves
+symmetric scrollbar gutters so long pages align with short pages.
+`SelectionDialog` is the shared modal selection list: icon and name at the left,
+existing Toggle at the right, explicit submit, pending and error states.
+`SettingsSelect.placeholder` labels an empty trigger without adding a menu item.
+
+Selection dialogs focus their heading on open, leaving switches unoutlined
+until keyboard navigation reaches them.
+
+Selection-dialog footer actions use `hs-settings-button` sizing. The body is
+constrained to the viewport; its list can shrink and scroll while the footer
+stays visible. Description and error text have bounded overflow.

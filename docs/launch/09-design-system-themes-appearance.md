@@ -2023,9 +2023,11 @@ slice 1 and whose icon rule loses its undeclared exception in slice 2.
 
 ## Settings cards, unified switch and vendor marks - decided 2026-09-10
 
-Settings navigation group headings have no icon, align to row labels, use the
+Settings navigation group headings have no icon, align to the left edge of row icons, use the
 row text size and separate groups with extra space. Adjacent settings rows form
 one bordered card under a muted heading, with 18px horizontal content insets.
+Plan 08, **Settings card layout** (2026-09-10), defines grouped permissions,
+empty states, inset actions, darker fills and the shared composer-width column.
 `Toggle` is the single switch on desktop and server surfaces, with a fixed
 thumb offset and horizontal movement. Its colours and shape remain themeable.
 Static presentation lives in `packages/ui` class rules; themes retain their

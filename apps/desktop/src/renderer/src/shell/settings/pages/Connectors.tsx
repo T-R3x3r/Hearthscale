@@ -13,7 +13,6 @@ import {
   SettingsHeader,
   SettingsSection,
   SettingsSelect,
-  SettingsTitle,
   ToggleRow,
   TrashGlyph,
 } from '@hearthscale/ui';
@@ -187,9 +186,7 @@ export function ConnectorsPage({
 
         <SettingsSection>Tools</SettingsSection>
         {c.tools.length === 0 && (
-          <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '8px 18px' }}>
-            This connector serves no tools.
-          </span>
+          <span className="hs-setrow hs-settings-note">This connector serves no tools.</span>
         )}
         {c.tools.map((t) => (
           <ToggleRow
@@ -206,8 +203,7 @@ export function ConnectorsPage({
           />
         ))}
 
-        <SettingsSection>Manage</SettingsSection>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '4px 0' }}>
+        <div className="hs-settings-management">
           {c.registryChanged && (
             <SettingsButton
               strong
@@ -272,10 +268,12 @@ export function ConnectorsPage({
 
   return (
     <>
-      <SettingsTitle title="Connectors" />
       {notice && <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{notice}</span>}
       {connectors.length === 0 && (
-        <p style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)' }}>Nothing installed yet.</p>
+        <>
+          <SettingsSection first>Connectors</SettingsSection>
+          <p className="hs-setrow hs-settings-note">Nothing installed yet.</p>
+        </>
       )}
       {GROUPS.map(([title, pick]) => [title, connectors.filter(pick)] as const)
         .filter(([, rows]) => rows.length > 0)

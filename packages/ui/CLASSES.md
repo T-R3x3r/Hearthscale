@@ -159,3 +159,16 @@ paths; `hs-glyph` and `hs-mask` identify those two renderers.
 Model browsing uses `hs-model-browser*`, `hs-model-header*`, `hs-model-tile`,
 `hs-model-stat`, `hs-model-stats`, `hs-model-capabilities`, `hs-model-capability`
 and `hs-model-card`. Selected rows use `aria-pressed="true"`.
+
+Settings grouping: `hs-settings-card` (`SettingsCard`) owns the outer border;
+`hs-settings-group` / `hs-settings-group-title` divide its content.
+`hs-settings-note` and `hs-settings-actions` inset descriptions and buttons;
+`hs-settings-card-header` aligns collapsible group labels with row content.
+`--content-width` sets the shared composer/settings column width.
+`hs-settings-management` is the separate, right-aligned management footer.
+`hs-menu-position` owns popup placement and its pointer grace area.
+
+`hs-selection-dialog`, `hs-selection-dialog-body`, `hs-selection-list`,
+`hs-selection-option`, `hs-selection-icon`, `hs-selection-name`,
+`hs-selection-description`, `hs-selection-error` and `hs-selection-controls`
+style `SelectionDialog` and its optional controls.

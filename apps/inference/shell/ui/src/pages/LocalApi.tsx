@@ -9,7 +9,6 @@ import {
   SettingsButton,
   SettingsSection,
   SettingsSelect,
-  SettingsTitle,
   ToggleRow,
 } from '@hearthscale/ui';
 import { BASE, patch, token } from '../daemon.ts';
@@ -43,7 +42,7 @@ export function LocalApiPage({
 
   return (
     <>
-      <SettingsTitle title="Local API" />
+      <SettingsSection first>Local API</SettingsSection>
       <InfoRow
         id="endpoint"
         title={`${BASE}/v1`}

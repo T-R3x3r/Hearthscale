@@ -16,7 +16,6 @@ import {
   SettingsButton,
   SettingsSearch,
   SettingsSection,
-  SettingsTitle,
   BrandMark,
   brandOfService,
   UiIcon,
@@ -182,79 +181,82 @@ export function MarketplacePage({
           ))
         )}
 
-        <SettingsSection>Install</SettingsSection>
-        {recommended.length > 0 && (
+        {(!installed(open) || update) && (
           <>
-            <span
-              style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', padding: '2px 2px 6px' }}
-            >
-              {open.name} recommends these. They install first; clear any you do not want.
-            </span>
-            {recommended.map((entry) => {
-              const off = cleared.includes(entry.id);
-              return (
-                <div
-                  key={entry.id}
-                  className="hs-setrow"
-                  style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 18px' }}
+            <SettingsSection>{update ? 'Update' : 'Install'}</SettingsSection>
+            {recommended.length > 0 && (
+              <>
+                <span
+                  style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)', padding: '2px 2px 6px' }}
                 >
-                  <EntryMark entry={entry} size={32} />
-                  <span
-                    style={{
-                      flex: 1,
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 2,
-                      minWidth: 0,
-                      opacity: off ? 0.5 : 1,
-                    }}
-                  >
-                    <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
-                      {entry.name}
-                    </span>
-                    <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-                      {phases[entry.id] ?? entry.description}
-                    </span>
-                  </span>
-                  <SettingsButton
-                    icon={off ? <CheckGlyph size={11} /> : <CloseGlyph size={11} />}
-                    label={off ? 'Keep' : 'Clear'}
-                    onClick={() =>
-                      setCleared((ids) =>
-                        off ? ids.filter((i) => i !== entry.id) : [...ids, entry.id],
-                      )
-                    }
-                  />
-                </div>
-              );
-            })}
+                  {open.name} recommends these. They install first; clear any you do not want.
+                </span>
+                {recommended.map((entry) => {
+                  const off = cleared.includes(entry.id);
+                  return (
+                    <div
+                      key={entry.id}
+                      className="hs-setrow"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 14,
+                        padding: '10px 18px',
+                      }}
+                    >
+                      <EntryMark entry={entry} size={32} />
+                      <span
+                        style={{
+                          flex: 1,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 2,
+                          minWidth: 0,
+                          opacity: off ? 0.5 : 1,
+                        }}
+                      >
+                        <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+                          {entry.name}
+                        </span>
+                        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+                          {phases[entry.id] ?? entry.description}
+                        </span>
+                      </span>
+                      <SettingsButton
+                        icon={off ? <CheckGlyph size={11} /> : <CloseGlyph size={11} />}
+                        label={off ? 'Keep' : 'Clear'}
+                        onClick={() =>
+                          setCleared((ids) =>
+                            off ? ids.filter((i) => i !== entry.id) : [...ids, entry.id],
+                          )
+                        }
+                      />
+                    </div>
+                  );
+                })}
+              </>
+            )}
+            {phases[open.id] && <FactRow label={open.name} value={phases[open.id]} />}
+            <div className="hs-settings-actions">
+              {runnable(open) && (
+                <SettingsButton
+                  strong
+                  icon={<DownloadGlyph size={13} />}
+                  label={
+                    busy
+                      ? 'Installing…'
+                      : update && artifact
+                        ? `Update to ${artifact.version}`
+                        : `Install ${open.name}`
+                  }
+                  onClick={() => {
+                    if (!busy) void install();
+                  }}
+                />
+              )}
+            </div>
           </>
         )}
-        {phases[open.id] && <FactRow label={open.name} value={phases[open.id]} />}
-        <div style={{ display: 'flex', gap: 8, padding: '12px 2px 0' }}>
-          {installed(open) && !update ? (
-            <span style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)' }}>
-              Installed{version === null ? '' : ` — version ${version}`}
-            </span>
-          ) : (
-            runnable(open) && (
-              <SettingsButton
-                strong
-                icon={<DownloadGlyph size={13} />}
-                label={
-                  busy
-                    ? 'Installing…'
-                    : update && artifact
-                      ? `Update to ${artifact.version}`
-                      : `Install ${open.name}`
-                }
-                onClick={() => {
-                  if (!busy) void install();
-                }}
-              />
-            )
-          )}
-        </div>
       </>
     );
   }
@@ -270,23 +272,24 @@ export function MarketplacePage({
   ];
   return (
     <>
-      <SettingsTitle title="Marketplace" />
-      <SettingsSearch
-        value={query}
-        placeholder="Search the catalogue"
-        onChange={setQuery}
-        style={{ marginBottom: 6 }}
-      />
+      <SettingsSection
+        first
+        action={
+          <SettingsSearch value={query} placeholder="Search the catalogue" onChange={setQuery} />
+        }
+      >
+        Marketplace
+      </SettingsSection>
       {matches.length === 0 && (
-        <p style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)' }}>
+        <p className="hs-setrow hs-settings-note">
           {entries.length === 0 ? 'The catalogue is empty.' : `Nothing matches “${query.trim()}”.`}
         </p>
       )}
       {GROUPS.map(([title, kind]) => [title, matches.filter((e) => e.kind === kind)] as const)
         .filter(([, rows]) => rows.length > 0)
-        .map(([title, rows], group) => (
+        .map(([title, rows]) => (
           <div key={title} style={{ display: 'contents' }}>
-            <SettingsSection first={group === 0}>{title}</SettingsSection>
+            <SettingsSection>{title}</SettingsSection>
             {rows.map((entry) => (
               <div
                 key={entry.id}

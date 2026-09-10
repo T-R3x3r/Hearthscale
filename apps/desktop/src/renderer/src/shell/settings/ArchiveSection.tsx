@@ -18,11 +18,7 @@ export function ArchiveSection({ app }: { app: string }) {
   return (
     <>
       <SettingsSection>Archive</SettingsSection>
-      {rows.length === 0 && (
-        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', padding: '10px 18px' }}>
-          Nothing archived.
-        </span>
-      )}
+      {rows.length === 0 && <span className="hs-setrow hs-settings-note">Nothing archived.</span>}
       {rows.map((s) => (
         <div
           key={s.id}

@@ -14,7 +14,6 @@ import {
   SettingsButton,
   SettingsSection,
   SettingsSelect,
-  SettingsTitle,
   TrashGlyph,
 } from '@hearthscale/ui';
 import type { CatalogModel } from '@hearthscale/contract';
@@ -65,7 +64,7 @@ export function ModelsPage({
 
   return (
     <>
-      <SettingsTitle title="My models" />
+      <SettingsSection first>My models</SettingsSection>
       {models.length === 0 && <InfoRow title="No model is on this device yet." value={null} />}
       {models.map((m) => (
         <InfoRow

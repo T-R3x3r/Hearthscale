@@ -57,9 +57,9 @@ export function SkillsPage({
 
   return (
     <>
-      <SettingsTitle title="Skills" />
+      <SettingsSection first>Skills</SettingsSection>
       {index.skills.length === 0 && (
-        <p style={{ fontSize: 'var(--fs-row)', color: 'var(--mut)' }}>
+        <p className="hs-setrow hs-settings-note">
           Nothing in your skills folder, and no app ships one.
         </p>
       )}

@@ -3980,3 +3980,32 @@ had exited, leaving no tray through which to stop it. Plan 10's **A hidden
 Server belongs to the desktop process that launched it** binds that lifetime
 to an inherited stdin pipe, including owner crashes. Quit closes the same
 pipe after draining; an independently started Server keeps its own lifetime.
+
+### Settings card layout — 2026-09-10
+
+Decided: darker settings cards, no repeated category titles, one permission
+card per app/plugin, inset actions and empty descriptions, and a column matching
+the chat composer in desktop and Server. Plan 08, **Settings card layout**.
+The same decision includes section headings on Server pages, management
+footers outside cards, and dropdown placement and contrast. Plan 01,
+**Explore list and controls**, removes the curated Explore section and puts
+search and sort on one line (2026-09-10).
+
+
+### Settings headings and native file grants - 2026-09-10
+
+All current and future settings groups have section headings, with equal first
+heading spacing and stable shared column alignment (plan 08). Slider tracks
+remain visible against recessed cards. The utility model menu lists only actual
+models. One Grant access button offers File and Folder in a shared shell menu,
+then opens the native picker and a compact app/plugin list. Recipient and editing
+controls use the existing Toggle component. The popup focuses its heading on
+open, without an automatic outline on the editing switch. One final action
+submits the selected recipients (plan 08, clarified 2026-09-10).
+
+Grant popup alignment (2026-09-10, plan 08): recipient logos use the heading
+and description left edge; all switches share one right edge. A hairline
+separates the editing control from the recipient list.
+
+Grant popup sizing (2026-09-10, plan 08): standard settings-button sizing in
+the footer and a bounded recipient scroll area, with actions remaining visible.

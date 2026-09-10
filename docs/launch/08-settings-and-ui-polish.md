@@ -1768,3 +1768,70 @@ grant, §5.6's session files, §7.3's skill discovery, §12's rule that
 | Splitting `plugin` and `connectors` off `PlugGlyph`, and `app` off `PackageGlyph` | The marketplace fills with apps that carry their own icons (decision 17), so the role mark becomes the exception and a second mark reads right beside it. `apps-2-fill`, `stack-fill` and `links-fill` are verified present when it does; `puzzle-fill` is Integrations' and is not free for it. |
 | An account surface in the client | Plan 12 designs onboarding and its account step by hand. If a page follows, it joins General by carrying the group's words, and this plan needs no change for it. |
 | Offering a hosted Hearthscale model where the machine can run none | Pricing is decided (plan 02's Deferred carries the same trigger). Decision 18's offers are the rows the matching answers, so a hosted row joins them as data — the surface that would carry the offer is built, and nothing here changes when one exists. |
+
+## Settings card layout — 2026-09-10
+
+Desktop and Hearthscale Server use the same settings column: 778 CSS pixels
+maximum, matching the visible chat composer, with 29-pixel side gutters.
+The breadcrumb identifies the current category; category pages omit a repeated
+large page title. Named app, plugin and connector detail headers remain.
+Sidebar group names align with the left edge of navigation icons.
+
+Cards use a darker, recessed mix of the card and window colours. Each logical
+group has one outer border and internal hairlines, including empty groups.
+Outer borders use the same faint `--line` colour as the internal hairlines.
+Permission level, local files, websites, connectors and terminals share one
+card per app or plugin, without nested cards. Empty descriptions align with
+section labels. Descriptions and action rows stay inside their owning cards,
+with the same 18-pixel horizontal inset as controls. Provider add actions join
+the computer or provider group they extend. These rules apply to Server too.
+Section search fields and folder actions share the heading line and align
+with the cards' right edge. Keybindings has a section label and a compact
+search field. Marketplace detail pages omit the Install section when the
+entry is already installed at the offered version; install and update
+actions remain when applicable.
+Server's My models, Loaded models, Local API, Surfaces and Account pages each
+start with a section heading. App, plugin and connector management actions
+sit below every card and align with the cards' right edge; session deletion
+stays in its own Sessions card. Dropdowns open toward the window interior,
+flip or shift to fit, and use the shell's visible selected and hover fills.
+
+
+## Settings headings and file grants - 2026-09-10
+
+Every settings group has a `SettingsSection` heading, including the first
+section, in both Desktop and Server. General starts with Startup; Skills and
+Schedules label their lists. Heading rows have a 30px minimum height whether
+or not they contain controls. All pages share the same 18px top inset,
+778px maximum column and stable, symmetric scrollbar gutters. New settings
+sections must follow these rules. Slider tracks use a contrasting muted colour
+independent of the recessed control fill.
+
+The utility role must name a model: its menu contains only model choices.
+An unset role displays `Choose a model` on the trigger, not a disabled menu item.
+
+Permissions has one Grant access action. Its shared shell menu offers File
+and Folder, each opening the matching native system picker. Windows cannot
+select both kinds in one Electron dialog. Cancellation creates nothing. After selection,
+a compact dialog shows the selected paths and a selection list of installed apps
+and plugins, each with its icon and name and the shared Toggle at the right. These
+are the principals with independently grantable file access; paired surfaces
+and the core already have authority and are not extra recipients.
+Read-only is the initial capability; Allow editing selects read and write.
+The final Grant access action creates grants only for selected recipients.
+Failures stay visible, and successful recipients are deselected before a retry.
+The custom in-page filesystem browser is removed from this flow.
+
+The dialog initially focuses its heading, so no switch receives an automatic
+focus outline on opening. Both editing and recipient controls reuse Toggle.
+
+Grant recipient rows have no extra horizontal inset: their logos align with
+the dialog heading and description, and their switches align with the editing
+switch. A shared `--line` hairline separates editing controls from recipients
+(2026-09-10).
+
+Grant popup footer buttons use the same settings-button typography and padding
+as page actions. Its recipient area scrolls at a maximum of 300px or 40vh,
+shrinking with the available viewport height while footer actions stay outside
+the scroll area. Long paths and error messages have their own bounded overflow
+(2026-09-10).

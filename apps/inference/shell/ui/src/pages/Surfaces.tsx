@@ -12,7 +12,6 @@ import {
   MonoLabel,
   SettingsButton,
   SettingsSection,
-  SettingsTitle,
 } from '@hearthscale/ui';
 import { post } from '../daemon.ts';
 import { shortKey, type Host, type SurfaceRow } from '../types.ts';
@@ -34,7 +33,7 @@ export function SurfacesPage({
 
   return (
     <>
-      <SettingsTitle title="Surfaces" />
+      <SettingsSection first>Surfaces</SettingsSection>
       {surfaces.length === 0 && (
         <InfoRow
           title="Nothing uses this engine yet."
