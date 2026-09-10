@@ -23,7 +23,6 @@ import {
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stageInferenceBundle } from './engines.mjs';
-import './stage-themes.mjs';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 const repo = fileURLToPath(new URL('../../', import.meta.url));

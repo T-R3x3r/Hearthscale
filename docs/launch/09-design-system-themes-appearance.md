@@ -254,12 +254,13 @@ files six and 36).
 ## Installable Cupertino and complete styling - decided 2026-09-10
 
 Cupertino is maintained in `T-R3x3r/hearthscale-cupertino`, a separate public
-repository containing the same folder format community authors use. Hearthscale
-ships a pinned, SHA-256-verified release of that repository, fetched when preparing
-the desktop build. The client loads it through the ordinary theme reader and never
-fetches theme assets at runtime. No Cupertino CSS, glyph generator or theme-name
-conditional belongs in the product source. A person can also copy the release folder
-into the user themes directory and select or remove it in Appearance.
+repository containing the same folder format community authors use. **It is not
+bundled** (decided 2026-09-10, later the same day, replacing the pinned release the
+desktop build fetched): the product ships Ember, Moss and Ocean only, and Cupertino
+is the proof that a community theme installs. A person copies the release folder
+into the user themes directory and selects or removes it in Appearance; the
+marketplace route is mapped in plan 07. No Cupertino CSS, glyph generator or
+theme-name conditional belongs in the product source.
 
 The visual reference is Obsidian Cupertino's macOS element set, with compact rounded
 text controls, softly rounded sidebar and content surfaces, blue selected navigation,
@@ -297,10 +298,9 @@ not part of this styling slice. No unused registry fields or installer stubs are
 
 ### Implementation and verification - 2026-09-10
 
-The published example is `T-R3x3r/hearthscale-cupertino`, release `v1.0.1`.
-`tools/release/themes.json` pins its archive and SHA-256. Cold staging fetched
-and verified the public release; subsequent desktop builds used the verified cache.
-The product's vendored Cupertino folder and icon generator are deleted.
+The published example is `T-R3x3r/hearthscale-cupertino`, release `v1.0.1`,
+installed through the user themes folder. The product's vendored Cupertino folder
+and icon generator are deleted, and no build step fetches it.
 
 The shell's component presentation lives in `packages/ui/src/shell.css`, with
 state hooks for selection, controls and dialogs. Shared buttons, switches, fields,
@@ -994,8 +994,8 @@ second mechanism.
 
 **Source and styling revised 2026-09-10.** The dated decision above replaces the
 initial port below: source and release tooling live in the external theme repository,
-the desktop pins its archive and checksum, and component-specific geometry replaces
-the global pill radius. The following values record the initial 2026-09-06 port.
+it is not bundled, and component-specific geometry replaces the global pill
+radius. The following values record the initial 2026-09-06 port.
 
 One bundled theme at `apps/desktop/resources/themes/cupertino/`, carrying
 `manifest.json`, `LICENSE.txt`, `theme.css`, `light.css`, `dark.css`, `icons/` and

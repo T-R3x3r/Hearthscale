@@ -64,7 +64,3 @@ apps/desktop/resources/inference
 apps/desktop/resources/ui
 
 electron.vite.config.*.mjs
-
-# Theme release artifacts, verified and staged by tools/release/stage-themes.mjs.
-apps/desktop/resources/themes/cupertino/
-apps/desktop/resources/themes/.stage-*/

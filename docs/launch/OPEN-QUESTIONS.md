@@ -3935,8 +3935,9 @@ own marks through `AppToolDecl.icon`, and `lucide-react` is deleted.
 ## Installable Cupertino and complete styling - answered 2026-09-10
 
 Cupertino becomes a separately published GitHub theme repository and the community
-authoring example. Hearthscale packages a pinned verified release through the normal
-theme loader. Rework the whole desktop look against Apple interfaces and Obsidian
+authoring example. It is not bundled (decided later on 2026-09-10, replacing the
+pinned release the desktop build fetched): a person installs it through the user
+themes folder, and the marketplace route is mapped in plan 07. Rework the whole desktop look against Apple interfaces and Obsidian
 Cupertino, including blue selection and consistent role-specific corners; remove
 inline presentation barriers and expose switch/dialog styling. Preserve colourway,
 font and icon composition and approval operability. Plan 09 owns the implementation;

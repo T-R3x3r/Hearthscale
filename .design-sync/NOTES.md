@@ -218,7 +218,7 @@ the motion grammar; the rule that no inline `color`, `opacity`, `background`,
 styles; the two icon vocabularies with their role lists (83 interface roles in
 `shell-icons.tsx`, 20 transcript roles in `chat-icons.tsx`); and the boundary
 that the house corner rule binds the built-in look and every new surface but
-**not** a theme — the bundled Cupertino wears a pill on purpose. Four sites
+**not** a theme — the community Cupertino theme departs from it on purpose. Four sites
 that keep a literal are named there with their reasons.
 
 **`componentSrcMap` is complete against `packages/ui/src/index.ts`:** 193

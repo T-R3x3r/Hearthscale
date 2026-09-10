@@ -150,8 +150,7 @@ is not indexed by settings search either, so it cannot be reached by accident.
 [Cupertino](https://github.com/T-R3x3r/hearthscale-cupertino) is the installable
 example, inspired by Alexis C's MIT-licensed Obsidian Cupertino theme. Download
 the release archive, extract its `cupertino` folder into the Themes folder,
-and select it in Appearance. The desktop bundles a verified release of these
-same files. User folders take precedence over bundled folders of the same name.
+and select it in Appearance. It is not bundled with the desktop.
 
 The repository contains CSS, light and dark colourways, Remix Icon sets,
 font-stack manifests, licences, and scripts to regenerate icons and package a

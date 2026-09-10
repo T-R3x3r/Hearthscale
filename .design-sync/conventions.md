@@ -262,10 +262,10 @@ and cards, circular icon buttons, and pill switches. A global pill radius is
 not a substitute for styling those roles.
 
 Cupertino's source is [a separate installable repository](https://github.com/T-R3x3r/hearthscale-cupertino).
-The desktop stages a checksum-pinned release through
-`tools/release/stage-themes.mjs`; it has no Cupertino-specific runtime branch.
-The folder is also the community authoring example. Interface marks remain
-Remix Icon glyphs, with their Apache licence in the icon folder.
+It is not bundled: a person installs it into the user themes folder, and the
+product has no Cupertino-specific branch. The folder is also the community
+authoring example. Interface marks remain Remix Icon glyphs, with their
+Apache licence in the icon folder.
 
 ### Sites that keep a literal, and why
 

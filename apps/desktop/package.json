@@ -5,10 +5,10 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "node ../../tools/release/stage-themes.mjs && electron-vite dev",
-    "build": "node ../../tools/release/stage-themes.mjs && electron-vite build",
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
     "package": "node ../../tools/release/package.mjs",
-    "start": "node ../../tools/release/stage-themes.mjs && electron-vite preview",
+    "start": "electron-vite preview",
     "typecheck": "tsc --noEmit"
   },
   "build": {

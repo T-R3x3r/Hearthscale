@@ -74,18 +74,13 @@ installer to `%LOCALAPPDATA%\hearthscale-package`.
 
 ## Themes
 
-`dev`, `start`, `build`, and release staging run `tools/release/stage-themes.mjs`.
-Its `themes.json` pins an HTTPS archive and SHA-256 for each external bundled
-theme. The verified archive is cached in the OS temporary directory; a warm
-build needs no download. A cold build needs access to its release URL. Runtime
-reads installed resource folders and user themes without network access.
-
-Cupertino is developed and released in
-[T-R3x3r/hearthscale-cupertino](https://github.com/T-R3x3r/hearthscale-cupertino).
-Do not edit its generated `resources/themes/cupertino` directory: publish a
-release and update the pin. Authors can also install the same folder through
-Appearance's Themes folder. Marketplace installation for themes is mapped in
-launch plan 07, but is not implemented.
+The bundled themes are the folders under `resources/themes`, read-only, and
+the runtime reads them and the user's themes folder without network access.
+Cupertino is a community theme developed and released in
+[T-R3x3r/hearthscale-cupertino](https://github.com/T-R3x3r/hearthscale-cupertino);
+it is not bundled. A person installs it by extracting its release folder
+into Appearance's Themes folder. Marketplace installation for themes is
+mapped in launch plan 07, but is not implemented.
 
 `shared/worn-appearance.ts` resolves the independent appearance axes for the
 shell and app realms. `shared/realm-appearance.ts` carries the rendered theme,
