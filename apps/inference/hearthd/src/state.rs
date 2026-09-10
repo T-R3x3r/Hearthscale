@@ -199,9 +199,9 @@ impl AppState {
     }
 
     /// Downloads the tier this machine's device memory earns, one row at a
-    /// time, skipping what is already on disk. A first run has an empty
-    /// library, so this is what it fetches before anything asks for a
-    /// model.
+    /// time, skipping what is already on disk and what a pull asked for by
+    /// name is already bringing down. A first run has an empty library, so
+    /// this is what it fetches before anything asks for a model.
     pub fn pull_tier(self: &Arc<Self>) {
         let rows = self.tier_rows();
         tracing::info!(
@@ -213,7 +213,13 @@ impl AppState {
         let st = self.clone();
         tokio::spawn(async move {
             for model in rows {
-                if library::present(&model) {
+                let downloading = st
+                    .runtime
+                    .lock()
+                    .unwrap()
+                    .get(&model.id)
+                    .is_some_and(|r| r.downloading.is_some());
+                if library::present(&model) || downloading {
                     continue;
                 }
                 st.pull_row(model).await;

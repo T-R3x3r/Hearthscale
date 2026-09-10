@@ -2247,6 +2247,26 @@ an invented default would be exactly the fact about the user this boundary
 forbids. The package runs with `/S` alone and installs to its own per-user
 default.
 
+_2026-09-10:_ **Simon redirected the bootstrapper after trying the built one, and
+`/D=<path>` is now passed.** The window opens on a folder card of the ordinary
+installer kind — the program folder in a field, **Browse…**, **Install** — and
+the chosen folder goes to the package as `/D=`, last and unquoted through
+`raw_arg`. The data root stays `%LOCALAPPDATA%\Hearthscale` (Simon's answer:
+the program folder only). After the silent run the bootstrapper starts the
+installed Server hidden with `--no-tray`, reads the token it minted from the
+keychain, and drives it over the loopback API: `GET /local/survey` and
+`GET /local/engines` name the data-root packs this graphics card takes (a row
+whose `gpu.make` a surveyed device's name contains), each of which it installs
+through `POST /local/engines/install` and then selects, drawn as one list row
+per archive — the engine set's assets carry a `title` for this — with the
+payload as the first row. The daemon's own empty-library tier pull runs
+meanwhile and the model card shows it (Simon's answer: the running pull, not a
+press), with the publishing account's picture fetched from Hugging Face
+(Simon's answer: fetched, not shipped) and a **Skip for now** that cancels
+each row as the daemon reaches it. The last card's press quits that Server
+over `POST /local/quit`, waits for it, and hands over as before. The animated
+mark is gone from the window.
+
 _2026-09-09:_ **The run belongs to the crate, not to the page.** WebView2
 reclaims the renderer of a window nobody is looking at and reloads the page when
 that window is raised again; a page that starts the run when it mounts therefore

@@ -27,6 +27,8 @@ pub enum Root {
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Asset {
+    /// What the archive holds, in the words an install list shows.
+    pub title: String,
     pub url: String,
     pub sha256: String,
     pub bytes: u64,

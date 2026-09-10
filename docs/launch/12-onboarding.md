@@ -569,6 +569,23 @@ feeds to the same component while the mechanics, untouched, advance the index.
 C2 is unchanged: every card still reads live state, and closing a sequence early
 writes nothing.
 
+_2026-09-10:_ **Simon tried the installer and redirected its half of the flow.**
+It is an installer first: no animated mark, and its first card is the ordinary
+one — the program folder in a field with **Browse…** and **Install** (the
+program folder only; the data root stays where it is, Simon's answer). Then a
+list card, one row per download with its size, mark and percentage: the
+package first, then every archive of the engine pack this graphics card takes,
+which the installed Server fetches and the bootstrapper only lists. **Next**
+opens once the list is done. Then the model card: the tier the survey earned,
+each of its rows with the publishing account's picture from Hugging Face and
+the repository under the Hugging Face mark, showing the daemon's own tier pull
+as it runs (Simon's answers: the running pull, and pictures fetched rather than
+shipped), with **Skip for now**. Then the product's own cards, which Simon
+designs — two placeholders stand there — and a last card whose press opens
+the installed program once the model is here or skipped. The mechanics are
+plan 10's, in its note of the same date. The client's list is unchanged: on a
+Windows machine the models step reads as done because the tier is on disk.
+
 ---
 
 ## Open questions for Simon

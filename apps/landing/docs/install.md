@@ -18,23 +18,28 @@ version:
 [https://github.com/T-R3x3r/hearthscale-releases/releases/latest/download/Hearthscale-Setup-x64.exe](https://github.com/T-R3x3r/hearthscale-releases/releases/latest/download/Hearthscale-Setup-x64.exe)
 
 It downloads the release it installs. About a second after you start it a
-Hearthscale window opens with the download already running; it reads the
-release, fetches the package, checks it against the checksum the release
-publishes, installs it behind that window with nobody else's design on screen,
-and closes once the client it installed has a window of its own. A damaged
-download is refused by name and nothing is installed. A download that is cut
-off names what happened and offers **Retry**.
+Hearthscale window opens on the program folder, `%LOCALAPPDATA%\Programs\Hearthscale`
+unless you choose another with **Browse…**. Your models, conversations and
+settings stay in `%LOCALAPPDATA%\Hearthscale` whichever folder you pick. Both
+are per-user: nothing is written under `Program Files`, and the install asks
+for no administrator rights.
 
-Under whichever step it is at, the window carries the two lines that say where
-everything goes:
+**Install** starts the list. Each download is a row with its size, a mark and
+a percentage: the package first — the client, Hearthscale Server and the
+llama.cpp engine — checked against the checksum the release publishes and
+installed behind the window, then every archive of the engine build your
+graphics card takes, such as the CUDA build of llama.cpp and its runtime on an
+NVIDIA machine, which the installed Server fetches into your data folder. A
+damaged package is refused by name and nothing is installed. A download that
+is cut off names what happened and offers **Retry**.
 
-```
-Hearthscale installs to %LOCALAPPDATA%\Programs\Hearthscale.
-Its models, conversations and settings stay in %LOCALAPPDATA%\Hearthscale.
-```
-
-There is no folder chooser. Both paths are per-user: nothing is written under
-`Program Files`, and the install asks for no administrator rights.
+**Next** opens once the list is done, on the model the installer picked for
+this computer's graphics memory: its name, the Hugging Face repository it comes
+from, and its download, which began as soon as the Server started. **Skip for
+now** cancels it; the Models page offers it again. The cards after it introduce
+the product while the model comes down, and the last one's **Open Hearthscale**
+starts the client once the model is here or skipped, and closes the installer
+when the client's first window is up.
 
 On a machine that cannot reach the release — behind a proxy that blocks it, or
 offline with the file carried in by hand — install the package itself, which
@@ -194,9 +199,9 @@ as done and the button on to the next one reads **Next** instead of **Skip**.
 That is also why every one of them can be done later, in the place it normally
 lives, instead of here.
 
-On Windows the installer draws the first cards, before the client exists: where
-the program goes and where your data goes, read while the payload comes down.
-Then the client opens on:
+On Windows the installer draws the first cards, before the client exists: the
+program folder, the download list, the model and the product's introduction,
+as the [Windows](#windows) section describes. Then the client opens on:
 
 - **Command sandbox** — Windows only. States what the
   [sandbox](/docs/permissions/#sandbox) is enforcing and offers the one
@@ -259,14 +264,12 @@ compute and runs no client of its own. The Windows download is
 [https://github.com/T-R3x3r/hearthscale-releases/releases/latest/download/Hearthscale-Server-Setup-x64.exe](https://github.com/T-R3x3r/hearthscale-releases/releases/latest/download/Hearthscale-Server-Setup-x64.exe)
 
 It downloads the release it installs, in the same window the client's installer
-draws, over three lines instead of two:
-
-```
-Hearthscale Server installs to %LOCALAPPDATA%\Hearthscale Server.
-Its models and settings stay in %LOCALAPPDATA%\Hearthscale\inference.
-This computer lends its models and its compute, reachable only by a device
-approved in the window this download installs.
-```
+draws and over the same cards: the program folder, `%LOCALAPPDATA%\Hearthscale Server`
+unless you choose another, with the models and settings staying in
+`%LOCALAPPDATA%\Hearthscale\inference`; the download list; the model picked for
+this computer; and one card of its own, saying that this computer lends its
+models and its compute, reachable only by a device approved in the window this
+download installs.
 
 The package behind it, for a machine that cannot reach the release, is:
 
