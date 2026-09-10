@@ -450,3 +450,10 @@ keyboard focus containment, a cancel action and an explicit submit action.
 
 Selection-dialog rows share the header content edges, with no nested inset.
 A `--line` hairline separates the controls from the selectable list.
+
+Chat message rows use a 4px horizontal inset, matching the timing summary's
+text edge. Sent prompts, streamed replies and settled replies share that inset;
+the composer and settings column keep their own width.
+All shell search fields use `SettingsSearch`: an empty, unfocused hint is
+centered and slides left on focus. Use short hints that fit clear of the search
+icon without truncation. Clicking any part of the field focuses its input.

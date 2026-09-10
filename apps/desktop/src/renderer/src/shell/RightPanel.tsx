@@ -45,7 +45,7 @@ import {
   parsePatch,
   PlusGlyph,
   ReloadGlyph,
-  SearchGlyph,
+  SettingsSearch,
   Terminal,
   Tip,
   TerminalGlyph,
@@ -1766,16 +1766,7 @@ function FilesTab({
         </div>
         <div className="hs-file-tree">
           <div className="hs-file-search-wrap">
-            <span className="hs-url hs-file-search">
-              <SearchGlyph className="hs-panel-dim-icon" size={12} />
-              <input
-                className="hs-in hs-urlin"
-                placeholder="Filter files…"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              />
-              <span className="hs-urlph hs-ph-icon">Filter files…</span>
-            </span>
+            <SettingsSearch value={filter} placeholder="Filter files…" onChange={setFilter} />
           </div>
           <div ref={treeBox} className="hs-scroll hs-file-tree-scroll">
             <div ref={rowMetric} className="hs-file-row hs-file-row-metric" aria-hidden="true" />

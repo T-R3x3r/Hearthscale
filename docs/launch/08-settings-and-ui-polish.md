@@ -1835,3 +1835,12 @@ as page actions. Its recipient area scrolls at a maximum of 300px or 40vh,
 shrinking with the available viewport height while footer actions stay outside
 the scroll area. Long paths and error messages have their own bounded overflow
 (2026-09-10).
+
+## Chat message edges and search interaction - 2026-09-10
+
+Sent prompts and assistant replies use the timing summary's 4px horizontal
+inset, including streaming replies. The composer and settings column retain
+their widths. Shell search fields use `SettingsSearch`, including the file
+panel: empty hints center until focus, then move left beside the icon. Hints
+stay short enough to fit without truncation; Permissions uses `Filter access`.
+Clicking the field or its icon focuses the input.

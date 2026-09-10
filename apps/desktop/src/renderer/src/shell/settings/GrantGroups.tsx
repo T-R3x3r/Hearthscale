@@ -220,7 +220,7 @@ export function GrantGroups({
           <>
             <SettingsSearch
               value={filter}
-              placeholder="Filter by app, folder or connector"
+              placeholder="Filter access"
               onChange={setFilter}
               style={{ width: 240 }}
             />

@@ -201,3 +201,8 @@ until keyboard navigation reaches them.
 Selection-dialog footer actions use `hs-settings-button` sizing. The body is
 constrained to the viewport; its list can shrink and scroll while the footer
 stays visible. Description and error text have bounded overflow.
+
+`SettingsSearch` is the shell search field, also used in the file panel. Its
+label makes the entire field focus the input; use short hints that fit clear
+of the icon and move left on focus. `.hs-turn` aligns sent and assistant
+messages with the timing summary's 4px inset, including during streaming.

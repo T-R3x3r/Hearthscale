@@ -816,6 +816,10 @@
   cursor: pointer;
 }
 
+.hs-turn {
+  padding-inline: 4px;
+}
+
 .hs-user-turn {
   display: flex;
   flex-direction: column;
@@ -1312,16 +1316,6 @@
 .hs-file-search-wrap {
   flex: none;
   padding: 10px 10px 6px;
-}
-
-.hs-file-search {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 10px;
-  border: var(--bw) solid var(--tipline);
 }
 
 .hs-file-tree-scroll {

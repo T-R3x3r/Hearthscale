@@ -261,3 +261,13 @@ scrolling was not exercised. Grant submission was not exercised because the
 Computer Use skill prohibits changing in-app security permissions.
 Workspace typecheck and lint, UI/Desktop/Server frontend builds, and formatting
 checks on changed code passed. No programmatic tests were run.
+
+### Chat edges and search verification - 2026-09-10
+
+The rebuilt Windows client showed the inset on an existing assistant reply,
+and Permissions showed the centered `Filter access` hint moving left when the
+search icon was clicked. Source inspection confirms sent bubbles and live and
+settled replies share the same `.hs-turn` inset. A fresh streamed turn and the
+file-panel search were not re-exercised. UI/Desktop/Server frontend builds,
+Desktop typecheck, lint and changed-code formatting passed; no programmatic
+tests were run.

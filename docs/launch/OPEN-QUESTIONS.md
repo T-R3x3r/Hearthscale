@@ -4009,3 +4009,10 @@ separates the editing control from the recipient list.
 
 Grant popup sizing (2026-09-10, plan 08): standard settings-button sizing in
 the footer and a bounded recipient scroll area, with actions remaining visible.
+
+### Chat message edges and search interaction - 2026-09-10
+
+Sent and streamed message edges align with the timing summary's inner text
+edge. Search fields share centered idle hints, left-aligned focused input,
+icon clearance and whole-field focus. Plan 08, **Chat message edges and search
+interaction**.

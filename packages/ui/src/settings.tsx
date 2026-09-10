@@ -132,16 +132,19 @@ export function SettingsSearch({
   style?: CSSProperties;
 }) {
   return (
-    <span className="hs-url hs-settings-search" style={style}>
+    <label className="hs-url hs-settings-search" style={style}>
       <SearchGlyph size={12} style={{ color: 'var(--dim)', flex: 'none' }} />
       <input
         className="hs-in hs-urlin"
+        aria-label={placeholder}
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-      <span className="hs-urlph hs-ph-icon">{placeholder}</span>
-    </span>
+      <span aria-hidden="true" className="hs-urlph hs-ph-icon">
+        {placeholder}
+      </span>
+    </label>
   );
 }
 
