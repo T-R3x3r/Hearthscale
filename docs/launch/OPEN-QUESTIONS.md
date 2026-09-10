@@ -3972,3 +3972,11 @@ connector plate, the dashboard's library — from `packages/ui`'s `BrandMark`.
 Keep the vendor logos from LobeHub and Simple Icons as an explicit exception to
 the Remix-only icon rule. Plan 09 owns the exception and settings presentation;
 plan 01 owns Explore.
+
+## Hidden Server ownership - answered 2026-09-10
+
+The combined install's Server ran with `--no-tray` after its desktop parent
+had exited, leaving no tray through which to stop it. Plan 10's **A hidden
+Server belongs to the desktop process that launched it** binds that lifetime
+to an inherited stdin pipe, including owner crashes. Quit closes the same
+pipe after draining; an independently started Server keeps its own lifetime.

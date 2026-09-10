@@ -200,3 +200,16 @@ And the ideas kept in [`../SOMEDAY.md`](../SOMEDAY.md), one line each:
 | Item                                                                                          | Plan / slice                                                                      | Why                                                                                                                                                 | What fixing it takes                                                                                                                                                                                                           |
 | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Settings cards, unified switch, vendor marks and Explore after integration with theme styling | 09 / Settings cards, unified switch and vendor marks; 01 / Explore request states | Windows Computer Use could not connect to its native pipe, including after retry and kernel reset. The revised native apps have not been exercised. | Walk the real desktop settings in both colour schemes and an installed theme; use the real Server window for sorting, searching, pasted repository links, cards, a completed download and a gated-repository token round trip. |
+
+## Hidden Server ownership verification - 2026-09-10
+
+Plan 10's **A hidden Server belongs to the desktop process that launched it**
+was verified for tray Quit on the installed Windows build: Simon selected
+Quit, the desktop logged a completed drain and engine stop, the inference log
+recorded shutdown, and no desktop, Server or engine process remained.
+
+Still unverified: ending the desktop through Task Manager and attaching to an
+independently started Server. Confirm the owned Server and engines exit after
+the desktop is killed and the independent Server survives a desktop Quit.
+Repeat these flows on macOS and Linux. Windows Computer Use cannot connect to
+its native pipe in this session.

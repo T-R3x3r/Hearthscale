@@ -24,7 +24,7 @@ const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000];
 /** The window the restart cap counts over. */
 const CAP_WINDOW_MS = 600_000;
 
-/** How long `POST /local/quit` is given before the child is killed. */
+/** How long the owned child has to shut down before it is killed. */
 const QUIT_MS = 5000;
 
 const PORT_CONFLICT = `port ${LOOPBACK_PORT} is held by another program`;
@@ -123,27 +123,23 @@ export class ServerApp {
     child.unref();
   }
 
-  /** The shutdown half: the owned child is asked to quit, then killed.
-   *  `hearthd` owns the engine children, so a hard kill of it first would
-   *  orphan a `llama-server` holding the GPU. */
+  /** Closing the ownership pipe asks the Server to stop its engines and exit. */
   async stop(): Promise<void> {
     this.quitting = true;
     if (this.backoff) clearTimeout(this.backoff);
     const child = this.child;
-    if (!child) return;
-    const token = await readInferenceToken().catch(() => null);
-    if (token) {
-      await fetch(`${ENGINE_URL}/local/quit`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${token}` },
-      }).catch(() => {});
-    }
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
     const exited = await new Promise<boolean>((resolve) => {
-      const deadline = setTimeout(() => resolve(false), QUIT_MS);
-      child.once('exit', () => {
+      const onExit = () => {
         clearTimeout(deadline);
         resolve(true);
-      });
+      };
+      const deadline = setTimeout(() => {
+        child.removeListener('exit', onExit);
+        resolve(false);
+      }, QUIT_MS);
+      child.once('exit', onExit);
+      child.stdin!.end();
     });
     if (!exited) child.kill();
     console.log(
@@ -152,7 +148,11 @@ export class ServerApp {
   }
 
   private launch(): void {
-    const child = spawn(this.exePath, ['--no-tray'], { stdio: 'ignore', windowsHide: true });
+    const child = spawn(this.exePath, ['--no-tray'], {
+      stdio: ['pipe', 'ignore', 'ignore'],
+      windowsHide: true,
+    });
+    child.stdin.on('error', (e) => console.log(`server app: ownership pipe failed: ${e.message}`));
     this.child = child;
     let ended = false;
     const end = (exitCode: number | null, reason: string | null) => {

@@ -755,7 +755,7 @@ probing it would spawn a second `hearthd` over a live one at every boot.
 | the port is silent | launch the Server executable with `--no-tray` and no window, own the child |
 | an owned child exits on its own | restart with backoff 1 s, 2 s, 4 s, 8 s, 16 s, capped at five restarts in ten minutes |
 | the cap is reached | stop restarting; the Providers page's **This device** row shows the last exit code and the last line `hearthd` wrote, and a Retry button clears the counter |
-| shutdown, when this process owns it | `POST /local/quit` (`server.rs:47`), wait up to 5 s for the process to exit, then kill |
+| shutdown, when this process owns it | close the child's ownership pipe, wait up to 5 s for the process to exit, then kill |
 
 The row is plan 02's (`02-cloud-subscriptions-model-picker.md`, the Providers
 page's **This device** section: model count and status); this plan adds the
@@ -763,11 +763,34 @@ supervision state to it — the named port-conflict error, the last exit code, t
 last line `hearthd` wrote and a Retry that clears the restart counter — and 02-5
 keeps them when it reshapes the page in phase 10.
 
-`POST /local/quit` rather than a kill because `hearthd` owns its own engine
+Graceful shutdown rather than a kill because `hearthd` owns its own engine
 children — `Engine::kill` at `engine.rs:150` and its `Drop` at `158` stop
 `llama-server` — and a hard kill of the parent orphans a `llama-server` holding
 the GPU. Both the restart policy and the stop sequence are in Slice 4's
 verification.
+
+### A hidden Server belongs to the desktop process that launched it
+
+**Decided 2026-09-10.** A `--no-tray` Server receives an explicit stdin pipe
+from its desktop owner. The desktop keeps the write end open for that child's
+lifetime and closes it after draining on Quit. EOF or an error at the read end
+also detects an owner that crashed or was killed. The Server finishes startup,
+then uses its ordinary engine-and-daemon shutdown path and exits. It allows
+five seconds for that shutdown before exiting with an error. A standalone
+Server has no ownership pipe and retains its own tray and lifetime.
+
+This replaces the desktop's authenticated HTTP quit request with the ownership
+pipe for its own child; `/local/quit` remains the dashboard and CLI command.
+An already running independent Server is still attached to without ownership.
+The desktop registers its exit listener before closing the pipe and bounds
+the whole wait to five seconds. A hidden Server cannot survive its owner and
+be mistaken for an independent Server on the next desktop launch.
+
+**Verified 2026-09-10, Windows installed build.** Simon chose Quit from the
+desktop tray. The desktop logged a completed drain and engine stop, the
+inference log recorded shutdown, and process inspection found no remaining
+desktop, Server or engine. Forced desktop termination, independent-Server
+attachment and the other platforms remain in `NOT-BUILT.md`.
 
 Model files are **not** in the installer: the model bundle is downloaded from
 the dashboard's Discover, so a patch release stays a small delta and the
@@ -1875,7 +1898,7 @@ the uninstall page, and it is written out below.
 - A `hearthp` bundle step (esbuild, already a dependency of `apps/hearthp`) and
   `hearthscale.cmd`.
 - Server-app supervision: the `/control/health` probe, the hidden launch with
-  `--no-tray`, the restart policy above, and `POST /local/quit` on shutdown,
+  `--no-tray`, the restart policy above, and ownership-pipe closure on shutdown,
   followed by the owned Server child stopping before `win.destroy()`.
 - The title bar's Server button reaches the same executable with `--show`,
   through one preload member; Tauri's single-instance plugin forwards the

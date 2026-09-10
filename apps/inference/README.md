@@ -44,6 +44,11 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
 
 `shell/ui` is the one pnpm member inside this folder.
 
+The desktop launches the Server with `--no-tray` and a piped stdin. EOF or a
+read error shuts down its engines and daemon, including when the desktop
+crashes. Running the Server independently keeps its tray and lifetime; a
+manual `--no-tray` launch requires an owner that holds stdin open.
+
 The engines the release ships live beside the executable, in
 `<exe dir>/engines/<engine folder>/`; the installer places that tree inside the
 app bundle, at `resources\inference`, and a source checkout stages it into the

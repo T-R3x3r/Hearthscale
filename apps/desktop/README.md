@@ -71,6 +71,9 @@ installer to `%LOCALAPPDATA%\hearthscale-package`.
 - `app-host.cjs` is forked with Node's permission model over real paths, so it
   and the iroh worker ship outside the archive, in `resources\host\`, with
   `@number0/iroh` beside them in `resources\node_modules\`.
+- The owned Server's stdin must stay piped to the desktop. Closing that pipe
+  on Quit, or losing it when the desktop crashes, stops the hidden Server.
+  Ignoring stdin lets a hidden Server outlive its owner without a tray.
 
 ## Themes
 

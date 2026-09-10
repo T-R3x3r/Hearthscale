@@ -7,8 +7,9 @@
 //!
 //! Two arguments shape a start. `--no-tray` runs with no tray and no
 //! window, which is how the client starts the copy it owns, so one install
-//! shows one tray. `--show` raises the window; a second launch hands its
-//! arguments to the copy already running rather than starting another.
+//! shows one tray. Its stdin pipe closes when that owner exits. `--show`
+//! raises the window; a second launch hands its arguments to the copy
+//! already running rather than starting another.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -71,6 +72,17 @@ fn inference_token() -> Result<String, String> {
     hearthd::token::token().map_err(|e| e.to_string())
 }
 
+async fn owner_exited() {
+    let result = tauri::async_runtime::spawn_blocking(|| {
+        std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink())
+    })
+    .await;
+    match result {
+        Ok(Ok(_)) => tracing::info!("desktop ownership pipe closed"),
+        other => tracing::warn!(?other, "desktop ownership pipe failed"),
+    }
+}
+
 fn main() {
     if let Err(e) = hearthd::paths::ensure_dirs().and_then(|_| hearthd::log::init(false)) {
         rfd::MessageDialog::new()
@@ -97,6 +109,10 @@ fn main() {
                 if hearthd::client::running().await {
                     tracing::info!("attached to the running daemon");
                     let _ = HOST.set(Host::Attached);
+                    if no_tray {
+                        owner_exited().await;
+                        handle.exit(0);
+                    }
                     return;
                 }
                 match hearthd::daemon::start().await {
@@ -107,8 +123,25 @@ fn main() {
                         // The UI's Stop button fires the daemon's quit
                         // signal; honor it as a full application exit.
                         if let Some(daemon) = self::daemon() {
-                            daemon.state.quit.notified().await;
-                            quit(handle).await;
+                            if no_tray {
+                                tokio::select! {
+                                    _ = daemon.state.quit.notified() => {}
+                                    _ = owner_exited() => {}
+                                }
+                                if tokio::time::timeout(
+                                    Duration::from_secs(5),
+                                    quit(handle.clone()),
+                                )
+                                .await
+                                .is_err()
+                                {
+                                    tracing::error!("owned Server shutdown exceeded five seconds");
+                                    handle.exit(1);
+                                }
+                            } else {
+                                daemon.state.quit.notified().await;
+                                quit(handle).await;
+                            }
                         }
                     }
                     Err(e) => {
