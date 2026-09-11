@@ -4016,3 +4016,17 @@ Sent and streamed message edges align with the timing summary's inner text
 edge. Search fields share centered idle hints, left-aligned focused input,
 icon clearance and whole-field focus. Plan 08, **Chat message edges and search
 interaction**.
+
+
+### The profile mark opens the web login, with no menu - 2026-09-11
+
+Q22 and plan 03 D1 are reversed. The profile mark draws no menu: a press
+opens the account's web page in the browser directly. While no account is
+linked it starts the link and opens the approval page; while a link is in
+flight it opens the same approval page again; once linked it opens the account
+service's site. `GET /account` names the service's origin for that. Nothing
+opens where the platform names no account service, which is every build until
+slice 03-7 lands the live origin. Cancel leaves the desktop with the menu, and
+`DELETE /account/link` goes with it; a link in flight expires on its own
+ten-minute clock. Unlink stays in `hearthscale account unlink` and the
+computer list stays in the Providers page.

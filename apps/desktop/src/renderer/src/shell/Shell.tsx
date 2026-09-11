@@ -72,6 +72,7 @@ import {
   createSession,
   deleteProject,
   deleteSession,
+  getAccount,
   getHarness,
   getHello,
   getInferenceModels,
@@ -85,13 +86,13 @@ import {
   patchSession,
   setConnectorDisabled,
   revokeApp,
+  startAccountLink,
   subscribeEvents,
 } from '../api.ts';
 import { AppIcon } from '../appIcons.tsx';
 import { previewKind } from '../artifacts.ts';
 import { baseName } from '../fileIcons.tsx';
 import { levelOf, useLevels } from '../levels.ts';
-import { AccountMenu } from './AccountMenu.tsx';
 import { AppMainView, RealmsShown } from './AppMainView.tsx';
 import { useBrowserDriver } from '../browserDriver.tsx';
 import { ChatView, type TerminalQuote } from './ChatView.tsx';
@@ -561,6 +562,20 @@ export function Shell() {
       return { ...m, closing: true };
     });
   }, []);
+
+  /** The profile mark opens the account's web page in the browser and draws
+   *  no surface of its own: the approval page while no account is linked,
+   *  and the account service's site once one is. Nothing opens where the
+   *  platform names no account service. */
+  const openAccount = async () => {
+    const state = await getAccount();
+    let url = state.linked ? state.origin : state.linking;
+    if (!state.linked && !url) {
+      const started = await startAccountLink();
+      url = 'linking' in started ? started.linking : null;
+    }
+    if (url) void window.hearthscale.openExternal(url);
+  };
 
   const openMenu = (key: string, e: ReactMouseEvent<HTMLElement>) => {
     e.stopPropagation();
@@ -1128,8 +1143,7 @@ export function Shell() {
         <div className="hs-frame-grain" />
 
         <TitleBar
-          accountOpen={menu?.key === 'account' && !menu.closing}
-          onAccount={(e) => openMenu('account', e)}
+          onAccount={() => void openAccount()}
           onHelp={() => void window.hearthscale.openExternal(helpUrl(settings?.page ?? null, apps))}
           settingsOpen={settings !== null}
           onSettings={() => (settings ? closeSettings() : openSettings())}
@@ -1780,8 +1794,6 @@ export function Shell() {
             </div>
           </MenuSurface>
         )}
-
-        {menu?.key === 'account' && <AccountMenu anchor={menu} onDismiss={closeMenus} />}
 
         {drivenPool}
       </div>

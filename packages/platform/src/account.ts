@@ -74,7 +74,11 @@ export class AccountClient {
    *  at once. */
   async state(): Promise<AccountState> {
     const record = await this.record();
-    return { linked: record !== null && record.api === API, linking: this.flow?.url ?? null };
+    return {
+      linked: record !== null && record.api === API,
+      linking: this.flow?.url ?? null,
+      origin: API,
+    };
   }
 
   async link(): Promise<LinkResult> {

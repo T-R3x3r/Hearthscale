@@ -33,7 +33,6 @@
  *   GET/POST /grant · POST /grant/revoke · GET/PUT /level · GET /surface
  *   GET  /account                  { linked, linking } — local state, no api call
  *   POST /account/link             starts the link; answers the approval URL
- *   DELETE /account/link           cancels the link in flight
  *   POST /account/unlink           revokes the row, then forgets the token
  *   GET  /account/directory        the account name and this account's computers
  *   GET  /schedule                 declared and created triggers (§7.9)
@@ -1179,10 +1178,6 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (started.error === 'start-failed') return c.json({ error: started.detail }, 502);
     return c.json({ error: started.error }, 503);
   });
-
-  app.delete('/account/link', (c) =>
-    options.account.cancel() ? c.body(null, 204) : c.json({ error: 'no link is in flight' }, 409),
-  );
 
   app.post('/account/unlink', async (c) => {
     const unlinked = await options.account.unlink();

@@ -271,3 +271,15 @@ settled replies share the same `.hs-turn` inset. A fresh streamed turn and the
 file-panel search were not re-exercised. UI/Desktop/Server frontend builds,
 Desktop typecheck, lint and changed-code formatting passed; no programmatic
 tests were run.
+
+
+### The account menu - 2026-09-11
+
+Plan 03 D1's account menu under the profile mark is not built as written: it
+was built in phase 11 and deleted on 2026-09-11 in favour of a mark that opens
+the web login directly (`docs/launch/OPEN-QUESTIONS.md`, **The profile mark
+opens the web login, with no menu**). The menu's states are gone with it: no
+in-flight surface, no Cancel, no Unlink control in the desktop, and no
+"api unreachable" line. Verified on the dev desktop against the local api:
+a press with no account linked opened the sign-in page in Firefox and drew
+nothing; a press with no account service named opened nothing.

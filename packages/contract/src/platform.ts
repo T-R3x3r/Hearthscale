@@ -779,6 +779,8 @@ export interface AccountState {
   linked: boolean;
   /** The approval URL while a link is in flight, and null otherwise. */
   linking: string | null;
+  /** The account service's origin, and null where the platform names none. */
+  origin: string | null;
 }
 
 /** One device on the account. `kind` is the identity the machine linked:

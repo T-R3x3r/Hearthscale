@@ -145,19 +145,6 @@ export const startAccountLink = async (): Promise<
   return res.ok ? { linking: body.linking } : { status: res.status, error: body.error };
 };
 
-/** Ends a link in flight. The link id at the api is left to expire on its
- *  own clock: an unapproved id grants nothing. */
-export const cancelAccountLink = async () => {
-  await request('/account/link', { method: 'DELETE' });
-};
-
-/** Revokes this computer's row, then forgets the token. A failure keeps
- *  the record, because a device can only revoke itself. */
-export const unlinkAccount = async (): Promise<{ unlinked: true } | { error: string }> => {
-  const res = await request('/account/unlink', { method: 'POST' });
-  return (await res.json()) as { unlinked: true } | { error: string };
-};
-
 /** The account's computers, or which of the two reasons the list is not
  *  there: no account is linked on this computer, or the account service
  *  did not answer. Nothing caches it — the listing lives for as long as

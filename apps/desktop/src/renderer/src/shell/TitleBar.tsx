@@ -161,14 +161,12 @@ function UpdateMark({ updates }: { updates: ReturnType<typeof useUpdates> }) {
 }
 
 export function TitleBar({
-  accountOpen,
   onAccount,
   onHelp,
   settingsOpen,
   onSettings,
 }: {
-  accountOpen: boolean;
-  onAccount: (e: ReactMouseEvent<HTMLElement>) => void;
+  onAccount: () => void;
   onHelp: () => void;
   settingsOpen: boolean;
   onSettings: () => void;
@@ -208,7 +206,7 @@ export function TitleBar({
       <UtilityButton label="Help" onClick={onHelp}>
         <HelpGlyph size={20} />
       </UtilityButton>
-      <UtilityButton label="Profile" active={accountOpen} onClick={onAccount}>
+      <UtilityButton label="Profile" onClick={onAccount}>
         <PersonGlyph size={18.5} style={{ transform: 'translateY(0.4px)' }} />
       </UtilityButton>
       <UtilityButton label="Settings" active={settingsOpen} onClick={onSettings}>
