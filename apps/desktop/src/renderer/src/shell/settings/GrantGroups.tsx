@@ -34,7 +34,6 @@ import { baseName, SystemIcon } from '../../fileIcons.tsx';
 import { grantRowId } from './search.ts';
 
 const ROWS_SHOWN = 8;
-const GROUPS_OPEN = 6;
 
 const principalId = (g: Grant) => (g.principal.kind === 'app' ? g.principal.id : g.principal.kind);
 
@@ -89,7 +88,7 @@ export function GrantGroups({
       ];
 
   const groups = ids
-    .map((id, index) => {
+    .map((id) => {
       const entry = apps.find((a) => a.manifest.id === id) ?? null;
       const name = entry?.manifest.name ?? id;
       const rows = homed.filter(
@@ -116,7 +115,7 @@ export function GrantGroups({
             g.capability !== 'panel.place',
         ),
         visible: !q || rows.length > 0 || nameHit,
-        isOpen: open[id] ?? (q.length > 0 || revealed || index < GROUPS_OPEN),
+        isOpen: open[id] ?? (q.length > 0 || revealed),
         revealed,
       };
     })
