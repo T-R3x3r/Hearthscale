@@ -512,6 +512,20 @@ interface ShellMsg {
  *  shapes the thread renders. Entries with no visible role — consent
  *  records, parts, out-of-tree state — stay in the log and out of the
  *  view. */
+/** The characters of the model's view of a path: the newest fold's summary
+ *  and the kept tail, or the whole path where nothing is folded. */
+function viewChars(entries: SessionEntry[]): number {
+  let fold: { summary: string; tailStart: string } | null = null;
+  for (const entry of entries) {
+    if (entry.type === 'compaction') fold = { summary: entry.summary, tailStart: entry.tailStart };
+  }
+  if (!fold) return JSON.stringify(entriesToMessages(entries)).length;
+  const from = entries.findIndex((e) => e.id === fold.tailStart);
+  return (
+    fold.summary.length + JSON.stringify(entriesToMessages(entries.slice(Math.max(0, from)))).length
+  );
+}
+
 function entriesToMessages(entries: SessionEntry[]): ChatMessage[] {
   const messages: ChatMessage[] = [];
   for (const entry of entries) {
@@ -1005,11 +1019,17 @@ export function ChatView(props: ChatViewProps) {
     }
     let chars: number;
     if (fold && fold.at >= since) {
-      const from = entries.findIndex((e) => e.id === fold.tailStart);
-      measured = 0;
-      chars =
-        fold.summary.length +
-        JSON.stringify(entriesToMessages(entries.slice(Math.max(0, from)))).length;
+      // The engine's count also covers the system prompt and the tool
+      // definitions, which the transcript never holds; the last reply's
+      // count less the view it was built on names that fixed part, and a
+      // fold's estimate carries it forward.
+      const last = since > 0 ? entries[since - 1] : null;
+      const fixed =
+        last?.type === 'assistant' && last.usage
+          ? Math.max(0, last.usage.promptTokens - viewChars(entries.slice(0, since - 1)) / 4)
+          : 0;
+      measured = fixed;
+      chars = viewChars(entries);
     } else {
       chars = JSON.stringify(entriesToMessages(entries.slice(since))).length;
     }
