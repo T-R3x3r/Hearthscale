@@ -48,6 +48,7 @@ import {
   ForkGlyph,
   CompactGlyph,
   LiveStatus,
+  ThreadMark,
   PermissionCard,
   PermissionLevelControl,
   RetryGlyph,
@@ -1732,22 +1733,6 @@ function Composer({
         </div>
       </div>
     </div>
-  );
-}
-
-/** A thin line across the thread with a caption in it: where a fork came
- *  from, or where a fold's kept tail starts. */
-function ThreadMark({ children }: { children: ReactNode }) {
-  const line = <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />;
-  return (
-    <span
-      className="hs-chat-date"
-      style={{ display: 'flex', alignItems: 'center', gap: 10, alignSelf: 'stretch' }}
-    >
-      {line}
-      <span>{children}</span>
-      {line}
-    </span>
   );
 }
 

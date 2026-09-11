@@ -581,7 +581,7 @@ export function Shell() {
     if (url) void window.hearthscale.openExternal(url);
   };
 
-  /** Folds the open session's history now. A turn holds the session
+  /** Folds the open session's history on demand. A turn holds the session
    *  while it runs, so the button waits for it; the fold's own entry
    *  arrives on the event stream. */
   const compactBusy = compacting || (selSession !== null && running.has(selSession));

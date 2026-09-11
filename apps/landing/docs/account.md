@@ -1,6 +1,6 @@
 ---
 title: Account
-description: What an account is for, what it is not needed for, signing in, linking a computer, and the account menu on the title bar.
+description: What an account is for, what it is not needed for, signing in, linking a computer, and the profile mark on the title bar.
 section: Start here
 order: 20
 ---
@@ -18,35 +18,30 @@ to this one without you copying an address between them. It lists your
 computers so they can find each other. It grants nothing, it pairs nothing,
 and nothing local depends on it.
 
-## The account menu {#menu}
+## The profile mark {#menu}
 
-The person mark in the title bar opens it. It has four readings.
+The person mark in the title bar opens your browser, and draws no menu of its
+own. What it opens depends on the state of the link.
 
-**Not linked.** One row, **Sign in and link**, and one line of fact under it:
-"Linking lists your computers so they can use each other for inference.
-Everything here works without an account."
+**Not linked.** It starts a link and opens the approval page. A link is valid
+for ten minutes and is abandoned if Hearthscale restarts; pressing the mark
+again after that starts a fresh one.
 
-**Linking.** "Waiting for approval in your browser…", a row that re-opens the
-approval page, and **Cancel**. A link is valid for ten minutes and is
-abandoned if Hearthscale restarts; pressing **Sign in and link** again starts
-a fresh one.
+**Linking.** It opens the same approval page again.
 
-**Linked.** Your account name, then **Your computers** — one row per device
-with its name and which of the two kinds it is — then **Unlink**. The list is
-read-only about the other rows: a computer can only remove itself, so there is
-no control here that deletes one of your other machines.
+**Linked.** It opens the account service's site.
 
-**Linked, and the account service unreachable.** The word **Linked** with no
-name — nothing on this computer keeps one — and one plain line: "Your computer
-list is not available right now." There is no error card, no retry spinner,
-and no unlink in this state.
+Your computers are listed on the [Providers](/docs/models/#providers) page,
+where a linked account shows each device with its name and which of the two
+kinds it is. The list is read-only about the other rows: a computer can only
+remove itself.
 
 ## Signing in {#signin}
 
 There is exactly one place to sign in, and it is the approval page a device
-sends you to. Pressing **Sign in and link** opens your own browser on that
-page; signed out, it offers one button, **Continue with Google**; signed in,
-it asks you to approve this computer, and the client picks the approval up and
+sends you to. Pressing the profile mark opens your own browser on that page;
+signed out, it offers one button, **Continue with Google**; signed in, it asks
+you to approve this computer, and the client picks the approval up and
 finishes.
 
 The sign-in happens in the browser you normally use, never in a window inside
@@ -58,7 +53,7 @@ origin that needs a session.
 A computer running the full download has two identities: the platform, which
 is what the client links, and the engine, which links itself from the
 Hearthscale [Server](/docs/server/) window's own **Sign in & link** button or
-from its own command line. One program, one identity — the account menu never
+from its own command line. One program, one identity — the profile mark never
 links the engine for you.
 
 A machine with no screen links from the command line and opens the printed
@@ -69,7 +64,7 @@ approval URL in a browser anywhere.
 Linking is not the whole of it, and no surface here claims otherwise. Serving
 models from a second computer takes four acts, in this order:
 
-1. Sign in and link this computer.
+1. Link this computer from the profile mark.
 2. Sign in and link the other computer's engine, from its own window or its
    own terminal.
 3. Add the computer on the [Providers](/docs/models/#providers) page.
@@ -99,8 +94,8 @@ unreachable provider — the models on this machine keep answering.
 
 ## Unlinking {#unlink}
 
-**Unlink** removes this computer's row from your account. It touches nothing
-else: no pairing, no permission, no conversation, no connector. It does not
+`hearthscale account unlink`, run on this computer's command line, removes
+this computer's row from your account. It touches nothing else: no pairing, no permission, no conversation, no connector. It does not
 change which engines talk to which, because the account never authorised those
 connections in the first place — the engine's own approval did, and revoking
 one is done on the computer that granted it.

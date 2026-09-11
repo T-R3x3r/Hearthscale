@@ -42,6 +42,7 @@
     "CloudGlyph": "src/shell-icons.tsx",
     "CodeBlock": "src/CodeBlock.tsx",
     "CodeGlyph": "src/shell-icons.tsx",
+    "CompactGlyph": "src/shell-icons.tsx",
     "Composer": "src/Composer.tsx",
     "ConversationRow": "src/ConversationRow.tsx",
     "CopyGlyph": "src/shell-icons.tsx",
@@ -101,6 +102,7 @@
     "MSub": "src/ShellMenu.tsx",
     "Mark": "src/Logo.tsx",
     "MarketGlyph": "src/shell-icons.tsx",
+    "MaskedGlyph": "src/shell-icons.tsx",
     "Menu": "src/Menu.tsx",
     "MenuIcon": "src/icons.tsx",
     "MenuItem": "src/Menu.tsx",
@@ -188,6 +190,7 @@
     "TerminalGlyph": "src/shell-icons.tsx",
     "TextField": "src/TextField.tsx",
     "ThemeRoot": "src/ThemeRoot.tsx",
+    "ThreadMark": "src/ThreadMark.tsx",
     "TimelineCollapse": "src/Timeline.tsx",
     "TimelineCollapseStrip": "src/Timeline.tsx",
     "TimelineEntry": "src/Timeline.tsx",
@@ -331,6 +334,9 @@
       "cardMode": "single",
       "primaryStory": "Rows",
       "viewport": "640x700"
+    },
+    "ThreadMark": {
+      "cardMode": "column"
     }
   },
   "readmeHeader": ".design-sync/conventions.md"

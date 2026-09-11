@@ -671,6 +671,11 @@ hand before any UI exists.
 
 ### D. The client: the profile mark
 
+*Corrected 2026-09-11.* The menu D1 describes is gone: the profile mark opens
+the web login directly, and the computer list stays on the Providers page
+(`OPEN-QUESTIONS.md`, **The profile mark opens the web login, with no menu**).
+D1 and D2 below record the design as it was built and then replaced.
+
 **D1. The profile mark in the title bar opens the account menu** (decided
 2026-09-05). It is the exact place the ask names, it is one click, and it makes
 an inert control real. The account is not a settings page: a page would need a

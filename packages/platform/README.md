@@ -28,7 +28,7 @@ process hosts it in-process, and `dev/serve.ts` runs it headless.
 | `src/market.ts`     | the catalogue: the seed in `bundled/registry.json`, the conditional GET behind `GET /market` and `POST /market/refresh`, and `market.json` holding the copy in force with its `ETag` and the ids taken from it                             |
 | `src/oauth.ts`      | the validated OAuth relay: discovery, client identity, PKCE, the single-use `loginId`, keychain tokens refreshed at half-life, `safeFetch` host checks                                                                                     |
 | `src/sandbox.ts`    | the core sandbox (§9): the bundled provider behind one interface, the two-tier bash (quiet then the violation card then consented), the Windows elevated setup                                                                             |
-| `src/review/`       | the Auto level's command review: `judge.ts` parses a command with `mvdan-sh` and matches the read-only shapes, `reviewer.ts` runs one utility-card turn that answers risk, authorisation and correctness                                   |
+| `src/review/`       | the Auto level's review: `judge.ts` parses a command with tree-sitter-bash and matches a rule table that checks its own examples at boot, `reviewer.ts` runs one turn on the session's chat card that answers risk, authorisation and correctness |
 | `src/storage.ts`    | the free-space floor: below 500 MB new turns refuse while reads keep working                                                                                                                                                               |
 | `src/vision.ts`     | the described image: which attachments become image parts, and the vision model reading one for a chat model that takes none, cached under `vision-cache/`                                                                                 |
 | `dev/serve.ts`      | the dev runner: a scratch data root under the OS temp path, port 7301, token `dev`                                                                                                                                                         |
@@ -44,9 +44,9 @@ process hosts it in-process, and `dev/serve.ts` runs it headless.
 - A bus subscriber is not an attached surface: two internal fan-outs subscribe
   at boot and never leave, so the broker reads `AttachedStreams`, which only
   `GET /event` writes, before it parks an ask.
-- `mvdan-sh` ships no types; the declaration beside `src/review/judge.ts` is
-  what carries them, and a project that compiles the judge reaches it through
-  the reference at the top of that file.
+- The judge loads `tree-sitter-bash`'s wasm grammar through `web-tree-sitter`;
+  both stay external to the desktop bundle and unpacked from its asar, because
+  each loads its wasm relative to its own module file.
 
 App realm documents load the app stylesheet in `hs.base`, so the desktop's
 selected theme layer can restyle it. The realm CSP permits local data font

@@ -310,7 +310,7 @@ export const RestartGlyph = remix('restart', 'refresh-fill');
 export const ServerGlyph = remix('server', 'cpu-line');
 /** Close cross, as the tab closers draw it. @category Icons */
 export const CloseGlyph = remix('close', 'close-line', 12);
-/** Fold a session's history now. @category Icons */
+/** Fold a session's history on demand. @category Icons */
 export const CompactGlyph = remix('compact', 'collapse-diagonal-line');
 /** Browser globe. @category Icons */
 export const GlobeGlyph = remix('globe', 'global-line');

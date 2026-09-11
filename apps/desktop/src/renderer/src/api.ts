@@ -131,7 +131,7 @@ export interface ProviderDraft {
 export const createProvider = (draft: ProviderDraft) =>
   provider<ProviderStatus>('/provider', { method: 'POST', body: JSON.stringify(draft) });
 
-/** Folds the session's history now. `turn-running` says a turn holds the
+/** Folds the session's history on demand. `turn-running` says a turn holds the
  *  session; `compacted: false` says there was nothing to fold. */
 export const compactSession = async (
   id: string,

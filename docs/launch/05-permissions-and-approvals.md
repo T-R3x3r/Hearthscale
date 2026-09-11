@@ -306,6 +306,11 @@ Design section uses only fields that call already returns.
 
 ### Three levels replace the skip. There is one dial, not two
 
+*Corrected 2026-09-11.* The levels are named **Supervised**, **Auto** and
+**Full access**, with an open lock for the last in the surrounding ink; the
+ids `manual`, `auto` and `skip` stay (`OPEN-QUESTIONS.md`, **The levels are
+Supervised, Auto and Full access**).
+
 **Manual**, **Auto** and **Skip all** — Simon's own three names. The skip is
 deleted, not kept beside them: canon §4.4's two-state-with-one-skip becomes a
 three-state ladder, and principle 3 forbids a boolean surviving next to the
@@ -375,6 +380,13 @@ upwards would force the settings control to disable the options below the global
 level and explain why, on a row that has no room for an explanation.
 
 ### The level cuts by tool class, and Auto reviews every command
+
+*Corrected 2026-09-11.* The table below is replaced: only Supervised asks.
+Full access runs everything a conversation can answer, anywhere; Auto runs
+what stays inside the app's reach, reaches websites and connectors without a
+card, has every command and every file beyond that reach reviewed, and
+refuses what the review does not clear (`OPEN-QUESTIONS.md`, **Auto and Full
+access never ask**).
 
 `Manual` asks for every mutation and every outbound call. `Auto` reviews every
 shell command and silences mutations on this machine, keeping the outbound cards.
@@ -468,6 +480,13 @@ floor reaches exactly the tools `pathOf` resolves; the slice that builds `find`
 extends `pathOf` in the same change, or the floor does not hold for it.
 
 ### Auto Review: a deterministic judge, then a reviewer turn
+
+*Corrected 2026-09-11.* The judge parses with tree-sitter-bash and holds a
+table of about a hundred and forty rules that check their own examples at
+boot; the reviewer runs on the session's chat card, with six lines of
+instruction at temperature zero, and its verdict runs or refuses, never asks
+(`OPEN-QUESTIONS.md`, **Auto review: the judge table, its examples, and the
+reviewer's card**, and **Auto and Full access never ask**).
 
 The `Auto` level's answer for a command is a two-stage pipeline, taken from
 `_research/ext-lmstudio-approvals.md` §3. The sandbox stays underneath it: the
@@ -711,6 +730,12 @@ rows alone. The coding category adds a fourth named list, **Terminals**, beside
 **Local files**, **Websites** and **Connectors**.
 
 ### The composer carries the picker; the settings page carries the same control
+
+*Corrected 2026-09-11.* The control shows the level's mark and name and reads
+as text until pressed; the composer's menu is the three levels with one line
+each, and no menu carries the foot lines (`OPEN-QUESTIONS.md`, **The
+composer's level menu is three rows**, **The levels are Supervised, Auto and
+Full access**, and **The level menu has no foot lines**).
 
 The picker sits **right of the `+`** in the composer's action row — the `+` is at
 `ChatView.tsx:1455-1471` and the flexible spacer that pushes the context ring and
