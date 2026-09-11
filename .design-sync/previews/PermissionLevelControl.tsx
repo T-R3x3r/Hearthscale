@@ -21,21 +21,18 @@ export function Levels() {
         level="manual"
         inForce="manual"
         onChange={() => {}}
-        sandboxEnforced
       />
       <PermissionLevelControl
         scope="global"
         level="auto"
         inForce="auto"
         onChange={() => {}}
-        sandboxEnforced
       />
       <PermissionLevelControl
         scope="global"
         level="skip"
         inForce="skip"
         onChange={() => {}}
-        sandboxEnforced
       />
     </div>
   );
@@ -51,7 +48,6 @@ export function FollowingTheGlobalLevel() {
         level={null}
         inForce="auto"
         onChange={() => {}}
-        sandboxEnforced
       />
     </div>
   );
@@ -66,7 +62,6 @@ export function InTheComposer() {
         level="auto"
         inForce="auto"
         onChange={() => {}}
-        sandboxEnforced={false}
         dir="up"
       />
     </div>

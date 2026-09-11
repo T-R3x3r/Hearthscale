@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { LevelState, PermissionLevel, SandboxCapabilities } from '@hearthscale/contract';
-import { getHello, getLevel, setLevel } from './api.ts';
+import { getLevel, setLevel } from './api.ts';
 import type { EventFanout } from './events.ts';
 
 /** Whether the machine holds a shell command's writes and network. */
@@ -29,22 +29,15 @@ export const levelOf = (
  *  a view under the shell takes it from `PlatformEvents`. */
 export function useLevels(subscribe: EventFanout): {
   levels: LevelState | null;
-  enforced: boolean;
   /** The global level without an `app`; `null` returns an app to it. */
   set: (app: string | undefined, level: PermissionLevel | null) => void;
 } {
   const [levels, setLevels] = useState<LevelState | null>(null);
-  const [sandbox, setSandbox] = useState<SandboxCapabilities | null>(null);
 
   const refresh = useCallback(() => {
     void getLevel().then(setLevels);
   }, []);
   useEffect(refresh, [refresh]);
-  useEffect(() => {
-    void getHello()
-      .then((hello) => setSandbox(hello.sandbox ?? null))
-      .catch(() => {});
-  }, []);
   useEffect(
     () =>
       subscribe((event) => {
@@ -55,7 +48,6 @@ export function useLevels(subscribe: EventFanout): {
 
   return {
     levels,
-    enforced: sandboxEnforced(sandbox),
     set: (app, level) => void setLevel(app, level).then(setLevels),
   };
 }

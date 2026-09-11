@@ -25,7 +25,7 @@ import {
   removeLeftover,
   type ReaderClaim,
 } from '../../../api.ts';
-import { sandboxEnforced, useLevels } from '../../../levels.ts';
+import { useLevels } from '../../../levels.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { GrantGroups } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
@@ -62,8 +62,6 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
     }
   };
 
-  const enforced = sandboxEnforced(sandbox);
-
   return (
     <>
       <SettingsSection first>The sandbox</SettingsSection>
@@ -78,7 +76,6 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
       {levels && (
         <LevelRow
           levels={levels}
-          enforced={enforced}
           onChange={(l) => set(undefined, l)}
           helpOpen={() => void window.hearthscale.openExternal(docsUrl('permissions', 'level'))}
         />

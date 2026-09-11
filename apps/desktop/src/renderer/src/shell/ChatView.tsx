@@ -602,8 +602,6 @@ export interface ChatViewProps {
     /** The app's own level; `null` while it follows the global one. */
     own: PermissionLevel | null;
     inForce: PermissionLevel;
-    /** Whether the machine fences a shell command's writes and network. */
-    sandboxEnforced: boolean;
     onChange: (level: PermissionLevel | null) => void;
   } | null;
   /** A server-scope ask with no session of its own — a deny-read a file
@@ -1619,7 +1617,6 @@ function Composer({
               level={level.own}
               inForce={level.inForce}
               onChange={level.onChange}
-              sandboxEnforced={level.sandboxEnforced}
               dir="up"
               plain
             />

@@ -438,7 +438,7 @@ export function Shell() {
     return () => listeners.current.delete(fn);
   }, []);
 
-  const { levels, enforced: levelsEnforced, set: setAppLevel } = useLevels(subscribeTurn);
+  const { levels, set: setAppLevel } = useLevels(subscribeTurn);
 
   // The agent-driven browser (§7.11): commands from the browser app run
   // against the selected session's visible tab, or an offscreen one on
@@ -869,7 +869,6 @@ export function Shell() {
     levels && selApp
       ? {
           ...levelOf(levels, selApp.manifest.id),
-          sandboxEnforced: levelsEnforced,
           onChange: (level: PermissionLevel | null) => setAppLevel(selApp.manifest.id, level),
         }
       : null;

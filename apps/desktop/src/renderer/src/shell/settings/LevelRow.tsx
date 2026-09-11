@@ -12,14 +12,12 @@ const HELP = 'How much runs without asking. This covers every app; an app can se
 export function LevelRow({
   app,
   levels,
-  enforced,
   onChange,
   helpOpen,
 }: {
   /** Absent for the global level. */
   app?: string;
   levels: LevelState;
-  enforced: boolean;
   onChange: (level: PermissionLevel | null) => void;
   /** The documentation behind the row, on the one row that offers it. */
   helpOpen?: () => void;
@@ -47,7 +45,6 @@ export function LevelRow({
         level={own}
         inForce={inForce}
         onChange={onChange}
-        sandboxEnforced={enforced}
       />
     </div>
   );

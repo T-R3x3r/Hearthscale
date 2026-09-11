@@ -4051,3 +4051,11 @@ the level's name and a chevron, as text until it is pressed, when it takes
 the glass plate; each menu row carries one line under its name. The
 composer's menu of 2026-09-11 keeps that line and stays without the follow
 row and the foot lines.
+
+
+### The level menu has no foot lines - 2026-09-11
+
+Plan 05's two foot lines under the level menu, the floor and the unfenced
+shell, are gone from every level menu. The floor is documented on the
+permissions page; the unfenced state is stated by the sandbox card. The
+settings menus keep *Follow the global level* above the three levels.

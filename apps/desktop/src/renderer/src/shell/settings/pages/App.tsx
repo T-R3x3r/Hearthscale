@@ -96,7 +96,7 @@ export function AppPage({
   const [placements, setPlacements] = useState<Grant[]>([]);
   const [doomed, setDoomed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const { levels, enforced, set } = useLevels(useContext(PlatformEvents));
+  const { levels, set } = useLevels(useContext(PlatformEvents));
   const [grantsKey, setGrantsKey] = useState(0);
 
   const refresh = () => {
@@ -286,12 +286,7 @@ export function AppPage({
         <>
           <SettingsSection>Permissions</SettingsSection>
           <SettingsCard>
-            <LevelRow
-              app={id}
-              levels={levels}
-              enforced={enforced}
-              onChange={(level) => set(id, level)}
-            />
+            <LevelRow app={id} levels={levels} onChange={(level) => set(id, level)} />
             <GrantGroups key={grantsKey} appId={id} />
             <div className="hs-settings-actions">
               <SettingsButton

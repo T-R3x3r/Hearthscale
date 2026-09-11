@@ -61,7 +61,7 @@ export function GrantGroups({
   /** A control after the search field in the section heading. */
   action?: ReactNode;
 }) {
-  const { levels, enforced, set } = useLevels(useContext(PlatformEvents));
+  const { levels, set } = useLevels(useContext(PlatformEvents));
   const [grants, setGrants] = useState<Grant[]>([]);
   const [apps, setApps] = useState<AppCatalogEntry[]>([]);
   const [filter, setFilter] = useState('');
@@ -201,12 +201,7 @@ export function GrantGroups({
   const body = (g: (typeof groups)[number]) => (
     <>
       {g.entry && levels && (
-        <LevelRow
-          app={g.id}
-          levels={levels}
-          enforced={enforced}
-          onChange={(level) => set(g.id, level)}
-        />
+        <LevelRow app={g.id} levels={levels} onChange={(level) => set(g.id, level)} />
       )}
       <div style={{ display: 'flex', flexDirection: 'column' }}>{lists(g)}</div>
     </>

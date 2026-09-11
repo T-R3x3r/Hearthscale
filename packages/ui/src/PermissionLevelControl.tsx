@@ -2,10 +2,8 @@
  * The permission level as one control: the mark and the name of the level
  * in force, and a menu that sets it. A `global` scope offers the three
  * levels; an `app` scope offers them under *Follow the global level*, which
- * is what `null` means. The two foot lines travel with the control, so the
- * floor and the unfenced-shell consequence are stated wherever the level is
- * set. A `plain` control offers the three levels alone, with no follow row
- * and no foot lines: a composer's menu, where the level is switched.
+ * is what `null` means. A `plain` control offers the three levels alone,
+ * with no follow row: a composer's menu, where the level is switched.
  */
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -15,7 +13,7 @@ import {
   LevelManualGlyph,
   LevelSkipGlyph,
 } from './shell-icons.js';
-import { anchorFrom, MenuSurface, MItem, MSection, type MenuAnchor } from './ShellMenu.js';
+import { anchorFrom, MenuSurface, MItem, type MenuAnchor } from './ShellMenu.js';
 
 export type PermissionLevel = 'manual' | 'auto' | 'skip';
 
@@ -40,12 +38,6 @@ const ROWS: { level: PermissionLevel; sub: string }[] = [
   { level: 'skip', sub: 'Runs commands and edits without asking.' },
 ];
 
-const FLOOR =
-  "Some things ask at every level: protected folders and keys, Hearthscale's own files, an app's own request, and anything asked outside a conversation.";
-
-const UNFENCED =
-  "Shell commands are not fenced on this computer — protected folders and Hearthscale's own files are held for file tools, not for a command, and at Auto the review is the only thing that reads a command before it runs.";
-
 export interface PermissionLevelControlProps {
   scope: 'global' | 'app';
   /** `null` is an app with no level of its own; it follows the global one. */
@@ -53,16 +45,14 @@ export interface PermissionLevelControlProps {
   /** The level the mark draws: an app's own, or the global one it follows. */
   inForce: PermissionLevel;
   onChange: (level: PermissionLevel | null) => void;
-  /** Whether the machine fences a shell command's writes and network. */
-  sandboxEnforced: boolean;
   /**
    * Which way the menu opens, and with it which edge it lines up on: a
    * control at the right of a scrolling page drops down, and one at the
    * left of a window's foot rises.
    */
   dir?: 'down' | 'up';
-  /** The three levels and nothing else: no follow row and no foot lines.
-   *  The check sits on the level in force. */
+  /** The three levels and nothing else: no follow row. The check sits on
+   *  the level in force. */
   plain?: boolean;
 }
 
@@ -72,7 +62,6 @@ export function PermissionLevelControl({
   level,
   inForce,
   onChange,
-  sandboxEnforced,
   dir = 'down',
   plain = false,
 }: PermissionLevelControlProps) {
@@ -142,8 +131,6 @@ export function PermissionLevelControl({
                 onClick={() => pick(row.level)}
               />
             ))}
-            {!plain && <MSection note={FLOOR}>Always</MSection>}
-            {!plain && !sandboxEnforced && <MSection note={UNFENCED}>This computer</MSection>}
           </MenuSurface>,
           menu.root,
         )}
