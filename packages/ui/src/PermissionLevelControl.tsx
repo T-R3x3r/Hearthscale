@@ -3,7 +3,10 @@
  * a menu that sets it. A `global` scope offers the three levels; an `app`
  * scope offers them under *Follow the global level*, which is what `null`
  * means. The two foot lines travel with the control, so the floor and the
- * unfenced-shell consequence are stated wherever the level is set.
+ * unfenced-shell consequence are stated wherever the level is set. A
+ * `plain` control offers the three levels alone, with no words under them
+ * and no foot lines: a composer's menu, where the level is switched, not
+ * explained.
  */
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -62,6 +65,9 @@ export interface PermissionLevelControlProps {
    * left of a window's foot rises.
    */
   dir?: 'down' | 'up';
+  /** Three rows and nothing else: no follow row, no words under a row, no
+   *  foot lines. The check sits on the level in force. */
+  plain?: boolean;
 }
 
 /** The level's mark and the menu that sets it. @category Settings */
@@ -72,6 +78,7 @@ export function PermissionLevelControl({
   onChange,
   sandboxEnforced,
   dir = 'down',
+  plain = false,
 }: PermissionLevelControlProps) {
   // The menu is drawn at the shell root, not beside the mark: a composer
   // frosts its own panel, and a backdrop filter inside another one has
@@ -111,11 +118,11 @@ export function PermissionLevelControl({
             anchor={menu.anchor}
             align={dir === 'down' ? 'right' : 'left'}
             dir={dir}
-            minWidth={288}
-            maxWidth={288}
+            minWidth={plain ? 160 : 288}
+            maxWidth={plain ? 160 : 288}
             onDismiss={() => setMenu(null)}
           >
-            {scope === 'app' && (
+            {scope === 'app' && !plain && (
               <MItem
                 label="Follow the global level"
                 sub="Uses whatever is set above for every app."
@@ -128,13 +135,13 @@ export function PermissionLevelControl({
                 key={row.level}
                 icon={MARKS[row.level]}
                 label={PERMISSION_LEVEL_LABELS[row.level]}
-                sub={row.sub}
-                checked={row.level === level}
+                {...(plain ? {} : { sub: row.sub })}
+                checked={row.level === (plain ? inForce : level)}
                 onClick={() => pick(row.level)}
               />
             ))}
-            <MSection note={FLOOR}>Always</MSection>
-            {!sandboxEnforced && <MSection note={UNFENCED}>This computer</MSection>}
+            {!plain && <MSection note={FLOOR}>Always</MSection>}
+            {!plain && !sandboxEnforced && <MSection note={UNFENCED}>This computer</MSection>}
           </MenuSurface>,
           menu.root,
         )}

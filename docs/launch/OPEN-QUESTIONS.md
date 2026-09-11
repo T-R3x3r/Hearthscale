@@ -4030,3 +4030,12 @@ slice 03-7 lands the live origin. Cancel leaves the desktop with the menu, and
 `DELETE /account/link` goes with it; a link in flight expires on its own
 ten-minute clock. Unlink stays in `hearthscale account unlink` and the
 computer list stays in the Providers page.
+
+
+### The composer's level menu is three rows - 2026-09-11
+
+Plan 05's picker keeps its four options and two foot lines in settings. In
+the composer the same control is plain: Manual, Auto and Skip all, with no
+*Follow the global level* row, no words under a row and no foot lines. The
+check sits on the level in force, and a pick sets the app's own level.
+*Follow the global level* is set from the app's settings page.

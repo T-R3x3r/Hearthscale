@@ -1621,6 +1621,7 @@ function Composer({
               onChange={level.onChange}
               sandboxEnforced={level.sandboxEnforced}
               dir="up"
+              plain
             />
           )}
           <span style={{ flex: 1 }} />
