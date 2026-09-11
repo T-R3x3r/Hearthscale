@@ -89,7 +89,6 @@ Every installed app has a page of its own in settings, under **Apps** or
 - **Connectors** — which [connectors](/docs/connectors/) are attached, with
   **Detach** and a switch each, and the ones the app recommends.
 - **Panels** — which other apps may show a panel inside this one.
-- **Schedules** — the [schedules](/docs/schedules/) that belong to this app.
 - **Archive** — the conversations you archived, with **Restore** and
   **Delete**.
 - **Conversations** — how many there are and how much disk they use.
@@ -104,8 +103,11 @@ outside it is a folder you granted, and you can see every one of them on the
 
 ## Disabling and removing {#remove}
 
-**Disable** stops the app without touching anything it holds. **Revoke every
-permission of this app** drops its grants and leaves the app in place; the
+The switch in the page header turns the app off without touching anything it
+holds; it leaves the sidebar and its timers, if it keeps any, stop. Turning
+the switch on again leads to the card that enables it, so what the app would
+be allowed is read before it runs. **Revoke every permission of this app**
+drops its grants and leaves the app in place; the
 next connector call and the next folder it needs will ask again. **Delete
 every session of this app** removes its conversations.
 

@@ -89,6 +89,36 @@ What carries safety instead is the three things you can see: the facts on the
 listing, re-derived by the installer; the enable card, which shows you the
 difference when an app asks for more; and the [sandbox](/docs/permissions/#sandbox).
 
+## Writing an app {#authoring}
+
+An app is a folder: `app.json`, the manifest; `backend.js`, the half that
+runs beside the platform with the tools and the calls it registers; and,
+where the app draws something, a page. `create-hearthscale-app <name>` writes
+the smallest one that runs, and `hearthscale dev` inside the folder links it
+into a running Hearthscale and re-links it as it changes.
+
+**The page.** An app's page is React on Hearthscale's own design system,
+built by Vite from the `ui/` folder into the one `ui.js` and `ui.css` beside
+the manifest; the window it runs in serves the design system's stylesheet
+and the app's own, and nothing else. The page's default export receives a
+client with `view` and `panel` to register what each surface draws, `call`
+into the backend's handler, `events` from it, `panels.open` and
+`panels.close` for the app's own tabs, and `open` for a link or one of its
+sessions.
+
+**Panels and instances.** `contributes.main` is the main view, and
+`contributes.panels` the panels the right side offers. A panel with
+`instances: "many"` opens once per key the page names, each in its own tab;
+opening a key that is already open focuses it, and a title given with the
+open renames the tab.
+
+**Offering something to another app.** A manifest may carry `extends`, keyed
+by the id of the app extended and holding data whose shape that app defines.
+Hearthscale stores it and interprets nothing; the extended app reads every
+block addressed to it. The Schedules app, for one, reads
+`extends.schedules.suggestions` — a title, a prompt and a rhythm each — and
+lists them under Suggestions with an Add button.
+
 ## Packaging an app {#packaging}
 
 An app is a folder with an `app.json` in it. `hearthscale pack` writes that

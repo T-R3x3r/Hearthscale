@@ -20,7 +20,6 @@ import { KeybindingsPage } from './pages/Keybindings.tsx';
 import { MarketplacePage } from './pages/Marketplace.tsx';
 import { PermissionsPage } from './pages/Permissions.tsx';
 import { ProvidersPage } from './pages/Providers.tsx';
-import { SchedulesPage } from './pages/Schedules.tsx';
 import { SkillsPage } from './pages/Skills.tsx';
 
 export function SettingsView(props: {
@@ -154,8 +153,6 @@ export function SettingsView(props: {
     />
   ) : props.page === 'permissions' ? (
     <PermissionsPage reveal={flash} />
-  ) : props.page === 'schedules' ? (
-    <SchedulesPage />
   ) : root === 'market' ? (
     <MarketplacePage
       apps={props.apps}

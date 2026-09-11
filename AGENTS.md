@@ -137,8 +137,10 @@ packages/
 bundled/       First-party apps installed into <data>/apps at boot.
   browser/     The first-party browser app (Slice 8): publishes the `browser`
                connector other apps bind; its tools drive the shell's Chromium.
-  schedules/   The schedules plugin: publishes the `schedules` connector, whose
-               tools are the authoring surface for the core's own timer.
+  schedules/   The Schedules app: its page (ui/, React on the design system,
+               built to ui.js and ui.css) lists and writes every app's
+               schedules under scheduler.all, and its published `schedules`
+               connector is the tools an agent authors one with.
 examples/
   coding-app/  The reference third-party app: own tools, per-session memory,
                and the core panels it places through contributes.corePanels.

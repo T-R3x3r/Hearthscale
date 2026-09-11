@@ -16,15 +16,14 @@ returns you to the page you were last on.
 Four, in this order.
 
 **General** — the client's own pages: General, Appearance, Keybindings,
-Providers, Permissions, Schedules, Marketplace.
+Providers, Permissions, Marketplace.
 
 **Integrations** — what you connect: Connectors and Skills.
 
 **Apps** — one row per app you installed.
 
 **Plugins** — one row per [plugin](/docs/connectors/#plugins): the browser,
-the schedules plugin, and anything else that publishes tools without a view of
-its own.
+and anything else that publishes tools without a view of its own.
 
 A group with no rows draws nothing at all — no header, no placeholder row and
 no greyed-out entry. On a machine with no apps installed, the navigation
@@ -39,7 +38,7 @@ The breadcrumb across the top follows you in: `Settings / Connectors /
 
 The field at the top of the navigation searches every page and every named row
 in settings, plus your apps, your themes, your connectors, your permissions,
-your schedules, your skills and every keyboard shortcut. Typing narrows the
+your skills and every keyboard shortcut. Typing narrows the
 navigation to the pages that hold a hit, so a group whose pages all fall away
 disappears with them. A result takes you to the page and marks the exact row.
 

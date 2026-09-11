@@ -9,7 +9,6 @@ import type { ComponentType, CSSProperties } from 'react';
 import {
   ArchiveGlyph,
   ChatGlyph,
-  ClockGlyph,
   DocGlyph,
   GearGlyph,
   KeyboardGlyph,
@@ -30,7 +29,6 @@ export type UiIconName =
   | 'connectors'
   | 'skills'
   | 'permissions'
-  | 'schedules'
   | 'about'
   | 'archive'
   | 'sessions'
@@ -47,7 +45,6 @@ const ICONS: Record<UiIconName, ComponentType<GlyphProps>> = {
   connectors: PlugGlyph,
   skills: SkillsGlyph,
   permissions: LockClosedGlyph,
-  schedules: ClockGlyph,
   about: DocGlyph,
   archive: ArchiveGlyph,
   sessions: ChatGlyph,

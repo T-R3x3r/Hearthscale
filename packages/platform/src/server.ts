@@ -1562,41 +1562,6 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
   });
 
-  // Every declared and created trigger for the settings list (§7.9).
-  app.get('/schedule', (c) => c.json(options.scheduler.list()));
-
-  // A declared trigger belongs to its app's manifest and is consented at
-  // enable, so the switch and the removal reach the created ones; a
-  // declared one goes when its app is disabled.
-  const createdTrigger = (id: string) => {
-    const spec = options.scheduler.find(id);
-    if (!spec) throw new Error(`no schedule ${id}`);
-    if (spec.declared) throw new Error(`${id} is declared by ${spec.app}'s manifest`);
-    return spec;
-  };
-
-  app.patch('/schedule/:id', async (c) => {
-    try {
-      const spec = createdTrigger(c.req.param('id'));
-      const body = (await c.req.json()) as { enabled?: unknown };
-      if (typeof body.enabled !== 'boolean') throw new Error('"enabled" must be a boolean');
-      await options.scheduler.set(spec.app, spec.id, { enabled: body.enabled });
-      return c.json({ enabled: body.enabled });
-    } catch (e) {
-      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
-    }
-  });
-
-  app.delete('/schedule/:id', async (c) => {
-    try {
-      const spec = createdTrigger(c.req.param('id'));
-      await options.scheduler.remove(spec.app, spec.id);
-      return c.json({ removed: true });
-    } catch (e) {
-      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
-    }
-  });
-
   // ---- The catalogue (07 D2): what is on offer, never what is configured -
 
   app.get('/market', (c) => c.json(options.market.list()));

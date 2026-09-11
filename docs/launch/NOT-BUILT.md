@@ -285,6 +285,22 @@ a press with no account linked opened the sign-in page in Firefox and drew
 nothing; a press with no account service named opened nothing.
 
 
+### Schedules as the default app - 2026-09-12
+
+Plan 07's slices 13 to 17 are built and verified on the dev desktop: the
+page lists, filters and searches every app's schedules; one was made,
+renamed, paused, resumed and removed through the panel; two stayed open in
+two tabs across a restart; a suggestion from a dev-linked probe app was
+added; a run opened its session; Ash made one through its tool and the list
+showed it; the settings search finds no schedule; the header switch took the
+app off and on, and with both holders of `scheduler.all` off no run landed
+for two minutes. Not verified: the packaged Windows build carrying the
+built `ui.js` and `ui.css` and leaving `ui/` out, which no package run has
+exercised; the scaffolder's template built outside this repository, where
+`@hearthscale/ui` and `@hearthscale/app` are not published; the project
+picker, since no app here declares projects; and `catchUp: 'once'` on a
+schedule the page made, which the page always writes as `skip`.
+
 ### Auto review parity - 2026-09-11
 
 The judge table's examples pass at boot, and the dev desktop ran judged and

@@ -4134,6 +4134,20 @@ connectors (tools attached by the user) and placed panels (a surface placed
 by the user) as the passive third relation between apps, and the click that
 acts on the data is the consent.
 
+### The realm bridge's small rules - 2026-09-12
+
+Settled while the Schedules app was built, for every app's page. A backend
+refusal reaches the page as the backend's own message, carried as a value
+across the bridge rather than as an IPC error. An app event reaches the page
+under the bare type its backend emitted. `panels.open` on a key already open
+focuses it and takes the title given; `panels.close` names one instance by
+key, or the fresh one opened without a key. The launcher row and a fresh
+instance's tab both carry the manifest's panel title. The install copy of a
+bundled app and the packaged client leave the page's `ui/` source out; the
+scaffolder writes that `ui/` template with the same Vite build. A one-shot
+whose instant has already passed is refused. Plan 07, **Schedules as the
+default app**, dated note under slice 17.
+
 ### Apps have a switch, and disabling Schedules stops the timers - 2026-09-11
 
 An app's page carries a switch in its header in place of the Disable button,

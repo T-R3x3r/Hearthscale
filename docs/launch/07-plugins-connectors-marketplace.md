@@ -2288,3 +2288,13 @@ docs gain extends, instances, the panel calls and the UI template;
 `OPEN-QUESTIONS.md` records the decisions; `NOT-BUILT.md` records what was
 not verified. *Verified:* the settings search finds no schedule; the docs
 link check passes.
+
+_2026-09-12:_ Slices 13 to 17 are built and verified on the dev desktop;
+`NOT-BUILT.md` (**Schedules as the default app**) lists what the machine did
+not exercise. Three details differ from the text above. The fresh panel
+instance is titled by the manifest's panel title, so that title reads "New
+schedule" and Create passes none; once a schedule is made in it, the page
+opens the schedule's own keyed tab and closes the fresh one. `panels.close`
+without a key closes the fresh instance alone, never every instance. A
+one-shot whose instant has passed is refused at create and when the instant
+is changed, rather than spent on arrival.

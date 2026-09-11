@@ -107,8 +107,7 @@ so it never appears in the sidebar and it lives in the **Plugins** group in
 settings. Everything else about it is an app: it has a folder, a manifest, an
 enable card and a page.
 
-The browser is a plugin. So is the schedules plugin, which is how a schedule
-is written. Connectors published this way appear under **Published by an app**
+The browser is a plugin. Connectors published this way appear under **Published by an app**
 on the Connectors page, named as "published by the _Browser_ plugin", and they
 are attached, switched and revoked exactly like a connector you installed
 yourself.

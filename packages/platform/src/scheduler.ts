@@ -324,12 +324,6 @@ export class Scheduler {
     });
   }
 
-  /** One trigger by id, so a surface holding an id alone knows which app
-   *  owns it and whether its manifest declared it. */
-  find(id: string): ScheduleSpec | undefined {
-    return this.declared.get(id) ?? this.created.find((s) => s.id === id);
-  }
-
   /** The runs of one trigger, newest first. */
   history(id: string): ScheduleRun[] {
     return [...(this.runs[id] ?? [])].reverse();

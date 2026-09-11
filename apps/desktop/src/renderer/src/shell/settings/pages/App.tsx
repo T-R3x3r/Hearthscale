@@ -1,7 +1,7 @@
 /**
  * One installed app's page: what it is and what it was granted, the
  * connectors it consumes or publishes, the panels other apps show inside
- * it, its schedules and its sessions.
+ * it, and its sessions.
  * The About list is the enable card: the exact facts the user consents to.
  */
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -42,7 +42,6 @@ import {
   installMarketEntry,
   listApps,
   listGrants,
-  listSchedules,
   listSessions,
   pullModel,
   removeApp,
@@ -52,7 +51,6 @@ import {
   setConnectorDisabled,
   attachConnector,
   detachConnector,
-  type ScheduleRow,
 } from '../../../api.ts';
 import { useLevels } from '../../../levels.ts';
 import { PlatformEvents } from '../../../events.ts';
@@ -61,7 +59,6 @@ import { ArchiveSection } from '../ArchiveSection.tsx';
 import { EnableCard } from '../EnableCard.tsx';
 import { GrantGroups } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
-import { ScheduleRowView } from './Schedules.tsx';
 
 export function AppPage({
   app,
@@ -89,7 +86,6 @@ export function AppPage({
 }) {
   const id = app.manifest.id;
   const plugin = isPlugin(app.manifest);
-  const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [entries, setEntries] = useState<MarketEntry[]>([]);
   const [apps, setApps] = useState<AppCatalogEntry[]>([]);
@@ -100,7 +96,6 @@ export function AppPage({
   const [grantsKey, setGrantsKey] = useState(0);
 
   const refresh = () => {
-    void listSchedules().then((rows) => setSchedules(rows.filter((r) => r.app === id)));
     void listSessions().then((rows) => setSessions(rows.filter((s) => s.app === id)));
     void listApps().then(setApps);
     void listGrants().then((rows) =>
@@ -543,15 +538,6 @@ export function AppPage({
                 ))}
             </>
           )}
-        </>
-      )}
-
-      {schedules.length > 0 && (
-        <>
-          <SettingsSection>Schedules</SettingsSection>
-          {schedules.map((row) => (
-            <ScheduleRowView key={row.id} row={row} onChanged={refresh} />
-          ))}
         </>
       )}
 

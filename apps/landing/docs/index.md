@@ -43,8 +43,8 @@ Everyday use:
   the terminal, and the sidebar on the other side.
 - [Apps](/docs/apps/): what an app is, how one is installed and enabled, and
   the facts you agree to.
-- [Schedules](/docs/schedules/): what a schedule is, who creates one, and how
-  to switch one off.
+- [Schedules](/docs/schedules/): what a schedule is, the app where every one
+  is listed and written, and how one is paused or removed.
 
 Extending:
 

@@ -1,59 +1,81 @@
 ---
 title: Schedules
-description: What a schedule is, who creates one, how to read the list, and how to switch one off or remove it.
+description: What a schedule is, where every schedule is listed and written, and how one is paused, changed or removed.
 section: Everyday use
 order: 60
 ---
 
 A schedule is a turn that starts by itself. Hearthscale's own core owns the
 timer, the record and the firing, so a schedule runs whether or not the app
-that asked for it is open and whether or not you are looking at it.
+it belongs to is open and whether or not you are looking at it.
 
-## Who creates one {#author}
+## The Schedules app {#app}
 
-You do not write schedules in settings, and there is no form to fill in. You
-ask for one in a conversation, in your own words — "remind me every weekday
-morning to look at the inbox" — and the agent creates it through the schedules
-plugin.
+**Schedules** is an app in the sidebar, installed with Hearthscale. It has no
+conversations of its own: its page lists every schedule on this computer,
+whichever app it belongs to, and its panel is where one is read and written.
 
-Two things follow from that:
+The list carries a search field and four filters:
 
-- The first time an app creates a schedule, Hearthscale asks. The card is
-  raised in the conversation you are in and names the app that is asking. The
-  permission is recorded against that app and is listed and revocable on the
-  [Permissions](/docs/permissions/) page.
-- A schedule belongs to the app that created it. It runs later under that
-  app's own permission level and its own sandbox, and no app can list, change
-  or remove another app's schedules.
+- **All** — every schedule;
+- **Active** — the ones that will fire;
+- **Paused** — the ones switched off;
+- **Completed** — the runs that happened, newest first. A run opens the
+  conversation it produced.
 
-An app may also declare a schedule in its manifest. That kind is part of what
-you agreed to when you [enabled the app](/docs/apps/#enable), and it goes when
-you disable it.
+Each row names the schedule, the app it runs in, its rhythm in words, and
+when it next runs, or that it is paused, or when a one-time schedule fired.
+A row opens the schedule in the panel on the right; several can stay open
+in their own tabs. **Create** opens a fresh one, and so does opening the
+panel with nothing in it.
 
-## The list {#list}
+## Writing one {#author}
 
-**Settings → Schedules** lists every schedule on this computer. With none, it
-reads "No schedules yet."
+The panel holds the title, the words the app is told when the schedule
+fires, and two cards:
 
-Each row holds:
+- **Details** — the app it runs in, whether each run is a new conversation
+  or one conversation continued, the project it files under, and the model
+  it runs on. The model stays the app's default unless you pick one.
+- **Frequency** — daily, weekdays, weekly on a day, monthly on a date, once
+  at an instant, or a cron expression of your own, each with its time; and
+  whether every run, only a failed run, or no run sends a notification.
 
-- what it does — the words the schedule will send, or **Heartbeat** where the
-  app is checking in on an idle conversation rather than sending a prompt;
-- the app it belongs to;
-- when it last ran, or **has not run yet**;
-- and, on the right, when it runs: a cron expression with the timezone it was
-  written in, like `0 9 * * 1-5 (Europe/Berlin)`, or a plain interval like
-  `every 2h`.
+**Create** makes it, and the panel becomes that schedule's own tab. On an
+existing schedule, **Save** appears once a field changed. The header carries
+the pause switch and **Remove**, and the runs the schedule had are listed
+below.
 
-The same rows appear under **Schedules** on the app's own settings page.
+A one-time schedule whose instant has already passed is refused, and so is
+a cron expression that does not parse.
 
-## Switching one off, and removing it {#revoke}
+## Asking an app for one {#agent}
 
-A schedule you asked for carries two controls: a switch, which stops it firing
-without forgetting it, and **Remove**, which deletes it.
+You can also ask for a schedule in a conversation, in your own words —
+"remind me every weekday morning to look at the inbox" — and the agent
+creates it through the Schedules app's tools. The first time an app does,
+Hearthscale asks, in the conversation you are in; the permission is recorded
+against that app and is listed and revocable on the
+[Permissions](/docs/permissions/) page. A schedule made this way belongs to
+the app that asked, runs under that app's own permission level, and appears
+in the Schedules app like any other.
 
-A schedule the app declared in its manifest carries neither, because it is not
-yours to delete — it is part of the app. Disabling the app is how it goes.
+An app may declare a schedule in its manifest. That kind is part of what you
+agreed to when you [enabled the app](/docs/apps/#enable): it is listed but
+read-only, and it goes when you disable the app.
+
+## Suggestions {#suggestions}
+
+An app may offer schedules it thinks are worth having — a weekly digest, a
+morning check. They appear under **Suggestions** at the foot of the list,
+with **Add**; nothing fires until you add one.
+
+## Switching the app off {#off}
+
+The Schedules app has a switch in the header of its settings page, like every
+app. Switching it off removes it from the sidebar and stops every timer on
+this computer; switching it on brings the timers back, and a window that
+passed in between is run or skipped as each schedule says.
 
 A schedule whose app is waiting on something does not fire and does not fail
 silently: where an attached connector needs signing in again, the turn is put

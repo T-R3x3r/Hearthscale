@@ -1,7 +1,7 @@
 /**
  * The settings search index: one hit per page and per named row, the fixed
  * rows written here and the rest generated from the apps, themes,
- * connectors, grants, schedules and skills already loaded. A hit names the
+ * connectors, grants and skills already loaded. A hit names the
  * row it lands on through `data-row`.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -10,8 +10,6 @@ import {
   listAllSkills,
   listConnectors,
   listGrants,
-  listSchedules,
-  type ScheduleRow,
   type SkillRow,
 } from '../../api.ts';
 import { CORE_PAGES } from './corePages.tsx';
@@ -194,7 +192,6 @@ const FIXED: SettingsHit[] = [
 export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): SettingsHit[] {
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [grants, setGrants] = useState<Grant[]>([]);
-  const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
   const [skills, setSkills] = useState<SkillRow[]>([]);
   useEffect(() => {
     if (!open) return;
@@ -206,9 +203,6 @@ export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): Settin
       .catch(() => {});
     void listGrants()
       .then(setGrants)
-      .catch(() => {});
-    void listSchedules()
-      .then(setSchedules)
       .catch(() => {});
   }, [open]);
 
@@ -253,13 +247,6 @@ export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): Settin
         sub: g.principal.kind === 'app' ? g.principal.id : g.principal.kind,
         keywords: 'grant folder',
       })),
-      ...schedules.map((s) => ({
-        id: `s-${s.id}`,
-        page: 'schedules',
-        title: s.app,
-        sub: s.prompt,
-        keywords: 'schedule heartbeat',
-      })),
       // Two folders can claim one name, and both copies are listed; the
       // row a hit lands on is one, so the hit is one.
       ...[...new Map(skills.map((s) => [s.name, s])).values()].map((s) => ({
@@ -270,7 +257,7 @@ export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): Settin
         keywords: `skill ${s.app ?? 'user'}`,
       })),
     ];
-  }, [apps, connectors, grants, schedules, skills, open]);
+  }, [apps, connectors, grants, skills, open]);
 }
 
 export function grantRowId(g: Grant): string {

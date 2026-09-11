@@ -307,35 +307,6 @@ export const listSkills = (session: string) =>
  *  the data root's own and each enabled app's, a displaced copy included. */
 export const listAllSkills = () => api<SkillIndex>('/skill');
 
-/** One declared or created trigger, as the settings list shows it. */
-export interface ScheduleRow {
-  id: string;
-  app: string;
-  title: string;
-  spec?: string;
-  once?: string;
-  timezone: string;
-  prompt: string;
-  session: 'new' | 'named' | 'here';
-  heartbeat?: boolean;
-  lastFiredAt?: string;
-  nextRunAt?: string;
-  declared?: boolean;
-  enabled?: boolean;
-  spent?: boolean;
-}
-
-export const listSchedules = () => api<ScheduleRow[]>('/schedule');
-
-export const setScheduleEnabled = (id: string, enabled: boolean) =>
-  api<{ enabled: boolean }>(`/schedule/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ enabled }),
-  });
-
-export const removeSchedule = (id: string) =>
-  api<{ removed: true }>(`/schedule/${encodeURIComponent(id)}`, { method: 'DELETE' });
-
 /** One extension, the apps that declare a reader for it, and the app (if
  *  any) promoted to serve it install-wide. */
 export interface ReaderClaim {
