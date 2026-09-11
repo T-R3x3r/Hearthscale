@@ -303,6 +303,19 @@ function buildContext(params) {
       list: () => rpc('schedule.list', { callId: calls.getStore() }),
     };
   }
+  if (has('scheduler.all')) {
+    ctx.schedules = {
+      all: () => rpc('schedules.all', {}),
+      createFor: (app, draft) => rpc('schedules.createFor', { app, ...draft }),
+      setFor: (app, id, patch) => rpc('schedules.setFor', { app, id, ...patch }),
+      removeFor: (app, id) => rpc('schedules.removeFor', { app, id }),
+      runs: (id) => rpc('schedules.runs', { id }),
+    };
+  }
+  ctx.extensions = () => rpc('extensions', {});
+  ctx.apps = { list: () => rpc('apps.list', {}) };
+  ctx.models = { for: (app) => rpc('models.for', { app }) };
+  ctx.projects = { list: (app) => rpc('projects.list', { app }) };
   if (has('readers')) {
     ctx.readers = {
       register: async (id, read) => {

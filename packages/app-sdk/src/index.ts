@@ -120,6 +120,25 @@ export interface ScheduleDraft {
 
 export type SchedulePatch = Partial<Omit<ScheduleDraft, 'id'>> & { enabled?: boolean };
 
+/** One fire of a trigger, as the core recorded it. */
+export interface ScheduleRun {
+  at: string;
+  sessionId?: string;
+  outcome: 'ok' | 'failed' | 'deferred' | 'skipped';
+  error?: string;
+}
+
+/** One enabled app's public facts, as a page lists apps. */
+export interface AppFacts {
+  id: string;
+  name: string;
+  icon?: string;
+  sessions: 'many' | 'one' | null;
+  projects: boolean;
+  /** True where the app runs sessions, so something can fire in it. */
+  agent: boolean;
+}
+
 export interface ToolDecl {
   name: string;
   title: string;
@@ -257,6 +276,36 @@ export interface AppContext {
     set(id: string, patch: SchedulePatch): Promise<void>;
     remove(id: string): Promise<void>;
     list(): Promise<ScheduleEntry[]>;
+  };
+  /** Every app's schedules, under `scheduler.all`, which the user
+   *  consented to at enable: nothing here asks. A schedule made for
+   *  another app runs in that app's agent; `session` is `new` or
+   *  `named`, never `here`. */
+  schedules?: {
+    all(): Promise<ScheduleEntry[]>;
+    createFor(app: string, draft: ScheduleDraft): Promise<void>;
+    setFor(app: string, id: string, patch: SchedulePatch): Promise<void>;
+    removeFor(app: string, id: string): Promise<void>;
+    /** One trigger's runs, newest first. */
+    runs(id: string): Promise<ScheduleRun[]>;
+  };
+  /** The blocks other enabled apps address to this app under `extends`;
+   *  their shape is this app's to define and to read. */
+  extensions(): Promise<{ app: string; data: JsonValue }[]>;
+  apps: {
+    list(): Promise<AppFacts[]>;
+  };
+  models: {
+    /** The chat cards one app may run on, and the one it runs on by
+     *  default. */
+    for(app: string): Promise<{
+      models: { id: string; name: string; provider: string }[];
+      choice:
+        { model: string; chosen: boolean } | { model: null; reason: string; candidates: string[] };
+    }>;
+  };
+  projects: {
+    list(app: string): Promise<{ id: string; name: string }[]>;
   };
   notify?(n: { title: string; body: string; session?: string }): Promise<void>;
   onReady(fn: () => Promise<void> | void): void;

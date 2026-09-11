@@ -141,13 +141,21 @@ function hostZone(): string {
 }
 
 /** A record names one instant or one rhythm, never both and never
- *  neither; a one-shot instant must parse. */
-function checkTiming(spec: Pick<ScheduleSpec, 'spec' | 'once'>): void {
+ *  neither; a one-shot instant must parse, and a rhythm must be a cron
+ *  expression the timer can arm. */
+function checkTiming(spec: { spec?: string; once?: string; timezone?: string }): void {
   if ((spec.spec === undefined) === (spec.once === undefined)) {
     throw new Error('a schedule names either "spec" or "once"');
   }
   if (spec.once !== undefined && Number.isNaN(Date.parse(spec.once))) {
     throw new Error(`"once" is not a date: ${spec.once}`);
+  }
+  if (spec.spec !== undefined && !spec.spec.startsWith('@every ')) {
+    try {
+      new Cron(spec.spec, { timezone: spec.timezone ?? hostZone() }).stop();
+    } catch (e) {
+      throw new Error(`"spec" is not a cron expression: ${e instanceof Error ? e.message : e}`);
+    }
   }
 }
 
@@ -379,10 +387,7 @@ export class Scheduler {
           else void this.spend(spec);
           continue;
         }
-        this.crons.set(
-          spec.id,
-          new Cron(at, { protect: true }, () => void this.fire(spec.id)),
-        );
+        this.crons.set(spec.id, new Cron(at, { protect: true }, () => void this.fire(spec.id)));
         continue;
       }
       try {

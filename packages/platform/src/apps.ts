@@ -1612,6 +1612,89 @@ export class AppSupervisor {
       return this.options.scheduler.list().filter((s) => s.app === subject);
     });
 
+    // Every app's schedules, for the app that lists and authors them under
+    // `scheduler.all`, which the user consented to at enable: nothing here
+    // raises a card, and a schedule made for another app runs in that
+    // app's agent like one it made itself. A page has no running call, so
+    // `here` names no session and is refused.
+    const seesAll = (): void => {
+      if (!uses.has('scheduler.all')) throw new Error('capability.denied: scheduler.all');
+    };
+    const runsSessions = (app: string): void => {
+      const target = this.records.get(app);
+      if (!target?.enabled) throw new Error(`no enabled app "${app}"`);
+      if (!target.manifest.agent)
+        throw new Error(`${app} runs no sessions, so nothing fires in it`);
+    };
+    on('schedules.all', () => {
+      seesAll();
+      return this.options.scheduler.list();
+    });
+    on('schedules.createFor', async (params: { app: string } & ScheduleDraft) => {
+      seesAll();
+      const { app, ...draft } = params;
+      runsSessions(app);
+      checkDraft(draft);
+      if (draft.session === 'here') throw new Error('"session" must be "new" or "named"');
+      await this.options.scheduler.create(app, draft);
+      return {};
+    });
+    on('schedules.setFor', async (params: { app: string; id: string } & SchedulePatch) => {
+      seesAll();
+      const { app, id: scheduleId, ...patch } = params;
+      checkPatch(patch);
+      if (patch.session === 'here') throw new Error('"session" must be "new" or "named"');
+      await this.options.scheduler.set(app, scheduleId, patch);
+      return {};
+    });
+    on('schedules.removeFor', async (params: { app: string; id: string }) => {
+      seesAll();
+      await this.options.scheduler.remove(params.app, params.id);
+      return {};
+    });
+    on('schedules.runs', (params: { id: string }) => {
+      seesAll();
+      return this.options.scheduler.history(params.id);
+    });
+
+    // The blocks other enabled apps address to this one under `extends`;
+    // what they mean is this app's to read.
+    on('extensions', () =>
+      [...this.records.values()]
+        .filter((r) => r.enabled && r.manifest.extends?.[id] !== undefined)
+        .map((r) => ({ app: r.manifest.id, data: r.manifest.extends?.[id] })),
+    );
+
+    // The catalogue as a page reads it: the enabled apps and their public
+    // facts, the cards one app may run on and the one it runs on by
+    // default, and one app's projects.
+    on('apps.list', () =>
+      [...this.records.values()]
+        .filter((r) => r.enabled)
+        .map((r) => ({
+          id: r.manifest.id,
+          name: r.manifest.name,
+          ...(r.manifest.icon && { icon: r.manifest.icon }),
+          sessions: r.manifest.sessions ?? null,
+          projects: r.manifest.projects === true,
+          agent: r.manifest.agent !== undefined,
+        })),
+    );
+    on('models.for', (params: { app: string }) => {
+      const agent = this.records.get(params.app)?.manifest.agent;
+      if (!agent) throw new Error(`${params.app} runs no sessions`);
+      const catalogue = this.options.inference.catalogue([{ id: params.app, agent }]);
+      return {
+        models: catalogue.models
+          .filter((m) => m.kind === 'chat')
+          .map((m) => ({ id: m.id, name: m.name, provider: m.provider })),
+        choice: catalogue.apps[params.app],
+      };
+    });
+    on('projects.list', (params: { app: string }) =>
+      this.options.projects.list(params.app).map((p) => ({ id: p.id, name: p.name })),
+    );
+
     on('tool.output', (params: { callId: string; output: string }) => {
       this.runningAppCalls.get(params.callId)?.run.onUpdate?.(params.output);
     });
