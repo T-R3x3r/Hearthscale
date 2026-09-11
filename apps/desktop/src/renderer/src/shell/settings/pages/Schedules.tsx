@@ -10,6 +10,8 @@ import {
 /** A heartbeat's synthesized `@every <ms>` reads as a plain interval; a
  *  cron expression reads as written, with its time zone. */
 function describeSpec(row: ScheduleRow): string {
+  if (row.once !== undefined) return `once at ${new Date(row.once).toLocaleString()}`;
+  if (row.spec === undefined) return '';
   if (row.spec.startsWith('@every ')) {
     const ms = Number(row.spec.slice(7));
     const mins = Math.round(ms / 60_000);

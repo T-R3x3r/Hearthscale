@@ -114,7 +114,7 @@ import type { CoreSandbox } from './sandbox.ts';
 import type { AccountClient } from './account.ts';
 import type { PairingBroker } from './pairing.ts';
 import type { Market } from './market.ts';
-import type { Scheduler } from './scheduler.ts';
+import type { ScheduleRun, ScheduleSpec, Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
 import { admitTools } from './harness.ts';
 import {
@@ -261,14 +261,7 @@ export interface PlatformServer {
    *  per accepted bi-stream (§6.5). */
   http: ServerType;
   /** Drives one scheduled/heartbeat turn; the scheduler's fire callback. */
-  runScheduled(spec: {
-    id: string;
-    app: string;
-    prompt: string;
-    session: 'new' | 'named' | 'here';
-    heartbeat?: boolean;
-    namedSession?: string;
-  }): Promise<{ sessionId: string } | void>;
+  runScheduled(spec: ScheduleSpec): Promise<{ sessionId?: string } & Omit<ScheduleRun, 'at'>>;
   /** Writes one message into a session and runs its turn; the path an app
    *  drives a subagent on. */
   postTurn(sessionId: string, text: string, origin: UserOrigin): Promise<void>;
@@ -2921,30 +2914,48 @@ ${styles}
   }
 
   /** Drives one scheduled or heartbeat turn (§7.9): a fresh or named
-   *  session under the app's principal, the entry's origin naming what
-   *  fired it, and — since nobody is watching — a notification when the
-   *  assistant lands. Returns the session it used so a named trigger can
-   *  reuse it. */
-  async function runScheduled(spec: {
-    id: string;
-    app: string;
-    prompt: string;
-    session: 'new' | 'named' | 'here';
-    heartbeat?: boolean;
-    namedSession?: string;
-  }): Promise<{ sessionId: string } | void> {
+   *  session under the app's principal, filed and set as the trigger
+   *  says, the entry's origin naming what fired it, and — since nobody is
+   *  watching — a notification when the assistant lands, as `notify`
+   *  says. Answers what became of the fire and the session it used so a
+   *  named trigger can reuse it. */
+  async function runScheduled(
+    spec: ScheduleSpec,
+  ): Promise<{ sessionId?: string } & Omit<ScheduleRun, 'at'>> {
     // A fire dispatched before the scheduler's timer stopped still lands
     // here, and a schedule may not add a turn to a draining set.
-    if (!options.accepting()) return;
+    if (!options.accepting()) return { outcome: 'skipped', error: 'Hearthscale was shutting down' };
     const agent = await apps.agent(spec.app).catch(() => null);
-    if (!agent) return;
-    if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) return;
+    if (!agent) return { outcome: 'skipped', error: `${spec.app} is not enabled` };
+    if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) {
+      return { outcome: 'skipped', error: 'the disk is below the free-space floor' };
+    }
     const reuse =
       spec.session !== 'new' && spec.namedSession && store.summary(spec.namedSession)
         ? spec.namedSession
         : null;
     const sessionId = reuse ?? (await store.create(spec.app));
-    if (!reuse) bus.emit({ type: 'session/created', sessionId });
+    if (!reuse) {
+      bus.emit({ type: 'session/created', sessionId });
+      const summary = store.summary(sessionId);
+      if (spec.project !== undefined && summary) {
+        const entry = await store.append(sessionId, {
+          type: 'filing',
+          project: spec.project,
+          pinned: summary.pinned,
+          archived: summary.archived,
+          rank: summary.rank,
+        } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+        emitEntry(sessionId, entry);
+      }
+      if (spec.model !== undefined) {
+        const entry = await store.append(sessionId, {
+          type: 'settings',
+          settings: { model: spec.model },
+        } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
+        emitEntry(sessionId, entry);
+      }
+    }
     const blocked = options.connectors
       .list()
       .filter(
@@ -2958,7 +2969,10 @@ ${styles}
       // A turn that would fail on its first connector call is not run: the
       // trigger waits, says so once, and is silent until the connectors it
       // waits on are in another state.
-      if (deferredSchedules.get(spec.id) === blocked.join(' ')) return { sessionId };
+      const waiting = `waiting for you to sign in to ${blocked.join(', ')}`;
+      if (deferredSchedules.get(spec.id) === blocked.join(' ')) {
+        return { sessionId, outcome: 'deferred', error: waiting };
+      }
       deferredSchedules.set(spec.id, blocked.join(' '));
       const entry = await store.append(sessionId, {
         type: 'app',
@@ -2968,16 +2982,20 @@ ${styles}
         data: { schedule: spec.id, connectors: blocked },
       } as Omit<SessionEntry, 'id' | 'at' | 'seq'>);
       emitEntry(sessionId, entry);
-      bus.emit({
-        type: 'notify',
-        title: apps.record(spec.app)?.manifest.name ?? spec.app,
-        body: `A scheduled run is waiting for you to sign in to ${blocked.join(', ')}.`,
-        sessionId,
-      });
-      return { sessionId };
+      if (spec.notify !== 'none') {
+        bus.emit({
+          type: 'notify',
+          title: apps.record(spec.app)?.manifest.name ?? spec.app,
+          body: `A scheduled run is ${waiting}.`,
+          sessionId,
+        });
+      }
+      return { sessionId, outcome: 'deferred', error: waiting };
     }
     deferredSchedules.delete(spec.id);
-    if (active.get(sessionId)) return { sessionId };
+    if (active.get(sessionId)) {
+      return { sessionId, outcome: 'skipped', error: 'a turn was already running in the session' };
+    }
     for (const entry of await store.repairInterrupted(sessionId).catch(() => [])) {
       emitEntry(sessionId, entry);
     }
@@ -2993,15 +3011,26 @@ ${styles}
     active.set(sessionId, turn);
     turn.done = runSessionTurn(sessionId, agent, turn);
     await turn.done;
+    const path = await store.leafPath(sessionId);
+    let error: string | undefined;
+    for (let i = path.length - 1; i >= 0; i--) {
+      const entry = path[i];
+      if (entry.type === 'assistant') {
+        error = entry.error;
+        break;
+      }
+    }
     // Nobody is viewing a woken session, so the assistant's arrival is a
     // notification, its click opening that session.
-    bus.emit({
-      type: 'notify',
-      title: apps.record(spec.app)?.manifest.name ?? spec.app,
-      body: 'A scheduled run finished.',
-      sessionId,
-    });
-    return { sessionId };
+    if (spec.notify === 'all' || (spec.notify === 'failures' && error)) {
+      bus.emit({
+        type: 'notify',
+        title: apps.record(spec.app)?.manifest.name ?? spec.app,
+        body: error ? 'A scheduled run failed.' : 'A scheduled run finished.',
+        sessionId,
+      });
+    }
+    return error ? { sessionId, outcome: 'failed', error } : { sessionId, outcome: 'ok' };
   }
 
   /** Writes one message into a session and starts its turn. A spawning

@@ -48,7 +48,7 @@ import type { AuthorityLog } from './authority.ts';
 import type { ConnectorSupervisor, LiveTool } from './connectors.ts';
 import type { ConsentBroker } from './consent.ts';
 import type { CoreSandbox } from './sandbox.ts';
-import type { Scheduler } from './scheduler.ts';
+import type { ScheduleDraft, SchedulePatch, Scheduler } from './scheduler.ts';
 import type { GrantStore } from './grants.ts';
 import type { LevelStore } from './levels.ts';
 import type { ProjectStore } from './projects.ts';
@@ -1494,6 +1494,36 @@ export class AppSupervisor {
       });
     });
 
+    // The words a trigger's fields must take, checked before any subject is
+    // resolved so a bad call fails by name.
+    const checkPatch = (patch: SchedulePatch): void => {
+      if (patch.session !== undefined && !['new', 'named', 'here'].includes(patch.session)) {
+        throw new Error('"session" must be "new", "named" or "here"');
+      }
+      if (patch.catchUp !== undefined && !['skip', 'once'].includes(patch.catchUp)) {
+        throw new Error('"catchUp" must be "skip" or "once"');
+      }
+      if (patch.notify !== undefined && !['all', 'failures', 'none'].includes(patch.notify)) {
+        throw new Error('"notify" must be "all", "failures" or "none"');
+      }
+      if (patch.title !== undefined && !patch.title.trim()) {
+        throw new Error('"title" must not be empty');
+      }
+    };
+    const checkDraft = (draft: ScheduleDraft): void => {
+      if (typeof draft.id !== 'string' || !draft.id.trim()) throw new Error('"id" must be a name');
+      if (typeof draft.title !== 'string' || !draft.title.trim()) {
+        throw new Error('"title" must not be empty');
+      }
+      if (typeof draft.prompt !== 'string') throw new Error('"prompt" must be text');
+      checkPatch(draft);
+      if (draft.session === undefined)
+        throw new Error('"session" must be "new", "named" or "here"');
+      if (draft.catchUp === undefined) throw new Error('"catchUp" must be "skip" or "once"');
+      if (draft.notify === undefined)
+        throw new Error('"notify" must be "all", "failures" or "none"');
+    };
+
     // The scheduler (§7.9). The subject of a `schedule.*` call is the app
     // whose turn reached this host: a published tool schedules for its
     // caller, so the trigger runs in an agent that exists and the card and
@@ -1539,63 +1569,32 @@ export class AppSupervisor {
       this.options.emit({ type: 'grant/changed' });
     };
 
-    on(
-      'schedule.create',
-      async (params: {
-        callId?: string;
-        id: string;
-        spec: string;
-        timezone?: string;
-        prompt: string;
-        session: 'new' | 'named' | 'here';
-        catchUp: 'skip' | 'once';
-      }) => {
-        if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
-        if (params.session !== 'new' && params.session !== 'named' && params.session !== 'here') {
-          throw new Error('"session" must be "new", "named" or "here"');
-        }
-        if (params.catchUp !== 'skip' && params.catchUp !== 'once') {
-          throw new Error('"catchUp" must be "skip" or "once"');
-        }
-        const { subject, run } = subjectOf(params.callId);
-        // `here` is the session the creating call runs in, so a call that
-        // runs in none cannot ask for it.
-        const here = params.session === 'here' ? run?.sessionId : undefined;
-        if (params.session === 'here' && !here) throw new Error('schedule.noSession');
-        await consentSchedule(subject, run);
-        await this.options.scheduler.create(subject, {
-          id: params.id,
-          spec: params.spec,
-          ...(params.timezone !== undefined && { timezone: params.timezone }),
-          prompt: params.prompt,
-          session: params.session,
-          catchUp: params.catchUp,
-          ...(here && { namedSession: here }),
-        });
-        return {};
-      },
-    );
+    on('schedule.create', async (params: { callId?: string } & ScheduleDraft) => {
+      if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
+      const { callId, ...draft } = params;
+      checkDraft(draft);
+      const { subject, run } = subjectOf(callId);
+      // `here` is the session the creating call runs in, so a call that
+      // runs in none cannot ask for it.
+      const here = draft.session === 'here' ? run?.sessionId : undefined;
+      if (draft.session === 'here' && !here) throw new Error('schedule.noSession');
+      await consentSchedule(subject, run);
+      await this.options.scheduler.create(subject, {
+        ...draft,
+        ...(here && { namedSession: here }),
+      });
+      return {};
+    });
 
-    on(
-      'schedule.set',
-      async (params: {
-        callId?: string;
-        id: string;
-        spec?: string;
-        prompt?: string;
-        enabled?: boolean;
-      }) => {
-        if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
-        const { subject, run } = subjectOf(params.callId);
-        await consentSchedule(subject, run);
-        await this.options.scheduler.set(subject, params.id, {
-          ...(params.spec !== undefined && { spec: params.spec }),
-          ...(params.prompt !== undefined && { prompt: params.prompt }),
-          ...(params.enabled !== undefined && { enabled: params.enabled }),
-        });
-        return {};
-      },
-    );
+    on('schedule.set', async (params: { callId?: string; id: string } & SchedulePatch) => {
+      if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');
+      const { callId, id, ...patch } = params;
+      checkPatch(patch);
+      const { subject, run } = subjectOf(callId);
+      await consentSchedule(subject, run);
+      await this.options.scheduler.set(subject, id, patch);
+      return {};
+    });
 
     on('schedule.remove', async (params: { callId?: string; id: string }) => {
       if (!uses.has('scheduler')) throw new Error('capability.denied: scheduler');

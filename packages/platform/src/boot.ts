@@ -287,7 +287,10 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     let serverRef: PlatformServer | null = null;
     const scheduler = new Scheduler({
       file: join(dataRoot, 'schedules.json'),
-      fire: (spec) => serverRef?.runScheduled(spec) ?? Promise.resolve(),
+      fire: (spec) =>
+        serverRef
+          ? serverRef.runScheduled(spec)
+          : Promise.resolve({ outcome: 'skipped', error: 'the server was not up' }),
       log: (m) => void localLog.write('scheduler', 'info', m),
     });
 
@@ -445,10 +448,21 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
         await connectors.disconnect(publishes.connector);
       }
     };
+    // The timers run only while an enabled app holds `scheduler.all`, the
+    // surface that lists and authors every schedule; without one, nothing
+    // fires and nothing is lost.
+    const holdTimers = () => {
+      const held = apps
+        .catalog()
+        .some((e) => e.state === 'enabled' && e.manifest.uses?.includes('scheduler.all'));
+      if (held) scheduler.resume();
+      else scheduler.suspend();
+    };
     for (const entry of apps.catalog()) {
       scheduler.applyManifest(entry.manifest, entry.state === 'enabled');
       await syncPublished(entry.manifest.id);
     }
+    holdTimers();
     // An app's state change re-folds its triggers and its published
     // connector; a removed app drops the created triggers it owns.
     bus.subscribe((event) => {
@@ -462,6 +476,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       const record = apps.record(event.app);
       if (record) scheduler.applyManifest(record.manifest, apps.enabledIds().includes(event.app));
       else void scheduler.forget(event.app);
+      holdTimers();
       void syncPublished(event.app);
     });
 

@@ -311,14 +311,18 @@ export const listAllSkills = () => api<SkillIndex>('/skill');
 export interface ScheduleRow {
   id: string;
   app: string;
-  spec: string;
+  title: string;
+  spec?: string;
+  once?: string;
   timezone: string;
   prompt: string;
   session: 'new' | 'named' | 'here';
   heartbeat?: boolean;
   lastFiredAt?: string;
+  nextRunAt?: string;
   declared?: boolean;
   enabled?: boolean;
+  spent?: boolean;
 }
 
 export const listSchedules = () => api<ScheduleRow[]>('/schedule');

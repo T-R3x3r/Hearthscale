@@ -81,15 +81,44 @@ export interface RunResult {
 export interface ScheduleEntry {
   id: string;
   app: string;
-  spec: string;
+  title: string;
+  /** A cron expression, or a heartbeat's `@every <ms>`; absent on a
+   *  one-shot. */
+  spec?: string;
+  /** The one instant a one-shot fires at, ISO. */
+  once?: string;
   timezone: string;
   prompt: string;
   session: 'new' | 'named' | 'here';
+  catchUp: 'skip' | 'once';
+  notify: 'all' | 'failures' | 'none';
+  project?: string;
+  model?: string;
   heartbeat?: boolean;
   lastFiredAt?: string;
   declared?: boolean;
   enabled?: boolean;
+  spent?: boolean;
+  nextRunAt?: string;
 }
+
+/** What `create` takes: a title, the words, one instant or one rhythm,
+ *  and where and how each fire lands. */
+export interface ScheduleDraft {
+  id: string;
+  title: string;
+  spec?: string;
+  once?: string;
+  timezone?: string;
+  prompt: string;
+  session: 'new' | 'named' | 'here';
+  catchUp: 'skip' | 'once';
+  notify: 'all' | 'failures' | 'none';
+  project?: string;
+  model?: string;
+}
+
+export type SchedulePatch = Partial<Omit<ScheduleDraft, 'id'>> & { enabled?: boolean };
 
 export interface ToolDecl {
   name: string;
@@ -221,17 +250,11 @@ export interface AppContext {
   };
   schedule?: {
     /** `session: 'here'` runs the trigger in the session this call runs
-     *  in; `catchUp` decides one missed window after a sleep. Both are
-     *  the caller's to state — neither has a default. */
-    create(o: {
-      id: string;
-      spec: string;
-      timezone?: string;
-      prompt: string;
-      session: 'new' | 'named' | 'here';
-      catchUp: 'skip' | 'once';
-    }): Promise<void>;
-    set(id: string, patch: { spec?: string; prompt?: string; enabled?: boolean }): Promise<void>;
+     *  in; `catchUp` decides one missed window after a sleep; `notify`
+     *  says which fires raise a notification. All three are the caller's
+     *  to state — none has a default. */
+    create(o: ScheduleDraft): Promise<void>;
+    set(id: string, patch: SchedulePatch): Promise<void>;
     remove(id: string): Promise<void>;
     list(): Promise<ScheduleEntry[]>;
   };

@@ -76,6 +76,7 @@ function disclosureLines(entry: AppCatalogEntry): string[] {
     sessions: 'Reads and continues its own sessions',
     'sessions.spawn': 'Starts sessions in another app',
     scheduler: 'Runs on a schedule',
+    'scheduler.all': "Sees and changes every app's schedules",
     heartbeat: 'Checks in on idle sessions',
     notifications: 'Sends notifications',
     readers: 'Reads file formats for other apps',
@@ -101,6 +102,7 @@ function disclosureLines(entry: AppCatalogEntry): string[] {
             .join(' and ')}`,
       ),
     ...(m.contributes?.schedules ?? []).map((s) => `Runs on a schedule: ${s.spec}`),
+    ...Object.keys(m.extends ?? {}).map((target) => `Offers something to ${target}`),
     ...(entry.ui
       ? ['Runs code in the app window', "Can draw windows that look like Hearthscale's"]
       : []),

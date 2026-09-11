@@ -88,12 +88,14 @@ export interface AppContributes {
     immersive?: boolean;
   };
   /** Right-panel tab kinds the app owns; `offersTo` names the apps a user
-   *  may place this panel into. */
+   *  may place this panel into. A `many`-instance panel opens once per
+   *  key the app's page names, each instance its own tab. */
   panels?: {
     id: string;
     title: string;
     icon?: string;
     kind?: 'own' | 'markdown';
+    instances?: 'one' | 'many';
     offersTo?: '*' | string[];
   }[];
   /** Core panels the app places; host-drawn. */
@@ -107,6 +109,7 @@ export interface AppContributes {
   /** Standing rhythms disclosed at enable; the core owns the timer. */
   schedules?: {
     id: string;
+    title?: string;
     spec: string;
     timezone?: string;
     prompt: string;
@@ -124,6 +127,10 @@ export type AppCapability =
   | 'memory.session'
   | 'secrets'
   | 'scheduler'
+  /** Sees and changes every app's schedules: the surface that lists and
+   *  authors them holds this, and the timers run only while an enabled
+   *  app holds it. */
+  | 'scheduler.all'
   | 'heartbeat'
   | 'notifications'
   | 'readers'
@@ -240,6 +247,11 @@ export interface AppManifest {
   /** `'own'` implies `uses: 'exec'` and makes every tool that runs in it
    *  ask. */
   sandbox?: 'core' | 'own';
+  /** Data offered to other apps, keyed by the id of the app extended. The
+   *  platform stores a block as given and interprets nothing in it; the
+   *  extended app defines its shape and reads every block addressed to
+   *  it. */
+  extends?: Record<string, unknown>;
   /** Read only when dev-linked. */
   dev?: { watch?: string[] };
 }
@@ -410,6 +422,11 @@ export function parseAppManifest(value: unknown): AppManifest {
   if (m.sandbox === 'own' && !(m.uses as string[] | undefined)?.includes('exec')) {
     throw new Error(`"sandbox": "own" requires "uses" to include "exec"`);
   }
+  for (const target of Object.keys((m.extends as Record<string, unknown> | undefined) ?? {})) {
+    if (!APP_ID_PATTERN.test(target)) {
+      throw new Error(`"extends" names "${target}", which is not an app id`);
+    }
+  }
   if (m.sessions !== undefined && m.sessions !== 'many' && m.sessions !== 'one') {
     throw new Error('"sessions" must be "many" or "one"');
   }
@@ -491,6 +508,7 @@ export function consentedFacts(manifest: AppManifest): string[] {
   if (manifest.contributes?.heartbeat) {
     facts.push(`heartbeat:${manifest.contributes.heartbeat.every}`);
   }
+  for (const target of Object.keys(manifest.extends ?? {})) facts.push(`extends:${target}`);
   for (const t of manifest.tools ?? []) {
     facts.push(
       `tool:${t.name}:${t.mutating ? 'mutating' : ''}:${t.outbound ? 'outbound' : ''}:${
