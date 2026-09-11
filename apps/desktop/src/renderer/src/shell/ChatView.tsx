@@ -989,16 +989,31 @@ export function ChatView(props: ChatViewProps) {
         processed += entry.usage.promptTokens + entry.usage.completionTokens;
       }
     }
+    // A fold newer than the last reply's count replaces it: the model's
+    // next view is the summary and the kept tail, and nothing else.
+    let fold: { at: number; summary: string; tailStart: string } | null = null;
     for (let i = entries.length - 1; i >= 0; i--) {
       const entry = entries[i];
+      if (entry.type === 'compaction' && !fold) {
+        fold = { at: i, summary: entry.summary, tailStart: entry.tailStart };
+      }
       if (entry.type === 'assistant' && entry.usage) {
         measured = entry.usage.promptTokens + entry.usage.completionTokens;
         since = i + 1;
         break;
       }
     }
-    const chars =
-      JSON.stringify(entriesToMessages(entries.slice(since))).length + streamText.length;
+    let chars: number;
+    if (fold && fold.at >= since) {
+      const from = entries.findIndex((e) => e.id === fold.tailStart);
+      measured = 0;
+      chars =
+        fold.summary.length +
+        JSON.stringify(entriesToMessages(entries.slice(Math.max(0, from)))).length;
+    } else {
+      chars = JSON.stringify(entriesToMessages(entries.slice(since))).length;
+    }
+    chars += streamText.length;
     const used = Math.round(measured + chars / 4);
     return {
       pct: Math.min(100, Math.round((used * 100) / Math.max(1, props.contextTokens))),

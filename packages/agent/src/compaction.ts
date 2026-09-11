@@ -11,19 +11,33 @@ import type { InferenceProvider } from './types.ts';
 /** What the next request will carry: the engine's own count for the last
  *  reply, plus a characters/4 estimate of everything appended from that
  *  reply on. A path with no measured reply yet estimates the lot. */
+/** The engine's own count for the last reply plus an estimate of what
+ *  was appended since. A fold newer than that count replaces it: the
+ *  model's next view is the summary and the kept tail, and nothing else. */
 function estimateTokens(path: SessionEntry[], systemPrompt: string): number {
   let measured = 0;
   let since = 0;
+  let fold: { at: number; summary: string; tailStart: string } | null = null;
   for (let i = path.length - 1; i >= 0; i--) {
     const entry = path[i];
+    if (entry.type === 'compaction' && !fold) {
+      fold = { at: i, summary: entry.summary, tailStart: entry.tailStart };
+    }
     if (entry.type === 'assistant' && entry.usage) {
       measured = entry.usage.promptTokens;
       since = i;
       break;
     }
   }
-  const appended = JSON.stringify(path.slice(since)).length + systemPrompt.length;
-  return measured + Math.ceil(appended / 4);
+  let appended: number;
+  if (fold && fold.at >= since) {
+    const from = path.findIndex((e) => e.id === fold.tailStart);
+    measured = 0;
+    appended = fold.summary.length + JSON.stringify(path.slice(Math.max(0, from))).length;
+  } else {
+    appended = JSON.stringify(path.slice(since)).length;
+  }
+  return measured + Math.ceil((appended + systemPrompt.length) / 4);
 }
 
 export interface CompactionOptions {
