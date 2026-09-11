@@ -371,6 +371,12 @@ few thousand files, so principle 5 says use `readdir`.
 
 ## Design
 
+*Corrected 2026-09-11.* The realm's client surface is typed in
+`packages/app-sdk` as `AppClient`; its five stubs are deleted; `open` takes
+a session as well as a URL; and an app's UI is React with the components of
+`packages/ui`, bundled by vite into its one `ui.js` (plan 07, **Schedules as
+the default app**, S4 and S8).
+
 ### D-a. Ash is an app anyone could have written: its own repository, its own id, and nothing in the product knows its name.
 
 `AGENTS.md:186` fixes **the product** name as Hearthscale everywhere a user or developer

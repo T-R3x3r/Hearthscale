@@ -634,6 +634,11 @@ Plan 04's page brings its own generated skill hits, added in slice 7.
 
 ### The app page header
 
+*Corrected 2026-09-11.* The header carries the app's switch, on for enabled
+and off otherwise, and the red Disable button goes; the Schedules row under
+General and the Schedules section of an app's page are deleted (plan 07,
+**Schedules as the default app**, S9 and the deletions).
+
 **7. A settings page header is a fixed-height lockup, and it lives in
 `packages/ui`.** `packages/ui/src/settings.tsx` gains one component beside
 `SettingsTitle`:

@@ -4103,3 +4103,40 @@ instructions are cut to six lines and its transcript sets the user's latest
 message apart, because on a 4B model the long instructions read an explicit
 ask as neutral; the review runs at temperature zero, which the completion
 request now carries, so two identical asks get one verdict.
+
+
+### Schedules is the default app, drawn by its own UI - 2026-09-11
+
+Q61's plugin becomes the one default app, with a main view and a
+many-instance panel drawn by its own `ui.js`, where every app's schedules are
+listed, authored, paused and removed and each schedule's runs are read; the
+Schedules settings page and the per-app section go. Plan 07's deferred
+"authoring in settings: never" is reversed. The desktop draws no schedule
+surface of its own: every seam the app needs is a platform capability any
+app may use — a panel for every app, panel instances, the page opening tabs
+and sessions, the consented `scheduler.all` capability, `extends` blocks
+addressed by app id, the read-only catalogue calls, and the typed
+`AppClient`. Plan 07, **Schedules as the default app**.
+
+### An app bundles React and the design system - 2026-09-11
+
+An app's UI is React with the components of `packages/ui`, built by vite into
+its one `ui.js` and `ui.css`; the realm still serves no JavaScript from
+`/ui/*`. A few hundred kilobytes per app is the accepted price. The
+scaffolder writes that template.
+
+### Extends: data offered to another app by id - 2026-09-11
+
+A manifest may carry `extends`, keyed by the id of the app extended, holding
+data whose shape that app defines; the platform stores it and interprets
+nothing; the extended app reads every block addressed to it. It joins
+connectors (tools attached by the user) and placed panels (a surface placed
+by the user) as the passive third relation between apps, and the click that
+acts on the data is the consent.
+
+### Apps have a switch, and disabling Schedules stops the timers - 2026-09-11
+
+An app's page carries a switch in its header in place of the Disable button,
+as a connector has. Disabling the last enabled app that holds
+`scheduler.all` suspends every timer; enabling one resumes them with the
+usual catch-up.

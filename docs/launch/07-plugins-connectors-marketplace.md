@@ -2070,7 +2070,7 @@ were canon.
 | `find_tools` deferred loading | a curated local model that searches tools well; a 7–14B model does not |
 | A connector directory fed from `registry.modelcontextprotocol.io` | more connector entries than one person can curate by hand |
 | Non-time triggers (file watchers, webhooks) in the schedules plugin | an app that needs one |
-| Authoring a schedule in settings | never — §7.3 says the user lists and revokes but never authors; the model authors on the user's request |
+| Authoring a schedule in settings | reversed 2026-09-11 — the Schedules app authors, see **Schedules as the default app** below |
 | A per-entry version history in the registry, so an older host can find a build it runs | a supported major older than the current one, which is the first time two builds of one app are both current |
 | A progress bar in `packages/ui`, and byte counts on the install event | a second surface that needs one; one page's four phases are four words |
 | Dynamic client registration verified against a real server | a public MCP server that advertises `registration_endpoint`; none has been identified, so the code path ships unexercised and is not claimed to work |
@@ -2110,3 +2110,181 @@ not a claim that marketplace theme installation is built.
 Trigger: the theme marketplace slice is scheduled after the installable Cupertino
 example and styling API are reviewed. No additional registry URL or parallel theme
 marketplace is introduced.
+
+
+## Schedules as the default app - decided 2026-09-11
+
+**Decision.** The bundled `schedules` plugin becomes the one default *app*: it
+keeps its four published tools for agents and gains a main view and a panel
+of its own, drawn by its own `ui.js`, where every schedule of every app is
+listed, created, edited, paused and removed, and where each schedule's runs
+are read. The Schedules page under General, its search entries and the
+Schedules section on an app's settings page are deleted. D7's placement of
+the timer, the durable record and the fire path in the core stands; what
+moves is the authoring surface, from the model alone to the model and the
+person. The Deferred row "Authoring a schedule in settings — never" is
+reversed by this section.
+
+**The principle.** Every seam the app needs is built as a capability any
+third-party app can use, never as an exception for `schedules`. The app uses
+only what a marketplace app could use: a manifest, a backend on the host
+protocol, a realm-drawn UI on the bridge, and consented capabilities. The
+one privilege it keeps is being the id `boot.ts` enables on a fresh data
+root, which exists. A music studio with no chat and a unique UI is the test
+of every seam below.
+
+### The seams
+
+**S1. A panel for every app.** `Shell.tsx` renders the right panel, its
+strip and its toggle for any app whose manifest declares `corePanels` or
+`panels`, or that has a panel placed in it, whether its main view is
+`core-session`, `markdown` or `own`. The toggle sits in the app header row
+where the chat header carries it today. The launcher shows only where there
+is a choice: an app that declares exactly one panel and no core panels opens
+that panel on toggle, as a fresh instance where the panel is many-instance.
+
+**S2. Panel instances.** `contributes.panels[]` gains `instances?: 'one' |
+'many'`, default `one`. `PanelTab` gains `key?: string`; a tab of a
+many-instance panel is `{ kind: 'app:<app>/<panel>', key, title }` and the
+durable record stores the key. The slot message to the realm is `{ kind:
+'panel', id, key? }`, and the boot script hands the key to the renderer:
+`panel(id, (element, slot) => disposer)`. One realm still draws one slot at
+a time, which is the active tab. `openTab` de-duplicates on kind and key.
+
+**S3. The page opens tabs.** The bridge gains `panels.open({ id, key?, title?
+})` and `panels.close({ id, key? })`. The preload forwards them to the main
+process, which forwards them to the shell with the realm's app id; the shell
+honours a call only when that app is the selected app or holds a placement
+in the selected app's window, and opens the tab in the panel state of the
+current session key. The realm cannot name another app's window.
+
+**S4. The page opens a session.** `open({ url })` gains `open({ session })`.
+The main process validates the id and the shell selects the session's app
+and the session. A schedule's run history uses it to reach the session a run
+produced; any app may use it for the same purpose.
+
+**S5. The consented capability over every schedule.** `AppCapability` gains
+`scheduler.all`, stated on the enable card as "Sees and changes every app's
+schedules". The host protocol gains, under `ctx.schedules` (plural, present
+only with the capability): `all()`, `createFor(app, spec)`, `setFor(app, id,
+patch)`, `removeFor(app, id)`, `runs(app, id)`. No call raises a card: the
+capability was consented at enable, and a schedule a person creates in the
+app is consented by the act, as placing a panel is. D7's rule that an app
+sees only its own schedules through `ctx.schedule` (singular) stands for
+every app without the capability. Disabling an app that holds
+`scheduler.all` suspends every timer, and enabling one resumes them with the
+usual catch-up; `Scheduler` gains `suspend()` and `resume()`, and the disable
+route calls them when the last enabled holder of the capability goes.
+
+**S6. Extends.** `AppManifest` gains `extends?: Record<string, unknown>`,
+keyed by the id of the app extended; the platform stores the block as given
+and validates nothing inside it. The host protocol gains `ctx.extensions()`,
+answering `{ app, data }[]` for every enabled app whose block is addressed to
+the caller. The enable card states one line per block, "Offers something to
+<name>", with the target's id where it is not installed. What a block means
+is the extended app's to define and document; a block it cannot read is
+ignored with a line in its log. Schedules defines `extends.schedules =
+{ suggestions: [{ title, prompt, repeat, on?, at? }] }`.
+
+**S7. What a page needs to know.** Read-only host calls: `apps.list()` (id,
+name, kind, whether it runs sessions, whether it has projects), `models.for(
+app)` (the cards the app may run on and the one it runs on by default),
+`projects.list(app)`. An app's icon is `/app/<id>/ui/<icon>` on the realm's
+own origin.
+
+**S8. The client contract and the UI stack.** `packages/app-sdk` gains
+`client.ts` exporting the `AppClient` type the realm's boot script hands to
+`ui.js`, with `view`, `panel` (and its slot), `panels`, `call`, `events`,
+`session`, `storage`, `open`, and no stub. The stubs `settings`,
+`statusItem`, `toolView`, `part` and `command` are deleted from the boot
+script. An app's UI is written in React with the components of
+`packages/ui` and built by vite into the one `ui.js` and `ui.css` the realm
+loads, the way the Server dashboard is built; the scaffolder writes that
+template. Plan 06's rule that a realm gets no JavaScript from `/ui/*` and
+that an app bundles its own stands.
+
+**S9. An app has a switch.** The app page's red Disable button is replaced
+by a switch in the page header, on for `enabled`, off for `found` and
+`needs-review`; turning it on where consent is owed opens the enable card
+rather than flipping. Remove stays a separate action. The switch reads the
+same routes the button read.
+
+### The record
+
+`ScheduleSpec` gains: `title`; `once?: iso` for a one-shot in place of a
+cron `spec`; `project?`; `model?` (a card id, absent means the app's default
+at fire time); `notify: 'all' | 'failures' | 'none'`; `nextRunAt` on the wire
+(computed by the cron, or `once`, or absent when disabled or spent). The
+scheduler records each fire as `{ at, sessionId?, outcome: 'ok' | 'failed' |
+'deferred' | 'skipped', error? }` in `schedules.json`, the newest fifty per
+schedule. `runScheduled` creates the run's session under `project` and with
+`model` where set, and notifies by `notify`. A spent `once` schedule stays in
+the record, disabled, so its run reads under Completed until removed. The
+`create` tool gains `title` and `once`; `session` and `catchUp` stay the
+caller's to state. The UI expresses `repeat` as daily, weekdays, weekly on a
+day, monthly on a date, or once, converts to cron and back for those shapes,
+and shows any other cron as "Custom" with the expression.
+
+### The app
+
+`bundled/schedules/app.json` gains `contributes.main: { title: 'Schedules',
+kind: 'own' }`, `contributes.panels: [{ id: 'schedule', title: 'Schedule',
+kind: 'own', instances: 'many' }]`, `uses: ['scheduler', 'scheduler.all']`,
+no `sessions`, no `agent`, no `corePanels`. Its UI source lives in
+`bundled/schedules/ui/` as a pnpm workspace package building to
+`bundled/schedules/ui.js` and `ui.css`, which the desktop's dev and package
+scripts build before the bundled folder is copied. The main view is the list
+of the first picture: a search field, the filter All / Active / Paused /
+Completed, one row per schedule with its title, its rhythm in words and its
+next run, a Create button, and Suggestions from `extensions()`. Completed
+lists runs, newest first, each opening its session. A row opens the panel
+instance keyed by the schedule id; Create opens an instance with no key,
+titled New schedule, which asks for the app first. The panel is the second
+picture: the prompt, Details (Runs in, Project, Model), Frequency (Repeat,
+On, At, Notifications), the pause switch and Remove in the header, Save
+where a field changed. A declared schedule (manifest) is read-only.
+
+### What is deleted
+
+`settings/pages/Schedules.tsx`, its nav row in `corePages.tsx`, its search
+entries in `search.ts`, the Schedules section of `pages/App.tsx`, the desktop
+`api.ts` schedule helpers and the three `/schedule` routes they call (the app
+reads through the host protocol), the boot script's five stubs, and the
+Disable button. The `schedule` consent card and grant stay for agent-authored
+schedules at Supervised.
+
+### Build order
+
+Each slice is verified by hand on the dev desktop before the next begins.
+
+**Slice 13 — The contract and the record. [agent]** `extends`,
+`scheduler.all`, `instances`, the record's new fields and the run history,
+`suspend`/`resume`, `nextRunAt`, the one-shot, `runScheduled` honouring
+project, model and notify. *Verified:* an agent-created schedule with a
+title fires into a new session under the named project on the named model,
+its run is recorded, and a one-shot fires once and reads as spent.
+
+**Slice 14 — The panel for every app, instances, and the page's calls.
+[agent]** S1, S2, S3, S4 and the `AppClient` type. *Verified:* the
+reference app with `kind: 'own'` gains a toggle and opens two instances of
+one panel from its page, they survive a restart, and `open({ session })`
+lands on a session.
+
+**Slice 15 — The host protocol. [agent]** S5, S6, S7, the enable card lines,
+the timers suspended with the last holder. *Verified:* a probe app with
+`scheduler.all` lists every app's schedules; without it, `ctx.schedules` is
+absent; disabling the holder stops a schedule that was due.
+
+**Slice 16 — The app. [agent]** The manifest, the UI package, the build
+step, the scaffolder template, the app switch (S9). *Verified:* Schedules
+appears under Apps in the sidebar and in settings; every picture's surface
+works: list, filter, search, create for Ash, edit, pause, remove, a
+suggestion accepted, a run opened; the panel opens on Create and on toggle;
+two schedules stay open in two tabs.
+
+**Slice 17 — The deletions and the docs. [agent]** The settings page, its
+entries and the routes go; `docs/schedules.md` is rewritten, the app-author
+docs gain extends, instances, the panel calls and the UI template;
+`OPEN-QUESTIONS.md` records the decisions; `NOT-BUILT.md` records what was
+not verified. *Verified:* the settings search finds no schedule; the docs
+link check passes.

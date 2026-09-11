@@ -25,6 +25,12 @@ two lines are this plan, and they are unchanged by it.
 
 ### The panel is the only pane host, and it is one string switch
 
+*Corrected 2026-09-11.* The panel renders for every app that declares or
+holds a panel, not only where `showChat` is true; a declared panel may open
+many instances, each a tab keyed by an instance key the realm receives with
+its slot; and an app's page opens and closes its own panel tabs through the
+bridge (plan 07, **Schedules as the default app**, S1 to S3).
+
 `PanelState` (`apps/desktop/src/renderer/src/shell/RightPanel.tsx:64-71`) is
 `{ open, w, full, tabs: PanelTab[], active }`. `PanelTab` (47-62) is
 `{ id, kind, title, url?, icon?, path?, driven? }` where `kind` is an untyped
