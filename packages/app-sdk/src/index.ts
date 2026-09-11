@@ -326,3 +326,5 @@ export const p = {
     ...(required && { required }),
   }),
 };
+
+export type { AppClient, PanelSlot, SlotRenderer } from './client.js';

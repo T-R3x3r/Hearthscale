@@ -105,6 +105,7 @@ import {
   type AppPanel,
   type DiffSource,
   type PanelState,
+  type PanelTab,
 } from './RightPanel.tsx';
 import type { ReviewComment } from '../review.ts';
 import { AppOnboarding, ClientOnboarding } from './onboarding/Onboarding.tsx';
@@ -201,6 +202,7 @@ function panelRecord(panel: PanelState): string {
       url: tab.url,
       source: tab.source,
       term: tab.term,
+      key: tab.key,
     })),
   });
 }
@@ -727,15 +729,67 @@ export function Shell() {
     }, 400);
     return () => clearTimeout(t);
   }, [memory]);
+  /** A tab of an app's panel. A one-instance panel and a keyed instance
+   *  each open once and are focused thereafter; a fresh instance of a
+   *  many-instance panel opens every time. */
+  const openAppPanel = (target: AppPanel, request: { key?: string; title?: string }) => {
+    const kind = `app:${target.app}/${target.id}`;
+    const key = target.instances === 'many' ? request.key : undefined;
+    const existing =
+      target.instances === 'many'
+        ? key === undefined
+          ? undefined
+          : panel.tabs.find((t) => t.kind === kind && t.key === key)
+        : panel.tabs.find((t) => t.kind === kind);
+    if (existing) {
+      patchPanel({ open: true, active: existing.id });
+      return;
+    }
+    const tab: PanelTab = {
+      id: newTabId(),
+      kind,
+      title: request.title ?? target.title,
+      ...(key !== undefined && { key }),
+    };
+    patchPanel({ open: true, tabs: [...panel.tabs, tab], active: tab.id });
+  };
+  const closeAppPanel = (target: AppPanel, key: string | undefined) => {
+    const kind = `app:${target.app}/${target.id}`;
+    const tabs = panel.tabs.filter(
+      (t) => !(t.kind === kind && (key === undefined || t.key === key)),
+    );
+    if (tabs.length === panel.tabs.length) return;
+    patchPanel({
+      tabs,
+      active: tabs.some((t) => t.id === panel.active)
+        ? panel.active
+        : tabs.length
+          ? tabs[tabs.length - 1].id
+          : null,
+    });
+  };
+
   // Opening the panel lands on a tab that is already open; the chooser
-  // shows only when there is none.
-  const togglePanel = () =>
+  // shows only when there is a choice, so an app whose one panel is all it
+  // offers opens that panel, as a fresh instance.
+  const togglePanel = () => {
+    if (
+      !panel.open &&
+      panel.active === null &&
+      panel.tabs.length === 0 &&
+      corePanels.length === 0 &&
+      appPanels.length === 1
+    ) {
+      openAppPanel(appPanels[0], {});
+      return;
+    }
     patchPanel({
       open: !panel.open,
       ...(!panel.open && panel.active === null && panel.tabs.length
         ? { active: panel.tabs[panel.tabs.length - 1].id }
         : {}),
     });
+  };
 
   // A file the agent wrote opens in the panel: `preview` draws what the
   // files panel cannot, and everything else goes to the files panel's own
@@ -911,9 +965,18 @@ export function Shell() {
     if (!selApp) return [];
     // A panel is marked by the app it belongs to: its own drawing where
     // the manifest names one, the app's otherwise.
-    const row = (manifest: AppManifest, panel: { id: string; title: string; icon?: string }) => {
+    const row = (
+      manifest: AppManifest,
+      panel: { id: string; title: string; icon?: string; instances?: 'one' | 'many' },
+    ): AppPanel => {
       const icon = panel.icon ?? manifest.icon;
-      return { app: manifest.id, id: panel.id, title: panel.title, ...(icon && { icon }) };
+      return {
+        app: manifest.id,
+        id: panel.id,
+        title: panel.title,
+        instances: panel.instances ?? 'one',
+        ...(icon && { icon }),
+      };
     };
     const own = (selApp.manifest.contributes?.panels ?? []).map((p) => row(selApp.manifest, p));
     const placed = placements.flatMap((grant) => {
@@ -929,6 +992,10 @@ export function Shell() {
     });
     return [...own, ...placed];
   }, [selApp, apps, placements]);
+  const corePanels = selApp?.manifest.contributes?.corePanels ?? [];
+  // The panel exists for any app that has something to put in it: a core
+  // kind, its own panel, or one placed into its window.
+  const showPanel = selApp !== null && (corePanels.length > 0 || appPanels.length > 0);
 
   /** One app's own mark, wherever a row names an app the rail does not. */
   const markOf = useCallback(
@@ -1077,6 +1144,29 @@ export function Shell() {
     setSelAppId(summary.app);
     setSelSession(id);
   };
+
+  // A page opens and closes tabs of its own panels, and opens sessions,
+  // only in the window the app is drawn in: its own, or one it holds a
+  // placement in. The handlers read the latest render, not the one the
+  // listener was attached in.
+  const pageAsks = useRef({ appPanels, openAppPanel, closeAppPanel, openCreated });
+  pageAsks.current = { appPanels, openAppPanel, closeAppPanel, openCreated };
+  useEffect(() => {
+    const offPanel = window.hearthscale.onRealmPanel((request) => {
+      const { appPanels: offered, openAppPanel: open, closeAppPanel: close } = pageAsks.current;
+      const target = offered.find((p) => p.app === request.app && p.id === request.id);
+      if (!target) return;
+      if (request.action === 'open') open(target, request);
+      else close(target, request.key);
+    });
+    const offSession = window.hearthscale.onRealmOpenSession(
+      (id) => void pageAsks.current.openCreated(id),
+    );
+    return () => {
+      offPanel();
+      offSession();
+    };
+  }, []);
 
   const forkedFrom = session?.forkedFrom
     ? {
@@ -1346,7 +1436,7 @@ export function Shell() {
                         )}
                       </span>
                     )}
-                    {showChat && (
+                    {showPanel && (
                       <span
                         className="hs-tipwrap hs-hovmut hs-toolbar-button"
                         onClick={togglePanel}
@@ -1417,7 +1507,7 @@ export function Shell() {
                         <div className="hs-empty-view">No app is installed.</div>
                       )}
                     </div>
-                    {showChat && (
+                    {showPanel && (
                       // The panel reads the stream for the state another
                       // surface can change: a terminal's grant is minted on
                       // a card that is answered outside this panel.
@@ -1425,7 +1515,7 @@ export function Shell() {
                         <RightPanel
                           state={panel}
                           appId={selApp!.manifest.id}
-                          corePanels={selApp?.manifest.contributes?.corePanels ?? []}
+                          corePanels={corePanels}
                           appPanels={appPanels}
                           onChange={patchPanel}
                           onResizing={setRdrag}

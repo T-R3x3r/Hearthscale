@@ -1,8 +1,9 @@
 /**
  * The app realm's one bridge (`docs/PLATFORM.md` §7.4): exactly `call`,
- * `events`, `session`, `storage`, `roots` and `open`, each already scoped
- * to this app in the main process. The token never enters this world; the
- * main process stamps every app-originated request with the app.
+ * `events`, `session`, `storage`, `roots`, `open` and `panels`, each
+ * already scoped to this app in the main process. The token never enters
+ * this world; the main process stamps every app-originated request with
+ * the app.
  */
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import { fontFaces, type RealmAppearance } from '../shared/realm-appearance.ts';
@@ -89,12 +90,22 @@ contextBridge.exposeInMainWorld('hearthscale', {
 
   roots: (): Promise<unknown[]> => ipcRenderer.invoke('hs:realm:roots'),
 
-  /** Opens a link or a file on the user's machine, by the client. */
-  open: (target: { url?: string }): Promise<void> => ipcRenderer.invoke('hs:realm:open', target),
+  /** Opens a link in the user's browser, or a session in the shell. */
+  open: (target: { url?: string; session?: string }): Promise<void> =>
+    ipcRenderer.invoke('hs:realm:open', target),
 
-  onSlot: (fn: (slot: { kind: 'main' | 'panel'; id?: string }) => void): void => {
-    ipcRenderer.on('hs:realm:slot', (_event, slot: { kind: 'main' | 'panel'; id?: string }) =>
-      fn(slot),
+  /** Tabs of this app's own panels, in the window the app is drawn in. */
+  panels: {
+    open: (o: { id: string; key?: string; title?: string }): Promise<void> =>
+      ipcRenderer.invoke('hs:realm:panel-open', o),
+    close: (o: { id: string; key?: string }): Promise<void> =>
+      ipcRenderer.invoke('hs:realm:panel-close', o),
+  },
+
+  onSlot: (fn: (slot: { kind: 'main' | 'panel'; id?: string; key?: string }) => void): void => {
+    ipcRenderer.on(
+      'hs:realm:slot',
+      (_event, slot: { kind: 'main' | 'panel'; id?: string; key?: string }) => fn(slot),
     );
   },
 

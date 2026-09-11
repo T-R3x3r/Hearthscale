@@ -79,10 +79,20 @@ interface Window {
     onUpdateChanged(fn: (state: UpdateState) => void): () => void;
     realmShow(
       app: string,
-      slot: { kind: 'main' | 'panel'; id?: string },
+      slot: { kind: 'main' | 'panel'; id?: string; key?: string },
       bounds: { x: number; y: number; width: number; height: number },
     ): void;
-    realmHide(app: string): void;
+    realmHide(app: string, kind: 'main' | 'panel'): void;
+    onRealmPanel(
+      fn: (request: {
+        app: string;
+        action: 'open' | 'close';
+        id: string;
+        key?: string;
+        title?: string;
+      }) => void,
+    ): () => void;
+    onRealmOpenSession(fn: (sessionId: string) => void): () => void;
     fileIcon(path: string, isDir: boolean, thumbnail: boolean): Promise<string | null>;
     folderIcon(): Promise<string | null>;
     onPanelStep(fn: (direction: 'back' | 'forward') => void): () => void;

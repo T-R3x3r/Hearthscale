@@ -1823,11 +1823,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     app: bridge.app,
     view(c) { renderers.view = c; return () => { if (renderers.view === c) renderers.view = null; }; },
     panel(pid, c) { renderers.panels.set(pid, c); return () => renderers.panels.delete(pid); },
-    settings(c) { renderers.settings = c; return () => {}; },
-    statusItem() { return () => {}; },
-    toolView() { return () => {}; },
-    part() { return () => {}; },
-    command() { return () => {}; },
+    panels: bridge.panels,
     call: bridge.call,
     events: bridge.events,
     session: bridge.session,
@@ -1838,7 +1834,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (dispose) { try { dispose(); } catch {} dispose = null; }
     root.replaceChildren();
     const renderer = slot.kind === 'main' ? renderers.view : renderers.panels.get(slot.id);
-    if (renderer) dispose = renderer(root) ?? null;
+    if (renderer) dispose = renderer(root, slot) ?? null;
   });
   const mod = await import('/app/${id}/ui/ui.js');
   if (typeof mod.default === 'function') mod.default(client);

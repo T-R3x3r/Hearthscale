@@ -1,8 +1,10 @@
 /**
- * One realm per app: a `WebContentsView` with its own storage partition,
- * loading the platform-served realm document, with the realm preload as
- * its only bridge. The shell renderer says where a realm shows and which
- * slot it renders; this manager owns the views and stamps every
+ * The realms: per app, one `WebContentsView` for its main slot and one for
+ * its panel slot, on one storage partition, each loading the
+ * platform-served realm document with the realm preload as its only
+ * bridge. Two views, because an app's own main view and its own panel show
+ * side by side in one window. The shell renderer says where a realm shows
+ * and which slot it renders; this manager owns the views and stamps every
  * app-originated request with the app before it reaches the platform.
  */
 import { join } from 'node:path';
@@ -14,19 +16,39 @@ interface Connection {
   token: string;
 }
 
+export type SlotKind = 'main' | 'panel';
+
+/** Which surface a realm draws: the main view, or one panel, with the
+ *  instance key of a many-instance panel. */
+export interface RealmSlot {
+  kind: SlotKind;
+  id?: string;
+  key?: string;
+}
+
 interface Realm {
   view: WebContentsView;
   appId: string;
+  kind: SlotKind;
   attached: boolean;
   /** The slot last shown; re-sent when the realm document signals ready,
    *  because the first send races the page load. */
-  lastSlot: { kind: 'main' | 'panel'; id?: string } | null;
+  lastSlot: RealmSlot | null;
   /** Runs while the realm is hidden; on expiry the renderer is closed. */
   idle: NodeJS.Timeout | null;
 }
 
 /** How long a hidden realm keeps its renderer before it is closed. */
 const REALM_IDLE_MS = 60_000;
+
+/** A page may open or close a tab of one of its own panels. */
+interface PanelRequest {
+  id: string;
+  key?: string;
+  title?: string;
+}
+
+const realmKey = (appId: string, kind: SlotKind) => `${appId}/${kind}`;
 
 export class RealmManager {
   private readonly realms = new Map<string, Realm>();
@@ -73,8 +95,12 @@ export class RealmManager {
     }
   }
 
-  /** One long stream in the main process fans app events out to the realm
-   *  that owns them; a drop reconnects with backoff. */
+  private ofApp(appId: string): Realm[] {
+    return [...this.realms.values()].filter((r) => r.appId === appId);
+  }
+
+  /** One long stream in the main process fans app events out to the realms
+   *  that own them; a drop reconnects with backoff. */
   private async forwardEvents(): Promise<void> {
     for (;;) {
       try {
@@ -102,17 +128,18 @@ export class RealmManager {
                 data?: unknown;
               };
               if (event.type === 'app/event' && event.app) {
-                const realm = this.realms.get(event.app);
-                realm?.view.webContents.send('hs:realm:event', {
-                  name: event.name,
-                  data: event.data,
-                });
+                for (const realm of this.ofApp(event.app)) {
+                  realm.view.webContents.send('hs:realm:event', {
+                    name: event.name,
+                    data: event.data,
+                  });
+                }
               }
               if (event.type === 'app/disabled' && event.app) this.close(event.app);
               if (event.type === 'app/changed') {
                 await this.refreshCatalog();
-                for (const appId of this.realms.keys()) {
-                  if (!this.catalog.has(appId)) this.close(appId);
+                for (const realm of [...this.realms.values()]) {
+                  if (!this.catalog.has(realm.appId)) this.close(realm.appId);
                 }
               }
             }
@@ -126,30 +153,31 @@ export class RealmManager {
     }
   }
 
-  private ensure(appId: string): Realm {
-    const existing = this.realms.get(appId);
+  private ensure(appId: string, kind: SlotKind): Realm {
+    const key = realmKey(appId, kind);
+    const existing = this.realms.get(key);
     if (existing) return existing;
     const view = new WebContentsView({
       webPreferences: {
         preload: join(import.meta.dirname, '../preload/realm.mjs'),
-        // Each app's realm keeps its own storage, cookies and caches.
+        // Each app's realms share one storage, cookies and caches.
         partition: `persist:app-${appId}`,
         sandbox: false,
       },
     });
     view.setBackgroundColor('#00000000');
-    const realm: Realm = { view, appId, attached: false, lastSlot: null, idle: null };
+    const realm: Realm = { view, appId, kind, attached: false, lastSlot: null, idle: null };
     // Half of the headless verification hook: realm pages print to the
     // terminal like the shell renderer does. Dev-run only, off unless set.
     if (process.env.HEARTHSCALE_SHOT) {
       view.webContents.on('console-message', (event) => {
-        console.log(`[realm:${appId}:${event.level}] ${event.message}`);
+        console.log(`[realm:${appId}:${kind}:${event.level}] ${event.message}`);
       });
       view.webContents.on('did-fail-load', (_e, code, description, url) => {
-        console.log(`[realm:${appId}] load failed ${code} ${description} ${url}`);
+        console.log(`[realm:${appId}:${kind}] load failed ${code} ${description} ${url}`);
       });
     }
-    this.realms.set(appId, realm);
+    this.realms.set(key, realm);
     const webContentsId = view.webContents.id;
     this.byWebContents.set(webContentsId, appId);
     view.webContents.on('destroyed', () => {
@@ -159,12 +187,8 @@ export class RealmManager {
     return realm;
   }
 
-  show(
-    appId: string,
-    slot: { kind: 'main' | 'panel'; id?: string },
-    bounds: Electron.Rectangle,
-  ): void {
-    const realm = this.ensure(appId);
+  show(appId: string, slot: RealmSlot, bounds: Electron.Rectangle): void {
+    const realm = this.ensure(appId, slot.kind);
     if (realm.idle) {
       clearTimeout(realm.idle);
       realm.idle = null;
@@ -183,36 +207,41 @@ export class RealmManager {
   async captureAttached(): Promise<[string, Electron.NativeImage][]> {
     const shots: [string, Electron.NativeImage][] = [];
     for (const realm of this.realms.values()) {
-      if (realm.attached) shots.push([realm.appId, await realm.view.webContents.capturePage()]);
+      if (realm.attached) {
+        shots.push([realmKey(realm.appId, realm.kind), await realm.view.webContents.capturePage()]);
+      }
     }
     return shots;
   }
 
-  hide(appId: string): void {
-    const realm = this.realms.get(appId);
+  hide(appId: string, kind: SlotKind): void {
+    const realm = this.realms.get(realmKey(appId, kind));
     if (!realm) return;
     if (realm.attached) {
       this.win.contentView.removeChildView(realm.view);
       realm.attached = false;
     }
     if (realm.idle) clearTimeout(realm.idle);
-    realm.idle = setTimeout(() => this.close(appId), REALM_IDLE_MS);
+    realm.idle = setTimeout(() => this.closeOne(realm), REALM_IDLE_MS);
   }
 
   /** Closes the realm's renderer; only `webContents.close()` reclaims the
    *  process, a detached or hidden view keeps it alive. */
-  close(appId: string): void {
-    const realm = this.realms.get(appId);
-    if (!realm) return;
+  private closeOne(realm: Realm): void {
     if (realm.idle) clearTimeout(realm.idle);
     if (realm.attached) this.win.contentView.removeChildView(realm.view);
-    this.realms.delete(appId);
+    this.realms.delete(realmKey(realm.appId, realm.kind));
     realm.view.webContents.close();
+  }
+
+  /** Closes both of an app's realms. */
+  close(appId: string): void {
+    for (const realm of this.ofApp(appId)) this.closeOne(realm);
   }
 
   /** Closes every realm, on the way out. */
   closeAll(): void {
-    for (const appId of [...this.realms.keys()]) this.close(appId);
+    for (const realm of [...this.realms.values()]) this.closeOne(realm);
   }
 
   /** The app whose realm a webContents renders, or null for any other. */
@@ -220,21 +249,26 @@ export class RealmManager {
     return this.byWebContents.get(webContentsId) ?? null;
   }
 
+  /** A well-formed panel request from a page, or null. */
+  private panelRequest(raw: unknown): PanelRequest | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const { id, key, title } = raw as { id?: unknown; key?: unknown; title?: unknown };
+    if (typeof id !== 'string' || !id) return null;
+    if (key !== undefined && typeof key !== 'string') return null;
+    if (title !== undefined && typeof title !== 'string') return null;
+    return { id, ...(key !== undefined && { key }), ...(title !== undefined && { title }) };
+  }
+
   private registerIpc(): void {
     // The shell renderer places realms; the realm itself never sets its
     // own bounds.
     ipcMain.on(
       'hs:realm:show',
-      (
-        _event,
-        appId: string,
-        slot: { kind: 'main' | 'panel'; id?: string },
-        bounds: Electron.Rectangle,
-      ) => {
+      (_event, appId: string, slot: RealmSlot, bounds: Electron.Rectangle) => {
         this.show(appId, slot, bounds);
       },
     );
-    ipcMain.on('hs:realm:hide', (_event, appId: string) => this.hide(appId));
+    ipcMain.on('hs:realm:hide', (_event, appId: string, kind: SlotKind) => this.hide(appId, kind));
 
     ipcMain.on('hs:realm:info', (event) => {
       const appId = this.appOf(event.sender.id);
@@ -309,19 +343,45 @@ export class RealmManager {
         .map((g) => ({ label: g.label, capability: g.capability }));
     });
 
-    ipcMain.handle('hs:realm:open', async (event, target: { url?: string }) => {
+    // A link opens in the user's browser; a session opens in the shell,
+    // which selects its app and the session. The session must exist: the
+    // page names an id, never a shell state.
+    ipcMain.handle('hs:realm:open', async (event, target: { url?: string; session?: string }) => {
       if (!this.appOf(event.sender.id)) throw new Error('no realm');
       if (typeof target?.url === 'string' && /^https?:\/\//i.test(target.url)) {
         await shell.openExternal(target.url);
+        return;
       }
+      if (typeof target?.session === 'string' && /^[0-9a-f-]{36}$/i.test(target.session)) {
+        const res = await this.api(`/session/${target.session}`);
+        if (!res.ok) throw new Error('no such session');
+        this.win.webContents.send('hs:realm-open-session', target.session);
+      }
+    });
+
+    // A page opens and closes tabs of its own panels; the shell decides
+    // where, knowing which window the app is drawn in.
+    ipcMain.handle('hs:realm:panel-open', (event, raw: unknown) => {
+      const appId = this.appOf(event.sender.id);
+      const request = this.panelRequest(raw);
+      if (!appId || !request) throw new Error('a panel request names a panel id');
+      this.win.webContents.send('hs:realm-panel', { app: appId, action: 'open', ...request });
+    });
+    ipcMain.handle('hs:realm:panel-close', (event, raw: unknown) => {
+      const appId = this.appOf(event.sender.id);
+      const request = this.panelRequest(raw);
+      if (!appId || !request) throw new Error('a panel request names a panel id');
+      this.win.webContents.send('hs:realm-panel', { app: appId, action: 'close', ...request });
     });
 
     // The realm document registers its slot listener only after its module
     // loads, so the slot the first show() sent is re-sent here.
     ipcMain.on('hs:realm:ready', (event) => {
       const appId = this.appOf(event.sender.id);
-      const realm = appId ? this.realms.get(appId) : null;
-      if (realm?.lastSlot) realm.view.webContents.send('hs:realm:slot', realm.lastSlot);
+      const realm = [...this.realms.values()].find(
+        (r) => r.view.webContents.id === event.sender.id,
+      );
+      if (appId && realm?.lastSlot) realm.view.webContents.send('hs:realm:slot', realm.lastSlot);
     });
   }
 }

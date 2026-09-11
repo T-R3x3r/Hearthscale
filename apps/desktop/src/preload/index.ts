@@ -163,10 +163,37 @@ contextBridge.exposeInMainWorld('hearthscale', {
    *  process owns the view, the shell only names the spot. */
   realmShow: (
     app: string,
-    slot: { kind: 'main' | 'panel'; id?: string },
+    slot: { kind: 'main' | 'panel'; id?: string; key?: string },
     bounds: { x: number; y: number; width: number; height: number },
   ): void => ipcRenderer.send('hs:realm:show', app, slot, bounds),
-  realmHide: (app: string): void => ipcRenderer.send('hs:realm:hide', app),
+  realmHide: (app: string, kind: 'main' | 'panel'): void =>
+    ipcRenderer.send('hs:realm:hide', app, kind),
+  /** A page asking for a tab of one of its own panels to open or close.
+   *  Returns the way to stop listening. */
+  onRealmPanel: (
+    fn: (request: {
+      app: string;
+      action: 'open' | 'close';
+      id: string;
+      key?: string;
+      title?: string;
+    }) => void,
+  ): (() => void) => {
+    const listener = (_event: unknown, request: Parameters<typeof fn>[0]) => fn(request);
+    ipcRenderer.on('hs:realm-panel', listener);
+    return () => {
+      ipcRenderer.off('hs:realm-panel', listener);
+    };
+  },
+  /** A page asking the shell to open a session. Returns the way to stop
+   *  listening. */
+  onRealmOpenSession: (fn: (sessionId: string) => void): (() => void) => {
+    const listener = (_event: unknown, sessionId: string) => fn(sessionId);
+    ipcRenderer.on('hs:realm-open-session', listener);
+    return () => {
+      ipcRenderer.off('hs:realm-open-session', listener);
+    };
+  },
   /** Which of the system's caption buttons the pointer is on, counting
    *  from the left of the strip; -1 for none. */
   /** Which way the pointer's side buttons ask the panel to step, for a

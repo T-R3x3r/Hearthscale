@@ -795,7 +795,10 @@ async function start(): Promise<void> {
       const image = await win.capturePage();
       await writeFile(process.env.HEARTHSCALE_SHOT!, image.toPNG());
       for (const [appId, shot] of await realms.captureAttached()) {
-        await writeFile(`${process.env.HEARTHSCALE_SHOT!}.${appId}.png`, shot.toPNG());
+        await writeFile(
+          `${process.env.HEARTHSCALE_SHOT!}.${appId.replace('/', '.')}.png`,
+          shot.toPNG(),
+        );
       }
     }, 2500);
   }

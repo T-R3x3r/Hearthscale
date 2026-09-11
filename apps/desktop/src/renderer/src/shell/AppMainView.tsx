@@ -64,7 +64,7 @@ export function RealmSlot({
   slot,
 }: {
   app: string;
-  slot: { kind: 'main' | 'panel'; id?: string };
+  slot: { kind: 'main' | 'panel'; id?: string; key?: string };
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const shown = useContext(RealmsShown);
@@ -88,8 +88,8 @@ export function RealmSlot({
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', report);
-      window.hearthscale.realmHide(app);
+      window.hearthscale.realmHide(app, slot.kind);
     };
-  }, [app, slot.kind, slot.id, shown]);
+  }, [app, slot.kind, slot.id, slot.key, shown]);
   return <div ref={ref} style={{ position: 'absolute', inset: 0 }} />;
 }

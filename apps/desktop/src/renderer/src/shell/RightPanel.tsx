@@ -97,6 +97,8 @@ export interface PanelTab {
   /** The folder a `terminal` tab's shell started in, written on the first
    *  attach so the tab keeps naming the folder it opened. */
   term?: { cwd: string };
+  /** The instance of a many-instance app panel, named by the app's page. */
+  key?: string;
 }
 
 /** What a diff tab reads: a repository the user attached, one of the three
@@ -138,6 +140,8 @@ export interface AppPanel {
   id: string;
   title: string;
   icon?: string;
+  /** Whether the panel opens once, or once per key its page names. */
+  instances: 'one' | 'many';
 }
 
 /** How the launcher draws each core kind: its mark, its row's label, the
@@ -527,9 +531,21 @@ export function RightPanel({
                           This panel is no longer placed here.
                         </div>
                       );
+                    // One realm draws every instance of an app's panel, so
+                    // only the tab on screen holds the slot: a hidden tab's
+                    // slot would take the realm from the one showing.
                     return (
                       <div className="hs-rview hs-panel-realm">
-                        <RealmSlot app={panel.app} slot={{ kind: 'panel', id: panel.id }} />
+                        {tab.id === state.active && (
+                          <RealmSlot
+                            app={panel.app}
+                            slot={{
+                              kind: 'panel',
+                              id: panel.id,
+                              ...(tab.key !== undefined && { key: tab.key }),
+                            }}
+                          />
+                        )}
                       </div>
                     );
                   })()
