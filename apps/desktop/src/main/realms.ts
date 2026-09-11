@@ -198,6 +198,10 @@ export class RealmManager {
       realm.attached = true;
     }
     realm.view.setBounds(bounds);
+    // A resize reports the same slot again; the document re-draws only
+    // when the slot itself changes.
+    const last = realm.lastSlot;
+    if (last && last.kind === slot.kind && last.id === slot.id && last.key === slot.key) return;
     realm.lastSlot = slot;
     realm.view.webContents.send('hs:realm:slot', slot);
   }

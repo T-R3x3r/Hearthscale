@@ -109,7 +109,10 @@ contextBridge.exposeInMainWorld('hearthscale', {
   onSlot: (fn: (slot: { kind: 'main' | 'panel'; id?: string; key?: string }) => void): void => {
     ipcRenderer.on(
       'hs:realm:slot',
-      (_event, slot: { kind: 'main' | 'panel'; id?: string; key?: string }) => fn(slot),
+      (_event, slot: { kind: 'main' | 'panel'; id?: string; key?: string }) => {
+        document.getElementById('root')?.setAttribute('data-slot', slot.kind);
+        fn(slot);
+      },
     );
   },
 

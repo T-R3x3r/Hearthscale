@@ -1387,14 +1387,22 @@
   margin-top: 0;
 }
 .hs-chip {
-  border: var(--bw) solid var(--cardb);
+  border: var(--bw) solid transparent;
   color: var(--mut);
+}
+.hs-chip:hover {
+  background: var(--hov);
+  color: var(--text);
 }
 .hs-chip[data-sel='true'] {
   background: var(--hov);
-  border-color: var(--accent);
+  border-color: var(--tipline);
+  box-shadow: inset 0 1px 0 var(--glossline);
   color: var(--text);
   font-weight: var(--fw-semi);
+}
+.hs-chip[data-sel='true']:hover {
+  background: var(--btnhov);
 }
 .hs-settings-button[data-strong='true'] {
   font-weight: var(--fw-semi);

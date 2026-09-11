@@ -16,7 +16,19 @@ import {
   Toggle,
 } from '@hearthscale/ui';
 import type { AppChoices, AppFacts, Backend, Schedule, ScheduleRun } from './client.ts';
-import { DAYS, fromSchedule, ordinal, relative, toTiming, words, type Rhythm } from './rhythm.ts';
+import {
+  DAYS,
+  dateOptions,
+  defaultOnce,
+  fromSchedule,
+  onceParts,
+  ordinal,
+  relative,
+  timeOptions,
+  toTiming,
+  words,
+  type Rhythm,
+} from './rhythm.ts';
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -140,6 +152,17 @@ export function Detail({
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
   const patch = (p: Partial<Form>) => setForm((f) => ({ ...f, ...p }));
   const rhythm = (p: Partial<Rhythm>) => setForm((f) => ({ ...f, rhythm: { ...f.rhythm, ...p } }));
+  /** A one-time schedule starts from tomorrow morning where it has no instant yet. */
+  const pickRepeat = (repeat: Rhythm['repeat']) =>
+    setForm((f) => ({
+      ...f,
+      rhythm: {
+        ...f.rhythm,
+        repeat,
+        ...(repeat === 'once' && !f.rhythm.once && { once: defaultOnce() }),
+      },
+    }));
+  const once = onceParts(form.rhythm.once);
 
   const save = async () => {
     setNotice(null);
@@ -362,7 +385,7 @@ export function Detail({
                     { value: 'once', label: 'Once' },
                     { value: 'custom', label: 'Custom cron' },
                   ]}
-                  onPick={(repeat) => rhythm({ repeat })}
+                  onPick={pickRepeat}
                 />
               )
             }
@@ -395,17 +418,30 @@ export function Detail({
             />
           )}
           {!declared && form.rhythm.repeat === 'once' && (
-            <InfoRow
-              title="At"
-              value={
-                <input
-                  className="hs-in hs-schedule-when"
-                  type="datetime-local"
-                  value={form.rhythm.once}
-                  onChange={(e) => rhythm({ once: e.target.value })}
-                />
-              }
-            />
+            <>
+              <InfoRow
+                title="On"
+                value={
+                  <SettingsSelect
+                    value={once.date}
+                    options={dateOptions(once.date)}
+                    onPick={(date) => rhythm({ once: `${date}T${once.time}` })}
+                    minWidth={150}
+                  />
+                }
+              />
+              <InfoRow
+                title="At"
+                value={
+                  <SettingsSelect
+                    value={once.time}
+                    options={timeOptions(once.time)}
+                    onPick={(time) => rhythm({ once: `${once.date}T${time}` })}
+                    minWidth={90}
+                  />
+                }
+              />
+            </>
           )}
           {!declared && form.rhythm.repeat === 'custom' && (
             <InfoRow
@@ -425,11 +461,11 @@ export function Detail({
             <InfoRow
               title="At"
               value={
-                <input
-                  className="hs-in hs-schedule-when"
-                  type="time"
+                <SettingsSelect
                   value={form.rhythm.at}
-                  onChange={(e) => rhythm({ at: e.target.value })}
+                  options={timeOptions(form.rhythm.at)}
+                  onPick={(at) => rhythm({ at })}
+                  minWidth={90}
                 />
               }
             />

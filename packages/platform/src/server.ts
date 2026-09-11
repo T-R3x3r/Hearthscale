@@ -1828,7 +1828,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <link rel="stylesheet" href="/ui/ui.css">
 ${styles}
-<style>@layer hs.base { html,body{margin:0;height:100%;background:transparent}.hs-realm{height:100%;background:var(--win)} }</style>
+<style>@layer hs.base { html,body{margin:0;height:100%;background:transparent}.hs-realm{height:100%;background:var(--win)}.hs-realm[data-slot='panel']{background:transparent} }</style>
 </head><body><div id="root" class="hs-shell hs-realm"></div>
 <script type="module">${boot}</script></body></html>`;
     return c.html(html);

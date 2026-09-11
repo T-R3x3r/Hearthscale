@@ -343,7 +343,7 @@
     --shadow-drag: 0 8px 24px rgba(0, 0, 0, 0.3);
     --ring: inset 0 0 0 1px var(--cardb);
     --shadow-raise: none;
-    --focus: 0 0 0 2px var(--accent);
+    --focus: 0 0 0 2px var(--btnhov);
     /* Material: the frost each depth of surface stands on, and the grain the
        frame lays over its background. `--grain` carries that grain's opacity. */
     --blur-surface: blur(14px) saturate(1.35);
@@ -1141,10 +1141,14 @@
   .hs-shell .hs-plugrow:focus-visible,
   .hs-shell .hs-grantrow:focus-visible,
   .hs-shell .hs-chip:focus-visible,
-  .hs-shell .hs-range:focus-visible,
-  .hs-shell .hs-in:not(.hs-urlin):focus-visible {
+  .hs-shell .hs-range:focus-visible {
     outline: none;
     box-shadow: var(--focus);
+  }
+  .hs-shell .hs-in:not(.hs-urlin):focus-visible {
+    outline: none;
+    border-color: var(--tipline);
+    box-shadow: inset 0 1px 0 var(--glossline);
   }
   .hs-shell .hs-glassbtn:focus-visible,
   .hs-shell .hs-boxsel:focus-visible,

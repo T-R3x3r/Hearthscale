@@ -230,7 +230,7 @@ export const PackageGlyph = remix('package', 'box-3-fill');
 /** Provider integration. @category Icons */
 export const PlugGlyph = remix('plug', 'plug-fill');
 /** Schedules. @category Icons */
-export const ClockGlyph = remix('clock', 'time-fill');
+export const ClockGlyph = remix('clock', 'time-line');
 /** A read: an eye. @category Icons */
 export const EyeGlyph = remix('eye', 'eye-fill');
 /** A shell command. @category Icons */

@@ -24,6 +24,67 @@ export interface Rhythm {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** The time as a clock reads it, from a `HH:MM`. */
+function clock(at: string): string {
+  const [h, m] = at.split(':');
+  return `${Number(h)}:${m}`;
+}
+
+/** The quarter hours of a day, as a picker lists them; a time off that
+ *  grid is listed in its place so a record keeps what it has. */
+export function timeOptions(current: string): { value: string; label: string }[] {
+  const times: string[] = [];
+  for (let h = 0; h < 24; h++) for (const m of [0, 15, 30, 45]) times.push(`${pad(h)}:${pad(m)}`);
+  if (/^\d\d:\d\d$/.test(current) && !times.includes(current)) times.push(current);
+  times.sort();
+  return times.map((value) => ({ value, label: clock(value) }));
+}
+
+/** The next ninety days, as a picker lists them, plus the date a record
+ *  already holds where it lies outside them. */
+export function dateOptions(current: string): { value: string; label: string }[] {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days: { value: string; label: string }[] = [];
+  for (let i = 0; i < 90; i++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() + i);
+    const value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const label =
+      i === 0
+        ? 'Today'
+        : i === 1
+          ? 'Tomorrow'
+          : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    days.push({ value, label });
+  }
+  if (current && !days.some((d) => d.value === current)) {
+    days.push({
+      value: current,
+      label: new Date(`${current}T00:00`).toLocaleDateString([], {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }),
+    });
+  }
+  return days;
+}
+
+/** The date and the time halves of a `once` value. */
+export function onceParts(once: string): { date: string; time: string } {
+  const [date = '', time = ''] = once.split('T');
+  return { date, time };
+}
+
+/** Tomorrow at nine, where a one-time schedule starts from. */
+export function defaultOnce(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T09:00`;
+}
+
 /** A local date-time input value for an instant. */
 function localInput(iso: string): string {
   const d = new Date(iso);
@@ -94,12 +155,6 @@ export function ordinal(n: number): string {
             ? 'rd'
             : 'th';
   return `${n}${suffix}`;
-}
-
-/** The time as a clock reads it, from a `HH:MM`. */
-function clock(at: string): string {
-  const [h, m] = at.split(':');
-  return `${Number(h)}:${m}`;
 }
 
 /** A schedule's rhythm in words. */

@@ -4134,6 +4134,20 @@ connectors (tools attached by the user) and placed panels (a surface placed
 by the user) as the passive third relation between apps, and the click that
 acts on the data is the consent.
 
+### Focus and selection never wear the accent - 2026-09-12
+
+No control takes an accent outline when it is pressed, selected or
+focused: the `--focus` ring is a neutral glass ring, a focused text field
+turns to the glass button's edge and gloss, and a selected chip is a glass
+button that darkens on hover. A long menu opens scrolled to its selected
+row. The clock glyph is Remix `time-line` everywhere, the Schedules app's
+icon included. A time is picked from the quarter hours of the day and a
+one-time date from the next ninety days, in the shell's own menus; no
+native picker is drawn. An app's panel slot draws on the shell's glass
+rather than the window colour, and a resize moves a realm's bounds without
+re-sending its slot. Plan 09 carries the design vocabulary; plan 07,
+**Schedules as the default app**, the app.
+
 ### The realm bridge's small rules - 2026-09-12
 
 Settled while the Schedules app was built, for every app's page. A backend

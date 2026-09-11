@@ -53,6 +53,12 @@ export function MenuSurface({
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
+  // A long list opens on the row that is selected, once the menu has its
+  // place and so its height.
+  useLayoutEffect(() => {
+    if (pos.visibility !== 'visible') return;
+    menu.current?.querySelector('[data-sel="true"]')?.scrollIntoView({ block: 'center' });
+  }, [pos.visibility]);
   useLayoutEffect(() => {
     const floating = menu.current!;
     let live = true;

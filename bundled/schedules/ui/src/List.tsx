@@ -178,12 +178,18 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
 
   return (
     <div className="hs-scroll hs-settings-scroll">
-      <div className="hs-settings-content">
-        <SettingsSection first action={<SettingsButton strong label="Create" onClick={create} />}>
-          Schedules
-        </SettingsSection>
-        <SettingsSearch value={query} placeholder="Search schedules" onChange={setQuery} />
-        <div style={{ display: 'flex', gap: 6, margin: '10px 0 8px' }}>
+      <div className="hs-schedules-page">
+        <div className="hs-schedules-head">
+          <span className="hs-schedules-heading">
+            <h1 className="hs-schedules-title">Scheduled tasks</h1>
+            <span className="hs-schedules-sub">
+              Ask an app to schedule tasks, set reminders or watch for changes.
+            </span>
+          </span>
+          <SettingsButton strong label="Create" onClick={create} />
+        </div>
+        <SettingsSearch value={query} placeholder="Search scheduled tasks" onChange={setQuery} />
+        <div className="hs-schedules-filters">
           {FILTERS.map((f) => (
             <ModeChip
               key={f.id}
