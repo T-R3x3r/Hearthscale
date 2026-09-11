@@ -131,6 +131,18 @@ export interface ProviderDraft {
 export const createProvider = (draft: ProviderDraft) =>
   provider<ProviderStatus>('/provider', { method: 'POST', body: JSON.stringify(draft) });
 
+/** Folds the session's history now. `turn-running` says a turn holds the
+ *  session; `compacted: false` says there was nothing to fold. */
+export const compactSession = async (
+  id: string,
+): Promise<{ compacted: boolean } | { error: string }> => {
+  const res = await request(`/session/${id}/compact`, { method: 'POST' });
+  const body = (await res.json()) as { compacted?: boolean; error?: string };
+  return res.ok
+    ? { compacted: body.compacted === true }
+    : { error: body.error ?? `HTTP ${res.status}` };
+};
+
 /** The link state this computer holds, and nothing the api answers: the
  *  call reaches no network and an unlinked computer answers it at once. */
 export const getAccount = () => api<AccountState>('/account');

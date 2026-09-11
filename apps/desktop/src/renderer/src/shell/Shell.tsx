@@ -37,6 +37,7 @@ import {
   BrandMark,
   brandOfModel,
   ChevronDownGlyph,
+  CompactGlyph,
   DocGlyph,
   FolderGlyph,
   CloudGlyph,
@@ -68,6 +69,7 @@ import {
 import {
   answerAsk,
   attachRoot,
+  compactSession,
   createProject,
   createSession,
   deleteProject,
@@ -95,7 +97,7 @@ import { baseName } from '../fileIcons.tsx';
 import { levelOf, useLevels } from '../levels.ts';
 import { AppMainView, RealmsShown } from './AppMainView.tsx';
 import { useBrowserDriver } from '../browserDriver.tsx';
-import { ChatView, type TerminalQuote } from './ChatView.tsx';
+import { ChatView, type ContextUse, type TerminalQuote } from './ChatView.tsx';
 import {
   PANEL_DEFAULT,
   RightPanel,
@@ -274,7 +276,9 @@ export function Shell() {
   const [menuFile, setMenuFile] = useState<string | null>(null);
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
   const [globalAsk, setGlobalAsk] = useState<Ask | null>(null);
-  const [ctxPct, setCtxPct] = useState(0);
+  const [ctx, setCtx] = useState<ContextUse>({ pct: 0, used: 0, window: 0, processed: 0 });
+  const [compacting, setCompacting] = useState(false);
+  const [compactNote, setCompactNote] = useState<string | null>(null);
   const [settings, setSettings] = useState<{
     page: string;
     query: string;
@@ -575,6 +579,27 @@ export function Shell() {
       url = 'linking' in started ? started.linking : null;
     }
     if (url) void window.hearthscale.openExternal(url);
+  };
+
+  /** Folds the open session's history now. A turn holds the session
+   *  while it runs, so the button waits for it; the fold's own entry
+   *  arrives on the event stream. */
+  const compactBusy = compacting || (selSession !== null && running.has(selSession));
+  const compactNow = async () => {
+    if (!selSession) return;
+    setCompacting(true);
+    setCompactNote(null);
+    const answer = await compactSession(selSession);
+    setCompacting(false);
+    if ('error' in answer) {
+      setCompactNote(
+        answer.error === 'turn-running' ? 'Wait for the turn to finish.' : answer.error,
+      );
+    } else if (!answer.compacted) {
+      setCompactNote('Nothing to fold yet.');
+    } else {
+      closeMenus();
+    }
   };
 
   const openMenu = (key: string, e: ReactMouseEvent<HTMLElement>) => {
@@ -1359,7 +1384,10 @@ export function Shell() {
                             subscribeTurn={subscribeTurn}
                             model={mem.model ?? session?.model}
                             contextTokens={contextTokens}
-                            onCtxClick={(e) => openMenu('ctx', e)}
+                            onCtxClick={(e) => {
+                              setCompactNote(null);
+                              openMenu('ctx', e);
+                            }}
                             onPlusClick={(e) => {
                               refreshConnectors();
                               refreshHarness(selSession);
@@ -1370,7 +1398,7 @@ export function Shell() {
                             forkedFrom={forkedFrom}
                             subagents={subagents}
                             toolIcons={toolIcons}
-                            onContextPct={setCtxPct}
+                            onContext={setCtx}
                             level={composerLevel}
                             serverAsk={
                               globalAsk ? (
@@ -1768,28 +1796,85 @@ export function Shell() {
         )}
 
         {menu?.key === 'ctx' && (
-          <MenuSurface anchor={menu} align="right" dir="up" onDismiss={closeMenus} minWidth={0}>
+          <MenuSurface
+            anchor={menu}
+            align="right"
+            dir="up"
+            onDismiss={closeMenus}
+            minWidth={300}
+            maxWidth={340}
+          >
             <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 2,
-                padding: '3px 6px',
-                whiteSpace: 'nowrap',
-              }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 9, padding: '8px 10px 10px' }}
             >
+              <div
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}
+              >
+                <span
+                  style={{
+                    fontSize: 'var(--fs-body)',
+                    fontWeight: 'var(--fw-semi)',
+                    color: 'var(--mut)',
+                  }}
+                >
+                  Context Window
+                </span>
+                <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)' }}>
+                  {ctx.pct}% · {tokenCount(ctx.used)}/{tokenCount(ctx.window)}
+                </span>
+              </div>
+              <div
+                style={{ height: 6, borderRadius: 3, background: 'var(--hov)', overflow: 'hidden' }}
+              >
+                <div
+                  style={{
+                    width: `${ctx.pct}%`,
+                    height: '100%',
+                    borderRadius: 3,
+                    background: 'var(--mut)',
+                  }}
+                />
+              </div>
+              <div
+                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}
+              >
+                <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)' }}>
+                  Total processed
+                </span>
+                <span
+                  style={{
+                    fontSize: 'var(--fs-body)',
+                    fontWeight: 'var(--fw-semi)',
+                    color: 'var(--text)',
+                  }}
+                >
+                  {tokenCount(ctx.processed)}
+                </span>
+              </div>
               <span
+                className="hs-glassbtn"
+                onClick={compactBusy ? undefined : () => void compactNow()}
                 style={{
-                  fontSize: 'var(--fs-cap)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 6,
+                  height: 30,
+                  fontSize: 'var(--fs-body)',
                   fontWeight: 'var(--fw-semi)',
-                  color: 'var(--text)',
+                  color: compactBusy ? 'var(--dim)' : 'var(--text)',
+                  cursor: compactBusy ? 'default' : 'pointer',
+                  userSelect: 'none',
                 }}
               >
-                Context {ctxPct}% full
+                <CompactGlyph size={14} />
+                {compacting ? 'Compacting…' : 'Compact context'}
               </span>
-              <span style={{ fontSize: 'var(--fs-mono-xs)', color: 'var(--mut)' }}>
-                {100 - ctxPct}% remaining before compaction
-              </span>
+              {compactNote && (
+                <span style={{ fontSize: 'var(--fs-mono-xs)', color: 'var(--dim)' }}>
+                  {compactNote}
+                </span>
+              )}
             </div>
           </MenuSurface>
         )}
@@ -1798,6 +1883,16 @@ export function Shell() {
       </div>
     </RealmsShown.Provider>
   );
+}
+
+/** A token count as the context popup prints it: 549k, 1m, 1.1m. */
+function tokenCount(n: number): string {
+  if (n >= 1e6) {
+    const m = n / 1e6;
+    return `${m >= 10 ? Math.round(m) : Math.round(m * 10) / 10}m`;
+  }
+  if (n >= 1e3) return `${Math.round(n / 1e3)}k`;
+  return String(Math.round(n));
 }
 
 /** A small button in the global ask card's action row. */

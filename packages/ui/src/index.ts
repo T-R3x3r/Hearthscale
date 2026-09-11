@@ -228,6 +228,7 @@ export {
   ProjectGlyph,
   CopyGlyph,
   CloseGlyph,
+  CompactGlyph,
   GlobeGlyph,
   LevelManualGlyph,
   LevelAutoGlyph,

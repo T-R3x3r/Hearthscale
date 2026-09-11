@@ -560,6 +560,16 @@ function quoteBlock(quote: TerminalQuote): string {
   return `<terminal_selection shell="${quote.shell}">\n\`\`\`\n${quote.text}\n\`\`\`\n</terminal_selection>`;
 }
 
+/** What the session's window holds, as the composer's ring and the
+ *  context popup draw it: the share in use, the tokens in use, the
+ *  window's size, and every token the session has ever sent or received. */
+export interface ContextUse {
+  pct: number;
+  used: number;
+  window: number;
+  processed: number;
+}
+
 export interface ChatViewProps {
   sessionId: string | null;
   draft: string;
@@ -595,7 +605,7 @@ export interface ChatViewProps {
   onCtxClick: (e: ReactMouseEvent<HTMLElement>) => void;
   /** The composer's `+`: attachments and the app's connectors. */
   onPlusClick: (e: ReactMouseEvent<HTMLElement>) => void;
-  onContextPct: (pct: number) => void;
+  onContext: (use: ContextUse) => void;
   /** The permission level of the app that owns this session, which the
    *  composer's picker draws and sets. Null until the level is loaded. */
   level: {
@@ -952,10 +962,16 @@ export function ChatView(props: ChatViewProps) {
   // What the window holds: the engine's own count for the last reply, and
   // an estimate of the characters appended since it. A session with no
   // reply yet estimates the lot.
-  const contextPct = useMemo(() => {
+  const context = useMemo((): ContextUse | null => {
     if (props.contextTokens === null) return null;
     let measured = 0;
     let since = 0;
+    let processed = 0;
+    for (const entry of entries) {
+      if (entry.type === 'assistant' && entry.usage) {
+        processed += entry.usage.promptTokens + entry.usage.completionTokens;
+      }
+    }
     for (let i = entries.length - 1; i >= 0; i--) {
       const entry = entries[i];
       if (entry.type === 'assistant' && entry.usage) {
@@ -966,14 +982,19 @@ export function ChatView(props: ChatViewProps) {
     }
     const chars =
       JSON.stringify(entriesToMessages(entries.slice(since))).length + streamText.length;
-    const used = measured + chars / 4;
-    return Math.min(100, Math.round((used * 100) / Math.max(1, props.contextTokens)));
+    const used = Math.round(measured + chars / 4);
+    return {
+      pct: Math.min(100, Math.round((used * 100) / Math.max(1, props.contextTokens))),
+      used,
+      window: props.contextTokens,
+      processed,
+    };
   }, [entries, streamText, props.contextTokens]);
 
-  const onContextPct = props.onContextPct;
+  const onContext = props.onContext;
   useEffect(() => {
-    if (contextPct !== null) onContextPct(contextPct);
-  }, [contextPct, onContextPct]);
+    if (context) onContext(context);
+  }, [context, onContext]);
 
   /** The branch tip as this view knows it; a send names it so a tip moved
    *  by another surface is refused rather than built on. */
@@ -1452,7 +1473,7 @@ export function ChatView(props: ChatViewProps) {
                   }}
                   onCtxClick={props.onCtxClick}
                   onPlusClick={props.onPlusClick}
-                  contextPct={contextPct}
+                  contextPct={context?.pct ?? null}
                   level={props.level}
                 />
               </div>
