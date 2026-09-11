@@ -140,14 +140,14 @@ function PlaceGlyph({ place, size = 16 }: { place?: ModelCard['location']; size?
   return <LaptopGlyph size={size} style={style} />;
 }
 
-/** A card's maker beside where it runs: the maker's own mark where the
- *  card's name states one, then the place. */
+/** Where a card runs, then its maker: the place mark first, and the
+ *  maker's own mark beside the name where the card's name states one. */
 function ModelMarks({ card, size = 16 }: { card?: ModelCard; size?: number }) {
   const brand = card ? brandOfModel(card.name) : null;
   return (
     <>
-      {brand && <BrandMark brand={brand} size={size} />}
       <PlaceGlyph place={card?.location} size={size} />
+      {brand && <BrandMark brand={brand} size={size} />}
     </>
   );
 }
