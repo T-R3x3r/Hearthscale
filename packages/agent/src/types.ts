@@ -94,7 +94,13 @@ export type GateResult =
   | {
       run: false;
       error: string;
-      record?: { decision: 'refused' | 'unattended'; answeredBy?: string };
+      record?: {
+        decision: 'refused' | 'unattended';
+        answeredBy?: string;
+        /** The review that refused, where one did. */
+        by?: 'review';
+        review?: ConsentEntry['review'];
+      };
     };
 
 /**

@@ -2312,7 +2312,6 @@ function PermissionAsk({
   /** The kinds with no sentence of their own take the gate's own. */
   const plain = origin === null && connector === null && spawnApp === null && !appAsk;
   const who = ask.principal.kind === 'app' ? ask.principal.id : 'The agent';
-  const review = ask.facts.review ?? null;
   const denied = [...(ask.facts.paths ?? []), ...(ask.facts.hosts ?? [])];
   const chip: CSSProperties = {
     fontFamily: 'var(--font-mono)',
@@ -2347,14 +2346,6 @@ function PermissionAsk({
   return (
     <PermissionCard
       label={label}
-      detail={
-        review && (
-          <>
-            The review sent this to you: {review.reason}
-            {review.correctness && <> It also found a likely mistake: {review.correctness}</>}
-          </>
-        )
-      }
       extra={
         grantable && (
           <span

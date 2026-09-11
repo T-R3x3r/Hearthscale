@@ -139,9 +139,6 @@ export interface Ask {
      *  as the example of what the browser profile reaches. The grant the
      *  yes mints covers the app's reads of every site. */
     origin?: string;
-    /** A `tool` ask for `bash` the command review sent to the human: why
-     *  it did, and the correctness finding where it made one. */
-    review?: { reason: string; correctness?: string };
     /** A `terminal` ask: the absolute path of the binary the shell would
      *  start, which the card names. */
     shell?: string;
@@ -263,8 +260,8 @@ export interface ConsentEntry extends TreeEntryBase {
   grantAdded?: boolean;
   /** The kind of ask a tool body raised for this call. */
   ask?: AskKind;
-  /** The command review that decided, and the model it spent where it
-   *  reached the reviewer stage. */
+  /** The review that decided, and the model it spent where it reached
+   *  the reviewer stage. */
   review?: {
     stage: 'judge' | 'reviewer';
     model?: string;

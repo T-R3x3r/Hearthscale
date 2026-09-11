@@ -1127,11 +1127,14 @@ export class AppSupervisor {
     on('tools.file', (params: { root: string }) => {
       if (!uses.has('tools.file')) throw new Error('capability.denied: tools.file');
       const subject = this.rootSubject(principal, params.root);
+      // Beyond the granted trees the kit opens any path at Auto, where the
+      // gate reviews it, and at Full access, where nothing asks.
       const kit = fileTools(
         subject,
         this.readerResolver(id),
         () => this.grantedRoots(id),
         () => this.options.denyRead,
+        () => this.options.levels.levelFor(id) !== 'manual',
       );
       for (const tool of kit) {
         host.coreTools.set(tool.definition.name, tool);
@@ -1930,9 +1933,9 @@ export class AppSupervisor {
           g.capability === 'origin.read' && g.principal.kind === 'app' && g.principal.id === caller,
       );
     if (covered) return;
-    // The skip mints nothing: a grant's label is what the user was
-    // shown, verbatim, and at this level nothing is shown.
-    if (this.options.levels.levelFor(caller) === 'skip') {
+    // Auto and Full access mint nothing: a grant's label is what the user
+    // was shown, verbatim, and at these levels nothing is shown.
+    if (this.options.levels.levelFor(caller) !== 'manual') {
       run.consent({ ask: 'origin.read', decision: 'allowed', by: 'level' });
       return;
     }

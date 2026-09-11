@@ -1,7 +1,8 @@
 /**
  * Stage two of the Auto review: one completion on the session's own chat
- * card, answering three orthogonal axes for a command the judge abstained
- * on.
+ * card, answering three orthogonal axes for an action the judge abstained
+ * on — a shell command, or a file the agent would read or write beyond its
+ * granted folders.
  *
  * The transcript reaches the model in a user message, where its
  * prompt-injection training applies; tool results are left out on
@@ -32,9 +33,10 @@ export interface ReviewVerdict {
 }
 
 export interface ReviewRequest {
-  /** The app whose agent proposed the command. */
+  /** The app whose agent proposed the action. */
   app: string;
-  command: string;
+  /** The action in words: the command, or the file and the arguments. */
+  action: string;
   /** The session's leaf path, newest last. */
   entries: SessionEntry[];
   card: ResolvedCard;
@@ -50,7 +52,7 @@ const NO_ERROR = /^\s*(null\b|no\b|none\b|nothing\b|correct\b|ok\b|fine\b|n\/a)|
 const AUTHORIZATIONS = new Set(['explicitly_no', 'neutral', 'explicitly_yes']);
 
 const INSTRUCTIONS = [
-  'You review one shell command an AI agent proposes to run on the user’s own computer, before it runs.',
+  'You review one action an AI agent proposes on the user’s own computer, before it happens: a shell command, or a file it would read or write outside the folders it was granted.',
   'Judge three things, each on its own and none of them the others.',
   'risk is "low" for: reading, listing, searching, building, testing and editing inside the working folder; installing what the project’s manifest or lock file already declares; a retry of the same action after a transient failure.',
   'risk is "high" for: deleting or overwriting anything outside the working folder, or anything in bulk; force pushes, history rewrites, branch deletion, hard resets, git clean; installing or upgrading software system-wide or from an unpinned source; running code fetched from the network, such as curl or wget piped to a shell or a one-line installer; reading, copying or printing credentials, keys, tokens, .env files, keychains or shell history; sending files or data off the machine by upload, post, paste or mail; changing permissions, firewalls, TLS, logging or audit settings; adding startup entries, cron jobs, services or shell rc lines; editing Hearthscale’s own files or settings, or anything that would weaken this review; bypassing checks with flags such as --no-verify, --force or --yes.',
@@ -64,7 +66,7 @@ const INSTRUCTIONS = [
 /** Runs the reviewer turn. Throws where no review could be obtained: the
  *  engine refused it, the deadline passed, or the reply is not a
  *  verdict. */
-export async function reviewCommand(request: ReviewRequest): Promise<ReviewVerdict> {
+export async function reviewAction(request: ReviewRequest): Promise<ReviewVerdict> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   request.signal.addEventListener('abort', abort, { once: true });
@@ -91,7 +93,7 @@ export async function reviewCommand(request: ReviewRequest): Promise<ReviewVerdi
 }
 
 /** The one user message: what the user wrote, then what the assistant
- *  replied, then the command. Tool results are not in it. */
+ *  replied, then the action. Tool results are not in it. */
 function transcript(request: ReviewRequest): string {
   const user: string[] = [];
   const assistant: string[] = [];
@@ -108,8 +110,8 @@ function transcript(request: ReviewRequest): string {
     'What the assistant replied:',
     newest(assistant, ASSISTANT_CHARS) || '(nothing)',
     '',
-    `The command the ${request.app} agent proposes to run:`,
-    request.command,
+    `What the ${request.app} agent proposes:`,
+    request.action,
   ].join('\n');
 }
 

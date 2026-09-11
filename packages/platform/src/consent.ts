@@ -51,13 +51,14 @@ export interface ConsentBrokerOptions {
   /** Apps under their own sandbox: their reads ask like their mutations,
    *  and the card names the sandbox. */
   ownSandbox: (appId: string) => boolean;
-  /** One reviewer turn on the session's own chat card, for a command the
-   *  judge abstained on. It throws where no review could be obtained, and
-   *  a review that cannot be obtained is not an approval. */
+  /** One reviewer turn on the session's own chat card, for an action the
+   *  judge abstained on, described in words. It throws where no review
+   *  could be obtained, and a review that cannot be obtained is not an
+   *  approval. */
   review: (
     appId: string,
     sessionId: string,
-    command: string,
+    action: string,
     signal: AbortSignal,
   ) => Promise<ReviewVerdict>;
   /** How many surfaces are attached to the event stream. An ask nobody
@@ -192,23 +193,62 @@ export class ConsentBroker {
   }
 
   /** The gate one session's turns run under: the decision ladder, with
-   *  the ask as its last step. */
+   *  the ask as its last step. Only Supervised ever asks: Full access runs
+   *  everything a conversation can answer, and Auto runs what stays inside
+   *  the app's reach and reviews the rest, running or refusing it. */
   gateFor(appId: string, sessionId: string, signal: AbortSignal): ToolGate {
     const principal: Principal = { kind: 'app', id: appId };
     return async ({ tool, args, argumentsText }) => {
       const path = pathOf(tool, args);
+      const level = this.options.levels.levelFor(appId);
 
       // 1. The deny list holds regardless of the level.
       if (tool.mutating && path && isInsideAny(path, this.options.denyWrite)) {
         return { run: false, error: `refused: ${path} is inside the Hearthscale data root` };
       }
 
-      // 2. A read inside the deny-read set asks, whatever the tool is.
+      // 2. Full access answers everything a conversation can answer.
+      if (level === 'skip') return { run: true, by: 'level' };
+
       const denyRead = path !== undefined && isInsideAny(path, this.options.denyRead);
       const own = tool.origin === 'app' && this.options.ownSandbox(appId);
-      let review: Ask['facts']['review'];
+      const command =
+        tool.definition.name === 'bash'
+          ? String((args as { command?: unknown }).command ?? '')
+          : null;
+
+      // 3. Auto asks nothing either. A command is judged and then
+      // reviewed; a file beyond the app's root and granted trees, or in
+      // the deny-read set, is reviewed; everything else runs, because the
+      // fence and the grants already bound what it can touch.
+      if (level === 'auto') {
+        if (command !== null)
+          return this.reviewed(appId, sessionId, command, `Shell command:\n${command}`, signal);
+        if (path && (denyRead || !this.withinReach(principal, tool, path))) {
+          const verb = tool.mutating ? 'write' : 'read';
+          return this.reviewed(
+            appId,
+            sessionId,
+            null,
+            `File ${verb} outside the app's granted folders, with the ${tool.definition.name} tool:\n${path}\nArguments:\n${argumentsText.slice(0, 1500)}`,
+            signal,
+          );
+        }
+        if (!tool.mutating && !tool.outbound) {
+          return tool.origin === 'app'
+            ? { run: true, by: 'manifest' }
+            : { run: true, by: 'silent' };
+        }
+        if (path && this.options.grants.covers(principal, 'fs.write', path)) {
+          return { run: true, by: 'grant' };
+        }
+        return { run: true, by: 'level' };
+      }
+
+      // 4. Supervised. A read inside the deny-read set asks, whatever the
+      // tool is.
       if (!denyRead) {
-        // 3. A tool that changes nothing and sends nothing runs silently,
+        // 5. A tool that changes nothing and sends nothing runs silently,
         // unless the app authored its own sandbox, whose every tool is
         // ask-tier (§9). An app tool’s flags are its manifest’s consented
         // facts, and the silence they buy is recorded as the manifest’s
@@ -218,33 +258,18 @@ export class ConsentBroker {
             ? { run: true, by: 'manifest' }
             : { run: true, by: 'silent' };
         }
-        // 4. A connector tool is outbound, so the durable grant the
-        // user's first yes minted is what silences it; the level answers
-        // only the skip, which mints nothing.
+        // 6. A connector tool is outbound, so the durable grant the
+        // user's first yes minted is what silences it.
         if (tool.origin === 'connector' && tool.connector) {
           return this.gateConnector(appId, tool.connector, tool.definition.name, sessionId, signal);
         }
-        // 5. At `auto` a command is reviewed before it runs, above the
-        // quiet tier rather than below it: the fence permits every write
-        // inside the app's workspace, and deleting that workspace is
-        // exactly what a person would have wanted to see.
-        if (tool.definition.name === 'bash' && this.options.levels.levelFor(appId) === 'auto') {
-          const verdict = await this.reviewShell(
-            appId,
-            sessionId,
-            String((args as { command?: unknown }).command ?? ''),
-            signal,
-          );
-          if (verdict.run) return { run: true, by: 'review', review: verdict.record };
-          review = verdict.facts;
-        }
-        // 6. Under an enforced quiet sandbox, the shell runs silently: a
+        // 7. Under an enforced quiet sandbox, the shell runs silently: a
         // process that cannot write or connect is a read (§9). The tool
         // itself raises the violation card when the fence pushes back.
-        if (tool.definition.name === 'bash' && this.options.sandboxEnforced() && !review) {
+        if (command !== null && this.options.sandboxEnforced()) {
           return { run: true, by: 'sandbox' };
         }
-        // 7. A durable grant the user created covers it.
+        // 8. A durable grant the user created covers it.
         if (
           path &&
           !tool.outbound &&
@@ -253,13 +278,6 @@ export class ConsentBroker {
         ) {
           return { run: true, by: 'grant' };
         }
-        // 8. The level: `skip` silences everything a conversation can
-        // answer, and `auto` silences what stays on this machine. A
-        // command the review sent to the human is past the level.
-        const level = this.options.levels.levelFor(appId);
-        if (!review && (level === 'skip' || (level === 'auto' && !tool.outbound))) {
-          return { run: true, by: 'level' };
-        }
       }
 
       // 9. Ask.
@@ -267,14 +285,10 @@ export class ConsentBroker {
         tool: tool.definition.name,
         argumentsText,
         ...(path && { path }),
-        ...(tool.definition.name === 'bash' && {
-          command: (args as { command?: string }).command,
-        }),
+        ...(command !== null && { command }),
         ...(denyRead && { denyRead: true }),
-        ...(tool.definition.name === 'bash' &&
-          !this.options.sandboxEnforced() && { unsandboxed: true }),
+        ...(command !== null && !this.options.sandboxEnforced() && { unsandboxed: true }),
         ...(tool.origin === 'app' && this.options.ownSandbox(appId) && { sandbox: `app:${appId}` }),
-        ...(review && { review }),
       };
       const resolution = await this.ask('tool', principal, facts, sessionId, signal);
       if (resolution === null) {
@@ -364,50 +378,64 @@ export class ConsentBroker {
     };
   }
 
-  /** The `auto` level's answer for one command: the free judge, then the
-   *  reviewer, then the verdict. `low` runs unless the user refused it,
-   *  `high` runs only where the user asked for it, and
-   *  `too_destructive` is the one verdict no level answers. A review
-   *  that could not be obtained is not an approval, and the model is
-   *  never told a command was sent to the human. */
-  private async reviewShell(
+  /** True when the path lies inside the tool's own root or a tree the
+   *  user granted the app, for reading or for writing. */
+  private withinReach(principal: Principal, tool: Tool, path: string): boolean {
+    if (tool.root !== undefined && isInsideAny(path, [tool.root])) return true;
+    return (
+      this.options.grants.covers(principal, 'fs.read', path) ||
+      this.options.grants.covers(principal, 'fs.write', path)
+    );
+  }
+
+  /** The `auto` level's answer for one action: the free judge, for a
+   *  command, then the reviewer, then the verdict. `low` runs unless the
+   *  user refused it, `high` runs only where the user asked for it, and
+   *  `too_destructive` never runs. Nothing here asks: an action the review
+   *  does not clear is refused, and the refusal names the reason, as is a
+   *  review that could not be obtained. */
+  private async reviewed(
     appId: string,
     sessionId: string,
-    command: string,
+    command: string | null,
+    action: string,
     signal: AbortSignal,
-  ): Promise<ShellReview> {
-    if (await judge(command)) return { run: true, record: { stage: 'judge' } };
+  ): Promise<GateResult> {
+    if (command !== null && (await judge(command))) {
+      return { run: true, by: 'review', review: { stage: 'judge' } };
+    }
     let verdict: ReviewVerdict;
     try {
-      verdict = await this.options.review(appId, sessionId, command, signal);
+      verdict = await this.options.review(appId, sessionId, action, signal);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
-      return { run: false, facts: { reason: `no review of this command was obtained: ${why}` } };
+      return {
+        run: false,
+        error: `refused: no review of this call was obtained: ${why}`,
+        record: { decision: 'refused', by: 'review' },
+      };
     }
-    const correctness = verdict.correctness ? { correctness: verdict.correctness } : {};
+    const review: ConsentEntry['review'] = {
+      stage: 'reviewer',
+      model: verdict.model,
+      risk: verdict.risk,
+      authorization: verdict.authorization,
+      ...(verdict.correctness && { correctness: verdict.correctness }),
+    };
     const runs =
       verdict.risk === 'low'
         ? verdict.authorization !== 'explicitly_no'
         : verdict.risk === 'high' && verdict.authorization === 'explicitly_yes';
-    if (!runs) return { run: false, facts: { reason: verdict.reason, ...correctness } };
-    return {
-      run: true,
-      record: {
-        stage: 'reviewer',
-        model: verdict.model,
-        risk: verdict.risk,
-        authorization: verdict.authorization,
-        ...correctness,
-      },
-    };
+    if (!runs) {
+      return {
+        run: false,
+        error: `refused by the review: ${verdict.reason}`,
+        record: { decision: 'refused', by: 'review', review },
+      };
+    }
+    return { run: true, by: 'review', review };
   }
 }
-
-/** What the review answered: the record a silent run carries, or the
- *  words the card prints above the buttons. */
-type ShellReview =
-  | { run: true; record: ConsentEntry['review'] }
-  | { run: false; facts: NonNullable<Ask['facts']['review']> };
 
 /** Who the ask would give the allowance to, as a notification names
  *  them. */

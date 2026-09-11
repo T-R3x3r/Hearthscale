@@ -4078,3 +4078,20 @@ not a test suite. The reviewer runs on the session's own chat card, not the
 utility card, which stays for folding and naming sessions. Its instructions
 take their risk vocabulary from Claude Code's published auto-mode rules, cut
 to the shell. The approval rate is not measured.
+
+
+### Auto and Full access never ask - 2026-09-11
+
+Plan 05's level table is replaced. Only Supervised raises a card. **Full
+access** runs everything a conversation can answer, anywhere on the computer,
+and reviews nothing; the protected paths no longer ask at it. **Auto** runs
+what stays inside the app's workspace and granted folders, reaches websites
+and every connector without a card, and has every shell command, and every
+file read or change beyond those folders or inside the protected set,
+reviewed by the session's model: low risk runs, high risk runs only on an
+explicit ask, too destructive never runs, and what is not cleared is refused
+with the reviewer's reason told to the agent. The rule that the model is
+never told of a refusal is dropped with the card it protected. The file kit
+opens any path at Auto and Full access, so the gate, not the kit, decides.
+Deletions are shell commands and are reviewed like any other. Supervised is
+unchanged.

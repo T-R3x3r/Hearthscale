@@ -71,22 +71,28 @@ There are three:
 **Supervised** — Asks before it changes anything on this computer, and before it
 reaches anything off it.
 
-**Auto** — Reviews every command and runs the safe ones. Changes files without
-asking. Still asks the first time it reaches a website or a connector.
+**Auto** — Never asks. Runs everything inside the app's workspace and the
+folders you granted, reaches websites and connectors without a card, and has
+every shell command, and every file it would read or change outside those
+folders, reviewed first. What the review does not clear is refused, and the
+agent is told why.
 
-**Full access** — Nothing asks that can be answered inside a conversation.
+**Full access** — Never asks, and reviews nothing. Everything a conversation
+can answer runs, anywhere on the computer.
 
 Reading a file inside a folder the app may already read is silent at every
 level; that is not what the level is about. What moves is everything else:
 
-|                                            | Supervised        | Auto              | Full access |
-| ------------------------------------------ | ----------------- | ----------------- | ----------- |
-| Change a file inside a granted folder      | asks              | silent            | silent      |
-| Run a shell command                        | asks              | reviewed first    | silent      |
-| An app's own tool that changes something   | asks              | silent            | silent      |
-| An app's own tool that sends data out      | asks              | asks, every call  | silent      |
-| Read websites through your browser profile | asks once per app | asks once per app | silent      |
-| Use a connector                            | asks once per app | asks once per app | silent      |
+|                                            | Supervised        | Auto           | Full access |
+| ------------------------------------------ | ----------------- | -------------- | ----------- |
+| Change a file inside a granted folder      | asks              | silent         | silent      |
+| Read or change a file outside them         | refused           | reviewed first | silent      |
+| Read a protected path                      | asks              | reviewed first | silent      |
+| Run a shell command                        | asks              | reviewed first | silent      |
+| An app's own tool that changes something   | asks              | silent         | silent      |
+| An app's own tool that sends data out      | asks              | silent         | silent      |
+| Read websites through your browser profile | asks once per app | silent         | silent      |
+| Use a connector                            | asks once per app | silent         | silent      |
 
 A per-app level may be lower or higher than the global one; "everything on
 Auto except this app" is as ordinary as its opposite. There is no level for
@@ -104,28 +110,25 @@ redirection, a substitution, a variable, an unquoted wildcard, or a path that
 leaves the working folder is never passed. Anything the table does not cover
 it hands on rather than guessing.
 
-Second, the model you are talking to reads the command against what you
+Second, the model you are talking to reads the command — or the file the
+agent would read or change outside its granted folders — against what you
 actually asked for, and judges three things separately: how risky it is,
-whether you asked for it, and whether it does what it was meant to do. A
-command judged low risk runs. A command judged risky, or destructive, is put
-to you on a card with the reviewer's reason printed above the buttons.
+whether you asked for it, and whether it does what it was meant to do. An
+action judged low risk runs. An action judged risky runs only where you asked
+for exactly that; one judged destructive never runs. Nothing at Auto raises a
+card: what the review does not clear is refused, the agent is told the
+reviewer's reason, and the refusal is in the session's record.
 
-Two rules hold here and are worth knowing. **The model is never told its
-command was refused** — you are asked instead, because a refusal that goes
-back to the model teaches it to reword the command until it passes. And **a
-review that cannot be obtained is not an approval**: a session whose model is
-not available, an engine that is away, a review that itself failed — every one
-of those asks you, with the reason on the card.
+One rule holds here and is worth knowing: **a review that cannot be obtained
+is not an approval**. A session whose model is not available, an engine that
+is away, a review that itself failed — every one of those refuses the call,
+with the reason.
 
 ## What no level reaches {#floor}
 
 Some things ask whatever the level is set to, **Full access** included. This is
 the floor, and it is short on purpose:
 
-- **Protected paths.** `.ssh`, `.aws`, `.gnupg`, keychains and credential
-  stores, browser profile directories, and Hearthscale's own data folder.
-  Reading one raises a card for every app, every time, even for a tool that
-  only reads.
 - **Anything asked outside a conversation** — creating a schedule, granting a
   folder, signing in to a connector, linking a development app. There is no
   conversation to answer in, so the level has nothing to answer for you.

@@ -34,8 +34,8 @@ const MARKS: Record<PermissionLevel, ReactNode> = {
 
 const ROWS: { level: PermissionLevel; sub: string }[] = [
   { level: 'manual', sub: 'Asks before commands and file changes.' },
-  { level: 'auto', sub: 'Runs safe commands and edits, asks for the rest.' },
-  { level: 'skip', sub: 'Runs commands and edits without asking.' },
+  { level: 'auto', sub: 'Reviews commands and files outside the workspace, never asks.' },
+  { level: 'skip', sub: 'Runs everything without asking.' },
 ];
 
 export interface PermissionLevelControlProps {

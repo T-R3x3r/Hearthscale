@@ -29,9 +29,16 @@ export function resolvePath(cwd: string, path: string): string {
 
 /** The path a root-confined tool will open: resolved against the tool's
  *  own root, and refused when it lands outside that root and outside
- *  every further tree the user granted. */
-export function confine(root: string, path: string, roots?: () => string[]): string {
+ *  every further tree the user granted, unless `reach` says the tool may
+ *  go anywhere, which the gate in front of it then decides on. */
+export function confine(
+  root: string,
+  path: string,
+  roots?: () => string[],
+  reach?: () => boolean,
+): string {
   const resolved = resolvePath(root, path);
+  if (reach?.()) return resolved;
   if (!isInside(resolved, root) && !(roots?.() ?? []).some((r) => isInside(resolved, r))) {
     throw new Error(`${path} is outside the granted root ${root}`);
   }

@@ -11,7 +11,12 @@ import type { Tool } from '../types.ts';
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 
-export function findTool(root: string, roots: () => string[], deny: () => string[]): Tool {
+export function findTool(
+  root: string,
+  roots: () => string[],
+  deny: () => string[],
+  reach: () => boolean,
+): Tool {
   return {
     definition: {
       name: 'find',
@@ -35,7 +40,7 @@ export function findTool(root: string, roots: () => string[], deny: () => string
     outbound: false,
     async execute(args) {
       const { query, path, limit } = args as { query: string; path?: string; limit?: number };
-      const start = path === undefined ? root : confine(root, path, roots);
+      const start = path === undefined ? root : confine(root, path, roots, reach);
       const denied = deny();
       if (isInsideAny(start, denied)) {
         throw new Error(`${start} is a protected folder and cannot be searched`);

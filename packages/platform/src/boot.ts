@@ -25,7 +25,7 @@ import { CoreSandbox } from './sandbox.ts';
 import { IrohDialer, IrohListener, type IrohAddr } from './iroh.ts';
 import { PairingBroker } from './pairing.ts';
 import { checkJudgeTable } from './review/judge.ts';
-import { reviewCommand } from './review/reviewer.ts';
+import { reviewAction } from './review/reviewer.ts';
 import { platformDataRoot } from './paths.ts';
 import type { SecretStore } from './secrets.ts';
 import { freeBytes } from './storage.ts';
@@ -243,13 +243,13 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       emit: (event) => bus.emit(event),
       sandboxEnforced: () => sandbox.enforced(),
       ownSandbox: (appId) => appsRef?.ownSandbox(appId) ?? false,
-      review: async (appId, sessionId, command, signal) => {
+      review: async (appId, sessionId, action, signal) => {
         const agent = appsRef?.record(appId)?.manifest.agent;
         if (!agent) throw new Error(`${appId} states no agent, so it names no model`);
         const card = inference.resolveChat(appId, agent, store.summary(sessionId)?.model);
-        return reviewCommand({
+        return reviewAction({
           app: appId,
-          command,
+          action,
           entries: await store.leafPath(sessionId),
           card,
           provider: inference.client(card.provider),

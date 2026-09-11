@@ -198,8 +198,9 @@ export async function* runTurn(opts: TurnOptions): AsyncGenerator<TurnStep> {
               callId: call.id,
               name: call.name,
               decision: decision.record.decision,
-              by: 'user',
+              by: decision.record.by ?? 'user',
               ...(decision.record.answeredBy && { answeredBy: decision.record.answeredBy }),
+              ...(decision.record.review && { review: decision.record.review }),
             };
           }
           outcome = { result: decision.error, isError: true };
