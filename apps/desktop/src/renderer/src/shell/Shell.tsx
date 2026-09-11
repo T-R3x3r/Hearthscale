@@ -1801,36 +1801,36 @@ export function Shell() {
             align="right"
             dir="up"
             onDismiss={closeMenus}
-            minWidth={300}
-            maxWidth={340}
+            minWidth={224}
+            maxWidth={240}
           >
             <div
-              style={{ display: 'flex', flexDirection: 'column', gap: 9, padding: '8px 10px 10px' }}
+              style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '6px 8px 8px' }}
             >
               <div
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}
               >
                 <span
                   style={{
-                    fontSize: 'var(--fs-body)',
+                    fontSize: 'var(--fs-cap)',
                     fontWeight: 'var(--fw-semi)',
                     color: 'var(--mut)',
                   }}
                 >
                   Context Window
                 </span>
-                <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)' }}>
+                <span style={{ fontSize: 'var(--fs-cap)', color: 'var(--mut)' }}>
                   {ctx.pct}% · {tokenCount(ctx.used)}/{tokenCount(ctx.window)}
                 </span>
               </div>
               <div
-                style={{ height: 6, borderRadius: 3, background: 'var(--hov)', overflow: 'hidden' }}
+                style={{ height: 4, borderRadius: 2, background: 'var(--hov)', overflow: 'hidden' }}
               >
                 <div
                   style={{
                     width: `${ctx.pct}%`,
                     height: '100%',
-                    borderRadius: 3,
+                    borderRadius: 2,
                     background: 'var(--mut)',
                   }}
                 />
@@ -1838,12 +1838,12 @@ export function Shell() {
               <div
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}
               >
-                <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)' }}>
+                <span style={{ fontSize: 'var(--fs-cap)', color: 'var(--mut)' }}>
                   Total processed
                 </span>
                 <span
                   style={{
-                    fontSize: 'var(--fs-body)',
+                    fontSize: 'var(--fs-cap)',
                     fontWeight: 'var(--fw-semi)',
                     color: 'var(--text)',
                   }}
@@ -1858,20 +1858,20 @@ export function Shell() {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 6,
-                  height: 30,
-                  fontSize: 'var(--fs-body)',
+                  gap: 5,
+                  height: 24,
+                  fontSize: 'var(--fs-cap)',
                   fontWeight: 'var(--fw-semi)',
                   color: compactBusy ? 'var(--dim)' : 'var(--text)',
                   cursor: compactBusy ? 'default' : 'pointer',
                   userSelect: 'none',
                 }}
               >
-                <CompactGlyph size={14} />
+                <CompactGlyph size={12} />
                 {compacting ? 'Compacting…' : 'Compact context'}
               </span>
               {compactNote && (
-                <span style={{ fontSize: 'var(--fs-mono-xs)', color: 'var(--dim)' }}>
+                <span style={{ fontSize: 'var(--fs-pip)', color: 'var(--dim)' }}>
                   {compactNote}
                 </span>
               )}
