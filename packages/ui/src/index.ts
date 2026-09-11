@@ -244,6 +244,7 @@ export {
   WinRestoreGlyph,
   WinCloseGlyph,
   TurnMark,
+  MaskedGlyph,
   type GlyphProps,
   setIconSet,
   type IconSvgs,

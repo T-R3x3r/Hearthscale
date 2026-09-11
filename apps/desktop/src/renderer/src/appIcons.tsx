@@ -1,11 +1,12 @@
 /**
  * An app's own mark: the `icon.svg` or `icon.png` its manifest names,
  * fetched once per app from the platform with the bearer token and drawn
- * as an image at the size of the role mark it stands in for. A manifest
- * that names no icon draws that role mark instead.
+ * in the text colour at the size of the role mark it stands in for. A
+ * manifest that names no icon draws that role mark instead.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AppManifest } from '@hearthscale/contract';
+import { MaskedGlyph } from '@hearthscale/ui';
 import { request } from './api.ts';
 
 const cache = new Map<string, Promise<string | null>>();
@@ -58,25 +59,5 @@ export function AppIcon({
       live = false;
     };
   }, [id, icon]);
-  // A hairline of light around the mark keeps a black icon visible on the
-  // dark scheme, as a site's favicon is drawn.
-  return icon && src ? (
-    <img
-      src={src}
-      alt=""
-      style={{
-        flex: 'none',
-        // The box is square in the style rather than in the attributes,
-        // which the reset's `img { height: auto }` overrides, so `contain`
-        // letterboxes a non-square icon inside the size asked for.
-        width: size,
-        height: size,
-        objectFit: 'contain',
-        borderRadius: 'var(--r-xs)',
-        filter: 'drop-shadow(0 0 1px var(--glimmer))',
-      }}
-    />
-  ) : (
-    <>{mark}</>
-  );
+  return icon && src ? <MaskedGlyph svg={src} size={size} /> : <>{mark}</>;
 }

@@ -13,6 +13,7 @@ import {
   ChevronRightGlyph,
   CloseGlyph,
   DownloadGlyph,
+  MaskedGlyph,
   SettingsButton,
   SettingsSearch,
   SettingsSection,
@@ -368,9 +369,9 @@ function ConnectorFacts({ entry }: { entry: Extract<MarketEntry, { kind: 'connec
   );
 }
 
-/** An entry's own picture, or the mark of its kind. The picture is drawn in
- *  an `<img>` and only from the three sources D1 admits, so a stranger's
- *  SVG is a picture and never a script. */
+/** An entry's own picture in the text colour, or the mark of its kind. The
+ *  picture is a CSS mask and only from the three sources D1 admits, so a
+ *  stranger's SVG is a picture and never a script. */
 function EntryMark({ entry, size }: { entry: MarketEntry; size: number }) {
   const src = drawableIcon(entry);
   const role: UiIconName =
@@ -389,13 +390,7 @@ function EntryMark({ entry, size }: { entry: MarketEntry; size: number }) {
       {brand ? (
         <BrandMark brand={brand} size={Math.round(size * 0.55)} />
       ) : src ? (
-        <img
-          className="hs-market-icon"
-          src={src}
-          alt=""
-          width={Math.round(size * 0.62)}
-          height={Math.round(size * 0.62)}
-        />
+        <MaskedGlyph svg={src} size={Math.round(size * 0.62)} />
       ) : (
         <UiIcon name={role} size={Math.round(size * 0.55)} />
       )}

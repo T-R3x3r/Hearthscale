@@ -17,8 +17,8 @@ import { REMIX } from './remix-paths.js';
 
 export interface GlyphProps {
   size?: number;
-  style?: CSSProperties;
-  className?: string;
+  style?: CSSProperties | undefined;
+  className?: string | undefined;
 }
 
 /** Role → data URL of the SVG a drop-in set draws for it. */
@@ -55,19 +55,25 @@ const shell = iconStore();
  *  returns to the built-in set alone. */
 export const setIconSet = shell.set;
 
-/** A drop-in set's SVG in the text colour: the file is the mask, the
- *  ink is currentColor, so any monochrome SVG fits. It carries `hs-mask`
- *  so the rules that reach a built-in mark's `svg` reach this one too. */
-function Masked({
+/**
+ * A picture in the text colour: the image is the mask, the ink is
+ * currentColor, so any monochrome SVG or PNG fits whatever colour its file
+ * carries. Drop-in icon sets, app marks and Marketplace entries all draw
+ * through it. It carries `hs-mask` so the rules that reach a built-in
+ * mark's `svg` reach this one too.
+ * @category Icons
+ */
+export function MaskedGlyph({
   svg,
   size,
   style,
   className,
 }: {
+  /** An SVG or PNG as a URL: a data URL, or one the page may fetch. */
   svg: string;
   size: number;
-  style: CSSProperties | undefined;
-  className: string | undefined;
+  style?: CSSProperties | undefined;
+  className?: string | undefined;
 }) {
   const mask = `url("${svg}") center / contain no-repeat`;
   return (
@@ -94,7 +100,7 @@ function useMasked(
   className: string | undefined,
 ) {
   const svg = store.use()?.[role];
-  return svg ? <Masked svg={svg} size={size} style={style} className={className} /> : null;
+  return svg ? <MaskedGlyph svg={svg} size={size} style={style} className={className} /> : null;
 }
 
 /** A Remix Icon by its remixicon.com name, under a role in one store. */
