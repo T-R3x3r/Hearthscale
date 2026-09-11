@@ -51,9 +51,9 @@ export interface ConsentBrokerOptions {
   /** Apps under their own sandbox: their reads ask like their mutations,
    *  and the card names the sandbox. */
   ownSandbox: (appId: string) => boolean;
-  /** One reviewer turn on the utility card, for a command the judge
-   *  abstained on. It throws where no review could be obtained, and a
-   *  review that cannot be obtained is not an approval. */
+  /** One reviewer turn on the session's own chat card, for a command the
+   *  judge abstained on. It throws where no review could be obtained, and
+   *  a review that cannot be obtained is not an approval. */
   review: (
     appId: string,
     sessionId: string,
@@ -376,7 +376,7 @@ export class ConsentBroker {
     command: string,
     signal: AbortSignal,
   ): Promise<ShellReview> {
-    if (judge(command)) return { run: true, record: { stage: 'judge' } };
+    if (await judge(command)) return { run: true, record: { stage: 'judge' } };
     let verdict: ReviewVerdict;
     try {
       verdict = await this.options.review(appId, sessionId, command, signal);

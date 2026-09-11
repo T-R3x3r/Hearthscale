@@ -20,8 +20,9 @@
     "croner": "^10.0.1",
     "fflate": "^0.8.3",
     "hono": "^4.13.2",
-    "mvdan-sh": "^0.10.1",
-    "node-pty": "^1.1.0"
+    "node-pty": "^1.1.0",
+    "tree-sitter-bash": "0.25.1",
+    "web-tree-sitter": "0.27.0"
   },
   "devDependencies": {
     "tsx": "^4.19.2",

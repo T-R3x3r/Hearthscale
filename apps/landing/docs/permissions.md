@@ -96,22 +96,26 @@ permission nobody can find afterwards.
 ### What Auto's review does {#review}
 
 At **Auto**, a shell command is read before it runs, in two stages. First a
-parser with a small table of commands that read and never write — `ls`, `cat`,
-`head`, `git status` and their like — passes those through. Anything it does
-not recognise it hands on rather than guessing.
+parser with a table of commands that read, search, report, or change only
+what sits under the working folder — `ls`, `cat`, `grep`, `git status`,
+`git add`, `mkdir` and about a hundred more, each with the flags that would let
+it run a program or reach elsewhere ruled out — passes those through. A
+redirection, a substitution, a variable, an unquoted wildcard, or a path that
+leaves the working folder is never passed. Anything the table does not cover
+it hands on rather than guessing.
 
-Second, a model reads the command against what you actually asked for, and
-judges three things separately: how risky it is, whether you asked for it, and
-whether it does what it was meant to do. A command judged low risk runs. A
-command judged risky, or destructive, is put to you on a card with the
-reviewer's reason printed above the buttons.
+Second, the model you are talking to reads the command against what you
+actually asked for, and judges three things separately: how risky it is,
+whether you asked for it, and whether it does what it was meant to do. A
+command judged low risk runs. A command judged risky, or destructive, is put
+to you on a card with the reviewer's reason printed above the buttons.
 
 Two rules hold here and are worth knowing. **The model is never told its
 command was refused** — you are asked instead, because a refusal that goes
 back to the model teaches it to reword the command until it passes. And **a
-review that cannot be obtained is not an approval**: no utility model, an
-engine that is away, a review that itself failed — every one of those asks
-you, with the reason on the card.
+review that cannot be obtained is not an approval**: a session whose model is
+not available, an engine that is away, a review that itself failed — every one
+of those asks you, with the reason on the card.
 
 ## What no level reaches {#floor}
 

@@ -283,3 +283,13 @@ in-flight surface, no Cancel, no Unlink control in the desktop, and no
 "api unreachable" line. Verified on the dev desktop against the local api:
 a press with no account linked opened the sign-in page in Firefox and drew
 nothing; a press with no account service named opened nothing.
+
+
+### Auto review parity - 2026-09-11
+
+The judge table's examples pass at boot, and the dev desktop ran judged and
+reviewed commands through Ash at Auto. Not verified: the packaged Windows
+build loading the parser's and the grammar's wasm files from the unpacked
+asar, which no package run has exercised; and the share of commands the judge
+clears, which is not measured (`docs/launch/OPEN-QUESTIONS.md`, **Auto
+review: the judge table, its examples, and the reviewer's card**).

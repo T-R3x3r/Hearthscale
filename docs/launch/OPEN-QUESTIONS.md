@@ -4059,3 +4059,22 @@ Plan 05's two foot lines under the level menu, the floor and the unfenced
 shell, are gone from every level menu. The floor is documented on the
 permissions page; the unfenced state is stated by the sandbox card. The
 settings menus keep *Follow the global level* above the three levels.
+
+
+### Auto review: the judge table, its examples, and the reviewer's card - 2026-09-11
+
+Plan 05's Auto review keeps its two stages and changes in three places. The
+judge parses with tree-sitter-bash through web-tree-sitter, because the
+`mvdan-sh` package is deprecated and its successor exposes no command nodes.
+Its table grows from a dozen read-only shapes to about a hundred and forty
+rules, ported from Answer.AI's `safecmd` (Apache-2.0): reading, searching and
+reporting commands, git's reporting and working-tree commands, files and
+folders under the working directory, package managers reporting, and
+toolchain versions, each rule naming the flags that run a program or reach
+elsewhere. Every rule carries the commands it must accept and the commands it
+must not, and the platform runs them at boot and refuses to start on a rule
+that fails its own examples; that is the rule table's only test, and it is
+not a test suite. The reviewer runs on the session's own chat card, not the
+utility card, which stays for folding and naming sessions. Its instructions
+take their risk vocabulary from Claude Code's published auto-mode rules, cut
+to the shell. The approval rate is not measured.

@@ -78,7 +78,9 @@
       "**/node_modules/@anthropic-ai/sandbox-runtime/**",
       "**/node_modules/node-pty/**",
       "**/node_modules/@pondwader/socks5-server/**",
-      "**/node_modules/{commander,node-forge,zod}/**"
+      "**/node_modules/{commander,node-forge,zod}/**",
+      "**/node_modules/web-tree-sitter/**",
+      "**/node_modules/tree-sitter-bash/**"
     ],
     "win": {
       "target": [
@@ -175,6 +177,8 @@
     "electron-updater": "^6.8.9",
     "node-pty": "^1.1.0",
     "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1"
+    "remark-gfm": "^4.0.1",
+    "tree-sitter-bash": "0.25.1",
+    "web-tree-sitter": "0.27.0"
   }
 }

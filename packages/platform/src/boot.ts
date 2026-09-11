@@ -24,6 +24,7 @@ import { Market } from './market.ts';
 import { CoreSandbox } from './sandbox.ts';
 import { IrohDialer, IrohListener, type IrohAddr } from './iroh.ts';
 import { PairingBroker } from './pairing.ts';
+import { checkJudgeTable } from './review/judge.ts';
 import { reviewCommand } from './review/reviewer.ts';
 import { platformDataRoot } from './paths.ts';
 import type { SecretStore } from './secrets.ts';
@@ -230,6 +231,9 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     // The event stream's own count of attached surfaces, read by the
     // broker before it parks an ask and written by the route.
     const streams = new AttachedStreams();
+    // The judge's table must honour its own examples before any command is
+    // judged by it.
+    await checkJudgeTable();
     const broker = new ConsentBroker({
       grants,
       levels,
@@ -240,8 +244,9 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       sandboxEnforced: () => sandbox.enforced(),
       ownSandbox: (appId) => appsRef?.ownSandbox(appId) ?? false,
       review: async (appId, sessionId, command, signal) => {
-        const card = inference.resolveUtility();
-        if (!card) throw new Error('no model is set to review commands');
+        const agent = appsRef?.record(appId)?.manifest.agent;
+        if (!agent) throw new Error(`${appId} states no agent, so it names no model`);
+        const card = inference.resolveChat(appId, agent, store.summary(sessionId)?.model);
         return reviewCommand({
           app: appId,
           command,

@@ -35,3 +35,5 @@ allowBuilds:
   # platform, and its post-install script sets the executable bit on
   # spawn-helper outside Windows.
   node-pty: true
+  # Only its wasm grammar is used; the native binding is never built.
+  tree-sitter-bash: false
