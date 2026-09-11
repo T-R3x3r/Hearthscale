@@ -4,6 +4,10 @@
  * its own: it reads `GET /account`, and the computer list only while the
  * menu is open. It links the platform and never the local engine — an
  * engine links from its own dashboard or its own CLI.
+ *
+ * An unlinked account draws no menu: the press itself starts the link and
+ * opens the sign-in page in the browser. The surface draws only for a link
+ * in flight, a linked account, or a link that could not start.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AccountDirectory } from '@hearthscale/contract';
@@ -78,8 +82,20 @@ export function AccountMenu({ anchor, onDismiss }: { anchor: MenuAnchor; onDismi
   }, []);
 
   useEffect(() => {
-    void read();
-  }, [read]);
+    void (async () => {
+      const state = await getAccount();
+      if (!state.linked && !state.linking) {
+        const started = await startAccountLink();
+        if ('linking' in started) {
+          void window.hearthscale.openExternal(started.linking);
+          onDismiss();
+          return;
+        }
+        setNote(whyNotStarted(started.status, started.error));
+      }
+      await read();
+    })();
+  }, [read, onDismiss]);
 
   // The flow raises no platform event and it is bounded to ten minutes, so
   // the poll runs while a link is in flight and at no other time.
