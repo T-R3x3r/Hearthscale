@@ -63,30 +63,30 @@ wait: the turn fails at once, says why, and sends a notification.
 The level answers one question: how much runs without asking. It is set for
 every app at once at the top of the Permissions page, and each app may have
 its own — from its group on the same page, from its own settings page, or from
-the mark beside the `+` in the composer, which always shows the level in force
-for the app you are talking to. A fresh install is **Manual**.
+the level beside the `+` in the composer, which always shows the level in force
+for the app you are talking to. A fresh install is **Supervised**.
 
-There are three, and Hearthscale writes them like this:
+There are three:
 
-**Manual** — Asks before it changes anything on this computer, and before it
+**Supervised** — Asks before it changes anything on this computer, and before it
 reaches anything off it.
 
 **Auto** — Reviews every command and runs the safe ones. Changes files without
 asking. Still asks the first time it reaches a website or a connector.
 
-**Skip all** — Nothing asks that can be answered inside a conversation.
+**Full access** — Nothing asks that can be answered inside a conversation.
 
 Reading a file inside a folder the app may already read is silent at every
 level; that is not what the level is about. What moves is everything else:
 
-|                                            | Manual            | Auto              | Skip all |
-| ------------------------------------------ | ----------------- | ----------------- | -------- |
-| Change a file inside a granted folder      | asks              | silent            | silent   |
-| Run a shell command                        | asks              | reviewed first    | silent   |
-| An app's own tool that changes something   | asks              | silent            | silent   |
-| An app's own tool that sends data out      | asks              | asks, every call  | silent   |
-| Read websites through your browser profile | asks once per app | asks once per app | silent   |
-| Use a connector                            | asks once per app | asks once per app | silent   |
+|                                            | Supervised        | Auto              | Full access |
+| ------------------------------------------ | ----------------- | ----------------- | ----------- |
+| Change a file inside a granted folder      | asks              | silent            | silent      |
+| Run a shell command                        | asks              | reviewed first    | silent      |
+| An app's own tool that changes something   | asks              | silent            | silent      |
+| An app's own tool that sends data out      | asks              | asks, every call  | silent      |
+| Read websites through your browser profile | asks once per app | asks once per app | silent      |
+| Use a connector                            | asks once per app | asks once per app | silent      |
 
 A per-app level may be lower or higher than the global one; "everything on
 Auto except this app" is as ordinary as its opposite. There is no level for
@@ -115,7 +115,7 @@ you, with the reason on the card.
 
 ## What no level reaches {#floor}
 
-Some things ask whatever the level is set to, **Skip all** included. This is
+Some things ask whatever the level is set to, **Full access** included. This is
 the floor, and it is short on purpose:
 
 - **Protected paths.** `.ssh`, `.aws`, `.gnupg`, keychains and credential
@@ -175,9 +175,9 @@ And one honest limit. For reading and writing files, Hearthscale resolves the
 absolute path itself, so the protected list holds at every level whatever the
 sandbox is doing. For a shell command it does not resolve a path — the
 sandbox's own policy carries the lists. Where the row says the sandbox is not
-enforced, nothing carries them for a command: at **Manual** the card is the
-only thing between the model and your files, at **Auto** the review is, and at
-**Skip all** there is nothing.
+enforced, nothing carries them for a command: at **Supervised** the card is
+the only thing between the model and your files, at **Auto** the review is, and
+at **Full access** there is nothing.
 
 ## The terminal's grant {#terminal}
 

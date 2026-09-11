@@ -1,10 +1,10 @@
 /**
  * The settings row that sets a permission level: the global one with no
- * `app`, an app's own with one. The control is a mark, so the row names in
- * words the level actually in force.
+ * `app`, an app's own with one. The control names the level in force, so
+ * an app's row says only whether that level is its own.
  */
 import type { LevelState, PermissionLevel } from '@hearthscale/contract';
-import { HelpTip, PermissionLevelControl, PERMISSION_LEVEL_LABELS } from '@hearthscale/ui';
+import { HelpTip, PermissionLevelControl } from '@hearthscale/ui';
 import { levelOf } from '../../levels.ts';
 
 const HELP = 'How much runs without asking. This covers every app; an app can set its own.';
@@ -36,11 +36,11 @@ export function LevelRow({
           <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>Permission level</span>
           {helpOpen && <HelpTip text={HELP} onOpen={helpOpen} />}
         </span>
-        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-          {own === null
-            ? `Follows the global level (${PERMISSION_LEVEL_LABELS[inForce]})`
-            : PERMISSION_LEVEL_LABELS[inForce]}
-        </span>
+        {app && (
+          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+            {own === null ? 'Follows the global level' : 'Set for this app'}
+          </span>
+        )}
       </span>
       <PermissionLevelControl
         scope={app ? 'app' : 'global'}

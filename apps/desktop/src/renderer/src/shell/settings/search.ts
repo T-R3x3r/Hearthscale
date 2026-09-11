@@ -160,7 +160,7 @@ const FIXED: SettingsHit[] = [
     id: 'level',
     page: 'permissions',
     title: 'Permission level',
-    sub: 'Manual, Auto or Skip all',
+    sub: 'Supervised, Auto or Full access',
     keywords: 'approve trust skip',
   },
   {

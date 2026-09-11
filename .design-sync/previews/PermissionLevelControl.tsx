@@ -11,8 +11,8 @@ const row: React.CSSProperties = {
   padding: '8px 12px',
 };
 
-/** The three levels, as the global control sets them: the hand for Manual,
- *  the filled shield for Auto, the outline shield for Skip all. */
+/** The three levels, as the global control sets them: the hand for
+ *  Supervised, the filled shield for Auto, the open lock for Full access. */
 export function Levels() {
   return (
     <div className="hs-shell" style={row}>

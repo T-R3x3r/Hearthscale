@@ -269,12 +269,12 @@ export const TreeChevronGlyph = remix('tree-chevron', 'arrow-right-s-line');
 export const TuneGlyph = remix('tune', 'equalizer-fill');
 /** Copy a message. @category Icons */
 export const CopyGlyph = remix('copy', 'file-copy-fill', 13);
-/** The permission level Manual. @category Icons */
+/** The permission level Supervised. @category Icons */
 export const LevelManualGlyph = remix('level-manual', 'hand');
 /** The permission level Auto. @category Icons */
 export const LevelAutoGlyph = remix('level-auto', 'shield-check-fill');
-/** The permission level Skip all: an empty shield, stopping nothing. @category Icons */
-export const LevelSkipGlyph = remix('level-skip', 'shield-line');
+/** The permission level Full access: an open lock. @category Icons */
+export const LevelSkipGlyph = remix('level-skip', 'lock-unlock-line');
 /** Integrations settings. @category Icons */
 export const IntegrationsGlyph = remix('integrations', 'puzzle-fill');
 /** Skills settings. @category Icons */

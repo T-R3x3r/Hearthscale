@@ -4039,3 +4039,15 @@ the composer the same control is plain: Manual, Auto and Skip all, with no
 *Follow the global level* row, no words under a row and no foot lines. The
 check sits on the level in force, and a pick sets the app's own level.
 *Follow the global level* is set from the app's settings page.
+
+
+### The levels are Supervised, Auto and Full access - 2026-09-11
+
+Plan 05's level names change in every surface: Manual is **Supervised**, Auto
+stays **Auto**, and Skip all is **Full access**, marked by an open lock in
+the surrounding ink rather than an orange shield. The ids `manual`, `auto`
+and `skip` stay. Wherever the level is set, the control shows the mark with
+the level's name and a chevron, as text until it is pressed, when it takes
+the glass plate; each menu row carries one line under its name. The
+composer's menu of 2026-09-11 keeps that line and stays without the follow
+row and the foot lines.

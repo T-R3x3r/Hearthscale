@@ -1,6 +1,6 @@
 import { LevelSkipGlyph } from '@hearthscale/ui';
 
-// The permission level Skip all — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
+// The permission level Full access — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',

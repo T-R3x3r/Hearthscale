@@ -1,16 +1,20 @@
 /**
- * The permission level as one control: the mark of the level in force, and
- * a menu that sets it. A `global` scope offers the three levels; an `app`
- * scope offers them under *Follow the global level*, which is what `null`
- * means. The two foot lines travel with the control, so the floor and the
- * unfenced-shell consequence are stated wherever the level is set. A
- * `plain` control offers the three levels alone, with no words under them
- * and no foot lines: a composer's menu, where the level is switched, not
- * explained.
+ * The permission level as one control: the mark and the name of the level
+ * in force, and a menu that sets it. A `global` scope offers the three
+ * levels; an `app` scope offers them under *Follow the global level*, which
+ * is what `null` means. The two foot lines travel with the control, so the
+ * floor and the unfenced-shell consequence are stated wherever the level is
+ * set. A `plain` control offers the three levels alone, with no follow row
+ * and no foot lines: a composer's menu, where the level is switched.
  */
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { LevelAutoGlyph, LevelManualGlyph, LevelSkipGlyph } from './shell-icons.js';
+import {
+  ChevronDownGlyph,
+  LevelAutoGlyph,
+  LevelManualGlyph,
+  LevelSkipGlyph,
+} from './shell-icons.js';
 import { anchorFrom, MenuSurface, MItem, MSection, type MenuAnchor } from './ShellMenu.js';
 
 export type PermissionLevel = 'manual' | 'auto' | 'skip';
@@ -18,30 +22,22 @@ export type PermissionLevel = 'manual' | 'auto' | 'skip';
 /** The words the menu prints, for a surface that names a level beside the
  *  control. */
 export const PERMISSION_LEVEL_LABELS: Record<PermissionLevel, string> = {
-  manual: 'Manual',
+  manual: 'Supervised',
   auto: 'Auto',
-  skip: 'Skip all',
+  skip: 'Full access',
 };
 
+/** The marks take the surrounding ink, so a level is never a colour. */
 const MARKS: Record<PermissionLevel, ReactNode> = {
-  manual: <LevelManualGlyph size={14} style={{ color: 'var(--dim)' }} />,
-  auto: <LevelAutoGlyph size={14} style={{ color: 'var(--text)' }} />,
-  skip: <LevelSkipGlyph size={14} style={{ color: 'var(--accent)' }} />,
+  manual: <LevelManualGlyph size={14} />,
+  auto: <LevelAutoGlyph size={14} />,
+  skip: <LevelSkipGlyph size={14} />,
 };
 
 const ROWS: { level: PermissionLevel; sub: string }[] = [
-  {
-    level: 'manual',
-    sub: 'Asks before it changes anything on this computer, and before it reaches anything off it.',
-  },
-  {
-    level: 'auto',
-    sub: 'Reviews every command and runs the safe ones. Changes files without asking. Still asks the first time it reaches a website or a connector.',
-  },
-  {
-    level: 'skip',
-    sub: 'Nothing asks that can be answered inside a conversation.',
-  },
+  { level: 'manual', sub: 'Asks before commands and file changes.' },
+  { level: 'auto', sub: 'Runs safe commands and edits, asks for the rest.' },
+  { level: 'skip', sub: 'Runs commands and edits without asking.' },
 ];
 
 const FLOOR =
@@ -65,8 +61,8 @@ export interface PermissionLevelControlProps {
    * left of a window's foot rises.
    */
   dir?: 'down' | 'up';
-  /** Three rows and nothing else: no follow row, no words under a row, no
-   *  foot lines. The check sits on the level in force. */
+  /** The three levels and nothing else: no follow row and no foot lines.
+   *  The check sits on the level in force. */
   plain?: boolean;
 }
 
@@ -88,10 +84,12 @@ export function PermissionLevelControl({
     setMenu(null);
     onChange(next);
   };
+  // The control reads as text until it is pressed: the glass plate is drawn
+  // only while its menu is open.
   return (
     <span style={{ flex: 'none' }}>
       <span
-        className="hs-glassbtn"
+        className={menu ? 'hs-glassbtn' : 'hs-hovink'}
         onClick={(e) =>
           setMenu(
             menu
@@ -102,15 +100,19 @@ export function PermissionLevelControl({
         style={{
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center',
-          minWidth: 30,
+          gap: 6,
           height: 26,
           padding: '0 8px',
+          borderRadius: 'var(--r-row)',
+          fontSize: 'var(--fs-body)',
+          color: menu ? 'var(--text)' : 'var(--mut)',
           cursor: 'pointer',
           userSelect: 'none',
         }}
       >
         {MARKS[inForce]}
+        <span>{PERMISSION_LEVEL_LABELS[inForce]}</span>
+        <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />
       </span>
       {menu &&
         createPortal(
@@ -118,8 +120,8 @@ export function PermissionLevelControl({
             anchor={menu.anchor}
             align={dir === 'down' ? 'right' : 'left'}
             dir={dir}
-            minWidth={plain ? 160 : 288}
-            maxWidth={plain ? 160 : 288}
+            minWidth={330}
+            maxWidth={330}
             onDismiss={() => setMenu(null)}
           >
             {scope === 'app' && !plain && (
@@ -135,7 +137,7 @@ export function PermissionLevelControl({
                 key={row.level}
                 icon={MARKS[row.level]}
                 label={PERMISSION_LEVEL_LABELS[row.level]}
-                {...(plain ? {} : { sub: row.sub })}
+                sub={row.sub}
                 checked={row.level === (plain ? inForce : level)}
                 onClick={() => pick(row.level)}
               />
