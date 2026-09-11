@@ -38,6 +38,7 @@ export function MenuSurface({
   dir = 'down',
   minWidth = 180,
   maxWidth,
+  maxHeight,
   onDismiss,
   children,
 }: {
@@ -48,6 +49,8 @@ export function MenuSurface({
   /** Caps a menu whose rows carry prose, which would otherwise stretch to
    *  the width of the longest sentence. */
   maxWidth?: number;
+  /** Caps a long list, which then scrolls, opened on its selected row. */
+  maxHeight?: number;
   onDismiss: () => void;
   children: ReactNode;
 }) {
@@ -85,7 +88,7 @@ export function MenuSurface({
               const surface = elements.floating.firstElementChild as HTMLElement;
               surface.style.minWidth = `${Math.max(0, Math.min(minWidth, availableWidth))}px`;
               surface.style.maxWidth = `${Math.max(0, Math.min(maxWidth ?? Infinity, availableWidth))}px`;
-              surface.style.maxHeight = `${Math.max(0, availableHeight)}px`;
+              surface.style.maxHeight = `${Math.max(0, Math.min(maxHeight ?? Infinity, availableHeight))}px`;
             },
           }),
         ],
@@ -98,7 +101,7 @@ export function MenuSurface({
       live = false;
       cleanup();
     };
-  }, [anchor.element, align, dir, minWidth, maxWidth]);
+  }, [anchor.element, align, dir, minWidth, maxWidth, maxHeight]);
   return (
     <div
       ref={menu}

@@ -57,8 +57,21 @@ function MarkdownMain({ app }: { app: string }) {
  *  dialog — takes the realms down while it is open. */
 export const RealmsShown = createContext(true);
 
+/** The ancestors whose overflow clips what is inside them. */
+function clippers(element: HTMLElement): HTMLElement[] {
+  const found: HTMLElement[] = [];
+  for (let e = element.parentElement; e; e = e.parentElement) {
+    const style = getComputedStyle(e);
+    if (style.overflowX !== 'visible' || style.overflowY !== 'visible') found.push(e);
+  }
+  return found;
+}
+
 /** Reserves a region for the app's realm: the shell reports the bounds,
- *  the main process docks the `WebContentsView`, and unmounting hides it. */
+ *  the main process docks the `WebContentsView`, and unmounting hides it.
+ *  A view is not clipped by the page's overflow the way an element is, so
+ *  the bounds are cut to every clipping ancestor, and those ancestors are
+ *  watched too: a panel closing or sliding narrows the view with it. */
 export function RealmSlot({
   app,
   slot,
@@ -71,19 +84,30 @@ export function RealmSlot({
   useEffect(() => {
     const element = ref.current;
     if (!element || !shown) return;
+    const clipping = clippers(element);
     const report = () => {
-      const rect = element.getBoundingClientRect();
+      let left = -Infinity;
+      let top = -Infinity;
+      let right = Infinity;
+      let bottom = Infinity;
+      for (const box of [element, ...clipping]) {
+        const rect = box.getBoundingClientRect();
+        left = Math.max(left, rect.left);
+        top = Math.max(top, rect.top);
+        right = Math.min(right, rect.right);
+        bottom = Math.min(bottom, rect.bottom);
+      }
       const zoom = window.hearthscale.zoomFactor();
       window.hearthscale.realmShow(app, slot, {
-        x: Math.round(rect.x * zoom),
-        y: Math.round(rect.y * zoom),
-        width: Math.round(rect.width * zoom),
-        height: Math.round(rect.height * zoom),
+        x: Math.round(left * zoom),
+        y: Math.round(top * zoom),
+        width: Math.max(0, Math.round((right - left) * zoom)),
+        height: Math.max(0, Math.round((bottom - top) * zoom)),
       });
     };
     report();
     const observer = new ResizeObserver(report);
-    observer.observe(element);
+    for (const box of [element, ...clipping]) observer.observe(box);
     window.addEventListener('resize', report);
     return () => {
       observer.disconnect();

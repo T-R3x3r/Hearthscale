@@ -32,6 +32,9 @@ import {
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** About ten rows of a date or time list before it scrolls. */
+const PICKER_HEIGHT = 380;
+
 interface Form {
   app: string;
   title: string;
@@ -427,6 +430,7 @@ export function Detail({
                     options={dateOptions(once.date)}
                     onPick={(date) => rhythm({ once: `${date}T${once.time}` })}
                     minWidth={150}
+                    menuHeight={PICKER_HEIGHT}
                   />
                 }
               />
@@ -438,6 +442,7 @@ export function Detail({
                     options={timeOptions(once.time)}
                     onPick={(time) => rhythm({ once: `${once.date}T${time}` })}
                     minWidth={90}
+                    menuHeight={PICKER_HEIGHT}
                   />
                 }
               />
@@ -466,6 +471,7 @@ export function Detail({
                   options={timeOptions(form.rhythm.at)}
                   onPick={(at) => rhythm({ at })}
                   minWidth={90}
+                  menuHeight={PICKER_HEIGHT}
                 />
               }
             />

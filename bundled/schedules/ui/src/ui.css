@@ -1,5 +1,5 @@
 /* The Schedules app's own rules, over the design system the realm serves.
-   The page fills the slot and sits left with a title over the list; the
+   The page fills the slot and sits centred with a title over the list; the
    prompt and the title read as settings fields; the panel's header carries
    the state word. */
 .hs-realm .hs-settings-scroll {
@@ -11,7 +11,8 @@
   --hov: color-mix(in srgb, var(--card) 65%, var(--win));
   box-sizing: border-box;
   width: 100%;
-  max-width: 820px;
+  max-width: calc(var(--content-width) + 80px);
+  margin: 0 auto;
   padding: 36px 40px 40px;
   display: flex;
   flex-direction: column;

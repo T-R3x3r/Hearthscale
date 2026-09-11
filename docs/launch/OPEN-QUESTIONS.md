@@ -4134,6 +4134,19 @@ connectors (tools attached by the user) and placed panels (a surface placed
 by the user) as the passive third relation between apps, and the click that
 acts on the data is the consent.
 
+### A realm's view is cut to the page's clipping, and toolbar tips open beside their buttons - 2026-09-12
+
+An app's view is an operating-system view above the page, which no
+`overflow: hidden` on the page cuts. The slot that reserves its region
+therefore reports bounds cut to every clipping ancestor and watches those
+ancestors for size changes, so a panel closing, sliding or being dragged
+narrows the app's view with it, to nothing when the panel is shut. For the
+same reason a toolbar tip opens beside its button, inside the toolbar row,
+where the row below may be an app's own view. An app's page sits centred in
+its view the way a conversation does. A time is picked from ten rows before
+the list scrolls. Plan 06's panel section carries the views; plan 09 the
+tips.
+
 ### Focus and selection never wear the accent - 2026-09-12
 
 No control takes an accent outline when it is pressed, selected or

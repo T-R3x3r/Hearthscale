@@ -1387,7 +1387,7 @@ export function Shell() {
                     >
                       {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
                       <Tip
-                        style={{ top: 34, left: 0 }}
+                        style={{ top: 1, left: 34 }}
                         title="Toggle sidebar"
                         chip={keyChip('sidebar.toggle')}
                       />
@@ -1448,7 +1448,7 @@ export function Shell() {
                       >
                         {panel.open ? <PanelOpenGlyph size={16} /> : <PanelClosedGlyph size={16} />}
                         <Tip
-                          style={{ top: 34, right: 0 }}
+                          style={{ top: 1, right: 34 }}
                           title="Toggle panel"
                           chip={keyChip('panel.toggle')}
                         />

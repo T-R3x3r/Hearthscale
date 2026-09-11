@@ -159,6 +159,7 @@ export function SettingsSelect<T extends string>({
   options,
   onPick,
   minWidth = 180,
+  menuHeight,
   placeholder,
 }: {
   value: T;
@@ -167,6 +168,8 @@ export function SettingsSelect<T extends string>({
   options: { value: T; label: string; sub?: string; disabled?: boolean }[];
   onPick: (value: T) => void;
   minWidth?: number;
+  /** Caps the menu of a long list, which then scrolls. */
+  menuHeight?: number;
   placeholder?: string;
 }) {
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
@@ -186,7 +189,12 @@ export function SettingsSelect<T extends string>({
       </span>
       {anchor &&
         createPortal(
-          <MenuSurface anchor={anchor} onDismiss={() => setAnchor(null)} minWidth={minWidth}>
+          <MenuSurface
+            anchor={anchor}
+            onDismiss={() => setAnchor(null)}
+            minWidth={minWidth}
+            {...(menuHeight !== undefined && { maxHeight: menuHeight })}
+          >
             {options.map((option) => (
               <MItem
                 key={option.value}
