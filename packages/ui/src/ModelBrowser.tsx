@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 export function ModelBrowser({ list, detail }: { list: ReactNode; detail: ReactNode }) {
   return (
@@ -9,9 +9,17 @@ export function ModelBrowser({ list, detail }: { list: ReactNode; detail: ReactN
   );
 }
 
-export function ModelTile({ size, children }: { size: number; children: ReactNode }) {
+export function ModelTile({
+  size,
+  style,
+  children,
+}: {
+  size: number;
+  style?: CSSProperties | undefined;
+  children: ReactNode;
+}) {
   return (
-    <span className="hs-model-tile" style={{ width: size, height: size }}>
+    <span className="hs-model-tile" style={{ width: size, height: size, ...style }}>
       {children}
     </span>
   );

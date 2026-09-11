@@ -113,7 +113,9 @@ function Tile({ brand, author, size }: { brand: Brand | null; author: string; si
   const [source, setSource] = useState<'organizations' | 'users' | 'none'>('organizations');
   useEffect(() => setSource('organizations'), [author]);
   return (
-    <ModelTile size={size}>
+    // The tile is white with dark ink, as Hugging Face draws a maker's
+    // avatar, so a transparent logo keeps its shape on the dark scheme.
+    <ModelTile size={size} style={{ background: '#fff', color: '#111' }}>
       {brand ? (
         <BrandMark brand={brand} size={Math.round(size * 0.58)} />
       ) : source === 'none' ? (
