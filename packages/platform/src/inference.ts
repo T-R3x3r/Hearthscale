@@ -1978,6 +1978,7 @@ function toWire(request: ChatCompletionRequest): unknown {
     stream_options: { include_usage: true },
     messages: request.messages.map(toWireMessage),
     ...(request.maxTokens !== undefined && { max_tokens: request.maxTokens }),
+    ...(request.temperature !== undefined && { temperature: request.temperature }),
     ...(request.tools?.length && {
       tools: request.tools.map((t) => ({
         type: 'function',

@@ -19,7 +19,6 @@ import {
   parseAppManifest,
   type AppCatalogEntry,
   type AppManifest,
-  type Ask,
   type PlatformEvent,
   type Principal,
   type SessionEntry,
@@ -992,7 +991,7 @@ export class AppSupervisor {
   private buildBashTool(subject: string, appId: string): Tool {
     if (!this.options.sandbox.enforced()) return bashTool(subject);
     return this.options.sandbox.bashTool(subject, appId, async (facts, sessionId, signal, run) => {
-      if (this.levelAnswersViolation(appId, facts)) {
+      if (this.levelAnswersViolation(appId)) {
         run.consent({ ask: 'sandbox.violation', decision: 'allowed', by: 'level' });
         return true;
       }
@@ -1007,15 +1006,10 @@ export class AppSupervisor {
     });
   }
 
-  /** The level's answer to a sandbox violation, by the card's shape. A
-   *  host leaves the machine, so `auto` keeps that card and only the
-   *  skip silences it; a denied path and a command too long to
-   *  pre-check both stay on this machine, so `auto` answers them. Facts
-   *  carrying paths and hosts together are a host card. */
-  private levelAnswersViolation(appId: string, facts: Ask['facts']): boolean {
-    const level = this.options.levels.levelFor(appId);
-    if (level === 'skip') return true;
-    return level === 'auto' && !facts.hosts?.length;
+  /** The level's answer to a sandbox violation: Auto and Full access
+   *  answer every card, whatever its shape, because neither level asks. */
+  private levelAnswersViolation(appId: string): boolean {
+    return this.options.levels.levelFor(appId) !== 'manual';
   }
 
   private readonly sandboxRuns = new Map<string, Promise<{ exitCode: number; output: string }>>();
@@ -1353,7 +1347,9 @@ export class AppSupervisor {
               g.capability === 'sessions.spawn' &&
               g.subject === subject,
           );
-        if (!held) {
+        // Auto and Full access answer the card and mint no grant, as the
+        // origin gate does.
+        if (!held && this.options.levels.levelFor(id) === 'manual') {
           const resolution = await this.options.broker.ask(
             'sessions.spawn',
             principal,
@@ -1522,6 +1518,8 @@ export class AppSupervisor {
     const consentSchedule = async (subject: string, run?: ToolRun): Promise<void> => {
       const holder: Principal = { kind: 'app', id: subject };
       if (this.options.grants.covers(holder, 'schedule', subject)) return;
+      // Auto and Full access answer the card and mint no grant.
+      if (this.options.levels.levelFor(subject) !== 'manual') return;
       const label = `${subject} may schedule its own reminders`;
       const resolution = await this.options.broker.ask(
         'schedule',

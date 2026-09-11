@@ -46,6 +46,9 @@ export interface ChatCompletionRequest {
   tools?: ToolDefinition[];
   /** The ceiling on the reply, where the caller has one. */
   maxTokens?: number;
+  /** The sampling temperature, where the caller pins one: zero for a
+   *  verdict that must not vary between two identical asks. */
+  temperature?: number;
 }
 
 export interface ToolDefinition {

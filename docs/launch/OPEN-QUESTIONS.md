@@ -4095,3 +4095,11 @@ never told of a refusal is dropped with the card it protected. The file kit
 opens any path at Auto and Full access, so the gate, not the kit, decides.
 Deletions are shell commands and are reviewed like any other. Supervised is
 unchanged.
+
+Found the same day: three in-conversation cards still bypassed the level —
+the sandbox violation that names a host, `sessions.spawn`, and the first
+`schedule` — and now Auto and Full access answer all three. The reviewer's
+instructions are cut to six lines and its transcript sets the user's latest
+message apart, because on a 4B model the long instructions read an explicit
+ask as neutral; the review runs at temperature zero, which the completion
+request now carries, so two identical asks get one verdict.
