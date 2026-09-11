@@ -61,10 +61,13 @@ export function SettingsHeader({
   plate,
   name,
   sub,
+  action,
 }: {
   plate: ReactNode;
   name: string;
   sub?: ReactNode;
+  /** A control at the header's far end, such as the page's on/off switch. */
+  action?: ReactNode;
 }) {
   return (
     <div className="hs-sethead">
@@ -73,6 +76,7 @@ export function SettingsHeader({
         <span className="hs-settings-name">{name}</span>
         {sub !== undefined && <span className="hs-settings-sub">{sub}</span>}
       </span>
+      {action && <span className="hs-sethead-action">{action}</span>}
     </div>
   );
 }

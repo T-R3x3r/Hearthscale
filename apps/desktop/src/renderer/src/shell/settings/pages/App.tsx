@@ -4,7 +4,7 @@
  * it, its schedules and its sessions.
  * The About list is the enable card: the exact facts the user consents to.
  */
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { isPlugin, meetsModelRequirement, modelRequirementWords } from '@hearthscale/contract';
 import type {
   AppAgent,
@@ -160,8 +160,15 @@ export function AppPage({
       null)
     : null;
   const bytes = sessions.reduce((n, s) => n + s.bytes, 0);
-  /** Beside Disable where there is one, and on its own where the app was
-   *  never enabled. A bundled or dev-linked folder offers none. */
+  /** The block that carries the consent an app still owes: the review
+   *  box, or the enable card. The header's switch leads there when it is
+   *  turned on for an app that is not yet enabled. */
+  const consent = useRef<HTMLDivElement>(null);
+  const flip = (on: boolean) => {
+    if (!on) void disableApp(id).then(onAppsChanged);
+    else consent.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  /** A bundled or dev-linked folder offers none. */
   const removeButton = app.removable ? (
     <SettingsButton
       danger
@@ -195,9 +202,18 @@ export function AppPage({
           </span>
         }
         name={app.manifest.name}
+        action={
+          <Toggle
+            aria-label={`${app.manifest.name} on`}
+            checked={app.state === 'enabled'}
+            disabled={app.state === 'quarantined'}
+            onChange={flip}
+          />
+        }
       />
       {app.state === 'needs-review' && (
         <div
+          ref={consent}
           style={{
             margin: '10px 0 4px',
             padding: '12px 18px',
@@ -243,6 +259,7 @@ export function AppPage({
 
       <EnableCard
         app={app}
+        {...(app.state === 'found' && { anchor: consent })}
         onEnabled={onAppsChanged}
         update={
           update && (
@@ -557,19 +574,7 @@ export function AppPage({
           </div>
         </>
       )}
-      {app.state === 'enabled' && (
-        <div className="hs-settings-management">
-          <SettingsButton
-            icon={<LockClosedGlyph size={13} />}
-            label={`Disable ${app.manifest.name}`}
-            onClick={() => void disableApp(id).then(onAppsChanged)}
-          />
-          {removeButton}
-        </div>
-      )}
-      {app.state !== 'enabled' && removeButton && (
-        <div className="hs-settings-management">{removeButton}</div>
-      )}
+      {removeButton && <div className="hs-settings-management">{removeButton}</div>}
       {doomed && (
         <ShellConfirm
           title={`Remove ${app.manifest.name}?`}

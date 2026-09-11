@@ -150,6 +150,9 @@ function checkTiming(spec: { spec?: string; once?: string; timezone?: string }):
   if (spec.once !== undefined && Number.isNaN(Date.parse(spec.once))) {
     throw new Error(`"once" is not a date: ${spec.once}`);
   }
+  if (spec.once !== undefined && Date.parse(spec.once) <= Date.now()) {
+    throw new Error(`"once" has already passed: ${spec.once}`);
+  }
   if (spec.spec !== undefined && !spec.spec.startsWith('@every ')) {
     try {
       new Cron(spec.spec, { timezone: spec.timezone ?? hostZone() }).stop();
@@ -295,7 +298,8 @@ export class Scheduler {
       delete next.once;
       delete next.spent;
     }
-    checkTiming(next);
+    // A one-shot that fired keeps its past instant through any other change.
+    if (patch.once !== undefined || patch.spec !== undefined) checkTiming(next);
     Object.assign(entry, next);
     for (const key of ['spec', 'once', 'spent'] as const) {
       if (next[key] === undefined) delete entry[key];

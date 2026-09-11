@@ -1,7 +1,7 @@
 {
   "id": "schedules",
   "name": "Schedules",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": 1,
   "description": "The one place every recurring reminder and scheduled task is authored and listed. An agent that attaches it can schedule a future turn of its own, retime it, switch it off and remove it; the core owns the timer, so a trigger fires whether or not anything is running.",
   "icon": "icon.svg",
@@ -11,6 +11,10 @@
   },
   "publishes": {
     "connector": "schedules"
+  },
+  "contributes": {
+    "main": { "title": "Schedules", "kind": "own" },
+    "panels": [{ "id": "schedule", "title": "New schedule", "kind": "own", "instances": "many" }]
   },
   "uses": ["scheduler", "scheduler.all"],
   "tools": [

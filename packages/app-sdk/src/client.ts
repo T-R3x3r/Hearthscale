@@ -29,7 +29,8 @@ export interface AppClient {
   panel(id: string, render: SlotRenderer): () => void;
   /** Tabs of this app's own panels, in the window the app is drawn in. A
    *  many-instance panel opens once per key; a key already open is
-   *  focused. */
+   *  focused, and retitled where a title is given. Closing names the
+   *  instance by its key, or the fresh one opened without a key. */
   panels: {
     open(o: { id: string; key?: string; title?: string }): Promise<void>;
     close(o: { id: string; key?: string }): Promise<void>;

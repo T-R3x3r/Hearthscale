@@ -597,7 +597,12 @@ async function installBundledApps(bundledDir: string, appsDir: string): Promise<
       }
       if (installedVersion === shipped.version) continue;
       await rm(target, { recursive: true, force: true });
-      await cp(source, target, { recursive: true });
+      // A `ui` folder is the page's source, built into the `ui.js` and
+      // `ui.css` beside the manifest; the installed copy runs without it.
+      await cp(source, target, {
+        recursive: true,
+        filter: (path) => path !== join(source, 'ui'),
+      });
     } catch (e) {
       console.warn(`bundled app ${folder}: ${e instanceof Error ? e.message : e}`);
     }

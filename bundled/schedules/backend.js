@@ -1,11 +1,12 @@
 'use strict';
 /**
- * The schedules plugin's backend (§7.9, §7.11): the authoring surface for
- * a timer the core keeps. Every tool body is one `ctx.schedule.*` call
- * plus the sentence the model reads back — the core resolves the subject
- * from the running call, so a trigger created here belongs to the app
- * whose turn called the tool, fires in that app's agent, and is listed
- * and revoked under that app's name.
+ * The Schedules app's backend (§7.9, §7.11): the authoring surface for a
+ * timer the core keeps. Its four tools serve agents — the core resolves
+ * the subject from the running call, so a trigger created through a tool
+ * belongs to the app whose turn called it, fires in that app's agent, and
+ * is listed and revoked under that app's name. Its call handlers serve the
+ * app's own page, which lists and authors every app's schedules under
+ * `scheduler.all`, consented at enable.
  */
 const { defineApp, p } = require('@hearthscale/app');
 
@@ -27,6 +28,28 @@ function describe(entry) {
   if (entry.nextRunAt) notes.push(`next fires ${entry.nextRunAt}`);
   if (entry.lastFiredAt) notes.push(`last fired ${entry.lastFiredAt}`);
   return `${entry.id} "${entry.title}" — ${notes.join(', ')}\n  ${entry.prompt}`;
+}
+
+/** The suggestions in an app's `extends.schedules` block, each one a
+ *  title, a prompt and a rhythm; a block of another shape offers none. */
+function suggestionsOf(app, data) {
+  const list = data && typeof data === 'object' ? data.suggestions : null;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((s) => {
+    if (!s || typeof s !== 'object') return [];
+    if (typeof s.title !== 'string' || typeof s.prompt !== 'string') return [];
+    if (!['daily', 'weekdays', 'weekly', 'monthly'].includes(s.repeat)) return [];
+    return [
+      {
+        app,
+        title: s.title,
+        prompt: s.prompt,
+        repeat: s.repeat,
+        ...(typeof s.on === 'string' && { on: s.on }),
+        ...(typeof s.at === 'string' && { at: s.at }),
+      },
+    ];
+  });
 }
 
 module.exports = defineApp({
@@ -140,6 +163,61 @@ module.exports = defineApp({
         await ctx.schedule.remove(String(args.id));
         return `Removed "${String(args.id)}". It fires no more.`;
       },
+    });
+
+    /** Every slot of the page hears that the record changed. */
+    const changed = () => ctx.events.emit({ type: 'changed', data: null, durable: false });
+
+    // The page's calls: each one reads or writes through the capability
+    // and answers what the page draws.
+    await ctx.call(async (name, body) => {
+      const args = body && typeof body === 'object' ? body : {};
+      switch (name) {
+        case 'list': {
+          const [schedules, apps, blocks] = await Promise.all([
+            ctx.schedules.all(),
+            ctx.apps.list(),
+            ctx.extensions(),
+          ]);
+          return {
+            schedules,
+            apps,
+            suggestions: blocks.flatMap((b) => suggestionsOf(b.app, b.data)),
+          };
+        }
+        case 'history': {
+          const schedules = await ctx.schedules.all();
+          const rows = [];
+          for (const s of schedules) {
+            for (const run of await ctx.schedules.runs(s.id)) rows.push({ schedule: s.id, ...run });
+          }
+          return rows.sort((a, b) => (a.at < b.at ? 1 : -1));
+        }
+        case 'runs':
+          return ctx.schedules.runs(String(args.id));
+        case 'choices': {
+          const app = String(args.app);
+          const [models, projects] = await Promise.all([
+            ctx.models.for(app),
+            ctx.projects.list(app),
+          ]);
+          return { ...models, projects };
+        }
+        case 'create':
+          await ctx.schedules.createFor(String(args.app), args.draft);
+          await changed();
+          return null;
+        case 'set':
+          await ctx.schedules.setFor(String(args.app), String(args.id), args.patch);
+          await changed();
+          return null;
+        case 'remove':
+          await ctx.schedules.removeFor(String(args.app), String(args.id));
+          await changed();
+          return null;
+        default:
+          throw new Error(`no such call: ${name}`);
+      }
     });
   },
 });

@@ -3,7 +3,7 @@
  * card, drawn the same on the app's own settings page and inside the
  * first-run flow.
  */
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { isPlugin, modelRequirementWords } from '@hearthscale/contract';
 import type { AppCatalogEntry } from '@hearthscale/contract';
 import { SettingsButton, SettingsSection } from '@hearthscale/ui';
@@ -20,17 +20,22 @@ const STATE: Record<AppCatalogEntry['state'], [string, string]> = {
 export function EnableCard({
   app,
   update,
+  anchor,
   onEnabled,
 }: {
   app: AppCatalogEntry;
   /** The version the Marketplace offers, on the surface that draws one. */
   update?: ReactNode;
+  /** The card's heading, for a page that scrolls the reader to it. */
+  anchor?: RefObject<HTMLDivElement>;
   onEnabled: () => void;
 }) {
   const [stateLabel, stateColor] = STATE[app.state];
   return (
     <>
-      <SettingsSection>Information</SettingsSection>
+      <div ref={anchor}>
+        <SettingsSection>Information</SettingsSection>
+      </div>
       {app.manifest.description && <FactRow label="Description" value={app.manifest.description} />}
       <FactRow label="Kind" value={isPlugin(app.manifest) ? 'Plugin' : 'App'} />
       <FactRow label="Version" value={app.manifest.version} />

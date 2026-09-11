@@ -54,8 +54,12 @@ ipcRenderer.on('hs:realm:appearance', (_event, next: RealmAppearance) => {
 contextBridge.exposeInMainWorld('hearthscale', {
   app: { id: info.id, name: info.name, version: info.version },
 
-  call: (name: string, body?: unknown): Promise<unknown> =>
-    ipcRenderer.invoke('hs:realm:call', name, body ?? null),
+  call: async (name: string, body?: unknown): Promise<unknown> => {
+    const answer = (await ipcRenderer.invoke('hs:realm:call', name, body ?? null)) as
+      { value: unknown } | { error: string };
+    if ('error' in answer) throw new Error(answer.error);
+    return answer.value;
+  },
 
   events: (type: string, fn: (data: unknown) => void): (() => void) => {
     const listener = (_event: unknown, frame: { name: string; data: unknown }) => {

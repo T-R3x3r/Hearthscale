@@ -51,6 +51,12 @@
   display: flex;
 }
 
+.hs-sethead-action {
+  flex: none;
+  display: flex;
+  margin-left: auto;
+}
+
 .hs-settings-heading {
   display: flex;
   flex-direction: column;

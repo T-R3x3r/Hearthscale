@@ -741,8 +741,14 @@ export function Shell() {
           ? undefined
           : panel.tabs.find((t) => t.kind === kind && t.key === key)
         : panel.tabs.find((t) => t.kind === kind);
+    // An open instance is focused, and takes the title the request carries.
     if (existing) {
-      patchPanel({ open: true, active: existing.id });
+      const title = request.title ?? existing.title;
+      const tabs =
+        title === existing.title
+          ? panel.tabs
+          : panel.tabs.map((t) => (t.id === existing.id ? { ...t, title } : t));
+      patchPanel({ open: true, active: existing.id, tabs });
       return;
     }
     const tab: PanelTab = {
@@ -753,11 +759,10 @@ export function Shell() {
     };
     patchPanel({ open: true, tabs: [...panel.tabs, tab], active: tab.id });
   };
+  /** Closes the instance opened with `key`; no key names the fresh one. */
   const closeAppPanel = (target: AppPanel, key: string | undefined) => {
     const kind = `app:${target.app}/${target.id}`;
-    const tabs = panel.tabs.filter(
-      (t) => !(t.kind === kind && (key === undefined || t.key === key)),
-    );
+    const tabs = panel.tabs.filter((t) => !(t.kind === kind && t.key === key));
     if (tabs.length === panel.tabs.length) return;
     patchPanel({
       tabs,

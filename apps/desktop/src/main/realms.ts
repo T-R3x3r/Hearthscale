@@ -127,12 +127,12 @@ export class RealmManager {
                 name?: string;
                 data?: unknown;
               };
+              // The platform names an app's event `app:<id>/<type>`; the
+              // page hears the type its backend emitted.
               if (event.type === 'app/event' && event.app) {
+                const name = (event.name ?? '').slice(`app:${event.app}/`.length);
                 for (const realm of this.ofApp(event.app)) {
-                  realm.view.webContents.send('hs:realm:event', {
-                    name: event.name,
-                    data: event.data,
-                  });
+                  realm.view.webContents.send('hs:realm:event', { name, data: event.data });
                 }
               }
               if (event.type === 'app/disabled' && event.app) this.close(event.app);
@@ -283,17 +283,26 @@ export class RealmManager {
         : null;
     });
 
-    ipcMain.handle('hs:realm:call', async (event, name: string, body: unknown) => {
-      const appId = this.appOf(event.sender.id);
-      if (!appId || typeof name !== 'string') throw new Error('no realm');
-      const res = await this.api(`/app/${appId}/call`, {
-        method: 'POST',
-        body: JSON.stringify({ name, body }),
-      });
-      const payload = (await res.json()) as { value?: unknown; error?: string };
-      if (!res.ok) throw new Error(payload.error ?? `call failed (${res.status})`);
-      return payload.value ?? null;
-    });
+    // A refusal travels as a value, so the page reads the backend's own
+    // words rather than the IPC layer's wrapping of them.
+    ipcMain.handle(
+      'hs:realm:call',
+      async (
+        event,
+        name: string,
+        body: unknown,
+      ): Promise<{ value: unknown } | { error: string }> => {
+        const appId = this.appOf(event.sender.id);
+        if (!appId || typeof name !== 'string') return { error: 'no realm' };
+        const res = await this.api(`/app/${appId}/call`, {
+          method: 'POST',
+          body: JSON.stringify({ name, body }),
+        });
+        const payload = (await res.json()) as { value?: unknown; error?: string };
+        if (!res.ok) return { error: payload.error ?? `call failed (${res.status})` };
+        return { value: payload.value ?? null };
+      },
+    );
 
     ipcMain.handle('hs:realm:store-get', async (event, key: string) => {
       const appId = this.appOf(event.sender.id);

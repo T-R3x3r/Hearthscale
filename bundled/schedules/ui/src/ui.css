@@ -1,0 +1,60 @@
+/* The Schedules app's own rules, over the design system the realm serves.
+   The page fills the slot, the prompt and the title read as settings
+   fields, and the panel's header carries the state word. */
+.hs-realm .hs-settings-scroll {
+  position: absolute;
+  inset: 0;
+}
+
+.hs-schedule-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 2px 0 10px;
+}
+
+.hs-schedule-state {
+  font-family: var(--font-mono);
+  font-size: var(--fs-pip);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mut);
+}
+
+.hs-schedule-state[data-state='active'] {
+  color: var(--ok);
+}
+
+.hs-schedule-title,
+.hs-schedule-prompt {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: var(--r-row);
+  border: var(--bw) solid var(--cardb);
+  background: var(--hov);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body);
+}
+
+.hs-schedule-title {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semi);
+  margin-bottom: 8px;
+}
+
+.hs-schedule-prompt {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.hs-schedule-when {
+  padding: 4px 8px;
+  border-radius: var(--r-ctl);
+  border: var(--bw) solid var(--cardb);
+  background: var(--hov);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-body);
+}

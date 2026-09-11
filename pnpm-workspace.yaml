@@ -17,6 +17,9 @@ packages:
   - apps/installer/ui
   - packages/*
   - tools/*
+  # A bundled app's page, built with Vite into the `ui.js` and `ui.css`
+  # beside its manifest.
+  - bundled/*/ui
 # One flat node_modules, which is the layout electron-builder packages into
 # the asar; pnpm's isolated store leaves symlinks the archive cannot carry.
 nodeLinker: hoisted

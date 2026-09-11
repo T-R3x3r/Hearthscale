@@ -5,7 +5,7 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
+    "dev": "pnpm --filter @hearthscale/schedules-ui build && electron-vite dev",
     "build": "electron-vite build",
     "package": "node ../../tools/release/package.mjs",
     "start": "electron-vite preview",
@@ -65,7 +65,10 @@
       },
       {
         "from": "../../bundled",
-        "to": "bundled"
+        "to": "bundled",
+        "filter": [
+          "!*/ui/**"
+        ]
       },
       {
         "from": "../../node_modules/@number0",
