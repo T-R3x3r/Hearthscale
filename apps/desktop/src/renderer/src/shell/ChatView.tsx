@@ -46,6 +46,7 @@ import {
   FileChip,
   EditGlyph,
   ForkGlyph,
+  CompactGlyph,
   LiveStatus,
   PermissionCard,
   PermissionLevelControl,
@@ -502,6 +503,9 @@ interface ShellMsg {
   workedMs?: number;
   /** Set when the row is an app-written entry the host renders. */
   appEntry?: { kind: string; app: string; data: unknown; context?: string };
+  /** Set on the first turn of the newest fold's kept tail: everything
+   *  above it is folded into the summary. */
+  compactedBefore?: boolean;
 }
 
 /** The transcript entries of the current branch, folded into the chat
@@ -618,6 +622,8 @@ export interface ChatViewProps {
    *  panel raised — rendered inline in the session on screen rather than a
    *  floating overlay. */
   serverAsk?: ReactNode;
+  /** A fold of this session's history is running. */
+  compacting: boolean;
 }
 
 /** The branch's entries folded into turns: an assistant turn absorbs the
@@ -718,6 +724,17 @@ function turnsFromEntries(entries: SessionEntry[], log: SessionEntry[]): ShellMs
         appEntry: { kind: e.kind, app: e.app, data: e.data, context: e.context },
       });
     }
+  }
+  // The newest fold keeps a tail that starts at one entry; the turn drawn
+  // for it, or the first drawn after it, carries the fold's mark.
+  let tailStart: string | null = null;
+  for (const e of entries) if (e.type === 'compaction') tailStart = e.tailStart;
+  if (tailStart !== null) {
+    const order = new Map(entries.map((e, index) => [e.id, index]));
+    const from = order.get(tailStart);
+    const first =
+      from === undefined ? undefined : turns.find((t) => (order.get(t.id) ?? -1) >= from);
+    if (first) first.compactedBefore = true;
   }
   return turns;
 }
@@ -1293,7 +1310,7 @@ export function ChatView(props: ChatViewProps) {
     [],
   );
 
-  const renderTurn = (id: string) => {
+  const renderTurnBody = (id: string) => {
     const turn = turnById.get(id);
     if (!turn) return null;
     if (turn.appEntry) {
@@ -1357,6 +1374,17 @@ export function ChatView(props: ChatViewProps) {
       />
     );
   };
+  const renderTurn = (id: string) => {
+    const body = renderTurnBody(id);
+    return turnById.get(id)?.compactedBefore ? (
+      <>
+        <ThreadMark>Compacted from here</ThreadMark>
+        {body}
+      </>
+    ) : (
+      body
+    );
+  };
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
@@ -1364,7 +1392,7 @@ export function ChatView(props: ChatViewProps) {
         <ThreadPrimitive.Viewport ref={viewportRef} className="hs-scroll hs-chat-scroll">
           <div className="hs-transcript">
             {props.forkedFrom && (
-              <span className="hs-chat-date">
+              <ThreadMark>
                 Forked from{' '}
                 <span
                   className="hs-hovink hs-inkmut"
@@ -1373,7 +1401,7 @@ export function ChatView(props: ChatViewProps) {
                 >
                   {props.forkedFrom.title}
                 </span>
-              </span>
+              </ThreadMark>
             )}
             <ThreadPrimitive.Messages>
               {({ message }) => renderTurn(message.id)}
@@ -1397,6 +1425,9 @@ export function ChatView(props: ChatViewProps) {
 
             {running && !streamText && !ask && (
               <LiveStatus icon={<ChatIcon name={activity.icon} />} label={activity.text} />
+            )}
+            {props.compacting && !running && (
+              <LiveStatus icon={<CompactGlyph size={14} />} label="Compacting context…" />
             )}
 
             {turnError && <ErrorCard error={turnError} />}
@@ -1666,6 +1697,22 @@ function Composer({
         </div>
       </div>
     </div>
+  );
+}
+
+/** A thin line across the thread with a caption in it: where a fork came
+ *  from, or where a fold's kept tail starts. */
+function ThreadMark({ children }: { children: ReactNode }) {
+  const line = <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />;
+  return (
+    <span
+      className="hs-chat-date"
+      style={{ display: 'flex', alignItems: 'center', gap: 10, alignSelf: 'stretch' }}
+    >
+      {line}
+      <span>{children}</span>
+      {line}
+    </span>
   );
 }
 

@@ -1400,6 +1400,7 @@ export function Shell() {
                             toolIcons={toolIcons}
                             onContext={setCtx}
                             level={composerLevel}
+                            compacting={compacting}
                             serverAsk={
                               globalAsk ? (
                                 <GlobalAskBody
