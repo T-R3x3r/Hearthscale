@@ -116,5 +116,5 @@ contextBridge.exposeInMainWorld('hearthscale', {
     );
   },
 
-  ready: (): void => ipcRenderer.send('hs:realm:ready'),
+  ready: (): void => ipcRenderer.sendToHost('hs:realm:ready'),
 });

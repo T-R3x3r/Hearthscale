@@ -4134,6 +4134,26 @@ connectors (tools attached by the user) and placed panels (a surface placed
 by the user) as the passive third relation between apps, and the click that
 acts on the data is the consent.
 
+### A realm is a guest of the shell page - 2026-09-12
+
+Plan 06's app-drawn body moves from a native view above the page to a guest
+element inside it, the way the browser panel is hosted, on the app's own
+partition with the same platform-served document and the same preload; the
+main process admits a guest whose source is a realm document, pins it to
+its partition and its document, and refuses the rest. The shell tells a
+guest its slot directly and hears its ready; no bounds cross to the main
+process. The reason is the class of bug a native view brings: nothing the
+page draws clips or covers it, so every shell surface that met one, the
+grip, the panel's edge, its maximise, dialogs and tips, needed its own
+rule, and the next one would too. As a guest, an app's panel is the panel
+primitive a conversation's panels are, and a maximised panel's glass shows
+the app's view beneath it. The earlier rules, the clipped bounds, the grip
+margin, the main view coming down under maximise and the tips beside their
+buttons, are deleted. One guest per app draws every instance of its panels,
+so a switch between two of its tabs changes the slot, not the page; a
+switch of app loads that app's page. The dev-run capture hook captures
+guests. Plan 06, dated note under **What a panel can reach**.
+
 ### The panel is the same for an app's view as for a conversation - 2026-09-12
 
 An app's panel view stops short of the grip strip on the panel's left

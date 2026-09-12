@@ -95,7 +95,7 @@ import { AppIcon } from '../appIcons.tsx';
 import { previewKind } from '../artifacts.ts';
 import { baseName } from '../fileIcons.tsx';
 import { levelOf, useLevels } from '../levels.ts';
-import { AppMainView, RealmsShown } from './AppMainView.tsx';
+import { AppMainView } from './AppMainView.tsx';
 import { useBrowserDriver } from '../browserDriver.tsx';
 import { ChatView, type ContextUse, type TerminalQuote } from './ChatView.tsx';
 import {
@@ -1247,7 +1247,7 @@ export function Shell() {
   const walkApp = walk?.app ? (apps.find((a) => a.manifest.id === walk.app) ?? null) : null;
 
   return (
-    <RealmsShown.Provider value={walk === null}>
+    <>
       <div
         className="hs-shell hs-shell-frame"
         data-collapsed={collapsed ? 'true' : 'false'}
@@ -1387,7 +1387,7 @@ export function Shell() {
                     >
                       {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
                       <Tip
-                        style={{ top: 1, left: 34 }}
+                        style={{ top: 34, left: 0 }}
                         title="Toggle sidebar"
                         chip={keyChip('sidebar.toggle')}
                       />
@@ -1448,7 +1448,7 @@ export function Shell() {
                       >
                         {panel.open ? <PanelOpenGlyph size={16} /> : <PanelClosedGlyph size={16} />}
                         <Tip
-                          style={{ top: 1, right: 34 }}
+                          style={{ top: 34, right: 0 }}
                           title="Toggle panel"
                           chip={keyChip('panel.toggle')}
                         />
@@ -1507,11 +1507,7 @@ export function Shell() {
                           />
                         </PlatformEvents.Provider>
                       ) : selAppId ? (
-                        // A maximised panel covers the main view; a realm
-                        // there would still show through, so it comes down.
-                        <RealmsShown.Provider value={walk === null && !(panel.open && panel.full)}>
-                          <AppMainView app={selAppId} kind={mainKind} />
-                        </RealmsShown.Provider>
+                        <AppMainView app={selAppId} kind={mainKind} />
                       ) : (
                         <div className="hs-empty-view">No app is installed.</div>
                       )}
@@ -1994,7 +1990,7 @@ export function Shell() {
 
         {drivenPool}
       </div>
-    </RealmsShown.Provider>
+    </>
   );
 }
 

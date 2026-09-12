@@ -724,7 +724,6 @@ async function start(): Promise<void> {
       console.error('shutdown: the platform did not close cleanly', e);
     }
     await serverApp.stop();
-    realms.closeAll();
     for (const sessionId of [...headlessWindows.keys()]) destroyHeadless(sessionId);
     tray.destroy();
     win.destroy();
@@ -789,16 +788,13 @@ async function start(): Promise<void> {
     win.webContents.on('console-message', (event) => {
       console.log(`[renderer:${event.level}] ${event.message}`);
     });
-    // A realm's WebContentsView paints outside the window capture, so each
-    // attached one lands in its own file beside the window shot.
+    // A guest paints outside the window capture, so each realm lands in
+    // its own file beside the window shot.
     setInterval(async () => {
       const image = await win.capturePage();
       await writeFile(process.env.HEARTHSCALE_SHOT!, image.toPNG());
-      for (const [appId, shot] of await realms.captureAttached()) {
-        await writeFile(
-          `${process.env.HEARTHSCALE_SHOT!}.${appId.replace('/', '.')}.png`,
-          shot.toPNG(),
-        );
+      for (const [appId, shot] of await realms.captureAll()) {
+        await writeFile(`${process.env.HEARTHSCALE_SHOT!}.${appId}.png`, shot.toPNG());
       }
     }, 2500);
   }

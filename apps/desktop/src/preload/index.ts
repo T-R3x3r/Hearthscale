@@ -159,15 +159,6 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** The sandbox's one elevated step, behind a single UAC prompt. */
   sandboxSetup: (): Promise<{ cancelled: boolean; status: string }> =>
     ipcRenderer.invoke('hs:sandbox-setup'),
-  /** Docks an app's realm view over the given shell region; the main
-   *  process owns the view, the shell only names the spot. */
-  realmShow: (
-    app: string,
-    slot: { kind: 'main' | 'panel'; id?: string; key?: string },
-    bounds: { x: number; y: number; width: number; height: number },
-  ): void => ipcRenderer.send('hs:realm:show', app, slot, bounds),
-  realmHide: (app: string, kind: 'main' | 'panel'): void =>
-    ipcRenderer.send('hs:realm:hide', app, kind),
   /** A page asking for a tab of one of its own panels to open or close.
    *  Returns the way to stop listening. */
   onRealmPanel: (

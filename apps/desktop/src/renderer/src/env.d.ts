@@ -77,12 +77,6 @@ interface Window {
     updateInstall(): Promise<UpdateState>;
     updateAuto(on: boolean): Promise<UpdateState>;
     onUpdateChanged(fn: (state: UpdateState) => void): () => void;
-    realmShow(
-      app: string,
-      slot: { kind: 'main' | 'panel'; id?: string; key?: string },
-      bounds: { x: number; y: number; width: number; height: number },
-    ): void;
-    realmHide(app: string, kind: 'main' | 'panel'): void;
     onRealmPanel(
       fn: (request: {
         app: string;

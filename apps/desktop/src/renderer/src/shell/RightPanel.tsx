@@ -395,6 +395,10 @@ export function RightPanel({
   };
 
   const width = state.open ? (state.full ? 100 : clampWidth(state.w)) : 0;
+  const activeTab = state.tabs.find((t) => t.id === state.active);
+  const activePanel = activeTab && appPanels.find((p) => activeTab.kind === `app:${p.app}/${p.id}`);
+  const activeAppPanel =
+    activePanel && activeTab ? { panel: activePanel, key: activeTab.key } : null;
 
   return (
     <>
@@ -488,6 +492,23 @@ export function RightPanel({
             </div>
           )}
 
+          {activeAppPanel && (
+            // One guest per app draws every instance of its panels, so a
+            // switch between two of its tabs changes the slot, not the page.
+            <div className="hs-panel-view-slot" style={{ display: 'flex' }}>
+              <div className="hs-rview hs-panel-realm">
+                <RealmSlot
+                  key={activeAppPanel.panel.app}
+                  app={activeAppPanel.panel.app}
+                  slot={{
+                    kind: 'panel',
+                    id: activeAppPanel.panel.id,
+                    ...(activeAppPanel.key !== undefined && { key: activeAppPanel.key }),
+                  }}
+                />
+              </div>
+            </div>
+          )}
           {state.tabs.map((tab) => (
             <div
               className="hs-panel-view-slot"
@@ -524,36 +545,13 @@ export function RightPanel({
                   />
                 ) : tab.kind === 'preview' ? (
                   <PreviewTab tab={tab} />
-                ) : (
-                  (() => {
-                    // A panel draws here while the window still offers it:
-                    // a placement the user revoked leaves the tab behind and
-                    // the app's realm stops being drawn in this window.
-                    const panel = appPanels.find((p) => tab.kind === `app:${p.app}/${p.id}`);
-                    if (!panel)
-                      return (
-                        <div className="hs-rview hs-panel-unavailable">
-                          This panel is no longer placed here.
-                        </div>
-                      );
-                    // One realm draws every instance of an app's panel, so
-                    // only the tab on screen holds the slot: a hidden tab's
-                    // slot would take the realm from the one showing.
-                    return (
-                      <div className="hs-rview hs-panel-realm">
-                        {tab.id === state.active && (
-                          <RealmSlot
-                            app={panel.app}
-                            slot={{
-                              kind: 'panel',
-                              id: panel.id,
-                              ...(tab.key !== undefined && { key: tab.key }),
-                            }}
-                          />
-                        )}
-                      </div>
-                    );
-                  })()
+                ) : // An app's panel draws in the one guest below, while the
+                // window still offers it: a placement the user revoked
+                // leaves the tab behind and nothing draws in it.
+                appPanels.some((p) => tab.kind === `app:${p.app}/${p.id}`) ? null : (
+                  <div className="hs-rview hs-panel-unavailable">
+                    This panel is no longer placed here.
+                  </div>
                 )}
               </RegisterHistory.Provider>
             </div>

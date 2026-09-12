@@ -109,6 +109,16 @@ Two kinds of panel body exist today.
 | Host-drawn (`browser`, `files`) | the shell renderer | platform routes with the bearer token straight from `window.hearthscale` (`RightPanel.tsx:1396-1399` calls `GET /fs/list`), plus main-process IPC (`hs:file-icon`, `hs:hb:*`) |
 | App-drawn (`app:<id>/<panel>`) | a `WebContentsView` realm on `persist:app-<id>` (`main/realms.ts:117-146`) | exactly the §7.4 bridge: `call`, `events`, `session(id).entries`, `storage`, `roots`, `open`, `onSlot`, `ready` (`preload/realm.ts`) |
 
+_2026-09-12:_ The app-drawn body is **not** a `WebContentsView`. A realm is a
+guest element inside the shell page, on `persist:app-<id>`, loading the same
+platform-served document with the same realm preload, which the main process
+sets when the guest attaches and which no other guest gets. A native view sat
+above the page and was cut by nothing the page drew, so the grip, the panel's
+clipping, its maximise, dialogs and tips each needed a rule of their own; a
+guest is an element, and an app's panel is the panel primitive the
+conversation's panels are, with nothing special. `OPEN-QUESTIONS.md`,
+**A realm is a guest of the shell page**.
+
 The realm document is served by the platform (`packages/platform/src/server.ts:1185`)
 with a CSP built from the manifest: `default-src 'none'`, `script-src 'self'
 'sha256-<boot>'`, `style-src 'self' 'unsafe-inline'`, `img-src 'self' data:`,
