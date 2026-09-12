@@ -24,9 +24,10 @@ import {
   SettingsSection,
   ShellConfirm,
   TrashGlyph,
+  UiIcon,
   type MenuAnchor,
 } from '@hearthscale/ui';
-import type { Backend, HistoryRow, Listing, Schedule, Suggestion } from './client.ts';
+import type { AppFacts, Backend, HistoryRow, Listing, Schedule, Suggestion } from './client.ts';
 import { DAYS, relative, toTiming, words } from './rhythm.ts';
 
 type Filter = 'all' | 'active' | 'paused' | 'completed';
@@ -57,6 +58,21 @@ function StateMark({ live }: { live: boolean }) {
   );
 }
 
+/** The mark of the app a schedule fires in: its own icon, served by the
+ *  platform beside its page, on a plate; the app role's mark where the
+ *  manifest names none. */
+function AppMark({ app }: { app: AppFacts | undefined }) {
+  return (
+    <span className="hs-schedule-app">
+      {app?.icon ? (
+        <img src={`/app/${app.id}/ui/${app.icon}`} alt="" width={22} height={22} />
+      ) : (
+        <UiIcon name="app" size={20} />
+      )}
+    </span>
+  );
+}
+
 /** One line under a row's title: the rhythm, the next fire or why none. */
 function subtitle(s: Schedule): string {
   const rhythm = words(s);
@@ -68,7 +84,9 @@ function subtitle(s: Schedule): string {
 
 function ClickRow({
   title,
+  aside,
   sub,
+  app,
   mark,
   onClick,
   action,
@@ -76,7 +94,11 @@ function ClickRow({
   menuOpen,
 }: {
   title: string;
+  /** Muted words after the title, on its line: a suggestion's rhythm. */
+  aside?: string;
   sub: string;
+  /** The app whose mark leads the row. */
+  app?: AppFacts | undefined;
   mark?: ReactNode;
   onClick?: () => void;
   action?: ReactNode;
@@ -90,10 +112,12 @@ function ClickRow({
       onClick={onClick}
       style={{ cursor: onClick ? 'pointer' : undefined }}
     >
+      {app !== undefined && <AppMark app={app} />}
       <span className="hs-setting-label">
         <span className="hs-setting-label-line">
           {mark}
           <span className="hs-setting-title">{title}</span>
+          {aside && <span className="hs-schedule-aside">{aside}</span>}
         </span>
         {sub && <span className="hs-setting-sub">{sub}</span>}
       </span>
@@ -157,7 +181,7 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
     };
   }, [client, refresh]);
 
-  const appName = (id: string) => listing?.apps.find((a) => a.id === id)?.name ?? id;
+  const appOf = (id: string) => listing?.apps.find((a) => a.id === id);
   const q = query.trim().toLowerCase();
   const matches = (s: Schedule) =>
     !q || s.title.toLowerCase().includes(q) || s.prompt.toLowerCase().includes(q);
@@ -187,13 +211,21 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
   };
   const menuRow = menu ? rows.find((s) => s.id === menu.id) : undefined;
 
+  /** A suggestion's rhythm, with the day and time it leaves unsaid. */
+  const timingOf = (s: Suggestion) =>
+    toTiming({
+      repeat: s.repeat,
+      on: s.repeat === 'weekly' ? (s.on ?? DAYS[5]) : s.repeat === 'monthly' ? (s.on ?? '1') : '',
+      at: s.at ?? '09:00',
+      once: '',
+      cron: '',
+    });
+
   /** A suggestion becomes a schedule of the app that offered it. */
   const accept = async (s: Suggestion) => {
     setNotice(null);
     try {
-      const on =
-        s.repeat === 'weekly' ? (s.on ?? DAYS[5]) : s.repeat === 'monthly' ? (s.on ?? '1') : '';
-      const timing = toTiming({ repeat: s.repeat, on, at: s.at ?? '09:00', once: '', cron: '' });
+      const timing = timingOf(s);
       await backend.create(s.app, {
         id: s.title
           .toLowerCase()
@@ -245,25 +277,29 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{notice}</span>
         )}
         {filter !== 'completed' && (
-          <SettingsCard>
+          <div className="hs-schedules-list">
             {listing && rows.length === 0 && (
-              <ClickRow
-                title={q ? 'Nothing matches.' : 'No schedules yet.'}
-                sub={q ? '' : 'Create one here, or ask an app for one in a conversation.'}
-              />
+              <SettingsCard>
+                <ClickRow
+                  title={q ? 'Nothing matches.' : 'No schedules yet.'}
+                  sub={q ? '' : 'Create one here, or ask an app for one in a conversation.'}
+                />
+              </SettingsCard>
             )}
             {rows.map((s) => (
-              <ClickRow
-                key={s.id}
-                title={s.title}
-                sub={`${appName(s.app)} · ${subtitle(s)}`}
-                mark={<StateMark live={s.enabled !== false && !s.spent} />}
-                onClick={() => open(s)}
-                onMenu={(e) => setMenu({ id: s.id, anchor: anchorFrom(s.id, e) })}
-                menuOpen={menu?.id === s.id}
-              />
+              <SettingsCard key={s.id}>
+                <ClickRow
+                  title={s.title}
+                  sub={subtitle(s)}
+                  app={appOf(s.app)}
+                  mark={<StateMark live={s.enabled !== false && !s.spent} />}
+                  onClick={() => open(s)}
+                  onMenu={(e) => setMenu({ id: s.id, anchor: anchorFrom(s.id, e) })}
+                  menuOpen={menu?.id === s.id}
+                />
+              </SettingsCard>
             ))}
-          </SettingsCard>
+          </div>
         )}
         {menu && menuRow && (
           <MenuSurface anchor={menu.anchor} align="right" onDismiss={() => setMenu(null)}>
@@ -319,46 +355,55 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
           />
         )}
         {filter === 'completed' && (
-          <SettingsCard>
-            {runs.length === 0 && <ClickRow title="No runs yet." sub="" />}
+          <div className="hs-schedules-list">
+            {runs.length === 0 && (
+              <SettingsCard>
+                <ClickRow title="No runs yet." sub="" />
+              </SettingsCard>
+            )}
             {runs.map((r, i) => {
               const s = listing?.schedules.find((x) => x.id === r.schedule);
               const sessionId = r.sessionId;
               return (
-                <ClickRow
-                  key={`${r.schedule}-${r.at}-${i}`}
-                  title={s?.title ?? r.schedule}
-                  sub={`${outcomeWord(r.outcome)} ${relative(r.at)}${r.error ? ` · ${r.error}` : ''}`}
-                  mark={<StateMark live={r.outcome === 'ok'} />}
-                  {...(sessionId && { onClick: () => void client.open({ session: sessionId }) })}
-                />
+                <SettingsCard key={`${r.schedule}-${r.at}-${i}`}>
+                  <ClickRow
+                    title={s?.title ?? r.schedule}
+                    sub={`${outcomeWord(r.outcome)} ${relative(r.at)}${r.error ? ` · ${r.error}` : ''}`}
+                    app={s ? appOf(s.app) : undefined}
+                    mark={<StateMark live={r.outcome === 'ok'} />}
+                    {...(sessionId && { onClick: () => void client.open({ session: sessionId }) })}
+                  />
+                </SettingsCard>
               );
             })}
-          </SettingsCard>
+          </div>
         )}
         {filter !== 'completed' && suggestions.length > 0 && (
           <>
             <SettingsSection>Suggestions</SettingsSection>
-            <SettingsCard>
+            <div className="hs-schedules-list">
               {suggestions.map((s) => {
-                const app = listing?.apps.find((a) => a.id === s.app);
+                const app = appOf(s.app);
                 const can = app?.agent === true;
                 return (
-                  <ClickRow
-                    key={`${s.app}/${s.title}`}
-                    title={s.title}
-                    sub={
-                      can
-                        ? `${app.name} · ${s.prompt}`
-                        : `${app?.name ?? s.app} runs no sessions, so nothing can fire in it`
-                    }
-                    action={
-                      can ? <SettingsButton label="Add" onClick={() => void accept(s)} /> : null
-                    }
-                  />
+                  <SettingsCard key={`${s.app}/${s.title}`}>
+                    <ClickRow
+                      title={s.title}
+                      aside={words(timingOf(s))}
+                      app={app}
+                      sub={
+                        can
+                          ? s.prompt
+                          : `${app?.name ?? s.app} runs no sessions, so nothing can fire in it`
+                      }
+                      action={
+                        can ? <SettingsButton label="Add" onClick={() => void accept(s)} /> : null
+                      }
+                    />
+                  </SettingsCard>
                 );
               })}
-            </SettingsCard>
+            </div>
           </>
         )}
       </div>

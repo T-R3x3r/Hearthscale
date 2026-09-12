@@ -56,6 +56,32 @@
   margin: 12px 0 10px;
 }
 
+.hs-schedules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hs-schedule-app {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: var(--r-row);
+  background: var(--hov);
+  box-shadow:
+    inset 0 1px 0 var(--glossline),
+    var(--ring);
+  color: var(--mut);
+}
+
+.hs-schedule-aside {
+  font-size: var(--fs-sm);
+  color: var(--mut);
+  white-space: nowrap;
+}
+
 .hs-schedule-head {
   display: flex;
   justify-content: flex-end;
