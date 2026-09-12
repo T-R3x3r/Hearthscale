@@ -398,7 +398,7 @@ export function RightPanel({
   const activeTab = state.tabs.find((t) => t.id === state.active);
   const activePanel = activeTab && appPanels.find((p) => activeTab.kind === `app:${p.app}/${p.id}`);
   const activeAppPanel =
-    activePanel && activeTab ? { panel: activePanel, key: activeTab.key } : null;
+    activePanel && activeTab ? { panel: activePanel, key: activeTab.key, tab: activeTab.id } : null;
 
   return (
     <>
@@ -513,7 +513,10 @@ export function RightPanel({
             <div
               className="hs-panel-view-slot"
               key={tab.id}
-              style={{ display: tab.id === state.active ? 'flex' : 'none' }}
+              style={{
+                display:
+                  tab.id === state.active && tab.id !== activeAppPanel?.tab ? 'flex' : 'none',
+              }}
             >
               <RegisterHistory.Provider value={registrarFor(tab.id)}>
                 {tab.kind === 'browser' ? (
