@@ -57,11 +57,13 @@
   margin: 12px 0 10px;
 }
 
-/* Beside an open panel the column is narrow: the filters lead with Create
-   at their end, the search sits under them, and the page starts closer to
-   the top. */
+/* Beside an open panel the column is narrow: the page centres a column
+   as wide as its top line needs, on an inset that shrinks to 16px, the
+   filters lead with Create at their end, and the search sits under them.
+   The shell keeps the column wide enough for that line. */
 .hs-schedules-page[data-beside='true'] {
-  padding-top: 14px;
+  max-width: 592px;
+  padding: 14px 16px 24px;
 }
 
 .hs-schedules-page[data-beside='true'] .hs-schedules-filters {

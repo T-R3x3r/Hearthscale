@@ -131,11 +131,15 @@ export const PANEL_DEFAULT: PanelState = {
 /** How much of the content area the panel may take by dragging; the
  *  main view keeps the rest, and the maximise button is the way past it.
  *  Below `least` pixels an app panel's rows would wrap their labels, so
- *  the panel never draws narrower whatever the drag or the window. */
-const PANEL_WIDTH = { min: 24, max: 65, least: 420 };
+ *  the panel never draws narrower whatever the drag or the window; and
+ *  the main view keeps `mainLeast` pixels, the column an app's list needs
+ *  for its top line, where the window has room for both. */
+const PANEL_WIDTH = { min: 24, max: 65, least: 420, mainLeast: 592 };
 const clampWidth = (w: number) => Math.max(PANEL_WIDTH.min, Math.min(PANEL_WIDTH.max, w));
-/** The panel's width as CSS: the dragged share, but never under `least`. */
-const panelWidth = (pct: number) => `max(${pct}%, ${PANEL_WIDTH.least}px)`;
+/** The panel's width as CSS: the dragged share, kept off the main view's
+ *  least column, and never under the panel's own least width. */
+const panelWidth = (pct: number) =>
+  `max(min(${pct}%, calc(100% - ${PANEL_WIDTH.mainLeast}px)), ${PANEL_WIDTH.least}px)`;
 
 export const newTabId = () => crypto.randomUUID().slice(0, 8);
 

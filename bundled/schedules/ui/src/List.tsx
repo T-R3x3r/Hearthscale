@@ -19,6 +19,7 @@ import {
   ModeChip,
   PauseGlyph,
   PlayGlyph,
+  PlusGlyph,
   RunGlyph,
   SettingsButton,
   SettingsCard,
@@ -265,7 +266,7 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
                 Ask an app to schedule tasks, set reminders or watch for changes.
               </span>
             </span>
-            <SettingsButton strong label="Create" onClick={create} />
+            <SettingsButton strong icon={<PlusGlyph size={13} />} label="Create" onClick={create} />
           </div>
         )}
         {!beside && (
@@ -283,7 +284,12 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
           {beside && (
             <>
               <span style={{ flex: 1 }} />
-              <SettingsButton strong label="Create" onClick={create} />
+              <SettingsButton
+                strong
+                icon={<PlusGlyph size={13} />}
+                label="Create"
+                onClick={create}
+              />
             </>
           )}
         </div>
