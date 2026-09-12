@@ -1028,6 +1028,8 @@
 }
 
 .hs-panel-surface {
+  /* The strip along the left edge that drags the width. */
+  --panel-grip: 7px;
   position: relative;
   flex: 1;
   min-width: 300px;
@@ -1045,7 +1047,7 @@
   left: 0;
   top: 0;
   bottom: 0;
-  width: 7px;
+  width: var(--panel-grip);
   cursor: ew-resize;
   z-index: 5;
 }
@@ -2475,10 +2477,13 @@
   color: var(--dim);
 }
 
+/* An app's view is a native view above the page, so it stops short of the
+   grip, which stays visible and takes the pointer. */
 .hs-panel-realm {
   flex: 1;
   min-height: 0;
   position: relative;
+  margin-left: var(--panel-grip);
 }
 
 .hs-panel-small-button {

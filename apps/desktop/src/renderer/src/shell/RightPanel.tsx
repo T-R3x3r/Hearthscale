@@ -128,6 +128,11 @@ export const PANEL_DEFAULT: PanelState = {
   active: null,
 };
 
+/** How much of the content area the panel may take by dragging; the
+ *  main view keeps the rest, and the maximise button is the way past it. */
+const PANEL_WIDTH = { min: 24, max: 65 };
+const clampWidth = (w: number) => Math.max(PANEL_WIDTH.min, Math.min(PANEL_WIDTH.max, w));
+
 export const newTabId = () => crypto.randomUUID().slice(0, 8);
 
 /** A host-drawn panel kind, named by the manifest field that offers it. */
@@ -338,7 +343,7 @@ export function RightPanel({
     document.body.style.cursor = 'ew-resize';
     onResizing(true);
     const move = (ev: MouseEvent) => {
-      const pct = Math.max(28, Math.min(82, ((rect.right - ev.clientX) / rect.width) * 100));
+      const pct = clampWidth(((rect.right - ev.clientX) / rect.width) * 100);
       onChange({ w: Math.round(pct * 10) / 10, full: false });
     };
     const up = () => {
@@ -389,13 +394,13 @@ export function RightPanel({
     return <DocGlyph size={13} />;
   };
 
-  const width = state.open ? (state.full ? 100 : state.w) : 0;
+  const width = state.open ? (state.full ? 100 : clampWidth(state.w)) : 0;
 
   return (
     <>
       <div
         className="hs-rpanel hs-panel-spacer"
-        style={{ width: `${state.open ? state.w : 0}%` }}
+        style={{ width: `${state.open ? clampWidth(state.w) : 0}%` }}
       />
       <div ref={panelRef} className="hs-rpanel hs-panel-position" style={{ width: `${width}%` }}>
         <div className="hs-panel-surface">

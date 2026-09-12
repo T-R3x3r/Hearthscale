@@ -1507,7 +1507,11 @@ export function Shell() {
                           />
                         </PlatformEvents.Provider>
                       ) : selAppId ? (
-                        <AppMainView app={selAppId} kind={mainKind} />
+                        // A maximised panel covers the main view; a realm
+                        // there would still show through, so it comes down.
+                        <RealmsShown.Provider value={walk === null && !(panel.open && panel.full)}>
+                          <AppMainView app={selAppId} kind={mainKind} />
+                        </RealmsShown.Provider>
                       ) : (
                         <div className="hs-empty-view">No app is installed.</div>
                       )}
@@ -1904,7 +1908,11 @@ export function Shell() {
               style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '6px 8px 8px' }}
             >
               <div
-                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'baseline',
+                }}
               >
                 <span
                   style={{
@@ -1920,7 +1928,12 @@ export function Shell() {
                 </span>
               </div>
               <div
-                style={{ height: 4, borderRadius: 2, background: 'var(--hov)', overflow: 'hidden' }}
+                style={{
+                  height: 4,
+                  borderRadius: 2,
+                  background: 'var(--hov)',
+                  overflow: 'hidden',
+                }}
               >
                 <div
                   style={{
@@ -1932,7 +1945,11 @@ export function Shell() {
                 />
               </div>
               <div
-                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'baseline',
+                }}
               >
                 <span style={{ fontSize: 'var(--fs-cap)', color: 'var(--mut)' }}>
                   Total processed

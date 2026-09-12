@@ -4134,6 +4134,17 @@ connectors (tools attached by the user) and placed panels (a surface placed
 by the user) as the passive third relation between apps, and the click that
 acts on the data is the consent.
 
+### The panel is the same for an app's view as for a conversation - 2026-09-12
+
+An app's panel view stops short of the grip strip on the panel's left
+edge, so the edge line shows and the pointer takes the grip, as it does
+over a conversation's panels. A dragged width runs from a quarter to
+two thirds of the content area, so the main view keeps its shape; the
+maximise button is the way to the whole width, and while the panel is
+maximised the main view's app view comes down. The view resizes live
+under the drag, one frame behind the page at most; no still picture
+stands in for it. Plan 06's panel section.
+
 ### A realm's view is cut to the page's clipping, and toolbar tips open beside their buttons - 2026-09-12
 
 An app's view is an operating-system view above the page, which no
