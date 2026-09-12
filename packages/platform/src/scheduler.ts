@@ -324,6 +324,14 @@ export class Scheduler {
     });
   }
 
+  /** Fires one trigger at once, paused or not, as a run of its own; its
+   *  rhythm is untouched. */
+  async run(id: string): Promise<void> {
+    const spec = [...this.declared.values(), ...this.created].find((s) => s.id === id);
+    if (!spec) throw new Error(`no schedule "${id}"`);
+    await this.fire(spec);
+  }
+
   /** The runs of one trigger, newest first. */
   history(id: string): ScheduleRun[] {
     return [...(this.runs[id] ?? [])].reverse();
@@ -372,7 +380,7 @@ export class Scheduler {
       if (every) {
         this.heartbeats.set(
           spec.id,
-          setInterval(() => void this.fire(spec.id), every),
+          setInterval(() => void this.fire(spec), every),
         );
         continue;
       }
@@ -381,18 +389,18 @@ export class Scheduler {
         if (at.getTime() <= Date.now()) {
           // The instant passed while the timers were down: run it once, or
           // let it go by, as `catchUp` says; either way it is spent.
-          if (spec.catchUp === 'once' && !spec.lastFiredAt) void this.fire(spec.id);
+          if (spec.catchUp === 'once' && !spec.lastFiredAt) void this.fire(spec);
           else void this.spend(spec);
           continue;
         }
-        this.crons.set(spec.id, new Cron(at, { protect: true }, () => void this.fire(spec.id)));
+        this.crons.set(spec.id, new Cron(at, { protect: true }, () => void this.fire(spec)));
         continue;
       }
       try {
         const cron = new Cron(
           spec.spec ?? '',
           { timezone: spec.timezone, protect: true },
-          () => void this.fire(spec.id),
+          () => void this.fire(spec),
         );
         this.crons.set(spec.id, cron);
         // A missed window while asleep: run once, or skip to the next. The
@@ -400,7 +408,7 @@ export class Scheduler {
         // a window passed unattended.
         if (spec.catchUp === 'once' && spec.lastFiredAt) {
           const due = cron.nextRun(new Date(spec.lastFiredAt));
-          if (due && due.getTime() <= Date.now()) void this.fire(spec.id);
+          if (due && due.getTime() <= Date.now()) void this.fire(spec);
         }
       } catch (e) {
         this.options.log(
@@ -419,9 +427,8 @@ export class Scheduler {
     await this.save().catch(() => {});
   }
 
-  private async fire(id: string): Promise<void> {
-    const spec = this.armed().find((s) => s.id === id);
-    if (!spec) return;
+  private async fire(spec: ScheduleSpec): Promise<void> {
+    const id = spec.id;
     spec.lastFiredAt = new Date().toISOString();
     // A declared trigger is re-derived from its manifest at every boot, so
     // its stamp is kept beside the created records: without it `catchUp`

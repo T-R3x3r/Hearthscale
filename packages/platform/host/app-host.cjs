@@ -310,6 +310,7 @@ function buildContext(params) {
       setFor: (app, id, patch) => rpc('schedules.setFor', { app, id, ...patch }),
       removeFor: (app, id) => rpc('schedules.removeFor', { app, id }),
       runs: (id) => rpc('schedules.runs', { id }),
+      runNow: (id) => rpc('schedules.runNow', { id }),
     };
   }
   ctx.extensions = () => rpc('extensions', {});

@@ -288,6 +288,8 @@ export interface AppContext {
     removeFor(app: string, id: string): Promise<void>;
     /** One trigger's runs, newest first. */
     runs(id: string): Promise<ScheduleRun[]>;
+    /** Fires one trigger at once, as a run of its own. */
+    runNow(id: string): Promise<void>;
   };
   /** The blocks other enabled apps address to this app under `extends`;
    *  their shape is this app's to define and to read. */

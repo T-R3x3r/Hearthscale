@@ -648,7 +648,8 @@
   .hs-plugrow .hs-rowact,
   .hs-sessrow .hs-rowact,
   .hs-projrow .hs-rowact,
-  .hs-grantrow .hs-rowact {
+  .hs-grantrow .hs-rowact,
+  .hs-info-row .hs-rowact {
     opacity: 0;
     transition: opacity var(--dur-fast);
   }
@@ -656,6 +657,7 @@
   .hs-sessrow:hover .hs-rowact,
   .hs-projrow:hover .hs-rowact,
   .hs-grantrow:hover .hs-rowact,
+  .hs-info-row:hover .hs-rowact,
   .hs-grantrow:focus-within .hs-rowact,
   .hs-rowact[data-open='true'] {
     opacity: 1;

@@ -195,6 +195,10 @@ module.exports = defineApp({
         }
         case 'runs':
           return ctx.schedules.runs(String(args.id));
+        case 'runNow':
+          await ctx.schedules.runNow(String(args.id));
+          await changed();
+          return null;
         case 'choices': {
           const app = String(args.app);
           const [models, projects] = await Promise.all([

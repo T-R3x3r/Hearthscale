@@ -2,16 +2,29 @@
  * The main view: every app's schedules in one list, a filter over their
  * state, a search, the Create button, the suggestions other apps offer,
  * and, under Completed, the runs that happened. A row opens its schedule
- * in the panel; Create opens a fresh instance.
+ * in the panel; its overflow mark, shown on hover, holds Run now and, for
+ * a created schedule, Pause or Resume and Delete — a declared one follows
+ * its manifest; Create opens a fresh instance.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import type { AppClient } from '@hearthscale/app';
 import {
+  anchorFrom,
+  DotsGlyph,
+  MDivider,
+  MenuSurface,
+  MItem,
   ModeChip,
+  PauseGlyph,
+  PlayGlyph,
+  RunGlyph,
   SettingsButton,
   SettingsCard,
   SettingsSearch,
   SettingsSection,
+  ShellConfirm,
+  TrashGlyph,
+  type MenuAnchor,
 } from '@hearthscale/ui';
 import type { Backend, HistoryRow, Listing, Schedule, Suggestion } from './client.ts';
 import { DAYS, relative, toTiming, words } from './rhythm.ts';
@@ -59,12 +72,17 @@ function ClickRow({
   mark,
   onClick,
   action,
+  onMenu,
+  menuOpen,
 }: {
   title: string;
   sub: string;
   mark?: ReactNode;
   onClick?: () => void;
   action?: ReactNode;
+  /** Opens the row's overflow menu; the mark shows on hover and while open. */
+  onMenu?: (e: MouseEvent<HTMLElement>) => void;
+  menuOpen?: boolean;
 }) {
   return (
     <div
@@ -80,6 +98,18 @@ function ClickRow({
         {sub && <span className="hs-setting-sub">{sub}</span>}
       </span>
       {action && <span className="hs-setting-value">{action}</span>}
+      {onMenu && (
+        <span
+          className="hs-rowact hs-hovink hs-inkmut hs-schedule-menu-action"
+          data-open={menuOpen ? 'true' : 'false'}
+          onClick={(e) => {
+            e.stopPropagation();
+            onMenu(e);
+          }}
+        >
+          <DotsGlyph size={16} />
+        </span>
+      )}
     </div>
   );
 }
@@ -99,6 +129,8 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ id: string; anchor: MenuAnchor } | null>(null);
+  const [doomed, setDoomed] = useState<Schedule | null>(null);
 
   const refresh = useCallback(() => {
     void backend
@@ -144,6 +176,16 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
   const open = (s: Schedule) =>
     void client.panels.open({ id: 'schedule', key: s.id, title: s.title });
   const create = () => void client.panels.open({ id: 'schedule' });
+
+  /** One write from the row's menu, whose refusal is the notice. */
+  const act = (run: () => Promise<void>) => {
+    setMenu(null);
+    setNotice(null);
+    void run()
+      .then(refresh)
+      .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+  };
+  const menuRow = menu ? rows.find((s) => s.id === menu.id) : undefined;
 
   /** A suggestion becomes a schedule of the app that offered it. */
   const accept = async (s: Suggestion) => {
@@ -217,9 +259,64 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
                 sub={`${appName(s.app)} · ${subtitle(s)}`}
                 mark={<StateMark live={s.enabled !== false && !s.spent} />}
                 onClick={() => open(s)}
+                onMenu={(e) => setMenu({ id: s.id, anchor: anchorFrom(s.id, e) })}
+                menuOpen={menu?.id === s.id}
               />
             ))}
           </SettingsCard>
+        )}
+        {menu && menuRow && (
+          <MenuSurface anchor={menu.anchor} align="right" onDismiss={() => setMenu(null)}>
+            <MItem
+              icon={<RunGlyph size={14} />}
+              label="Run now"
+              onClick={() => act(() => backend.runNow(menuRow.id))}
+            />
+            {!menuRow.declared && (
+              <>
+                {menuRow.enabled === false ? (
+                  <MItem
+                    icon={<PlayGlyph size={14} />}
+                    label="Resume"
+                    onClick={() =>
+                      act(() => backend.set(menuRow.app, menuRow.id, { enabled: true }))
+                    }
+                  />
+                ) : (
+                  <MItem
+                    icon={<PauseGlyph size={14} />}
+                    label="Pause"
+                    onClick={() =>
+                      act(() => backend.set(menuRow.app, menuRow.id, { enabled: false }))
+                    }
+                  />
+                )}
+                <MDivider />
+                <MItem
+                  danger
+                  icon={<TrashGlyph size={14} />}
+                  label="Delete"
+                  onClick={() => {
+                    setMenu(null);
+                    setDoomed(menuRow);
+                  }}
+                />
+              </>
+            )}
+          </MenuSurface>
+        )}
+        {doomed && (
+          <ShellConfirm
+            title={`Delete ${doomed.title}?`}
+            body="It fires no more, and its runs go with it. The sessions it produced stay."
+            action="Delete"
+            onConfirm={() => {
+              const s = doomed;
+              setDoomed(null);
+              act(() => backend.remove(s.app, s.id));
+            }}
+            onCancel={() => setDoomed(null)}
+          />
         )}
         {filter === 'completed' && (
           <SettingsCard>

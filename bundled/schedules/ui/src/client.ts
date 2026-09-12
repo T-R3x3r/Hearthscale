@@ -80,4 +80,8 @@ export class Backend {
   remove(app: string, id: string): Promise<void> {
     return this.call('remove', { app, id });
   }
+
+  runNow(id: string): Promise<void> {
+    return this.call('runNow', { id });
+  }
 }

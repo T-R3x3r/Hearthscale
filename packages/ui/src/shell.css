@@ -3169,6 +3169,14 @@
   border: 0;
   border-radius: 0;
 }
+.hs-settings-card > .hs-setrow:first-child {
+  border-top-left-radius: calc(var(--r-card) - var(--bw));
+  border-top-right-radius: calc(var(--r-card) - var(--bw));
+}
+.hs-settings-card > .hs-setrow:last-child {
+  border-bottom-left-radius: calc(var(--r-card) - var(--bw));
+  border-bottom-right-radius: calc(var(--r-card) - var(--bw));
+}
 .hs-settings-card .hs-setrow + .hs-setrow,
 .hs-settings-card > :not(:first-child),
 .hs-settings-group + .hs-settings-group {

@@ -1656,6 +1656,11 @@ export class AppSupervisor {
       seesAll();
       return this.options.scheduler.history(params.id);
     });
+    on('schedules.runNow', async (params: { id: string }) => {
+      seesAll();
+      await this.options.scheduler.run(params.id);
+      return {};
+    });
 
     // The blocks other enabled apps address to this one under `extends`;
     // what they mean is this app's to read.

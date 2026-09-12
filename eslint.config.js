@@ -14,6 +14,8 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/target/**',
+      // A bundled app's page, built by Vite beside its manifest.
+      'bundled/*/ui.js',
       // electron-vite's build output, the landing's prerender output, and the
       // client's staged resources tree (links to built output and copied
       // programs, filled by tools/release/stage-resources.mjs).
