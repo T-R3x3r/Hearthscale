@@ -12,12 +12,15 @@ import { MARKDOWN_COMPONENTS } from '../markdown.tsx';
 export function AppMainView({
   app,
   kind,
+  beside,
 }: {
   app: string;
   kind: 'markdown' | 'own' | 'core-session';
+  /** True while a panel stands open beside the view. */
+  beside: boolean;
 }) {
   if (kind === 'markdown') return <MarkdownMain app={app} />;
-  return <RealmSlot app={app} slot={{ kind: 'main' }} />;
+  return <RealmSlot app={app} slot={{ kind: 'main', beside }} />;
 }
 
 function MarkdownMain({ app }: { app: string }) {
@@ -66,7 +69,7 @@ export function RealmSlot({
   slot,
 }: {
   app: string;
-  slot: { kind: 'main' | 'panel'; id?: string; key?: string };
+  slot: { kind: 'main' | 'panel'; id?: string; key?: string; beside?: boolean };
 }) {
   const ref = useRef<RealmGuest | null>(null);
   const ready = useRef(false);
@@ -82,7 +85,7 @@ export function RealmSlot({
     guest.addEventListener('ipc-message', onMessage);
     if (ready.current) tell();
     return () => guest.removeEventListener('ipc-message', onMessage);
-  }, [slot.kind, slot.id, slot.key]);
+  }, [slot.kind, slot.id, slot.key, slot.beside]);
   return (
     <webview
       ref={ref as never}

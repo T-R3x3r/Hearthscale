@@ -129,9 +129,13 @@ export const PANEL_DEFAULT: PanelState = {
 };
 
 /** How much of the content area the panel may take by dragging; the
- *  main view keeps the rest, and the maximise button is the way past it. */
-const PANEL_WIDTH = { min: 24, max: 65 };
+ *  main view keeps the rest, and the maximise button is the way past it.
+ *  Below `least` pixels an app panel's rows would wrap their labels, so
+ *  the panel never draws narrower whatever the drag or the window. */
+const PANEL_WIDTH = { min: 24, max: 65, least: 420 };
 const clampWidth = (w: number) => Math.max(PANEL_WIDTH.min, Math.min(PANEL_WIDTH.max, w));
+/** The panel's width as CSS: the dragged share, but never under `least`. */
+const panelWidth = (pct: number) => `max(${pct}%, ${PANEL_WIDTH.least}px)`;
 
 export const newTabId = () => crypto.randomUUID().slice(0, 8);
 
@@ -394,7 +398,6 @@ export function RightPanel({
     return <DocGlyph size={13} />;
   };
 
-  const width = state.open ? (state.full ? 100 : clampWidth(state.w)) : 0;
   const activeTab = state.tabs.find((t) => t.id === state.active);
   const activePanel = activeTab && appPanels.find((p) => activeTab.kind === `app:${p.app}/${p.id}`);
   const activeAppPanel =
@@ -404,9 +407,15 @@ export function RightPanel({
     <>
       <div
         className="hs-rpanel hs-panel-spacer"
-        style={{ width: `${state.open ? clampWidth(state.w) : 0}%` }}
+        style={{ width: state.open ? panelWidth(clampWidth(state.w)) : 0 }}
       />
-      <div ref={panelRef} className="hs-rpanel hs-panel-position" style={{ width: `${width}%` }}>
+      <div
+        ref={panelRef}
+        className="hs-rpanel hs-panel-position"
+        style={{
+          width: state.open ? (state.full ? '100%' : panelWidth(clampWidth(state.w))) : 0,
+        }}
+      >
         <div className="hs-panel-surface">
           <span className="hs-panel-resize" onMouseDown={startResize} />
           <div className="hs-panel-toolbar">

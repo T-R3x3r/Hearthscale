@@ -16,6 +16,9 @@ export interface PanelSlot {
   /** The instance a many-instance panel was opened with; absent on a fresh
    *  instance and on a one-instance panel. */
   key?: string;
+  /** On the main slot: true while a panel stands open beside the view,
+   *  which then has the narrower column. */
+  beside?: boolean;
 }
 
 /** Draws into `element` and answers how to undo it. */
@@ -27,6 +30,10 @@ export interface AppClient {
   view(render: SlotRenderer): () => void;
   /** One panel's renderer, by the id the manifest declares. */
   panel(id: string, render: SlotRenderer): () => void;
+  /** Hears the slot as it stands and each time the shell restates it
+   *  without changing which surface is drawn — the main view learning
+   *  that a panel opened or closed beside it. Answers the way to stop. */
+  slot(fn: (slot: PanelSlot) => void): () => void;
   /** Tabs of this app's own panels, in the window the app is drawn in. A
    *  many-instance panel opens once per key; a key already open is
    *  focused, and retitled where a title is given. Closing names the

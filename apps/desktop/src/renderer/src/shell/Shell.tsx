@@ -1507,7 +1507,11 @@ export function Shell() {
                           />
                         </PlatformEvents.Provider>
                       ) : selAppId ? (
-                        <AppMainView app={selAppId} kind={mainKind} />
+                        <AppMainView
+                          app={selAppId}
+                          kind={mainKind}
+                          beside={showPanel && panel.open}
+                        />
                       ) : (
                         <div className="hs-empty-view">No app is installed.</div>
                       )}

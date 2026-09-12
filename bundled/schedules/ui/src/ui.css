@@ -52,14 +52,54 @@
 
 .hs-schedules-filters {
   display: flex;
+  align-items: center;
   gap: 4px;
   margin: 12px 0 10px;
+}
+
+/* Beside an open panel the column is narrow: the filters lead with Create
+   at their end, the search sits under them, and the page starts closer to
+   the top. */
+.hs-schedules-page[data-beside='true'] {
+  padding-top: 14px;
+}
+
+.hs-schedules-page[data-beside='true'] .hs-schedules-filters {
+  margin: 0 0 12px;
+}
+
+.hs-schedules-page[data-beside='true'] .hs-url {
+  margin-bottom: 12px;
 }
 
 .hs-schedules-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.hs-schedules-list .hs-info-row {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.hs-schedules-list .hs-setting-label-line {
+  min-width: 0;
+}
+
+.hs-schedules-list .hs-setting-title {
+  white-space: nowrap;
+}
+
+.hs-schedule-sub,
+.hs-schedule-aside {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hs-realm[data-slot='panel'] .hs-setting-title {
+  white-space: nowrap;
 }
 
 .hs-schedule-app {
@@ -77,9 +117,9 @@
 }
 
 .hs-schedule-aside {
+  min-width: 0;
   font-size: var(--fs-sm);
   color: var(--mut);
-  white-space: nowrap;
 }
 
 .hs-schedule-head {

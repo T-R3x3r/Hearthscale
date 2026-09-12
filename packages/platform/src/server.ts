@@ -1782,12 +1782,15 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const boot = `
   const root = document.getElementById('root');
   let dispose = null;
+  let drawn = null;
   const renderers = { view: null, panels: new Map() };
+  const listeners = new Set();
   const bridge = window.hearthscale;
   const client = {
     app: bridge.app,
     view(c) { renderers.view = c; return () => { if (renderers.view === c) renderers.view = null; }; },
     panel(pid, c) { renderers.panels.set(pid, c); return () => renderers.panels.delete(pid); },
+    slot(fn) { listeners.add(fn); if (drawn) fn(drawn); return () => listeners.delete(fn); },
     panels: bridge.panels,
     call: bridge.call,
     events: bridge.events,
@@ -1795,11 +1798,18 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     storage: bridge.storage,
     open: bridge.open,
   };
+  // The same surface restated — the main view told a panel opened beside
+  // it — reaches the page's slot listeners; another surface remounts.
   bridge.onSlot((slot) => {
-    if (dispose) { try { dispose(); } catch {} dispose = null; }
-    root.replaceChildren();
-    const renderer = slot.kind === 'main' ? renderers.view : renderers.panels.get(slot.id);
-    if (renderer) dispose = renderer(root, slot) ?? null;
+    const same = drawn && drawn.kind === slot.kind && drawn.id === slot.id && drawn.key === slot.key;
+    drawn = slot;
+    if (!same) {
+      if (dispose) { try { dispose(); } catch {} dispose = null; }
+      root.replaceChildren();
+      const renderer = slot.kind === 'main' ? renderers.view : renderers.panels.get(slot.id);
+      if (renderer) dispose = renderer(root, slot) ?? null;
+    }
+    for (const fn of listeners) fn(slot);
   });
   const mod = await import('/app/${id}/ui/ui.js');
   if (typeof mod.default === 'function') mod.default(client);

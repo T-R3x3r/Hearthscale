@@ -1,9 +1,9 @@
 /**
- * The panel: one schedule to read and change, or a new one to make. The
- * pause switch and Remove above an existing one, the title and the prompt,
- * then Details and Frequency as rows with pickers, Save where a field
- * changed, and the runs the schedule had. A declared schedule reads and
- * changes nothing.
+ * The panel: one schedule to read and change, or a new one to make.
+ * Remove above an existing one, the title and the prompt, then Details
+ * and Frequency as rows with pickers, Save where a field changed, and the
+ * runs the schedule had. A declared schedule reads and changes nothing;
+ * pausing is the list's, from a row's menu.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AppClient } from '@hearthscale/app';
@@ -14,7 +14,6 @@ import {
   SettingsSection,
   SettingsSelect,
   ShellConfirm,
-  Toggle,
 } from '@hearthscale/ui';
 import type { AppChoices, AppFacts, Backend, Schedule, ScheduleRun } from './client.ts';
 import {
@@ -212,17 +211,6 @@ export function Detail({
     }
   };
 
-  const pause = async (on: boolean) => {
-    if (!schedule) return;
-    setNotice(null);
-    try {
-      await backend.set(schedule.app, schedule.id, { enabled: on });
-      await load();
-    } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e));
-    }
-  };
-
   const remove = async () => {
     if (!schedule) return;
     setDoomed(false);
@@ -266,13 +254,6 @@ export function Detail({
       <div className="hs-settings-content">
         {schedule && !declared && (
           <div className="hs-schedule-head">
-            {!schedule.spent && (
-              <Toggle
-                checked={schedule.enabled !== false}
-                onChange={(on) => void pause(on)}
-                aria-label={schedule.enabled === false ? 'Resume' : 'Pause'}
-              />
-            )}
             <SettingsButton danger label="Remove" onClick={() => setDoomed(true)} />
           </div>
         )}

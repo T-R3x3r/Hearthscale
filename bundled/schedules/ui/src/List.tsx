@@ -4,7 +4,9 @@
  * and, under Completed, the runs that happened. A row opens its schedule
  * in the panel; its overflow mark, shown on hover, holds Run now and, for
  * a created schedule, Pause or Resume and Delete — a declared one follows
- * its manifest; Create opens a fresh instance.
+ * its manifest; Create opens a fresh instance. While a panel stands open
+ * beside the view the column is narrow, so the heading goes and the
+ * filters take the top line with Create, the search under them.
  */
 import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import type { AppClient } from '@hearthscale/app';
@@ -119,7 +121,7 @@ function ClickRow({
           <span className="hs-setting-title">{title}</span>
           {aside && <span className="hs-schedule-aside">{aside}</span>}
         </span>
-        {sub && <span className="hs-setting-sub">{sub}</span>}
+        {sub && <span className="hs-setting-sub hs-schedule-sub">{sub}</span>}
       </span>
       {action && <span className="hs-setting-value">{action}</span>}
       {onMenu && (
@@ -155,6 +157,8 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
   const [notice, setNotice] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ id: string; anchor: MenuAnchor } | null>(null);
   const [doomed, setDoomed] = useState<Schedule | null>(null);
+  const [beside, setBeside] = useState(false);
+  useEffect(() => client.slot((slot) => setBeside(slot.beside === true)), [client]);
 
   const refresh = useCallback(() => {
     void backend
@@ -252,17 +256,21 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
 
   return (
     <div className="hs-scroll hs-settings-scroll">
-      <div className="hs-schedules-page">
-        <div className="hs-schedules-head">
-          <span className="hs-schedules-heading">
-            <h1 className="hs-schedules-title">Scheduled tasks</h1>
-            <span className="hs-schedules-sub">
-              Ask an app to schedule tasks, set reminders or watch for changes.
+      <div className="hs-schedules-page" data-beside={beside ? 'true' : 'false'}>
+        {!beside && (
+          <div className="hs-schedules-head">
+            <span className="hs-schedules-heading">
+              <h1 className="hs-schedules-title">Scheduled tasks</h1>
+              <span className="hs-schedules-sub">
+                Ask an app to schedule tasks, set reminders or watch for changes.
+              </span>
             </span>
-          </span>
-          <SettingsButton strong label="Create" onClick={create} />
-        </div>
-        <SettingsSearch value={query} placeholder="Search scheduled tasks" onChange={setQuery} />
+            <SettingsButton strong label="Create" onClick={create} />
+          </div>
+        )}
+        {!beside && (
+          <SettingsSearch value={query} placeholder="Search scheduled tasks" onChange={setQuery} />
+        )}
         <div className="hs-schedules-filters">
           {FILTERS.map((f) => (
             <ModeChip
@@ -272,7 +280,16 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
               onClick={() => setFilter(f.id)}
             />
           ))}
+          {beside && (
+            <>
+              <span style={{ flex: 1 }} />
+              <SettingsButton strong label="Create" onClick={create} />
+            </>
+          )}
         </div>
+        {beside && (
+          <SettingsSearch value={query} placeholder="Search scheduled tasks" onChange={setQuery} />
+        )}
         {notice && (
           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{notice}</span>
         )}
