@@ -1,10 +1,14 @@
 /* The Schedules app's own rules, over the design system the realm serves.
    The page fills the slot and sits centred with a title over the list; the
-   prompt and the title read as settings fields; the panel's header carries
-   the state word. */
+   prompt and the title read as settings fields; the panel starts close
+   under its tabs. */
 .hs-realm .hs-settings-scroll {
   position: absolute;
   inset: 0;
+}
+
+.hs-realm[data-slot='panel'] .hs-settings-scroll {
+  padding-top: 10px;
 }
 
 .hs-schedules-page {
@@ -54,21 +58,10 @@
 
 .hs-schedule-head {
   display: flex;
+  justify-content: flex-end;
   align-items: center;
   gap: 10px;
-  margin: 2px 0 10px;
-}
-
-.hs-schedule-state {
-  font-family: var(--font-mono);
-  font-size: var(--fs-pip);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--mut);
-}
-
-.hs-schedule-state[data-state='active'] {
-  color: var(--ok);
+  margin: 0 0 10px;
 }
 
 .hs-schedule-title,

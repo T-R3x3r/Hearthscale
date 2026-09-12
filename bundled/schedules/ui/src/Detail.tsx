@@ -1,8 +1,9 @@
 /**
  * The panel: one schedule to read and change, or a new one to make. The
- * prompt on top, then Details and Frequency as rows with pickers, the
- * pause switch and Remove in the header, Save where a field changed, and
- * the runs the schedule had. A declared schedule reads and changes nothing.
+ * pause switch and Remove above an existing one, the title and the prompt,
+ * then Details and Frequency as rows with pickers, Save where a field
+ * changed, and the runs the schedule had. A declared schedule reads and
+ * changes nothing.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AppClient } from '@hearthscale/app';
@@ -247,14 +248,6 @@ export function Detail({
     { value: '', label: 'None' },
     ...(choices?.projects ?? []).map((p) => ({ value: p.id, label: p.name })),
   ];
-  const state = !schedule
-    ? 'New'
-    : schedule.spent
-      ? 'Fired'
-      : schedule.enabled === false
-        ? 'Paused'
-        : 'Active';
-
   if (id && schedule === null && apps.length > 0) {
     return (
       <div className="hs-scroll hs-settings-scroll">
@@ -271,22 +264,18 @@ export function Detail({
   return (
     <div className="hs-scroll hs-settings-scroll">
       <div className="hs-settings-content">
-        <div className="hs-schedule-head">
-          <span className="hs-schedule-state" data-state={state.toLowerCase()}>
-            {state}
-          </span>
-          <span style={{ flex: 1 }} />
-          {schedule && !declared && !schedule.spent && (
-            <Toggle
-              checked={schedule.enabled !== false}
-              onChange={(on) => void pause(on)}
-              aria-label={schedule.enabled === false ? 'Resume' : 'Pause'}
-            />
-          )}
-          {schedule && !declared && (
+        {schedule && !declared && (
+          <div className="hs-schedule-head">
+            {!schedule.spent && (
+              <Toggle
+                checked={schedule.enabled !== false}
+                onChange={(on) => void pause(on)}
+                aria-label={schedule.enabled === false ? 'Resume' : 'Pause'}
+              />
+            )}
             <SettingsButton danger label="Remove" onClick={() => setDoomed(true)} />
-          )}
-        </div>
+          </div>
+        )}
         <input
           className="hs-in hs-schedule-title"
           value={form.title}
