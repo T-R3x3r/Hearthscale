@@ -57,21 +57,31 @@
   margin: 12px 0 10px;
 }
 
-/* Beside an open panel the column is narrow: the page centres a column
-   as wide as its top line needs, on an inset that shrinks to 16px, the
-   filters lead with Create at their end, and the search sits under them.
+/* The search stands above the filters under the heading. Beside an open
+   panel the column is narrow: the heading goes, the page centres a column
+   as wide as its top line needs on an inset that shrinks to 16px, the
+   filters lead with Create at their end, and the search moves under them.
    The shell keeps the column wide enough for that line. */
+.hs-schedules-page > .hs-url {
+  order: -1;
+}
+
+.hs-schedules-page > .hs-schedules-head {
+  order: -2;
+}
+
 .hs-schedules-page[data-beside='true'] {
   max-width: 592px;
   padding: 14px 16px 24px;
 }
 
-.hs-schedules-page[data-beside='true'] .hs-schedules-filters {
-  margin: 0 0 12px;
+.hs-schedules-page[data-beside='true'] > .hs-url {
+  order: 0;
+  margin-bottom: 12px;
 }
 
-.hs-schedules-page[data-beside='true'] .hs-url {
-  margin-bottom: 12px;
+.hs-schedules-page[data-beside='true'] .hs-schedules-filters {
+  margin: 0 0 12px;
 }
 
 .hs-schedules-list {

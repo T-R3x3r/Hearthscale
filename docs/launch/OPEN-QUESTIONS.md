@@ -4192,6 +4192,26 @@ rather than the window colour, and a resize moves a realm's bounds without
 re-sending its slot. Plan 09 carries the design vocabulary; plan 07,
 **Schedules as the default app**, the app.
 
+### The Schedules list's rows, its row menu, and the column beside a panel - 2026-09-12
+
+Settled with Simon, from the ChatGPT scheduled-tasks screens he attached.
+Every schedule, run and suggestion is its own card, led by the mark of the
+app it fires in, with the rhythm and the next fire on the line under the
+title; a suggestion shows its rhythm beside its title and one line of its
+prompt, cut with an ellipsis. A row's overflow mark, shown on hover, holds
+Run now, Pause or Resume for a created schedule, and Delete in the
+destructive colour behind the panel's confirm; a declared schedule offers
+Run now alone, since the core re-derives it from its manifest. The panel
+carries no pause switch. The core fires one trigger on demand through
+`schedules.runNow`. An app's page hears its slot restated through
+`client.slot`, which is how the main view learns that a panel stands
+beside it: the Schedules list then drops its heading, leads with the
+filters and Create, and puts the search under them. An app panel never
+draws narrower than 420px, and the main view keeps 592px, the width of
+that top line, where the window has room. A card's first and last rows
+round their corners to the card's. Plan 07, **Schedules as the default
+app**.
+
 ### The realm bridge's small rules - 2026-09-12
 
 Settled while the Schedules app was built, for every app's page. A backend

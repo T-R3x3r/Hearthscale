@@ -76,6 +76,16 @@ function AppMark({ app }: { app: AppFacts | undefined }) {
   );
 }
 
+/** A suggestion's rhythm, with the day and time it leaves unsaid. */
+const timingOf = (s: Suggestion) =>
+  toTiming({
+    repeat: s.repeat,
+    on: s.repeat === 'weekly' ? (s.on ?? DAYS[5]) : s.repeat === 'monthly' ? (s.on ?? '1') : '',
+    at: s.at ?? '09:00',
+    once: '',
+    cron: '',
+  });
+
 /** One line under a row's title: the rhythm, the next fire or why none. */
 function subtitle(s: Schedule): string {
   const rhythm = words(s);
@@ -127,7 +137,7 @@ function ClickRow({
       {action && <span className="hs-setting-value">{action}</span>}
       {onMenu && (
         <span
-          className="hs-rowact hs-hovink hs-inkmut hs-schedule-menu-action"
+          className="hs-rowact hs-hovink hs-inkmut"
           data-open={menuOpen ? 'true' : 'false'}
           onClick={(e) => {
             e.stopPropagation();
@@ -216,28 +226,17 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
   };
   const menuRow = menu ? rows.find((s) => s.id === menu.id) : undefined;
 
-  /** A suggestion's rhythm, with the day and time it leaves unsaid. */
-  const timingOf = (s: Suggestion) =>
-    toTiming({
-      repeat: s.repeat,
-      on: s.repeat === 'weekly' ? (s.on ?? DAYS[5]) : s.repeat === 'monthly' ? (s.on ?? '1') : '',
-      at: s.at ?? '09:00',
-      once: '',
-      cron: '',
-    });
-
   /** A suggestion becomes a schedule of the app that offered it. */
   const accept = async (s: Suggestion) => {
     setNotice(null);
     try {
-      const timing = timingOf(s);
       await backend.create(s.app, {
         id: s.title
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/^-|-$/g, ''),
         title: s.title,
-        ...timing,
+        ...timingOf(s),
         prompt: s.prompt,
         session: 'new',
         catchUp: 'skip',
@@ -255,6 +254,10 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
       !listing?.schedules.some((x) => x.app === s.app && x.title === s.title),
   );
 
+  const createButton = (
+    <SettingsButton strong icon={<PlusGlyph size={13} />} label="Create" onClick={create} />
+  );
+
   return (
     <div className="hs-scroll hs-settings-scroll">
       <div className="hs-schedules-page" data-beside={beside ? 'true' : 'false'}>
@@ -266,11 +269,8 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
                 Ask an app to schedule tasks, set reminders or watch for changes.
               </span>
             </span>
-            <SettingsButton strong icon={<PlusGlyph size={13} />} label="Create" onClick={create} />
+            {createButton}
           </div>
-        )}
-        {!beside && (
-          <SettingsSearch value={query} placeholder="Search scheduled tasks" onChange={setQuery} />
         )}
         <div className="hs-schedules-filters">
           {FILTERS.map((f) => (
@@ -281,21 +281,10 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
               onClick={() => setFilter(f.id)}
             />
           ))}
-          {beside && (
-            <>
-              <span style={{ flex: 1 }} />
-              <SettingsButton
-                strong
-                icon={<PlusGlyph size={13} />}
-                label="Create"
-                onClick={create}
-              />
-            </>
-          )}
+          {beside && <span style={{ flex: 1 }} />}
+          {beside && createButton}
         </div>
-        {beside && (
-          <SettingsSearch value={query} placeholder="Search scheduled tasks" onChange={setQuery} />
-        )}
+        <SettingsSearch value={query} placeholder="Search scheduled tasks" onChange={setQuery} />
         {notice && (
           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{notice}</span>
         )}
