@@ -699,6 +699,26 @@
   .hs-sess[data-open='false'] > div {
     opacity: 0;
   }
+  /* An app row dragged in the sidebar keeps its place: the list's paddings
+   * take the height the closing blocks give up, in step with them, the
+   * other blocks slide a slot aside as the row passes, and the lifted row
+   * follows the pointer, then settles into its slot. */
+  .hs-sidebar-scroll {
+    transition: padding var(--dur) var(--ease);
+  }
+  .hs-app-block[data-slide='true'] {
+    transition: transform var(--dur-fast) var(--ease);
+  }
+  .hs-app-block[data-lifted='true'] {
+    position: relative;
+    z-index: 1;
+  }
+  .hs-app-block[data-lifted='true'] > .hs-app-row {
+    background: var(--hov);
+    box-shadow:
+      inset 0 1px 0 var(--glossline),
+      var(--shadow-drag);
+  }
   /* A colourway's tile deepens under the pointer; its orbs grow a little
    * when hovered and a little more once picked. */
   .hs-waytile {

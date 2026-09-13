@@ -1918,14 +1918,22 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding-top: var(--sidebar-hold-top);
   padding-right: 4px;
-  padding-bottom: 76px;
+  padding-bottom: calc(76px + var(--sidebar-hold-bottom));
   -webkit-mask-image: linear-gradient(
     180deg,
     #000 calc(100% - 76px),
     transparent calc(100% - 14px)
   );
   mask-image: linear-gradient(180deg, #000 calc(100% - 76px), transparent calc(100% - 14px));
+}
+
+/* One app: its row, then its session block. */
+.hs-app-block {
+  flex: none;
+  display: flex;
+  flex-direction: column;
 }
 
 .hs-app-row {
@@ -1953,7 +1961,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 0 0 8px 6px;
+  padding: 2px 0 8px 6px;
 }
 
 .hs-sidebar-footer {

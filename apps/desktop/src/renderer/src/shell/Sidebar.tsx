@@ -8,12 +8,16 @@
  * Rows select: a plain click opens one, Shift extends, Ctrl toggles. A
  * selection drags — hand-rolled on mouse events, so a row that leaves the
  * rendered window mid-drag changes nothing — onto a project, the app row,
- * or between two rows.
+ * or between two rows. An app row drags too, to re-rank the app: every
+ * session block closes for the while, the dragged row keeps its place and
+ * the others gather around it, then slide aside as it passes; on release
+ * it settles into its slot and the blocks reopen.
  */
 import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
@@ -76,6 +80,8 @@ export interface SidebarProps {
   onDragging: (active: boolean) => void;
   /** The dragged rows in their visible order, and where they landed. */
   onDrop: (ids: string[], target: DropTarget) => void;
+  /** Every app's id in the order a drag left them. */
+  onReorderApps: (ids: string[]) => void;
   onSelectionMove: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
   onSelectionArchive: () => void;
   onSelectionDelete: () => void;
@@ -104,6 +110,8 @@ export interface SidebarProps {
 const DRAG_ARM_PX = 4;
 const SPRING_MS = 600;
 const EDGE_SCROLL_PX = 24;
+/** How long a released app row takes to reach its slot: `--dur-fast`. */
+const SETTLE_MS = 100;
 
 type Row =
   | { kind: 'new-project'; app: string }
@@ -126,6 +134,31 @@ interface DragState {
   x: number;
   y: number;
   over: DragOver | null;
+}
+
+/** A pressed row, remembered until the pointer arms a drag or lets go. */
+interface Press {
+  kind: 'session' | 'app';
+  id: string;
+  app: string;
+  x: number;
+  y: number;
+  scrollTop: number;
+}
+
+interface AppDragState {
+  id: string;
+  index: number;
+  /** One slot: an app row and the gap after it. */
+  step: number;
+  /** How far the row sits from its slot, in the list's own coordinates. */
+  dy: number;
+  target: number;
+  /** The height the open blocks above the row and from it down gave up. */
+  top: number;
+  bottom: number;
+  /** Released: the row slides into its slot before the order changes. */
+  settling: boolean;
 }
 
 function RowAction({
@@ -288,20 +321,31 @@ export function Sidebar(props: SidebarProps) {
   // ---- Drag. The press is remembered; a move past the arming distance
   // starts the drag, so an unarmed release is an ordinary click. Every
   // listener sits on the document, and the pointer leaving the document,
-  // the window losing focus, or Escape cancels the gesture.
+  // the window losing focus, or Escape cancels the gesture. A session
+  // press carries the selection to a target; an app press lifts the row.
   const [drag, setDrag] = useState<DragState | null>(null);
   const dragRef = useRef<DragState | null>(null);
-  const pressRef = useRef<{ x: number; y: number; id: string; app: string } | null>(null);
+  const [appDrag, setAppDrag] = useState<AppDragState | null>(null);
+  const appDragRef = useRef<AppDragState | null>(null);
+  const pressRef = useRef<Press | null>(null);
+  const pointer = useRef({ x: 0, y: 0 });
+  const dropped = useRef(false);
   const propsRef = useRef(props);
   propsRef.current = props;
   const rowsRef = useRef(new Map<string, Row[]>());
+  const appRefs = useRef(new Map<string, HTMLDivElement>());
   const springTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollDir = useRef(0);
   const scrollLoop = useRef<number | null>(null);
 
   const updateDrag = (next: DragState | null) => {
     dragRef.current = next;
     setDrag(next);
+  };
+  const updateAppDrag = (next: AppDragState | null) => {
+    appDragRef.current = next;
+    setAppDrag(next);
   };
 
   const targetAt = (x: number, y: number, state: DragState): DragOver | null => {
@@ -338,8 +382,30 @@ export function Sidebar(props: SidebarProps) {
     };
   };
 
+  /** The lifted row slides into a slot; once there the apps take their
+   *  new order and every block reopens. */
+  const settleApp = (lifted: AppDragState, slot: number) => {
+    updateAppDrag({
+      ...lifted,
+      settling: true,
+      target: slot,
+      dy: (slot - lifted.index) * lifted.step,
+    });
+    settleTimer.current = setTimeout(() => {
+      settleTimer.current = null;
+      if (slot !== lifted.index) {
+        const ids = propsRef.current.apps.map((a) => a.id);
+        ids.splice(lifted.index, 1);
+        ids.splice(slot, 0, lifted.id);
+        propsRef.current.onReorderApps(ids);
+      }
+      updateAppDrag(null);
+    }, SETTLE_MS);
+  };
+
   const endDrag = (drop: boolean) => {
     const state = dragRef.current;
+    const lifted = appDragRef.current;
     document.removeEventListener('mousemove', onDragMove);
     document.removeEventListener('mouseup', onDragUp);
     document.removeEventListener('keydown', onDragKey);
@@ -351,12 +417,17 @@ export function Sidebar(props: SidebarProps) {
     if (scrollLoop.current !== null) cancelAnimationFrame(scrollLoop.current);
     scrollLoop.current = null;
     scrollDir.current = 0;
-    if (!state) return;
+    if (!state && !lifted) return;
     document.body.style.userSelect = '';
     document.body.style.cursor = '';
     propsRef.current.onDragging(false);
-    updateDrag(null);
-    if (drop && state.over) propsRef.current.onDrop(state.ids, state.over.target);
+    // The click the release fires on the pressed row is swallowed.
+    dropped.current = true;
+    if (state) {
+      updateDrag(null);
+      if (drop && state.over) propsRef.current.onDrop(state.ids, state.over.target);
+    }
+    if (lifted && !lifted.settling) settleApp(lifted, drop ? lifted.target : lifted.index);
   };
 
   const onDragCancel = () => endDrag(false);
@@ -365,38 +436,30 @@ export function Sidebar(props: SidebarProps) {
     if (e.key === 'Escape') endDrag(false);
   };
 
-  const onDragMove = (e: MouseEvent) => {
-    const press = pressRef.current;
-    if (!press) return;
-    let state = dragRef.current;
-    if (!state) {
-      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_ARM_PX) return;
-      const p = propsRef.current;
-      const order = sessionOrder(rowsRef.current.get(press.app) ?? []);
-      const carried = p.selected.has(press.id)
-        ? order.filter((id) => p.selected.has(id))
-        : [press.id];
-      if (!p.selected.has(press.id)) p.onSelectRow(press.id);
-      const title = p.sessions.find((s) => s.id === press.id)?.title ?? '';
-      state = {
-        app: press.app,
-        ids: carried,
-        label: carried.length > 1 ? `${carried.length} sessions` : title,
-        x: e.clientX,
-        y: e.clientY,
-        over: null,
-      };
-      document.body.style.userSelect = 'none';
-      document.body.style.cursor = 'grabbing';
-      p.onDragging(true);
-      const tick = () => {
-        const container = scrollRef.current;
-        if (container && scrollDir.current) container.scrollTop += scrollDir.current * 6;
-        scrollLoop.current = requestAnimationFrame(tick);
-      };
-      scrollLoop.current = requestAnimationFrame(tick);
-    }
-    const over = targetAt(e.clientX, e.clientY, state);
+  /** The pressed session and, when it is selected, the whole selection
+   *  come along under a label. */
+  const liftRows = (press: Press, x: number, y: number) => {
+    const p = propsRef.current;
+    const order = sessionOrder(rowsRef.current.get(press.app) ?? []);
+    const carried = p.selected.has(press.id)
+      ? order.filter((id) => p.selected.has(id))
+      : [press.id];
+    if (!p.selected.has(press.id)) p.onSelectRow(press.id);
+    const title = p.sessions.find((s) => s.id === press.id)?.title ?? '';
+    updateDrag({
+      app: press.app,
+      ids: carried,
+      label: carried.length > 1 ? `${carried.length} sessions` : title,
+      x,
+      y,
+      over: null,
+    });
+  };
+
+  const trackRows = (x: number, y: number) => {
+    const state = dragRef.current;
+    if (!state) return;
+    const over = targetAt(x, y, state);
     if (over?.key !== state.over?.key) {
       if (springTimer.current) clearTimeout(springTimer.current);
       springTimer.current = null;
@@ -408,22 +471,103 @@ export function Sidebar(props: SidebarProps) {
         }, SPRING_MS);
       }
     }
+    updateDrag({ ...state, x, y, over });
+  };
+
+  /** The pressed app row lifts where it is: the blocks' heights above it
+   *  and from it down become the scroll's paddings, so the closing blocks
+   *  move no row but the ones gathering around it. */
+  const liftApp = (press: Press) => {
+    const container = scrollRef.current!;
+    const ids = propsRef.current.apps.map((a) => a.id);
+    const index = ids.indexOf(press.id);
+    let top = 0;
+    let bottom = 0;
+    ids.forEach((id, i) => {
+      const held =
+        appRefs.current.get(id)?.querySelector<HTMLElement>('.hs-sess')?.offsetHeight ?? 0;
+      if (i < index) top += held;
+      else bottom += held;
+    });
+    const row = appRefs.current.get(press.id)!.firstElementChild as HTMLElement;
+    const step = row.offsetHeight + parseFloat(getComputedStyle(container).rowGap);
+    updateAppDrag({
+      id: press.id,
+      index,
+      step,
+      dy: 0,
+      target: index,
+      top,
+      bottom,
+      settling: false,
+    });
+  };
+
+  /** The lifted row follows the pointer within the list, and the nearest
+   *  slot is where it would land. */
+  const trackApp = (y: number) => {
+    const lifted = appDragRef.current;
+    const press = pressRef.current;
+    const container = scrollRef.current;
+    if (!lifted || !press || !container) return;
+    const last = propsRef.current.apps.length - 1;
+    const dy = Math.min(
+      (last - lifted.index) * lifted.step,
+      Math.max(-lifted.index * lifted.step, y - press.y + container.scrollTop - press.scrollTop),
+    );
+    updateAppDrag({ ...lifted, dy, target: lifted.index + Math.round(dy / lifted.step) });
+  };
+
+  const moveTo = (x: number, y: number) => {
+    const press = pressRef.current;
+    if (!press) return;
+    pointer.current = { x, y };
+    if (!dragRef.current && !appDragRef.current) {
+      if (Math.hypot(x - press.x, y - press.y) < DRAG_ARM_PX) return;
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'grabbing';
+      propsRef.current.onDragging(true);
+      // Near the list's edges the list scrolls and the drag tracks under
+      // the still pointer.
+      const tick = () => {
+        const container = scrollRef.current;
+        if (container && scrollDir.current) {
+          container.scrollTop += scrollDir.current * 6;
+          moveTo(pointer.current.x, pointer.current.y);
+        }
+        scrollLoop.current = requestAnimationFrame(tick);
+      };
+      scrollLoop.current = requestAnimationFrame(tick);
+      if (press.kind === 'app') liftApp(press);
+      else liftRows(press, x, y);
+    }
     const container = scrollRef.current;
     if (container) {
       const rect = container.getBoundingClientRect();
       scrollDir.current =
-        e.clientY < rect.top + EDGE_SCROLL_PX
-          ? -1
-          : e.clientY > rect.bottom - EDGE_SCROLL_PX
-            ? 1
-            : 0;
+        y < rect.top + EDGE_SCROLL_PX ? -1 : y > rect.bottom - EDGE_SCROLL_PX ? 1 : 0;
     }
-    updateDrag({ ...state, x: e.clientX, y: e.clientY, over });
+    if (press.kind === 'app') trackApp(y);
+    else trackRows(x, y);
   };
 
-  const pressRow = (e: ReactMouseEvent<HTMLElement>, id: string, app: string) => {
-    if (e.button !== 0 || props.renaming === id) return;
-    pressRef.current = { x: e.clientX, y: e.clientY, id, app };
+  const onDragMove = (e: MouseEvent) => moveTo(e.clientX, e.clientY);
+
+  const pressRow = (
+    e: ReactMouseEvent<HTMLElement>,
+    kind: Press['kind'],
+    id: string,
+    app: string,
+  ) => {
+    if (e.button !== 0 || props.renaming === id || dragRef.current || appDragRef.current) return;
+    pressRef.current = {
+      kind,
+      id,
+      app,
+      x: e.clientX,
+      y: e.clientY,
+      scrollTop: scrollRef.current?.scrollTop ?? 0,
+    };
     document.addEventListener('mousemove', onDragMove);
     document.addEventListener('mouseup', onDragUp);
     document.addEventListener('keydown', onDragKey);
@@ -431,7 +575,13 @@ export function Sidebar(props: SidebarProps) {
     window.addEventListener('blur', onDragCancel);
   };
 
-  useEffect(() => () => endDrag(false), []);
+  useEffect(
+    () => () => {
+      endDrag(false);
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    },
+    [],
+  );
 
   if (props.collapsed) {
     return (
@@ -488,7 +638,7 @@ export function Sidebar(props: SidebarProps) {
           data-drop={`row:${s.id}`}
           data-drop-app={appId}
           data-ins={ins}
-          onMouseDown={(e) => pressRow(e, s.id, appId)}
+          onMouseDown={(e) => pressRow(e, 'session', s.id, appId)}
           onClick={(e) =>
             props.onSessionClick(s.id, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }, order)
           }
@@ -661,25 +811,62 @@ export function Sidebar(props: SidebarProps) {
     );
   };
 
+  /** Where an app's block stands while one is dragged: the lifted one
+   *  under the pointer, the ones it passed a slot aside. */
+  const shiftOf = (i: number) => {
+    if (!appDrag) return undefined;
+    if (i === appDrag.index) return `translateY(${appDrag.dy}px)`;
+    if (i > appDrag.index && i <= appDrag.target) return `translateY(${-appDrag.step}px)`;
+    if (i < appDrag.index && i >= appDrag.target) return `translateY(${appDrag.step}px)`;
+    return undefined;
+  };
+  const hold = {
+    '--sidebar-hold-top': `${appDrag?.top ?? 0}px`,
+    '--sidebar-hold-bottom': `${appDrag?.bottom ?? 0}px`,
+  } as CSSProperties;
+
   return (
     <div className="hs-sidebar-column">
       <SidebarRowMetrics onChange={setRowHeights} />
-      <div ref={scrollRef} onScroll={onListScroll} className="hs-scroll hs-sidebar-scroll">
-        {props.apps.map((p) => {
+      <div
+        ref={scrollRef}
+        onScroll={onListScroll}
+        onMouseDownCapture={() => {
+          dropped.current = false;
+        }}
+        onClickCapture={(e) => {
+          if (dropped.current) e.stopPropagation();
+        }}
+        className="hs-scroll hs-sidebar-scroll"
+        style={hold}
+      >
+        {props.apps.map((p, i) => {
           const listed = p.sessions === 'many';
           const rows = rowsOf(p);
           rowsRef.current.set(p.id, rows);
           const order = sessionOrder(rows);
           const picked = order.filter((id) => props.selected.has(id)).length;
-          const open = props.openLists[p.id] ?? false;
+          const open = (props.openLists[p.id] ?? false) && !appDrag;
           const menuOpen = props.menuApp === p.id;
           const over = overKey === `app:${p.id}`;
+          const lifted = appDrag?.id === p.id;
           return (
-            <div key={p.id} style={{ display: 'contents' }}>
+            <div
+              key={p.id}
+              className="hs-app-block"
+              data-slide={appDrag && (!lifted || appDrag.settling) ? 'true' : 'false'}
+              data-lifted={lifted ? 'true' : 'false'}
+              ref={(el) => {
+                if (el) appRefs.current.set(p.id, el);
+                else appRefs.current.delete(p.id);
+              }}
+              style={{ transform: shiftOf(i) }}
+            >
               <div
                 className={`hs-plugrow hs-hovbox hs-inktext hs-app-row${menuOpen || over ? ' hs-boxsel' : ''}`}
                 data-drop={`app:${p.id}`}
                 data-drop-app={p.id}
+                onMouseDown={(e) => pressRow(e, 'app', p.id, p.id)}
                 onClick={() => (listed ? props.onToggleList(p.id) : props.onOpenApp(p.id))}
                 style={over ? dropOutline : undefined}
               >

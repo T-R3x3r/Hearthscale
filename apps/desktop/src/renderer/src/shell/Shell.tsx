@@ -258,6 +258,13 @@ export function Shell() {
   });
   const [menuProject, setMenuProject] = useState<string | null>(null);
   const [renamingProject, setRenamingProject] = useState<string | null>(null);
+  const [appOrder, setAppOrder] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('shell:appOrder') ?? '[]') as string[];
+    } catch {
+      return [];
+    }
+  });
   const [creatingProject, setCreatingProject] = useState<string | null>(null);
   const [instructionsFor, setInstructionsFor] = useState<string | null>(null);
   /** The project a session started from the sidebar is born into. */
@@ -507,6 +514,9 @@ export function Shell() {
   useEffect(() => {
     localStorage.setItem('shell:openProjects', JSON.stringify(openProjects));
   }, [openProjects]);
+  useEffect(() => {
+    localStorage.setItem('shell:appOrder', JSON.stringify(appOrder));
+  }, [appOrder]);
 
   // The session list carries no spawned session, so the open session's
   // children are asked for by parent; the sidebar draws them under it.
@@ -529,20 +539,25 @@ export function Shell() {
     return () => clearTimeout(t);
   }, [selSession]);
 
-  // The sidebar draws from the app catalog alone, before the model catalogue arrives.
-  const shellApps: ShellApp[] = useMemo(
-    () =>
-      apps
-        .filter((a) => a.state === 'enabled' && a.manifest.contributes?.main)
-        .map((a) => ({
-          id: a.manifest.id,
-          name: a.manifest.contributes?.main?.title ?? a.manifest.name,
-          logo: <AppIcon manifest={a.manifest} size={18} mark={<PlugGlyph size={18} />} />,
-          sessions: a.manifest.sessions ?? null,
-          projects: a.manifest.projects === true,
-        })),
-    [apps],
-  );
+  // The sidebar draws from the app catalog alone, before the model catalogue
+  // arrives, in the order drags left the apps; an app the order has not met
+  // follows in the catalog's order.
+  const shellApps: ShellApp[] = useMemo(() => {
+    const place = (id: string) => {
+      const at = appOrder.indexOf(id);
+      return at === -1 ? appOrder.length : at;
+    };
+    return apps
+      .filter((a) => a.state === 'enabled' && a.manifest.contributes?.main)
+      .sort((a, b) => place(a.manifest.id) - place(b.manifest.id))
+      .map((a) => ({
+        id: a.manifest.id,
+        name: a.manifest.contributes?.main?.title ?? a.manifest.name,
+        logo: <AppIcon manifest={a.manifest} size={18} mark={<PlugGlyph size={18} />} />,
+        sessions: a.manifest.sessions ?? null,
+        projects: a.manifest.projects === true,
+      }));
+  }, [apps, appOrder]);
 
   // The selection follows the catalogue: an app that arrives while none is
   // selected is selected, and one that leaves hands over to the first.
@@ -1293,6 +1308,7 @@ export function Shell() {
                 onSelectRow={selectOnly}
                 onDragging={setSdrag}
                 onDrop={(ids, target) => void dropSessions(ids, target)}
+                onReorderApps={setAppOrder}
                 onSelectionMove={(appId, e) => {
                   setMenuMoveApp(appId);
                   openMenu('move', e);

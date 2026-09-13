@@ -4165,6 +4165,24 @@ maximised the main view's app view comes down. The view resizes live
 under the drag, one frame behind the page at most; no still picture
 stands in for it. Plan 06's panel section.
 
+### Apps re-rank by drag in the sidebar - 2026-09-13
+
+Settled with Simon. An app row drags like a session row, on the same
+press-and-move gesture, and lands among the other apps. While it is held
+every session block closes, so the list is apps alone, and the dragged row
+keeps the place it was taken from: the scroll's top and bottom paddings
+take the height the closing blocks give up, in step with the same
+transition, so the rows above gather down onto it and the rows below
+gather up, and the space above may stand empty for the drag. The row
+follows the pointer within the list; the others slide a slot aside as it
+passes. On release the row settles into its slot first, then the order
+changes and every block that was open reopens. Escape, the window losing
+focus, or the pointer leaving the document put it back the same way. The
+release fires no click on the row. The order is the window's view state,
+kept in localStorage beside the collapsed state and the open projects; an
+app the order has not met follows in the catalog's order, and the rail
+draws the same order. Plan 08's sidebar.
+
 ### A realm's view is cut to the page's clipping, and toolbar tips open beside their buttons - 2026-09-12
 
 An app's view is an operating-system view above the page, which no
