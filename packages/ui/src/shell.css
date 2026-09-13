@@ -1711,7 +1711,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   padding-bottom: 64px;
   -webkit-mask-image: linear-gradient(
     180deg,
@@ -1917,7 +1917,7 @@
   overflow: hidden auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
   padding-top: var(--sidebar-hold-top);
   padding-right: 4px;
   padding-bottom: calc(76px + var(--sidebar-hold-bottom));
