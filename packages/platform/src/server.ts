@@ -2993,7 +2993,6 @@ ${styles}
     active.set(sessionId, turn);
     turn.done = runSessionTurn(sessionId, agent, turn);
     await turn.done;
-    signal.removeEventListener('abort', onStop);
     const path = await store.leafPath(sessionId);
     let error: string | undefined;
     let stopped = false;
