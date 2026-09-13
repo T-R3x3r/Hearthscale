@@ -1810,6 +1810,19 @@ consented at enable and goes when its app is disabled. `DELETE /schedule/:id`
 and `PATCH /schedule/:id` therefore refuse a declared id by name, and the row
 draws neither control.
 
+_2026-09-13:_ Pause, Resume, Stop and Delete reach **every** trigger. The
+record keeps a declared trigger's state by id — `declared:
+Record<id, { lastFiredAt?, enabled?, removed? }>` in place of
+`declaredLastFired` — and `applyManifest` reads it: a paused declared trigger
+stays paused across loads, a removed one is not re-derived until its app is
+forgotten. `set` on a declared id takes `enabled` alone. One fire of a trigger
+runs at a time; the scheduler holds its `AbortController`, `schedules.stop`
+aborts it and the run records `stopped`, `schedules.runNow` answers as the
+run starts, `ScheduleView.running` says one is going, and
+`ctx.schedules.onChange` hears a fire start or end. The row's menu offers
+Stop while a run is going and Run now otherwise, then Pause or Resume and
+Delete, whatever the trigger's origin.
+
 _2026-09-07:_ `declaredLastFired` holds the **stamp alone**. A declared
 trigger's reused session is not durable: `named` binds it on the first fire
 after each start, as it does today, and the catch-up fire after a restart

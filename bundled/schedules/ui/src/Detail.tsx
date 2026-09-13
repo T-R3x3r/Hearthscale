@@ -2,8 +2,9 @@
  * The panel: one schedule to read and change, or a new one to make.
  * Remove above an existing one, the title and the prompt, then Details
  * and Frequency as rows with pickers, Save where a field changed, and the
- * runs the schedule had. A declared schedule reads and changes nothing;
- * pausing is the list's, from a row's menu.
+ * runs the schedule had. A declared schedule's fields read and change
+ * nothing, since they are its manifest's; pausing is the list's, from a
+ * row's menu.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AppClient } from '@hearthscale/app';
@@ -252,7 +253,7 @@ export function Detail({
   return (
     <div className="hs-scroll hs-settings-scroll">
       <div className="hs-settings-content">
-        {schedule && !declared && (
+        {schedule && (
           <div className="hs-schedule-head">
             <SettingsButton danger label="Remove" onClick={() => setDoomed(true)} />
           </div>
@@ -503,9 +504,11 @@ export function Detail({
                         ? 'Ran'
                         : r.outcome === 'failed'
                           ? 'Failed'
-                          : r.outcome === 'deferred'
-                            ? 'Waited'
-                            : 'Skipped'}{' '}
+                          : r.outcome === 'stopped'
+                            ? 'Stopped'
+                            : r.outcome === 'deferred'
+                              ? 'Waited'
+                              : 'Skipped'}{' '}
                       {relative(r.at)}
                     </span>
                     {r.error && <span className="hs-setting-sub">{r.error}</span>}

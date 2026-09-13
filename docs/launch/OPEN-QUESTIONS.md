@@ -4165,6 +4165,22 @@ maximised the main view's app view comes down. The view resizes live
 under the drag, one frame behind the page at most; no still picture
 stands in for it. Plan 06's panel section.
 
+### A schedule's run can always be stopped, and any schedule paused or deleted - 2026-09-13
+
+Settled with Simon, after a declared schedule's row offered Run now alone
+while its run was going. A row's menu always holds Pause or Resume and
+Delete, and Stop in place of Run now while a run is going, whatever the
+schedule's origin. A declared schedule's rhythm and words stay its
+manifest's; its pause and its removal are the record's, kept by id, so a
+paused one stays paused across loads and a removed one does not come back
+until its app is forgotten. One run of a schedule goes at a time; a fire
+that meets one still going records a skip. Run now answers as the run
+starts, and the Schedules app hears a run start or end, so the row says
+Running at once. The panel's Remove shows on a declared schedule too. The
+sidebar's apps stand 10px apart in both states, the same as a block's last
+session stands from the next app. Plan 07's schedules section, dated
+2026-09-13, and plan 08's sidebar.
+
 ### Apps re-rank by drag in the sidebar - 2026-09-13
 
 Settled with Simon. An app row drags like a session row, on the same

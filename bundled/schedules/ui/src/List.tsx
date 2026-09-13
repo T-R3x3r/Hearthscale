@@ -2,9 +2,10 @@
  * The main view: every app's schedules in one list, a filter over their
  * state, a search, the Create button, the suggestions other apps offer,
  * and, under Completed, the runs that happened. A row opens its schedule
- * in the panel; its overflow mark, shown on hover, holds Run now and, for
- * a created schedule, Pause or Resume and Delete — a declared one follows
- * its manifest; Create opens a fresh instance. While a panel stands open
+ * in the panel; its overflow mark, shown on hover, holds Run now or, while
+ * a run is going, Stop, then Pause or Resume and Delete — a declared
+ * schedule takes its rhythm from its manifest and the rest from here;
+ * Create opens a fresh instance. While a panel stands open
  * beside the view the column is narrow, so the heading goes and the
  * filters take the top line with Create, the search under them.
  */
@@ -21,6 +22,7 @@ import {
   PlayGlyph,
   PlusGlyph,
   RunGlyph,
+  StopGlyph,
   SettingsButton,
   SettingsCard,
   SettingsSearch,
@@ -89,6 +91,7 @@ const timingOf = (s: Suggestion) =>
 /** One line under a row's title: the rhythm, the next fire or why none. */
 function subtitle(s: Schedule): string {
   const rhythm = words(s);
+  if (s.running) return `${rhythm} · Running`;
   if (s.spent) return `${rhythm} · Fired ${s.lastFiredAt ? relative(s.lastFiredAt) : ''}`;
   if (s.enabled === false) return `${rhythm} · Paused`;
   if (s.nextRunAt) return `${rhythm} · Next run ${relative(s.nextRunAt)}`;
@@ -156,9 +159,11 @@ const outcomeWord = (outcome: HistoryRow['outcome']) =>
     ? 'Ran'
     : outcome === 'failed'
       ? 'Failed'
-      : outcome === 'deferred'
-        ? 'Waited'
-        : 'Skipped';
+      : outcome === 'stopped'
+        ? 'Stopped'
+        : outcome === 'deferred'
+          ? 'Waited'
+          : 'Skipped';
 
 export function List({ backend, client }: { backend: Backend; client: AppClient }) {
   const [listing, setListing] = useState<Listing | null>(null);
@@ -315,42 +320,42 @@ export function List({ backend, client }: { backend: Backend; client: AppClient 
         )}
         {menu && menuRow && (
           <MenuSurface anchor={menu.anchor} align="right" onDismiss={() => setMenu(null)}>
-            <MItem
-              icon={<RunGlyph size={14} />}
-              label="Run now"
-              onClick={() => act(() => backend.runNow(menuRow.id))}
-            />
-            {!menuRow.declared && (
-              <>
-                {menuRow.enabled === false ? (
-                  <MItem
-                    icon={<PlayGlyph size={14} />}
-                    label="Resume"
-                    onClick={() =>
-                      act(() => backend.set(menuRow.app, menuRow.id, { enabled: true }))
-                    }
-                  />
-                ) : (
-                  <MItem
-                    icon={<PauseGlyph size={14} />}
-                    label="Pause"
-                    onClick={() =>
-                      act(() => backend.set(menuRow.app, menuRow.id, { enabled: false }))
-                    }
-                  />
-                )}
-                <MDivider />
-                <MItem
-                  danger
-                  icon={<TrashGlyph size={14} />}
-                  label="Delete"
-                  onClick={() => {
-                    setMenu(null);
-                    setDoomed(menuRow);
-                  }}
-                />
-              </>
+            {menuRow.running ? (
+              <MItem
+                icon={<StopGlyph size={14} />}
+                label="Stop"
+                onClick={() => act(() => backend.stop(menuRow.id))}
+              />
+            ) : (
+              <MItem
+                icon={<RunGlyph size={14} />}
+                label="Run now"
+                onClick={() => act(() => backend.runNow(menuRow.id))}
+              />
             )}
+            {menuRow.enabled === false ? (
+              <MItem
+                icon={<PlayGlyph size={14} />}
+                label="Resume"
+                onClick={() => act(() => backend.set(menuRow.app, menuRow.id, { enabled: true }))}
+              />
+            ) : (
+              <MItem
+                icon={<PauseGlyph size={14} />}
+                label="Pause"
+                onClick={() => act(() => backend.set(menuRow.app, menuRow.id, { enabled: false }))}
+              />
+            )}
+            <MDivider />
+            <MItem
+              danger
+              icon={<TrashGlyph size={14} />}
+              label="Delete"
+              onClick={() => {
+                setMenu(null);
+                setDoomed(menuRow);
+              }}
+            />
           </MenuSurface>
         )}
         {doomed && (

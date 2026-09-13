@@ -84,4 +84,8 @@ export class Backend {
   runNow(id: string): Promise<void> {
     return this.call('runNow', { id });
   }
+
+  stop(id: string): Promise<void> {
+    return this.call('stop', { id });
+  }
 }

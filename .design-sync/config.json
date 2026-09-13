@@ -156,6 +156,7 @@
     "RestartGlyph": "src/shell-icons.tsx",
     "RetryGlyph": "src/shell-icons.tsx",
     "RunGlyph": "src/shell-icons.tsx",
+    "StopGlyph": "src/shell-icons.tsx",
     "ScrollGlyph": "src/shell-icons.tsx",
     "SearchGlyph": "src/shell-icons.tsx",
     "SearchIcon": "src/icons.tsx",

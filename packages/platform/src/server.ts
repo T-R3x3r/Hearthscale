@@ -260,8 +260,12 @@ export interface PlatformServer {
   /** The bound HTTP server, so the iroh listener can inject a connection
    *  per accepted bi-stream (§6.5). */
   http: ServerType;
-  /** Drives one scheduled/heartbeat turn; the scheduler's fire callback. */
-  runScheduled(spec: ScheduleSpec): Promise<{ sessionId?: string } & Omit<ScheduleRun, 'at'>>;
+  /** Drives one scheduled/heartbeat turn, which the signal stops; the
+   *  scheduler's fire callback. */
+  runScheduled(
+    spec: ScheduleSpec,
+    signal: AbortSignal,
+  ): Promise<{ sessionId?: string } & Omit<ScheduleRun, 'at'>>;
   /** Writes one message into a session and runs its turn; the path an app
    *  drives a subagent on. */
   postTurn(sessionId: string, text: string, origin: UserOrigin): Promise<void>;
@@ -2888,10 +2892,11 @@ ${styles}
    *  session under the app's principal, filed and set as the trigger
    *  says, the entry's origin naming what fired it, and — since nobody is
    *  watching — a notification when the assistant lands, as `notify`
-   *  says. Answers what became of the fire and the session it used so a
-   *  named trigger can reuse it. */
+   *  says. The signal stops the turn. Answers what became of the fire and
+   *  the session it used so a named trigger can reuse it. */
   async function runScheduled(
     spec: ScheduleSpec,
+    signal: AbortSignal,
   ): Promise<{ sessionId?: string } & Omit<ScheduleRun, 'at'>> {
     // A fire dispatched before the scheduler's timer stopped still lands
     // here, and a schedule may not add a turn to a draining set.
@@ -2967,6 +2972,7 @@ ${styles}
     if (active.get(sessionId)) {
       return { sessionId, outcome: 'skipped', error: 'a turn was already running in the session' };
     }
+    if (signal.aborted) return { sessionId, outcome: 'stopped' };
     for (const entry of await store.repairInterrupted(sessionId).catch(() => [])) {
       emitEntry(sessionId, entry);
     }
@@ -2979,18 +2985,27 @@ ${styles}
       { kind: 'core' },
     );
     const turn: ActiveTurn = { controller: new AbortController(), queue: [], unattended: true };
+    const onStop = () => {
+      turn.abortedBy = 'core';
+      turn.controller.abort();
+    };
+    signal.addEventListener('abort', onStop, { once: true });
     active.set(sessionId, turn);
     turn.done = runSessionTurn(sessionId, agent, turn);
     await turn.done;
+    signal.removeEventListener('abort', onStop);
     const path = await store.leafPath(sessionId);
     let error: string | undefined;
+    let stopped = false;
     for (let i = path.length - 1; i >= 0; i--) {
       const entry = path[i];
       if (entry.type === 'assistant') {
         error = entry.error;
+        stopped = entry.stop === 'cancelled';
         break;
       }
     }
+    if (stopped) return { sessionId, outcome: 'stopped' };
     // Nobody is viewing a woken session, so the assistant's arrival is a
     // notification, its click opening that session.
     if (spec.notify === 'all' || (spec.notify === 'failures' && error)) {

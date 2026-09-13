@@ -1056,6 +1056,17 @@ export class AppSupervisor {
       .catch(() => {});
   }
 
+  /** Fires the `ctx.schedules.onChange` hooks of every running app that
+   *  holds `scheduler.all`. */
+  noticeSchedulesChanged(): void {
+    for (const record of this.records.values()) {
+      if (!record.host || !record.manifest.uses?.includes('scheduler.all')) continue;
+      void record.host.rpc
+        .call('notice', { kind: 'schedules.changed', args: [] }, 5_000)
+        .catch(() => {});
+    }
+  }
+
   // ---- The ctx services -------------------------------------------------
 
   private serviceHandlers(record: AppRecord, host: HostHandle): Map<string, RpcHandler> {
@@ -1656,9 +1667,14 @@ export class AppSupervisor {
       seesAll();
       return this.options.scheduler.history(params.id);
     });
-    on('schedules.runNow', async (params: { id: string }) => {
+    on('schedules.runNow', (params: { id: string }) => {
       seesAll();
-      await this.options.scheduler.run(params.id);
+      this.options.scheduler.run(params.id);
+      return {};
+    });
+    on('schedules.stop', (params: { id: string }) => {
+      seesAll();
+      this.options.scheduler.stop(params.id);
       return {};
     });
 

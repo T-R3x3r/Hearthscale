@@ -96,10 +96,14 @@ export interface ScheduleEntry {
   model?: string;
   heartbeat?: boolean;
   lastFiredAt?: string;
+  /** A declared trigger's rhythm and words are its manifest's; its pause
+   *  and its removal are the record's. */
   declared?: boolean;
   enabled?: boolean;
   spent?: boolean;
   nextRunAt?: string;
+  /** A fire of it is running now. */
+  running?: boolean;
 }
 
 /** What `create` takes: a title, the words, one instant or one rhythm,
@@ -124,7 +128,7 @@ export type SchedulePatch = Partial<Omit<ScheduleDraft, 'id'>> & { enabled?: boo
 export interface ScheduleRun {
   at: string;
   sessionId?: string;
-  outcome: 'ok' | 'failed' | 'deferred' | 'skipped';
+  outcome: 'ok' | 'failed' | 'stopped' | 'deferred' | 'skipped';
   error?: string;
 }
 
@@ -288,8 +292,13 @@ export interface AppContext {
     removeFor(app: string, id: string): Promise<void>;
     /** One trigger's runs, newest first. */
     runs(id: string): Promise<ScheduleRun[]>;
-    /** Fires one trigger at once, as a run of its own. */
+    /** Fires one trigger at once, as a run of its own; answers as it
+     *  starts. */
     runNow(id: string): Promise<void>;
+    /** Stops the running fire of one trigger. */
+    stop(id: string): Promise<void>;
+    /** A fire started or ended. */
+    onChange(fn: () => void): Disposer;
   };
   /** The blocks other enabled apps address to this app under `extends`;
    *  their shape is this app's to define and to read. */

@@ -170,6 +170,8 @@ export const TrashGlyph = remix('trash', 'delete-bin-fill');
 export const RunGlyph = remix('run', 'flashlight-fill');
 /** Pause a schedule. @category Icons */
 export const PauseGlyph = remix('pause', 'pause-fill');
+/** Stop — ends a schedule's running fire. */
+export const StopGlyph = remix('stop', 'stop-fill');
 /** Resume a paused schedule. @category Icons */
 export const PlayGlyph = remix('play', 'play-fill');
 /** Disclosure, closed. @category Icons */

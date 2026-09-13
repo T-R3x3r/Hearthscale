@@ -311,6 +311,8 @@ function buildContext(params) {
       removeFor: (app, id) => rpc('schedules.removeFor', { app, id }),
       runs: (id) => rpc('schedules.runs', { id }),
       runNow: (id) => rpc('schedules.runNow', { id }),
+      stop: (id) => rpc('schedules.stop', { id }),
+      onChange: (fn) => hook('schedules.changed', fn),
     };
   }
   ctx.extensions = () => rpc('extensions', {});

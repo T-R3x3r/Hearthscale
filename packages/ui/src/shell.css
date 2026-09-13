@@ -1711,7 +1711,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 10px;
   padding-bottom: 64px;
   -webkit-mask-image: linear-gradient(
     180deg,
@@ -1917,7 +1917,7 @@
   overflow: hidden auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 10px;
   padding-top: var(--sidebar-hold-top);
   padding-right: 4px;
   padding-bottom: calc(76px + var(--sidebar-hold-bottom));
@@ -1961,7 +1961,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 2px 0 8px 6px;
+  padding: 2px 0 0 6px;
 }
 
 .hs-sidebar-footer {

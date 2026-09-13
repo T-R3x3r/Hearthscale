@@ -175,6 +175,7 @@ export {
   PinGlyph,
   PencilGlyph,
   RunGlyph,
+  StopGlyph,
   PauseGlyph,
   PlayGlyph,
   ArchiveGlyph,

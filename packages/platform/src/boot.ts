@@ -287,10 +287,11 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     let serverRef: PlatformServer | null = null;
     const scheduler = new Scheduler({
       file: join(dataRoot, 'schedules.json'),
-      fire: (spec) =>
+      fire: (spec, signal) =>
         serverRef
-          ? serverRef.runScheduled(spec)
+          ? serverRef.runScheduled(spec, signal)
           : Promise.resolve({ outcome: 'skipped', error: 'the server was not up' }),
+      changed: () => apps.noticeSchedulesChanged(),
       log: (m) => void localLog.write('scheduler', 'info', m),
     });
 

@@ -24,7 +24,8 @@ function describe(entry) {
   const notes = [when, WHERE[entry.session]];
   if (entry.spent) notes.push('already fired');
   else if (entry.enabled === false) notes.push('paused');
-  if (entry.declared) notes.push('declared in the app manifest, so it cannot be changed here');
+  if (entry.declared) notes.push('declared in the app manifest, so only pausing and removal apply');
+  if (entry.running) notes.push('running now');
   if (entry.nextRunAt) notes.push(`next fires ${entry.nextRunAt}`);
   if (entry.lastFiredAt) notes.push(`last fired ${entry.lastFiredAt}`);
   return `${entry.id} "${entry.title}" — ${notes.join(', ')}\n  ${entry.prompt}`;
@@ -167,6 +168,7 @@ module.exports = defineApp({
 
     /** Every slot of the page hears that the record changed. */
     const changed = () => ctx.events.emit({ type: 'changed', data: null, durable: false });
+    ctx.schedules.onChange(() => void changed());
 
     // The page's calls: each one reads or writes through the capability
     // and answers what the page draws.
@@ -197,7 +199,9 @@ module.exports = defineApp({
           return ctx.schedules.runs(String(args.id));
         case 'runNow':
           await ctx.schedules.runNow(String(args.id));
-          await changed();
+          return null;
+        case 'stop':
+          await ctx.schedules.stop(String(args.id));
           return null;
         case 'choices': {
           const app = String(args.app);

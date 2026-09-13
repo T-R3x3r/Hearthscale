@@ -8,9 +8,14 @@
  *
  * A fire drives one turn in a fresh or named session under the app's
  * principal; the entry's origin is `scheduler` or `heartbeat`, and the
- * app's skip applies to it like any of its turns. Every fire is recorded
- * as a run, the newest fifty per trigger, so a surface can read what a
+ * app's skip applies to it like any of its turns. One fire of a trigger
+ * runs at a time, and a surface can stop it. Every fire is recorded as a
+ * run, the newest fifty per trigger, so a surface can read what a
  * schedule did and where.
+ *
+ * A declared trigger's rhythm and words are its manifest's, re-derived at
+ * every load; its pause, its removal and its last fire are the record's,
+ * kept by id beside the created triggers.
  *
  * The timers suspend as one when no enabled app holds `scheduler.all`,
  * which is the capability the app that lists and authors every schedule
@@ -27,7 +32,7 @@ export interface ScheduleRun {
   at: string;
   /** The session the run posted into, where one was opened. */
   sessionId?: string;
-  outcome: 'ok' | 'failed' | 'deferred' | 'skipped';
+  outcome: 'ok' | 'failed' | 'stopped' | 'deferred' | 'skipped';
   /** The words of a failure or a skip. */
   error?: string;
 }
@@ -64,8 +69,8 @@ export interface ScheduleSpec {
   /** The reused session: bound at creation for `here`, on first fire for
    *  `named`. */
   namedSession?: string;
-  /** A declared trigger is re-derived from the manifest each boot; a
-   *  created one is durable until the app removes it. */
+  /** A declared trigger's spec is re-derived from the manifest each boot;
+   *  a created one is durable until the app removes it. */
   declared?: boolean;
   enabled?: boolean;
   /** A one-shot that has fired, or whose instant passed while it slept
@@ -73,17 +78,25 @@ export interface ScheduleSpec {
   spent?: boolean;
 }
 
-/** A trigger as a surface reads it: the record plus the next fire. */
+/** A trigger as a surface reads it: the record, the next fire, and
+ *  whether a fire is running now. */
 export interface ScheduleView extends ScheduleSpec {
   nextRunAt?: string;
+  running?: boolean;
 }
 
-/** `<data>/schedules.json`. A declared trigger is re-derived from its
- *  manifest each boot, so its stamp and its runs live beside the created
- *  records rather than on one. */
+/** What the record keeps of a declared trigger, whose spec is its
+ *  manifest's: the stamp of its last fire, a pause, a removal. */
+interface DeclaredState {
+  lastFiredAt?: string;
+  enabled?: boolean;
+  removed?: boolean;
+}
+
+/** `<data>/schedules.json`. */
 interface ScheduleFile {
   created: ScheduleSpec[];
-  declaredLastFired: Record<string, string>;
+  declared: Record<string, DeclaredState>;
   runs: Record<string, ScheduleRun[]>;
 }
 
@@ -121,9 +134,15 @@ export type SchedulePatch = Partial<
 
 export interface SchedulerOptions {
   file: string;
-  /** Drives one turn for a fired trigger; answers what became of it and
-   *  the session it used so a `named` trigger can reuse it. */
-  fire: (spec: ScheduleSpec) => Promise<{ sessionId?: string } & Omit<ScheduleRun, 'at'>>;
+  /** Drives one turn for a fired trigger, which the signal stops; answers
+   *  what became of it and the session it used so a `named` trigger can
+   *  reuse it. */
+  fire: (
+    spec: ScheduleSpec,
+    signal: AbortSignal,
+  ) => Promise<{ sessionId?: string } & Omit<ScheduleRun, 'at'>>;
+  /** A fire started or ended. */
+  changed: () => void;
   log: (message: string) => void;
 }
 
@@ -164,11 +183,13 @@ function checkTiming(spec: { spec?: string; once?: string; timezone?: string }):
 
 export class Scheduler {
   private created: ScheduleSpec[] = [];
-  private declaredLastFired: Record<string, string> = {};
+  private declaredState: Record<string, DeclaredState> = {};
   private runs: Record<string, ScheduleRun[]> = {};
   private declared = new Map<string, ScheduleSpec>();
   private readonly crons = new Map<string, Cron>();
   private readonly heartbeats = new Map<string, NodeJS.Timeout>();
+  /** The fires in flight, by trigger; aborting one stops its turn. */
+  private readonly firing = new Map<string, AbortController>();
   private suspended = false;
 
   constructor(private readonly options: SchedulerOptions) {}
@@ -178,37 +199,50 @@ export class Scheduler {
       const file = JSON.parse(await readFile(this.options.file, 'utf8')) as ScheduleFile;
       if (
         !Array.isArray(file.created) ||
-        typeof file.declaredLastFired !== 'object' ||
+        typeof file.declared !== 'object' ||
         typeof file.runs !== 'object'
       ) {
         throw new Error('not a schedule file');
       }
       this.created = file.created;
-      this.declaredLastFired = file.declaredLastFired;
+      this.declaredState = file.declared;
       this.runs = file.runs;
     } catch (e) {
       this.options.log(`schedules.json: ${e instanceof Error ? e.message : e} — starting empty`);
       this.created = [];
-      this.declaredLastFired = {};
+      this.declaredState = {};
       this.runs = {};
       await this.save();
     }
     this.reschedule();
   }
 
-  /** Folds an app's declared schedules and heartbeat from its manifest.
-   *  Re-called whenever an app is (re)loaded, so a disabled app's
+  /** Folds an app's declared schedules and heartbeat from its manifest,
+   *  less the ones the record holds removed, paused where it holds a
+   *  pause. Re-called whenever an app is (re)loaded, so a disabled app's
    *  declared triggers stop. */
   applyManifest(manifest: AppManifest, enabled: boolean): void {
     for (const [id] of this.declared) {
       if (id.startsWith(`${manifest.id}:`)) this.declared.delete(id);
     }
+    const declare = (
+      id: string,
+      spec: Omit<ScheduleSpec, 'id' | 'app' | 'declared' | 'enabled'>,
+    ) => {
+      const state = this.declaredState[id] ?? {};
+      if (state.removed) return;
+      this.declared.set(id, {
+        ...spec,
+        id,
+        app: manifest.id,
+        declared: true,
+        enabled: state.enabled !== false,
+        ...(state.lastFiredAt && { lastFiredAt: state.lastFiredAt }),
+      });
+    };
     if (enabled) {
       for (const s of manifest.contributes?.schedules ?? []) {
-        const id = `${manifest.id}:${s.id}`;
-        this.declared.set(id, {
-          id,
-          app: manifest.id,
+        declare(`${manifest.id}:${s.id}`, {
           title: s.title ?? s.id,
           spec: s.spec,
           timezone: s.timezone ?? hostZone(),
@@ -216,18 +250,12 @@ export class Scheduler {
           session: s.session === 'named' ? 'named' : 'new',
           catchUp: s.catchUp === 'once' ? 'once' : 'skip',
           notify: 'all',
-          declared: true,
-          enabled: true,
-          ...(this.declaredLastFired[id] && { lastFiredAt: this.declaredLastFired[id] }),
         });
       }
       const hb = manifest.contributes?.heartbeat;
       const ms = hb ? everyToMs(hb.every) : null;
       if (hb && ms) {
-        const id = `${manifest.id}:heartbeat`;
-        this.declared.set(id, {
-          id,
-          app: manifest.id,
+        declare(`${manifest.id}:heartbeat`, {
           title: 'Heartbeat',
           spec: `@every ${ms}`,
           timezone: hostZone(),
@@ -236,9 +264,6 @@ export class Scheduler {
           catchUp: 'skip',
           notify: 'none',
           heartbeat: true,
-          declared: true,
-          enabled: true,
-          ...(this.declaredLastFired[id] && { lastFiredAt: this.declaredLastFired[id] }),
         });
       }
     }
@@ -284,8 +309,21 @@ export class Scheduler {
     this.reschedule();
   }
 
+  /** Changes a created trigger; a declared one takes only a pause or its
+   *  end, since the rest is its manifest's. */
   async set(app: string, id: string, patch: SchedulePatch): Promise<void> {
     const full = id.startsWith(`${app}:`) ? id : `${app}:${id}`;
+    const declared = this.declared.get(full);
+    if (declared && declared.app === app) {
+      if (Object.keys(patch).some((k) => k !== 'enabled')) {
+        throw new Error(`${full} is declared in ${app}'s manifest; only "enabled" can change.`);
+      }
+      declared.enabled = patch.enabled !== false;
+      this.declaredState[full] = { ...this.declaredState[full], enabled: declared.enabled };
+      await this.save();
+      this.reschedule();
+      return;
+    }
     const entry = this.created.find((s) => s.id === full && s.app === app);
     if (!entry) throw new Error(`${app} has no schedule "${full}".`);
     const next: ScheduleSpec = { ...entry, ...patch };
@@ -308,28 +346,47 @@ export class Scheduler {
     this.reschedule();
   }
 
+  /** Removes a trigger and its runs; a declared one stays removed through
+   *  every load until its app is forgotten. */
   async remove(app: string, id: string): Promise<void> {
     const full = id.startsWith(`${app}:`) ? id : `${app}:${id}`;
+    if (this.declared.get(full)?.app === app) {
+      this.declared.delete(full);
+      this.declaredState[full] = { ...this.declaredState[full], removed: true };
+    }
     this.created = this.created.filter((s) => !(s.id === full && s.app === app));
     delete this.runs[full];
     await this.save();
     this.reschedule();
   }
 
-  /** Every trigger (declared and created), each with its next fire. */
+  /** Every trigger (declared and created), each with its next fire and
+   *  whether one is running. */
   list(): ScheduleView[] {
     return [...this.declared.values(), ...this.created].map((spec) => {
       const nextRunAt = this.next(spec);
-      return nextRunAt ? { ...spec, nextRunAt } : { ...spec };
+      return {
+        ...spec,
+        ...(nextRunAt && { nextRunAt }),
+        ...(this.firing.has(spec.id) && { running: true }),
+      };
     });
   }
 
   /** Fires one trigger at once, paused or not, as a run of its own; its
-   *  rhythm is untouched. */
-  async run(id: string): Promise<void> {
+   *  rhythm is untouched. Answers as the run starts. */
+  run(id: string): void {
     const spec = [...this.declared.values(), ...this.created].find((s) => s.id === id);
     if (!spec) throw new Error(`no schedule "${id}"`);
-    await this.fire(spec);
+    if (this.firing.has(id)) throw new Error(`${spec.title} is running already.`);
+    void this.fire(spec);
+  }
+
+  /** Stops the run of one trigger; its turn ends as cancelled. */
+  stop(id: string): void {
+    const controller = this.firing.get(id);
+    if (!controller) throw new Error(`no run of "${id}" is going`);
+    controller.abort();
   }
 
   /** The runs of one trigger, newest first. */
@@ -341,8 +398,8 @@ export class Scheduler {
    *  uninstalled. */
   async forget(app: string): Promise<void> {
     this.created = this.created.filter((s) => s.app !== app);
-    for (const id of Object.keys(this.declaredLastFired)) {
-      if (id.startsWith(`${app}:`)) delete this.declaredLastFired[id];
+    for (const id of Object.keys(this.declaredState)) {
+      if (id.startsWith(`${app}:`)) delete this.declaredState[id];
     }
     for (const id of Object.keys(this.runs)) {
       if (id.startsWith(`${app}:`)) delete this.runs[id];
@@ -427,32 +484,44 @@ export class Scheduler {
     await this.save().catch(() => {});
   }
 
+  /** One fire: a trigger whose run is still going records a skip. */
   private async fire(spec: ScheduleSpec): Promise<void> {
     const id = spec.id;
-    spec.lastFiredAt = new Date().toISOString();
-    // A declared trigger is re-derived from its manifest at every boot, so
-    // its stamp is kept beside the created records: without it `catchUp`
-    // is inert across the one sleep that matters, a restart.
-    if (spec.declared) this.declaredLastFired[spec.id] = spec.lastFiredAt;
+    const at = new Date().toISOString();
+    if (this.firing.has(id)) {
+      const run: ScheduleRun = { at, outcome: 'skipped', error: 'the last run was still going' };
+      this.runs[id] = [...(this.runs[id] ?? []), run].slice(-RUNS_KEPT);
+      await this.save().catch(() => {});
+      return;
+    }
+    spec.lastFiredAt = at;
+    // The stamp is what `catchUp` reads across the one sleep that matters,
+    // a restart; a declared trigger keeps it in its state.
+    if (spec.declared) this.declaredState[id] = { ...this.declaredState[id], lastFiredAt: at };
+    const controller = new AbortController();
+    this.firing.set(id, controller);
+    this.options.changed();
     let run: ScheduleRun;
     try {
-      const outcome = await this.options.fire(spec);
+      const outcome = await this.options.fire(spec, controller.signal);
       if (spec.session !== 'new' && outcome.sessionId) spec.namedSession = outcome.sessionId;
-      run = { at: spec.lastFiredAt, ...outcome };
+      run = { at, ...outcome };
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       this.options.log(`schedule ${id} failed to fire: ${error}`);
-      run = { at: spec.lastFiredAt, outcome: 'failed', error };
+      run = { at, outcome: 'failed', error };
     }
+    this.firing.delete(id);
     this.runs[id] = [...(this.runs[id] ?? []), run].slice(-RUNS_KEPT);
     if (spec.once !== undefined) await this.spend(spec);
     await this.save().catch(() => {});
+    this.options.changed();
   }
 
   private async save(): Promise<void> {
     const file: ScheduleFile = {
       created: this.created,
-      declaredLastFired: this.declaredLastFired,
+      declared: this.declaredState,
       runs: this.runs,
     };
     await writeFile(this.options.file, JSON.stringify(file, null, 2));
