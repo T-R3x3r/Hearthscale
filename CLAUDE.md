@@ -40,8 +40,9 @@ project before adding or writing your own.
 Branch **`main`** carries the product: the solo rebuild that ran on
 `feat/greenfield` from 2026-08-16, fast-forwarded into `main` on 2026-09-14 with
 the launch plan in `docs/launch/` partly built. Nothing of the earlier product
-remains. A push to `main` deploys the site and the api; a `v*.*.*` tag publishes
-a release. Neither workflow runs tests, so nothing is checked automatically.
+remains. A push to `main` deploys nothing: the site and the api ship only when
+`deploy.yml` is dispatched by hand, and a `v*.*.*` tag publishes a release.
+Neither workflow runs tests, so nothing is checked automatically.
 
 **Two workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui` and
 `packages/*`. `apps/inference` is a separate Cargo workspace that no pnpm

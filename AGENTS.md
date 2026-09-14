@@ -10,10 +10,11 @@ the launch plan in `docs/launch/` partly built; nothing of the earlier product
 remains. Work continues on `main`, and the slices `docs/launch/NOT-BUILT.md`
 lists are built against the real host.
 
-There are **two workflows**: `.github/workflows/deploy.yml`, which a push to
-`main` runs to ship the site and the api, and `.github/workflows/release.yml`,
-which a `v*.*.*` tag runs to build, sign and publish a release. **Both run no
-tests.** Nothing is checked automatically — run the commands below yourself.
+There are **two workflows**: `.github/workflows/deploy.yml`, which ships the
+site and the api only when it is dispatched by hand — a push to `main` deploys
+nothing — and `.github/workflows/release.yml`, which a `v*.*.*` tag runs to
+build, sign and publish a release. **Both run no tests.** Nothing is checked
+automatically — run the commands below yourself.
 
 **The plan of record is [`docs/launch/`](docs/launch/).** Its `README.md` is the
 build order, `01-…` to `12-…` are the category plans, `OPEN-QUESTIONS.md`
@@ -156,7 +157,7 @@ docs/          launch/ (the plan of record and its research), SOMEDAY.md, and ar
 web/brand/     Brand assets: the mark, the icon set, and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.
 .github/workflows/
-               deploy.yml — a push to `main` ships the site and the api;
+               deploy.yml — a manual dispatch ships the site and the api;
                release.yml — a `v*.*.*` tag publishes a signed release.
 .design-sync/  The design system's vocabulary and conventions — the source of truth.
 ```

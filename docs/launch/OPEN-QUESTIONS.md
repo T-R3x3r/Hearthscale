@@ -4283,3 +4283,9 @@ The Hearth Agent waitlist leaves the marketing page, the api and the schema
 asset for the visitor's platform, Linux included, from the day the site deploys
 from `main`, before the first release exists. Plan 10, **The feed is a public
 releases repository on GitHub**.
+
+### The deploy is manual - 2026-09-14
+
+`deploy.yml` runs on `workflow_dispatch` alone; a push to `main` deploys
+nothing. Work lands on `main` commit by commit, and the site and the api ship
+when Simon dispatches the workflow. Plan 10, slice 9.

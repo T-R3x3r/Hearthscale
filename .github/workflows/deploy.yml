@@ -1,10 +1,10 @@
 name: Deploy (AWS Lightsail)
 
-# A push to main ships hearthscale.com and the api. This workflow runs no
-# tests: verification in this repository is by hand.
+# A manual dispatch ships hearthscale.com and the api from the chosen ref. A
+# push runs nothing: a deployment replaces the ENTIRE Lightsail service, so
+# every deploy is a decision. This workflow runs no tests: verification in
+# this repository is by hand.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 # Service, region and public origins are literals. Credentials and connection
@@ -14,67 +14,7 @@ env:
   SERVICE_NAME: hearthscale
 
 jobs:
-  # Can this commit change either container image? A deployment replaces the
-  # ENTIRE Lightsail service, so shipping a byte-identical image costs a real
-  # outage for nothing.
-  #
-  # The list is an allow-list of what the images are built from. A path missing
-  # from it only costs a needless skip if it turns out to matter; a path listed
-  # here that no image contains only costs a needless deploy. Both are cheaper
-  # than the third case, a changed image that never ships.
-  shippable:
-    runs-on: ubuntu-latest
-    outputs:
-      ship: ${{ steps.decide.outputs.ship }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - id: decide
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-
-          # A manual dispatch means "deploy now" — there is no diff to consult.
-          # A first push, a force-push, or a `before` this clone does not
-          # contain leaves the range unknowable; ship rather than silently skip,
-          # because a missed deploy is the failure nobody notices.
-          if [ "${{ github.event_name }}" != 'push' ] \
-            || [ -z "${BEFORE:-}" ] \
-            || [ "$BEFORE" = '0000000000000000000000000000000000000000' ] \
-            || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
-            echo 'ship=true' >> "$GITHUB_OUTPUT"
-            echo 'No usable diff range — deploying.'
-            exit 0
-          fi
-
-          changed=$(git diff --name-only "$BEFORE" "${{ github.sha }}")
-          echo "Changed files:"; echo "$changed" | sed 's/^/  /'
-
-          relevant=$(printf '%s\n' "$changed" | grep -E \
-            -e '^apps/api/' \
-            -e '^apps/landing/' \
-            -e '^packages/db/' \
-            -e '^packages/ui/' \
-            -e '^infra/caddy/' \
-            -e '^Dockerfile$' \
-            -e '^\.dockerignore$' \
-            -e '^pnpm-lock\.yaml$' \
-            || true)
-
-          if [ -z "$relevant" ]; then
-            echo 'ship=false' >> "$GITHUB_OUTPUT"
-            echo 'Nothing here can change an image.'
-          else
-            echo 'ship=true' >> "$GITHUB_OUTPUT"
-            echo "Image-affecting changes:"; echo "$relevant" | sed 's/^/  /'
-          fi
-
   deploy:
-    needs: shippable
-    if: needs.shippable.outputs.ship == 'true'
     runs-on: ubuntu-latest
     environment: production
     # Job-scoped: serialising Lightsail deployments is the point.
