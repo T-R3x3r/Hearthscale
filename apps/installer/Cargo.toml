@@ -9,12 +9,17 @@ edition = "2021"
 # The Hearthscale Server download: the same program over the server's
 # manifest, payload and step list.
 server = []
+# The window over a rehearsed run that installs nothing, for working on
+# its cards. Built with the page served by Vite:
+#   TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' cargo run --features preview
+preview = []
 
 [dependencies]
 base64 = "0.22"
+rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
-tauri = "2"
+tauri = { version = "2", features = ["image-png"] }
 ureq = "2"
 windows-sys = { version = "0.59", features = [
   "Win32_Foundation",

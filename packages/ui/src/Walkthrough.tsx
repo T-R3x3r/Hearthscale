@@ -9,8 +9,9 @@
  * introduces, in the shell's dialog recipe, and Escape, the close mark and
  * a click on the backdrop close it; what closing means belongs to the
  * sequence, not to this component. As a `window` the card is the whole of
- * its container, with no backdrop and no plate of its own, and the window's
- * own caption is the way out. It renders inside `.hs-shell`.
+ * its container, with no backdrop and no plate of its own, a live card sits
+ * bare on it, and the window's own caption is the way out. It renders
+ * inside `.hs-shell`.
  */
 import { useEffect, type ReactNode } from 'react';
 import { CloseGlyph } from './shell-icons.js';
@@ -284,12 +285,17 @@ export function Walkthrough({
               className="hs-walk-body"
               style={{
                 marginTop: 20,
-                padding: '2px 14px 12px',
-                borderRadius: 'var(--r-card)',
-                border: 'var(--bw) solid var(--cardb)',
-                background: 'var(--card)',
                 display: 'flex',
                 flexDirection: 'column',
+                // Over a surface the live card sits in a plate of its own;
+                // in a window the window is the plate, and the live card
+                // sits bare on it.
+                ...(!framed && {
+                  padding: '2px 14px 12px',
+                  borderRadius: 'var(--r-card)',
+                  border: 'var(--bw) solid var(--cardb)',
+                  background: 'var(--card)',
+                }),
               }}
             >
               {card.body}

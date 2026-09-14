@@ -1,0 +1,38 @@
+/* The installer's presses and its progress bar sit straight on the sheet,
+   as glass: a thin film with a lift, and a bright glimmer across the top
+   edge. */
+
+.hs-walk-foot .hs-glassbtn,
+.hs-walk-body .hs-glassbtn,
+.hs-installer-bar {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03) 60%), var(--pane);
+  border: var(--bw) solid var(--tipline);
+  box-shadow:
+    inset 0 1px 0 var(--glossline),
+    0 1px 2px rgba(0, 0, 0, 0.25),
+    0 8px 22px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.hs-walk-foot .hs-glassbtn::before,
+.hs-walk-body .hs-glassbtn::before,
+.hs-installer-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--glimmer) 50%, transparent);
+  pointer-events: none;
+}
+
+.hs-walk-foot .hs-glassbtn:hover,
+.hs-walk-body .hs-glassbtn:hover {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06) 60%), var(--pane);
+}

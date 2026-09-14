@@ -1,5 +1,6 @@
 //! The payload's silent run, and the hand over to the program it installed.
 
+use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
 use std::thread::sleep;
@@ -10,12 +11,15 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowThreadProcessId, IsWindowVisible,
 };
 
-/// Runs the package. `/S` performs every section it carries — the tree, the
-/// uninstall entry, the shortcuts, the PATH — and starts nothing, which is
-/// why the hand over below is ours.
-pub fn install(package: &Path) -> Result<(), String> {
+/// Runs the package into the folder. `/S` performs every section it
+/// carries — the tree, the uninstall entry, the shortcuts, the PATH — and
+/// starts nothing, which is why the hand over below is ours. NSIS reads
+/// `/D=` only as the last argument and only unquoted, spaces included, so
+/// it goes on the line raw.
+pub fn install(package: &Path, directory: &Path) -> Result<(), String> {
     let status = Command::new(package)
         .arg("/S")
+        .raw_arg(format!("/D={}", directory.display()))
         .status()
         .map_err(|e| e.to_string())?;
     if !status.success() {

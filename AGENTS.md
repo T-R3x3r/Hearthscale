@@ -185,6 +185,16 @@ cd apps/installer
 CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo check
 ```
 
+The installer's window can be worked on without installing anything: its
+`preview` feature rehearses every step on a clock, and the window loads the
+page from Vite so edits hot-reload. `pnpm --filter @hearthscale/installer-ui dev`
+first, then in `apps/installer`:
+
+```
+TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' \
+CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo run --features preview
+```
+
 ### What is currently red
 
 - `apps/landing` still links to `app.hearthscale.com`, the deleted web app;

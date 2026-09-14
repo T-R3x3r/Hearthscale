@@ -6,4 +6,6 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   base: './',
   plugins: [react()],
+  // The preview build of the crate loads this exact origin.
+  server: { port: 5173, strictPort: true },
 });
