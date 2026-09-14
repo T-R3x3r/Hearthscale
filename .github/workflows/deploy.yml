@@ -195,7 +195,7 @@ jobs:
                 environment: {
                   NODE_ENV: "production",
                   PORT: "3001",
-                  PUBLIC_URL: "https://app.hearthscale.com",
+                  PUBLIC_URL: "https://hearthscale.com",
                   SITE_DOMAIN: "hearthscale.com",
                   DATABASE_URL: $database_url,
                   BETTER_AUTH_SECRET: $auth_secret,

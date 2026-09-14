@@ -13,8 +13,9 @@ import type { AccountDirectory, AccountState } from '@hearthscale/contract';
 import type { AuthorityLog } from './authority.ts';
 import type { SecretStore } from './secrets.ts';
 
-/** The account service this platform links to, named by the environment. */
-const API = process.env.HEARTHSCALE_API ?? null;
+/** The account service this platform links to, unless `HEARTHSCALE_API`
+ *  names a local one. */
+const API = process.env.HEARTHSCALE_API ?? 'https://hearthscale.com';
 
 /** The one keychain item: the device token and the origin that minted it,
  *  so a token is never presented to an origin that cannot revoke it. */
@@ -83,7 +84,6 @@ export class AccountClient {
 
   async link(): Promise<LinkResult> {
     if (this.flow) return { ok: true, linking: this.flow.url };
-    if (!API) return { ok: false, error: 'no-api-base' };
     const record = await this.record();
     if (record && record.api === API) return { ok: false, error: 'already-linked' };
 

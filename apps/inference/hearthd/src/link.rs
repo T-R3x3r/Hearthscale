@@ -10,8 +10,11 @@ use sha2::{Digest, Sha256};
 
 use crate::paths;
 
-fn api_base() -> Result<String> {
-    std::env::var("HEARTHSCALE_API").context("HEARTHSCALE_API names the account service")
+/// The account service, unless `HEARTHSCALE_API` names a local one.
+const API: &str = "https://hearthscale.com";
+
+fn api_base() -> String {
+    std::env::var("HEARTHSCALE_API").unwrap_or_else(|_| API.to_string())
 }
 
 fn token_file() -> std::path::PathBuf {
@@ -79,7 +82,7 @@ pub async fn link(
     key: &iroh::SecretKey,
     on_url: impl FnOnce(String),
 ) -> Result<()> {
-    let base = api_base()?;
+    let base = api_base();
     let endpoint_id = key.public().to_string();
     let name = hostname();
 
