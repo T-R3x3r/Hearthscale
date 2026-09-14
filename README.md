@@ -5,10 +5,11 @@ leaves the machine unless the user made it so.
 
 ## State
 
-This is the `feat/greenfield` branch: a solo rebuild that does not merge to
-`main` during the trial. The plan is [`docs/archive/PLATFORM.md`](docs/archive/PLATFORM.md);
-deferred ideas are in [`docs/SOMEDAY.md`](docs/SOMEDAY.md); how to work here
-is in [`AGENTS.md`](AGENTS.md).
+`main` is a solo rebuild, on the real host since 2026-09-14 and not yet a
+launch. The plan is [`docs/launch/`](docs/launch/), and its `NOT-BUILT.md` is
+the register of what is still open; deferred ideas are in
+[`docs/SOMEDAY.md`](docs/SOMEDAY.md); how to work here is in
+[`AGENTS.md`](AGENTS.md).
 
 What runs today: the Electron desktop app over the platform
 (`@hearthscale/platform` hosted in its main process — identity, grants,

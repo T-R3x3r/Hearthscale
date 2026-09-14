@@ -35,12 +35,12 @@ From `_research/codebase-desktop-shell.md` §9, verified again in the tree:
 The main process resolves its bundled assets by climbing out of `out/main`
 into the repository tree, so it only runs from a source checkout:
 
-| Line | Path |
-| --- | --- |
-| `main/index.ts:67` | `join(import.meta.dirname,'..','..','..','..','bundled')` |
-| `main/index.ts:68` | `join(…,'..','..','..','..','packages','ui','dist')` |
+| Line                    | Path                                                              |
+| ----------------------- | ----------------------------------------------------------------- |
+| `main/index.ts:67`      | `join(import.meta.dirname,'..','..','..','..','bundled')`         |
+| `main/index.ts:68`      | `join(…,'..','..','..','..','packages','ui','dist')`              |
 | `main/index.ts:147-149` | `join(import.meta.dirname,'../../resources/themes')`, `.../fonts` |
-| `main/index.ts:186` | `join(import.meta.dirname,'../../resources/icon.png')` |
+| `main/index.ts:186`     | `join(import.meta.dirname,'../../resources/icon.png')`            |
 
 `hearthp` is not a runnable program either: `apps/hearthp/bin/hearthscale.mjs`
 spawns `tsx` over `src/cli.ts`, and its own comment says so — "the TypeScript
@@ -182,15 +182,15 @@ The running-turn set already exists and already has a name: `active` in
 `_research/ext-electron-performance.md` §1 and `codebase-desktop-shell.md` §10
 name five leaks and one hot loop, all from source, none guessed:
 
-| # | Defect | Where |
-| --- | --- | --- |
-| 1 | Realms are created and never destroyed; `hide()` only calls `removeChildView` | `main/realms.ts:117-146`, `173-179` |
-| 2 | Hidden headless browse windows are `show:false` **and** `backgroundThrottling:false`, unbounded, closed only by an explicit `hs:hb:close` | `main/index.ts:336-372` |
-| 3 | Every right-panel tab stays mounted (`display:none`), so N tabs are N live guests | `RightPanel.tsx:504-513`, `1069`, `1588` |
-| 4 | `Shell.memory` is never pruned; it keeps drafts, attachment paths and a whole `PanelState` for every session visited since launch, including deleted ones | `Shell.tsx:160`, written at `412-421`, `707` |
-| 5 | `hearthp` pins every session it opens: `loaded = new Map<string, Loaded>()`, deleted only on session delete | `packages/agent/src/session/store.ts:49` |
-| 6 | `JSON.stringify(chatMessages).length` recomputed on every entry change — O(n²) allocation over a session | `ChatView.tsx:808` |
-| 7 | `siteIcons.tsx`'s module-level `const cache = new Map<string, string \| null>()` keeps a favicon **data URL** per origin for the window's life, uncapped | `apps/desktop/src/renderer/src/siteIcons.tsx:8` |
+| #   | Defect                                                                                                                                                    | Where                                           |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| 1   | Realms are created and never destroyed; `hide()` only calls `removeChildView`                                                                             | `main/realms.ts:117-146`, `173-179`             |
+| 2   | Hidden headless browse windows are `show:false` **and** `backgroundThrottling:false`, unbounded, closed only by an explicit `hs:hb:close`                 | `main/index.ts:336-372`                         |
+| 3   | Every right-panel tab stays mounted (`display:none`), so N tabs are N live guests                                                                         | `RightPanel.tsx:504-513`, `1069`, `1588`        |
+| 4   | `Shell.memory` is never pruned; it keeps drafts, attachment paths and a whole `PanelState` for every session visited since launch, including deleted ones | `Shell.tsx:160`, written at `412-421`, `707`    |
+| 5   | `hearthp` pins every session it opens: `loaded = new Map<string, Loaded>()`, deleted only on session delete                                               | `packages/agent/src/session/store.ts:49`        |
+| 6   | `JSON.stringify(chatMessages).length` recomputed on every entry change — O(n²) allocation over a session                                                  | `ChatView.tsx:808`                              |
+| 7   | `siteIcons.tsx`'s module-level `const cache = new Map<string, string \| null>()` keeps a favicon **data URL** per origin for the window's life, uncapped  | `apps/desktop/src/renderer/src/siteIcons.tsx:8` |
 
 **Two claims in `codebase-desktop-shell.md` are wrong, and this plan does not
 carry them forward.** The digest calls `PanelTab.icon` a favicon data URL and
@@ -211,9 +211,9 @@ bar (`main/index.ts:474-495`), self-cancelling after 2 s.
 
 Process count today, with three apps installed, two browser tabs, one file
 preview and a model loaded: roughly **17 OS processes**. The digest's
-conclusion is the one this plan takes: *"Hearthscale's memory curve is dominated
+conclusion is the one this plan takes: _"Hearthscale's memory curve is dominated
 by the count of live renderers and Node forks, not by the shell's own JS.
-Micro-optimising React before capping renderer count optimises the wrong term."*
+Micro-optimising React before capping renderer count optimises the wrong term."_
 
 The only performance canon is `docs/archive/PLATFORM.md` §16 Evidence. It carries no idle
 memory row at all — no working set, no per-renderer figure, no floor. There is
@@ -241,14 +241,14 @@ runs it silently, which the next section explains.
 **Copied from `_research/ext-custom-installers.md`**, which surveyed how a
 shipped product draws its own setup experience:
 
-| Idea | Where it is proven | Why we take it |
-| --- | --- | --- |
-| A small signed program with its own UI downloads the real payload and installs it | Firefox's stub installer, Steam, Spotify, JetBrains Toolbox | it is the only shape in the field that draws a designed setup; nobody achieves one by bending a toolkit's chrome |
-| The installer's pages are our own HTML and CSS | Firefox renders its stub GUI through an `IWebBrowser2` NSIS plugin, with the pages beside `stub.nsi` | `packages/ui` renders as written, with no second design vocabulary |
-| Run the package with `/S`, and `/D=` last and unquoted | `electron-updater`'s `NsisUpdater` spawns exactly `--updated /S --force-run /D=…`; NSIS documents the `/D=` rule | our first install issues the same command every update issues for the life of the product, so there is one install path and not two |
-| Resolve and verify the payload from `latest.yml` — file name, size, `sha512` | the same updater path | one origin, one manifest and one integrity check shared with the updater |
-| Detect the WebView2 runtime and install it silently when absent | Microsoft's own distribution guidance: the `pv` value under `…\EdgeUpdate\Clients\{F3017226-…}`, then `MicrosoftEdgeWebview2Setup.exe /silent /install` | Windows 11 carries the runtime and most of Windows 10 does; the machine that lacks it is the one that must see our first screen |
-| A version-independent installer accumulates SmartScreen file-hash reputation | Microsoft: reputation is per publisher **and** per file hash, and EV no longer bypasses either | a versioned package restarts its hash reputation every release; one unchanging file does not |
+| Idea                                                                              | Where it is proven                                                                                                                                      | Why we take it                                                                                                                      |
+| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| A small signed program with its own UI downloads the real payload and installs it | Firefox's stub installer, Steam, Spotify, JetBrains Toolbox                                                                                             | it is the only shape in the field that draws a designed setup; nobody achieves one by bending a toolkit's chrome                    |
+| The installer's pages are our own HTML and CSS                                    | Firefox renders its stub GUI through an `IWebBrowser2` NSIS plugin, with the pages beside `stub.nsi`                                                    | `packages/ui` renders as written, with no second design vocabulary                                                                  |
+| Run the package with `/S`, and `/D=` last and unquoted                            | `electron-updater`'s `NsisUpdater` spawns exactly `--updated /S --force-run /D=…`; NSIS documents the `/D=` rule                                        | our first install issues the same command every update issues for the life of the product, so there is one install path and not two |
+| Resolve and verify the payload from `latest.yml` — file name, size, `sha512`      | the same updater path                                                                                                                                   | one origin, one manifest and one integrity check shared with the updater                                                            |
+| Detect the WebView2 runtime and install it silently when absent                   | Microsoft's own distribution guidance: the `pv` value under `…\EdgeUpdate\Clients\{F3017226-…}`, then `MicrosoftEdgeWebview2Setup.exe /silent /install` | Windows 11 carries the runtime and most of Windows 10 does; the machine that lacks it is the one that must see our first screen     |
+| A version-independent installer accumulates SmartScreen file-hash reputation      | Microsoft: reputation is per publisher **and** per file hash, and EV no longer bypasses either                                                          | a versioned package restarts its hash reputation every release; one unchanging file does not                                        |
 
 **Rejected there, with the reason.** Velopack and Squirrel.Windows offer a
 splash image and nothing else — Velopack says so in its own documentation and
@@ -267,20 +267,20 @@ by `_research/ext-t3-updater.md` and `_research/ext-electron-performance.md`.
 Copied as **design**, written fresh in our own style — none of their code is
 pasted, and none of their Effect plumbing comes with it:
 
-| Idea | Where in T3 | Why we take it |
-| --- | --- | --- |
-| Build with `--publish never`, upload in a separate CI step | `scripts/build-desktop-artifact.ts`; `softprops/action-gh-release@v3` | the build job never holds a release token |
-| The publish block exists only so electron-builder writes a correct `app-update.yml` and `latest.yml` | same | one source of truth for the feed |
-| `autoDownload=false` and `autoInstallOnAppQuit=false`; the user presses every button | `DesktopUpdates.ts` | this is what lets a drain run before the restart |
-| One action mutex over check / download / install | `tryStartUpdateAction` | the three actions can never interleave |
-| Pure reducers for the update state, effects kept outside | `updates/updateMachine.ts` | the whole state is one small file with no Electron in it |
-| Throttle the download-progress IPC to each 10 % step | `shouldBroadcastDownloadProgress` | a progress bar must not be a message storm |
-| Release `before-quit-for-update` from any quit guard | `DesktopLifecycle.ts` | without it, macOS never relaunches after an update |
-| A mock update server plus an env flag that swaps the feed to `{provider:'generic'}` | `scripts/mock-update-server.ts`, `T3CODE_DESKTOP_MOCK_UPDATES=1` | the only way to verify the flow by hand without cutting a public release |
-| One publisher concurrency group, `cancel-in-progress: false` | `.github/workflows/release.yml` | a running publisher is never cancelled |
-| Scope `backgroundThrottling:false` to a consumer, never as a permanent setting | `preview/Manager.ts:654-666` | the exact fix for our headless windows |
-| Sample process metrics **only while a consumer is subscribed** | `DesktopTelemetryPublisher.ts:198` | a metrics poll that always runs is itself a battery bug |
-| `workingSetSize * 1024` for bytes; `getAppMetrics` reports kilobytes | `DesktopTelemetryPublisher.ts:258-262` | the unit trap, in writing |
+| Idea                                                                                                 | Where in T3                                                           | Why we take it                                                           |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Build with `--publish never`, upload in a separate CI step                                           | `scripts/build-desktop-artifact.ts`; `softprops/action-gh-release@v3` | the build job never holds a release token                                |
+| The publish block exists only so electron-builder writes a correct `app-update.yml` and `latest.yml` | same                                                                  | one source of truth for the feed                                         |
+| `autoDownload=false` and `autoInstallOnAppQuit=false`; the user presses every button                 | `DesktopUpdates.ts`                                                   | this is what lets a drain run before the restart                         |
+| One action mutex over check / download / install                                                     | `tryStartUpdateAction`                                                | the three actions can never interleave                                   |
+| Pure reducers for the update state, effects kept outside                                             | `updates/updateMachine.ts`                                            | the whole state is one small file with no Electron in it                 |
+| Throttle the download-progress IPC to each 10 % step                                                 | `shouldBroadcastDownloadProgress`                                     | a progress bar must not be a message storm                               |
+| Release `before-quit-for-update` from any quit guard                                                 | `DesktopLifecycle.ts`                                                 | without it, macOS never relaunches after an update                       |
+| A mock update server plus an env flag that swaps the feed to `{provider:'generic'}`                  | `scripts/mock-update-server.ts`, `T3CODE_DESKTOP_MOCK_UPDATES=1`      | the only way to verify the flow by hand without cutting a public release |
+| One publisher concurrency group, `cancel-in-progress: false`                                         | `.github/workflows/release.yml`                                       | a running publisher is never cancelled                                   |
+| Scope `backgroundThrottling:false` to a consumer, never as a permanent setting                       | `preview/Manager.ts:654-666`                                          | the exact fix for our headless windows                                   |
+| Sample process metrics **only while a consumer is subscribed**                                       | `DesktopTelemetryPublisher.ts:198`                                    | a metrics poll that always runs is itself a battery bug                  |
+| `workingSetSize * 1024` for bytes; `getAppMetrics` reports kilobytes                                 | `DesktopTelemetryPublisher.ts:258-262`                                | the unit trap, in writing                                                |
 
 **Explicitly not copied from T3, and why each is theirs and not ours:**
 
@@ -353,13 +353,13 @@ line in the release checklist rather than a shrug.
 Server download per platform**, every one of them of the same version, from one
 workflow run:
 
-| Platform | What a user downloads | What it installs |
-| --- | --- | --- |
-| Windows x64 | `Hearthscale-Setup-x64.exe` — our own installer surface, a few megabytes, and the same file at every version | `Hearthscale-<version>-x64.exe`, the NSIS package, per user |
-| macOS arm64 | `Hearthscale-<version>-arm64.dmg` | drag to Applications; `-arm64-mac.zip` is the update payload |
-| Linux x64 | `Hearthscale-<version>-x86_64.AppImage` | nothing: the file is the program |
-| Hearthscale Server, Windows x64 | `Hearthscale-Server-Setup-x64.exe` — the same bootstrapper, over its own two-step list, and the same file at every version | `Hearthscale-Server-<version>-x64.exe`, the Tauri bundler's NSIS package, per user |
-| Hearthscale Server, macOS arm64 and Linux x64 | `Hearthscale-Server-<version>-arm64.dmg`, `-x86_64.AppImage` | the Tauri shell — the dashboard and `hearthd` in one program — with the engine set and `catalog.json`, and no client |
+| Platform                                      | What a user downloads                                                                                                      | What it installs                                                                                                     |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Windows x64                                   | `Hearthscale-Setup-x64.exe` — our own installer surface, a few megabytes, and the same file at every version               | `Hearthscale-<version>-x64.exe`, the NSIS package, per user                                                          |
+| macOS arm64                                   | `Hearthscale-<version>-arm64.dmg`                                                                                          | drag to Applications; `-arm64-mac.zip` is the update payload                                                         |
+| Linux x64                                     | `Hearthscale-<version>-x86_64.AppImage`                                                                                    | nothing: the file is the program                                                                                     |
+| Hearthscale Server, Windows x64               | `Hearthscale-Server-Setup-x64.exe` — the same bootstrapper, over its own two-step list, and the same file at every version | `Hearthscale-Server-<version>-x64.exe`, the Tauri bundler's NSIS package, per user                                   |
+| Hearthscale Server, macOS arm64 and Linux x64 | `Hearthscale-Server-<version>-arm64.dmg`, `-x86_64.AppImage`                                                               | the Tauri shell — the dashboard and `hearthd` in one program — with the engine set and `catalog.json`, and no client |
 
 Each client artefact carries the Electron client, `hearthp` bundled into the
 same tree, the Tauri Server program with `hearthd` under it, that platform's
@@ -561,7 +561,7 @@ window today and names no `decorations` key — with a drag region over the head
 the dashboard already draws (`ui/src/App.tsx:295-307`), the lockup at its left,
 and our own caption buttons from the glyphs `packages/ui` already exports
 (`shell-icons.tsx:296-346`); the tree wrapped in `.hs-shell`
-(`packages/ui/src/theme.css:128`), the token set that *is* the client's glass
+(`packages/ui/src/theme.css:128`), the token set that _is_ the client's glass
 frame; and the machine-shared appearance load it already performs
 (`ui/src/main.tsx:21`), unchanged. On Windows both windows are Chromium —
 Electron one side, WebView2 the other — so they match closely; on macOS and
@@ -748,14 +748,14 @@ probing it would spawn a second `hearthd` over a live one at every boot.
 
 **The written restart policy** §3.3 demands of every supervised process:
 
-| Event | What the client does |
-| --- | --- |
-| `/control/health` answers 200 at boot | attach; own nothing; never spawn |
-| the port answers, but not as `hearthd` (no `/control/health`, or a body that is not the health document) | a named error in the log and on the Providers page's **This device** row — "port 7283 is held by another program" — and no launch, ever |
-| the port is silent | launch the Server executable with `--no-tray` and no window, own the child |
-| an owned child exits on its own | restart with backoff 1 s, 2 s, 4 s, 8 s, 16 s, capped at five restarts in ten minutes |
-| the cap is reached | stop restarting; the Providers page's **This device** row shows the last exit code and the last line `hearthd` wrote, and a Retry button clears the counter |
-| shutdown, when this process owns it | close the child's ownership pipe, wait up to 5 s for the process to exit, then kill |
+| Event                                                                                                    | What the client does                                                                                                                                        |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/control/health` answers 200 at boot                                                                    | attach; own nothing; never spawn                                                                                                                            |
+| the port answers, but not as `hearthd` (no `/control/health`, or a body that is not the health document) | a named error in the log and on the Providers page's **This device** row — "port 7283 is held by another program" — and no launch, ever                     |
+| the port is silent                                                                                       | launch the Server executable with `--no-tray` and no window, own the child                                                                                  |
+| an owned child exits on its own                                                                          | restart with backoff 1 s, 2 s, 4 s, 8 s, 16 s, capped at five restarts in ten minutes                                                                       |
+| the cap is reached                                                                                       | stop restarting; the Providers page's **This device** row shows the last exit code and the last line `hearthd` wrote, and a Retry button clears the counter |
+| shutdown, when this process owns it                                                                      | close the child's ownership pipe, wait up to 5 s for the process to exit, then kill                                                                         |
 
 The row is plan 02's (`02-cloud-subscriptions-model-picker.md`, the Providers
 page's **This device** section: model count and status); this plan adds the
@@ -828,6 +828,11 @@ removes, and the download is public. `download.ts` becomes the public release
 URLs, with `landingOs()` choosing between the three. It lands with the first
 real release, so the button never points at a page that has no asset.
 
+_2026-09-14:_ The rewrite landed before the first release, with the merge to
+`main`: the button links the feed's `latest` asset for the visitor's platform,
+Linux included, and answers GitHub's 404 until the first release run publishes
+it. Decided in `OPEN-QUESTIONS.md`, **The waitlist is deleted**.
+
 **The asset-name contract the download page consumes**, so a page and a
 workflow cannot drift:
 
@@ -882,17 +887,24 @@ holding a pure reducer over one state object and a thin effect layer over
 
 ```ts
 type UpdateStatus =
-  | 'disabled' | 'idle' | 'checking' | 'up-to-date'
-  | 'available' | 'downloading' | 'downloaded' | 'installing' | 'error';
+  | 'disabled'
+  | 'idle'
+  | 'checking'
+  | 'up-to-date'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'installing'
+  | 'error';
 
 interface UpdateState {
   status: UpdateStatus;
-  currentVersion: string;          // app.getVersion()
+  currentVersion: string; // app.getVersion()
   availableVersion: string | null;
   downloadedVersion: string | null;
   percent: number | null;
-  checkedAt: string | null;        // ISO
-  message: string | null;          // the human error text
+  checkedAt: string | null; // ISO
+  message: string | null; // the human error text
   /** Turns still running while the install drains, or null when no drain
    *  is in progress. Pushed as the drain proceeds. */
   draining: number | null;
@@ -959,14 +971,14 @@ than hidden.
 
 IPC (`hs:update:*`), all `invoke` except the push:
 
-| Channel | Kind | Answer |
-| --- | --- | --- |
-| `hs:update:state` | invoke | `UpdateState` |
-| `hs:update:check` | invoke | `UpdateState` |
-| `hs:update:download` | invoke | `UpdateState` |
-| `hs:update:install` | invoke | resolves with `UpdateState` when the install could not start; otherwise the app quits and nothing resolves |
-| `hs:update:auto` | invoke | `UpdateState` (starts or stops the poll) |
-| `hs:update:changed` | send | `UpdateState`, on every transition |
+| Channel              | Kind   | Answer                                                                                                     |
+| -------------------- | ------ | ---------------------------------------------------------------------------------------------------------- |
+| `hs:update:state`    | invoke | `UpdateState`                                                                                              |
+| `hs:update:check`    | invoke | `UpdateState`                                                                                              |
+| `hs:update:download` | invoke | `UpdateState`                                                                                              |
+| `hs:update:install`  | invoke | resolves with `UpdateState` when the install could not start; otherwise the app quits and nothing resolves |
+| `hs:update:auto`     | invoke | `UpdateState` (starts or stops the poll)                                                                   |
+| `hs:update:changed`  | send   | `UpdateState`, on every transition                                                                         |
 
 Storage: `<shared>/updates.json`, beside `appearance.json` and
 `keybindings.json`, which is where machine-wide client preferences live. It
@@ -1068,12 +1080,12 @@ Help, plus a section on the General settings page.
 `UtilityButton`s. A fourth `UtilityButton` sits **left of Help** and exists
 only while there is something to press:
 
-| Status | Mark | The press does |
-| --- | --- | --- |
-| `available` | `download-2-fill`, in `--accent` | starts the download |
-| `downloading` | `progress-<n>-fill`, in `--accent`, the frame chosen by `percent` | nothing; it is a readout |
-| `downloaded` | `refresh-fill`, in `--accent` | raises the restart confirmation |
-| every other status | no button at all | — |
+| Status             | Mark                                                              | The press does                  |
+| ------------------ | ----------------------------------------------------------------- | ------------------------------- |
+| `available`        | `download-2-fill`, in `--accent`                                  | starts the download             |
+| `downloading`      | `progress-<n>-fill`, in `--accent`, the frame chosen by `percent` | nothing; it is a readout        |
+| `downloaded`       | `refresh-fill`, in `--accent`                                     | raises the restart confirmation |
+| every other status | no button at all                                                  | —                               |
 
 `ShellConfirm` draws the confirmation, and confirming runs the install sequence
 above. The mark is the whole announcement: no pill, no toast, no banner, and no
@@ -1282,7 +1294,7 @@ and signing only (not tests)".
 
 ```yaml
 on:
-  push:    { tags: ['v*.*.*'] }        # a release is a pushed tag
+  push: { tags: ['v*.*.*'] } # a release is a pushed tag
   workflow_dispatch:
     inputs: { version: string }
 concurrency:
@@ -1473,15 +1485,15 @@ The comparison is one table, and it is filled in here with the sitting's date �
 `docs/archive/PLATFORM.md` §16 Evidence takes no new measurement, because an
 archived document records nothing this build decides (decided 2026-09-06):
 
-| App | State | OS processes | Total working set |
-| --- | --- | --- | --- |
-| Hearthscale (dev build, Ash dev-linked, browser plugin host up) | idle, one minute after boot | 5 | 484 MB (4 Electron processes 427 MB + the browser app host 57 MB) |
-| T3 Code (Nightly) | running, **not idle**: it hosted the build session that took these readings | 6 | 985 MB |
-| Claude desktop (Store build 1.46388) | running with its window open; state not controlled | 9 | 1,166 MB |
-| LM Studio Bionic | **not measured**: the installed copy exits at launch behind a pending updater (`lm-studio-updater/pending/installer.exe`) | — | — |
-| Codex desktop | **not installed** on this machine | — | — |
-| Hearthscale | four sessions, each holding one loaded browser tab, plus the residue of scenarios 2 and 5 | 7 | 1,011 MB — only the selected session's tab has a renderer (see below) |
-| the neighbours | four sessions with a browser each | — | not comparable: none of the three installed neighbours holds a per-session browser |
+| App                                                             | State                                                                                                                     | OS processes | Total working set                                                                  |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------- |
+| Hearthscale (dev build, Ash dev-linked, browser plugin host up) | idle, one minute after boot                                                                                               | 5            | 484 MB (4 Electron processes 427 MB + the browser app host 57 MB)                  |
+| T3 Code (Nightly)                                               | running, **not idle**: it hosted the build session that took these readings                                               | 6            | 985 MB                                                                             |
+| Claude desktop (Store build 1.46388)                            | running with its window open; state not controlled                                                                        | 9            | 1,166 MB                                                                           |
+| LM Studio Bionic                                                | **not measured**: the installed copy exits at launch behind a pending updater (`lm-studio-updater/pending/installer.exe`) | —            | —                                                                                  |
+| Codex desktop                                                   | **not installed** on this machine                                                                                         | —            | —                                                                                  |
+| Hearthscale                                                     | four sessions, each holding one loaded browser tab, plus the residue of scenarios 2 and 5                                 | 7            | 1,011 MB — only the selected session's tab has a renderer (see below)              |
+| the neighbours                                                  | four sessions with a browser each                                                                                         | —            | not comparable: none of the three installed neighbours holds a per-session browser |
 
 Process count is `tasklist` filtered to each app's own process tree, because
 process count is the term the digest names as dominant and the one a user feels
@@ -1494,15 +1506,15 @@ be a guess with the authority of a rule.
 **Measured on 2026-09-06**, from `<data>/metrics.jsonl` under `HEARTHSCALE_METRICS=1`,
 on Simon's Windows PC, in one sitting:
 
-| What | Cost | Scenario |
-| --- | --- | --- |
-| The idle floor | 5 processes, 484 MB: browser 129 MB, GPU 118 MB, utility 54 MB, shell renderer 126 MB, browser app host 57 MB | 1 |
-| A hidden app realm | 113 MB, resident after the user leaves the app — defect 1 confirmed | 2 |
-| A loaded browser tab (guest) | 124–154 MB each; a "New tab" with no page has no renderer; closing a loaded tab frees its guest at once — six tabs then four closed left exactly the two loaded guests, so defect 3 did **not** reproduce | 3 |
-| The headless browse window | 157 MB, resident after the turn, idle CPU 0.0 — defect 2 confirmed for residency | 5 |
-| An app host | browser plugin 57 MB; Ash 94 MB after one turn | 6 |
-| A second, third and fourth session each holding a loaded tab | 0 MB beyond the selected session: only the shown session's `<webview>` guests exist, the others' pages are re-created on return | 7 |
-| The GPU process | grows with guests: 118 MB idle → 288 MB with three guests | 3, 7 |
+| What                                                         | Cost                                                                                                                                                                                                      | Scenario |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| The idle floor                                               | 5 processes, 484 MB: browser 129 MB, GPU 118 MB, utility 54 MB, shell renderer 126 MB, browser app host 57 MB                                                                                             | 1        |
+| A hidden app realm                                           | 113 MB, resident after the user leaves the app — defect 1 confirmed                                                                                                                                       | 2        |
+| A loaded browser tab (guest)                                 | 124–154 MB each; a "New tab" with no page has no renderer; closing a loaded tab frees its guest at once — six tabs then four closed left exactly the two loaded guests, so defect 3 did **not** reproduce | 3        |
+| The headless browse window                                   | 157 MB, resident after the turn, idle CPU 0.0 — defect 2 confirmed for residency                                                                                                                          | 5        |
+| An app host                                                  | browser plugin 57 MB; Ash 94 MB after one turn                                                                                                                                                            | 6        |
+| A second, third and fourth session each holding a loaded tab | 0 MB beyond the selected session: only the shown session's `<webview>` guests exist, the others' pages are re-created on return                                                                           | 7        |
+| The GPU process                                              | grows with guests: 118 MB idle → 288 MB with three guests                                                                                                                                                 | 3, 7     |
 
 Scenario 4 (a 200-turn session) was not run: no such session exists on the
 machine, so slice 3's `webFrame.clearCache()` stays out.
@@ -1584,7 +1596,7 @@ assumed.** §7.8's clause — "An app never rigs a runtime capability up out of
 its Node access — no private timer instead of a schedule, no direct OS
 notification, no own transcript store" — governs the app **backend's** Node
 access; it says nothing about a realm persisting its UI state, and §7.4 gives
-an app a `storage` capability it *may* use, not a duty to use it. So the
+an app a `storage` capability it _may_ use, not a duty to use it. So the
 contract never promised warmth, and this plan does not add the promise: a realm
 is evicted at sixty seconds and an app that keeps state only in its page loses
 it. An app that wants to survive the eviction writes to `storage`, which is
@@ -1686,20 +1698,20 @@ here.
 
 ### Process boundaries, after this plan
 
-| Concern | Owner |
-| --- | --- |
-| Packaging, signing, artefact naming | the release workflow, over `apps/desktop`, `apps/inference/shell` and `apps/installer` |
-| Resolving, downloading, verifying and running the payload on a first install | the Windows installer program, built once per download |
-| Every step the installer or the client's first run draws | plan 12 |
-| The api image, the site image and the Lightsail deploy | the deploy workflow, over `apps/api` and `apps/landing` |
-| The update state machine, the feed, the install sequence | Electron **main** (`main/updates.ts`) |
-| The update surface, the confirm, the title-bar mark | the **renderer** (General page, TitleBar) |
-| `stopAccepting()`, the drain, the one shutdown path | `hearthp`, in the main process (`boot.ts`, `server.ts`) |
-| Supervising `hearthd`: the health probe, the restart policy, the stop | Electron **main** |
-| Model files, their downloads, the engine set at runtime | `hearthd` and the dashboard |
-| Realm, guest and headless-window lifetime | Electron main (`realms.ts`, `index.ts`) |
-| The session-log cache | `packages/agent` |
-| The download page's URLs and the `apps/api` download-route deletion | this plan, with the first release |
+| Concern                                                                      | Owner                                                                                  |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Packaging, signing, artefact naming                                          | the release workflow, over `apps/desktop`, `apps/inference/shell` and `apps/installer` |
+| Resolving, downloading, verifying and running the payload on a first install | the Windows installer program, built once per download                                 |
+| Every step the installer or the client's first run draws                     | plan 12                                                                                |
+| The api image, the site image and the Lightsail deploy                       | the deploy workflow, over `apps/api` and `apps/landing`                                |
+| The update state machine, the feed, the install sequence                     | Electron **main** (`main/updates.ts`)                                                  |
+| The update surface, the confirm, the title-bar mark                          | the **renderer** (General page, TitleBar)                                              |
+| `stopAccepting()`, the drain, the one shutdown path                          | `hearthp`, in the main process (`boot.ts`, `server.ts`)                                |
+| Supervising `hearthd`: the health probe, the restart policy, the stop        | Electron **main**                                                                      |
+| Model files, their downloads, the engine set at runtime                      | `hearthd` and the dashboard                                                            |
+| Realm, guest and headless-window lifetime                                    | Electron main (`realms.ts`, `index.ts`)                                                |
+| The session-log cache                                                        | `packages/agent`                                                                       |
+| The download page's URLs and the `apps/api` download-route deletion          | this plan, with the first release                                                      |
 
 ### What this plan assumes from other plans, and gives them
 
@@ -1805,13 +1817,13 @@ must both be confirmed before the first macOS release run (slice 11). Every
 other slice is `[agent]`.
 
 **Slice 1 — the numbers, and the bar. [agent]**
-*Goal:* know the floor, and know where T3 Code stands, before changing
+_Goal:_ know the floor, and know where T3 Code stands, before changing
 anything.
-*Changes:* `main/index.ts` gains the `HEARTHSCALE_METRICS` sampler beside the
+_Changes:_ `main/index.ts` gains the `HEARTHSCALE_METRICS` sampler beside the
 existing `HEARTHSCALE_SHOT` block; `startPlatform` returns `childPids()`, which
 the sampler is the only caller of, so the `forks` column can see the app-host
 and connector forks `getAppMetrics` cannot; nothing else.
-*Verified:* run the seven scenarios by hand on Simon's machine, read
+_Verified:_ run the seven scenarios by hand on Simon's machine, read
 `<data>/metrics.jsonl`, and in the same sitting read T3 Code, Claude, Codex and
 LM Studio Bionic idle and with four sessions each holding a browser, by process
 tree. Fill the comparison table in this plan and write beside it: the idle
@@ -1819,8 +1831,8 @@ floor, the per-realm, per-guest, per-headless-window and per-app-host costs, and
 the release ceiling stated against T3 Code's measured figures.
 
 **Slice 2 — close the unbounded caches. [agent]**
-*Goal:* memory stops growing with use.
-*Changes:* `main/realms.ts` — the idle close timer, `webContents.close()`, map
+_Goal:_ memory stops growing with use.
+_Changes:_ `main/realms.ts` — the idle close timer, `webContents.close()`, map
 deletion, close on disable/revoke/delete. `main/index.ts` — headless idle reap,
 the reaped-session record, `hs:hb:exec` rejecting with a named error on a
 session with no live window, `hs:hb:navigate` as the only creator, scoped
@@ -1828,7 +1840,7 @@ session with no live window, `hs:hb:navigate` as the only creator, scoped
 **deleted**, the `faviconMisses` cap. `Shell.tsx` — prune `memory` on
 `session/deleted` and `app/disabled`. `siteIcons.tsx` — the module cache capped
 at 64 origins, oldest dropped.
-*Verified:* re-run scenarios 1, 2, 3 and 5; three opened-and-left apps leave no
+_Verified:_ re-run scenarios 1, 2, 3 and 5; three opened-and-left apps leave no
 resident realm after a minute; six-then-four tabs leave two guests; drive a
 browse session, wait past the five-minute idle window, then run one
 `hs:hb:exec` and confirm the **named error** rather than an empty result, then
@@ -1836,14 +1848,14 @@ browse session, wait past the five-minute idle window, then run one
 grants list and confirm the marks still draw with no refetch from the sites.
 
 **Slice 3 — the remaining named hot spots. [agent]**
-*Goal:* remove the O(n²) allocation and stop pinning every opened session.
-*Changes:* `ChatView.tsx:808` replaced by a per-entry character count cached by
+_Goal:_ remove the O(n²) allocation and stop pinning every opened session.
+_Changes:_ `ChatView.tsx:808` replaced by a per-entry character count cached by
 entry id and summed over the current path; `packages/agent/src/session/store.ts`
 — idle eviction (no running turn, nothing read for `SESSION_IDLE_MS`), with
 `frozen` and `repaired` moved into a per-session record that outlives the
 transcript, and **`byId` kept**; `pages/App.tsx:82`'s own interval **deleted**;
 `webFrame.clearCache()` on session switch **only if** scenario 4 justified it.
-*Verified:* scenario 4 re-run — a 200-turn session, shell reload, working set
+_Verified:_ scenario 4 re-run — a 200-turn session, shell reload, working set
 and `getResourceUsage()` compared; the context ring's percentage read before
 and after a fork, a rewind and a branch switch, and confirmed to match a fresh
 count each time; twenty sessions opened from the sidebar with `hearthp`'s heap
@@ -1852,10 +1864,11 @@ leave it past `SESSION_IDLE_MS`, then append again and confirm it is still
 refused.
 
 **Slice 4 — Windows packaging, the tray, and the one shutdown path. [agent]**
-*Goal:* an installed Hearthscale that runs entirely from its own tree, and a
+_Goal:_ an installed Hearthscale that runs entirely from its own tree, and a
 shutdown that drains. The one piece of user-visible installer copy it writes is
 the uninstall page, and it is written out below.
-*Changes:*
+_Changes:_
+
 - A root `.npmrc` with `node-linker=hoisted`, and one `pnpm install`.
 - `electron-builder` added to `apps/desktop`; a `package` script that runs the
   same step list as the release job's `build`.
@@ -1909,7 +1922,7 @@ the uninstall page, and it is written out below.
   `close({ drainMs, onDraining })`; `stopAccepting()` on the routes that start
   work; `scheduler.close()` moved into phase 1.
 
-*The uninstall page's copy, as it ships:*
+_The uninstall page's copy, as it ships:_
 
 > **Your data stays on this computer.**
 > Uninstalling removes Hearthscale's program files. It does not touch your
@@ -1917,21 +1930,22 @@ the uninstall page, and it is written out below.
 > `%LOCALAPPDATA%\Hearthscale`
 > Delete that folder by hand if you want them gone.
 
-*Verified, first line first:*
+_Verified, first line first:_
+
 1. Install the artifact on Simon's machine with the repository checkout renamed
    away. **Enable an app and confirm its host forks** — this is the check for
    the `app-host.cjs`/permission-model trap, and nothing else reaches it.
 2. Open a session (proves the keychain resolved through the packaged tree) and
    run one `bash` tool call (proves the sandbox helper found its vendored
    `srt-win.exe`).
-2b. Launch the installed client and confirm one hidden Server process, one
+   2b. Launch the installed client and confirm one hidden Server process, one
    `hearthd`, and no second engine; press the title bar's Server mark and
    confirm the Server window appears and takes focus, press it again and confirm
    the process count does not rise; confirm `resources/THIRD-PARTY-NOTICES.md`
    is in the installed tree; delete one staged engine directory, re-run the
    staging script and confirm it re-fetches and re-verifies rather than
    packaging an empty root.
-2a. Add this machine's own `hearthd` as a remote provider through the shipped
+   2a. Add this machine's own `hearthd` as a remote provider through the shipped
    route and run a turn on it (proves `@number0/iroh`'s N-API binary unpacked
    and that `irohWorkerPath` reached `resources/host/iroh-endpoint.cjs`; the
    dialer is what plan 03 slice 6 built, and it fails in a packaged tree in
@@ -2112,8 +2126,8 @@ _2026-09-07:_ The Tauri window is configured `"visible": false` and shown at
 start unless `--no-tray`, so the copy the client owns never flashes a window.
 
 **Slice 5 — the updater, against the mock feed. [agent]**
-*Goal:* the whole in-app update flow, provable without a public release.
-*Changes:* `electron-updater` added; `main/updates.ts` (reducer + effects +
+_Goal:_ the whole in-app update flow, provable without a public release.
+_Changes:_ `electron-updater` added; `main/updates.ts` (reducer + effects +
 mutex + poller); the `hs:update:*` IPC and the preload members;
 `<shared>/updates.json`; the General page's Updates section replacing the
 `comingSoon` row; the fourth `UtilityButton` left of Help in `TitleBar.tsx`,
@@ -2126,7 +2140,7 @@ run `--publish never`, because the block exists so electron-builder writes
 and for nothing else; the install sequence over the
 `close({ drainMs, onDraining })` Slice 4 built, and `before-quit-for-update`;
 `tools/release/mock-update-server.mjs` and `HEARTHSCALE_MOCK_UPDATES`.
-*Verified:* with the mock server serving a higher version — the accent
+_Verified:_ with the mock server serving a higher version — the accent
 `download-2-fill` mark appears left of Help, pressing it starts the download
 and the mark becomes a progress frame that moves, the finished download turns
 it into the restart mark, pressing that raises the confirmation, confirming
@@ -2210,8 +2224,9 @@ session cannot answer it, and it blocks nothing: the client boots, serves and
 updates behind it.
 
 **Slice 6 — the Windows installer surface. [agent]**
-*Goal:* the first thing a user sees is ours, and the payload arrives behind it.
-*Changes:*
+_Goal:_ the first thing a user sees is ours, and the payload arrives behind it.
+_Changes:_
+
 - The `+crt-static` single-file experiment first, because it is the one thing
   that can send the build to the second choice: build a Tauri WebView2 window
   with the CRT statically linked, copy the one file to a Windows machine with
@@ -2234,18 +2249,18 @@ updates behind it.
 - The steps the window draws come from plan 12. Until they exist it draws the
   payload's progress and nothing else, which is all the mechanics need to
   prove.
-*Verified:* against the mock feed slice 5 built, on a Windows account with no
-Hearthscale installed and the repository checkout renamed away — the window
-opens in our design about a second after the double click and the download has
-already started; the payload lands, its `sha512` matches, the package runs
-silently and the install tree matches slice 4's; the client starts and the
-installer's window disappears only after the client's first window is up. Then:
-corrupt one byte of the served payload and confirm it is refused by name and
-nothing is installed; kill the network mid-download and confirm one named error
-and a retry that starts it again; run the installer on a Windows 10 image with
-no WebView2 runtime and confirm the runtime installs silently and the window
-then opens; run the same installer again over the installed product and confirm
-the package's own reinstall path is what happens.
+  _Verified:_ against the mock feed slice 5 built, on a Windows account with no
+  Hearthscale installed and the repository checkout renamed away — the window
+  opens in our design about a second after the double click and the download has
+  already started; the payload lands, its `sha512` matches, the package runs
+  silently and the install tree matches slice 4's; the client starts and the
+  installer's window disappears only after the client's first window is up. Then:
+  corrupt one byte of the served payload and confirm it is refused by name and
+  nothing is installed; kill the network mid-download and confirm one named error
+  and a retry that starts it again; run the installer on a Windows 10 image with
+  no WebView2 runtime and confirm the runtime installs silently and the window
+  then opens; run the same installer again over the installed product and confirm
+  the package's own reinstall path is what happens.
 
 _2026-09-09:_ **The `+crt-static` experiment passes, so the second choice is not
 built.** `apps/installer/.cargo/config.toml` carries
@@ -2323,13 +2338,14 @@ over is what this slice verifies and it holds either way: what the installer
 waits for is the first visible top-level window of the process it started.
 
 **Slice 7 — Windows signing. [blocked: an Azure Trusted Signing account]**
-*Goal:* a signed installer, and a verified signature check on update.
-*Changes:* `win.azureSignOptions`, `win.publisherName`, the `afterPack` signing
+_Goal:_ a signed installer, and a verified signature check on update.
+_Changes:_ `win.azureSignOptions`, `win.publisherName`, the `afterPack` signing
 pass over `resources\bin\` and `resources\inference\engines\`, the same
 credentials signing both installer binaries and the server bundle of slice 13
 through Tauri's own signing command, the TrustedSigning PowerShell module step
 in the workflow, and the enumerate-the-signed-set line in the release checklist.
-*Verified:*
+_Verified:_
+
 1. Run the signed installer and confirm **the publisher name is shown and is
    correct** on it and on the elevation prompt. A SmartScreen reputation
    warning on a new certificate is expected and is **not** a failure; what is a
@@ -2347,9 +2363,15 @@ in the workflow, and the enumerate-the-signed-set line in the release checklist.
    Windows behaviour for an inherited environment.
 5. Run one real update from a signed build to a signed build.
 
+_2026-09-14:_ The Windows leg builds and publishes unsigned. The step that
+stopped the leg on empty Azure secrets is deleted, and `release.yml` reads no
+`AZURE_*` secret; SmartScreen warns on every Windows binary until the account
+exists and this slice's changes land. Decided in `OPEN-QUESTIONS.md`, **An
+unsigned Windows release reaches the feed**.
+
 **Slice 8 — the release pipeline. [blocked: the releases repository and its PAT]**
-*Goal:* a tag produces a signed, uploaded release with no local steps.
-*Changes:* the public `T-R3x3r/hearthscale-releases` repository; the PAT
+_Goal:_ a tag produces a signed, uploaded release with no local steps.
+_Changes:_ the public `T-R3x3r/hearthscale-releases` repository; the PAT
 secret; `.github/workflows/release.yml` with `preflight`, the `build` matrix
 and `release` — the client's electron-builder run, the server's
 `cargo tauri build`, the two installers' build and signing step on the Windows
@@ -2367,7 +2389,7 @@ the dead download path deleted in the same commit:**
 `config.clientDmgPath` and `config.clientWindowsExePath`, and
 `apps/landing/src/download.ts`'s sign-in branch — `download.ts` becomes the
 public release URLs and `landingOs()`.
-*Verified:* push `v0.1.1`; read the version out of the client's About row, the
+_Verified:_ push `v0.1.1`; read the version out of the client's About row, the
 dashboard's version line (`apps/inference/shell/ui/src/App.tsx:304-306`) and both
 installers' manifests, and confirm one string; the workflow builds, signs and
 uploads to the releases repository; the release page shows the written body, the versioned
@@ -2408,16 +2430,22 @@ step reads the Tauri bundler's output directory, which exists only once
 compile while the server's manifest, program and name are unwritten. Slice 13 is
 what supplies both.
 
+_2026-09-14:_ The public `T-R3x3r/hearthscale-releases` repository exists, with
+one README commit so a release can carry a tag. `RELEASES_TOKEN` is still unset,
+and the `v0.1.0` tag waits on it. The dead download path is deleted:
+`downloads.ts`, its mount, the two config fields, and the landing's sign-in
+branch with the `better-auth` dependency that carried it.
+
 **Slice 9 — the web deploy pipeline, restored for the merge. [agent]**
-*Goal:* the day the branch reaches `main`, `hearthscale.com` and the api
+_Goal:_ the day the branch reaches `main`, `hearthscale.com` and the api
 deploy from the merged tree instead of silently freezing.
-*Changes:* `Dockerfile`, `.dockerignore`, `docker-compose.yml` and
+_Changes:_ `Dockerfile`, `.dockerignore`, `docker-compose.yml` and
 `.github/workflows/deploy.yml`, all authored on this branch and written to the
 shape decided above — the filtered four-package build, `apps/landing/dist` at
 `FRONTEND_DIST`, the allow-list `shippable` job, the installer-staging and
 broker plumbing deleted, no `ci.yml`. `AGENTS.md`'s CI sentence names two
 workflows and says both run no tests.
-*Verified:* `docker compose up --build` on this machine, then against the built
+_Verified:_ `docker compose up --build` on this machine, then against the built
 image: the site loads, a `/docs/` page resolves with JavaScript disabled,
 `/app.schema.json` returns JSON, `/api/health` returns 200 and an unknown
 `/api/*` path returns the JSON 404. The live cutover runs after it, in this
@@ -2464,21 +2492,21 @@ with an override that drops the mapping, which changes nothing the verification
 reads — the app reaches Postgres over the compose network either way.
 
 **Slice 10 — macOS packaging. [agent]**
-*Goal:* the second platform, built on the same one version, ready for a Mac to
+_Goal:_ the second platform, built on the same one version, ready for a Mac to
 confirm.
-*Changes:* the `mac` block — `dmg` **and** `zip`, `hardenedRuntime`, the two
+_Changes:_ the `mac` block — `dmg` **and** `zip`, `hardenedRuntime`, the two
 entitlements — arm64 only; `asarUnpack` covering `**/*.node`; `node-pty`'s
 `spawn-helper` keeping its executable bit; the `macos-15` leg of the build
 matrix; `stage-inference.mjs` staging the macOS arm64 engine set and the Server
 bundle; the POSIX `hearthscale` shim staged into `Contents/Resources`,
 executable, running the bundled Node over the `hearthp` bundle — the file
 `/docs/install/`'s `ln -s` line targets.
-*Verified now, on the runner and on this machine:* the macOS leg builds and
+_Verified now, on the runner and on this machine:_ the macOS leg builds and
 produces the DMG, the ZIP, the blockmap and `latest-mac.yml`; the runner
 enumerates the built bundle and confirms every `extraResources` entry is inside
 `Contents/Resources`, that every `.node` is unpacked and that `spawn-helper` is
 still executable; the mounted DMG's tree is read from the runner's artefact.
-*Verified later, by Simon on an Apple-silicon Mac:* install from the DMG,
+_Verified later, by Simon on an Apple-silicon Mac:_ install from the DMG,
 Gatekeeper's first launch, link the shim and run `hearthscale doctor` from a
 fresh shell, enable an app, open a session, run one `bash` call
 against plan 05's Seatbelt provider, watch a Metal engine load a model, and run
@@ -2572,19 +2600,19 @@ white for the Server, whose dashboard title bar wears `<Lockup server>` — and 
 site's favicons.
 
 **Slice 11 — macOS signing and notarisation. [blocked: the Apple Developer ID]**
-*Goal:* a Mac trusts the build on its first launch, and the updater can swap it.
-*Changes:* `identity` and `notarize: true`; the Developer ID `.p12` and the App
+_Goal:_ a Mac trusts the build on its first launch, and the updater can swap it.
+_Changes:_ `identity` and `notarize: true`; the Developer ID `.p12` and the App
 Store Connect API key (`APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`,
 `APPLE_TEAM_ID`) in repository secrets; the `afterSign` pass over every Mach-O
 under `Contents/Resources`, run before notarisation; the same identity and the
 same key signing and notarising the server bundle inside its own `tauri build`;
 `disable-library-validation` tried both ways and kept only if the re-signed
 third-party `.node` files refuse to load.
-*Verified now, on the runner:* `notarytool` accepts the submission and the
+_Verified now, on the runner:_ `notarytool` accepts the submission and the
 ticket staples; `codesign --verify --deep --strict --verbose=2` and
 `spctl -a -t exec -vvv` pass on the shipped bundle; the signed set is
 enumerated inside the bundle and every Mach-O is signed by the same identity.
-*Verified later, by Simon on the Mac:* Gatekeeper names him and no right-click
+_Verified later, by Simon on the Mac:_ Gatekeeper names him and no right-click
 is needed, and one update from a signed build to a signed build relaunches by
 itself — which on macOS is a signature check, not a convenience.
 
@@ -2644,16 +2672,16 @@ Mach-O under `Contents/Resources`; and the DMG mounted, its tree listed and its
 application and `Applications` link named.
 
 **Slice 12 — Linux. [agent]**
-*Goal:* the third platform, and a first run that survives its two traps.
-*Changes:* the `linux` block with the AppImage target and the freedesktop icon
+_Goal:_ the third platform, and a first run that survives its two traps.
+_Changes:_ the `linux` block with the AppImage target and the freedesktop icon
 set; the `ubuntu-22.04` leg of the build matrix; `stage-inference.mjs` staging
 the Linux x64 engine set and the Server bundle; the POSIX `hearthscale` shim
 staged into the AppImage tree, executable, running the bundled Node over the
 `hearthp` bundle — the file `/docs/install/`'s `ln -s` line targets; the
 `/etc/apparmor.d/` profile shipped beside the artefact; `download.ts` gaining
 the third arm.
-*Verified now, in the Hyper-V Ubuntu 24.04 desktop guest this machine
-provides, with WSL2 for the fence:* the AppImage launches after the documented
+_Verified now, in the Hyper-V Ubuntu 24.04 desktop guest this machine
+provides, with WSL2 for the fence:_ the AppImage launches after the documented
 `libfuse2t64` and AppArmor steps, and before them names the exact missing
 piece; a `bash` tool call is fenced rather than asking; an update from the mock
 feed downloads and relaunches with `APPIMAGE` set; an extracted copy reports
@@ -2661,7 +2689,7 @@ the named updater error instead of pretending to be up to date; the shim links
 and `hearthscale doctor` runs from a fresh shell; plan 03's
 Secret Service check — stop the daemon, run `hearthscale account link`, confirm
 `secret-store-unavailable` — and plan 06's terminal pass run in the same guest.
-*Verified later, by Simon on a real Linux desktop:* the same first run on his
+_Verified later, by Simon on a real Linux desktop:_ the same first run on his
 own hardware, and an engine loading on a real GPU, which a guest cannot show.
 
 _2026-09-09:_ There is no Hyper-V guest on this machine — Hyper-V is not
@@ -2804,9 +2832,9 @@ runner: nothing there runs an AppImage, and Tauri's own bundler extracts
 `linuxdeploy` rather than mounting it.
 
 **Slice 13 — the Hearthscale Server download. [agent]**
-*Goal:* a machine can lend compute without installing the client, and its
+_Goal:_ a machine can lend compute without installing the client, and its
 window is the client's window.
-*Changes:* `apps/inference/shell/tauri.conf.json` — `bundle.active` turned on
+_Changes:_ `apps/inference/shell/tauri.conf.json` — `bundle.active` turned on
 (it is `false` today), the NSIS, DMG and AppImage targets, the product name and
 identifier moved from "Hearthscale Inference" and `com.hearthscale.inference` to
 "Hearthscale Server" and `com.hearthscale.server` — including the consent
@@ -2832,7 +2860,7 @@ what the Tauri bundler produced; its three rows on the download page, the
 Windows one pointing at `Hearthscale-Server-Setup-x64.exe`, and the
 `/docs/install/` lines that name the versioned package behind it and say that a
 new version is installed by running the current installer over it.
-*Verified:* run `Hearthscale-Server-Setup-x64.exe` against the mock feed on a
+_Verified:_ run `Hearthscale-Server-Setup-x64.exe` against the mock feed on a
 machine with no Hearthscale installed and confirm it opens in the same design
 the client's installer does, shows its two steps, verifies the package's
 `sha512`, runs it silently and hands over to the server's own window. Then
@@ -3051,22 +3079,22 @@ says that a reader must not carry forward.
 
 ## Deferred
 
-| Deferred | Trigger that brings it back |
-| --- | --- |
-| A second release channel (Nightly): the version regex, the offer guard, the channel setting and a scheduled build | someone other than Simon running pre-release builds. Adding it is one more manifest file and renames nothing published |
-| The headless install, `hearthscale update`, and the pending knock printed in `hearthd`'s terminal output — an interactive prompt where a TTY is attached, `hearthd grant <endpointId>` where none is | a machine with no screen that must serve |
-| Splitting `hearthp` into its own process | the headless install, or a platform crash that takes the window with it |
-| The iroh **accept** listener, §6.5 pairing and paired remote surfaces — the launch build dials and accepts nothing | plan 03's successor and a second machine. The dial half ships: `@number0/iroh`, its N-API binary and `iroh-endpoint.cjs` are in the payload with an explicit `workerPath` |
-| macOS x64 and Linux arm64 | a user on either, and an engine table row for it |
-| `deb`, `rpm`, `flatpak` and `snap` Linux targets | a distribution relationship worth the packaging it costs |
-| Evicting an idle app-host fork | scenario 6 pricing a host high enough that three idle apps matter |
-| An in-app updater for Hearthscale Server — Tauri's own, with the second signing key and second manifest it needs | a server on a machine its user does not sit at, which needs pairing first. Until then the current installer run over it is the update |
-| Release notes rendered in the app | a release whose changes someone other than Simon must read |
-| Staged rollouts | more installs than can be watched by hand |
-| The installer running a second time as a repair path | a repair that reinstalling the package over the top cannot serve. It is a first-install program, run once per machine |
-| A user-visible resource panel; a Rust `sysinfo` sampler | a support question `hearthscale doctor` cannot answer |
-| React Compiler; transcript virtualisation; `content-visibility` | Slice 1 and Slice 3 numbers naming renderer CPU or Blink memory as the limit. There is no slice for these; a deferred item is not also scheduled |
-| Realms at `sandbox: true` | a per-realm floor high enough to pay for losing ESM preloads |
-| The browser panel moved to `WebContentsView` | Electron announcing a removal date for `<webview>` |
-| Discarding idle browser tabs | scenario 3 showing tab count as the dominant term |
-| A crash reporter | never — §3.4 decides "no telemetry and no crash reporter"; `hearthscale doctor --bundle` is the path |
+| Deferred                                                                                                                                                                                             | Trigger that brings it back                                                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A second release channel (Nightly): the version regex, the offer guard, the channel setting and a scheduled build                                                                                    | someone other than Simon running pre-release builds. Adding it is one more manifest file and renames nothing published                                                    |
+| The headless install, `hearthscale update`, and the pending knock printed in `hearthd`'s terminal output — an interactive prompt where a TTY is attached, `hearthd grant <endpointId>` where none is | a machine with no screen that must serve                                                                                                                                  |
+| Splitting `hearthp` into its own process                                                                                                                                                             | the headless install, or a platform crash that takes the window with it                                                                                                   |
+| The iroh **accept** listener, §6.5 pairing and paired remote surfaces — the launch build dials and accepts nothing                                                                                   | plan 03's successor and a second machine. The dial half ships: `@number0/iroh`, its N-API binary and `iroh-endpoint.cjs` are in the payload with an explicit `workerPath` |
+| macOS x64 and Linux arm64                                                                                                                                                                            | a user on either, and an engine table row for it                                                                                                                          |
+| `deb`, `rpm`, `flatpak` and `snap` Linux targets                                                                                                                                                     | a distribution relationship worth the packaging it costs                                                                                                                  |
+| Evicting an idle app-host fork                                                                                                                                                                       | scenario 6 pricing a host high enough that three idle apps matter                                                                                                         |
+| An in-app updater for Hearthscale Server — Tauri's own, with the second signing key and second manifest it needs                                                                                     | a server on a machine its user does not sit at, which needs pairing first. Until then the current installer run over it is the update                                     |
+| Release notes rendered in the app                                                                                                                                                                    | a release whose changes someone other than Simon must read                                                                                                                |
+| Staged rollouts                                                                                                                                                                                      | more installs than can be watched by hand                                                                                                                                 |
+| The installer running a second time as a repair path                                                                                                                                                 | a repair that reinstalling the package over the top cannot serve. It is a first-install program, run once per machine                                                     |
+| A user-visible resource panel; a Rust `sysinfo` sampler                                                                                                                                              | a support question `hearthscale doctor` cannot answer                                                                                                                     |
+| React Compiler; transcript virtualisation; `content-visibility`                                                                                                                                      | Slice 1 and Slice 3 numbers naming renderer CPU or Blink memory as the limit. There is no slice for these; a deferred item is not also scheduled                          |
+| Realms at `sandbox: true`                                                                                                                                                                            | a per-realm floor high enough to pay for losing ESM preloads                                                                                                              |
+| The browser panel moved to `WebContentsView`                                                                                                                                                         | Electron announcing a removal date for `<webview>`                                                                                                                        |
+| Discarding idle browser tabs                                                                                                                                                                         | scenario 3 showing tab count as the dominant term                                                                                                                         |
+| A crash reporter                                                                                                                                                                                     | never — §3.4 decides "no telemetry and no crash reporter"; `hearthscale doctor --bundle` is the path                                                                      |

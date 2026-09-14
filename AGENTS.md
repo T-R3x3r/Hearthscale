@@ -4,10 +4,11 @@ For humans and coding agents. Read this before making changes.
 
 ## Where you are
 
-Branch **`feat/greenfield`** — a solo rebuild of the product, running since
-2026-08-16. **It merges to `main` once the launch plan in `docs/launch/` is built,
-and not before.** `main` still carries the pre-greenfield product; none of it exists
-here.
+Branch **`main`** carries the product. It is the solo rebuild that ran on
+`feat/greenfield` from 2026-08-16, fast-forwarded into `main` on 2026-09-14 with
+the launch plan in `docs/launch/` partly built; nothing of the earlier product
+remains. Work continues on `main`, and the slices `docs/launch/NOT-BUILT.md`
+lists are built against the real host.
 
 There are **two workflows**: `.github/workflows/deploy.yml`, which a push to
 `main` runs to ship the site and the api, and `.github/workflows/release.yml`,
@@ -187,7 +188,6 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo check
 
 - `apps/landing` still links to `app.hearthscale.com`, the deleted web app;
   the link is dead until the landing's own pass.
-- `apps/api`'s static-dist path looks for a folder that no longer exists.
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check` and
   `cargo check --workspace` are clean.
 
