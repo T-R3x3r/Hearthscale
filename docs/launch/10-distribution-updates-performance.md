@@ -2491,11 +2491,12 @@ the list. Two things were learned on the way and are needed when the leg
 returns: `APPLE_SIGNING_IDENTITY` must be read out of the certificate
 (`security find-identity`), not carried as a secret, or Tauri's bundler
 refuses the name; and `APPLE_NOTARY_KEY_P8` is base64 of the `.p8`, decoded
-before the file is written. What remains is that pass: `after-pack.mjs` must
-sign through the keychain electron-builder holds (`packager.codeSigningInfo`
-carries its path) or the leg keeps its own keychain in the search list until
-the client is packaged. The whole leg, as it stood, is in the workflow at
-commit c9ee158. The certificate is Andreas K.'s Developer ID, which Simon
+before the file is written. That pass is fixed the same day: `after-pack.mjs`
+reads the keychain electron-builder imported the certificate into
+(`packager.codeSigningInfo.value.keychainFile`) and names it on every
+`codesign` call. What remains is the leg itself: restoring it from commit
+c9ee158 to the matrix and the release assembly, and one green run. The whole
+leg, as it stood, is in the workflow at that commit. The certificate is Andreas K.'s Developer ID, which Simon
 accepted for these releases on 2026-09-14. The landing's macOS Download link
 answers GitHub's 404 until the leg returns.
 

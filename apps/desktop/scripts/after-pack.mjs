@@ -44,12 +44,16 @@ function signable(dir) {
   return found;
 }
 
-export default function afterPack(context) {
+export default async function afterPack(context) {
   if (context.electronPlatformName !== 'darwin') return;
   const identity = process.env.APPLE_SIGNING_IDENTITY;
   if (!identity) throw new Error('APPLE_SIGNING_IDENTITY is empty, so nothing can be signed');
 
   const { packager } = context;
+  // The certificate lives in the keychain electron-builder imported it
+  // into, which is not in the search list, so every call names that
+  // keychain. A machine whose login keychain holds the identity has none.
+  const { keychainFile } = await packager.codeSigningInfo.value;
   const entitlements = join(packager.buildResourcesDir, 'entitlements.mac.plist');
   for (const path of signable(packager.getResourcesDir(context.appOutDir))) {
     console.log(`  • signing ${path}`);
@@ -64,6 +68,7 @@ export default function afterPack(context) {
         identity,
         '--entitlements',
         entitlements,
+        ...(keychainFile ? ['--keychain', keychainFile] : []),
         path,
       ],
       { stdio: 'inherit' },
