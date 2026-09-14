@@ -110,15 +110,13 @@ jobs:
       - name: Tauri's bundler
         run: cargo install tauri-cli --version 2.11.4 --locked
 
-      # `libarchive-tools` is bsdtar, which the engine staging needs: GNU tar
-      # reads no zip, and one of the Linux engine assets is a zip. `libssl-dev`
-      # and `pkg-config` are what `openssl-sys` builds against.
+      # `libssl-dev` and `pkg-config` are what `openssl-sys` builds against.
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
-                                  libarchive-tools libssl-dev pkg-config
+                                  libssl-dev pkg-config
 
       # Forward slashes throughout: the Windows runner's temporary directory
       # is spelled with backslashes, and the path is read by cargo, by Node
@@ -146,10 +144,10 @@ jobs:
       - run: pnpm --filter @hearthscale/inference-ui build
 
       # The bundler copies its resources from a path relative to the shell
-      # crate, so the engine set and `catalog.json` are staged inside the
-      # checkout as well as beside the daemon in the target directory. The
-      # shell's build script refuses a resource path that does not exist, so
-      # the staging precedes the cargo build.
+      # crate, so `catalog.json` is staged inside the checkout as well as
+      # beside the daemon in the target directory. The shell's build script
+      # refuses a resource path that does not exist, so the staging precedes
+      # the cargo build.
       - name: Stage the Server bundle's resources
         working-directory: apps/inference
         run: node scripts/stage.mjs --release
@@ -193,7 +191,7 @@ jobs:
           for entry in icon.ico icon.png THIRD-PARTY-NOTICES.md themes fonts ui/ui.css \
                        bundled/schedules/ui.js bundled/schedules/ui.css \
                        host/app-host.cjs host/iroh-endpoint.cjs node_modules/@number0/iroh \
-                       app.asar.unpacked/hearthp/cli.mjs inference/catalog.json inference/engines \
+                       app.asar.unpacked/hearthp/cli.mjs inference/catalog.json \
                        "${own[@]}"; do
             [ -e "$res/$entry" ] || { echo "::error::$res/$entry is missing"; exit 1; }
           done

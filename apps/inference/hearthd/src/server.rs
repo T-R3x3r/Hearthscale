@@ -720,9 +720,9 @@ struct EngineRef {
     name: String,
 }
 
-/// Downloads an optional pack into the data root. Answers as soon as the
-/// task is spawned; `installing` on the row carries the progress, and the
-/// row is surveyed again once every asset has landed.
+/// Downloads a row into the data root. Answers as soon as the task is
+/// spawned; `installing` on the row carries the progress, and the row is
+/// surveyed again once every asset has landed.
 async fn local_engines_install(
     State(state): State<SharedState>,
     Json(pick): Json<EngineRef>,
@@ -732,51 +732,18 @@ async fn local_engines_install(
         let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == pick.name) else {
             return error(StatusCode::NOT_FOUND, anyhow::anyhow!("no engine named {}", pick.name));
         };
-        if row.spec.root != crate::engines::Root::Data {
-            return error(
-                StatusCode::BAD_REQUEST,
-                anyhow::anyhow!("{} ships in the bundle and is not installed on demand", pick.name),
-            );
-        }
         if row.installing.is_some() {
             return StatusCode::ACCEPTED.into_response();
         }
-        let total = row.spec.assets.iter().map(|a| a.bytes).sum();
         row.installing = Some(crate::engines::Progress {
             received_bytes: 0,
-            total_bytes: total,
+            total_bytes: row.spec.assets.iter().map(|a| a.bytes).sum(),
         });
         row.spec.clone()
     };
     let st = state.clone();
     tokio::spawn(async move {
-        let name = spec.name.clone();
-        let result = crate::engines::install(&st.http, &spec, |got| {
-            let mut engines = st.engines.lock().unwrap();
-            if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
-                if let Some(p) = row.installing.as_mut() {
-                    p.received_bytes = got;
-                }
-            }
-        })
-        .await;
-        let (status, _) = crate::engines::survey(&spec).await;
-        {
-            let mut engines = st.engines.lock().unwrap();
-            if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
-                row.installing = None;
-                row.installed = crate::engines::binary(&spec).exists();
-                row.status = status;
-            }
-            engines.save();
-        }
-        match result {
-            Ok(()) => tracing::info!("engine {name} installed"),
-            Err(e) => tracing::error!("engine {name} install failed: {e:#}"),
-        }
-        st.events.control(ControlEvent::EngineState {
-            engines: st.engine_states().await,
-        });
+        st.install_engine(spec).await;
     });
     StatusCode::ACCEPTED.into_response()
 }

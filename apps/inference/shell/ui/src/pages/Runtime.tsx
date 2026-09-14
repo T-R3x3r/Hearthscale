@@ -1,8 +1,8 @@
 /**
- * Runtime: the engines this install holds — each one's build, the root it
- * lives in and what the survey says about it — the selection per engine
- * kind, the optional packs, and the hardware the selected engine can see.
- * There is no update control here: an engine moves with the app version.
+ * Runtime: the engines this install holds — each one's build and what the
+ * survey says about it — the selection per engine kind, the optional packs,
+ * and the hardware the selected engine can see. There is no update control
+ * here: an engine moves with the app version.
  */
 import { InfoRow, SettingsButton, SettingsSection } from '@hearthscale/ui';
 import { get, post } from '../daemon.ts';
@@ -43,7 +43,6 @@ export function RuntimePage({ host, engines }: { host: Host; engines: EngineSet 
                 title={key(e) === engines.selected[kind] ? `${e.name} — selected` : e.name}
                 sub={[
                   e.build,
-                  e.root === 'bundle' ? 'in the app bundle' : 'in the data folder',
                   e.installed ? e.status.state : 'not installed',
                   ...(e.installed && e.status.reason ? [e.status.reason] : []),
                 ].join(' · ')}
@@ -52,7 +51,7 @@ export function RuntimePage({ host, engines }: { host: Host; engines: EngineSet 
                     `${Math.round(
                       (100 * e.installing.receivedBytes) / Math.max(1, e.installing.totalBytes),
                     )}%`
-                  ) : !e.installed && e.root === 'data' ? (
+                  ) : !e.installed ? (
                     <SettingsButton
                       label="Install"
                       strong

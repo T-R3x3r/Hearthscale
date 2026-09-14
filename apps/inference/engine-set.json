@@ -10,7 +10,7 @@
       "gpu": { "make": null, "framework": "Vulkan" },
       "formats": ["gguf"],
       "roles": ["text", "vision"],
-      "root": "bundle",
+      "default": true,
       "path": "llama.cpp-b10825-win32-x64-vulkan",
       "assets": [
         {
@@ -30,7 +30,7 @@
       "gpu": { "make": "NVIDIA", "framework": "CUDA" },
       "formats": ["gguf"],
       "roles": ["text", "vision"],
-      "root": "data",
+      "default": false,
       "path": "llama.cpp-b10825-win32-x64-cuda",
       "assets": [
         {
@@ -55,7 +55,7 @@
       "gpu": { "make": null, "framework": "CPU" },
       "formats": ["gguf"],
       "roles": ["text", "vision"],
-      "root": "bundle",
+      "default": true,
       "path": "llama.cpp-b10825-win32-arm64-cpu",
       "assets": [
         {
@@ -75,7 +75,7 @@
       "gpu": { "make": "Apple", "framework": "Metal" },
       "formats": ["gguf"],
       "roles": ["text", "vision"],
-      "root": "bundle",
+      "default": true,
       "path": "llama.cpp-b10825-darwin-arm64-metal",
       "assets": [
         {
@@ -95,7 +95,7 @@
       "gpu": { "make": null, "framework": "Vulkan" },
       "formats": ["gguf"],
       "roles": ["text", "vision"],
-      "root": "bundle",
+      "default": true,
       "path": "llama.cpp-b10825-linux-x64-vulkan",
       "assets": [
         {
@@ -115,7 +115,7 @@
       "gpu": { "make": "AMD", "framework": "ROCm" },
       "formats": ["gguf"],
       "roles": ["text", "vision"],
-      "root": "data",
+      "default": false,
       "path": "llama.cpp-b10825-linux-x64-rocm",
       "assets": [
         {
@@ -135,7 +135,7 @@
       "gpu": { "make": null, "framework": "Vulkan" },
       "formats": ["safetensors", "ckpt"],
       "roles": ["image"],
-      "root": "bundle",
+      "default": true,
       "path": "stable-diffusion.cpp-master-841-6b3edaa-win32-x64-vulkan",
       "assets": [
         {
@@ -155,7 +155,7 @@
       "gpu": { "make": "Apple", "framework": "Metal" },
       "formats": ["safetensors", "ckpt"],
       "roles": ["image"],
-      "root": "bundle",
+      "default": true,
       "path": "stable-diffusion.cpp-master-841-6b3edaa-darwin-arm64-metal",
       "assets": [
         {
@@ -175,7 +175,7 @@
       "gpu": { "make": null, "framework": "Vulkan" },
       "formats": ["safetensors", "ckpt"],
       "roles": ["image"],
-      "root": "bundle",
+      "default": true,
       "path": "stable-diffusion.cpp-master-841-6b3edaa-linux-x64-vulkan",
       "assets": [
         {

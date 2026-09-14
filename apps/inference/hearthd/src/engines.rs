@@ -1,11 +1,11 @@
 //! Engines as versioned artefacts. The release pins one engine set
 //! (`engine-set.json`, embedded); this install holds the rows of its
-//! platform in two roots — the bundle beside the executable, staged by the
-//! installer, and the data root, where an optional pack the user chose is
-//! downloaded. A hardware survey says which rows can run here, and one row
-//! per engine kind is selected; the daemon spawns that row and nothing
-//! else, so an incompatible selection fails by name rather than descending
-//! to another build.
+//! platform in the data root, where the daemon fetches each kind's default
+//! row on first boot and an optional pack the user chose is downloaded. A
+//! hardware survey says which rows can run here, and one row per engine
+//! kind is selected; the daemon spawns that row and nothing else, so an
+//! incompatible selection fails by name rather than descending to another
+//! build.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -17,13 +17,6 @@ use serde_json::json;
 
 use crate::fail::fail;
 use crate::paths;
-
-#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Root {
-    Bundle,
-    Data,
-}
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Asset {
@@ -56,8 +49,12 @@ pub struct EngineSpec {
     pub gpu: Gpu,
     pub formats: Vec<String>,
     pub roles: Vec<String>,
-    pub root: Root,
-    /// The folder name under the row's root.
+    /// The row a machine of this architecture takes for the kind when
+    /// nothing names another, fetched on first boot; every other row is a
+    /// pack the user chooses.
+    #[serde(rename = "default")]
+    pub is_default: bool,
+    /// The folder name under the engines directory.
     pub path: String,
     pub assets: Vec<Asset>,
 }
@@ -182,11 +179,7 @@ fn set() -> Vec<EngineSpec> {
 }
 
 pub fn dir(spec: &EngineSpec) -> PathBuf {
-    match spec.root {
-        Root::Bundle => paths::bundle_engines_dir(),
-        Root::Data => paths::engines_dir(),
-    }
-    .join(&spec.path)
+    paths::engines_dir().join(&spec.path)
 }
 
 /// The one executable an engine kind is driven through.
@@ -241,9 +234,9 @@ pub async fn load() -> Engines {
             Some(name) if rows.iter().any(|r| selection_name(&r.spec) == *name) => name.clone(),
             _ => match rows
                 .iter()
-                .find(|r| r.spec.engine == kind && r.spec.root == Root::Bundle && r.spec.cpu.arch == arch)
+                .find(|r| r.spec.engine == kind && r.spec.is_default && r.spec.cpu.arch == arch)
             {
-                Some(bundle) => selection_name(&bundle.spec),
+                Some(default) => selection_name(&default.spec),
                 None => continue,
             },
         };
@@ -262,6 +255,17 @@ pub async fn load() -> Engines {
 }
 
 impl Engines {
+    /// The default rows of this architecture that are not on disk: what a
+    /// first boot fetches before its text engine can start.
+    pub fn missing_defaults(&self) -> Vec<EngineSpec> {
+        let (_, arch) = host();
+        self.rows
+            .iter()
+            .filter(|r| r.spec.is_default && r.spec.cpu.arch == arch && !r.installed)
+            .map(|r| r.spec.clone())
+            .collect()
+    }
+
     pub fn selected_row(&self, kind: &str) -> Option<&EngineRow> {
         let name = self.selected.get(kind)?;
         self.rows.iter().find(|r| selection_name(&r.spec) == *name)
@@ -469,17 +473,14 @@ fn parse_devices(listing: &str) -> Vec<Device> {
         .collect()
 }
 
-/// Downloads a data-root row's assets, verifies each against its sha256
-/// and extracts them flat into the row's folder. Progress is the caller's
-/// to record; the archives are removed once extracted.
+/// Downloads a row's assets, verifies each against its sha256 and extracts
+/// them flat into the row's folder. Progress is the caller's to record; the
+/// archives are removed once extracted.
 pub async fn install(
     client: &reqwest::Client,
     spec: &EngineSpec,
     mut progress: impl FnMut(u64),
 ) -> Result<()> {
-    if spec.root != Root::Data {
-        bail!("{} ships in the bundle and is not installed on demand", spec.name);
-    }
     let dir = dir(spec);
     std::fs::create_dir_all(&dir)?;
     let mut done_before = 0u64;

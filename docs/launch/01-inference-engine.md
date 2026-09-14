@@ -410,6 +410,14 @@ written about. `engines.json` records both roots, each row carrying
 are named `bundle` and `data`; category 10 resolves `bundle` to
 `<resourcesPath>/inference/engines` in a packaged install.
 
+*2026-09-15:* **superseded.** No engine ships in a package. Every row lives in
+the data root; `engine-set.json` marks the row a machine of each architecture
+takes for a kind `default`, and the daemon fetches the default rows it lacks on
+its first boot, on every platform, before its text engine starts. The bundle
+root carries the catalogue alone. The pins, the checksums and "engines move
+with the app version" stand. `OPEN-QUESTIONS.md`, "The engines download at
+install, pinned per release".
+
 **All four rows ship at launch** (decided 2026-09-05: Windows, macOS and Linux
 are launch platforms). One row per platform per role, and the roles a platform
 cannot serve are named rather than left blank:

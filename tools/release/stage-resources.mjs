@@ -22,7 +22,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stageInferenceBundle } from './engines.mjs';
+import { stageCatalog } from './catalog.mjs';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 const repo = fileURLToPath(new URL('../../', import.meta.url));
@@ -70,5 +70,5 @@ const inference = join(resources, 'inference');
 mkdirSync(inference, { recursive: true });
 copyFileSync(join(release, `hearthd${EXE}`), join(inference, `hearthd${EXE}`));
 stageServer(inference);
-await stageInferenceBundle(inference);
+stageCatalog(inference);
 console.log(`resources: ${resources}`);

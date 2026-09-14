@@ -138,6 +138,8 @@ pub struct ModelCatalog {
     pub catalog_version: String,
     pub tier: String,
     pub tier_bytes: u64,
+    /// The ids the tier offers this machine, in the tier's order.
+    pub tier_models: Vec<String>,
     pub vision_model: Option<String>,
     pub models: Vec<CatalogModel>,
 }

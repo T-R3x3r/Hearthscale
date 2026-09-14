@@ -3,7 +3,7 @@
 //! `~/Library/Application Support/Hearthscale` on macOS and
 //! `$XDG_DATA_HOME/hearthscale`, or `~/.local/share/hearthscale`, on Linux.
 //! Each program of the family owns exactly one subfolder of it. The bundle
-//! root — the engines the release ships — sits beside the running
+//! root — the catalogue the release ships — sits beside the running
 //! executable and is never written.
 
 use std::path::PathBuf;
@@ -78,7 +78,8 @@ pub fn plugins_dir() -> PathBuf {
     shared_dir().join("plugins")
 }
 
-/// Optional engine packs the user downloaded, beside `engines.json`.
+/// Every engine this install holds, fetched on first boot or as a pack the
+/// user chose, beside `engines.json`.
 pub fn engines_dir() -> PathBuf {
     data_dir().join("engines")
 }
@@ -87,8 +88,8 @@ pub fn engines_file() -> PathBuf {
     engines_dir().join("engines.json")
 }
 
-/// The daemon's own directory, which carries the release's engines and its
-/// catalogue: the Cargo profile directory in a checkout, and
+/// The daemon's own directory, which carries the release's catalogue: the
+/// Cargo profile directory in a checkout, and
 /// `resources/inference` in an installed tree — inside
 /// `Hearthscale.app/Contents/Resources` on macOS and inside the AppImage's
 /// mount on Linux. Two packaged programs are the exception. A macOS
@@ -118,10 +119,6 @@ pub fn bundle_root() -> PathBuf {
         }
     }
     dir
-}
-
-pub fn bundle_engines_dir() -> PathBuf {
-    bundle_root().join("engines")
 }
 
 /// The release's curated model set, read from the bundle and never fetched.

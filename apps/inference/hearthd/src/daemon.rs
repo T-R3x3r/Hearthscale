@@ -40,11 +40,23 @@ pub async fn start() -> Result<Daemon> {
     let models = library::load(&catalog);
     let state = state::AppState::new(&catalog, models, engines, settings, token, key.clone());
 
-    if let Err(e) = state.router_start().await {
-        tracing::warn!("text engine not started: {e:#}");
-    }
-    if library::scan().is_empty() {
-        state.pull_tier();
+    // A first boot has no engine on disk: this machine's default rows are
+    // fetched into the data root first, and the text engine starts on them.
+    let missing = state.engines.lock().unwrap().missing_defaults();
+    if missing.is_empty() {
+        if let Err(e) = state.router_start().await {
+            tracing::warn!("text engine not started: {e:#}");
+        }
+    } else {
+        let st = state.clone();
+        tokio::spawn(async move {
+            for spec in missing {
+                st.install_engine(spec).await;
+            }
+            if let Err(e) = st.router_start().await {
+                tracing::warn!("text engine not started: {e:#}");
+            }
+        });
     }
     let st = state.clone();
     tokio::spawn(async move {

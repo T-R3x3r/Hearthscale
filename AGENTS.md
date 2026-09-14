@@ -150,9 +150,10 @@ examples/
 tools/
   create-hearthscale-app/
                The scaffolder: the smallest app that runs.
-  release/     Packaging and release: the version stamp, the engine downloader,
-               the resources staging, the Windows package, the mock update
-               server.
+  release/     Packaging and release: the version stamp, the catalogue
+               staging, the resources staging, the Windows package, the mock
+               update server. No engine is packaged: the daemon fetches the
+               release's pinned builds on its first boot.
 docs/          launch/ (the plan of record and its research), SOMEDAY.md, and archive/ (PLATFORM.md and DESKTOP.md, replaced 2026-09-06). Nothing else.
 web/brand/     Brand assets: the mark, the icon set, and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.

@@ -35,7 +35,9 @@ export interface EngineRow {
   name: string;
   engine: string;
   build: string;
-  root: 'bundle' | 'data';
+  /** The row this machine takes for the kind when nothing names another;
+   *  every other row is a pack. */
+  default: boolean;
   gpu: { make: string | null; framework: string };
   installed: boolean;
   status: { state: string; reason?: string };

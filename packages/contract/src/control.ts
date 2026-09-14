@@ -116,6 +116,8 @@ export interface ModelCatalog {
   tier: string;
   /** Every byte the tier holds, downloaded or not. */
   tierBytes: number;
+  /** The ids the tier offers this machine, in the tier's order. */
+  tierModels: string[];
   /** The `role: "vision"` model that describes images for a text-only
    *  chat model, or null. */
   visionModel: string | null;

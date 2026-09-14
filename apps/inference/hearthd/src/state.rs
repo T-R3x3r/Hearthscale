@@ -14,7 +14,7 @@ use crate::contract::{
     CatalogCapabilities, CatalogModel, CatalogModelState, ControlEvent, DownloadProgressBytes,
     EngineRunState, EngineState, HealthStatus, ModelCatalog, ModelInstance,
 };
-use crate::engines::{Compat, Engines};
+use crate::engines::{Compat, EngineSpec, Engines, Progress};
 use crate::events::Events;
 use crate::download::Fetched;
 use crate::fail::fail;
@@ -189,36 +189,53 @@ impl AppState {
             .collect()
     }
 
-    /// Every byte this machine's tier holds, downloaded or not.
-    pub fn tier_bytes(&self) -> u64 {
-        self.tier_rows()
-            .iter()
-            .flat_map(|m| m.files.iter())
-            .map(|f| f.size_bytes)
-            .sum()
-    }
-
-    /// Downloads the tier this machine's device memory earns, one row at a
-    /// time, skipping what is already on disk. A first run has an empty
-    /// library, so this is what it fetches before anything asks for a
-    /// model.
-    pub fn pull_tier(self: &Arc<Self>) {
-        let rows = self.tier_rows();
-        tracing::info!(
-            "{} tier: {} models, {} bytes",
-            self.tier(),
-            rows.len(),
-            self.tier_bytes()
-        );
-        let st = self.clone();
-        tokio::spawn(async move {
-            for model in rows {
-                if library::present(&model) {
-                    continue;
-                }
-                st.pull_row(model).await;
+    /// Downloads an engine row into the data root, with the progress on
+    /// the row while it runs, and surveys it once every asset has landed.
+    /// The devices are read again when the row is the selected text
+    /// engine, so the tier follows. Answers whether the row is on disk at
+    /// the end.
+    pub async fn install_engine(&self, spec: EngineSpec) -> bool {
+        let name = spec.name.clone();
+        {
+            let mut engines = self.engines.lock().unwrap();
+            if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
+                row.installing = Some(Progress {
+                    received_bytes: 0,
+                    total_bytes: spec.assets.iter().map(|a| a.bytes).sum(),
+                });
             }
+        }
+        let result = crate::engines::install(&self.http, &spec, |got| {
+            let mut engines = self.engines.lock().unwrap();
+            if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
+                if let Some(p) = row.installing.as_mut() {
+                    p.received_bytes = got;
+                }
+            }
+        })
+        .await;
+        let (status, devices) = crate::engines::survey(&spec).await;
+        let installed = crate::engines::binary(&spec).exists();
+        {
+            let mut engines = self.engines.lock().unwrap();
+            if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
+                row.installing = None;
+                row.installed = installed;
+                row.status = status;
+            }
+            if installed && engines.selected_row("llama.cpp").is_some_and(|r| r.spec.name == name) {
+                engines.devices = devices;
+            }
+            engines.save();
+        }
+        match result {
+            Ok(()) => tracing::info!("engine {name} installed"),
+            Err(e) => tracing::error!("engine {name} install failed: {e:#}"),
+        }
+        self.events.control(ControlEvent::EngineState {
+            engines: self.engine_states().await,
         });
+        installed
     }
 
     pub fn touch(&self, id: &str, f: impl FnOnce(&mut Runtime)) {
@@ -482,7 +499,12 @@ impl AppState {
                 .map(|r| r.spec.engine.clone())
                 .collect()
         };
-        let tier_bytes = self.tier_bytes();
+        let tier_rows = self.tier_rows();
+        let tier_bytes = tier_rows
+            .iter()
+            .flat_map(|m| m.files.iter())
+            .map(|f| f.size_bytes)
+            .sum();
         let runtime = self.runtime.lock().unwrap();
         let models = self
             .models()
@@ -582,6 +604,7 @@ impl AppState {
             catalog_version: self.catalog_version.clone(),
             tier: self.tier().into(),
             tier_bytes,
+            tier_models: tier_rows.into_iter().map(|m| m.id).collect(),
             vision_model,
             models,
         }
