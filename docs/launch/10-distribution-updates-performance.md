@@ -2436,6 +2436,11 @@ and the `v0.1.0` tag waits on it. The dead download path is deleted:
 `downloads.ts`, its mount, the two config fields, and the landing's sign-in
 branch with the `better-auth` dependency that carried it.
 
+_2026-09-14:_ The first run of the tag, `v0.1.0`: `preflight` passed, and all three
+legs failed in the cargo build. `tauri-build` checks every `bundle.resources` path at
+compile time and `shell/bundle/` is staged, not checked in, so the staging step
+now precedes the cargo build.
+
 **Slice 9 — the web deploy pipeline, restored for the merge. [agent]**
 _Goal:_ the day the branch reaches `main`, `hearthscale.com` and the api
 deploy from the merged tree instead of silently freezing.

@@ -163,16 +163,18 @@ jobs:
       # cargo build rather than following it.
       - run: pnpm --filter @hearthscale/inference-ui build
 
-      - name: The inference daemon and the Server
-        working-directory: apps/inference
-        run: cargo build --release -p hearthd -p hearthscale-server
-
       # The bundler copies its resources from a path relative to the shell
       # crate, so the engine set and `catalog.json` are staged inside the
-      # checkout as well as beside the daemon in the target directory.
+      # checkout as well as beside the daemon in the target directory. The
+      # shell's build script refuses a resource path that does not exist, so
+      # the staging precedes the cargo build.
       - name: Stage the Server bundle's resources
         working-directory: apps/inference
         run: node scripts/stage.mjs --release
+
+      - name: The inference daemon and the Server
+        working-directory: apps/inference
+        run: cargo build --release -p hearthd -p hearthscale-server
 
       - name: The Hearthscale Server bundle
         working-directory: apps/inference
