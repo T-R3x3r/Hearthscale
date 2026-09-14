@@ -8,12 +8,12 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -42,11 +42,14 @@ async function download(url, sha256) {
   return bytes;
 }
 
-/** Every file under `dir`, at any depth, moved to the top of `into`. */
+/** Every file under `dir`, at any depth, moved to the top of `into`. A
+ *  symbolic link moves as a link: the macOS archive names each dylib by
+ *  version through links, and one whose target has already moved would
+ *  not survive a stat that followed it. */
 function flatten(dir, into) {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
-    if (statSync(path).isDirectory()) flatten(path, into);
+    if (lstatSync(path).isDirectory()) flatten(path, into);
     else renameSync(path, join(into, entry));
   }
 }

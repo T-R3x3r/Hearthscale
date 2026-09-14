@@ -2441,6 +2441,12 @@ legs failed in the cargo build. `tauri-build` checks every `bundle.resources` pa
 compile time and `shell/bundle/` is staged, not checked in, so the staging step
 now precedes the cargo build.
 
+_2026-09-14:_ The second run: the macOS leg failed in the staging itself.
+The macOS engine archive names each dylib by version through symbolic links,
+and `flatten` in `tools/release/engines.mjs` followed them with `stat`, so a
+link whose target had already moved answered ENOENT. It reads `lstat` and moves
+a link as a link.
+
 **Slice 9 — the web deploy pipeline, restored for the merge. [agent]**
 _Goal:_ the day the branch reaches `main`, `hearthscale.com` and the api
 deploy from the merged tree instead of silently freezing.
