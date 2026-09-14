@@ -2500,6 +2500,22 @@ leg, as it stood, is in the workflow at that commit. The certificate is Andreas 
 accepted for these releases on 2026-09-14. The landing's macOS Download link
 answers GitHub's 404 until the leg returns.
 
+_2026-09-14:_ The first release, `v0.1.0`, is published on the feed from the
+sixth run of the tag, on commit cacd82a, by the Windows and Linux legs; the
+macOS leg's story is under slice 11. The release carries twelve assets:
+`Hearthscale-0.1.0-x64.exe` (180 MB) with its blockmap and `latest.yml`,
+`Hearthscale-0.1.0-x86_64.AppImage` (255 MB) with `latest-linux.yml` and its
+unversioned copy, `Hearthscale-Setup-x64.exe` and
+`Hearthscale-Server-Setup-x64.exe` (8.6 MB each, the same installer twice),
+`Hearthscale-Server-0.1.0-x64.exe` (45 MB) with `server.yml`,
+`Hearthscale-Server-x86_64.AppImage` (158 MB) and `hearthscale.apparmor`.
+Every `latest/download/` URL of the asset-name contract answers 200 except the
+two macOS names, and both manifests carry the version, the package name, its
+size and its sha512. What this run did not verify from the list above: the
+version read out of an installed client and the dashboard, an install from the
+feed, and an update from one release to the next, all of which need an
+installed build and a second release.
+
 **Slice 9 — the web deploy pipeline, restored for the merge. [agent]**
 _Goal:_ the day the branch reaches `main`, `hearthscale.com` and the api
 deploy from the merged tree instead of silently freezing.

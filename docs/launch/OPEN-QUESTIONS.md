@@ -4289,3 +4289,11 @@ releases repository on GitHub**.
 `deploy.yml` runs on `workflow_dispatch` alone; a push to `main` deploys
 nothing. Work lands on `main` commit by commit, and the site and the api ship
 when Simon dispatches the workflow. Plan 10, slice 9.
+
+### The first releases are Windows and Linux - 2026-09-14
+
+The macOS leg leaves `release.yml` until its client signing pass is verified on
+a runner, so the release job assembles Windows and Linux alone and the
+`latest/download/` URLs of the macOS assets answer 404 meanwhile. The
+certificate that signs macOS when the leg returns is Andreas K.'s Developer ID,
+accepted by Simon. Plan 10, slice 11.
