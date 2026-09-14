@@ -2491,6 +2491,24 @@ another project's container on this machine already held it. The stack came up
 with an override that drops the mapping, which changes nothing the verification
 reads — the app reaches Postgres over the compose network either way.
 
+_2026-09-14:_ The live cutover ran, in the order above minus the waitlist
+export (the table held no rows): `DROP SCHEMA "hearthscale" CASCADE;` by hand,
+the fast-forward push to `main`, and the deploy. The first image build failed:
+`build-docs.mjs` reads `apps/desktop/src/renderer/src/shell/docs-map.json`,
+which `.dockerignore`'s `apps/desktop` line excluded from the context, so that
+one file is excepted, and `.dockerignore` joined the `shippable` allow-list,
+because the build context is part of what an image is built from. The
+dispatched deploy went green, and the Lightsail rollout answered on the new
+image about eight minutes later. Against the live host: `/docs/keyboard/`
+answers 6 679 bytes of rendered HTML, zstd-encoded at the edge; `index.md`,
+`/llms.txt` and `/llms-full.txt` carry their text types; `/app.schema.json` is
+JSON; `/ui/ui.css` is CSS; `/docs/nonsense/` and its `index.md` answer 404; an
+unknown `/api` path, the old download routes and the waitlist all answer the
+JSON 404; `/api/health` answers 200 with `db: configured` and `auth:
+configured`. The schema was recreated by the api's start: thirteen migrations
+applied, the five end-state tables and the journal, and the co-tenant's
+objects outside the schema are the same seven before and after.
+
 **Slice 10 — macOS packaging. [agent]**
 _Goal:_ the second platform, built on the same one version, ready for a Mac to
 confirm.
