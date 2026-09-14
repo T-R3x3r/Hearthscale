@@ -8,7 +8,7 @@
  * always "Hearthscale" or "the Hearthscale client" (`docs/PLATFORM.md` §12).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent, ReactNode, Ref } from 'react';
+import type { CSSProperties, ReactNode, Ref } from 'react';
 import {
   Button,
   ChatBubble,
@@ -16,6 +16,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   CopyIcon,
+  DownloadGlyph,
   GearIcon,
   GuardIcon,
   HearthAvatar,
@@ -24,7 +25,6 @@ import {
   Lockup,
   Mark,
   MenuIcon,
-  Modal,
   MonoLabel,
   NewChatIcon,
   OverflowIcon,
@@ -41,8 +41,7 @@ import {
 import { SiteFooter } from './components/SiteFooter.tsx';
 import { SiteHeader } from './components/SiteHeader.tsx';
 import { appHomeHref } from './surface.ts';
-import { request } from './app/api.ts';
-import { landingOs, useDownloadHref } from './download.ts';
+import { downloadHref, landingOs } from './download.ts';
 
 /* ------------------------------------------------------------- the avatar */
 
@@ -237,14 +236,19 @@ function WindowsGlyph() {
   );
 }
 
-/** Gold pill: the installer when signed in, the sign-in page when not. */
+const DOWNLOAD_LABEL = {
+  windows: 'Download for Windows',
+  mac: 'Download for macOS',
+  linux: 'Download for Linux',
+} as const;
+
+/** Gold pill: the installer for the visitor's platform, from the release feed. */
 function DownloadCta() {
-  const href = useDownloadHref();
   const os = landingOs();
   return (
     <a
       className="no-tint dl-cta"
-      href={href}
+      href={downloadHref()}
       style={{
         alignItems: 'center',
         justifyContent: 'center',
@@ -258,126 +262,15 @@ function DownloadCta() {
         whiteSpace: 'nowrap',
       }}
     >
-      {os === 'mac' ? <AppleGlyph /> : <WindowsGlyph />}
-      {os === 'mac' ? 'Download for macOS' : 'Download for Windows'}
-    </a>
-  );
-}
-
-/**
- * The Hearth Agent waitlist: a pill that opens a small dialog, takes an email,
- * posts it to `/api/waitlist`, and confirms. Signing up twice reads exactly
- * like signing up once.
- */
-function WaitlistCta() {
-  const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState('');
-  const [phase, setPhase] = useState<'idle' | 'sending' | 'done'>('idle');
-  const [error, setError] = useState<string | null>(null);
-
-  const close = () => {
-    setOpen(false);
-    setPhase('idle');
-    setEmail('');
-    setError(null);
-  };
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (phase === 'sending') return;
-    setPhase('sending');
-    setError(null);
-    const result = await request<{ ok: true }>('/api/waitlist', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email }),
-    });
-    if (!result.ok) {
-      setError(result.error);
-      setPhase('idle');
-      return;
-    }
-    setPhase('done');
-  };
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => {
-          setOpen(true);
-        }}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '12px 18px',
-          borderRadius: 'var(--r-sm)',
-          background: 'var(--bubble)',
-          border: '1px solid var(--line)',
-          color: 'var(--fg)',
-          font: 'inherit',
-          fontSize: 14.5,
-          fontWeight: 500,
-          whiteSpace: 'nowrap',
-          cursor: 'pointer',
-        }}
-      >
-        Get on the waitlist
-      </button>
-      {open && (
-        <Modal title="Hearth Agent waitlist" onClose={close}>
-          <div style={{ padding: 20 }}>
-            {phase === 'done' ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <p style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>You're on the waitlist!</p>
-                <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--fg2)' }}>
-                  We'll email you when Hearth Agent launches.
-                </p>
-                <div style={{ marginTop: 12 }}>
-                  <Button variant="outline" fullWidth onClick={close}>
-                    Done
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <form
-                onSubmit={(event) => {
-                  void submit(event);
-                }}
-                style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
-              >
-                <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.6, color: 'var(--fg2)' }}>
-                  Enter your email to get notified when Hearth Agent launches!
-                </p>
-                <div>
-                  <input
-                    className="waitlist-input"
-                    type="email"
-                    required
-                    autoFocus
-                    aria-label="Email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(event) => {
-                      setEmail(event.target.value);
-                    }}
-                  />
-                  {error !== null && (
-                    <p style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--danger)' }}>
-                      {error}
-                    </p>
-                  )}
-                </div>
-                <Button variant="gold" fullWidth type="submit" disabled={phase === 'sending'}>
-                  {phase === 'sending' ? 'Joining…' : 'Join the waitlist'}
-                </Button>
-              </form>
-            )}
-          </div>
-        </Modal>
+      {os === 'mac' ? (
+        <AppleGlyph />
+      ) : os === 'windows' ? (
+        <WindowsGlyph />
+      ) : (
+        <DownloadGlyph size={17} />
       )}
-    </>
+      {DOWNLOAD_LABEL[os]}
+    </a>
   );
 }
 
@@ -1191,18 +1084,6 @@ export function App() {
               Sign in, install the Hearthscale client, and use your own AI from any browser.
               Personal use is free.
             </p>
-            <p
-              style={{
-                margin: '14px 0 0',
-                fontSize: 15,
-                lineHeight: 1.6,
-                color: 'var(--fg3)',
-                maxWidth: '56ch',
-              }}
-            >
-              Get on the waitlist for Hearth Agent — fully local, fully private. GPT Work / Claude
-              Cowork / Grokbot, coming soon.
-            </p>
             <div
               style={{
                 margin: '32px 0 0',
@@ -1214,7 +1095,6 @@ export function App() {
               }}
             >
               <DownloadCta />
-              <WaitlistCta />
             </div>
 
             <div style={{ width: '100%', maxWidth: 1240, margin: 'clamp(56px,7vw,92px) auto 0' }}>
@@ -1612,7 +1492,6 @@ export function App() {
                 }}
               >
                 <DownloadCta />
-                <WaitlistCta />
               </div>
             </div>
           </section>

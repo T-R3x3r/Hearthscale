@@ -85,6 +85,13 @@
       "when": 1788869281676,
       "tag": "0011_linked_device_kind",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1789404801304,
+      "tag": "0012_waitlist_dropped",
+      "breakpoints": true
     }
   ]
 }

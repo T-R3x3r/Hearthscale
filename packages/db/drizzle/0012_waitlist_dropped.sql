@@ -1,0 +1,1 @@
+DROP TABLE "hearthscale"."waitlist" CASCADE;

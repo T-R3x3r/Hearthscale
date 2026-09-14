@@ -243,34 +243,10 @@
     font-size: clamp(118px, 13vw, 165px);
   }
 
-  /* The gold installer pill leaves phones entirely — the waitlist is the only
-   * hero action there, and the download lives in the burger menu. */
+  /* The gold installer pill leaves phones entirely; the download lives in
+   * the burger menu there. */
   .site .dl-cta {
     display: inline-flex;
-  }
-
-  /* The waitlist dialog's one field: the TextField treatment without the label
-   * row — the dialog's prompt line already says what to type. The site-wide
-   * `:focus-visible` outline stays on deliberately: a 1px border-colour change
-   * alone is too faint a focus cue on a dark panel. */
-  .site .waitlist-input {
-    width: 100%;
-    box-sizing: border-box;
-    border-radius: var(--r);
-    border: 1px solid var(--line2);
-    background: var(--panel2);
-    color: var(--fg);
-    padding: 11px 14px;
-    font: inherit;
-    font-size: 14px;
-  }
-
-  .site .waitlist-input:focus {
-    border-color: var(--gold);
-  }
-
-  .site .waitlist-input::placeholder {
-    color: var(--fg3);
   }
 
   @media (max-width: 919px) {

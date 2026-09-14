@@ -11,8 +11,6 @@ import { toNodeHandler } from 'better-auth/node';
 import { auth } from './auth/auth.js';
 import { config } from './config.js';
 import { healthRouter } from './routes/health.js';
-import { downloadsRouter } from './routes/downloads.js';
-import { waitlistRouter } from './routes/waitlist.js';
 import { adminRouter } from './routes/admin.js';
 import { linkRouter } from './routes/link.js';
 import { directoryRouter } from './routes/directory.js';
@@ -51,8 +49,6 @@ export function createApp(): Express {
   app.use('/api', express.json({ limit: '64kb' }));
 
   app.use('/api', healthRouter);
-  app.use('/api', downloadsRouter);
-  app.use('/api', waitlistRouter);
   app.use('/api', adminRouter);
   app.use('/api', linkRouter);
   app.use('/api', directoryRouter);
