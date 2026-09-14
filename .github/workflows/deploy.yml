@@ -60,6 +60,7 @@ jobs:
             -e '^packages/ui/' \
             -e '^infra/caddy/' \
             -e '^Dockerfile$' \
+            -e '^\.dockerignore$' \
             -e '^pnpm-lock\.yaml$' \
             || true)
 
