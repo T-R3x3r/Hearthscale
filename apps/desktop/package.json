@@ -36,6 +36,14 @@
         "to": "tray.ico"
       },
       {
+        "from": "resources/tray.png",
+        "to": "tray.png"
+      },
+      {
+        "from": "resources/tray@2x.png",
+        "to": "tray@2x.png"
+      },
+      {
         "from": "../../THIRD-PARTY-NOTICES.md",
         "to": "THIRD-PARTY-NOTICES.md"
       },
@@ -150,6 +158,7 @@
       "perMachine": false,
       "differentialPackage": true
     },
+    "npmRebuild": false,
     "publish": {
       "provider": "github",
       "owner": "T-R3x3r",

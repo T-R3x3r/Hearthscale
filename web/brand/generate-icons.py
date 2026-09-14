@@ -122,6 +122,10 @@ if __name__ == "__main__":
     write_ico(DESKTOP / "icon.ico", [render_mark(n) for n in app])
     write_ico(INSTALLER / "icon.ico", [render_mark(n) for n in app])
     write_ico(DESKTOP / "tray.ico", [render_mark(n) for n in tray])
+    # The tray on macOS and Linux, where Electron reads no ICO: one point
+    # size and its 2x companion, which Electron picks by the file's suffix.
+    render_mark(16).save(DESKTOP / "tray.png")
+    render_mark(32).save(DESKTOP / "tray@2x.png")
     render_mark(256).save(DESKTOP / "icon.png")
     write_ico(SERVER / "icon.ico", [render_mark(n, WHITE) for n in app])
     render_mark(256, WHITE).save(SERVER / "icon-win-256.png")

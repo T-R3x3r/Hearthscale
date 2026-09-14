@@ -16,7 +16,6 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,13 +32,25 @@ const tar =
       ? 'bsdtar'
       : 'tar';
 
+/** One asset, fetched whole and checked. A network failure or a 5xx is
+ *  retried a few times with a pause between, because a release machine
+ *  fetches every engine of its platform and one dropped connection would
+ *  otherwise cost the whole build; a wrong checksum is final. */
 async function download(url, sha256) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-  const bytes = Buffer.from(await res.arrayBuffer());
-  const got = createHash('sha256').update(bytes).digest('hex');
-  if (got !== sha256) throw new Error(`${url}: sha256 ${got}, expected ${sha256}`);
-  return bytes;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+      const bytes = Buffer.from(await res.arrayBuffer());
+      const got = createHash('sha256').update(bytes).digest('hex');
+      if (got !== sha256) throw new Error(`${url}: sha256 ${got}, expected ${sha256}`);
+      return bytes;
+    } catch (e) {
+      if (attempt === 4 || /sha256|HTTP 4/.test(String(e.message))) throw e;
+      console.log(`${url}: ${e.message}; attempt ${attempt} of 4 failed, retrying`);
+      await new Promise((resolve) => setTimeout(resolve, 5000 * attempt));
+    }
+  }
 }
 
 /** Every file under `dir`, at any depth, moved to the top of `into`. A
@@ -49,8 +60,12 @@ async function download(url, sha256) {
 function flatten(dir, into) {
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
-    if (lstatSync(path).isDirectory()) flatten(path, into);
-    else renameSync(path, join(into, entry));
+    if (lstatSync(path).isDirectory()) {
+      flatten(path, into);
+    } else {
+      if (existsSync(join(into, entry))) throw new Error(`${entry} appears twice in the archives`);
+      renameSync(path, join(into, entry));
+    }
   }
 }
 
@@ -70,9 +85,11 @@ async function moveInto(from, to) {
 }
 
 /** Fills `bundle` for this platform. Each engine directory is assembled
- *  outside the destination and moved in only once every asset has been
+ *  beside the destination and moved in only once every asset has been
  *  verified, so an interrupted run leaves no directory that a later run
- *  would read as present. */
+ *  would read as present. Beside it, not in the temporary directory: a
+ *  rename does not cross volumes, and a release machine keeps its
+ *  temporary directory on another drive than its checkout. */
 export async function stageInferenceBundle(bundle) {
   const set = JSON.parse(readFileSync(join(inference, 'engine-set.json'), 'utf8'));
   const rows = set.engines.filter(
@@ -81,13 +98,14 @@ export async function stageInferenceBundle(bundle) {
   if (rows.length === 0) {
     throw new Error(`engine-set.json has no bundle engine for ${process.platform}-${process.arch}`);
   }
+  mkdirSync(join(bundle, 'engines'), { recursive: true });
   for (const row of rows) {
     const dir = join(bundle, 'engines', row.path);
     if (existsSync(dir)) {
       console.log(`${row.path}: present`);
       continue;
     }
-    const scratch = join(tmpdir(), `hearthscale-stage-${process.pid}`);
+    const scratch = join(bundle, 'engines', `.stage-${process.pid}`);
     rmSync(scratch, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     mkdirSync(join(scratch, 'x'), { recursive: true });
     for (const asset of row.assets) {
@@ -102,7 +120,6 @@ export async function stageInferenceBundle(bundle) {
     const staged = join(scratch, 'engine');
     mkdirSync(staged, { recursive: true });
     flatten(join(scratch, 'x'), staged);
-    mkdirSync(join(bundle, 'engines'), { recursive: true });
     await moveInto(staged, dir);
     rmSync(scratch, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     console.log(`${row.path}: staged`);

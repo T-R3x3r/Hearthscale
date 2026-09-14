@@ -91,9 +91,11 @@ pub fn engines_file() -> PathBuf {
 /// catalogue: the Cargo profile directory in a checkout, and
 /// `resources/inference` in an installed tree — inside
 /// `Hearthscale.app/Contents/Resources` on macOS and inside the AppImage's
-/// mount on Linux. A program packaged as a macOS application bundle is the
-/// exception: it runs from `Contents/MacOS`, and everything the bundle
-/// carries beside it sits in `Contents/Resources`.
+/// mount on Linux. Two packaged programs are the exception. A macOS
+/// application bundle runs from `Contents/MacOS`, and everything the bundle
+/// carries beside it sits in `Contents/Resources`. The Server's AppImage runs
+/// from `usr/bin`, and Tauri's bundler puts its resources in
+/// `usr/lib/<product name>`.
 pub fn bundle_root() -> PathBuf {
     let dir = std::env::current_exe()
         .ok()
@@ -107,6 +109,13 @@ pub fn bundle_root() -> PathBuf {
             .is_some_and(|name| name == "Contents")
     {
         return dir.with_file_name("Resources");
+    }
+    #[cfg(target_os = "linux")]
+    if dir.file_name().is_some_and(|name| name == "bin") {
+        let lib = dir.with_file_name("lib").join("Hearthscale Server");
+        if lib.join("catalog.json").is_file() {
+            return lib;
+        }
     }
     dir
 }

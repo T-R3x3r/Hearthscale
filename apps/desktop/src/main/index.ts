@@ -731,7 +731,13 @@ async function start(): Promise<void> {
   };
   const quit = (): Promise<void> => shutdown({ after: () => app.exit(0) });
 
-  const tray = new Tray(nativeImage.createFromPath(join(RESOURCES, 'tray.ico')));
+  // Electron decodes an ICO on Windows alone; the other platforms read the
+  // PNG and its 2x companion.
+  const tray = new Tray(
+    nativeImage.createFromPath(
+      join(RESOURCES, process.platform === 'win32' ? 'tray.ico' : 'tray.png'),
+    ),
+  );
   tray.setToolTip('Hearthscale');
   tray.setContextMenu(
     Menu.buildFromTemplate([
