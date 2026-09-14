@@ -25,6 +25,7 @@
   },
   "bundle": {
     "active": false,
+    "publisher": "Hearthscale",
     "icon": ["icons/icon.ico"]
   }
 }

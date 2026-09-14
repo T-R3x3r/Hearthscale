@@ -24,6 +24,7 @@ REPO = BRAND.parent.parent
 LANDING = REPO / "apps" / "landing" / "public"
 DESKTOP = REPO / "apps" / "desktop" / "resources"
 SERVER = REPO / "apps" / "inference" / "shell" / "icons"
+HEARTHD = REPO / "apps" / "inference" / "hearthd"
 INSTALLER = REPO / "apps" / "installer" / "icons"
 
 # --- the tile (mirrors icon.svg, on its 1024 canvas) ---
@@ -129,6 +130,7 @@ if __name__ == "__main__":
     render_mark(32).save(DESKTOP / "tray@2x.png")
     render_mark(256).save(DESKTOP / "icon.png")
     write_ico(SERVER / "icon.ico", [render_mark(n, WHITE) for n in app])
+    write_ico(HEARTHD / "icon.ico", [render_mark(n, WHITE) for n in app])
     render_mark(256, WHITE).save(SERVER / "icon-win-256.png")
     render_mark(32, WHITE).save(SERVER / "tray.png")
 
