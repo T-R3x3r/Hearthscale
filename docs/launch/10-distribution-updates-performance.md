@@ -594,6 +594,21 @@ Its mechanics are the updater's own
              first window is up so the desktop is never bare, then exit
 ```
 
+_2026-09-15:_ the run grew a set-up between the install and the hand over,
+and a folder card before it. The window opens on the install folder, with the
+system folder dialog behind a press; the forward press starts the run. After
+step 4 the installer starts the Server the package holds, `--no-tray` and under
+the same stdin lease the client uses, watches it fetch this machine's default
+engines (plan 01, 2026-09-15), reads `GET /local/host`, `GET /local/engines`
+and `GET /control/models` into one receipt card — the graphics device, the
+tier, the tier's models and the pack the device's make earns — and downloads
+what the card agreed to through `POST /local/engines/install`,
+`POST /local/engines/select` and `POST /local/models/pull`, watching the rows.
+It then closes the lease, waits for the Server to exit, and hands over as step
+5 says. The steps are drawn as three run cards, "Installing", "This computer"
+and "Setting up", each a title over a gold bar and the list of what it does.
+`OPEN-QUESTIONS.md`, "The installer surveys the machine and offers the tier".
+
 **This is not a second install path.** `electron-updater` spawns the same
 package with the same flags on every update for the life of the product, and
 checks its Authenticode signature against `app-update.yml`'s `publisherName`
@@ -796,6 +811,10 @@ Model files are **not** in the installer: the model bundle is downloaded from
 the dashboard's Discover, so a patch release stays a small delta and the
 blockmap keeps helping. The engine binaries **are** in the installer, which is
 what plan 01's "a first run must work offline" requires.
+
+_2026-09-15:_ the engine binaries left the installer too. The daemon fetches
+them on first boot, and the installer's set-up watches that fetch and then
+offers the tier's models (plan 01, 2026-09-15).
 
 ### The feed is a public releases repository on GitHub
 

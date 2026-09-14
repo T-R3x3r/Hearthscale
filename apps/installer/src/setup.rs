@@ -1,0 +1,523 @@
+//! The set-up after the package is on disk, driven over the Server this
+//! window starts and holds: its first-boot fetch of the default engines
+//! watched, the survey read into an offer, the pack and the models the
+//! window agreed to downloaded, and the lease ended before the installed
+//! program takes over with a Server of its own.
+
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+
+const BASE: &str = "http://127.0.0.1:7283";
+
+/// The end of a run the window names: the sentence it shows, and whether
+/// starting again could end differently.
+pub struct Fail {
+    pub message: String,
+    /// A machine that cannot run the engine stays that way; a broken
+    /// connection does not.
+    pub retry: bool,
+}
+
+fn again(message: String) -> Fail {
+    Fail {
+        message,
+        retry: true,
+    }
+}
+
+fn never(message: String) -> Fail {
+    Fail {
+        message,
+        retry: false,
+    }
+}
+
+/// The Server this process holds. It reads the stdin pipe as its owner's
+/// lease and shuts its daemon down when the pipe closes.
+pub struct Daemon {
+    child: Mutex<Child>,
+    token: String,
+}
+
+/// The machine's architecture as the engine set spells it.
+fn arch() -> &'static str {
+    match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "arm64",
+        other => other,
+    }
+}
+
+/// Starts the Server hidden, waits for its port to answer, and reads the
+/// install's bearer token — the Server mints it as it starts, so the read
+/// follows the port.
+pub fn start(program: &Path) -> Result<Daemon, Fail> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut child = Command::new(program)
+        .arg("--no-tray")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| again(format!("{} did not start. {e}", program.display())))?;
+    let began = Instant::now();
+    loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            return Err(again(format!(
+                "The engine exited with {status} before answering."
+            )));
+        }
+        match ureq::get(&format!("{BASE}/control/health"))
+            .timeout(Duration::from_secs(2))
+            .call()
+        {
+            Ok(_) | Err(ureq::Error::Status(_, _)) => break,
+            Err(e) if began.elapsed() > Duration::from_secs(60) => {
+                let _ = child.kill();
+                return Err(again(format!("The engine did not answer on its port. {e}")));
+            }
+            Err(_) => sleep(Duration::from_millis(300)),
+        }
+    }
+    let token = keyring::Entry::new("hearthscale", "inference-token")
+        .and_then(|entry| entry.get_password())
+        .map_err(|e| {
+            again(format!(
+                "The install's token could not be read from the keychain. {e}"
+            ))
+        })?;
+    Ok(Daemon {
+        child: Mutex::new(child),
+        token,
+    })
+}
+
+impl Daemon {
+    pub fn alive(&self) -> bool {
+        matches!(
+            self.child
+                .lock()
+                .expect("the child is reachable")
+                .try_wait(),
+            Ok(None)
+        )
+    }
+
+    fn get(&self, path: &str) -> Result<Value, Fail> {
+        let text = ureq::get(&format!("{BASE}{path}"))
+            .set("Authorization", &format!("Bearer {}", self.token))
+            .timeout(Duration::from_secs(10))
+            .call()
+            .map_err(|e| again(format!("The engine did not answer {path}. {e}")))?
+            .into_string()
+            .map_err(|e| again(e.to_string()))?;
+        serde_json::from_str(&text).map_err(|e| again(format!("{path} answered badly. {e}")))
+    }
+
+    /// Posts and answers the body, or the engine's own error sentence.
+    fn post(&self, path: &str, body: Value) -> Result<Value, Fail> {
+        let response = ureq::post(&format!("{BASE}{path}"))
+            .set("Authorization", &format!("Bearer {}", self.token))
+            .timeout(Duration::from_secs(10))
+            .send_json(body);
+        match response {
+            Ok(answer) => {
+                let text = answer.into_string().map_err(|e| again(e.to_string()))?;
+                Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
+            }
+            Err(ureq::Error::Status(code, answer)) => {
+                let text = answer.into_string().unwrap_or_default();
+                let message = serde_json::from_str::<Value>(&text)
+                    .ok()
+                    .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
+                    .unwrap_or_else(|| format!("HTTP {code}"));
+                Err(again(message))
+            }
+            Err(e) => Err(again(format!("The engine did not answer {path}. {e}"))),
+        }
+    }
+
+    /// Ends the lease: the pipe closes, the Server shuts its daemon down
+    /// and exits, and the port is free for the installed program's own
+    /// copy. A Server that has not gone in fifteen seconds is killed.
+    pub fn stop(&self) {
+        let mut child = self.child.lock().expect("the child is reachable");
+        drop(child.stdin.take());
+        let began = Instant::now();
+        while matches!(child.try_wait(), Ok(None)) {
+            if began.elapsed() > Duration::from_secs(15) {
+                let _ = child.kill();
+                let _ = child.wait();
+                break;
+            }
+            sleep(Duration::from_millis(200));
+        }
+    }
+}
+
+/// An engine row's fetch in flight.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineProgress {
+    pub name: String,
+    pub received: u64,
+    pub total: u64,
+}
+
+fn rows(doc: &Value) -> Vec<Value> {
+    doc["engines"].as_array().cloned().unwrap_or_default()
+}
+
+fn total_bytes(row: &Value) -> u64 {
+    row["assets"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|x| x["bytes"].as_u64()).sum())
+        .unwrap_or(0)
+}
+
+fn text(value: &Value) -> String {
+    value.as_str().unwrap_or("").to_owned()
+}
+
+fn reason(row: &Value) -> String {
+    match row["status"]["reason"].as_str() {
+        Some(reason) => reason.to_owned(),
+        None => text(&row["status"]["state"]),
+    }
+}
+
+/// The polls, four a second, the set-up allows an engine row to sit neither
+/// fetching nor on disk before it reads the fetch as failed: the Server
+/// surveys one row before it starts the next.
+const IDLE_POLLS: u32 = 20;
+
+/// Waits for the Server's first-boot fetch of this machine's default
+/// engines, reporting the row in flight, and ends once every default row is
+/// on disk and the text engine runs. A default row the survey finds
+/// unusable ends the set-up: this machine has no engine.
+pub fn wait_engines(
+    d: &Daemon,
+    mut report: impl FnMut(Option<EngineProgress>),
+) -> Result<(), Fail> {
+    let mut idle = 0u32;
+    loop {
+        let all = rows(&d.get("/local/engines")?);
+        let defaults: Vec<&Value> = all
+            .iter()
+            .filter(|r| r["default"] == true && r["cpu"]["arch"] == arch())
+            .collect();
+        if let Some(row) = defaults.iter().find(|r| r["installing"].is_object()) {
+            idle = 0;
+            report(Some(EngineProgress {
+                name: text(&row["gpu"]["framework"]),
+                received: row["installing"]["receivedBytes"].as_u64().unwrap_or(0),
+                total: row["installing"]["totalBytes"].as_u64().unwrap_or(0),
+            }));
+            sleep(Duration::from_millis(250));
+            continue;
+        }
+        if let Some(row) = defaults.iter().find(|r| r["installed"] != true) {
+            idle += 1;
+            if idle > IDLE_POLLS {
+                return Err(again(format!(
+                    "The {} engine could not be fetched. {}",
+                    text(&row["gpu"]["framework"]),
+                    reason(row)
+                )));
+            }
+            report(None);
+            sleep(Duration::from_millis(250));
+            continue;
+        }
+        if let Some(row) = defaults
+            .iter()
+            .find(|r| r["status"]["state"] != "compatible")
+        {
+            return Err(never(format!(
+                "The {} engine cannot run on this computer: {}.",
+                text(&row["gpu"]["framework"]),
+                reason(row)
+            )));
+        }
+        return wait_text_engine(d);
+    }
+}
+
+/// Waits for the text engine's process to be up, which is what the
+/// survey's devices and the tier are read from.
+fn wait_text_engine(d: &Daemon) -> Result<(), Fail> {
+    let began = Instant::now();
+    loop {
+        let health = d.get("/control/health")?;
+        let engine = health["engines"]
+            .as_array()
+            .and_then(|e| e.iter().find(|x| x["name"] == "llama.cpp").cloned())
+            .unwrap_or(Value::Null);
+        if engine["state"] == "running" {
+            return Ok(());
+        }
+        if began.elapsed() > Duration::from_secs(60) {
+            return Err(again(format!(
+                "The text engine did not start. {}",
+                text(&engine["reason"])
+            )));
+        }
+        sleep(Duration::from_millis(400));
+    }
+}
+
+/// A graphics device the text engine sees.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Device {
+    pub name: String,
+    pub total_mib: u64,
+}
+
+/// The engine pack the survey earns: the build for this machine's graphics
+/// make, not yet on disk.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pack {
+    pub name: String,
+    /// The row as a selection names it: `<name>@<build>`.
+    pub selection: String,
+    pub framework: String,
+    pub make: String,
+    pub bytes: u64,
+}
+
+/// One model of the tier, and whether it is on disk already.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Model {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    pub bytes: u64,
+    pub present: bool,
+}
+
+/// What the survey found and what the set-up offers to download.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Offer {
+    pub devices: Vec<Device>,
+    pub tier: String,
+    pub pack: Option<Pack>,
+    pub models: Vec<Model>,
+}
+
+fn present(state: &Value) -> bool {
+    matches!(state.as_str(), Some("present" | "resident" | "loading"))
+}
+
+/// Reads the survey, the pack this machine's graphics make earns and the
+/// tier's models into one offer.
+pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
+    let host = d.get("/local/host")?;
+    let devices: Vec<Device> = host["devices"]
+        .as_array()
+        .map(|list| {
+            list.iter()
+                .map(|dv| Device {
+                    name: text(&dv["name"]),
+                    total_mib: dv["totalMib"].as_u64().unwrap_or(0),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let tier = text(&host["tier"]);
+
+    let pack = rows(&d.get("/local/engines")?).into_iter().find_map(|row| {
+        let make = row["gpu"]["make"].as_str()?.to_owned();
+        let fits = row["default"] == false
+            && row["engine"] == "llama.cpp"
+            && row["cpu"]["arch"] == arch()
+            && row["installed"] != true
+            && devices
+                .iter()
+                .any(|dv| dv.name.to_uppercase().contains(&make.to_uppercase()));
+        fits.then(|| Pack {
+            name: text(&row["name"]),
+            selection: format!("{}@{}", text(&row["name"]), text(&row["build"])),
+            framework: text(&row["gpu"]["framework"]),
+            make,
+            bytes: total_bytes(&row),
+        })
+    });
+
+    let catalog = d.get("/control/models")?;
+    let all = catalog["models"].as_array().cloned().unwrap_or_default();
+    let models = catalog["tierModels"]
+        .as_array()
+        .map(|ids| {
+            ids.iter()
+                .filter_map(|id| all.iter().find(|m| m["id"] == *id))
+                .map(|m| Model {
+                    id: text(&m["id"]),
+                    name: text(&m["name"]),
+                    role: text(&m["role"]),
+                    bytes: m["sizeBytes"].as_u64().unwrap_or(0),
+                    present: present(&m["state"]),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    Ok(Offer {
+        devices,
+        tier,
+        pack,
+        models,
+    })
+}
+
+/// Downloads the pack and, if the survey then finds it usable, selects it
+/// as the text engine and waits for the engine to run on it. A pack the
+/// survey finds unusable stays on disk unselected, and the answer carries
+/// the reason.
+pub fn install_pack(
+    d: &Daemon,
+    pack: &Pack,
+    mut report: impl FnMut(u64, u64),
+) -> Result<Option<String>, Fail> {
+    d.post("/local/engines/install", json!({ "name": pack.name }))?;
+    let mut idle = 0u32;
+    let row = loop {
+        let all = rows(&d.get("/local/engines")?);
+        let Some(row) = all.into_iter().find(|r| r["name"] == pack.name.as_str()) else {
+            return Err(never(format!("The engine set names no {}.", pack.name)));
+        };
+        if row["installing"].is_object() {
+            idle = 0;
+            report(
+                row["installing"]["receivedBytes"].as_u64().unwrap_or(0),
+                row["installing"]["totalBytes"]
+                    .as_u64()
+                    .unwrap_or(pack.bytes),
+            );
+        } else if row["installed"] == true {
+            break row;
+        } else {
+            idle += 1;
+            if idle > IDLE_POLLS {
+                return Err(again(format!(
+                    "The {} engine could not be fetched. {}",
+                    pack.framework,
+                    reason(&row)
+                )));
+            }
+        }
+        sleep(Duration::from_millis(250));
+    };
+    if row["status"]["state"] != "compatible" {
+        return Ok(Some(reason(&row)));
+    }
+    d.post(
+        "/local/engines/select",
+        json!({ "engine": "llama.cpp", "name": pack.selection }),
+    )?;
+    wait_text_engine(d)?;
+    Ok(None)
+}
+
+/// One model's download as the set-up watches it.
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pull {
+    pub id: String,
+    pub name: String,
+    pub bytes: u64,
+    pub received: u64,
+    /// `waiting`, `downloading`, `present` or `failed`.
+    pub state: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// The offer's models before any download has been asked for.
+pub fn pulls_before(models: &[Model]) -> Vec<Pull> {
+    models
+        .iter()
+        .map(|m| Pull {
+            id: m.id.clone(),
+            name: m.name.clone(),
+            bytes: m.bytes,
+            received: if m.present { m.bytes } else { 0 },
+            state: if m.present { "present" } else { "waiting" }.to_owned(),
+            reason: None,
+        })
+        .collect()
+}
+
+/// Asks the Server for every model of the offer not yet on disk and
+/// watches the catalogue until each has landed. One that fails ends the
+/// set-up with the Server's reason.
+pub fn pull_models(
+    d: &Daemon,
+    models: &[Model],
+    mut report: impl FnMut(Vec<Pull>),
+) -> Result<(), Fail> {
+    for model in models.iter().filter(|m| !m.present) {
+        d.post("/local/models/pull", json!({ "catalogue": model.id }))
+            .map_err(|e| {
+                again(format!(
+                    "{} could not be downloaded. {}",
+                    model.name, e.message
+                ))
+            })?;
+    }
+    loop {
+        let catalog = d.get("/control/models")?;
+        let all = catalog["models"].as_array().cloned().unwrap_or_default();
+        let pulls: Vec<Pull> = models
+            .iter()
+            .map(|model| {
+                let row = all
+                    .iter()
+                    .find(|m| m["id"] == model.id.as_str())
+                    .cloned()
+                    .unwrap_or(Value::Null);
+                let (state, received, reason) = match row["state"].as_str() {
+                    Some("downloading") => (
+                        "downloading",
+                        row["progress"]["receivedBytes"].as_u64().unwrap_or(0),
+                        None,
+                    ),
+                    Some("failed") => ("failed", 0, Some(text(&row["reason"]))),
+                    _ if present(&row["state"]) => ("present", model.bytes, None),
+                    _ => ("waiting", 0, None),
+                };
+                Pull {
+                    id: model.id.clone(),
+                    name: model.name.clone(),
+                    bytes: model.bytes,
+                    received,
+                    state: state.to_owned(),
+                    reason,
+                }
+            })
+            .collect();
+        if let Some(failed) = pulls.iter().find(|p| p.state == "failed") {
+            return Err(again(format!(
+                "{} could not be downloaded. {}",
+                failed.name,
+                failed.reason.clone().unwrap_or_default()
+            )));
+        }
+        let done = pulls.iter().all(|p| p.state == "present");
+        report(pulls);
+        if done {
+            return Ok(());
+        }
+        sleep(Duration::from_millis(700));
+    }
+}

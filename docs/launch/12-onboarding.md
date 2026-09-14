@@ -405,6 +405,13 @@ and the data root `%LOCALAPPDATA%\Hearthscale`, shown while the payload
 downloads, and no chooser: 10-6's note that the `/D=` chooser waits on this
 design pass keeps waiting. macOS and Linux have no such step.
 
+*2026-09-15:* replaced. The installer's first card is the install folder, with
+the system folder dialog behind a press, and its forward press is what starts
+the run; after the package it draws "This computer", the receipt of the survey
+— device, tier, the tier's models and the pack the device earns — with
+**Skip the models** under "You can pick any model later in the Server
+settings." Plan 10, 2026-09-15.
+
 **2. Command sandbox.** The client, Windows only — absent elsewhere, not
 disabled. The Permissions page's own status line and its **Set up
 (administrator)** control, worded as an offer, with one sentence beside them
@@ -523,6 +530,11 @@ the unconditional download, "until slice 13's tiers exist". **Resolved
 reads live state, draws the tier's progress where the daemon has already started
 it and offers **Download** for a row that is absent, and the design pass may
 change either.
+
+*2026-09-15:* reversed. The daemon pulls nothing by itself. On Windows the
+installer's receipt asks, with a skip; elsewhere the models step asks, as this
+step's own text says. `GET /control/models` now carries `tierModels`, so a
+surface can list the tier's rows rather than every curated one.
 
 _2026-09-09, later:_ **Simon looked at the built flow and directed a change.**
 His decision, and what it changed.

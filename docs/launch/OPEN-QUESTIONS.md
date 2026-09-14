@@ -4297,3 +4297,37 @@ a runner, so the release job assembles Windows and Linux alone and the
 `latest/download/` URLs of the macOS assets answer 404 meanwhile. The
 certificate that signs macOS when the leg returns is Andreas K.'s Developer ID,
 accepted by Simon. Plan 10, slice 11.
+
+### The engines download at install, pinned per release - 2026-09-15
+
+No engine ships inside a package. `engine-set.json` still pins one build per
+row with its checksum, and marks the row a machine of each architecture takes
+for a kind `default`; the daemon fetches the default rows it lacks into the
+data root on its first boot, on every platform, and starts its text engine on
+them. The CUDA and ROCm packs stay downloads the user chooses. The rule of
+2026-09-05 (Q99), "the installer carries the default engine set for the
+platform, because a first run must fetch nothing more", is superseded: the
+install itself needs the network, so an offline first run was never on offer.
+"Latest upstream at install" was considered and refused: a build nobody tested
+against the catalogue and the survey would reach users first, and every install
+would hit GitHub's rate limits directly. The pins move with the app version, as
+before. Plan 01, slices 1 and 13; plan 10, slice 6; `tools/release/catalog.mjs`
+replaces `engines.mjs`.
+
+### The installer surveys the machine and offers the tier - 2026-09-15
+
+After the package is on disk, the Windows installer starts the Server it
+installed under its own lease — the stdin pipe the client also holds — watches
+the Server fetch the default engines, reads its survey, and shows one receipt:
+the graphics device and its memory, the tier, the tier's models with their
+sizes, and the CUDA or ROCm pack when the device's make earns one. The forward
+press downloads it all; a **Skip the models** press downloads the pack alone,
+under the line "You can pick any model later in the Server settings." The pack
+is never a question. The installer then ends its lease and hands over to the
+client, which starts a Server of its own. Two rules turn with it: the daemon no
+longer pulls the tier by itself on an empty library (plan 12's note Seven of
+2026-09-09 is reversed; the receipt asks on Windows and the models step asks
+elsewhere), and the tier's membership is on the wire as `tierModels` on
+`GET /control/models`. The first card is the install folder with a folder
+dialog, in place of the two-line "Where it installs" card, so 10-6's `/D=`
+chooser exists. Plan 10, slice 6; plan 12, slices 1 and 2.

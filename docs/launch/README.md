@@ -599,6 +599,7 @@ The numbers are left where they were so other plans' references still land.
 | 12 | Cloud upstreams re-homed, and the app-facing model surface settled | agent | One place a cloud upstream is configured, and an app that declares what it needs instead of what it brings |
 | 13 | Tier bundles | agent | What a first run actually downloads: small, mid and large by surveyed device memory |
 | 14 | macOS and Linux | agent | The daemon stops being Windows-only; both platforms built from Windows and confirmed by Simon later |
+| 15 | Engines fetched on first boot | agent | No engine in any package: the daemon fetches each kind's default row into the data root before its text engine starts, on every platform |
 
 Slice 7 keeps the Tauri main process, the tray and the native consent dialog
 `apps/inference/shell` already has (Q127, 2026-09-06), and adds the window that
@@ -751,6 +752,7 @@ number.
 | 11 | macOS signing and notarisation | blocked | A Mac trusts the build on its first launch, and the updater can swap it |
 | 12 | Linux | agent | The third platform, a first run that survives its two traps, the terminal's Linux pass, and plan 03's `secret-store-unavailable` check |
 | 13 | The Hearthscale Server download | agent | A machine can lend compute without installing the client |
+| 14 | The installer's set-up | agent | After the package: the Server under the installer's lease, the survey as a receipt, the pack and the tier's models downloaded before the hand over |
 
 ### 11 — Documentation and help
 

@@ -1,9 +1,12 @@
 //! The Windows installer surface: our own window, with the packaged
 //! program as its payload. The window takes the install folder first; then
 //! the run reads the release manifest, downloads the payload with progress
-//! on the window, checks its digest, runs it silently into that folder,
-//! starts the program it installed and holds the window until that
-//! program's first window is up.
+//! on the window, checks its digest and runs it silently into that folder.
+//! It then starts the Server that folder holds under its own lease, watches
+//! the Server fetch this machine's default engines, reads its survey into
+//! an offer the window answers, downloads the pack and the models agreed
+//! to, ends the lease, starts the program it installed and holds the window
+//! until that program's first window is up.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -11,13 +14,22 @@
 mod feed;
 #[cfg(not(feature = "preview"))]
 mod handover;
+// The preview rehearses the set-up with this module's shapes and none of
+// its calls.
+#[cfg_attr(feature = "preview", allow(dead_code))]
+mod setup;
 mod webview2;
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::Sender;
+#[cfg(not(feature = "preview"))]
+use std::sync::Arc;
 use std::sync::Mutex;
 
 use tauri::{AppHandle, Emitter, Manager};
 use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+
+use setup::Fail;
 
 /// One card of a download's own list: its title and the line under it.
 #[derive(serde::Serialize, Clone, Copy)]
@@ -41,6 +53,10 @@ mod product {
     /// The executable inside the install folder.
     #[cfg(not(feature = "preview"))]
     pub const PROGRAM: &str = "Hearthscale.exe";
+    /// The Server inside the install folder, which the client carries and
+    /// the set-up drives before the client has ever run.
+    #[cfg(not(feature = "preview"))]
+    pub const SERVER: &str = r"resources\inference\Hearthscale Server.exe";
     pub const STEPS: &[crate::Card] = &[];
 }
 
@@ -55,6 +71,9 @@ mod product {
     /// The executable inside the install folder: the crate's name.
     #[cfg(not(feature = "preview"))]
     pub const PROGRAM: &str = "hearthscale-server.exe";
+    /// The Server is the program itself.
+    #[cfg(not(feature = "preview"))]
+    pub const SERVER: &str = "hearthscale-server.exe";
     pub const STEPS: &[crate::Card] = &[crate::Card {
         title: "What the machine lends",
         text: "This computer lends its models and its compute, reachable only by a device approved in the window this download installs.",
@@ -90,6 +109,25 @@ enum Step {
     },
     Verifying,
     Installing,
+    /// The Server starting and fetching this machine's default engines.
+    Preparing {
+        engine: Option<setup::EngineProgress>,
+    },
+    Surveying,
+    /// The window's turn: the offer waits for its answer.
+    Offering {
+        offer: setup::Offer,
+    },
+    Pack {
+        pack: setup::Pack,
+        received: u64,
+        total: u64,
+        /// Why a pack that landed stays unselected.
+        note: Option<String>,
+    },
+    Pulling {
+        models: Vec<setup::Pull>,
+    },
     Starting,
     /// The run stopped: the sentence that names why, the stage it was at,
     /// and whether starting again could end differently.
@@ -109,18 +147,15 @@ impl Step {
             Step::Downloading { .. } => "downloading",
             Step::Verifying => "verifying",
             Step::Installing => "installing",
+            Step::Preparing { .. } => "preparing",
+            Step::Surveying => "surveying",
+            Step::Offering { .. } => "offering",
+            Step::Pack { .. } => "pack",
+            Step::Pulling { .. } => "pulling",
             Step::Starting => "starting",
             Step::Failed { at, .. } => at,
         }
     }
-}
-
-/// The end of a run the window names: the sentence it shows, and whether
-/// starting again could end differently.
-struct Fail {
-    message: String,
-    /// A damaged payload arrives damaged again; a broken connection does not.
-    retry: bool,
 }
 
 /// The step the run has reached. WebView2 reloads the page when it resumes
@@ -178,6 +213,27 @@ fn pick_directory(window: tauri::Window, current: String) -> Option<String> {
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
+/// The package phase is done in this process: a run started again picks
+/// up at the set-up.
+#[cfg(not(feature = "preview"))]
+static INSTALLED: AtomicBool = AtomicBool::new(false);
+
+/// The Server the set-up holds, kept across a run started again.
+#[cfg(not(feature = "preview"))]
+static DAEMON: Mutex<Option<Arc<setup::Daemon>>> = Mutex::new(None);
+
+/// Where the run waits for the window's answer to the offer.
+static ANSWER: Mutex<Option<Sender<bool>>> = Mutex::new(None);
+
+/// The window's answer to the offer: whether the models are wanted. The
+/// pack is never a question.
+#[tauri::command]
+fn accept(models: bool) {
+    if let Some(answer) = ANSWER.lock().expect("the answer is reachable").take() {
+        let _ = answer.send(models);
+    }
+}
+
 /// Starts the run into the folder the window names: the folder card's
 /// forward press starts one, and the window's Retry starts another. A call
 /// made while a run is in flight is ignored.
@@ -202,12 +258,25 @@ fn begin(app: AppHandle, directory: String) {
     });
 }
 
+/// Blocks until the window answers the offer.
+fn ask(app: &AppHandle, offer: setup::Offer) -> Result<bool, Fail> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    *ANSWER.lock().expect("the answer is reachable") = Some(sender);
+    show(app, Step::Offering { offer });
+    receiver.recv().map_err(|_| Fail {
+        message: "The window went away before answering.".to_string(),
+        retry: true,
+    })
+}
+
 /// A rehearsal of the run, for working on the window: every step on a
-/// clock, with nothing read, downloaded or installed. It ends in a failure
-/// whose Retry replays it, so every card can be reached again without
-/// restarting the program.
+/// clock, with nothing read, downloaded or installed, and an offer as a
+/// machine with an NVIDIA card would get. It ends in a failure whose Retry
+/// replays it, so every card can be reached again without restarting the
+/// program.
 #[cfg(feature = "preview")]
 fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
+    use setup::{Device, EngineProgress, Model, Offer, Pack, Pull};
     use std::thread::sleep;
     use std::time::Duration;
     let pause = |ms: u64| sleep(Duration::from_millis(ms));
@@ -223,12 +292,110 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
                 total,
             },
         );
-        pause(150);
+        pause(100);
     }
     show(app, Step::Verifying);
-    pause(1500);
+    pause(1200);
     show(app, Step::Installing);
-    pause(2500);
+    pause(2000);
+    show(app, Step::Preparing { engine: None });
+    pause(1200);
+    let engine = 35_227_898;
+    for n in 0..=25 {
+        show(
+            app,
+            Step::Preparing {
+                engine: Some(EngineProgress {
+                    name: "Vulkan".to_string(),
+                    received: engine * n / 25,
+                    total: engine,
+                }),
+            },
+        );
+        pause(100);
+    }
+    show(app, Step::Preparing { engine: None });
+    pause(1000);
+    show(app, Step::Surveying);
+    pause(1500);
+
+    let offer = Offer {
+        devices: vec![Device {
+            name: "NVIDIA GeForce RTX 3080".to_string(),
+            total_mib: 10267,
+        }],
+        tier: "mid".to_string(),
+        pack: Some(Pack {
+            name: "llama.cpp-win32-x64-cuda".to_string(),
+            selection: "llama.cpp-win32-x64-cuda@b10825".to_string(),
+            framework: "CUDA".to_string(),
+            make: "NVIDIA".to_string(),
+            bytes: 645_389_141,
+        }),
+        models: vec![
+            Model {
+                id: "hearthscale/qwen3-0.6b".to_string(),
+                name: "Qwen3 0.6B".to_string(),
+                role: "utility".to_string(),
+                bytes: 639_446_688,
+                present: false,
+            },
+            Model {
+                id: "hearthscale/qwen3-4b".to_string(),
+                name: "Qwen3 4B".to_string(),
+                role: "chat".to_string(),
+                bytes: 2_497_280_256,
+                present: false,
+            },
+            Model {
+                id: "ggml-org/qwen2.5-vl-3b".to_string(),
+                name: "Qwen2.5 VL 3B".to_string(),
+                role: "vision".to_string(),
+                bytes: 3_268_329_184,
+                present: false,
+            },
+        ],
+    };
+    let models = ask(app, offer.clone())?;
+
+    let pack = offer.pack.clone().expect("the rehearsal offers a pack");
+    for n in 0..=40 {
+        show(
+            app,
+            Step::Pack {
+                pack: pack.clone(),
+                received: pack.bytes * n / 40,
+                total: pack.bytes,
+                note: None,
+            },
+        );
+        pause(100);
+    }
+    if models {
+        let mut pulls: Vec<Pull> = setup::pulls_before(&offer.models);
+        for n in 0..=60u64 {
+            for (i, pull) in pulls.iter_mut().enumerate() {
+                let pace = 60 - 15 * i as u64;
+                let received = (pull.bytes * n / pace).min(pull.bytes);
+                pull.received = received;
+                pull.state = if received >= pull.bytes {
+                    "present"
+                } else if n > 2 {
+                    "downloading"
+                } else {
+                    "waiting"
+                }
+                .to_string();
+            }
+            show(
+                app,
+                Step::Pulling {
+                    models: pulls.clone(),
+                },
+            );
+            pause(120);
+        }
+    }
     show(app, Step::Starting);
     pause(3000);
     Err(Fail {
@@ -240,6 +407,15 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
 
 #[cfg(not(feature = "preview"))]
 fn run(app: &AppHandle, directory: &std::path::Path) -> Result<(), Fail> {
+    if !INSTALLED.load(Ordering::SeqCst) {
+        install_package(app, directory)?;
+        INSTALLED.store(true, Ordering::SeqCst);
+    }
+    set_up(app, directory)
+}
+
+#[cfg(not(feature = "preview"))]
+fn install_package(app: &AppHandle, directory: &std::path::Path) -> Result<(), Fail> {
     let origin = feed();
     show(app, Step::Resolving);
     let payload = feed::manifest(origin, product::MANIFEST).map_err(|e| Fail {
@@ -291,11 +467,79 @@ fn run(app: &AppHandle, directory: &std::path::Path) -> Result<(), Fail> {
     handover::install(&file, directory).map_err(|e| Fail {
         message: format!("{} could not be installed. {e}", payload.name),
         retry: true,
-    })?;
+    })
+}
+
+/// The Server the set-up holds: the one a run before this one started, if
+/// it is still up, else a new one from the install folder.
+#[cfg(not(feature = "preview"))]
+fn daemon(directory: &std::path::Path) -> Result<Arc<setup::Daemon>, Fail> {
+    let mut held = DAEMON.lock().expect("the daemon is reachable");
+    if let Some(daemon) = held.as_ref().filter(|d| d.alive()) {
+        return Ok(daemon.clone());
+    }
+    let started = Arc::new(setup::start(&directory.join(product::SERVER))?);
+    *held = Some(started.clone());
+    Ok(started)
+}
+
+#[cfg(not(feature = "preview"))]
+fn set_up(app: &AppHandle, directory: &std::path::Path) -> Result<(), Fail> {
+    show(app, Step::Preparing { engine: None });
+    let daemon = daemon(directory)?;
+    setup::wait_engines(&daemon, |engine| show(app, Step::Preparing { engine }))?;
+
+    show(app, Step::Surveying);
+    let offer = setup::survey(&daemon)?;
+    let models = ask(app, offer.clone())?;
+
+    if let Some(pack) = &offer.pack {
+        show(
+            app,
+            Step::Pack {
+                pack: pack.clone(),
+                received: 0,
+                total: pack.bytes,
+                note: None,
+            },
+        );
+        let note = setup::install_pack(&daemon, pack, |received, total| {
+            show(
+                app,
+                Step::Pack {
+                    pack: pack.clone(),
+                    received,
+                    total,
+                    note: None,
+                },
+            )
+        })?;
+        show(
+            app,
+            Step::Pack {
+                pack: pack.clone(),
+                received: pack.bytes,
+                total: pack.bytes,
+                note,
+            },
+        );
+    }
+    if models {
+        show(
+            app,
+            Step::Pulling {
+                models: setup::pulls_before(&offer.models),
+            },
+        );
+        setup::pull_models(&daemon, &offer.models, |models| {
+            show(app, Step::Pulling { models })
+        })?;
+    }
 
     show(app, Step::Starting);
-    let program = directory.join(product::PROGRAM);
-    handover::hand_over(&program).map_err(|e| Fail {
+    daemon.stop();
+    *DAEMON.lock().expect("the daemon is reachable") = None;
+    handover::hand_over(&directory.join(product::PROGRAM)).map_err(|e| Fail {
         message: format!("{} was installed but did not start. {e}", product::NAME),
         retry: true,
     })?;
@@ -318,6 +562,7 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             begin,
+            accept,
             step,
             product,
             pick_directory
