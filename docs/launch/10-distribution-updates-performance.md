@@ -2479,6 +2479,26 @@ Ubuntu 24.04 builds while the leg runs on 22.04 for the glibc floor, so a
 22.04 host runs the client and not the engines; this waits on an engine set
 built for the floor.
 
+_2026-09-14:_ The macOS leg is removed from `release.yml`, and the release is
+Windows and Linux. The leg's last run, on commit c9ee158, reached further than
+any before it: the credentials passed a `notarytool history` read, the staged
+engines were signed from a keychain the leg created, the Server bundle was
+built, signed and notarised by Tauri's bundler, and the client's packaging
+began. It stopped in `after-pack.mjs`, whose `codesign` names the identity
+without a keychain and did not find it in the search list, because the leg
+had deleted its own keychain and electron-builder's temporary one is not in
+the list. Two things were learned on the way and are needed when the leg
+returns: `APPLE_SIGNING_IDENTITY` must be read out of the certificate
+(`security find-identity`), not carried as a secret, or Tauri's bundler
+refuses the name; and `APPLE_NOTARY_KEY_P8` is base64 of the `.p8`, decoded
+before the file is written. What remains is that pass: `after-pack.mjs` must
+sign through the keychain electron-builder holds (`packager.codeSigningInfo`
+carries its path) or the leg keeps its own keychain in the search list until
+the client is packaged. The whole leg, as it stood, is in the workflow at
+commit c9ee158. The certificate is Andreas K.'s Developer ID, which Simon
+accepted for these releases on 2026-09-14. The landing's macOS Download link
+answers GitHub's 404 until the leg returns.
+
 **Slice 9 — the web deploy pipeline, restored for the merge. [agent]**
 _Goal:_ the day the branch reaches `main`, `hearthscale.com` and the api
 deploy from the merged tree instead of silently freezing.
