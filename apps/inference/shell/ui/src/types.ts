@@ -14,6 +14,8 @@ export interface Host {
   engines: { name: string; version: string; state: string; reason?: string }[];
   /** What the selected text engine can see. */
   devices: { id: string; name: string; totalMib: number; freeMib: number }[];
+  /** The machine's physical memory. */
+  memoryMib: number;
   /** Where the library sits: `<model id>` under it is a model's folder. */
   modelsDir: string;
   /** The platform daemon's discovery file, which names its own port. */

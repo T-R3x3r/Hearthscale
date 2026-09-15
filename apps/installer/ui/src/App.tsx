@@ -12,11 +12,14 @@
  * cards after the last come from the crate too: one renderer serves both
  * downloads.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
+  BrandMark,
+  brandOfModel,
+  brandOfPublisher,
   CheckGlyph,
   CloseGlyph,
   FolderGlyph,
@@ -64,6 +67,7 @@ interface Model {
 /** What the survey found and what the set-up offers to download. */
 interface Offer {
   devices: Device[];
+  memoryMib: number;
   tier: string;
   pack: Pack | null;
   models: Model[];
@@ -111,6 +115,14 @@ const installWords = (name: string): Record<InstallStage, string> => ({
 
 const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
+const mebibytes = (mib: number) => `${Math.round(mib / 1024)} GB`;
+
+/** The maker's mark beside a model, where its publisher or its name
+ *  states one. */
+function ModelMark({ id, name }: { id: string; name: string }) {
+  const brand = brandOfPublisher(id.split('/')[0] ?? '') ?? brandOfModel(name);
+  return brand ? <BrandMark brand={brand} size={16} /> : null;
+}
 
 /** The card a stage is drawn on. */
 const cardOf = (stage: Stage): number => {
@@ -149,8 +161,19 @@ const installFraction = (step: Step): number => {
 
 type RowState = 'done' | 'current' | 'pending' | 'failed';
 
-/** One line of a run's list: the stage's words, and where it stands. */
-function StageRow({ state, label, detail }: { state: RowState; label: string; detail?: string }) {
+/** One line of a run's list: the stage's words, and where it stands,
+ *  with the maker's mark before the words where there is one. */
+function StageRow({
+  state,
+  mark,
+  label,
+  detail,
+}: {
+  state: RowState;
+  mark?: ReactNode;
+  label: string;
+  detail?: string;
+}) {
   const color = {
     done: 'var(--mut)',
     current: 'var(--text)',
@@ -194,8 +217,39 @@ function StageRow({ state, label, detail }: { state: RowState; label: string; de
           />
         )}
       </span>
+      {mark && (
+        <span style={{ flex: 'none', width: 16, display: 'grid', placeItems: 'center' }}>
+          {mark}
+        </span>
+      )}
       <span style={{ flex: 1, minWidth: 0 }}>{label}</span>
       {detail && <span style={{ flex: 'none', color: 'var(--dim)' }}>{detail}</span>}
+    </div>
+  );
+}
+
+/** A paragraph of the receipt's explanation. */
+function Prose({ children }: { children: ReactNode }) {
+  return (
+    <span style={{ fontSize: 'var(--fs-row)', lineHeight: 1.55, color: 'var(--mut)' }}>
+      {children}
+    </span>
+  );
+}
+
+/** One fact of the machine: its name and its value. */
+function Spec({ label, value }: { label: string; value: string }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        gap: 12,
+        padding: '4px 2px',
+        fontSize: 'var(--fs-row)',
+      }}
+    >
+      <span style={{ flex: 'none', width: 72, color: 'var(--dim)' }}>{label}</span>
+      <span style={{ flex: 1, minWidth: 0, color: 'var(--text)' }}>{value}</span>
     </div>
   );
 }
@@ -455,15 +509,30 @@ export function App() {
         },
         {
           title: 'This computer',
-          text: device
-            ? `${device.name} with ${gigabytes(device.totalMib * 1024 * 1024)} of graphics memory. ${product.name} recommends its ${offer?.tier} set.`
-            : `No graphics device answers the text engine. ${product.name} recommends its ${offer?.tier ?? ''} set.`,
           body: offer ? (
-            <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <Prose>
+                {product.name} picks the models that fit this computer, and keeps that set up to
+                date as you use it. It works with a bundle of models for different jobs, and an app
+                that needs another one downloads it the same way. You can pick any model yourself in
+                the Server settings.
+              </Prose>
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <Spec
+                  label="Graphics"
+                  value={
+                    device
+                      ? `${device.name} · ${gigabytes(device.totalMib * 1024 * 1024)}`
+                      : 'No device answers the text engine'
+                  }
+                />
+                <Spec label="Memory" value={mebibytes(offer.memoryMib)} />
+              </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {offer.pack && (
                   <StageRow
                     state="pending"
+                    mark={<BrandMark brand="nvidia" size={16} />}
                     label={`${offer.pack.framework} engine for ${offer.pack.make} graphics`}
                     detail={`${gigabytes(offer.pack.bytes)} · installs`}
                   />
@@ -472,6 +541,7 @@ export function App() {
                   <StageRow
                     key={m.id}
                     state={m.present ? 'done' : 'pending'}
+                    mark={<ModelMark id={m.id} name={m.name} />}
                     label={`${m.name} · ${m.role}`}
                     detail={m.present ? 'on this computer' : gigabytes(m.bytes)}
                   />
@@ -488,25 +558,21 @@ export function App() {
               >
                 {`${gigabytes(toDownload)} to download`}
               </div>
-              {anyModel && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <span>
-                    <SettingsButton
-                      label="Skip the models"
-                      onClick={() => {
-                        if (step.stage === 'offering') answer(false);
-                      }}
-                    />
-                  </span>
-                  <span style={{ fontSize: 'var(--fs-row)', lineHeight: 1.5, color: 'var(--mut)' }}>
-                    You can pick any model later in the Server settings.
-                  </span>
-                </div>
-              )}
             </div>
           ) : undefined,
           nextLabel: anyModel ? 'Download' : 'Continue',
           nextDisabled: step.stage !== 'offering',
+          ...(anyModel && {
+            aside: {
+              label: 'Skip',
+              onPress: () => {
+                if (step.stage === 'offering') {
+                  answer(false);
+                  setIndex(3);
+                }
+              },
+            },
+          }),
         },
         {
           title: `Setting up ${product.name}`,
@@ -516,6 +582,7 @@ export function App() {
                 {pack && (
                   <StageRow
                     state={packState}
+                    mark={<BrandMark brand="nvidia" size={16} />}
                     label={`Installing the ${pack.framework} engine`}
                     detail={
                       step.stage === 'pack'
@@ -536,6 +603,7 @@ export function App() {
                             ? 'failed'
                             : 'pending'
                     }
+                    mark={<ModelMark id={p.id} name={p.name} />}
                     label={`Downloading ${p.name}`}
                     detail={
                       p.state === 'downloading'

@@ -638,6 +638,7 @@ async fn host(State(state): State<SharedState>) -> Response {
         "catalogVersion": state.catalog_version,
         "engines": engines,
         "devices": devices,
+        "memoryMib": crate::engines::memory_mib(),
         "modelsDir": crate::paths::models_dir(),
         "platformDiscoveryFile": crate::paths::platform_discovery_file(),
     }))

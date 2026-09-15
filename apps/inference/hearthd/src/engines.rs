@@ -119,6 +119,12 @@ pub fn usable_device_mib(devices: &[Device]) -> u64 {
 /// memory a tier is measured against is the machine's own total, in MiB.
 #[cfg(target_os = "macos")]
 pub fn usable_device_mib(_devices: &[Device]) -> u64 {
+    memory_mib()
+}
+
+/// The machine's physical memory, in MiB.
+#[cfg(target_os = "macos")]
+pub fn memory_mib() -> u64 {
     std::process::Command::new("sysctl")
         .args(["-n", "hw.memsize"])
         .output()
@@ -127,6 +133,40 @@ pub fn usable_device_mib(_devices: &[Device]) -> u64 {
         .and_then(|text| text.trim().parse::<u64>().ok())
         .unwrap_or(0)
         / (1024 * 1024)
+}
+
+#[cfg(target_os = "linux")]
+pub fn memory_mib() -> u64 {
+    std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix("MemTotal:"))
+                .and_then(|rest| rest.split_whitespace().next())
+                .and_then(|kib| kib.parse::<u64>().ok())
+        })
+        .unwrap_or(0)
+        / 1024
+}
+
+#[cfg(windows)]
+pub fn memory_mib() -> u64 {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        dwMemoryLoad: 0,
+        ullTotalPhys: 0,
+        ullAvailPhys: 0,
+        ullTotalPageFile: 0,
+        ullAvailPageFile: 0,
+        ullTotalVirtual: 0,
+        ullAvailVirtual: 0,
+        ullAvailExtendedVirtual: 0,
+    };
+    if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
+        return 0;
+    }
+    status.ullTotalPhys / (1024 * 1024)
 }
 
 /// The tier that much device memory earns: `small` under 8 GiB, `mid` from

@@ -324,6 +324,7 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
             name: "NVIDIA GeForce RTX 3080".to_string(),
             total_mib: 10267,
         }],
+        memory_mib: 32_768,
         tier: "mid".to_string(),
         pack: Some(Pack {
             name: "llama.cpp-win32-x64-cuda".to_string(),

@@ -310,6 +310,8 @@ pub struct Model {
 #[serde(rename_all = "camelCase")]
 pub struct Offer {
     pub devices: Vec<Device>,
+    /// The machine's physical memory, in MiB.
+    pub memory_mib: u64,
     pub tier: String,
     pub pack: Option<Pack>,
     pub models: Vec<Model>,
@@ -334,6 +336,7 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
                 .collect()
         })
         .unwrap_or_default();
+    let memory_mib = host["memoryMib"].as_u64().unwrap_or(0);
     let tier = text(&host["tier"]);
 
     let pack = rows(&d.get("/local/engines")?).into_iter().find_map(|row| {
@@ -374,6 +377,7 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
 
     Ok(Offer {
         devices,
+        memory_mib,
         tier,
         pack,
         models,

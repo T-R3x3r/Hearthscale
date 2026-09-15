@@ -37,6 +37,9 @@ export interface WalkthroughCard {
   nextLabel?: string;
   /** A card the reader cannot move past: the forward press is inert. */
   nextDisabled?: boolean;
+  /** A second way off the card, drawn beside Back: its words and what
+   *  the press does. */
+  aside?: { label: string; onPress: () => void };
 }
 
 export interface WalkthroughProps {
@@ -313,8 +316,9 @@ export function Walkthrough({
             padding: '14px 20px 20px',
           }}
         >
-          <span style={{ justifySelf: 'start' }}>
+          <span style={{ justifySelf: 'start', display: 'flex', gap: 8 }}>
             {shown > 0 && <SettingsButton label="Back" onClick={() => onIndex(shown - 1)} />}
+            {card.aside && <SettingsButton label={card.aside.label} onClick={card.aside.onPress} />}
           </span>
           <span className="hs-walk-dots" style={{ display: 'flex', gap: 6 }}>
             {cards.map((each, n) => (
