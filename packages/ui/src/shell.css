@@ -2014,6 +2014,19 @@
   text-overflow: ellipsis;
 }
 
+/* The shadow under an app row lifted in the sidebar. It stands outside the
+ * scroll box, which clips and masks what it paints, and covers the row's
+ * screen rectangle so the shadow falls only around it. */
+.hs-sidebar-lift {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: var(--r-row);
+  box-shadow: var(--shadow-drag);
+}
+
 .hs-utility-button {
   position: relative;
   display: grid;

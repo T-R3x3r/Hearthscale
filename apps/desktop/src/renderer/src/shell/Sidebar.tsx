@@ -15,6 +15,7 @@
  */
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -825,6 +826,30 @@ export function Sidebar(props: SidebarProps) {
     '--sidebar-hold-bottom': `${appDrag?.bottom ?? 0}px`,
   } as CSSProperties;
 
+  // The lifted row's shadow is a fixed plate outside the scroll box, which
+  // clips and masks what it paints. The plate follows the row's screen
+  // rectangle every frame, through the slide, the list's scroll and the
+  // settle, and goes with the lift.
+  const plateRef = useRef<HTMLDivElement | null>(null);
+  const liftedId = appDrag?.id ?? null;
+  useLayoutEffect(() => {
+    if (!liftedId) return;
+    let frame = 0;
+    const follow = () => {
+      const row = appRefs.current.get(liftedId)?.firstElementChild;
+      const plate = plateRef.current;
+      if (row && plate) {
+        const r = row.getBoundingClientRect();
+        plate.style.transform = `translate(${r.left}px, ${r.top}px)`;
+        plate.style.width = `${r.width}px`;
+        plate.style.height = `${r.height}px`;
+      }
+      frame = requestAnimationFrame(follow);
+    };
+    follow();
+    return () => cancelAnimationFrame(frame);
+  }, [liftedId]);
+
   return (
     <div className="hs-sidebar-column">
       <SidebarRowMetrics onChange={setRowHeights} />
@@ -938,6 +963,7 @@ export function Sidebar(props: SidebarProps) {
           Plugin Marketplace
         </div>
       </div>
+      {appDrag && <div ref={plateRef} className="hs-sidebar-lift" />}
       {drag && (
         <div className="hs-sidebar-drag" style={{ left: drag.x + 12, top: drag.y + 12 }}>
           {drag.label}

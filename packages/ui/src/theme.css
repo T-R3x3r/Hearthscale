@@ -385,7 +385,7 @@
   }
 
   .hs-shell[data-theme='light'],
-  [data-theme='light'] .hs-shell {
+  [data-theme='light'] .hs-shell:not([data-theme='dark']) {
     --bg: #eef0f2;
     --fadeL:
       radial-gradient(
@@ -715,9 +715,7 @@
   }
   .hs-app-block[data-lifted='true'] > .hs-app-row {
     background: var(--hov);
-    box-shadow:
-      inset 0 1px 0 var(--glossline),
-      var(--shadow-drag);
+    box-shadow: inset 0 1px 0 var(--glossline);
   }
   /* A colourway's tile deepens under the pointer; its orbs grow a little
    * when hovered and a little more once picked. */
