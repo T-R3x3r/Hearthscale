@@ -216,11 +216,9 @@ export function Walkthrough({
               className="hs-walk-sub"
               style={{
                 marginTop: 8,
-                // A window is the card, so its line takes more of the width
-                // than a plate over a surface does, and its lines are
-                // balanced so no word sits alone on the last.
-                maxWidth: framed ? 440 : 380,
-                ...(framed && { textWrap: 'balance' }),
+                // A window is the card, so its line takes the whole width
+                // a plate over a surface would not give it.
+                maxWidth: framed ? 'none' : 380,
                 alignSelf: 'center',
                 fontSize: 'var(--fs-lead)',
                 lineHeight: 1.5,
