@@ -660,6 +660,7 @@ async fn local_survey(State(state): State<SharedState>) -> Response {
         crate::engines::Engines {
             rows: guard.rows.clone(),
             selected: guard.selected.clone(),
+            wanted: guard.wanted.clone(),
             devices: Vec::new(),
         }
     };
@@ -740,7 +741,10 @@ async fn local_engines_install(
             received_bytes: 0,
             total_bytes: crate::engines::fetch_bytes(&row.spec),
         });
-        row.spec.clone()
+        let spec = row.spec.clone();
+        engines.wanted.insert(spec.name.clone());
+        engines.save();
+        spec
     };
     let st = state.clone();
     tokio::spawn(async move {

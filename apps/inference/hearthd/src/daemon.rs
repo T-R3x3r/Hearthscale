@@ -40,23 +40,38 @@ pub async fn start() -> Result<Daemon> {
     let models = library::load(&catalog);
     let state = state::AppState::new(&catalog, models, engines, settings, token, key.clone());
 
-    // A first boot has no engine on disk: this machine's default rows are
-    // fetched into the data root first, and the text engine starts on them.
-    let missing = state.engines.lock().unwrap().missing_defaults();
-    if missing.is_empty() {
+    // What was started is finished. A first boot has no engine on disk:
+    // this machine's default rows are fetched into the data root first,
+    // and the text engine starts on them; a pack asked for and cut off
+    // part way follows. A model pull cut off part way resumes from the
+    // part files it left.
+    let pending = state.engines.lock().unwrap().pending();
+    let defaults_missing = pending.iter().any(|s| s.is_default);
+    if !defaults_missing {
         if let Err(e) = state.router_start().await {
             tracing::warn!("text engine not started: {e:#}");
         }
-    } else {
+    }
+    if !pending.is_empty() {
         let st = state.clone();
         tokio::spawn(async move {
-            for spec in missing {
+            let mut started = !defaults_missing;
+            for spec in pending {
                 st.install_engine(spec).await;
-            }
-            if let Err(e) = st.router_start().await {
-                tracing::warn!("text engine not started: {e:#}");
+                if !started && !st.engines.lock().unwrap().pending().iter().any(|s| s.is_default) {
+                    started = true;
+                    if let Err(e) = st.router_start().await {
+                        tracing::warn!("text engine not started: {e:#}");
+                    }
+                }
             }
         });
+    }
+    for model in state.models() {
+        if !library::present(&model) && model.files.iter().any(|f| library::part_path(f).exists()) {
+            tracing::info!("{}: resuming the pull its part file names", model.id);
+            state.pull(model);
+        }
     }
     let st = state.clone();
     tokio::spawn(async move {

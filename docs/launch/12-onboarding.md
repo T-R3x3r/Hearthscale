@@ -531,10 +531,12 @@ reads live state, draws the tier's progress where the daemon has already started
 it and offers **Download** for a row that is absent, and the design pass may
 change either.
 
-*2026-09-15:* reversed. The daemon pulls nothing by itself. On Windows the
+*2026-09-15:* reversed. The daemon starts nothing by itself. On Windows the
 installer's receipt asks, with a skip; elsewhere the models step asks, as this
-step's own text says. `GET /control/models` now carries `tierModels`, so a
-surface can list the tier's rows rather than every curated one.
+step's own text says. What was asked for it finishes: a pull or a pack cut off
+part way resumes on the next boot. `GET /control/models` now carries
+`tierModels`, so a surface can list the tier's rows rather than every curated
+one.
 
 _2026-09-09, later:_ **Simon looked at the built flow and directed a change.**
 His decision, and what it changed.

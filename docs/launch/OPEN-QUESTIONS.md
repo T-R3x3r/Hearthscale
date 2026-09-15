@@ -4328,6 +4328,10 @@ client, which starts a Server of its own. Two rules turn with it: the daemon no
 longer pulls the tier by itself on an empty library (plan 12's note Seven of
 2026-09-09 is reversed; the receipt asks on Windows and the models step asks
 elsewhere), and the tier's membership is on the wire as `tierModels` on
-`GET /control/models`. The first card is the install folder with a folder
+`GET /control/models`. What was started is finished: a pack asked for is
+recorded as wanted in `engines.json` and fetched on every boot until it is on
+disk, and a model pull cut off part way resumes on boot from the part files it
+left, so an installer closed mid-download completes itself the next time the
+app runs. The first card is the install folder with a folder
 dialog, in place of the two-line "Where it installs" card, so 10-6's `/D=`
 chooser exists. Plan 10, slice 6; plan 12, slices 1 and 2.

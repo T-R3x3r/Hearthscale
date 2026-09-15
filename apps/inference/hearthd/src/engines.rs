@@ -7,7 +7,7 @@
 //! incompatible selection fails by name rather than descending to another
 //! build.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -216,6 +216,9 @@ pub struct Engines {
     pub rows: Vec<EngineRow>,
     /// Engine kind → `<name>@<build>`.
     pub selected: BTreeMap<String, String>,
+    /// The rows asked for on demand, by name: a boot fetches any of them
+    /// not on disk, so an install cut off part way is finished.
+    pub wanted: BTreeSet<String>,
     pub devices: Vec<Device>,
 }
 
@@ -293,11 +296,14 @@ pub async fn load() -> Engines {
         });
     }
 
-    let recorded: BTreeMap<String, String> = std::fs::read_to_string(paths::engines_file())
+    let record: serde_json::Value = std::fs::read_to_string(paths::engines_file())
         .ok()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .and_then(|v| serde_json::from_value(v.get("selected")?.clone()).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_default();
+    let recorded: BTreeMap<String, String> =
+        serde_json::from_value(record["selected"].clone()).unwrap_or_default();
+    let wanted: BTreeSet<String> =
+        serde_json::from_value(record["wanted"].clone()).unwrap_or_default();
     let mut selected = BTreeMap::new();
     for row in &rows {
         let kind = row.spec.engine.clone();
@@ -320,6 +326,7 @@ pub async fn load() -> Engines {
     let mut engines = Engines {
         rows,
         selected,
+        wanted,
         devices: Vec::new(),
     };
     engines.refresh_devices().await;
@@ -329,13 +336,17 @@ pub async fn load() -> Engines {
 }
 
 impl Engines {
-    /// The default rows of this architecture that are not on disk: what a
-    /// first boot fetches before its text engine can start.
-    pub fn missing_defaults(&self) -> Vec<EngineSpec> {
+    /// The rows a boot fetches: this architecture's defaults, and every
+    /// row asked for on demand, that are not on disk.
+    pub fn pending(&self) -> Vec<EngineSpec> {
         let (_, arch) = host();
         self.rows
             .iter()
-            .filter(|r| r.spec.is_default && r.spec.cpu.arch == arch && !r.installed)
+            .filter(|r| {
+                !r.installed
+                    && ((r.spec.is_default && r.spec.cpu.arch == arch)
+                        || self.wanted.contains(&r.spec.name))
+            })
             .map(|r| r.spec.clone())
             .collect()
     }
@@ -389,7 +400,7 @@ impl Engines {
 
     pub fn save(&self) {
         let installed: Vec<_> = self.rows.iter().filter(|r| r.installed).collect();
-        let doc = json!({ "installed": installed, "selected": self.selected });
+        let doc = json!({ "installed": installed, "selected": self.selected, "wanted": self.wanted });
         if let Err(e) = std::fs::write(
             paths::engines_file(),
             serde_json::to_string_pretty(&doc).expect("engines serialise"),
