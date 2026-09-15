@@ -223,12 +223,12 @@ static INSTALLED: AtomicBool = AtomicBool::new(false);
 static DAEMON: Mutex<Option<Arc<setup::Daemon>>> = Mutex::new(None);
 
 /// Where the run waits for the window's answer to the offer.
-static ANSWER: Mutex<Option<Sender<bool>>> = Mutex::new(None);
+static ANSWER: Mutex<Option<Sender<Vec<String>>>> = Mutex::new(None);
 
-/// The window's answer to the offer: whether the models are wanted. The
-/// pack is never a question.
+/// The window's answer to the offer: the ids of the models wanted, which
+/// may be none. The pack is never a question.
 #[tauri::command]
-fn accept(models: bool) {
+fn accept(models: Vec<String>) {
     if let Some(answer) = ANSWER.lock().expect("the answer is reachable").take() {
         let _ = answer.send(models);
     }
@@ -258,15 +258,27 @@ fn begin(app: AppHandle, directory: String) {
     });
 }
 
-/// Blocks until the window answers the offer.
-fn ask(app: &AppHandle, offer: setup::Offer) -> Result<bool, Fail> {
+/// Blocks until the window answers the offer, and answers the offer's
+/// models it chose.
+fn ask(app: &AppHandle, offer: &setup::Offer) -> Result<Vec<setup::Model>, Fail> {
     let (sender, receiver) = std::sync::mpsc::channel();
     *ANSWER.lock().expect("the answer is reachable") = Some(sender);
-    show(app, Step::Offering { offer });
-    receiver.recv().map_err(|_| Fail {
+    show(
+        app,
+        Step::Offering {
+            offer: offer.clone(),
+        },
+    );
+    let ids = receiver.recv().map_err(|_| Fail {
         message: "The window went away before answering.".to_string(),
         retry: true,
-    })
+    })?;
+    Ok(offer
+        .models
+        .iter()
+        .filter(|m| ids.contains(&m.id))
+        .cloned()
+        .collect())
 }
 
 /// A rehearsal of the run, for working on the window: every step on a
@@ -357,7 +369,7 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
             },
         ],
     };
-    let models = ask(app, offer.clone())?;
+    let chosen = ask(app, &offer)?;
 
     let pack = offer.pack.clone().expect("the rehearsal offers a pack");
     for n in 0..=40 {
@@ -372,8 +384,8 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
         );
         pause(100);
     }
-    if models {
-        let mut pulls: Vec<Pull> = setup::pulls_before(&offer.models);
+    if !chosen.is_empty() {
+        let mut pulls: Vec<Pull> = setup::pulls_before(&chosen);
         for n in 0..=60u64 {
             for (i, pull) in pulls.iter_mut().enumerate() {
                 let pace = 60 - 15 * i as u64;
@@ -492,7 +504,7 @@ fn set_up(app: &AppHandle, directory: &std::path::Path) -> Result<(), Fail> {
 
     show(app, Step::Surveying);
     let offer = setup::survey(&daemon)?;
-    let models = ask(app, offer.clone())?;
+    let chosen = ask(app, &offer)?;
 
     if let Some(pack) = &offer.pack {
         show(
@@ -525,14 +537,14 @@ fn set_up(app: &AppHandle, directory: &std::path::Path) -> Result<(), Fail> {
             },
         );
     }
-    if models {
+    if !chosen.is_empty() {
         show(
             app,
             Step::Pulling {
-                models: setup::pulls_before(&offer.models),
+                models: setup::pulls_before(&chosen),
             },
         );
-        setup::pull_models(&daemon, &offer.models, |models| {
+        setup::pull_models(&daemon, &chosen, |models| {
             show(app, Step::Pulling { models })
         })?;
     }

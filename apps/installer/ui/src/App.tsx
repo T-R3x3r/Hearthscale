@@ -20,6 +20,7 @@ import {
   BrandMark,
   brandOfModel,
   brandOfPublisher,
+  CheckedGlyph,
   CheckGlyph,
   CloseGlyph,
   FolderGlyph,
@@ -27,6 +28,7 @@ import {
   MemoryGlyph,
   RetryGlyph,
   SettingsButton,
+  UncheckedGlyph,
   Walkthrough,
   type WalkthroughCard,
 } from '@hearthscale/ui';
@@ -230,22 +232,73 @@ function StageRow({
   );
 }
 
-/** One fact of the machine as a glass chip: its mark and its words. */
+/** One fact of the machine: its mark and its words, in a quiet line. */
 function Spec({ icon, value }: { icon: ReactNode; value: string }) {
   return (
     <span
-      className="hs-glassbtn hs-inktext"
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: 8,
-        padding: '6px 12px',
+        gap: 7,
         fontSize: 'var(--fs-row)',
+        color: 'var(--mut)',
+      }}
+    >
+      <span style={{ display: 'grid', placeItems: 'center', color: 'var(--dim)' }}>{icon}</span>
+      {value}
+    </span>
+  );
+}
+
+/** One thing the receipt offers, as a glass press with a box at its left:
+ *  a press ticks or clears it. A fixed row is ticked and takes no press. */
+function PickRow({
+  checked,
+  fixed,
+  mark,
+  label,
+  detail,
+  onToggle,
+}: {
+  checked: boolean;
+  fixed?: boolean;
+  mark?: ReactNode;
+  label: string;
+  detail: string;
+  onToggle?: () => void;
+}) {
+  return (
+    <span
+      className={`hs-glassbtn hs-inktext${fixed ? '' : ' hs-hovink'}`}
+      onClick={fixed ? undefined : onToggle}
+      style={{
+        minHeight: 36,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        padding: '6px 12px',
+        fontSize: 'var(--fs-body)',
+        cursor: fixed ? 'default' : 'pointer',
         userSelect: 'none',
       }}
     >
-      <span style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)' }}>{icon}</span>
-      {value}
+      <span
+        style={{
+          flex: 'none',
+          display: 'grid',
+          placeItems: 'center',
+          color: checked ? 'var(--accent)' : 'var(--dim)',
+        }}
+      >
+        {checked ? <CheckedGlyph size={16} /> : <UncheckedGlyph size={16} />}
+      </span>
+      {mark && (
+        <span style={{ flex: 'none', width: 16, display: 'grid', placeItems: 'center' }}>
+          {mark}
+        </span>
+      )}
+      <span style={{ flex: 1, minWidth: 0 }}>{label}</span>
+      <span style={{ flex: 'none', fontSize: 'var(--fs-row)', color: 'var(--dim)' }}>{detail}</span>
     </span>
   );
 }
@@ -313,7 +366,10 @@ export function App() {
   const [index, setIndex] = useState(0);
   // The offer, once the survey has made one, and the window's answer to it.
   const [offer, setOffer] = useState<Offer | null>(null);
-  const [accepted, setAccepted] = useState<boolean | null>(null);
+  // The ids of the offer's models ticked on the receipt, every absent one
+  // to begin with, and the ids the window answered with.
+  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [accepted, setAccepted] = useState<Set<string> | null>(null);
   // Why a pack that landed stays unselected, from the step that said so.
   const [packNote, setPackNote] = useState<string | null>(null);
   // The models as the last pulling step listed them, kept past it.
@@ -351,7 +407,10 @@ export function App() {
   }, [step.stage]);
 
   useEffect(() => {
-    if (step.stage === 'offering') setOffer(step.offer);
+    if (step.stage === 'offering') {
+      setOffer(step.offer);
+      setChosen(new Set(step.offer.models.filter((m) => !m.present).map((m) => m.id)));
+    }
     if (step.stage === 'pack' && step.note) setPackNote(step.note);
     if (step.stage === 'pulling') setLastPulls(step.models);
     if (step.stage !== 'failed') setInstallProgress(installFraction(step));
@@ -362,10 +421,17 @@ export function App() {
     void invoke<string | null>('pick_directory', { current: directory }).then((picked) => {
       if (picked) setDirectory(picked);
     });
-  const answer = (models: boolean) => {
+  const answer = (models: Set<string>) => {
     setAccepted(models);
-    void invoke('accept', { models });
+    void invoke('accept', { models: [...models] });
   };
+  const toggle = (id: string) =>
+    setChosen((now) => {
+      const next = new Set(now);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   const close = () => void getCurrentWindow().close();
 
   const at: Stage = step.stage === 'failed' ? step.at : step.stage;
@@ -412,13 +478,15 @@ export function App() {
             past('pulling') ? { ...p, received: p.bytes, state: 'present' } : p,
           )
         : accepted && offer
-          ? offer.models.map((m) => ({
-              id: m.id,
-              name: m.name,
-              bytes: m.bytes,
-              received: m.present ? m.bytes : 0,
-              state: m.present ? 'present' : 'waiting',
-            }))
+          ? offer.models
+              .filter((m) => accepted.has(m.id))
+              .map((m) => ({
+                id: m.id,
+                name: m.name,
+                bytes: m.bytes,
+                received: 0,
+                state: 'waiting',
+              }))
           : null;
   const packState: RowState = !pack
     ? 'pending'
@@ -440,11 +508,11 @@ export function App() {
       setSetupProgress(setupTotal > 0 ? setupReceived / setupTotal : 0);
   }, [step, setupTotal, setupReceived]);
 
-  const toDownload = offer
-    ? (offer.pack?.bytes ?? 0) +
-      offer.models.filter((m) => !m.present).reduce((sum, m) => sum + m.bytes, 0)
-    : 0;
-  const anyModel = offer ? offer.models.some((m) => !m.present) : false;
+  const offered = offer ? offer.models.filter((m) => !m.present) : [];
+  const toDownload =
+    (offer?.pack?.bytes ?? 0) +
+    offered.filter((m) => chosen.has(m.id)).reduce((sum, m) => sum + m.bytes, 0);
+  const allChosen = offered.length > 0 && offered.every((m) => chosen.has(m.id));
   const device = offer?.devices[0];
 
   const cards: WalkthroughCard[] = product
@@ -505,10 +573,17 @@ export function App() {
         },
         {
           title: 'Your setup',
-          text: `${product.name} picks the models that fit this computer and keeps them up to date. You can pick any model yourself in the Server settings later.`,
+          text: `${product.name} picks the models that fit this computer and keeps them up to date. It needs them, unless another computer running ${product.name} Server lends its own. You can pick others in the Server settings later.`,
           body: offer ? (
-            <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'center',
+                  flexWrap: 'wrap',
+                  gap: '6px 22px',
+                }}
+              >
                 <Spec
                   icon={<GraphicsGlyph size={14} />}
                   value={
@@ -519,46 +594,48 @@ export function App() {
                 />
                 <Spec icon={<MemoryGlyph size={14} />} value={mebibytes(offer.memoryMib)} />
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {offer.pack && (
-                  <StageRow
-                    state="pending"
+                  <PickRow
+                    checked
+                    fixed
                     mark={<BrandMark brand="nvidia" size={16} />}
-                    label={`${offer.pack.framework} engine for ${offer.pack.make} graphics`}
-                    detail={`${gigabytes(offer.pack.bytes)} · installs`}
+                    label={`${offer.pack.framework} engine`}
+                    detail={gigabytes(offer.pack.bytes)}
                   />
                 )}
                 {offer.models.map((m) => (
-                  <StageRow
+                  <PickRow
                     key={m.id}
-                    state={m.present ? 'done' : 'pending'}
+                    checked={m.present || chosen.has(m.id)}
+                    fixed={m.present}
                     mark={<ModelMark id={m.id} name={m.name} />}
                     label={m.name}
                     detail={m.present ? 'on this computer' : gigabytes(m.bytes)}
+                    onToggle={() => toggle(m.id)}
                   />
                 ))}
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'flex-end',
-                  padding: '0 2px',
-                  fontSize: 'var(--fs-row)',
-                  color: 'var(--text)',
-                }}
-              >
-                {`${gigabytes(toDownload)} to download`}
+                {offered.length > 1 && (
+                  <PickRow
+                    checked={allChosen}
+                    label="Select all"
+                    detail={`${gigabytes(toDownload)} to download`}
+                    onToggle={() =>
+                      setChosen(allChosen ? new Set() : new Set(offered.map((m) => m.id)))
+                    }
+                  />
+                )}
               </div>
             </div>
           ) : undefined,
-          nextLabel: anyModel ? 'Download' : 'Continue',
+          nextLabel: offered.length > 0 ? 'Download' : 'Continue',
           nextDisabled: step.stage !== 'offering',
-          ...(anyModel && {
+          ...(offered.length > 0 && {
             aside: {
               label: 'Skip',
               onPress: () => {
                 if (step.stage === 'offering') {
-                  answer(false);
+                  answer(new Set());
                   setIndex(3);
                 }
               },
@@ -694,7 +771,7 @@ export function App() {
           index={index}
           onIndex={(next) => {
             if (index === 0 && next === 1) begin();
-            if (index === 2 && next === 3 && step.stage === 'offering') answer(true);
+            if (index === 2 && next === 3 && step.stage === 'offering') answer(chosen);
             setIndex(next);
           }}
           onClose={close}

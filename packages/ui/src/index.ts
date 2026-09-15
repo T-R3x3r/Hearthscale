@@ -196,6 +196,8 @@ export {
   FolderGlyph,
   GraphicsGlyph,
   MemoryGlyph,
+  CheckedGlyph,
+  UncheckedGlyph,
   DocGlyph,
   BackGlyph,
   ForwardGlyph,
