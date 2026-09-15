@@ -201,7 +201,7 @@ impl AppState {
             if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
                 row.installing = Some(Progress {
                     received_bytes: 0,
-                    total_bytes: spec.assets.iter().map(|a| a.bytes).sum(),
+                    total_bytes: crate::engines::fetch_bytes(&spec),
                 });
             }
         }

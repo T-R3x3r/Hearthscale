@@ -23,6 +23,8 @@ import {
   CheckGlyph,
   CloseGlyph,
   FolderGlyph,
+  GraphicsGlyph,
+  MemoryGlyph,
   RetryGlyph,
   SettingsButton,
   Walkthrough,
@@ -228,29 +230,23 @@ function StageRow({
   );
 }
 
-/** A paragraph of the receipt's explanation. */
-function Prose({ children }: { children: ReactNode }) {
+/** One fact of the machine as a glass chip: its mark and its words. */
+function Spec({ icon, value }: { icon: ReactNode; value: string }) {
   return (
-    <span style={{ fontSize: 'var(--fs-row)', lineHeight: 1.55, color: 'var(--mut)' }}>
-      {children}
-    </span>
-  );
-}
-
-/** One fact of the machine: its name and its value. */
-function Spec({ label, value }: { label: string; value: string }) {
-  return (
-    <div
+    <span
+      className="hs-glassbtn hs-inktext"
       style={{
-        display: 'flex',
-        gap: 12,
-        padding: '4px 2px',
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 8,
+        padding: '6px 12px',
         fontSize: 'var(--fs-row)',
+        userSelect: 'none',
       }}
     >
-      <span style={{ flex: 'none', width: 72, color: 'var(--dim)' }}>{label}</span>
-      <span style={{ flex: 1, minWidth: 0, color: 'var(--text)' }}>{value}</span>
-    </div>
+      <span style={{ display: 'grid', placeItems: 'center', color: 'var(--mut)' }}>{icon}</span>
+      {value}
+    </span>
   );
 }
 
@@ -508,25 +504,20 @@ export function App() {
           nextDisabled: offer === null,
         },
         {
-          title: 'This computer',
+          title: 'Your setup',
+          text: `${product.name} picks the models that fit this computer and keeps them up to date. You can pick any model yourself in the Server settings later.`,
           body: offer ? (
-            <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <Prose>
-                {product.name} picks the models that fit this computer, and keeps that set up to
-                date as you use it. It works with a bundle of models for different jobs, and an app
-                that needs another one downloads it the same way. You can pick any model yourself in
-                the Server settings.
-              </Prose>
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <div style={{ marginTop: 20, display: 'flex', flexDirection: 'column', gap: 20 }}>
+              <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: 8 }}>
                 <Spec
-                  label="Graphics"
+                  icon={<GraphicsGlyph size={14} />}
                   value={
                     device
                       ? `${device.name} · ${gigabytes(device.totalMib * 1024 * 1024)}`
-                      : 'No device answers the text engine'
+                      : 'No graphics device'
                   }
                 />
-                <Spec label="Memory" value={mebibytes(offer.memoryMib)} />
+                <Spec icon={<MemoryGlyph size={14} />} value={mebibytes(offer.memoryMib)} />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {offer.pack && (
@@ -542,7 +533,7 @@ export function App() {
                     key={m.id}
                     state={m.present ? 'done' : 'pending'}
                     mark={<ModelMark id={m.id} name={m.name} />}
-                    label={`${m.name} · ${m.role}`}
+                    label={m.name}
                     detail={m.present ? 'on this computer' : gigabytes(m.bytes)}
                   />
                 ))}

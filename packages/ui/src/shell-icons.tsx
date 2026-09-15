@@ -203,6 +203,10 @@ export const PanelOpenGlyph = glyph('panel-open', 'M3 3.5h14v13H3v-13Zm1.7 1.7v9
 export const MarketGlyph = remix('market', 'apps-fill');
 /** File-tree folder. @category Icons */
 export const FolderGlyph = remix('folder', 'folder-line');
+/** A machine's graphics device. @category Icons */
+export const GraphicsGlyph = remix('graphics', 'cpu-line');
+/** A machine's memory. @category Icons */
+export const MemoryGlyph = remix('memory', 'ram-line');
 /** File-tree document. @category Icons */
 export const DocGlyph = remix('doc', 'file-fill');
 /** Browser back. @category Icons */

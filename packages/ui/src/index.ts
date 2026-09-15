@@ -194,6 +194,8 @@ export {
   PanelOpenGlyph,
   MarketGlyph,
   FolderGlyph,
+  GraphicsGlyph,
+  MemoryGlyph,
   DocGlyph,
   BackGlyph,
   ForwardGlyph,

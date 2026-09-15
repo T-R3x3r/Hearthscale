@@ -23,6 +23,36 @@ pub struct Asset {
     pub url: String,
     pub sha256: String,
     pub bytes: u64,
+    /// The libraries the archive carries that a machine may already hold
+    /// on its path — a vendor's runtime — in which case the archive is not
+    /// fetched, since the loader finds them where they are.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub libraries: Vec<String>,
+}
+
+/// Whether every library the asset carries is already on this machine's
+/// path, so the asset need not be fetched. An asset that names none is
+/// always fetched.
+pub fn carried(asset: &Asset) -> bool {
+    if asset.libraries.is_empty() {
+        return false;
+    }
+    let dirs: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    asset
+        .libraries
+        .iter()
+        .all(|name| dirs.iter().any(|dir| dir.join(name).is_file()))
+}
+
+/// The bytes an install of the row would fetch on this machine.
+pub fn fetch_bytes(spec: &EngineSpec) -> u64 {
+    spec.assets
+        .iter()
+        .filter(|a| !carried(a))
+        .map(|a| a.bytes)
+        .sum()
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -92,6 +122,9 @@ pub struct EngineRow {
     #[serde(flatten)]
     pub spec: EngineSpec,
     pub installed: bool,
+    /// What an install would download here: the assets less those the
+    /// machine already carries.
+    pub fetch_bytes: u64,
     pub status: Status,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub installing: Option<Progress>,
@@ -252,6 +285,7 @@ pub async fn load() -> Engines {
             survey(&spec).await.0
         };
         rows.push(EngineRow {
+            fetch_bytes: fetch_bytes(&spec),
             spec,
             installed,
             status,
@@ -369,6 +403,7 @@ impl Engines {
         let (_, arch) = host();
         for row in &mut self.rows {
             row.installed = binary(&row.spec).exists();
+            row.fetch_bytes = fetch_bytes(&row.spec);
             if row.spec.cpu.arch == arch {
                 row.status = survey(&row.spec).await.0;
             }
@@ -527,6 +562,14 @@ pub async fn install(
     // An engine pack is installed in one act; nothing cancels it part-way.
     let never = std::sync::atomic::AtomicBool::new(false);
     for asset in &spec.assets {
+        if carried(asset) {
+            tracing::info!(
+                "{}: {} already on this machine's path",
+                spec.name,
+                asset.libraries.join(", ")
+            );
+            continue;
+        }
         let name = asset.url.rsplit('/').next().unwrap_or("engine.zip");
         let archive = dir.join(name);
         let part = archive.with_extension("part");

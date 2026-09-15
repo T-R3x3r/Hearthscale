@@ -175,13 +175,6 @@ fn rows(doc: &Value) -> Vec<Value> {
     doc["engines"].as_array().cloned().unwrap_or_default()
 }
 
-fn total_bytes(row: &Value) -> u64 {
-    row["assets"]
-        .as_array()
-        .map(|a| a.iter().filter_map(|x| x["bytes"].as_u64()).sum())
-        .unwrap_or(0)
-}
-
 fn text(value: &Value) -> String {
     value.as_str().unwrap_or("").to_owned()
 }
@@ -353,7 +346,7 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
             selection: format!("{}@{}", text(&row["name"]), text(&row["build"])),
             framework: text(&row["gpu"]["framework"]),
             make,
-            bytes: total_bytes(&row),
+            bytes: row["fetchBytes"].as_u64().unwrap_or(0),
         })
     });
 

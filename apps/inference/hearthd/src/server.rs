@@ -738,7 +738,7 @@ async fn local_engines_install(
         }
         row.installing = Some(crate::engines::Progress {
             received_bytes: 0,
-            total_bytes: row.spec.assets.iter().map(|a| a.bytes).sum(),
+            total_bytes: crate::engines::fetch_bytes(&row.spec),
         });
         row.spec.clone()
     };

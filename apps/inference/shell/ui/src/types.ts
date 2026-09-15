@@ -42,6 +42,8 @@ export interface EngineRow {
   default: boolean;
   gpu: { make: string | null; framework: string };
   installed: boolean;
+  /** What an install would download here. */
+  fetchBytes: number;
   status: { state: string; reason?: string };
   installing?: { receivedBytes: number; totalBytes: number };
 }
