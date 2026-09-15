@@ -10,7 +10,7 @@ fn main() {
     resource
         .set_icon("icon.ico")
         .set("ProductName", "Hearthscale Server")
-        .set("FileDescription", "Hearthscale inference engine")
+        .set("FileDescription", "Hearthscale Server")
         .set("CompanyName", "Hearthscale");
     resource.compile().expect("the Windows resources compile");
 }
