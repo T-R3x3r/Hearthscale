@@ -270,6 +270,7 @@ function PickRow({
   return (
     <span
       className={`hs-glassbtn hs-inktext${fixed ? '' : ' hs-hovink'}`}
+      data-ticked={checked ? 'true' : 'false'}
       onClick={fixed ? undefined : onToggle}
       style={{
         minHeight: 36,
@@ -573,7 +574,7 @@ export function App() {
         },
         {
           title: 'Your setup',
-          text: `${product.name} picks the models that fit this computer and keeps them up to date. It needs them, unless another computer running ${product.name} Server lends its own. You can pick others in the Server settings later.`,
+          text: `${product.name} picks the best models for your computer. You may not install any models here if you plan to use ${product.name} Server on a separate device and connect them. You are also free to install any model you want from the Server settings.`,
           body: offer ? (
             <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div
@@ -586,11 +587,7 @@ export function App() {
               >
                 <Spec
                   icon={<GraphicsGlyph size={14} />}
-                  value={
-                    device
-                      ? `${device.name} · ${gigabytes(device.totalMib * 1024 * 1024)}`
-                      : 'No graphics device'
-                  }
+                  value={device ? device.name : 'No graphics device'}
                 />
                 <Spec icon={<MemoryGlyph size={14} />} value={mebibytes(offer.memoryMib)} />
               </div>

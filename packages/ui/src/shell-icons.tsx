@@ -208,9 +208,9 @@ export const GraphicsGlyph = remix('graphics', 'cpu-line');
 /** A machine's memory. @category Icons */
 export const MemoryGlyph = remix('memory', 'ram-line');
 /** A box that is ticked. @category Icons */
-export const CheckedGlyph = remix('checked', 'checkbox-fill');
+export const CheckedGlyph = remix('checked', 'checkbox-circle-fill');
 /** A box that is not ticked. @category Icons */
-export const UncheckedGlyph = remix('unchecked', 'checkbox-blank-line');
+export const UncheckedGlyph = remix('unchecked', 'checkbox-blank-circle-line');
 /** File-tree document. @category Icons */
 export const DocGlyph = remix('doc', 'file-fill');
 /** Browser back. @category Icons */
