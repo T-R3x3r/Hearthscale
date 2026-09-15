@@ -367,6 +367,20 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
                 bytes: 3_268_329_184,
                 present: false,
             },
+            Model {
+                id: "stable-diffusion-v1-5/sd-1-5".to_string(),
+                name: "Stable Diffusion 1.5".to_string(),
+                role: "image".to_string(),
+                bytes: 4_265_146_304,
+                present: false,
+            },
+            Model {
+                id: "ggml-org/whisper-large-v3".to_string(),
+                name: "Whisper Large v3".to_string(),
+                role: "voice".to_string(),
+                bytes: 1_550_000_000,
+                present: false,
+            },
         ],
     };
     let chosen = ask(app, &offer)?;
