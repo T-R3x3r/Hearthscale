@@ -574,7 +574,7 @@ export function App() {
         },
         {
           title: 'Your setup',
-          text: `${product.name} picks the best models for your computer. You may not install any models here if you plan to use ${product.name} Server on a separate device and connect them. You are also free to install any model you want from the Server settings.`,
+          text: `${product.name} picks the best models for your computer. Skip them if a separate device running ${product.name} Server will provide them. Any model can be added later in the Server settings.`,
           body: offer ? (
             <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div
