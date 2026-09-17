@@ -16,14 +16,30 @@ const OS_MARK: Record<Os, Brand> = { macOS: 'apple', Windows: 'microsoft', Linux
 function GetButton() {
   const os = visitorOs();
   return (
-    <Button variant="gold" size="lg" icon={<BrandMark brand={OS_MARK[os]} size={17} />}>
-      Get Hearthscale for {os}
-    </Button>
+    <div className="site-get">
+      <Button
+        variant="gold"
+        size="lg"
+        icon={
+          <span className="site-os-tile">
+            <BrandMark brand={OS_MARK[os]} size={12} />
+          </span>
+        }
+      >
+        Get Hearthscale for {os}
+      </Button>
+      <a href="#" className="site-more">
+        More platforms
+      </a>
+    </div>
   );
 }
 
-/** Marks every `site-reveal` element revealed the first time it scrolls
- *  into view; the stylesheet fades and lifts it in. */
+/**
+ * Reveals every `site-reveal` element the first time it scrolls into view:
+ * the stylesheet lifts its items in from below, each on its own delay. What
+ * is already on screen at load reveals on the first frame.
+ */
 function useReveal() {
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -34,15 +50,45 @@ function useReveal() {
           observer.unobserve(entry.target);
         }
       },
-      { threshold: 0.25 },
+      { threshold: 0.2 },
     );
-    for (const el of document.querySelectorAll('.site-reveal')) observer.observe(el);
-    return () => observer.disconnect();
+    const frame = requestAnimationFrame(() => {
+      for (const el of document.querySelectorAll('.site-reveal')) observer.observe(el);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
   }, []);
 }
 
+/** The id of the section under the middle of the window, if it is one of `ids`. */
+function useCurrentSection(ids: string[]): string | null {
+  const [current, setCurrent] = useState<string | null>(null);
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) setCurrent(entry.target.id);
+          else setCurrent((was) => (was === entry.target.id ? null : was));
+        }
+      },
+      { rootMargin: '-45% 0px -45% 0px' },
+    );
+    for (const id of ids) {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [ids]);
+  return current;
+}
+
+const SECTIONS = ['apps', 'models'];
+
 function Nav() {
   const [scrolled, setScrolled] = useState(false);
+  const current = useCurrentSection(SECTIONS);
   useEffect(() => {
     const read = () => setScrolled(window.scrollY > 40);
     read();
@@ -56,8 +102,12 @@ function Nav() {
           <Lockup />
         </a>
         <nav className="site-nav-links" aria-label="Site">
-          <a href="#apps">Apps</a>
-          <a href="#models">Models</a>
+          <a href="#apps" data-current={current === 'apps'}>
+            Apps
+          </a>
+          <a href="#models" data-current={current === 'models'}>
+            Models
+          </a>
           <a href="/docs/">Docs</a>
           <a href="#">Pricing</a>
         </nav>
@@ -72,17 +122,25 @@ function Nav() {
 
 function Hero() {
   return (
-    <section className="site-hero">
+    <section className="site-hero site-reveal">
       <div className="site-wrap site-hero-copy">
-        <h1 className="site-h1">Own your intelligence.</h1>
-        <p className="site-lead">
+        <h1 className="site-h1 site-reveal-item">Own your intelligence.</h1>
+        <p
+          className="site-lead site-reveal-item"
+          style={{ '--delay': '0.1s' } as React.CSSProperties}
+        >
           A model on your computer, an app that stays out of the way.
           <br />
           Nothing leaves unless you send it.
         </p>
-        <GetButton />
+        <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
+          <GetButton />
+        </div>
       </div>
-      <div className="site-wrap site-hero-shot">
+      <div
+        className="site-wrap site-hero-shot site-reveal-item site-reveal-far"
+        style={{ '--delay': '0.35s' } as React.CSSProperties}
+      >
         <div className="site-shot">
           <img src="/shots/chat.png" alt="Hearthscale with Ash answering a question" />
         </div>
@@ -94,7 +152,7 @@ function Hero() {
 function Statement() {
   return (
     <section className="site-wrap site-statement site-reveal">
-      <h2 className="site-big">
+      <h2 className="site-big site-reveal-item site-reveal-text">
         Runs here.
         <br />
         Stays here.
@@ -117,10 +175,19 @@ function Row({
   return (
     <article id={id} className="site-row site-reveal" data-flip={flip}>
       <div className="site-row-copy">
-        <h3 className="site-h3">{title}</h3>
-        <p className="site-body">{children}</p>
+        <h3 className="site-h3 site-reveal-item">{title}</h3>
+        <p
+          className="site-body site-reveal-item"
+          style={{ '--delay': '0.12s' } as React.CSSProperties}
+        >
+          {children}
+        </p>
       </div>
-      <div className="site-placeholder site-glass" aria-hidden="true" />
+      <div
+        className="site-placeholder site-glass site-reveal-item site-reveal-far"
+        style={{ '--delay': '0.2s' } as React.CSSProperties}
+        aria-hidden="true"
+      />
     </article>
   );
 }
@@ -148,12 +215,15 @@ function Rows() {
 function Close() {
   return (
     <section className="site-wrap site-close site-reveal">
-      <Mark width={54} height={42} />
-      <h2 className="site-h2">Bring your AI home.</h2>
-      <GetButton />
-      <a href="/docs/" className="site-link">
-        Read the docs
-      </a>
+      <div className="site-reveal-item">
+        <Mark width={54} height={42} />
+      </div>
+      <h2 className="site-h2 site-reveal-item" style={{ '--delay': '0.1s' } as React.CSSProperties}>
+        Bring your AI home.
+      </h2>
+      <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
+        <GetButton />
+      </div>
     </section>
   );
 }
