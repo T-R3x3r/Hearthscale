@@ -590,6 +590,12 @@
   background: color-mix(in srgb, var(--bg) 60%, transparent);
 }
 
+/* The light scheme's hairline token is a shade of its own background and
+   vanishes here, so the footer takes the popup rim instead. */
+.site[data-theme='light'] .site-footer {
+  border-top-color: var(--tipline);
+}
+
 .site-footer-grid {
   display: grid;
   grid-template-columns: 2fr repeat(4, 1fr);
