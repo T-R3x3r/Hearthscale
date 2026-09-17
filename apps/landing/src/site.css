@@ -290,19 +290,18 @@
 }
 
 .site-os-tile {
-  position: relative;
-  display: block;
+  display: flex;
   flex: none;
   width: 22px;
   height: 22px;
   background: #fff;
 }
 
-/* The mark is a pixel larger than the tile on every side: its squares then
-   start one pixel in, the same as the gap between them. */
+/* The mark is a pixel larger than the tile on every side, pulled in by the
+   same pixel all round: its squares then start one pixel in, the same as
+   the gap between them, and nothing is left to alignment. */
 .site-os-tile .hs-brand-mark {
-  position: absolute;
-  inset: -1px;
+  margin: -1px;
 }
 
 /* 2: the gold call to action as glass: a sheen over the top half, a bright
