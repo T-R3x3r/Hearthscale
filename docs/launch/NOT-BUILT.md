@@ -32,7 +32,8 @@ with internet disconnected before advertising this in onboarding.
 
 **2026-09-17.** `apps/landing` — the marketing page, the nineteen documentation
 pages of plan 11 and the site manifest — is deleted, and nothing of it is
-reused (the favicons moved to `web/brand/`, where the icon script writes them): the site and the web app are redesigned from a clean sheet
+reused (the favicons moved to `web/brand/`, where the icon script writes
+them): the site and the web app are redesigned from a clean sheet
 (`OPEN-QUESTIONS.md`, **The site and the web app are redesigned from a clean
 sheet**). Until the redesign lands, hearthscale.com answers only `/api/*` and
 `/ui/*`; the api's link page (`apps/api/src/routes/link.tsx`) is the one page it
