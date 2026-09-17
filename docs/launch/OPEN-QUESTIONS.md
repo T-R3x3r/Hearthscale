@@ -4384,8 +4384,9 @@ website placements are not selected yet.
 
 ## The site and the web app are redesigned from a clean sheet — 2026-09-17
 
-Everything in `apps/landing` — the marketing page, the documentation pages,
-the favicons — is deleted, and nothing of it is reused in the redesign. The
+Everything in `apps/landing` — the marketing page, the documentation pages —
+is deleted, and nothing of it is reused in the redesign; the favicons, which
+still carry the unchanged mark, move to `web/brand/`. The
 api's link page, the one sign-in the product has, stays as it is until its
 own redesign. The design-system components only the site rendered
 (`ChatBubble`, `HearthAvatar` and its rig, `StatusDot`, `MenuGlyph`,

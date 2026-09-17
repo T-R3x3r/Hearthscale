@@ -4,8 +4,8 @@
 `icon.svg` is the tile: the mark on a white rounded square in Apple's icon
 grid. It becomes the macOS .icns, the Linux PNG sets and the tile PNGs here.
 `mark.svg` is the bare mark; scaled to the width of a transparent square less
-one pixel each side, it becomes the Windows icons: gold for the client, white
-for Hearthscale Server.
+one pixel each side, it becomes the Windows icons, gold for the client and
+white for Hearthscale Server, and the favicons here.
 
 The constants below mirror the two SVGs exactly. If you change the mark or
 the palette, change the tokens in `.design-sync/conventions.md` first, then
@@ -131,4 +131,8 @@ if __name__ == "__main__":
     render_mark(256, WHITE).save(SERVER / "icon-win-256.png")
     render_mark(32, WHITE).save(SERVER / "tray.png")
 
-    print("Wrote the tiles and the Windows icons of both programs")
+    favicons = [render_mark(n) for n in [16, 32, 48]]
+    for f in favicons:
+        f.save(BRAND / f"favicon-{f.size[0]}.png")
+    write_ico(BRAND / "favicon.ico", favicons)
+    print("Wrote the tiles, the Windows icons of both programs and the favicons")
