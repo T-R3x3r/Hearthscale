@@ -146,9 +146,9 @@ function Hero({ scheme }: { scheme: Scheme }) {
           className="site-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          Local AI, without the setup. Any computer becomes your AI server.
+          The local AI engine behind your agents and apps.
           <br />
-          Free, private, and the engine behind agents and apps that run locally.
+          Free, private, and no setup. Runs on any computer you own.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
           <GetButton />
