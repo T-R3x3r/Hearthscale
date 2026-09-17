@@ -329,7 +329,11 @@
     background-color var(--dur-fast) var(--ease);
 }
 
-.site-nav-links a {
+.site-nav-links a,
+.site-nav-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   padding: 7px 13px;
   border-radius: var(--r-row);
   border: var(--bw) solid transparent;
@@ -338,9 +342,6 @@
 .site-nav-links a:hover,
 .site-nav-actions a:hover {
   color: var(--text);
-}
-
-.site-nav-links a:hover {
   background: var(--hov);
   box-shadow: inset 0 1px 0 var(--glossline);
 }

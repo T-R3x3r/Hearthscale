@@ -127,9 +127,10 @@ function Nav() {
           <a href="#">Enterprise</a>
         </nav>
         <div className="site-nav-actions">
-          <Button size="sm" icon={<PersonGlyph size={14} />}>
+          <a href="#">
+            <PersonGlyph size={15} />
             Account
-          </Button>
+          </a>
         </div>
       </div>
     </header>
