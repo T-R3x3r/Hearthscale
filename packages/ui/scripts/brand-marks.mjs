@@ -81,6 +81,8 @@ const SOURCES = {
   supabase: 'simple:supabase',
   vercel: 'simple:vercel',
   sentry: 'simple:sentry',
+  apple: 'simple:apple',
+  linux: 'simple:linux',
 };
 
 const entries = Object.entries(SOURCES).map(([brand, source]) => {

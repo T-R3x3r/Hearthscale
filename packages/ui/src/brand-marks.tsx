@@ -61,6 +61,8 @@ export const BRAND_NAMES = {
   supabase: 'Supabase',
   vercel: 'Vercel',
   sentry: 'Sentry',
+  apple: 'Apple',
+  linux: 'Linux',
 } as const;
 
 /** A brand's logo, square, at `size`. @category Icons */
