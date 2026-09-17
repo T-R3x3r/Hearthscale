@@ -11,17 +11,17 @@
  */
 @layer site {
   .site a {
-    color: var(--fg);
+    color: var(--text);
     text-decoration: none;
   }
 
   .site a:hover {
-    color: var(--gold);
+    color: var(--accent);
   }
 
   .site a.no-tint,
   .site a.no-tint:hover {
-    color: var(--fg);
+    color: var(--text);
   }
 
   .site ::selection {
@@ -29,7 +29,7 @@
   }
 
   .site :focus-visible {
-    outline: 2px solid var(--gold);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -53,11 +53,11 @@
 
   .site a.site-link {
     font-size: 13.5px;
-    color: var(--fg2);
+    color: var(--mut);
   }
 
   .site a.site-link:hover {
-    color: var(--gold);
+    color: var(--accent);
   }
 
   /* The fixed bar's inner row. On phones the lockup hugs the edge (it carries
@@ -86,9 +86,9 @@
     height: 36px;
     place-items: center;
     border: 0;
-    border-radius: var(--r-sm);
+    border-radius: var(--r-ctl);
     background: transparent;
-    color: var(--fg2);
+    color: var(--mut);
     cursor: pointer;
   }
 
@@ -212,8 +212,8 @@
     height: 32px;
     flex: none;
     place-items: center;
-    border-radius: var(--r-sm);
-    color: var(--fg2);
+    border-radius: var(--r-ctl);
+    color: var(--mut);
   }
 
   .site .mock-body {

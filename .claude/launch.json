@@ -2,24 +2,33 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "web",
-      "runtimeExecutable": "node",
+      "name": "landing",
+      "runtimeExecutable": "pnpm",
       "runtimeArgs": [
-        "--env-file-if-exists=.env.local",
-        "node_modules/vite/bin/vite.js",
+        "--filter",
+        "@hearthscale/landing",
+        "exec",
+        "vite",
         "--port",
-        "5173",
+        "5175",
         "--strictPort"
       ],
-      "cwd": "apps/web",
-      "port": 5173
+      "port": 5175
     },
     {
-      "name": "web-preview",
-      "runtimeExecutable": "node",
-      "runtimeArgs": ["node_modules/vite/bin/vite.js", "preview", "--port", "4173", "--strictPort"],
-      "cwd": "apps/web",
-      "port": 4173
+      "name": "server-ui",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@hearthscale/inference-ui",
+        "exec",
+        "vite",
+        "--port",
+        "5176",
+        "--strictPort",
+        "--force"
+      ],
+      "port": 5176
     }
   ]
 }

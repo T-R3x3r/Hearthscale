@@ -10,8 +10,8 @@ import type { ReactNode } from 'react';
 export function Notice({ children }: { children: ReactNode }) {
   return (
     <div
-      className="hs-notice inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-(--r) border px-[13px] py-[9px] text-[13px]"
-      style={{ borderColor: 'var(--line)', color: 'var(--fg2)' }}
+      className="hs-notice inline-flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-(--r-row) border px-[13px] py-[9px] text-[13px]"
+      style={{ borderColor: 'var(--line)', color: 'var(--mut)' }}
     >
       {children}
     </div>
@@ -25,7 +25,7 @@ export function GoldActionButton({ onClick, children }: { onClick: () => void; c
     <button
       type="button"
       onClick={onClick}
-      className="hs-gold-action-button hs-gold-text cursor-pointer border-0 bg-transparent p-0 text-[13px] underline decoration-(--gold) underline-offset-3"
+      className="hs-gold-action-button hs-gold-text cursor-pointer border-0 bg-transparent p-0 text-[13px] underline decoration-(--accent) underline-offset-3"
     >
       {children}
     </button>

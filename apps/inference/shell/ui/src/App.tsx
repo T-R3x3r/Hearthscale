@@ -136,7 +136,6 @@ export function App() {
 
   return (
     <div
-      className="hs-shell"
       style={{
         position: 'relative',
         height: '100vh',

@@ -26,9 +26,9 @@ function systemTheme(): 'light' | 'dark' {
 /**
  * The theme scope every Hearthscale surface must be rendered inside.
  *
- * Each palette variable (`--bg`, `--fg`, `--gold`, `--grad`, `--line`, …) is
- * defined on `.hs-app`, so a component rendered outside this root inherits
- * nothing and paints unstyled. Wrap the whole app once, at the top.
+ * Every token (`--bg`, `--text`, `--accent`, `--win`, `--line`, …) is defined on
+ * `.hs-shell`, so a component rendered outside this root inherits nothing and
+ * paints unstyled. Wrap the whole app once, at the top.
  *
  * ```tsx
  * <ThemeRoot theme="system" style={{ minHeight: '100dvh' }}>
@@ -63,7 +63,7 @@ export function ThemeRoot({
 
   return (
     <div
-      className={className ? `hs-app ${className}` : 'hs-app'}
+      className={className ? `hs-shell ${className}` : 'hs-shell'}
       data-theme={resolved}
       style={style}
     >

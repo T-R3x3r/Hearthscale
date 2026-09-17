@@ -6,18 +6,19 @@ comparable ecosystems is undocumented class names that move. Renaming or
 removing one is a break under the policy of `docs/archive/PLATFORM.md` §7.5 — one
 major per release train, named in the release notes. Adding a name is free.
 
-Scopes:
+Scope:
 
-- **`.hs-app`** is the product theme root (`<ThemeRoot>`); `data-theme`
-  selects the palette. Nothing leaks into a page that does not opt in.
-- **`.hs-shell`** is the desktop client's glass frame; its palette is the
-  token set on `.hs-shell` / `.hs-shell[data-theme='light']`.
+- **`.hs-shell`** is the theme root (`<ThemeRoot>`), the glass frame every
+  surface renders in; its palette is the token set on `.hs-shell` /
+  `.hs-shell[data-theme='light']`. Nothing leaks into a page that does not
+  opt in.
 
 ## Shell frame
 
 | Class                                              | Marks                                                             |
 | -------------------------------------------------- | ----------------------------------------------------------------- |
-| `hs-shell`                                         | the frame root carrying the shell token set                       |
+| `hs-shell`                                         | the theme root carrying the token set                             |
+| `hs-shell-frame`                                   | the desktop window's frame; its `data-*` carry the frame's states |
 | `hs-side`                                          | the sidebar column                                                |
 | `hs-plugrow`                                       | one app row in the sidebar                                        |
 | `hs-projrow`                                       | a project row in the sidebar                                      |
@@ -101,20 +102,11 @@ Scopes:
 ## Product components (`packages/ui/src`)
 
 One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
-`hs-code-block`, `hs-composer`, `hs-conversation-row`, `hs-decisions-card`,
-`hs-diagram`, `hs-download-button`, `hs-agent-error-card`, `hs-hearth-avatar`,
-`hs-hearth-pulse`, `hs-icon-button`, `hs-list-row`, `hs-lockup`,
-`hs-stacked-lockup`, `hs-mark`, `hs-menu-item`, `hs-menu-separator`,
-`hs-modal`, `hs-modal-backdrop`, `hs-mono-label`, `hs-notice`,
-`hs-option-number`, `hs-page-header`, `hs-page-title`, `hs-permission-card`,
-`hs-plan-row`, `hs-pulse`, `hs-question-card`, `hs-section-label`,
-`hs-segmented-control`, `hs-setting-row`, `hs-sheet`, `hs-sheet-backdrop`,
-`hs-sidebar-item`, `hs-terminal`, `hs-text-field`,
-`hs-timeline-entry`, `hs-timeline-stub`, `hs-timeline-collapse`,
-`hs-timeline-collapse-strip`, `hs-tool-chip`,
-`hs-web-search-card`, `hs-working-status`, `hs-gold-text`, `hs-gold-link`,
-`hs-gold-action-button`, `hs-relay-indicator`, `hs-avatar`, `hs-eye`,
-`hs-blink`.
+`hs-code-block`, `hs-diagram`, `hs-hearth-avatar`, `hs-hearth-pulse`,
+`hs-icon-button`, `hs-lockup`, `hs-mark`, `hs-modal`, `hs-modal-backdrop`,
+`hs-mono-label`, `hs-notice`, `hs-page-title`, `hs-permission-card`,
+`hs-pulse`, `hs-terminal`, `hs-text-field`, `hs-gold-text`,
+`hs-gold-action-button`, `hs-eye`, `hs-blink`.
 
 ## Rules
 

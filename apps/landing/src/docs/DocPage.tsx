@@ -75,7 +75,7 @@ export function DocPage({ entry, all }: { entry: DocEntry; all: DocEntry[] }) {
       <div
         style={{
           background: 'var(--bg)',
-          color: 'var(--fg)',
+          color: 'var(--text)',
           fontFamily: 'var(--font-app)',
           minHeight: '100dvh',
           display: 'flex',

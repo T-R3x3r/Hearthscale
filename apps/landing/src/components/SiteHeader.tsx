@@ -58,7 +58,7 @@ export function SiteHeader() {
           left: 0,
           right: 0,
           zIndex: 60,
-          background: 'var(--side)',
+          background: 'var(--glass)',
           borderBottom: '1px solid var(--line)',
         }}
       >

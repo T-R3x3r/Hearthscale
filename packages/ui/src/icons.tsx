@@ -342,7 +342,7 @@ export function StatusDot({ size = 8, on = true, ring = false }: StatusDotProps)
         height: size,
         flexShrink: 0,
         borderRadius: '50%',
-        background: on ? 'var(--grad)' : 'var(--fg3)',
+        background: on ? 'var(--accent-grad)' : 'var(--dim)',
         boxShadow: on && ring ? '0 0 0 3px rgba(255,157,46,.18)' : undefined,
       }}
     />

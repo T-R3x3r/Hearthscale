@@ -49,14 +49,14 @@ export function Diagram({ source }: DiagramProps) {
           theme: 'base',
           fontFamily: token('--font-app'),
           themeVariables: {
-            background: token('--panel2'),
-            primaryColor: token('--panel'),
-            primaryTextColor: token('--fg'),
-            primaryBorderColor: token('--line2'),
-            secondaryColor: token('--hover'),
-            tertiaryColor: token('--panel2'),
-            lineColor: token('--fg2'),
-            textColor: token('--fg'),
+            background: token('--card'),
+            primaryColor: token('--win'),
+            primaryTextColor: token('--text'),
+            primaryBorderColor: token('--cardb'),
+            secondaryColor: token('--hov'),
+            tertiaryColor: token('--card'),
+            lineColor: token('--mut'),
+            textColor: token('--text'),
           },
         });
         counter += 1;
@@ -82,8 +82,8 @@ export function Diagram({ source }: DiagramProps) {
   return (
     <div
       ref={host}
-      className="hs-diagram mb-3.5 overflow-x-auto rounded-(--r) border px-3.5 py-3"
-      style={{ borderColor: 'var(--line)', background: 'var(--panel2)' }}
+      className="hs-diagram mb-3.5 overflow-x-auto rounded-(--r-row) border px-3.5 py-3"
+      style={{ borderColor: 'var(--line)', background: 'var(--card)' }}
       dangerouslySetInnerHTML={svg === null ? undefined : { __html: svg }}
     />
   );

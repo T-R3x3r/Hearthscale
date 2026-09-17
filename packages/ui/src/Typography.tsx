@@ -23,7 +23,7 @@ export function MonoLabel({ children, size = 10, tracking = 0.12 }: MonoLabelPro
       style={{
         fontSize: size,
         letterSpacing: `${tracking}em`,
-        color: 'var(--fg3)',
+        color: 'var(--dim)',
       }}
     >
       {children}
@@ -58,7 +58,7 @@ export function PageTitle({ children, lead, hero = false }: PageTitleProps) {
         {children}
       </h1>
       {lead && (
-        <p className="m-0 mb-[26px] text-[14.5px]" style={{ color: 'var(--fg2)' }}>
+        <p className="m-0 mb-[26px] text-[14.5px]" style={{ color: 'var(--mut)' }}>
           {lead}
         </p>
       )}

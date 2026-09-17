@@ -1265,7 +1265,7 @@ export function Shell() {
   return (
     <>
       <div
-        className="hs-shell hs-shell-frame"
+        className="hs-shell-frame"
         data-collapsed={collapsed ? 'true' : 'false'}
         data-rdrag={rdrag ? 'true' : 'false'}
         data-sdrag={sdrag ? 'true' : 'false'}

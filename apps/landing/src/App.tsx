@@ -254,9 +254,9 @@ function DownloadCta() {
         justifyContent: 'center',
         gap: 8,
         padding: '12px 18px',
-        borderRadius: 'var(--r-sm)',
-        background: 'var(--grad)',
-        color: 'var(--goldink)',
+        borderRadius: 'var(--r-ctl)',
+        background: 'var(--accent-grad)',
+        color: 'var(--accent-ink)',
         fontSize: 14.5,
         fontWeight: 500,
         whiteSpace: 'nowrap',
@@ -283,9 +283,9 @@ function MockChatRow({ title, active = false }: { title: string; active?: boolea
         display: 'flex',
         alignItems: 'center',
         gap: 6,
-        borderRadius: 'var(--r)',
+        borderRadius: 'var(--r-row)',
         padding: '7px 6px 7px 8px',
-        ...(active ? { background: 'var(--hover)' } : {}),
+        ...(active ? { background: 'var(--hov)' } : {}),
       }}
     >
       <span
@@ -308,7 +308,7 @@ function MockChatRow({ title, active = false }: { title: string; active?: boolea
             width: 22,
             height: 22,
             placeItems: 'center',
-            color: 'var(--fg3)',
+            color: 'var(--dim)',
             opacity: 0.55,
           }}
         >
@@ -325,7 +325,7 @@ const mockSectionLabel: CSSProperties = {
   fontSize: 11,
   fontWeight: 600,
   letterSpacing: '.04em',
-  color: 'var(--fg3)',
+  color: 'var(--dim)',
 };
 
 /** A still of app.hearthscale.com, rebuilt from the shipped app's own layout. */
@@ -334,10 +334,10 @@ function AppMockup() {
     <div
       style={{
         border: '1px solid var(--line)',
-        borderRadius: 'var(--r-lg)',
+        borderRadius: 'var(--r-card)',
         overflow: 'hidden',
         background: 'var(--bg)',
-        boxShadow: 'var(--shadow)',
+        boxShadow: 'var(--shadow-pop)',
         textAlign: 'left',
       }}
     >
@@ -346,7 +346,7 @@ function AppMockup() {
           className="mock-side"
           style={{
             flexDirection: 'column',
-            background: 'var(--side)',
+            background: 'var(--glass)',
             borderRight: '1px solid var(--line)',
             padding: '12px 0 10px',
             minHeight: 0,
@@ -362,7 +362,7 @@ function AppMockup() {
                 placeItems: 'center',
                 width: 32,
                 height: 32,
-                color: 'var(--fg2)',
+                color: 'var(--mut)',
               }}
             >
               <SidebarIcon size={17} />
@@ -377,13 +377,13 @@ function AppMockup() {
               gap: 12,
               height: 38,
               padding: '0 8px',
-              borderRadius: 'var(--r)',
+              borderRadius: 'var(--r-row)',
               fontSize: 14,
               fontWeight: 500,
             }}
           >
             <span style={{ display: 'grid', width: 24, placeItems: 'center' }}>
-              <NewChatIcon size={18} stroke="var(--fg3)" />
+              <NewChatIcon size={18} stroke="var(--dim)" />
             </span>
             <span>New chat</span>
           </div>
@@ -395,13 +395,13 @@ function AppMockup() {
               gap: 12,
               height: 38,
               padding: '0 8px',
-              borderRadius: 'var(--r)',
+              borderRadius: 'var(--r-row)',
             }}
           >
             <span style={{ display: 'grid', width: 24, placeItems: 'center' }}>
-              <SearchIcon size={18} stroke="var(--fg3)" />
+              <SearchIcon size={18} stroke="var(--dim)" />
             </span>
-            <span style={{ fontSize: 13.5, color: 'var(--fg3)' }}>Search conversations</span>
+            <span style={{ fontSize: 13.5, color: 'var(--dim)' }}>Search conversations</span>
           </div>
 
           <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', padding: '14px 8px 4px' }}>
@@ -423,7 +423,7 @@ function AppMockup() {
                 gap: 12,
                 height: 38,
                 padding: '0 8px',
-                borderRadius: 'var(--r)',
+                borderRadius: 'var(--r-row)',
               }}
             >
               <span style={{ display: 'grid', width: 24, placeItems: 'center' }}>
@@ -449,7 +449,7 @@ function AppMockup() {
                     fontSize: 10,
                     letterSpacing: '.06em',
                     textTransform: 'uppercase',
-                    color: 'var(--fg3)',
+                    color: 'var(--dim)',
                     whiteSpace: 'nowrap',
                   }}
                 >
@@ -465,7 +465,7 @@ function AppMockup() {
                 gap: 12,
                 height: 38,
                 padding: '0 8px',
-                borderRadius: 'var(--r)',
+                borderRadius: 'var(--r-row)',
               }}
             >
               <span
@@ -476,8 +476,8 @@ function AppMockup() {
                   flex: 'none',
                   placeItems: 'center',
                   borderRadius: 5,
-                  border: '1px solid var(--line2)',
-                  background: 'var(--bubble)',
+                  border: '1px solid var(--cardb)',
+                  background: 'var(--bubu)',
                   fontSize: 10.5,
                   fontWeight: 600,
                 }}
@@ -492,12 +492,12 @@ function AppMockup() {
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
                   fontSize: 13,
-                  color: 'var(--fg2)',
+                  color: 'var(--mut)',
                 }}
               >
                 simon@hearthscale.com
               </span>
-              <ChevronUpIcon size={16} stroke="var(--fg3)" />
+              <ChevronUpIcon size={16} stroke="var(--dim)" />
             </div>
           </div>
         </aside>
@@ -529,9 +529,9 @@ function AppMockup() {
                 alignItems: 'center',
                 gap: 8,
                 border: '1px solid var(--line)',
-                background: 'var(--panel)',
-                color: 'var(--fg2)',
-                borderRadius: 'var(--r-sm)',
+                background: 'var(--win)',
+                color: 'var(--mut)',
+                borderRadius: 'var(--r-ctl)',
                 padding: '6px 10px',
                 fontSize: 12.5,
                 whiteSpace: 'nowrap',
@@ -551,7 +551,7 @@ function AppMockup() {
                 fontSize: 10,
                 letterSpacing: '.12em',
                 textTransform: 'uppercase',
-                color: 'var(--fg3)',
+                color: 'var(--dim)',
                 whiteSpace: 'nowrap',
               }}
             >
@@ -576,22 +576,22 @@ function AppMockup() {
                       fontFamily: 'var(--font-mono)',
                       fontSize: 10.5,
                       letterSpacing: '.04em',
-                      color: 'var(--fg3)',
+                      color: 'var(--dim)',
                     }}
                   >
                     QWEN3 14B · LOCAL
                   </span>
                 </div>
-                <div style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--fg)' }}>
+                <div style={{ fontSize: 15, lineHeight: 1.7, color: 'var(--text)' }}>
                   <p style={{ margin: '0 0 12px' }}>
                     Lemon chicken with spinach rice — one pan, about 35 minutes.
                   </p>
-                  <p style={{ margin: '0 0 12px', color: 'var(--fg2)' }}>
+                  <p style={{ margin: '0 0 12px', color: 'var(--mut)' }}>
                     Season the thighs and sear them skin-side down until the fat renders. Cook the
                     rice in the same pan with the lemon zest, then fold the spinach through at the
                     end so it keeps its colour.
                   </p>
-                  <p style={{ margin: 0, color: 'var(--fg2)' }}>
+                  <p style={{ margin: 0, color: 'var(--mut)' }}>
                     Want me to write it up as a recipe card and save it to your Documents folder?
                   </p>
                 </div>
@@ -612,9 +612,9 @@ function AppMockup() {
               <div
                 style={{
                   borderRadius: 18,
-                  background: 'var(--panel)',
-                  border: '1px solid var(--line2)',
-                  boxShadow: 'var(--shadow)',
+                  background: 'var(--win)',
+                  border: '1px solid var(--cardb)',
+                  boxShadow: 'var(--shadow-pop)',
                 }}
               >
                 <div
@@ -631,7 +631,7 @@ function AppMockup() {
                       minHeight: 44,
                       fontSize: 15.5,
                       lineHeight: 1.5,
-                      color: 'var(--fg3)',
+                      color: 'var(--dim)',
                     }}
                   >
                     Message your local model
@@ -651,8 +651,8 @@ function AppMockup() {
                       width: 32,
                       height: 32,
                       placeItems: 'center',
-                      borderRadius: 'var(--r)',
-                      color: 'var(--fg2)',
+                      borderRadius: 'var(--r-row)',
+                      color: 'var(--mut)',
                     }}
                   >
                     <PlusIcon size={20} />
@@ -664,7 +664,7 @@ function AppMockup() {
                       alignItems: 'center',
                       gap: 7,
                       padding: '0 9px',
-                      color: 'var(--fg2)',
+                      color: 'var(--mut)',
                     }}
                   >
                     <ToolsIcon size={20} />
@@ -681,8 +681,8 @@ function AppMockup() {
                       alignItems: 'center',
                       gap: 7,
                       padding: '0 9px',
-                      borderRadius: 'var(--r)',
-                      color: 'var(--fg)',
+                      borderRadius: 'var(--r-row)',
+                      color: 'var(--text)',
                     }}
                   >
                     <GuardIcon size={20} />
@@ -696,8 +696,8 @@ function AppMockup() {
                       width: 32,
                       height: 32,
                       placeItems: 'center',
-                      borderRadius: 'var(--r)',
-                      color: 'var(--fg3)',
+                      borderRadius: 'var(--r-row)',
+                      color: 'var(--dim)',
                       opacity: 0.5,
                     }}
                   >
@@ -711,7 +711,7 @@ function AppMockup() {
                   textAlign: 'center',
                   fontSize: 11,
                   lineHeight: 1.5,
-                  color: 'var(--fg3)',
+                  color: 'var(--dim)',
                 }}
               >
                 Hearthscale can make mistakes. Check important work and info.
@@ -856,7 +856,7 @@ function Faq() {
               cursor: 'pointer',
               textAlign: 'left',
               font: 'inherit',
-              color: 'var(--fg)',
+              color: 'var(--text)',
             }}
           >
             <span style={{ fontSize: 17, fontWeight: 600, letterSpacing: '-.015em' }}>{q}</span>
@@ -865,7 +865,7 @@ function Faq() {
                 display: 'grid',
                 placeItems: 'center',
                 flex: 'none',
-                color: 'var(--fg3)',
+                color: 'var(--dim)',
                 transform: open === i ? 'rotate(180deg)' : 'rotate(0deg)',
                 transition: 'transform .28s cubic-bezier(.22,1,.36,1)',
               }}
@@ -888,7 +888,7 @@ function Faq() {
                   padding: '0 0 22px',
                   fontSize: 15,
                   lineHeight: 1.7,
-                  color: 'var(--fg2)',
+                  color: 'var(--mut)',
                   maxWidth: '62ch',
                 }}
               >
@@ -953,14 +953,14 @@ function PlanCard({ plan }: { plan: Plan }) {
         display: 'flex',
         flexDirection: 'column',
         gap: 20,
-        border: `1px solid ${plan.current ? 'var(--gold)' : 'var(--line)'}`,
-        borderRadius: 'var(--r-lg)',
-        background: 'var(--panel)',
+        border: `1px solid ${plan.current ? 'var(--accent)' : 'var(--line)'}`,
+        borderRadius: 'var(--r-card)',
+        background: 'var(--win)',
         padding: 28,
       }}
     >
       <div>
-        <p style={{ margin: 0, fontSize: 14, color: 'var(--fg2)' }}>{plan.name}</p>
+        <p style={{ margin: 0, fontSize: 14, color: 'var(--mut)' }}>{plan.name}</p>
         <p
           style={{
             margin: '10px 0 0',
@@ -972,7 +972,7 @@ function PlanCard({ plan }: { plan: Plan }) {
         >
           {plan.price}
         </p>
-        <p style={{ margin: '8px 0 0', fontSize: 13.5, color: 'var(--fg3)' }}>{plan.note}</p>
+        <p style={{ margin: '8px 0 0', fontSize: 13.5, color: 'var(--dim)' }}>{plan.note}</p>
       </div>
       {plan.current ? (
         <Button
@@ -1004,9 +1004,9 @@ function PlanCard({ plan }: { plan: Plan }) {
           {plan.features.map((feature) => (
             <li
               key={feature}
-              style={{ display: 'flex', gap: 10, fontSize: 14.5, color: 'var(--fg2)' }}
+              style={{ display: 'flex', gap: 10, fontSize: 14.5, color: 'var(--mut)' }}
             >
-              <CheckIcon size={15} stroke={plan.current ? 'var(--gold)' : 'var(--fg3)'} />
+              <CheckIcon size={15} stroke={plan.current ? 'var(--accent)' : 'var(--dim)'} />
               {feature}
             </li>
           ))}
@@ -1024,7 +1024,7 @@ export function App() {
       <div
         style={{
           background: 'var(--bg)',
-          color: 'var(--fg)',
+          color: 'var(--text)',
           fontFamily: 'var(--font-app)',
           minHeight: '100dvh',
           overflowX: 'hidden',
@@ -1077,7 +1077,7 @@ export function App() {
                 margin: '28px 0 0',
                 fontSize: 'clamp(16px,1.5vw,19px)',
                 lineHeight: 1.55,
-                color: 'var(--fg2)',
+                color: 'var(--mut)',
                 maxWidth: '52ch',
               }}
             >
@@ -1126,7 +1126,7 @@ export function App() {
                       margin: 0,
                       fontSize: 14.5,
                       lineHeight: 1.6,
-                      color: 'var(--fg3)',
+                      color: 'var(--dim)',
                       maxWidth: '36ch',
                     }}
                   >
@@ -1167,7 +1167,7 @@ export function App() {
                   margin: '22px 0 0',
                   fontSize: 17,
                   lineHeight: 1.6,
-                  color: 'var(--fg2)',
+                  color: 'var(--mut)',
                   maxWidth: '62ch',
                   textWrap: 'pretty',
                 }}
@@ -1210,7 +1210,7 @@ export function App() {
                           lineHeight: 0.72,
                           fontWeight: 600,
                           letterSpacing: '-.05em',
-                          color: 'var(--gold)',
+                          color: 'var(--accent)',
                           display: 'block',
                           ...step.numStyle,
                         }}
@@ -1234,7 +1234,7 @@ export function App() {
                           margin: '10px 0 0',
                           fontSize: 15.5,
                           lineHeight: 1.65,
-                          color: 'var(--fg2)',
+                          color: 'var(--mut)',
                           maxWidth: '62ch',
                         }}
                       >
@@ -1281,8 +1281,8 @@ export function App() {
                       overflow: 'hidden',
                       isolation: 'isolate',
                       border: '1px solid var(--line)',
-                      borderRadius: 'var(--r-lg)',
-                      background: 'var(--panel)',
+                      borderRadius: 'var(--r-card)',
+                      background: 'var(--win)',
                       padding: '34px 30px 34px',
                       minHeight: 230,
                       boxSizing: 'border-box',
@@ -1291,7 +1291,7 @@ export function App() {
                     <span
                       style={{
                         position: 'absolute',
-                        color: 'var(--side)',
+                        color: 'var(--glass)',
                         pointerEvents: 'none',
                         zIndex: 0,
                         ...card.iconStyle,
@@ -1319,7 +1319,7 @@ export function App() {
                         margin: 0,
                         fontSize: 15.5,
                         lineHeight: 1.65,
-                        color: 'var(--fg2)',
+                        color: 'var(--mut)',
                         maxWidth: '44ch',
                       }}
                     >
@@ -1359,7 +1359,7 @@ export function App() {
                   margin: '22px 0 0',
                   fontSize: 17,
                   lineHeight: 1.7,
-                  color: 'var(--fg2)',
+                  color: 'var(--mut)',
                   maxWidth: '66ch',
                   textWrap: 'pretty',
                 }}
@@ -1386,7 +1386,7 @@ export function App() {
                         : {}),
                     }}
                   >
-                    <dt style={{ ...specType, color: 'var(--fg3)' }}>{term}</dt>
+                    <dt style={{ ...specType, color: 'var(--dim)' }}>{term}</dt>
                     <dd style={{ ...specType, margin: 0 }}>{value}</dd>
                   </div>
                 ))}

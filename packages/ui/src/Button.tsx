@@ -26,8 +26,8 @@ const SIZES: Record<ButtonSize, string> = {
 
 const VARIANTS: Record<ButtonVariant, string> = {
   gold: 'border-0 hover:brightness-105',
-  outline: 'border bg-transparent hover:border-(--fg2) hover:text-(--fg)',
-  ghost: 'border-0 bg-transparent hover:bg-(--hover) hover:text-(--fg)',
+  outline: 'border bg-transparent hover:border-(--mut) hover:text-(--text)',
+  ghost: 'border-0 bg-transparent hover:bg-(--hov) hover:text-(--text)',
 };
 
 /**
@@ -58,7 +58,7 @@ export function Button({
         // `hs-button` is the stable theme selector; see README "Stable class
         // names". Renaming it breaks published themes.
         'hs-button',
-        'inline-flex cursor-pointer items-center justify-center rounded-(--r-sm) whitespace-nowrap',
+        'inline-flex cursor-pointer items-center justify-center rounded-(--r-ctl) whitespace-nowrap',
         'disabled:cursor-default disabled:opacity-50',
         SIZES[size],
         VARIANTS[variant],
@@ -88,8 +88,8 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
 
 const ICON_SIZES: Record<IconButtonSize, string> = {
   sm: 'size-[22px] rounded',
-  md: 'size-[30px] rounded-(--r-sm)',
-  lg: 'size-[38px] rounded-(--r-sm)',
+  md: 'size-[30px] rounded-(--r-ctl)',
+  lg: 'size-[38px] rounded-(--r-ctl)',
 };
 
 /**
@@ -108,9 +108,9 @@ export function IconButton({
 }: IconButtonProps) {
   const variantClass =
     variant === 'ghost'
-      ? 'border-0 bg-transparent hover:bg-(--hover) hover:text-(--fg)'
+      ? 'border-0 bg-transparent hover:bg-(--hov) hover:text-(--text)'
       : variant === 'bordered'
-        ? 'border hover:border-(--gold)'
+        ? 'border hover:border-(--accent)'
         : 'border-0 hover:brightness-105';
   return (
     <button

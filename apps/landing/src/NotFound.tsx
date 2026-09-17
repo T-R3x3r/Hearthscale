@@ -12,7 +12,7 @@ export function NotFound() {
       <div
         style={{
           background: 'var(--bg)',
-          color: 'var(--fg)',
+          color: 'var(--text)',
           fontFamily: 'var(--font-app)',
           minHeight: '100dvh',
           overflowX: 'hidden',
@@ -38,7 +38,7 @@ export function NotFound() {
           <h1 style={{ fontSize: 28, fontWeight: 700, margin: 0 }}>This page does not exist</h1>
           <p style={{ color: 'var(--mut)', margin: 0 }}>
             The address has no page behind it.{' '}
-            <a href="/" style={{ color: 'var(--gold)' }}>
+            <a href="/" style={{ color: 'var(--accent)' }}>
               Go to the home page
             </a>
             .

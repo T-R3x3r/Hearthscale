@@ -204,8 +204,8 @@ function StageRow({
               width: 8,
               height: 8,
               borderRadius: 'var(--r-round)',
-              background: 'var(--gold)',
-              boxShadow: '0 0 8px color-mix(in srgb, var(--gold) 55%, transparent)',
+              background: 'var(--accent)',
+              boxShadow: '0 0 8px color-mix(in srgb, var(--accent) 55%, transparent)',
             }}
           />
         )}
@@ -708,7 +708,6 @@ export function App() {
 
   return (
     <div
-      className="hs-shell"
       style={{
         position: 'relative',
         height: '100vh',

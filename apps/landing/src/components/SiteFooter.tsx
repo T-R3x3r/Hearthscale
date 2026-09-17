@@ -5,7 +5,7 @@
  */
 export function SiteFooter() {
   return (
-    <footer style={{ borderTop: '1px solid var(--line)', background: 'var(--side)' }}>
+    <footer style={{ borderTop: '1px solid var(--line)', background: 'var(--glass)' }}>
       <div style={{ padding: '30px 32px' }} />
     </footer>
   );

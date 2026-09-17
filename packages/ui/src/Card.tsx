@@ -12,7 +12,7 @@ export interface CardProps {
 }
 
 /**
- * The bordered surface every grouped block sits on: `--r-lg` corners, a
+ * The bordered surface every grouped block sits on: `--r-card` corners, a
  * one-pixel `--line` border, and a themed fill.
  *
  * Cards never stack shadows — elevation is reserved for overlays.
@@ -24,7 +24,7 @@ export function Card({ children, tone = 'panel', className, style }: CardProps) 
       data-tone={tone}
       className={[
         'hs-card',
-        'overflow-hidden rounded-(--r-lg) border px-5 py-4',
+        'overflow-hidden rounded-(--r-card) border px-5 py-4',
         className ?? '',
       ]
         .filter(Boolean)

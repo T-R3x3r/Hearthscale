@@ -152,7 +152,7 @@ export function Walkthrough({
       >
         {!framed && (
           <div
-            className={card.imageTheme ? 'hs-app hs-shell' : undefined}
+            className={card.imageTheme ? 'hs-shell' : undefined}
             data-theme={card.imageTheme}
             style={{
               position: 'absolute',

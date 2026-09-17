@@ -11,7 +11,7 @@ export interface ModalProps {
 }
 
 /**
- * The desktop dialog: a centred `--panel` card over a dimmed page.
+ * The desktop dialog: a centred `--win` card over a dimmed page.
  *
  * On phones this same content belongs in a `<Sheet>` instead — pick by
  * viewport, never render both.
@@ -28,13 +28,13 @@ export function Modal({ title, children, onClose, width = 460 }: ModalProps) {
         role="dialog"
         aria-label={title}
         onClick={(event) => event.stopPropagation()}
-        className="hs-modal overflow-hidden rounded-(--r-lg) border"
+        className="hs-modal overflow-hidden rounded-(--r-card) border"
         style={{
           width,
           maxWidth: 'calc(100% - 32px)',
           borderColor: 'var(--line)',
-          background: 'var(--panel)',
-          boxShadow: 'var(--shadow)',
+          background: 'var(--win)',
+          boxShadow: 'var(--shadow-pop)',
         }}
       >
         <div

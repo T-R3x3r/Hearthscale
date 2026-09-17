@@ -40,7 +40,7 @@ export function TextField({
         {...rest}
         id={inputId}
         className={[
-          'hs-field-input w-full rounded-(--r) border outline-none focus:border-(--gold)',
+          'hs-field-input w-full rounded-(--r-row) border outline-none focus:border-(--accent)',
           appearance === 'code'
             ? 'px-3.5 py-3 font-mono text-[19px] tracking-[0.2em] uppercase'
             : 'px-3.5 py-[11px] text-sm',

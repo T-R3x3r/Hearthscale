@@ -23,7 +23,7 @@ const applyAppearance = () => {
   if (!root) return;
   document.documentElement.dataset.theme = appearance.scheme;
   root.dataset.theme = appearance.scheme;
-  root.classList.add('hs-app', 'hs-shell', 'hs-realm');
+  root.classList.add('hs-shell', 'hs-realm');
   if (!sheet) {
     sheet = document.createElement('style');
     sheet.dataset.hearthscaleAppearance = '';

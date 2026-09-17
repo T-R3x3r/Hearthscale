@@ -1,7 +1,7 @@
 /*
  * The site's stylesheet entry: the design system's theme, imported from
  * `@hearthscale/ui` and never restated, so a colour is defined once. The
- * marketing pages render inside its `.hs-app` scope (via ThemeRoot) and keep
+ * marketing pages render inside its `.hs-shell` scope (via ThemeRoot) and keep
  * their chrome rules in `src/site.css`; the documentation pages ship no
  * script and reach only this file, so their chrome lives below.
  */
@@ -19,13 +19,13 @@
     align-items: center;
     padding: 14px 32px;
     border-bottom: 1px solid var(--line);
-    background: var(--side);
+    background: var(--glass);
   }
 
   .site .docs-nav a {
     display: flex;
     align-items: center;
-    color: var(--fg);
+    color: var(--text);
     text-decoration: none;
   }
 
@@ -61,24 +61,24 @@
     font-weight: 640;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: var(--fg3);
+    color: var(--dim);
   }
 
   .site .docs-tree a,
   .site .docs-toc a {
     display: block;
     padding: 4px 0;
-    color: var(--fg2);
+    color: var(--mut);
     text-decoration: none;
   }
 
   .site .docs-tree a:hover,
   .site .docs-toc a:hover {
-    color: var(--fg);
+    color: var(--text);
   }
 
   .site .docs-tree a[aria-current='page'] {
-    color: var(--gold);
+    color: var(--accent);
   }
 
   .site .docs-toc li[data-depth='3'] a {
@@ -104,16 +104,16 @@
   .site .docs-markdown {
     flex: none;
     font-size: 13px;
-    color: var(--fg2);
+    color: var(--mut);
     text-decoration: none;
     border: 1px solid var(--line);
-    border-radius: var(--r-sm);
+    border-radius: var(--r-ctl);
     padding: 4px 10px;
   }
 
   .site .docs-markdown:hover {
-    color: var(--fg);
-    border-color: var(--line2);
+    color: var(--text);
+    border-color: var(--cardb);
   }
 
   .site .docs-pager {
@@ -129,7 +129,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    color: var(--fg);
+    color: var(--text);
     text-decoration: none;
     font-weight: 600;
   }
@@ -141,11 +141,11 @@
   .site .docs-pager a > span {
     font-size: 12px;
     font-weight: 400;
-    color: var(--fg3);
+    color: var(--dim);
   }
 
   .site .docs-pager a:hover {
-    color: var(--gold);
+    color: var(--accent);
   }
 
   @media (max-width: 1023px) {

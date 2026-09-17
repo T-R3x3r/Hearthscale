@@ -236,7 +236,7 @@ linkRouter.post('/link/complete', async (req, res) => {
  * so a link or a plain form would render that JSON instead of following it.
  */
 const SCRIPT = `
-const root = document.querySelector('.hs-app');
+const root = document.querySelector('.hs-shell');
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
 const scheme = () => { root.dataset.theme = dark.matches ? 'dark' : 'light'; };
 scheme();

@@ -11,7 +11,7 @@ export function ChatBubble({ children }: { children: ReactNode }) {
     <div role="article" aria-label="User message" className="hs-chat-bubble mb-7 flex justify-end">
       <div
         className="max-w-[78%] px-4 py-3 text-[14.5px] leading-[1.65] whitespace-pre-wrap"
-        style={{ background: 'var(--bubble)', borderRadius: '12px 12px 4px 12px' }}
+        style={{ background: 'var(--bubu)', borderRadius: '12px 12px 4px 12px' }}
       >
         {children}
       </div>

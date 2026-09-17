@@ -2,7 +2,7 @@
  * The Hearthscale product theme — the single stylesheet every surface built
  * with this library needs.
  *
- * Everything is scoped under `.hs-app`, which `<ThemeRoot>` renders. Nothing
+ * Everything is scoped under `.hs-shell`, which `<ThemeRoot>` renders. Nothing
  * here leaks into a page that does not opt in, and `data-theme` on that root
  * chooses the palette.
  */
@@ -63,7 +63,7 @@
 /* Load-bearing, and not only for this package's own stylesheet: apps that
  * `@import` this file inherit the scan, which is what puts the library
  * components' utilities into *their* build. Drop it and every consumer's
- * Composer, Sheet and Menu render half-styled with no error anywhere. */
+ * Button, Card and Modal render half-styled with no error anywhere. */
 @source './**/*.tsx';
 
 @theme {
@@ -79,106 +79,20 @@
 }
 
 @layer hs.base {
-  .hs-app {
+  /* ---------------------------------------------------------------------------
+   * The shell — the glass frame every Hearthscale surface renders in
+   * (`.design-sync/conventions.md`). `<ThemeRoot>` renders this class; every
+   * value is a token on it, and a theme plugin restyles the whole frame by
+   * overriding this set at `.hs-shell[data-theme]` specificity.
+   * ------------------------------------------------------------------------- */
+
+  .hs-shell {
     /* The user's glass opacity factor (-1..1 around the designed look) and
        chat text size, both set inline on this root by the desktop, beside the
        line height that size runs at. */
     --gs: 0;
     --chat-size: 15px;
     --chat-lh: 1.65;
-    /* surfaces */
-    --bg: #f8f7f4;
-    --side: #f1efea;
-    --panel: #ffffff;
-    --panel2: #f4f2ee;
-    --line: #e4e0d8;
-    --line2: #d2ccc0;
-    --hover: #eae7e0;
-    --bubble: #ecebe5;
-
-    /* text */
-    --fg: #0c162b;
-    --fg2: #5a6579;
-    --fg3: #8b93a3;
-
-    /* Molten Gold — the one accent. Gradient fills use --grad; --goldink is the
-     * text color that sits on it. */
-    --gold: #ff9d2e;
-    --gold2: #ffd074;
-    --goldink: #08101f;
-    --grad: linear-gradient(180deg, var(--gold2), var(--gold));
-    --danger: #d1483a;
-    --danger-soft: rgba(209, 72, 58, 0.09);
-
-    --shadow: 0 8px 30px rgba(12, 22, 43, 0.1);
-    --r: 8px;
-    --r-lg: 12px;
-    --r-sm: 6px;
-    --switch-radius: var(--r-sm);
-    --switch-thumb-radius: 4px;
-    --switch-thumb: var(--fg3);
-    --switch-thumb-on: var(--goldink);
-    --switch-gloss: rgba(255, 255, 255, 0.25);
-    --dur: 160ms;
-    --bw: 1px;
-
-    background: var(--bg);
-    color: var(--fg);
-    font-family: var(--font-app);
-    -webkit-font-smoothing: antialiased;
-  }
-
-  .hs-app[data-theme='dark'] {
-    --bg: #010409;
-    --side: #000102;
-    --panel: #04080f;
-    --panel2: #070c16;
-    --line: #0d1522;
-    --line2: #18202e;
-    --hover: #080e18;
-    --bubble: #0a111d;
-
-    --fg: #e8edf6;
-    --fg2: #8b9ab4;
-    --fg3: #5c6a83;
-
-    --shadow: 0 10px 34px rgba(0, 0, 0, 0.8);
-  }
-
-  .hs-app ::placeholder {
-    color: var(--fg3);
-  }
-
-  /* ---------------------------------------------------------------------------
-   * The shell — the desktop app's glass frame (`.design-sync/conventions.md`, the shell scope).
-   * Every value is a token on `.hs-shell`; a theme plugin restyles the whole
-   * frame by overriding this set at `.hs-shell[data-theme]` specificity.
-   * ------------------------------------------------------------------------- */
-
-  .hs-shell,
-  .hs-shell[data-theme] {
-    --fg: var(--text);
-    --fg2: var(--mut);
-    --fg3: var(--dim);
-    --gold: var(--accent);
-    --gold2: var(--accent);
-    --goldink: var(--accent-ink);
-    --grad: var(--accent-grad);
-    --panel: var(--win);
-    --panel2: var(--card);
-    --side: var(--glass);
-    --hover: var(--hov);
-    --bubble: var(--bubu);
-    --danger: var(--bad);
-    --danger-soft: color-mix(in srgb, var(--bad) 9%, transparent);
-    --line2: var(--cardb);
-    --r: var(--r-row);
-    --r-lg: var(--r-card);
-    --r-sm: var(--r-ctl);
-    --shadow: var(--shadow-pop);
-  }
-
-  .hs-shell {
     --bg: #0b0b0c;
     --fadeL:
       radial-gradient(
@@ -382,6 +296,11 @@
     background: var(--bg);
     color: var(--text);
     font-family: var(--font-app);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .hs-shell ::placeholder {
+    color: var(--dim);
   }
 
   .hs-shell[data-theme='light'],
@@ -645,7 +564,7 @@
     width: 236px;
     transition: width var(--dur) var(--ease);
   }
-  .hs-shell[data-collapsed='true'] .hs-side {
+  .hs-shell-frame[data-collapsed='true'] .hs-side {
     width: 60px;
   }
   /* A settings row is one segment of a card: a run of adjacent rows shares
@@ -968,14 +887,14 @@
   .hs-rpanel {
     transition: width var(--dur-slow) var(--ease);
   }
-  .hs-shell[data-rdrag='true'] .hs-rpanel,
-  .hs-shell[data-vswitch='true'] .hs-rpanel {
+  .hs-shell-frame[data-rdrag='true'] .hs-rpanel,
+  .hs-shell-frame[data-vswitch='true'] .hs-rpanel {
     transition: none;
   }
   /* A shell drag — a sidebar row or the panel edge — keeps the pointer
      out of the panel's guest, which would otherwise swallow it. */
-  .hs-shell[data-rdrag='true'] webview,
-  .hs-shell[data-sdrag='true'] webview {
+  .hs-shell-frame[data-rdrag='true'] webview,
+  .hs-shell-frame[data-sdrag='true'] webview {
     pointer-events: none;
   }
   /* The insertion line a sidebar drag shows between two rows. */
@@ -994,9 +913,9 @@
   .hs-sessrow[data-ins='after']::before {
     bottom: -1px;
   }
-  .hs-shell[data-vswitch='true'] .hs-rview,
-  .hs-shell[data-vswitch='true'] .hs-ptab,
-  .hs-shell[data-vswitch='true'] .hs-filechip {
+  .hs-shell-frame[data-vswitch='true'] .hs-rview,
+  .hs-shell-frame[data-vswitch='true'] .hs-ptab,
+  .hs-shell-frame[data-vswitch='true'] .hs-filechip {
     animation: none;
   }
   .hs-rview {
@@ -1058,7 +977,7 @@
     --tog-line: inset 0 1px 0 var(--switch-gloss);
     --tog-on:
       inset 0 0 0 1px rgba(255, 255, 255, 0.22), var(--tog-line),
-      0 2px 8px color-mix(in srgb, var(--gold) 35%, transparent);
+      0 2px 8px color-mix(in srgb, var(--accent) 35%, transparent);
     position: relative;
     display: inline-block;
     width: 40px;
@@ -1070,8 +989,8 @@
     font: inherit;
     color: inherit;
     border-radius: var(--switch-radius);
-    background: var(--hover);
-    border: var(--bw) solid var(--line2);
+    background: var(--hov);
+    border: var(--bw) solid var(--cardb);
     box-shadow: var(--tog-line);
     backdrop-filter: var(--blur-surface);
     -webkit-backdrop-filter: var(--blur-surface);
@@ -1083,10 +1002,10 @@
       border-color var(--dur);
   }
   .hs-tog:hover {
-    background: var(--panel2);
+    background: var(--card);
   }
   .hs-tog[data-on='true'] {
-    background: var(--gold);
+    background: var(--accent);
     /* The ring in --tog-on stands in for the border. */
     border-color: transparent;
     box-shadow: var(--tog-on);
@@ -1234,13 +1153,13 @@
     box-shadow: var(--focus), var(--tog-on);
   }
 
-  .hs-app ::-webkit-scrollbar {
+  .hs-shell ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
   }
 
-  .hs-app ::-webkit-scrollbar-thumb {
-    background: var(--line2);
+  .hs-shell ::-webkit-scrollbar-thumb {
+    background: var(--cardb);
     border-radius: 6px;
     border: 3px solid transparent;
     background-clip: content-box;
@@ -1248,7 +1167,7 @@
 
   /* Gradient text — the design's link/accent treatment. */
   .hs-gold-text {
-    background: var(--grad);
+    background: var(--accent-grad);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -1430,7 +1349,7 @@
   }
   .hs-doc [data-anchor] {
     margin-left: 0.4em;
-    color: var(--fg3);
+    color: var(--dim);
     text-decoration: none;
     opacity: 0.5;
   }
@@ -1453,25 +1372,25 @@
     margin: 4px 0;
   }
   .hs-doc li::marker {
-    color: var(--fg3);
+    color: var(--dim);
   }
   .hs-doc strong {
     font-weight: 640;
   }
   .hs-doc a {
-    color: var(--gold);
+    color: var(--accent);
     text-decoration: underline;
-    text-decoration-color: var(--gold);
+    text-decoration-color: var(--accent);
     text-underline-offset: 3px;
   }
   .hs-doc blockquote {
-    border-left: 2px solid var(--gold);
+    border-left: 2px solid var(--accent);
     padding-left: 1rem;
-    color: var(--fg2);
+    color: var(--mut);
   }
   .hs-doc :not(pre) > code {
     border: 1px solid var(--line);
-    background: var(--panel2);
+    background: var(--card);
     border-radius: 4px;
     padding: 0.1rem 0.3rem;
     font-family: var(--font-mono);
@@ -1481,7 +1400,7 @@
     padding: 12px 14px;
     border: 1px solid var(--line);
     border-radius: 8px;
-    background: var(--panel2);
+    background: var(--card);
     overflow: auto;
     font-family: var(--font-mono);
     font-size: 0.85em;
@@ -1500,7 +1419,7 @@
     vertical-align: top;
   }
   .hs-doc th {
-    background: var(--panel2);
+    background: var(--card);
     font-weight: 620;
   }
   .hs-doc hr {

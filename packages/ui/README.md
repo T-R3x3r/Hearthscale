@@ -6,7 +6,7 @@ else: apps compose these components and add no visual elements of their own
 `.design-sync/`.
 
 Everything renders inside a single `<ThemeRoot>`, which provides the
-`.hs-app` scope that all tokens live on:
+`.hs-shell` scope that all tokens live on:
 
 ```tsx
 import { ThemeRoot } from '@hearthscale/ui';
@@ -42,18 +42,22 @@ import { HeatmapPicture, MeshGradient, LiquidMetal } from '@hearthscale/ui/shade
 
 ## Tokens
 
-Defined on `.hs-app` in `src/theme.css`:
+Defined on `.hs-shell` in `src/theme.css`, one set for the dark scheme and
+one for `[data-theme='light']`:
 
-| Group           | Variables                                                                    |
-| --------------- | ---------------------------------------------------------------------------- |
-| Surfaces        | `--bg` `--side` `--panel` `--panel2` `--line` `--line2` `--hover` `--bubble` |
-| Text            | `--fg` `--fg2` `--fg3`                                                       |
-| Accent          | `--gold` `--gold2` `--goldink` `--grad` `--danger` `--danger-soft`           |
-| Depth and shape | `--shadow` `--r` `--r-lg` `--r-sm`                                           |
-| Chat and glass  | `--chat-size` `--gs` (set inline by the desktop)                             |
-| Fonts           | `--font-app` `--font-mono`                                                   |
+| Group           | Variables                                                                              |
+| --------------- | -------------------------------------------------------------------------------------- |
+| Surfaces        | `--bg` `--glass` `--win` `--winb` `--card` `--cardb` `--line` `--sline` `--barbg`   |
+| Text            | `--text` `--mut` `--dim` `--capt`                                                     |
+| States          | `--hov` `--act` `--btnhov` `--selection` `--selection-ink` `--ok` `--warn` `--bad`  |
+| Accent          | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-shadow`       |
+| Bubbles         | `--bubu` `--bubut` `--buba` `--bubat`                                                 |
+| Shape and depth | `--r-ctl` `--r-row` `--r-mark` `--r-card` `--r-round` `--r-xs` `--bw` `--shadow-*` |
+| Type            | `--fs-*` `--fw-*` `--font-app` `--font-mono` `--font-brand`                           |
+| Chat and glass  | `--chat-size` `--chat-lh` `--gs` (set inline by the desktop)                          |
 
-The set grows as components move hard-coded values onto variables.
+The full list with every value is the token section of
+`.design-sync/conventions.md`.
 
 ## Stable class names
 
@@ -62,37 +66,17 @@ whose styling branches on an enum prop mirror it as a `data-*` attribute.
 
 | Component                                               | Class                                                                      | Variant hooks                  |
 | ------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------ |
-| ThemeRoot                                               | `hs-app`                                                                   | `data-theme="light" \| "dark"` |
-| Mark / Lockup / StackedLockup                           | `hs-mark` / `hs-lockup` / `hs-stacked-lockup`                              |                                |
+| ThemeRoot                                               | `hs-shell`                                                                 | `data-theme="light" \| "dark"` |
+| Mark / Lockup                                           | `hs-mark` / `hs-lockup`                                                    |                                |
 | Button                                                  | `hs-button`                                                                | `data-variant`, `data-size`    |
 | IconButton                                              | `hs-icon-button`                                                           | `data-variant`, `data-size`    |
-| DownloadButton                                          | `hs-download-button`                                                       |                                |
-| Notice / GoldLink / GoldActionButton                    | `hs-notice` / `hs-gold-link` / `hs-gold-action-button`                     |                                |
+| Notice / GoldActionButton                               | `hs-notice` / `hs-gold-action-button`                                      |                                |
 | Card                                                    | `hs-card`                                                                  | `data-tone`                    |
-| ListRow                                                 | `hs-list-row`                                                              |                                |
-| MonoLabel / SectionLabel / PageTitle / Avatar           | `hs-mono-label` / `hs-section-label` / `hs-page-title` / `hs-avatar`       |                                |
+| MonoLabel / PageTitle                                   | `hs-mono-label` / `hs-page-title`                                          |                                |
 | TextField                                               | `hs-text-field`                                                            | `data-variant`                 |
-| SegmentedControl                                        | `hs-segmented-control`                                                     |                                |
 | Toggle                                                  | `hs-tog`                                                                   |                                |
-| SettingRow                                              | `hs-setting-row`                                                           |                                |
 | Modal                                                   | `hs-modal`, backdrop `hs-modal-backdrop`                                   |                                |
-| Sheet                                                   | `hs-sheet`, backdrop `hs-sheet-backdrop`                                   |                                |
-| Menu / MenuItem / MenuSeparator                         | `hs-menu` / `hs-menu-item` / `hs-menu-separator`                           |                                |
-| PageHeader                                              | `hs-page-header`                                                           |                                |
-| RelayIndicator                                          | `hs-relay-indicator`                                                       | `data-state`                   |
-| SidebarItem                                             | `hs-sidebar-item`                                                          |                                |
-| ConversationRow                                         | `hs-conversation-row`                                                      |                                |
-| Composer                                                | `hs-composer`                                                              |                                |
-| TimelineEntry                                           | `hs-timeline-entry`                                                        | `data-tone`                    |
-| TimelineStub / TimelineCollapse / TimelineCollapseStrip | `hs-timeline-stub` / `hs-timeline-collapse` / `hs-timeline-collapse-strip` |                                |
-| ToolChip                                                | `hs-tool-chip`                                                             |                                |
 | PermissionCard                                          | `hs-permission-card`                                                       |                                |
-| DecisionsCard                                           | `hs-decisions-card`                                                        |                                |
-| AgentErrorCard                                          | `hs-agent-error-card`                                                      |                                |
-| QuestionCard / OptionNumber                             | `hs-question-card` / `hs-option-number`                                    |                                |
-| PlanRow                                                 | `hs-plan-row`                                                              | `data-state`                   |
-| WorkingStatus                                           | `hs-working-status`                                                        |                                |
-| WebSearchCard                                           | `hs-web-search-card`                                                       |                                |
 | CodeBlock                                               | `hs-code-block`                                                            |                                |
 | Diagram                                                 | `hs-diagram`                                                               |                                |
 | Chart                                                   | `hs-chart`                                                                 |                                |
@@ -182,8 +166,7 @@ touching it.
 Use named classes and `data-*` state hooks instead of static inline styles.
 `--selection` / `--selection-ink` separate selection from hover; switches use
 `--switch-radius`, `--switch-thumb-radius`, `--switch-thumb`, and
-`--switch-thumb-on`. Product tokens map to the shell palette inside `.hs-shell`,
-including embedded app realms.
+`--switch-thumb-on`. Embedded app realms carry the `.hs-shell` scope too.
 
 `SidebarRowMetrics` measures the themed virtual slots. Set positive heights
 through `--session-row-height`, `--subagent-row-height`, and `--project-row-height`;

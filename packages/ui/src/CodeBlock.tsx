@@ -10,7 +10,7 @@ export interface CodeBlockProps {
 }
 
 /**
- * Fenced code inside an assistant reply: a bordered `--panel2` block with the
+ * Fenced code inside an assistant reply: a bordered `--card` block with the
  * language and a copy control in its header bar.
  *
  * This is the product's only code presentation — an inline `code` span is
@@ -30,18 +30,18 @@ export function CodeBlock({ code, language, reason }: CodeBlockProps) {
 
   return (
     <div
-      className="hs-code-block mb-3.5 overflow-hidden rounded-(--r) border"
-      style={{ borderColor: 'var(--line)', background: 'var(--panel2)' }}
+      className="hs-code-block mb-3.5 overflow-hidden rounded-(--r-row) border"
+      style={{ borderColor: 'var(--line)', background: 'var(--card)' }}
     >
       <div
         className="flex items-center gap-2 border-b py-[7px] pr-2.5 pl-3 font-mono text-[0.7em] tracking-[0.1em] uppercase"
-        style={{ borderColor: 'var(--line)', color: 'var(--fg3)' }}
+        style={{ borderColor: 'var(--line)', color: 'var(--dim)' }}
       >
         {language ?? 'code'}
         {reason && (
           <span
             className="truncate normal-case tracking-normal"
-            style={{ color: 'var(--danger)' }}
+            style={{ color: 'var(--bad)' }}
             title={reason}
           >
             {reason}
@@ -50,8 +50,8 @@ export function CodeBlock({ code, language, reason }: CodeBlockProps) {
         <button
           type="button"
           onClick={copy}
-          className="ml-auto flex cursor-pointer items-center gap-[5px] rounded border px-[7px] py-[3px] font-mono text-[0.6667em] tracking-[0.06em] hover:border-(--line2) hover:text-(--fg)"
-          style={{ borderColor: 'var(--line)', background: 'var(--panel)', color: 'var(--fg2)' }}
+          className="ml-auto flex cursor-pointer items-center gap-[5px] rounded border px-[7px] py-[3px] font-mono text-[0.6667em] tracking-[0.06em] hover:border-(--cardb) hover:text-(--text)"
+          style={{ borderColor: 'var(--line)', background: 'var(--win)', color: 'var(--mut)' }}
         >
           <CopyIcon size={11} strokeWidth={1.6} />
           {copied ? 'Copied' : 'Copy'}
@@ -59,7 +59,7 @@ export function CodeBlock({ code, language, reason }: CodeBlockProps) {
       </div>
       <pre
         className="m-0 overflow-x-auto px-3.5 py-[13px] font-mono text-[0.8333em] leading-[1.7]"
-        style={{ color: 'var(--fg)' }}
+        style={{ color: 'var(--text)' }}
       >
         {code}
       </pre>

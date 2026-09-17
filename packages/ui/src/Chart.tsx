@@ -8,11 +8,11 @@ import { CodeBlock } from './CodeBlock.js';
 function chrome(element: HTMLElement): Config {
   const style = getComputedStyle(element);
   const token = (name: string) => style.getPropertyValue(name).trim();
-  const ink = token('--fg2');
-  const line = token('--line2');
+  const ink = token('--mut');
+  const line = token('--cardb');
   const font = token('--font-app');
   return {
-    title: { color: token('--fg'), subtitleColor: ink, font, subtitleFont: font },
+    title: { color: token('--text'), subtitleColor: ink, font, subtitleFont: font },
     axis: {
       domainColor: line,
       gridColor: token('--line'),
@@ -94,8 +94,8 @@ export function Chart({ spec }: ChartProps) {
   return (
     <div
       ref={host}
-      className="hs-chart mb-3.5 overflow-x-auto rounded-(--r) border px-3.5 py-3"
-      style={{ borderColor: 'var(--line)', background: 'var(--panel2)' }}
+      className="hs-chart mb-3.5 overflow-x-auto rounded-(--r-row) border px-3.5 py-3"
+      style={{ borderColor: 'var(--line)', background: 'var(--card)' }}
     />
   );
 }
