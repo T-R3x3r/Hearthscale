@@ -17,6 +17,29 @@ import '@hearthscale/ui/ui.css';
 </ThemeRoot>;
 ```
 
+## Paper Shaders
+
+Import any Paper shader, preset, or its types from `@hearthscale/ui/shaders`.
+This separate entry works in the Electron renderer and the React website;
+consumers bundle only the shaders they import. It pins `@paper-design/shaders-react`
+and its shader engine to 0.0.80. React 18/19 and WebGL2 are required; no service,
+native runtime, or model is involved. Mount shaders on the client and give them
+an explicit size or a sized container.
+
+`HeatmapPicture` supplies the gold onboarding preset and the bundled Hearthscale
+mark, fills its container, and respects live reduced-motion changes. The UI build
+generates its image from `web/brand/mark.svg`, matching the website's public mark.
+It accepts
+Paper's `HeatmapProps`, including another `image`, palette, and dimensions. Other
+Paper components retain their upstream props and motion behavior; callers must
+handle reduced motion for animated uses. Paper pauses animation when the document
+is hidden or the element is outside the viewport. Keep image inputs local for
+offline use. Preserve the Paper attribution and license in third-party notices.
+
+```tsx
+import { HeatmapPicture, MeshGradient, LiquidMetal } from '@hearthscale/ui/shaders';
+```
+
 ## Tokens
 
 Defined on `.hs-app` in `src/theme.css`:

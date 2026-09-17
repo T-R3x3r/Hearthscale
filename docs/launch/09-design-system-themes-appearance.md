@@ -2041,3 +2041,27 @@ services. Interface and transcript action glyphs continue to use Remix Icon.
 Verification note, 2026-09-10: the revised desktop and Server UI still require
 a real-machine pass; the Windows Computer Use native pipe was unavailable.
 The remaining checks are recorded in `NOT-BUILT.md`.
+
+## Paper Shaders for imagery and backgrounds
+
+**Decided 2026-09-15.** Paper Shaders is available through the shared UI package
+for desktop and website imagery, logo effects, and backgrounds. The full React
+shader API is exposed at `@hearthscale/ui/shaders`; individual surfaces import
+only what they use. Pin both upstream packages to 0.0.80. This adds a browser
+WebGL2 dependency, with no backend service or native installation.
+
+The first desktop onboarding picture uses the supplied gold Heatmap preset and
+the Hearthscale mark from `apps/landing/public/mark.svg`, embedded locally, at
+the picture band's responsive size. This matches the canonical `web/brand/mark.svg`,
+which generates the bundled shader input during the UI build.
+`HeatmapPicture` is the reusable recipe and respects reduced motion.
+Other onboarding pictures keep their existing artwork. Website placement and
+additional shader recipes are future design work, not part of this first use.
+Paper's license and notice travel with the client. Future shader uses must handle
+reduced motion, size their canvas, and avoid needless simultaneous GPU work.
+
+**Verified 2026-09-15 on Windows:** the first card renders the animated effect in
+the running Electron app; Next shows the second card's original mark and Back
+renders the effect again. UI and desktop builds pass, as do desktop and website
+type checks. Website rendering and OS reduced-motion behavior have not been
+manually exercised.

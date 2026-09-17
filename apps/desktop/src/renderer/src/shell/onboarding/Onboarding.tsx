@@ -9,37 +9,42 @@
  * end.
  */
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppsPicture, HeatmapPicture, ServerPicture } from '@hearthscale/ui/shaders';
 import type {
   AccountState,
   AppCatalogEntry,
   CatalogModel,
-  MarketEntry,
   ModelCatalog,
   SandboxCapabilities,
 } from '@hearthscale/contract';
 import {
   ChatIcon,
   InfoRow,
+  TuneGlyph,
+  CheckGlyph,
+  IntegrationsGlyph,
+  LockClosedGlyph,
+  Mark,
+  MarketGlyph,
+  PersonGlyph,
+  NetworkGlyph,
+  PlugGlyph,
   SettingsButton,
-  SettingsSection,
+  ShieldIcon,
   Walkthrough,
   type WalkthroughCard,
 } from '@hearthscale/ui';
 import {
   getAccount,
+  getAccountDirectory,
   getDeviceModels,
   getHello,
-  getMarket,
-  installMarketEntry,
-  listApps,
   pullModel,
   startAccountLink,
 } from '../../api.ts';
 import { fetchAppAsset } from '../../appIcons.tsx';
 import { PlatformEvents } from '../../events.ts';
 import { sandboxEnforced } from '../../levels.ts';
-import { EnableCard } from '../settings/EnableCard.tsx';
-import { SandboxCard } from '../settings/SandboxCard.tsx';
 import { formatGigabytes } from '../settings/format.ts';
 import { OFFLINE_LINE } from '../settings/pages/Marketplace.tsx';
 
@@ -68,6 +73,71 @@ function Prose({ children }: { children: ReactNode }) {
         padding: '10px 2px 2px',
       }}
     >
+      {children}
+    </span>
+  );
+}
+
+/** One full-width glass row: the press that starts an act, with a glyph
+ *  and a strong label, or the settled row that says the act is done, with
+ *  a check and a word for it on the right. */
+function GlassRow({
+  icon,
+  label,
+  settled,
+  settledLabel,
+  onPress,
+}: {
+  icon: ReactNode;
+  label: string;
+  settled: boolean;
+  settledLabel: string;
+  onPress?: (() => void) | undefined;
+}) {
+  const press = !settled && onPress !== undefined;
+  return (
+    <span
+      className={`hs-glassbtn hs-inktext${press ? ' hs-hovink' : ''}`}
+      data-ticked={settled ? 'true' : 'false'}
+      onClick={press ? onPress : undefined}
+      style={{
+        minHeight: 48,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 14,
+        padding: '10px 16px',
+        fontSize: 'var(--fs-md)',
+        fontWeight: press ? 'var(--fw-strong)' : 'inherit',
+        cursor: press ? 'pointer' : 'default',
+        userSelect: 'none',
+      }}
+    >
+      <span style={{ flex: 'none', display: 'grid', placeItems: 'center' }}>{icon}</span>
+      <span style={{ flex: 1, minWidth: 0 }}>{label}</span>
+      {settled && (
+        <span
+          style={{
+            flex: 'none',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            fontSize: 'var(--fs-row)',
+            color: 'var(--accent)',
+          }}
+        >
+          <CheckGlyph size={16} />
+          {settledLabel}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A quiet line under a press: what the reader may want to know, and
+ *  need not. */
+function FinePrint({ children }: { children: ReactNode }) {
+  return (
+    <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', textAlign: 'center' }}>
       {children}
     </span>
   );
@@ -105,8 +175,11 @@ function ModelRow({
   fraction: number | undefined;
   onDownload: () => void;
 }) {
-  const held = model.state === 'present' || model.state === 'resident';
+  const held = ['present', 'loading', 'resident'].includes(model.state);
   const running = model.state === 'downloading' || fraction !== undefined;
+  const progress =
+    fraction ??
+    (model.progress?.totalBytes ? model.progress.receivedBytes / model.progress.totalBytes : 0);
   return (
     <InfoRow
       title={model.name}
@@ -117,9 +190,13 @@ function ModelRow({
         held ? (
           'On this computer'
         ) : running ? (
-          `Downloading · ${Math.round((fraction ?? 0) * 100)}%`
+          `Downloading · ${Math.round(progress * 100)}%`
         ) : model.state === 'unavailable' ? null : (
-          <SettingsButton strong label="Download" onClick={onDownload} />
+          <SettingsButton
+            strong
+            label={model.state === 'failed' ? 'Retry download' : 'Download'}
+            onClick={onDownload}
+          />
         )
       }
     />
@@ -252,27 +329,23 @@ export function AppOnboarding({ app, onClose }: { app: AppCatalogEntry; onClose:
 }
 
 /** The client's own first run. */
-export function ClientOnboarding({
-  onClose,
-  onAppsChanged,
-}: {
-  onClose: () => void;
-  /** An app installed or enabled here belongs in the rail at once. */
-  onAppsChanged: () => void;
-}) {
+export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   // Undefined until `hello` has answered; null where the machine reports
   // no sandbox at all.
   const [sandbox, setSandbox] = useState<SandboxCapabilities | null | undefined>(undefined);
   const [account, setAccount] = useState<AccountState | null>(null);
+  /** The name on the linked account, once the directory has answered. */
+  const [accountName, setAccountName] = useState<string | null>(null);
   const [library, setLibrary] = useState<ModelCatalog | null>(null);
   const [libraryProblem, setLibraryProblem] = useState<string | null>(null);
-  const [entries, setEntries] = useState<MarketEntry[] | null>(null);
-  const [apps, setApps] = useState<AppCatalogEntry[] | null>(null);
   const [modelProblem, setModelProblem] = useState<string | null>(null);
-  const [appProblem, setAppProblem] = useState<string | null>(null);
   const [accountProblem, setAccountProblem] = useState<string | null>(null);
-  const [installing, setInstalling] = useState(false);
+  /** The elevated sandbox step: whether its prompt is up, and what it
+   *  answered. */
+  const [sandboxBusy, setSandboxBusy] = useState(false);
+  const [sandboxNote, setSandboxNote] = useState<string | null>(null);
   const [at, setAt] = useState<number | null>(null);
+  const [showModels, setShowModels] = useState(false);
   const pulling = usePulls();
 
   const readSandbox = useCallback(() => {
@@ -280,6 +353,13 @@ export function ClientOnboarding({
       .then((hello) => setSandbox(hello.sandbox ?? null))
       .catch(() => setSandbox(null));
   }, []);
+  const enableSandbox = async () => {
+    setSandboxBusy(true);
+    const outcome = await window.hearthscale.sandboxSetup();
+    setSandboxNote(outcome.status);
+    setSandboxBusy(false);
+    readSandbox();
+  };
   const readAccount = useCallback(() => {
     void getAccount()
       .then(setAccount)
@@ -291,43 +371,35 @@ export function ClientOnboarding({
       .then(setLibrary)
       .catch((e: unknown) => setLibraryProblem(e instanceof Error ? e.message : String(e)));
   }, []);
-  const readApps = useCallback(() => {
-    void listApps()
-      .then(setApps)
-      .catch(() => {});
-  }, []);
-  const readMarket = useCallback(() => {
-    void getMarket()
-      .then((listing) => setEntries(listing.entries))
-      .catch(() => setEntries([]));
-  }, []);
 
   useEffect(() => {
     readSandbox();
     readAccount();
     readLibrary();
-    readApps();
-    readMarket();
-  }, [readSandbox, readAccount, readLibrary, readApps, readMarket]);
+  }, [readSandbox, readAccount, readLibrary]);
 
-  // A download's finish arrives on the residency frame, and an install
-  // reaches the catalogue after the call that started it has answered: both
-  // are read again when the frame that carries them lands.
+  // A download's finish arrives on the residency frame, so the library is
+  // read again when the frame that carries it lands.
   const subscribe = useContext(PlatformEvents);
   useEffect(
     () =>
       subscribe((event) => {
         if (event.type === 'model/residency' && event.state !== 'downloading') readLibrary();
-        if (
-          event.type === 'app/enabled' ||
-          event.type === 'app/disabled' ||
-          event.type === 'app/changed'
-        ) {
-          readApps();
-        }
       }),
-    [subscribe, readLibrary, readApps],
+    [subscribe, readLibrary],
   );
+
+  const linked = account?.linked === true;
+  useEffect(() => {
+    if (!linked) return;
+    let live = true;
+    void getAccountDirectory().then((listing) => {
+      if (live && typeof listing !== 'string') setAccountName(listing.account.name);
+    });
+    return () => {
+      live = false;
+    };
+  }, [linked]);
 
   // The approval happens in a browser and raises nothing here, so the card
   // asks again while a link is in flight and at no other time.
@@ -364,206 +436,300 @@ export function ClientOnboarding({
     });
   };
 
-  /** The catalogue's first app, which is what the seed offers a first run.
-   *  Its id is data, and no surface here names it. */
-  const offer =
-    entries?.find((e): e is Exclude<MarketEntry, { kind: 'connector' }> => e.kind === 'app') ??
-    null;
-  const installed = offer ? (apps?.find((a) => a.manifest.id === offer.id) ?? null) : null;
-  /** What the app recommends and this machine has not taken. */
-  const recommended = (offer?.facts ?? [])
-    .filter((fact) => fact.startsWith('recommends:'))
-    .map((fact) => fact.slice('recommends:'.length))
-    .flatMap((id) => {
-      const entry = entries?.find((e) => e.id === id);
-      return entry && !apps?.some((a) => a.manifest.id === id) ? [entry] : [];
-    });
-
-  const install = async () => {
-    if (!offer) return;
-    setAppProblem(null);
-    setInstalling(true);
-    // What the app recommends goes first, so the app's own enable is the
-    // last answer the card asks for.
-    for (const entry of [...recommended, offer]) {
-      try {
-        await installMarketEntry(entry.id);
-      } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        setAppProblem(unreachable(message) ? OFFLINE_LINE : message);
-        break;
-      }
-    }
-    setInstalling(false);
-    readApps();
-    onAppsChanged();
-  };
-
-  /** Each card, and whether the product already holds what it offers. */
+  /** Each card, and whether the product already holds what it offers. An
+   *  introduction card holds nothing and is never done, so a first run
+   *  opens on it. */
   const steps: (WalkthroughCard & { done: boolean })[] = [];
 
-  // The elevated card exists only where there is a sandbox to provision:
-  // no macOS or Linux install has one, and there the card is absent rather
-  // than present and refusing.
-  if (sandbox && window.hearthscale.platform === 'win32') {
+  steps.push({
+    image: <HeatmapPicture scale={0.83} />,
+    imageTheme: 'dark',
+    title: 'Make it Hearthscale.',
+    text: 'The simple way to run AI locally and privately.',
+    rowLayout: 'grid',
+    scrollable: false,
+    done: false,
+    nextLabel: 'Next',
+    rows: [
+      {
+        icon: <MarketGlyph size={28} />,
+        title: 'AI apps that get things done',
+      },
+      {
+        icon: <NetworkGlyph size={28} />,
+        title: 'Local or remote AI. No network setup.',
+      },
+      {
+        icon: <LockClosedGlyph size={28} />,
+        title: 'Keep data and execution on-device',
+      },
+      {
+        icon: <TuneGlyph size={28} />,
+        title: 'Models matched to your machine',
+      },
+    ],
+  });
+  steps.push({
+    image: <ServerPicture />,
+    imageTheme: 'dark',
+    title: 'Encrypted, anywhere.',
+    text: (
+      <>
+        Connected end to end by{' '}
+        <a
+          onClick={() => void window.hearthscale.openExternal('https://iroh.computer')}
+          style={{
+            cursor: 'pointer',
+            color: 'inherit',
+            textDecoration: 'underline',
+            textUnderlineOffset: 3,
+          }}
+        >
+          iroh
+        </a>
+        , with no port forwarding, VPN or setup required.
+      </>
+    ),
+    rowLayout: 'open',
+    scrollable: false,
+    done: false,
+    nextLabel: 'Next',
+    rows: [
+      {
+        icon: <Mark width={26} height={20} mono />,
+        title: 'Hearthscale Server',
+        text: 'Turn any computer into a Server with the standalone installer.',
+      },
+      {
+        icon: <Mark width={26} height={20} />,
+        title: 'Hearthscale',
+        text: 'This app has a Server built in, so a second computer is optional.',
+      },
+    ],
+  });
+
+  steps.push({
+    title: 'Link your computers.',
+    text: 'Sign in and your computers will find each other.',
+    rowLayout: 'open',
+    done: linked,
+    rows: [
+      {
+        icon: <NetworkGlyph size={24} />,
+        title: 'Find your Servers',
+        text: 'Discover your Servers over your network, or anywhere on earth.',
+      },
+      {
+        icon: <ShieldIcon size={24} />,
+        title: 'Only devices you approve',
+        text: 'Servers only serve models to devices you approve.',
+      },
+    ],
+    body: (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0 0' }}>
+        {linked ? (
+          <GlassRow
+            icon={<PersonGlyph size={20} />}
+            label={accountName ?? 'Your account'}
+            settled
+            settledLabel="Signed in"
+          />
+        ) : linking ? (
+          <>
+            <GlassRow
+              icon={<PersonGlyph size={20} />}
+              label="Re-open the approval page"
+              settled={false}
+              settledLabel="Signed in"
+              onPress={() => void window.hearthscale.openExternal(linking)}
+            />
+            <FinePrint>Waiting for approval in your browser…</FinePrint>
+          </>
+        ) : (
+          <>
+            <GlassRow
+              icon={<PersonGlyph size={20} />}
+              label="Sign in or create an account"
+              settled={false}
+              settledLabel="Signed in"
+              onPress={() => void link()}
+            />
+            <FinePrint>Optional. Downloaded models work here without an account.</FinePrint>
+          </>
+        )}
+        {accountProblem && <Problem>{accountProblem}</Problem>}
+      </div>
+    ),
+  });
+
+  steps.push({
+    title: 'Privacy and security.',
+    text: 'Hearthscale is built with privacy & security at its core.',
+    rowLayout: 'open',
+    done: false,
+    nextLabel: 'Next',
+    rows: [
+      {
+        icon: <LockClosedGlyph size={24} />,
+        title: 'Know where inputs go',
+        text: 'Your inputs stay on this computer and/or your own servers.',
+      },
+      {
+        icon: <PlugGlyph size={24} />,
+        title: 'Control app access',
+        text: 'Third-party apps run behind permissions and approvals you control.',
+      },
+      {
+        icon: <ShieldIcon size={24} />,
+        title: 'Sandbox',
+        text: (
+          <>
+            Commands run in{' '}
+            <a
+              onClick={() =>
+                void window.hearthscale.openExternal(
+                  'https://github.com/anthropic-experimental/sandbox-runtime',
+                )
+              }
+              style={{
+                cursor: 'pointer',
+                color: 'inherit',
+                textDecoration: 'underline',
+                textUnderlineOffset: 3,
+              }}
+            >
+              Anthropic’s sandbox
+            </a>
+            , fenced from your system.
+          </>
+        ),
+      },
+    ],
+    body: sandbox ? (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0 0' }}>
+        <GlassRow
+          icon={<ShieldIcon size={20} />}
+          label={
+            sandboxEnforced(sandbox)
+              ? 'Sandbox'
+              : sandboxBusy
+                ? 'Waiting for the administrator prompt…'
+                : 'Enable the sandbox (Needs administrator rights)'
+          }
+          settled={sandboxEnforced(sandbox)}
+          settledLabel="Enabled"
+          onPress={
+            window.hearthscale.platform === 'win32' && !sandboxBusy
+              ? () => void enableSandbox()
+              : undefined
+          }
+        />
+        {sandboxNote !== null ? (
+          <FinePrint>{sandboxNote} A restart of Hearthscale applies it.</FinePrint>
+        ) : (
+          !sandboxEnforced(sandbox) &&
+          window.hearthscale.platform !== 'win32' && <FinePrint>{sandbox.status}</FinePrint>
+        )}
+      </div>
+    ) : (
+      <Retry message="The command sandbox status is unavailable." onRetry={readSandbox} />
+    ),
+  });
+
+  const rows = (library?.models ?? []).filter((m) => library?.tierModels.includes(m.id));
+  const modelsReady =
+    rows.length > 0 && rows.every((m) => ['present', 'loading', 'resident'].includes(m.state));
+  const needsModels =
+    libraryProblem !== null ||
+    rows.some((m) => !['present', 'loading', 'resident'].includes(m.state));
+  if (showModels)
     steps.push({
-      title: 'Command sandbox',
-      text: 'Hearthscale can hold what a command writes and what it reaches. Setting that up asks for administrator rights once.',
-      done: sandboxEnforced(sandbox),
+      title: 'Getting your models ready.',
+      text: modelsReady
+        ? 'Your local models are ready.'
+        : 'Finish downloading, or skip to use another Server.',
+      done: modelsReady,
       body: (
         <>
-          <SandboxCard sandbox={sandbox} onSetUp={readSandbox} />
-          <Prose>
-            What runs without asking starts at Manual. The composer&apos;s picker is where you
-            change it.
-          </Prose>
+          {library === null && libraryProblem === null && (
+            <Prose>Asking this computer&apos;s engine what it holds…</Prose>
+          )}
+          {libraryProblem !== null && (
+            <Retry message={libraryLine(libraryProblem)} onRetry={readLibrary} />
+          )}
+          {library && rows.length === 0 && (
+            <InfoRow title="This computer's engine offers no model." value={null} />
+          )}
+          {rows.map((m) => (
+            <ModelRow
+              key={m.id}
+              model={m}
+              fraction={pulling[m.id]}
+              onDownload={() => download(m.id, m.provider)}
+            />
+          ))}
+          {modelProblem && (
+            <Retry
+              message={modelProblem}
+              onRetry={() => {
+                const again = lastPull.current;
+                if (again) download(again.row, again.provider);
+              }}
+            />
+          )}
         </>
       ),
     });
-  }
 
   steps.push({
-    title: 'Account',
-    text: 'An account makes it easy to set up remote compute on another computer.',
-    done: account?.linked === true,
-    body: (
-      <>
-        {account?.linked ? (
-          <InfoRow title="This computer is linked" value={null} />
-        ) : linking ? (
-          <InfoRow
-            title="Waiting for approval in your browser…"
-            value={
-              <SettingsButton
-                label="Re-open the approval page"
-                onClick={() => void window.hearthscale.openExternal(linking)}
-              />
-            }
-          />
-        ) : (
-          <div style={{ padding: '14px 2px 0' }}>
-            <SettingsButton strong label="Create an account" onClick={() => void link()} />
-          </div>
-        )}
-        {accountProblem && <Problem>{accountProblem}</Problem>}
-      </>
-    ),
+    image: <AppsPicture />,
+    imageTheme: 'dark',
+    title: 'Make it yours.',
+    text: 'A toolbox you can make into whatever you want.',
+    rowLayout: 'open',
+    scrollable: false,
+    done: false,
+    rows: [
+      {
+        icon: <MarketGlyph size={24} />,
+        title: 'Apps',
+        text: 'AI tools of every kind, running on your local models.',
+      },
+      {
+        icon: <IntegrationsGlyph size={24} />,
+        title: 'Plugins',
+        text: 'Add tools and abilities that any app can use.',
+      },
+      {
+        icon: <PlugGlyph size={24} />,
+        title: 'Connectors',
+        text: 'Give apps access to your files, browser and MCP servers.',
+      },
+    ],
   });
 
-  const rows = (library?.models ?? []).filter((m) => m.curated);
-  steps.push({
-    title: 'Models',
-    ...(library && {
-      text: `This computer takes the ${library.tier} set: ${formatGigabytes(library.tierBytes)}.`,
-    }),
-    done: rows.some((m) => m.role === 'chat' && (m.state === 'present' || m.state === 'resident')),
-    body: (
-      <>
-        {library === null && libraryProblem === null && (
-          <Prose>Asking this computer&apos;s engine what it holds…</Prose>
-        )}
-        {libraryProblem !== null && (
-          <Retry message={libraryLine(libraryProblem)} onRetry={readLibrary} />
-        )}
-        {library && rows.length === 0 && (
-          <InfoRow title="This computer's engine offers no model." value={null} />
-        )}
-        {rows.map((m) => (
-          <ModelRow
-            key={m.id}
-            model={m}
-            fraction={pulling[m.id]}
-            onDownload={() => download(m.id, m.provider)}
-          />
-        ))}
-        {modelProblem && (
-          <Retry
-            message={modelProblem}
-            onRetry={() => {
-              const again = lastPull.current;
-              if (again) download(again.row, again.provider);
-            }}
-          />
-        )}
-      </>
-    ),
-  });
-
-  steps.push({
-    title: offer ? `Install ${offer.name}` : 'Install an app',
-    ...(offer && {
-      text: `${offer.description} It is an app like any other, and the Marketplace is where an app comes from.`,
-    }),
-    done: installed?.state === 'enabled',
-    body:
-      offer === null ? (
-        <Retry message={OFFLINE_LINE} onRetry={readMarket} />
-      ) : (
-        <>
-          {installed ? (
-            <EnableCard
-              app={installed}
-              onEnabled={() => {
-                readApps();
-                onAppsChanged();
-              }}
-            />
-          ) : (
-            <>
-              {recommended.length > 0 && (
-                <>
-                  <SettingsSection>Installs with it</SettingsSection>
-                  {recommended.map((entry) => (
-                    <InfoRow
-                      key={entry.id}
-                      title={entry.name}
-                      sub={entry.description}
-                      value={null}
-                    />
-                  ))}
-                </>
-              )}
-              <div style={{ padding: '14px 2px 0' }}>
-                <SettingsButton
-                  strong
-                  label={installing ? 'Installing…' : `Install ${offer.name}`}
-                  onClick={() => {
-                    if (!installing) void install();
-                  }}
-                />
-              </div>
-            </>
-          )}
-          {appProblem && <Retry message={appProblem} onRetry={() => void install()} />}
-        </>
-      ),
-  });
-
-  // The sequence opens at the first card this computer has not answered,
-  // and at the last one when it has answered them all. Where it opens is
-  // decided once: a card answered while it is on screen does not move the
-  // dialog out from under the press that answered it.
-  const latest = useRef(steps);
-  latest.current = steps;
   const allRead =
-    sandbox !== undefined &&
-    account !== null &&
-    apps !== null &&
-    entries !== null &&
-    (library !== null || libraryProblem !== null);
+    sandbox !== undefined && account !== null && (library !== null || libraryProblem !== null);
   useEffect(() => {
     if (at !== null || !allRead) return;
-    const first = latest.current.findIndex((step) => !step.done);
-    setAt(first === -1 ? latest.current.length - 1 : first);
-  }, [at, allRead]);
+    setShowModels(needsModels);
+    setAt(0);
+  }, [at, allRead, needsModels]);
 
   if (at === null) return null;
   return (
     <Walkthrough
-      cards={steps.map(({ done, ...card }) => ({ ...card, nextLabel: done ? 'Next' : 'Skip' }))}
+      cards={steps.map(({ done, ...card }) => ({
+        ...card,
+        nextLabel: card.nextLabel ?? (done ? 'Next' : 'Skip'),
+      }))}
+      // The picture band takes two fifths, so the client's card stands
+      // taller than the plate a settings walkthrough draws.
+      size={{ width: 520, height: 660 }}
       index={at}
       onIndex={setAt}
       onClose={onClose}
+      doneLabel="Finish"
       onDone={() => {
         window.hearthscale.markOnboardingSeen('client', true);
         onClose();

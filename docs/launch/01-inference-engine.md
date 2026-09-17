@@ -1133,16 +1133,17 @@ category 03 decides, never at the deleted `app.hearthscale.com`.
   (`:121`) and `AppManifest.models`/`providers` (`:168-169`) are deleted, and
   `ctx.models` is deleted with §10's sentence in the same commit: it is declared
   at `packages/app-sdk/src/index.ts:190-194` with no handler in
-  `packages/platform/host/app-host.cjs`, and an app that called a model outside
-  a session would have no entry to record the call in, which breaks §5.2's
-  per-turn disclosure. What an app states instead is a **requirement** — the
+  `packages/platform/host/app-host.cjs`. **Amended 2026-09-15:** plan 02's
+  **Direct model operations for apps** requires platform-mediated calls outside
+  a session, with their own operation records; the deleted interface is not
+  that capability's contract. For an agent, an app states a **requirement** — the
   `agent` block at `packages/contract/src/app.ts:143` gains the `model` block
   category 02 makes required: the kind, the capabilities the app needs (tools,
   vision) and an optional list of models it is known to run well on. This plan
   supplies the data that requirement is matched against — `capabilities`,
   `params`, `maxContextLength` and the row's location on every catalogue row —
-  and `resolve()` is the function category 02's matching sits on. An app reaches
-  a model only through a session turn, so every call it causes is disclosed.
+  and `resolve()` is the function category 02's matching sits on. The built
+  app-inference path uses session turns; direct operations remain unbuilt.
 - **A requirement nothing meets answers with the gap and the rows that would
   fill it** (decided 2026-09-06). `resolve()` answers `no_match` carrying the
   missing capability in words and the catalogue rows that meet it — the smallest
@@ -1167,7 +1168,7 @@ category 03 decides, never at the deleted `app.hearthscale.com`.
 | `server.rs`: `/control/bundle`, `/control/downloads`, `/local/plugins`, `/local/plugins/{id}/{file}`; `/control/{load,evict,pull,provider/key}` from the shared router | the catalogue document, the event stream, the local plane |
 | `apps/inference/shell/ui/src/plugins.tsx` (the `new Function` runtime, the `controlUrl` hand-out) | nothing — §17 reversed in-process `require` plugins; §12 says the `controlUrl` hand-out goes |
 | `contract/src/control.ts`: `TierBundle`, `ModelInfo` with its `role: string`, `location?: 'cloud'` and `toolCallFormat`, `ModelStatus`, `ModelLoadState` and `DownloadProgress`, with the `contract.rs` mirror | `ModelCatalog` and `CatalogModel` |
-| `app-sdk/src/index.ts`: `ModelInfo` (`:57-61`) with `ctx.models` (`:190-194`) | nothing; an app states a requirement and reaches a model only through a session turn |
+| `app-sdk/src/index.ts`: `ModelInfo` (`:57-61`) with `ctx.models` (`:190-194`) | agent requirements and session turns; direct operations are required but unbuilt under plan 02, **Direct model operations for apps** (2026-09-15) |
 | `contract/src/app.ts`: `AppModel` with its `toolCallFormat` (`:115`), `AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries and the two enable-card lines | the `agent.model` requirement block category 02 owns; an app declares what it needs and brings no model |
 | `inference.ts`: `HEARTHSCALE_CTX`, the constant `providerId`, the forever cache | the resolver and the subscription |
 | `apps.ts`'s `.catch(() => 16_384)` and `Shell.tsx`'s `?? 16384` | the row's `plannedContextLength` before a load and `instance.contextLength` after it, and `model_unavailable` when it carries neither |

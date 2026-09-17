@@ -4335,3 +4335,42 @@ left, so an installer closed mid-download completes itself the next time the
 app runs. The first card is the install folder with a folder
 dialog, in place of the two-line "Where it installs" card, so 10-6's `/D=`
 chooser exists. Plan 10, slice 6; plan 12, slices 1 and 2.
+
+### Direct model operations for apps - 2026-09-15
+
+Apps must be able to request platform-mediated model operations without an
+agent or chat session. This is a required SDK capability for non-chat and
+text, image, audio and video applications, subject to installed provider
+support. Hearthscale retains model routing, execution-location policy,
+credentials, permissions and operation records; agent execution retains the
+core loop. The 2026-09-06 prohibition on direct calls is superseded. The SDK,
+wire and non-session lifecycle contracts remain unbuilt. Plan 02,
+[Direct model operations for apps](02-cloud-subscriptions-model-picker.md#direct-model-operations-for-apps),
+owns the requirement; plans 01 and 04 share its inference and harness
+boundaries. Listed in NOT-BUILT.md.
+
+## Desktop onboarding sequence and Server explanation — 2026-09-15
+
+Adopt plan 12's **Explain the product before installing Ash**: overview, Server,
+optional account, privacy/security, conditional model readiness, then apps and
+Ash's Marketplace installation. Explain iroh and encrypted relay traffic on the
+Server page. Automatic offline LAN discovery is required but incomplete in the
+desktop; plan 03's **Offline discovery of nearby Servers** records the missing
+path, and NOT-BUILT tracks it. Do not promise it in shipping copy until verified.
+
+## Ash installs from the Marketplace, not the first run — 2026-09-17
+
+The client's first run explains apps, plugins and connectors and ends with
+**Finish**; it installs nothing. Ash, like every app, is installed from the
+Marketplace. This replaces the Ash install step of **Desktop onboarding
+sequence and Server explanation** above; plan 12's **The pages as designed
+with Simon** records the pages.
+
+## Paper Shaders for imagery and backgrounds - 2026-09-15
+
+Plan 09, **Paper Shaders for imagery and backgrounds**, adopts the full Paper
+React shader library through `@hearthscale/ui/shaders` for desktop and website.
+The first use is the gold Heatmap in the first desktop onboarding picture;
+its image is the Hearthscale mark (`apps/landing/public/mark.svg`, matching
+`web/brand/mark.svg`), bundled locally. The shared recipe respects reduced motion. Additional
+website placements are not selected yet.

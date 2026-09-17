@@ -1565,10 +1565,7 @@ export function Shell() {
         {walk && (
           <PlatformEvents.Provider value={subscribeTurn}>
             {walk.app === null ? (
-              <ClientOnboarding
-                onClose={closeWalk}
-                onAppsChanged={() => void listApps().then(setApps)}
-              />
+              <ClientOnboarding onClose={closeWalk} />
             ) : walkApp ? (
               <AppOnboarding app={walkApp} onClose={closeWalk} />
             ) : null}

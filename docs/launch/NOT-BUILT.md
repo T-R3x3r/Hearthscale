@@ -10,6 +10,34 @@ Every row cites the plan and the slice that owns it — `10 · slice 12` is
 slice 12 — where the dated note carrying the whole finding is written. The
 build phases are the ones in [`README.md`](README.md).
 
+## Required SDK capability: direct model operations
+
+**2026-09-15 — required, not built.** Plan 02,
+[Direct model operations for apps](02-cloud-subscriptions-model-picker.md#direct-model-operations-for-apps),
+requires model operations outside an agent/chat session, including non-chat
+and media applications. The SDK operation contract, platform routing and
+authorization, non-session records, and long-running job/live-stream semantics
+need implementation and real-host verification. Current agent turns and the
+`create_image` tool do not provide this capability.
+
+## Required connection capability: offline LAN discovery
+
+**2026-09-15 — incomplete.** Plan 03, **Offline discovery of nearby Servers**:
+the Server and Rust client enable mDNS, but the desktop's platform dialer does
+not, waits on `endpoint.online()`, and exposes no nearby-Server discovery list.
+Implement and verify discovery, approval and inference between two LAN machines
+with internet disconnected before advertising this in onboarding.
+
+## Desktop onboarding verification
+
+**2026-09-17.** Plan 12's **The pages as designed with Simon** was checked in
+the Windows development UI with models present, the account linked and the
+sandbox enforced; the unlinked and unfenced states were checked with the
+condition forced. The conditional download page with unfinished models, its
+progress through completion, a real sign-in and a real sandbox set-up through
+this sequence still need a fresh-profile walkthrough. Existing platform and
+packaged-build gaps below remain.
+
 ## 1. Blocked slices, never built
 
 | Item                                                            | Plan / slice                                                  | Why                                                                                                                                                                                                                                                                                   | What fixing it takes                                                                                                                                                                                                                                 |
@@ -68,6 +96,11 @@ build phases are the ones in [`README.md`](README.md).
 | `TurnMark`'s colour fix is visible only in `.design-sync`                                                              | 09 · slice 3                              | Nothing in the desktop renders the component; the transcript's rail draws its own marks                                                                                                                                      | Nothing until a surface adopts it                                                              |
 
 ## 3. Built but not verified on this machine
+
+**Paper Shaders, 2026-09-15:** Plan 09, **Paper Shaders for imagery and
+backgrounds**. The onboarding animation and Next/Back navigation were verified
+in Electron. The live OS reduced-motion setting still needs a manual check;
+website shader rendering needs verification when its first placement is added.
 
 | Item                                                                                                                                                                                              | Plan / slice                         | Why                                                                                                                                                                                                                                                                           | What fixing it takes                                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |

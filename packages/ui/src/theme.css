@@ -536,6 +536,54 @@
   .hs-glassbtn:hover {
     background: var(--btnhov);
   }
+  /* A walkthrough's presses sit straight on the sheet, as glass: a thin
+   * film with a lift, and a bright glimmer across the top edge. */
+  .hs-walk-foot .hs-glassbtn,
+  .hs-walk-body .hs-glassbtn {
+    position: relative;
+    overflow: hidden;
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03) 60%), var(--pane);
+    box-shadow:
+      inset 0 1px 0 var(--glossline),
+      0 1px 2px rgba(0, 0, 0, 0.25),
+      0 8px 22px rgba(0, 0, 0, 0.22);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  .hs-walk-foot .hs-glassbtn::before,
+  .hs-walk-body .hs-glassbtn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 12%;
+    right: 12%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--glimmer) 50%, transparent);
+    pointer-events: none;
+  }
+  .hs-walk-foot .hs-glassbtn:hover,
+  .hs-walk-body .hs-glassbtn:hover {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06) 60%), var(--pane);
+  }
+  /* A ticked row settles into the sheet: a thinner film, less lift and a
+   * dimmer glimmer than a row still waiting for its press. */
+  .hs-walk-body .hs-glassbtn[data-ticked='true'] {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0) 60%),
+      color-mix(in srgb, var(--pane) 55%, transparent);
+    box-shadow:
+      inset 0 1px 0 var(--glossline),
+      0 1px 2px rgba(0, 0, 0, 0.18);
+  }
+  .hs-walk-body .hs-glassbtn[data-ticked='true']::before {
+    opacity: 0.45;
+  }
+  .hs-walk-body .hs-glassbtn[data-ticked='true']:hover {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02) 60%), var(--pane);
+  }
   .hs-utilbtn {
     color: var(--capt);
     transition: color var(--dur-fast);

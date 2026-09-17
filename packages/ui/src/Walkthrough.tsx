@@ -1,7 +1,7 @@
 /**
  * A walkthrough: a short sequence of cards. One card is an optional picture
- * band, a large title, a line under it and then either a
- * hairline-separated list of rows or a bordered plate holding a live card.
+ * band across the top two fifths, a large title, a line under it and then
+ * rows, a live card, or both, all bare on the card.
  * The foot carries Back, the page dots and the forward press, which reads
  * Done on the last card.
  *
@@ -9,18 +9,19 @@
  * introduces, in the shell's dialog recipe, and Escape, the close mark and
  * a click on the backdrop close it; what closing means belongs to the
  * sequence, not to this component. As a `window` the card is the whole of
- * its container, with no backdrop and no plate of its own, a live card sits
- * bare on it, and the window's own caption is the way out. It renders
- * inside `.hs-shell`.
+ * its container, with no backdrop and no plate of its own, and the
+ * window's own caption is the way out. It renders inside `.hs-shell`.
  */
 import { useEffect, type ReactNode } from 'react';
+import { IconButton } from './Button.js';
 import { CloseGlyph } from './shell-icons.js';
 import { SettingsButton } from './settings.js';
 
 export interface WalkthroughRow {
   icon: ReactNode;
   title: string;
-  text: string;
+  /** The line under the title; a node where a word in it is a link. */
+  text?: ReactNode;
   /** The row's state or its control, at the end of the row. */
   trailing?: ReactNode;
 }
@@ -28,10 +29,17 @@ export interface WalkthroughRow {
 export interface WalkthroughCard {
   /** Drawn in the picture band across the top of the card. */
   image?: ReactNode;
+  /** The palette for controls over a picture with a fixed background. */
+  imageTheme?: 'light' | 'dark';
   title: string;
-  text?: string;
+  /** The line under the title; a node where a word in it is a link. */
+  text?: ReactNode;
   rows?: WalkthroughRow[];
-  /** A live card — a control, a list, a download — inside a bordered plate. */
+  /** How the rows sit: a hairline list with strong titles, the same list
+   *  with more air and plain titles, or a two-column grid. */
+  rowLayout?: 'list' | 'open' | 'grid';
+  scrollable?: boolean;
+  /** A live card — a control, a list, a download — under the rows. */
   body?: ReactNode;
   /** The forward press's words where "Next" is not what it does. */
   nextLabel?: string;
@@ -143,38 +151,34 @@ export function Walkthrough({
         }}
       >
         {!framed && (
-          <span
-            className="hs-walk-close hs-hovbox-ink"
-            aria-label="Close"
-            onClick={onClose}
+          <div
+            className={card.imageTheme ? 'hs-app hs-shell' : undefined}
+            data-theme={card.imageTheme}
             style={{
               position: 'absolute',
               top: 10,
               right: 10,
               zIndex: 1,
-              display: 'grid',
-              placeItems: 'center',
-              width: 26,
-              height: 26,
-              borderRadius: 'var(--r-round)',
-              background: 'var(--tipbg)',
-              color: 'var(--dim)',
-              cursor: 'pointer',
+              background: 'transparent',
             }}
           >
-            <CloseGlyph size={12} />
-          </span>
+            <IconButton aria-label="Close" onClick={onClose}>
+              <CloseGlyph size={12} />
+            </IconButton>
+          </div>
         )}
 
         {card.image && (
           <div
             className="hs-walk-image"
             style={{
-              flex: 'none',
-              height: framed ? '33%' : Math.round(size.height / 3),
+              flex: card.scrollable === false ? '0 1 auto' : 'none',
+              minHeight: 0,
+              height: framed ? '40%' : Math.round(size.height * 0.4),
               display: 'grid',
               placeItems: 'center',
               overflow: 'hidden',
+              borderRadius: '0 0 var(--r-card) var(--r-card)',
               background: 'var(--bg)',
               borderBottom: 'var(--bw) solid var(--line)',
             }}
@@ -184,15 +188,14 @@ export function Walkthrough({
         )}
 
         <div
-          className="hs-scroll"
+          className={card.scrollable === false ? undefined : 'hs-scroll'}
           style={{
-            // The one region that gives way: content shorter than the plate
-            // leaves space above the foot, and content taller than it
-            // scrolls here rather than growing the plate.
-            flex: 1,
+            flex: card.scrollable === false ? '1 0 auto' : 1,
             minHeight: 0,
-            overflow: 'hidden auto',
-            padding: '28px 30px 8px',
+            overflow: card.scrollable === false ? 'visible' : 'hidden auto',
+            // Under a picture the title follows close; with none it drops
+            // down the card, so the words sit in the plate, not at its rim.
+            padding: card.image ? '28px 30px 8px' : '56px 30px 8px',
             display: 'flex',
             flexDirection: 'column',
           }}
@@ -218,7 +221,7 @@ export function Walkthrough({
                 marginTop: 8,
                 // A window is the card, so its line takes the whole width
                 // a plate over a surface would not give it.
-                maxWidth: framed ? 'none' : 380,
+                maxWidth: framed ? 'none' : 400,
                 alignSelf: 'center',
                 fontSize: 'var(--fs-lead)',
                 lineHeight: 1.5,
@@ -231,7 +234,18 @@ export function Walkthrough({
           )}
 
           {card.rows && card.rows.length > 0 && (
-            <div className="hs-walk-rows" style={{ marginTop: 20 }}>
+            <div
+              className="hs-walk-rows"
+              data-layout={card.rowLayout ?? 'list'}
+              style={{
+                marginTop: 20,
+                ...(card.rowLayout === 'grid' && {
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  gap: 0,
+                }),
+              }}
+            >
               {card.rows.map((row, n) => (
                 <div
                   key={row.title}
@@ -240,8 +254,18 @@ export function Walkthrough({
                     display: 'flex',
                     alignItems: 'center',
                     gap: 14,
-                    padding: '12px 2px',
-                    ...(n > 0 && { borderTop: 'var(--bw) solid var(--line)' }),
+                    padding:
+                      card.rowLayout === 'grid'
+                        ? '20px 14px'
+                        : card.rowLayout === 'open'
+                          ? '16px 2px'
+                          : '12px 2px',
+                    ...(card.rowLayout === 'grid' && {
+                      position: 'relative',
+                      minHeight: 90,
+                    }),
+                    ...(card.rowLayout !== 'grid' &&
+                      n > 0 && { borderTop: 'var(--bw) solid var(--line)' }),
                   }}
                 >
                   <span
@@ -249,7 +273,7 @@ export function Walkthrough({
                       flex: 'none',
                       display: 'grid',
                       placeItems: 'center',
-                      width: 22,
+                      width: card.rowLayout === 'grid' ? 30 : 22,
                       color: 'var(--text)',
                     }}
                   >
@@ -267,19 +291,53 @@ export function Walkthrough({
                     <span
                       style={{
                         fontSize: 'var(--fs-md)',
-                        fontWeight: 'var(--fw-strong)',
-                        color: 'var(--text)',
+                        lineHeight: card.rowLayout === 'grid' ? 1.5 : 1.4,
+                        fontWeight:
+                          (card.rowLayout ?? 'list') === 'list' ? 'var(--fw-strong)' : 'inherit',
+                        color: card.rowLayout === 'grid' ? 'var(--mut)' : 'var(--text)',
                       }}
                     >
                       {row.title}
                     </span>
-                    <span
-                      style={{ fontSize: 'var(--fs-row)', lineHeight: 1.45, color: 'var(--mut)' }}
-                    >
-                      {row.text}
-                    </span>
+                    {row.text && (
+                      <span
+                        style={{ fontSize: 'var(--fs-row)', lineHeight: 1.45, color: 'var(--mut)' }}
+                      >
+                        {row.text}
+                      </span>
+                    )}
                   </span>
                   {row.trailing && <span style={{ flex: 'none' }}>{row.trailing}</span>}
+                  {card.rowLayout === 'grid' && n % 2 === 0 && (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        position: 'absolute',
+                        right: 0,
+                        top: 8,
+                        bottom: 8,
+                        width: 'var(--bw)',
+                        background:
+                          'linear-gradient(to bottom, transparent, var(--sline) 25%, var(--sline) 75%, transparent)',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                  )}
+                  {card.rowLayout === 'grid' && n >= 2 && (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 8,
+                        right: 8,
+                        height: 'var(--bw)',
+                        background:
+                          'linear-gradient(to right, transparent, var(--sline) 25%, var(--sline) 75%, transparent)',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                  )}
                 </div>
               ))}
             </div>
@@ -288,20 +346,7 @@ export function Walkthrough({
           {card.body && (
             <div
               className="hs-walk-body"
-              style={{
-                marginTop: 20,
-                display: 'flex',
-                flexDirection: 'column',
-                // Over a surface the live card sits in a plate of its own;
-                // in a window the window is the plate, and the live card
-                // sits bare on it.
-                ...(!framed && {
-                  padding: '2px 14px 12px',
-                  borderRadius: 'var(--r-card)',
-                  border: 'var(--bw) solid var(--cardb)',
-                  background: 'var(--card)',
-                }),
-              }}
+              style={{ marginTop: 20, display: 'flex', flexDirection: 'column' }}
             >
               {card.body}
             </div>

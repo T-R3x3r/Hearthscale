@@ -457,3 +457,15 @@ the composer and settings column keep their own width.
 All shell search fields use `SettingsSearch`: an empty, unfocused hint is
 centered and slides left on focus. Use short hints that fit clear of the search
 icon without truncation. Clicking any part of the field focuses its input.
+
+## Shader imagery
+
+Paper Shaders is the shared shader library for desktop and website artwork.
+Import components and types through `@hearthscale/ui/shaders`. Compose reusable
+recipes in `packages/ui`, with sized canvases and reduced-motion support.
+`HeatmapPicture` is the gold onboarding recipe (`hs-heatmap-picture`); its default
+image is the Hearthscale mark, generated from `web/brand/mark.svg`.
+`ServerPicture` and `AppsPicture` draw glass tiles over `MeshBackdrop`, the
+drifting mesh in the shell window's wash colours; `picture.tsx` holds both
+parts. Every animated recipe reads `useReducedMotion` and holds still. Paper
+shaders render on the client using WebGL2; keep offline image inputs local.

@@ -1625,6 +1625,21 @@ or the directory service.
 
 ---
 
+## Offline discovery of nearby Servers — 2026-09-15
+
+Required product behavior: the desktop automatically finds Hearthscale Servers
+on the same local network and connects to an approved Server without internet
+access or an account. Discovery does not authorize a device; Server approval
+remains required. Across the internet, the existing account directory and iroh
+transport supply discovery and encrypted connections.
+
+This is incomplete: `hearthd/src/iroh_srv.rs` and `client.rs` register mDNS, but
+`packages/platform/host/iroh-endpoint.cjs` uses the n0 preset without mDNS and
+waits on `endpoint.online()` before reporting readiness. The desktop has no
+nearby-Server discovery list. Complete the desktop discovery and offline dial
+path and verify two machines with internet disconnected before onboarding says
+nearby machines appear automatically or that remote LAN use works offline.
+
 ## Deferred
 
 | Left out                                                                                                                                                                                                                                                                                                                                                                              | Trigger that brings it back                                                                                   |

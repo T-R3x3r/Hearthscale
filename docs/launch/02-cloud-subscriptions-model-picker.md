@@ -1020,22 +1020,48 @@ is refused with `assistant { stop: 'refused' }` and the reason in words, matchin
 precedent that an unattended ask refuses rather than waits. It is never silently
 rerouted; a silent swap is exactly the fallback rule 3 forbids.
 
+### Direct model operations for apps
+
+**Decided 2026-09-15; required, not built.** The SDK must let an authorized
+app invoke a model operation without creating an agent, a chat session or a
+tool call. A non-chat interface can request a summary, an embedding, an image,
+audio processing or video generation directly through the platform, subject to
+the operation being supported by a configured provider. Agent execution still
+uses Hearthscale's core loop; a direct operation does not introduce an
+app-owned agent runner.
+
+The app states its operation and model requirements. Hearthscale retains
+provider credentials, model resolution, execution-location policy and resource
+management. Direct means outside the conversational loop, not direct access to
+a provider or inference host. Every operation needs an app-attributed record
+of its resolved model/provider, location, lifecycle and outcome even when no
+session exists. Unsupported operations and unmet requirements fail visibly;
+they do not silently change the model or execution location.
+
+The public SDK and wire contracts, non-session operation records, and job or
+stream semantics for long-running and live media operations remain to be
+designed and implemented. This requirement does not claim support for every
+modality today. Plans 01 and 04 share the inference and harness boundaries;
+this plan owns the model-access capability. The prohibition on direct model
+calls in the 2026-09-06 decision below is superseded.
+
 ### An app states a requirement, never a model
 
-**Decided 2026-09-06: an app never provides a model and never calls one
-directly.** `AppContext.models` and the SDK's own `ModelInfo`
+**Decided 2026-09-06; amended 2026-09-15: an app never provides a model.**
+Direct platform-mediated operations are required by **Direct model operations
+for apps** above. The obsolete `AppContext.models` and SDK `ModelInfo`
 (`app-sdk/src/index.ts:57-61, 190-194`) are declared and unimplemented, and under
 rule 2 they are removed, together with `AppModel`, `AppProvider` and the two
 manifest fields that carried them (`packages/contract/src/app.ts:106, 121-126,
-168-169`). An app reaches a model through its agent, which the core drives and
-discloses; image generation reaches one through the core `create_image` tool,
-which §7.9 already says raises no card and which the registry resolves. A call
-outside a session has no entry to record it in, so it would break §5.2's per-turn
-disclosure, and building it for a hypothetical caller is the speculative
-abstraction rule 5 forbids. §10's sentence "Apps reach models through
-`ctx.models` and nothing else" is superseded, and is listed at the end.
+168-169`). The built path reaches a model through an agent, which the core
+drives and discloses; image generation reaches one through the core
+`create_image` tool, which §7.9 already says raises no card and which the
+registry resolves. Direct operations require their own records rather than a
+synthetic conversation. The deleted interfaces are not the contract for that
+capability. §10's sentence "Apps reach models through `ctx.models` and nothing
+else" is superseded, and is listed at the end.
 
-What an app states instead is what a model must be able to do — "a text model
+For an agent, an app states what a model must be able to do — "a text model
 that takes tools and images" — and, optionally, the models it is known to run
 well on. It never names a model the user must have. `AppManifest.agent`
 (`packages/contract/src/app.ts:143`) gains a required `model` block:
@@ -1479,7 +1505,7 @@ is listed as such at the end.
 | The `plugin:<id>/<model>` synthesis and its `role: "plugin"` rows (`manifest.rs:147-151`), `PluginModelEntry` | **Plan 01's**, which deletes `plugin_extensions`, `enabled_plugins`, `PluginManifestFile` and `PluginModelEntry` in its own slice; this plan's `role` mapping accepts no member outside plan 01's union and breaks loudly on one |
 | `ModelInfo` with `role: string`, `location?: 'cloud'` and `toolCallFormat`, and `TierBundle` (`packages/contract/src/control.ts`, mirrored in `contract.rs`) | **Plan 01's** `ModelCatalog` and `CatalogModel` on `GET /control/models`; this plan defines no daemon row and only builds `ModelCard` from theirs |
 | `PlatformHello.inference` (`packages/contract/src/platform.ts:540-541`, written at `server.ts:255`) | Per-provider status on `GET /provider` |
-| `AppContext.models`, the SDK's `ModelInfo` (`packages/app-sdk/src/index.ts:57-61, 190-194`) | **Plan 01's**, in its slice 12, which deletes `ctx.models` from `packages/app-sdk/src/index.ts` together with §10's sentence. An app states a requirement and reaches a model only through its agent; this plan defines the requirement and builds no deletion of its own here. |
+| `AppContext.models`, the SDK's `ModelInfo` (`packages/app-sdk/src/index.ts:57-61, 190-194`) | **Plan 01's**, in its slice 12, which deletes `ctx.models` from `packages/app-sdk/src/index.ts` together with §10's sentence. Agent requirements remain; **Direct model operations for apps** (2026-09-15) adds a required, unbuilt access path and does not restore these obsolete types. |
 | `CatalogModel.location` and `CatalogModel.provider`, and the `external` merge on `hearthd`'s catalogue document (`01-inference-engine.md`, D6) | The card's `location`, derived in `hearthp` from the resolved host, and the record's own id. A row is a fact about a model; where it runs and who serves it are facts about the record, and a document that stated both would be two sources for one answer. Deleted in slice 1, in the same commit that stops merging anything into that document. |
 | `GET /inference/usage` (`server.ts:304`) | Nothing. The route it relayed does not exist. |
 | The prose overflow match (`server.ts:1820`, inside the read at `:1809-1822`) | `step.code === 'context_overflow'` |
