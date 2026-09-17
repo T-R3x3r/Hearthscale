@@ -371,12 +371,26 @@
   min-width: 0;
 }
 
+/* The main view with no app to draw: a glyph, a title and one line that
+   points at the Marketplace, centred on the view. */
 .hs-empty-view {
   height: 100%;
-  display: grid;
-  place-items: center;
-  font-size: var(--fs-lead);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--fs-body);
+  color: var(--mut);
+}
+.hs-empty-view > svg {
   color: var(--dim);
+  margin-bottom: 4px;
+}
+.hs-empty-view-title {
+  font-size: var(--fs-title);
+  font-weight: var(--fw-strong);
+  color: var(--text);
 }
 
 .hs-sheet-button {

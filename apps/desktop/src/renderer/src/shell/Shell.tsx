@@ -43,6 +43,7 @@ import {
   CloudGlyph,
   GearGlyph,
   LaptopGlyph,
+  MarketGlyph,
   MDivider,
   MenuSurface,
   MItem,
@@ -1423,7 +1424,7 @@ export function Shell() {
                       <span className="hs-toolbar-label">{appName}</span>
                       {appHasSessions && <Tip style={{ top: 34, left: 0 }} title="New session" />}
                     </span>
-                    {session && (
+                    {selAppId && session && (
                       <>
                         <span className="hs-breadcrumb-separator">/</span>
                         <span className="hs-session-title">{session.title}</span>
@@ -1529,7 +1530,11 @@ export function Shell() {
                           beside={showPanel && panel.open}
                         />
                       ) : (
-                        <div className="hs-empty-view">No app is installed.</div>
+                        <div className="hs-empty-view">
+                          <MarketGlyph size={30} />
+                          <span className="hs-empty-view-title">No apps yet</span>
+                          <span>Install your first app from the Marketplace.</span>
+                        </div>
                       )}
                     </div>
                     {showPanel && (
