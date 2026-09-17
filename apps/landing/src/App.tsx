@@ -48,29 +48,26 @@ function visitorOs(): Os {
   return 'Windows';
 }
 
-/** Each platform's mark, at the size that leaves a pixel of the white
- *  tile around its drawing: the Microsoft squares sit two units inside
- *  their box, the Apple and Linux marks fill theirs. */
-const OS_MARK: Record<Os, { brand: Brand; size: number }> = {
-  macOS: { brand: 'apple', size: 20 },
-  Windows: { brand: 'microsoft', size: 24 },
-  Linux: { brand: 'linux', size: 20 },
-};
+const OS_MARK: Record<Os, Brand> = { macOS: 'apple', Windows: 'microsoft', Linux: 'linux' };
+
+/** The platform's mark. The Microsoft squares are coloured, so they stand on
+ *  a white tile; the Apple and Linux marks are drawn in the button's ink. */
+function OsMark({ os }: { os: Os }) {
+  if (os === 'Windows') {
+    return (
+      <span className="site-os-tile">
+        <BrandMark brand="microsoft" size={24} />
+      </span>
+    );
+  }
+  return <BrandMark brand={OS_MARK[os]} size={18} />;
+}
 
 function GetButton() {
   const os = visitorOs();
-  const mark = OS_MARK[os];
   return (
     <div className="site-get">
-      <Button
-        variant="gold"
-        size="lg"
-        icon={
-          <span className="site-os-tile" data-brand={mark.brand}>
-            <BrandMark brand={mark.brand} size={mark.size} />
-          </span>
-        }
-      >
+      <Button variant="gold" size="lg" icon={<OsMark os={os} />}>
         Get Hearthscale for {os}
       </Button>
       <a href="#" className="site-more">

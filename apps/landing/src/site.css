@@ -404,10 +404,10 @@
   background: #fff;
 }
 
-/* The Microsoft mark is a pixel larger than the tile on every side, pulled
-   in by the same pixel all round: its squares then start one pixel in, the
-   same as the gap between them. */
-.site-os-tile[data-brand='microsoft'] .hs-brand-mark {
+/* The mark is a pixel larger than the tile on every side, pulled in by the
+   same pixel all round: its squares then start one pixel in, the same as
+   the gap between them. */
+.site-os-tile .hs-brand-mark {
   margin: -1px;
 }
 
