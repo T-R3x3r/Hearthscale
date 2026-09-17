@@ -341,7 +341,7 @@ function NotFound() {
     <section className="site-wrap site-missing">
       <h1 className="site-h2">Page not found.</h1>
       <p className="site-body">There is nothing at this address.</p>
-      <a href="/" className="site-link">
+      <a href="/" className="site-glass-link">
         Back to the front page
       </a>
     </section>

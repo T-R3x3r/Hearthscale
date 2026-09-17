@@ -462,16 +462,26 @@
   pointer-events: none;
 }
 
-.site-link {
-  color: var(--mut);
+/* A link drawn as the navigation's glass row, resting on its plate so it
+   reads as a button where it stands alone. */
+.site-glass-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: var(--r-row);
+  border: var(--bw) solid var(--tipline);
+  background: var(--hov);
+  box-shadow: inset 0 1px 0 var(--glossline);
+  color: var(--text);
   text-decoration: none;
   font-size: 15px;
   font-weight: var(--fw-med);
-  transition: color var(--dur-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease);
 }
 
-.site-link:hover {
-  color: var(--text);
+.site-glass-link:hover {
+  background: var(--act);
 }
 
 .site-more {
