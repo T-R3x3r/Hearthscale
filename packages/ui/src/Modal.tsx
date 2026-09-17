@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CloseIcon } from './icons.js';
+import { CloseGlyph } from './shell-icons.js';
 import { IconButton } from './Button.js';
 
 export interface ModalProps {
@@ -47,7 +47,7 @@ export function Modal({ title, children, onClose, width = 460 }: ModalProps) {
             onClick={onClose}
             className="ml-auto"
           >
-            <CloseIcon size={14} />
+            <CloseGlyph size={14} />
           </IconButton>
         </div>
         {children}

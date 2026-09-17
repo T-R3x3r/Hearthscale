@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CopyIcon } from './icons.js';
+import { CopyGlyph } from './shell-icons.js';
 
 export interface CodeBlockProps {
   code: string;
@@ -53,7 +53,7 @@ export function CodeBlock({ code, language, reason }: CodeBlockProps) {
           className="ml-auto flex cursor-pointer items-center gap-[5px] rounded border px-[7px] py-[3px] font-mono text-[0.6667em] tracking-[0.06em] hover:border-(--cardb) hover:text-(--text)"
           style={{ borderColor: 'var(--line)', background: 'var(--win)', color: 'var(--mut)' }}
         >
-          <CopyIcon size={11} strokeWidth={1.6} />
+          <CopyGlyph size={11} />
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>

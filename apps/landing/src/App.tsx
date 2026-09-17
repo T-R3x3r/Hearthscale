@@ -12,31 +12,31 @@ import type { CSSProperties, ReactNode, Ref } from 'react';
 import {
   Button,
   ChatBubble,
-  CheckIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  CopyIcon,
+  CheckGlyph,
+  ChevronDownGlyph,
+  ChevronUpGlyph,
+  CopyGlyph,
+  DotsGlyph,
   DownloadGlyph,
-  GearIcon,
-  GuardIcon,
+  GearGlyph,
+  HammerGlyph,
   HearthAvatar,
   IconButton,
-  LaptopIcon,
+  LaptopGlyph,
+  LockClosedGlyph,
   Lockup,
   Mark,
-  MenuIcon,
+  MenuGlyph,
   MonoLabel,
-  NewChatIcon,
-  OverflowIcon,
-  PairIcon,
-  PlusIcon,
-  RegenerateIcon,
-  SearchIcon,
-  SendIcon,
-  SidebarIcon,
+  NetworkGlyph,
+  PencilGlyph,
+  PlusGlyph,
+  RetryGlyph,
+  SearchGlyph,
+  SendGlyph,
+  SideWideGlyph,
   StatusDot,
   ThemeRoot,
-  ToolsIcon,
 } from '@hearthscale/ui';
 import { SiteFooter } from './components/SiteFooter.tsx';
 import { SiteHeader } from './components/SiteHeader.tsx';
@@ -312,7 +312,7 @@ function MockChatRow({ title, active = false }: { title: string; active?: boolea
             opacity: 0.55,
           }}
         >
-          <OverflowIcon size={14} />
+          <DotsGlyph size={14} />
         </span>
       )}
     </div>
@@ -365,7 +365,7 @@ function AppMockup() {
                 color: 'var(--mut)',
               }}
             >
-              <SidebarIcon size={17} />
+              <SideWideGlyph size={17} />
             </span>
           </div>
 
@@ -383,7 +383,7 @@ function AppMockup() {
             }}
           >
             <span style={{ display: 'grid', width: 24, placeItems: 'center' }}>
-              <NewChatIcon size={18} stroke="var(--dim)" />
+              <PencilGlyph size={18} style={{ color: 'var(--dim)' }} />
             </span>
             <span>New chat</span>
           </div>
@@ -399,7 +399,7 @@ function AppMockup() {
             }}
           >
             <span style={{ display: 'grid', width: 24, placeItems: 'center' }}>
-              <SearchIcon size={18} stroke="var(--dim)" />
+              <SearchGlyph size={18} style={{ color: 'var(--dim)' }} />
             </span>
             <span style={{ fontSize: 13.5, color: 'var(--dim)' }}>Search conversations</span>
           </div>
@@ -497,7 +497,7 @@ function AppMockup() {
               >
                 simon@hearthscale.com
               </span>
-              <ChevronUpIcon size={16} stroke="var(--dim)" />
+              <ChevronUpGlyph size={16} style={{ color: 'var(--dim)' }} />
             </div>
           </div>
         </aside>
@@ -507,7 +507,7 @@ function AppMockup() {
         >
           <div className="mock-head">
             <span className="mock-menu" aria-hidden="true">
-              <MenuIcon size={18} />
+              <MenuGlyph size={18} />
             </span>
             <p
               className="mock-title"
@@ -539,7 +539,7 @@ function AppMockup() {
             >
               <StatusDot size={6} on />
               <span className="mock-chip-label">Mac mini (living room) · Qwen3 14B</span>
-              <ChevronDownIcon size={13} />
+              <ChevronDownGlyph size={13} />
             </span>
             <span
               style={{
@@ -597,10 +597,10 @@ function AppMockup() {
                 </div>
                 <div style={{ display: 'flex', gap: 2, marginTop: 12 }}>
                   <IconButton aria-label="Copy">
-                    <CopyIcon size={16} />
+                    <CopyGlyph size={16} />
                   </IconButton>
                   <IconButton aria-label="Regenerate">
-                    <RegenerateIcon size={16} />
+                    <RetryGlyph size={16} />
                   </IconButton>
                 </div>
               </div>
@@ -655,7 +655,7 @@ function AppMockup() {
                       color: 'var(--mut)',
                     }}
                   >
-                    <PlusIcon size={20} />
+                    <PlusGlyph size={20} />
                   </span>
                   <span
                     style={{
@@ -667,7 +667,7 @@ function AppMockup() {
                       color: 'var(--mut)',
                     }}
                   >
-                    <ToolsIcon size={20} />
+                    <HammerGlyph size={20} />
                     <span
                       style={{ fontFamily: 'var(--font-mono)', fontSize: 11, whiteSpace: 'nowrap' }}
                     >
@@ -685,9 +685,9 @@ function AppMockup() {
                       color: 'var(--text)',
                     }}
                   >
-                    <GuardIcon size={20} />
+                    <LockClosedGlyph size={20} />
                     <span style={{ fontSize: 13.5, fontWeight: 600 }}>Auto</span>
-                    <ChevronDownIcon size={16} />
+                    <ChevronDownGlyph size={16} />
                   </span>
                   <span style={{ flex: 1 }} />
                   <span
@@ -701,7 +701,7 @@ function AppMockup() {
                       opacity: 0.5,
                     }}
                   >
-                    <SendIcon size={20} />
+                    <SendGlyph size={20} />
                   </span>
                 </div>
               </div>
@@ -770,25 +770,25 @@ const WHY_CARDS: WhyCard[] = [
   {
     title: 'A guided path from zero to local AI',
     copy: 'You do not need to know which runtime to install, which flags to set, or which commands to run.',
-    icon: <GearIcon size={300} strokeWidth={0.9} />,
+    icon: <GearGlyph size={300} />,
     iconStyle: { right: -56, bottom: -70, transform: 'rotate(-14deg)' },
   },
   {
     title: 'A sensible model, chosen for you',
     copy: 'Hearthscale handles model selection so you can start with a sensible default instead of comparing formats and sizes.',
-    icon: <SearchIcon size={280} strokeWidth={0.9} />,
+    icon: <SearchGlyph size={280} />,
     iconStyle: { right: -70, top: -64, transform: 'rotate(10deg)' },
   },
   {
     title: 'Nothing to change on your router',
     copy: 'The client makes an outbound connection. There are no ports to open and no static IP to configure.',
-    icon: <PairIcon size={300} strokeWidth={0.9} />,
+    icon: <NetworkGlyph size={300} />,
     iconStyle: { left: -64, bottom: -76, transform: 'rotate(-8deg)' },
   },
   {
     title: 'Your AI, available in your browser',
     copy: 'Sign in from another computer, your tablet, or your phone and use your AI directly from the browser.',
-    icon: <LaptopIcon size={290} strokeWidth={0.9} />,
+    icon: <LaptopGlyph size={290} />,
     iconStyle: { right: -60, bottom: -64, transform: 'rotate(6deg)' },
   },
 ];
@@ -870,7 +870,7 @@ function Faq() {
                 transition: 'transform .28s cubic-bezier(.22,1,.36,1)',
               }}
             >
-              <ChevronDownIcon size={18} />
+              <ChevronDownGlyph size={18} />
             </span>
           </button>
           <div
@@ -1006,7 +1006,7 @@ function PlanCard({ plan }: { plan: Plan }) {
               key={feature}
               style={{ display: 'flex', gap: 10, fontSize: 14.5, color: 'var(--mut)' }}
             >
-              <CheckIcon size={15} stroke={plan.current ? 'var(--accent)' : 'var(--dim)'} />
+              <CheckGlyph size={15} style={{ color: plan.current ? 'var(--accent)' : 'var(--dim)' }} />
               {feature}
             </li>
           ))}

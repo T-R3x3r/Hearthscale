@@ -30,7 +30,7 @@ import {
   NetworkGlyph,
   PlugGlyph,
   SettingsButton,
-  ShieldIcon,
+  ShieldGlyph,
   Walkthrough,
   type WalkthroughCard,
 } from '@hearthscale/ui';
@@ -520,7 +520,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
         text: 'Discover your Servers over your network, or anywhere on earth.',
       },
       {
-        icon: <ShieldIcon size={24} />,
+        icon: <ShieldGlyph size={24} />,
         title: 'Only devices you approve',
         text: 'Servers only serve models to devices you approve.',
       },
@@ -580,7 +580,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
         text: 'Third-party apps run behind permissions and approvals you control.',
       },
       {
-        icon: <ShieldIcon size={24} />,
+        icon: <ShieldGlyph size={24} />,
         title: 'Sandbox',
         text: (
           <>
@@ -608,7 +608,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     body: sandbox ? (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0 0' }}>
         <GlassRow
-          icon={<ShieldIcon size={20} />}
+          icon={<ShieldGlyph size={20} />}
           label={
             sandboxEnforced(sandbox)
               ? 'Sandbox'

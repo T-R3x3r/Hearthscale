@@ -7,7 +7,7 @@
  * to lockup + burger; the links and both actions move into a full-screen menu.
  */
 import { useEffect, useState } from 'react';
-import { Button, CloseIcon, Lockup, MenuIcon } from '@hearthscale/ui';
+import { Button, CloseGlyph, Lockup, MenuGlyph } from '@hearthscale/ui';
 import { appHomeHref } from '../surface.ts';
 import { downloadHref } from '../download.ts';
 import '../site.css';
@@ -107,7 +107,7 @@ export function SiteHeader() {
                 setOpen((v) => !v);
               }}
             >
-              {open ? <CloseIcon size={20} /> : <MenuIcon size={20} />}
+              {open ? <CloseGlyph size={20} /> : <MenuGlyph size={20} />}
             </button>
           </nav>
         </div>
