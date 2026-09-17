@@ -6,6 +6,7 @@ import {
   Lockup,
   Mark,
   MoonGlyph,
+  PersonGlyph,
   SunGlyph,
   ThemeRoot,
   type Brand,
@@ -119,14 +120,16 @@ function Nav() {
           <Lockup />
         </a>
         <nav className="site-nav-links" aria-label="Site">
-          <a href="#apps">Apps</a>
-          <a href="#models">Models</a>
-          <a href="/docs/">Docs</a>
+          <a href="#">Download</a>
           <a href="#">Pricing</a>
+          <a href="#">Marketplace</a>
+          <a href="#">Resources</a>
+          <a href="#">Enterprise</a>
         </nav>
         <div className="site-nav-actions">
-          <a href="/login">Log in</a>
-          <Button size="sm">Download</Button>
+          <Button size="sm" icon={<PersonGlyph size={14} />}>
+            Account
+          </Button>
         </div>
       </div>
     </header>
@@ -142,9 +145,9 @@ function Hero({ scheme }: { scheme: Scheme }) {
           className="site-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          A model on your computer, an app that stays out of the way.
+          The simplest way to run AI on your own computer, no know-how needed.
           <br />
-          Nothing leaves unless you send it.
+          Free, private, and a home for apps.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
           <GetButton />
