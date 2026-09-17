@@ -11,13 +11,9 @@
     "component": "ThemeRoot"
   },
   "componentSrcMap": {
-    "AgentErrorCard": "src/AgentErrorCard.tsx",
     "ArchiveGlyph": "src/shell-icons.tsx",
-    "ArchiveIcon": "src/icons.tsx",
     "ArtifactCard": "src/ArtifactCard.tsx",
-    "AttachIcon": "src/icons.tsx",
     "AttachPlusGlyph": "src/shell-icons.tsx",
-    "Avatar": "src/Typography.tsx",
     "BackGlyph": "src/shell-icons.tsx",
     "BrainGlyph": "src/shell-icons.tsx",
     "BranchGlyph": "src/shell-icons.tsx",
@@ -31,36 +27,28 @@
     "ChatIcon": "src/chat-icons.tsx",
     "CheckGlyph": "src/shell-icons.tsx",
     "CheckIcon": "src/icons.tsx",
+    "CheckedGlyph": "src/shell-icons.tsx",
     "ChevronDownGlyph": "src/shell-icons.tsx",
     "ChevronDownIcon": "src/icons.tsx",
     "ChevronRightGlyph": "src/shell-icons.tsx",
     "ChevronUpIcon": "src/icons.tsx",
     "ClockGlyph": "src/shell-icons.tsx",
-    "ClockIcon": "src/icons.tsx",
     "CloseGlyph": "src/shell-icons.tsx",
     "CloseIcon": "src/icons.tsx",
     "CloudGlyph": "src/shell-icons.tsx",
     "CodeBlock": "src/CodeBlock.tsx",
     "CodeGlyph": "src/shell-icons.tsx",
     "CompactGlyph": "src/shell-icons.tsx",
-    "Composer": "src/Composer.tsx",
-    "ConversationRow": "src/ConversationRow.tsx",
     "CopyGlyph": "src/shell-icons.tsx",
     "CopyIcon": "src/icons.tsx",
-    "CursorGlyph": "src/shell-icons.tsx",
-    "DecisionsCard": "src/DecisionsCard.tsx",
-    "DeleteIcon": "src/icons.tsx",
     "DescribedImage": "src/DescribedImage.tsx",
     "Diagram": "src/Diagram.tsx",
     "DiagramGlyph": "src/shell-icons.tsx",
     "DiffView": "src/Diff.tsx",
     "DocGlyph": "src/shell-icons.tsx",
     "DotsGlyph": "src/shell-icons.tsx",
-    "DownloadButton": "src/DownloadButton.tsx",
     "DownloadGlyph": "src/shell-icons.tsx",
-    "DownloadIcon": "src/icons.tsx",
     "EditGlyph": "src/shell-icons.tsx",
-    "EditIcon": "src/icons.tsx",
     "ExpandGlyph": "src/shell-icons.tsx",
     "EyeGlyph": "src/shell-icons.tsx",
     "FileChip": "src/FileChip.tsx",
@@ -72,13 +60,12 @@
     "GlobeGlyph": "src/shell-icons.tsx",
     "GoGlyph": "src/shell-icons.tsx",
     "GoldActionButton": "src/Notice.tsx",
-    "GoldLink": "src/Notice.tsx",
+    "GraphicsGlyph": "src/shell-icons.tsx",
     "GuardIcon": "src/icons.tsx",
     "HammerGlyph": "src/shell-icons.tsx",
     "HearthAvatar": "src/HearthAvatar.tsx",
     "HearthPulse": "src/HearthPulse.tsx",
     "HelpGlyph": "src/shell-icons.tsx",
-    "HelpIcon": "src/icons.tsx",
     "HelpTip": "src/settings.tsx",
     "IconButton": "src/Button.tsx",
     "ImageGlyph": "src/shell-icons.tsx",
@@ -91,7 +78,6 @@
     "LevelAutoGlyph": "src/shell-icons.tsx",
     "LevelManualGlyph": "src/shell-icons.tsx",
     "LevelSkipGlyph": "src/shell-icons.tsx",
-    "ListRow": "src/Card.tsx",
     "LiveStatus": "src/LiveStatus.tsx",
     "LockClosedGlyph": "src/shell-icons.tsx",
     "LockOpenGlyph": "src/shell-icons.tsx",
@@ -103,10 +89,8 @@
     "Mark": "src/Logo.tsx",
     "MarketGlyph": "src/shell-icons.tsx",
     "MaskedGlyph": "src/shell-icons.tsx",
-    "Menu": "src/Menu.tsx",
+    "MemoryGlyph": "src/shell-icons.tsx",
     "MenuIcon": "src/icons.tsx",
-    "MenuItem": "src/Menu.tsx",
-    "MenuSeparator": "src/Menu.tsx",
     "MenuSurface": "src/ShellMenu.tsx",
     "Modal": "src/Modal.tsx",
     "ModeChip": "src/settings.tsx",
@@ -122,72 +106,54 @@
     "NetworkGlyph": "src/shell-icons.tsx",
     "NewChatIcon": "src/icons.tsx",
     "Notice": "src/Notice.tsx",
-    "OptionNumber": "src/QuestionCard.tsx",
     "OverflowIcon": "src/icons.tsx",
     "PackageGlyph": "src/shell-icons.tsx",
-    "PageHeader": "src/PageHeader.tsx",
     "PageTitle": "src/Typography.tsx",
     "PairIcon": "src/icons.tsx",
     "PaletteGlyph": "src/shell-icons.tsx",
     "PanelClosedGlyph": "src/shell-icons.tsx",
     "PanelOpenGlyph": "src/shell-icons.tsx",
-    "PanelRightIcon": "src/icons.tsx",
+    "PauseGlyph": "src/shell-icons.tsx",
     "PencilGlyph": "src/shell-icons.tsx",
     "PermissionCard": "src/PermissionCard.tsx",
     "PermissionLevelControl": "src/PermissionLevelControl.tsx",
     "PersonGlyph": "src/shell-icons.tsx",
     "PinGlyph": "src/shell-icons.tsx",
-    "PinIcon": "src/icons.tsx",
-    "PinnedIcon": "src/icons.tsx",
-    "PlanRow": "src/PlanRow.tsx",
-    "PlugGlyph": "src/shell-icons.tsx",
-    "PlugIcon": "src/icons.tsx",
-    "PlusGlyph": "src/shell-icons.tsx",
-    "PauseGlyph": "src/shell-icons.tsx",
     "PlayGlyph": "src/shell-icons.tsx",
+    "PlugGlyph": "src/shell-icons.tsx",
+    "PlusGlyph": "src/shell-icons.tsx",
     "PlusIcon": "src/icons.tsx",
     "ProgressGlyph": "src/shell-icons.tsx",
     "ProjectGlyph": "src/shell-icons.tsx",
-    "QuestionCard": "src/QuestionCard.tsx",
     "RegenerateIcon": "src/icons.tsx",
-    "RelayIndicator": "src/PageHeader.tsx",
     "ReloadGlyph": "src/shell-icons.tsx",
-    "RenameIcon": "src/icons.tsx",
     "RestartGlyph": "src/shell-icons.tsx",
     "RetryGlyph": "src/shell-icons.tsx",
     "RunGlyph": "src/shell-icons.tsx",
-    "StopGlyph": "src/shell-icons.tsx",
-    "ScrollGlyph": "src/shell-icons.tsx",
     "SearchGlyph": "src/shell-icons.tsx",
     "SearchIcon": "src/icons.tsx",
-    "SectionLabel": "src/Typography.tsx",
-    "SegmentedControl": "src/SegmentedControl.tsx",
+    "SelectionDialog": "src/SelectionDialog.tsx",
     "SendGlyph": "src/shell-icons.tsx",
     "SendIcon": "src/icons.tsx",
     "ServerGlyph": "src/shell-icons.tsx",
     "SessionStatusGlyph": "src/shell-icons.tsx",
-    "SettingRow": "src/SettingRow.tsx",
     "SettingsButton": "src/settings.tsx",
+    "SettingsCard": "src/settings.tsx",
     "SettingsHeader": "src/settings.tsx",
     "SettingsSearch": "src/settings.tsx",
     "SettingsSection": "src/settings.tsx",
     "SettingsSelect": "src/settings.tsx",
     "SettingsTitle": "src/settings.tsx",
-    "Sheet": "src/Sheet.tsx",
     "ShellConfirm": "src/ShellConfirm.tsx",
     "ShellTextSheet": "src/ShellTextSheet.tsx",
     "ShieldIcon": "src/icons.tsx",
     "SideNarrowGlyph": "src/shell-icons.tsx",
     "SideWideGlyph": "src/shell-icons.tsx",
     "SidebarIcon": "src/icons.tsx",
-    "SidebarItem": "src/SidebarItem.tsx",
-    "SidebarRowMetrics": "src/SidebarRowMetrics.tsx",
-    "SignOutIcon": "src/icons.tsx",
+    "SidebarRowMetrics": null,
     "SkillsGlyph": "src/shell-icons.tsx",
-    "StackedLockup": "src/Logo.tsx",
     "StatusDot": "src/icons.tsx",
-    "StopIcon": "src/icons.tsx",
-    "SubscriptionGlyph": "src/shell-icons.tsx",
+    "StopGlyph": "src/shell-icons.tsx",
     "SunGlyph": "src/shell-icons.tsx",
     "TableGlyph": "src/shell-icons.tsx",
     "Terminal": "src/Terminal.tsx",
@@ -195,69 +161,31 @@
     "TextField": "src/TextField.tsx",
     "ThemeRoot": "src/ThemeRoot.tsx",
     "ThreadMark": "src/ThreadMark.tsx",
-    "TimelineCollapse": "src/Timeline.tsx",
-    "TimelineCollapseStrip": "src/Timeline.tsx",
-    "TimelineEntry": "src/Timeline.tsx",
-    "TimelineStub": "src/Timeline.tsx",
     "Tip": "src/ShellMenu.tsx",
     "Toggle": "src/Toggle.tsx",
     "ToggleRow": "src/settings.tsx",
-    "ToolChip": "src/ToolChip.tsx",
     "ToolsIcon": "src/icons.tsx",
     "TrashGlyph": "src/shell-icons.tsx",
     "TreeChevronGlyph": "src/shell-icons.tsx",
     "TuneGlyph": "src/shell-icons.tsx",
-    "TurnMark": "src/shell-icons.tsx",
     "UiIcon": "src/ui-icons.tsx",
+    "UncheckedGlyph": "src/shell-icons.tsx",
     "UnknownPart": "src/UnknownPart.tsx",
-    "UnpairIcon": "src/icons.tsx",
     "UpdateGlyph": "src/shell-icons.tsx",
     "Walkthrough": "src/Walkthrough.tsx",
-    "WebSearchCard": "src/WebSearchCard.tsx",
     "WinCloseGlyph": "src/shell-icons.tsx",
     "WinMaxGlyph": "src/shell-icons.tsx",
     "WinMinGlyph": "src/shell-icons.tsx",
-    "WinRestoreGlyph": "src/shell-icons.tsx",
-    "WorkingStatus": "src/WorkingStatus.tsx"
+    "WinRestoreGlyph": "src/shell-icons.tsx"
   },
   "overrides": {
-    "AgentErrorCard": {
-      "cardMode": "column"
-    },
-    "DecisionsCard": {
-      "cardMode": "column"
-    },
     "HearthAvatar": {
-      "cardMode": "column"
-    },
-    "OptionNumber": {
       "cardMode": "column"
     },
     "PermissionCard": {
       "cardMode": "column"
     },
-    "QuestionCard": {
-      "cardMode": "column"
-    },
     "Terminal": {
-      "cardMode": "column"
-    },
-    "TimelineCollapse": {
-      "cardMode": "column"
-    },
-    "TimelineCollapseStrip": {
-      "cardMode": "column"
-    },
-    "TimelineEntry": {
-      "cardMode": "column"
-    },
-    "TimelineStub": {
-      "cardMode": "column"
-    },
-    "WebSearchCard": {
-      "cardMode": "column"
-    },
-    "WorkingStatus": {
       "cardMode": "column"
     },
     "DiffView": {
@@ -279,9 +207,6 @@
       "cardMode": "column"
     },
     "LiveStatus": {
-      "cardMode": "column"
-    },
-    "StackedLockup": {
       "cardMode": "column"
     },
     "UiIcon": {
@@ -329,17 +254,32 @@
       "primaryStory": "Settings",
       "viewport": "760x560"
     },
-    "Sheet": {
-      "cardMode": "single",
-      "primaryStory": "Settings",
-      "viewport": "420x680"
-    },
     "Walkthrough": {
       "cardMode": "single",
       "primaryStory": "Rows",
       "viewport": "640x700"
     },
     "ThreadMark": {
+      "cardMode": "column"
+    },
+    "ModelBrowser": {
+      "cardMode": "column"
+    },
+    "ModelBrowserRow": {
+      "cardMode": "column"
+    },
+    "ModelHeader": {
+      "cardMode": "column"
+    },
+    "SettingsCard": {
+      "cardMode": "column"
+    },
+    "SelectionDialog": {
+      "cardMode": "single",
+      "primaryStory": "Apps",
+      "viewport": "560x520"
+    },
+    "PermissionLevelControl": {
       "cardMode": "column"
     }
   },

@@ -2941,46 +2941,12 @@
 .hs-field-hint {
   color: var(--fg3);
 }
-.hs-segment {
-  border-color: var(--line2);
-  background: var(--panel2);
-  font-weight: 400;
-}
-.hs-segment[aria-pressed='true'] {
-  border-color: var(--gold);
-  background: var(--panel);
-  font-weight: 500;
-}
-.hs-segment:hover {
-  border-color: var(--gold);
-}
-
 .hs-card {
   border-color: var(--line);
   background: var(--panel);
 }
 .hs-card[data-tone='muted'] {
   background: var(--panel2);
-}
-.hs-list-row[data-divided='true'] {
-  border-top: 1px solid var(--line);
-}
-.hs-menu.hs-product-menu {
-  border-color: var(--line);
-  background: var(--panel);
-  box-shadow: var(--shadow);
-}
-.hs-menu-item {
-  color: var(--fg);
-}
-.hs-menu-item[data-muted='true'] {
-  color: var(--fg2);
-}
-.hs-menu-item[data-danger='true'] {
-  color: var(--danger);
-}
-.hs-menu-separator {
-  background: var(--line);
 }
 
 .hs-model-browser {

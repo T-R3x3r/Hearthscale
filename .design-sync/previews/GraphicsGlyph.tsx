@@ -1,6 +1,6 @@
-import { SubscriptionGlyph } from '@hearthscale/ui';
+import { GraphicsGlyph } from '@hearthscale/ui';
 
-// A model reached through an AI subscription — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
+// A machine's graphics device — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',
@@ -27,7 +27,7 @@ export function Sizes() {
     <div className="hs-shell" style={stage}>
       {[13, 16, 20].map((size) => (
         <div key={size} style={cell}>
-          <SubscriptionGlyph size={size} />
+          <GraphicsGlyph size={size} />
           <span style={caption}>{size}px</span>
         </div>
       ))}
@@ -40,15 +40,15 @@ export function Ink() {
   return (
     <div className="hs-shell" style={stage}>
       <div style={cell}>
-        <SubscriptionGlyph size={16} />
+        <GraphicsGlyph size={16} />
         <span style={caption}>text</span>
       </div>
       <div style={{ ...cell, color: 'var(--mut)' }}>
-        <SubscriptionGlyph size={16} />
+        <GraphicsGlyph size={16} />
         <span style={caption}>mut</span>
       </div>
       <div style={{ ...cell, color: 'var(--accent)' }}>
-        <SubscriptionGlyph size={16} />
+        <GraphicsGlyph size={16} />
         <span style={caption}>accent</span>
       </div>
     </div>
@@ -71,7 +71,7 @@ export function OnGlass() {
           cursor: 'pointer',
         }}
       >
-        <SubscriptionGlyph size={15} />
+        <GraphicsGlyph size={15} />
       </button>
     </div>
   );

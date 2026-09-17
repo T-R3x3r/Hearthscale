@@ -31,17 +31,6 @@ export function MonoLabel({ children, size = 10, tracking = 0.12 }: MonoLabelPro
   );
 }
 
-/** The grouping label above a list of conversation rows (Today, Yesterday…). @category Typography */
-export function SectionLabel({ children }: { children: ReactNode }) {
-  return (
-    <p
-      className="hs-section-label m-0 mb-1 px-2 text-[11px] font-semibold tracking-[0.04em] whitespace-nowrap"
-      style={{ color: 'var(--fg3)' }}
-    >
-      {children}
-    </p>
-  );
-}
 
 export interface PageTitleProps {
   children: ReactNode;
@@ -77,28 +66,3 @@ export function PageTitle({ children, lead, hero = false }: PageTitleProps) {
   );
 }
 
-export interface AvatarProps {
-  /** Full name when known; the email is the fallback source for initials. */
-  name?: string | null;
-  email: string;
-}
-
-function initialsOf(name: string | null | undefined, email: string): string {
-  const source = name?.trim() || email;
-  const parts = source.split(/[\s.@_-]+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? '?';
-  const second = parts[1]?.[0] ?? '';
-  return `${first}${second}`.toUpperCase();
-}
-
-/** The account square: up to two initials on a bordered chip. No photos. @category Typography */
-export function Avatar({ name = null, email }: AvatarProps) {
-  return (
-    <span
-      className="hs-avatar grid size-6 shrink-0 place-items-center rounded-[5px] border text-[10.5px] font-semibold"
-      style={{ background: 'var(--bubble)', borderColor: 'var(--line2)' }}
-    >
-      {initialsOf(name, email)}
-    </span>
-  );
-}

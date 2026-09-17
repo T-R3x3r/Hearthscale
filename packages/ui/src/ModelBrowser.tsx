@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 
+/** Two panes: a scrolling list of models and the detail of the picked one. @category Settings */
 export function ModelBrowser({ list, detail }: { list: ReactNode; detail: ReactNode }) {
   return (
     <div className="hs-model-browser">
@@ -9,6 +10,7 @@ export function ModelBrowser({ list, detail }: { list: ReactNode; detail: ReactN
   );
 }
 
+/** A square maker tile beside a model, sized by the row that holds it. @category Settings */
 export function ModelTile({
   size,
   style,
@@ -25,6 +27,7 @@ export function ModelTile({
   );
 }
 
+/** One model in the browser list: tile, name, status marks, summary and facts. @category Settings */
 export function ModelBrowserRow({
   selected,
   onPick,
@@ -57,6 +60,7 @@ export function ModelBrowserRow({
   );
 }
 
+/** The detail pane's heading: a large tile, the name, its repository and one action. @category Settings */
 export function ModelHeader({
   tile,
   name,
@@ -80,6 +84,7 @@ export function ModelHeader({
   );
 }
 
+/** One figure in the detail pane's stat line. @category Settings */
 export function ModelStat({ children }: { children: ReactNode }) {
   return <span className="hs-model-stat">{children}</span>;
 }

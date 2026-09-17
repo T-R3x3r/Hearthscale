@@ -12,7 +12,7 @@
  * store and a setter of their own. The window's caption glyphs, the
  * session status mark and the brand are not icons and have no role.
  */
-import { useId, useSyncExternalStore, type CSSProperties } from 'react';
+import { useSyncExternalStore, type CSSProperties } from 'react';
 import { REMIX } from './remix-paths.js';
 
 export interface GlyphProps {
@@ -170,7 +170,7 @@ export const TrashGlyph = remix('trash', 'delete-bin-fill');
 export const RunGlyph = remix('run', 'flashlight-fill');
 /** Pause a schedule. @category Icons */
 export const PauseGlyph = remix('pause', 'pause-fill');
-/** Stop — ends a schedule's running fire. */
+/** Stop — ends a schedule's running fire. @category Icons */
 export const StopGlyph = remix('stop', 'stop-fill');
 /** Resume a paused schedule. @category Icons */
 export const PlayGlyph = remix('play', 'play-fill');
@@ -184,8 +184,6 @@ export const LaptopGlyph = remix('laptop', 'cpu-line');
 export const NetworkGlyph = remix('network', 'server-line');
 /** Cloud model. @category Icons */
 export const CloudGlyph = remix('cloud', 'cloud-line');
-/** A model reached through an AI subscription. @category Icons */
-export const SubscriptionGlyph = remix('subscription', 'account-circle-line');
 /** Confirmation tick. @category Icons */
 export const CheckGlyph = remix('check', 'check-fill');
 /** Sidebar expanded. @category Icons */
@@ -263,10 +261,6 @@ export const ChatGlyph = remix('chat', 'chat-3-fill');
 export const HammerGlyph = remix('hammer', 'hammer-fill');
 /** Code, or a script run against a page. @category Icons */
 export const CodeGlyph = remix('code', 'code-s-slash-fill');
-/** A pointer: clicking something on a page. @category Icons */
-export const CursorGlyph = remix('cursor', 'cursor-fill');
-/** Scrolling a page. @category Icons */
-export const ScrollGlyph = remix('scroll', 'expand-up-down-line');
 /** An image. @category Icons */
 export const ImageGlyph = remix('image', 'image-fill');
 /** Rows and columns: a spreadsheet, a CSV. @category Icons */
@@ -459,32 +453,6 @@ export function WinCloseGlyph() {
         strokeWidth={captionStroke(1.3)}
         fill="none"
       />
-    </svg>
-  );
-}
-
-/** The small gradient Mark that closes an assistant turn: the five bars
- *  as gradient-filled rounded rects. Fills, not strokes — a gradient
- *  stroke does not paint reliably in Chromium — and per-instance defs,
- *  since useId's colons are invalid inside url(#…).
- *  @category Brand */
-export function TurnMark() {
-  const id = `hsmg-${useId().replace(/:/g, '')}`;
-  return (
-    <svg width={19} height={15} viewBox="9 14 46 36">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--mark-hi)" />
-          <stop offset="1" stopColor="var(--mark-lo)" />
-        </linearGradient>
-      </defs>
-      <g fill={`url(#${id})`}>
-        <rect x={11} y={27} width={6} height={20} rx={3} />
-        <rect x={20} y={19} width={6} height={28} rx={3} />
-        <rect x={29} y={14} width={6} height={33} rx={3} />
-        <rect x={38} y={19} width={6} height={28} rx={3} />
-        <rect x={47} y={27} width={6} height={20} rx={3} />
-      </g>
     </svg>
   );
 }

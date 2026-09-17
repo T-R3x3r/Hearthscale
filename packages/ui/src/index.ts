@@ -6,14 +6,7 @@
 
 export { ThemeRoot, type ThemePreference, type ThemeRootProps } from './ThemeRoot.js';
 
-export {
-  Mark,
-  Lockup,
-  StackedLockup,
-  type MarkProps,
-  type LockupProps,
-  type StackedLockupProps,
-} from './Logo.js';
+export { Mark, Lockup, type MarkProps, type LockupProps } from './Logo.js';
 
 export {
   Button,
@@ -24,60 +17,22 @@ export {
   type IconButtonProps,
   type IconButtonSize,
 } from './Button.js';
-export { DownloadButton, type DownloadButtonProps } from './DownloadButton.js';
 
-export { Notice, GoldLink, GoldActionButton } from './Notice.js';
+export { Notice, GoldActionButton } from './Notice.js';
 
-export { Card, ListRow, type CardProps, type ListRowProps } from './Card.js';
+export { Card, type CardProps } from './Card.js';
 
-export {
-  MonoLabel,
-  SectionLabel,
-  PageTitle,
-  Avatar,
-  type MonoLabelProps,
-  type PageTitleProps,
-  type AvatarProps,
-} from './Typography.js';
+export { MonoLabel, PageTitle, type MonoLabelProps, type PageTitleProps } from './Typography.js';
 
 export { TextField, type TextFieldProps } from './TextField.js';
-export {
-  SegmentedControl,
-  type SegmentedControlProps,
-  type SegmentedOption,
-} from './SegmentedControl.js';
 export { Toggle, type ToggleProps } from './Toggle.js';
-export { SettingRow, type SettingRowProps } from './SettingRow.js';
 
 export { Terminal, type TerminalHandle, type TerminalProps } from './Terminal.js';
 
 export { Modal, type ModalProps } from './Modal.js';
 export { SelectionDialog } from './SelectionDialog.js';
-export { Sheet, type SheetProps } from './Sheet.js';
-export { Menu, MenuItem, MenuSeparator, type MenuProps, type MenuItemProps } from './Menu.js';
 
-export {
-  PageHeader,
-  RelayIndicator,
-  type PageHeaderProps,
-  type RelayStatus,
-} from './PageHeader.js';
-export { SidebarItem, type SidebarItemProps } from './SidebarItem.js';
-export { ConversationRow, type ConversationRowProps } from './ConversationRow.js';
-
-export { Composer, type ComposerProps } from './Composer.js';
-
-/* The agent surface: the timeline of what the agent did, the cards it puts in
-   the user's way, and the task panel's rows. */
-export {
-  TimelineEntry,
-  TimelineStub,
-  TimelineCollapse,
-  TimelineCollapseStrip,
-  type TimelineEntryProps,
-  type TimelineTone,
-} from './Timeline.js';
-export { ToolChip, type ToolChipProps } from './ToolChip.js';
+/* The agent surface: the cards it puts in the user's way. */
 export { PermissionCard, type PermissionCardProps } from './PermissionCard.js';
 export { ThreadMark } from './ThreadMark.js';
 export {
@@ -86,16 +41,6 @@ export {
   type PermissionLevel,
   type PermissionLevelControlProps,
 } from './PermissionLevelControl.js';
-export { DecisionsCard, type Decision } from './DecisionsCard.js';
-export {
-  AgentErrorCard,
-  type AgentErrorCardProps,
-  type AgentErrorAction,
-} from './AgentErrorCard.js';
-export { QuestionCard, OptionNumber, type QuestionCardProps } from './QuestionCard.js';
-export { PlanRow, type PlanRowProps, type PlanStepState } from './PlanRow.js';
-export { WorkingStatus, type WorkingStatusProps } from './WorkingStatus.js';
-export { WebSearchCard, type WebSearchCardProps, type WebSearchSource } from './WebSearchCard.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
 export {
   DiffView,
@@ -186,7 +131,6 @@ export {
   NetworkGlyph,
   ClockGlyph,
   CloudGlyph,
-  SubscriptionGlyph,
   CheckGlyph,
   SideWideGlyph,
   SideNarrowGlyph,
@@ -225,8 +169,6 @@ export {
   MoonGlyph,
   ChatGlyph,
   CodeGlyph,
-  CursorGlyph,
-  ScrollGlyph,
   ImageGlyph,
   TableGlyph,
   DiagramGlyph,
@@ -253,7 +195,6 @@ export {
   WinMaxGlyph,
   WinRestoreGlyph,
   WinCloseGlyph,
-  TurnMark,
   MaskedGlyph,
   type GlyphProps,
   setIconSet,

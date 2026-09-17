@@ -1,6 +1,6 @@
-import { CursorGlyph, LiveStatus } from '@hearthscale/ui';
+import { UncheckedGlyph } from '@hearthscale/ui';
 
-// A pointer: clicking something on a page — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
+// A box that is not ticked — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',
@@ -21,22 +21,13 @@ const caption: React.CSSProperties = {
   color: 'var(--dim)',
 };
 
-const panel: React.CSSProperties = {
-  width: 296,
-  padding: 18,
-  borderRadius: 12,
-  background: 'var(--win)',
-  border: '1px solid var(--winb)',
-  color: 'var(--text)',
-};
-
 /** The glyph at the shell's working sizes. */
 export function Sizes() {
   return (
     <div className="hs-shell" style={stage}>
-      {[16, 18, 20].map((size) => (
+      {[13, 16, 20].map((size) => (
         <div key={size} style={cell}>
-          <CursorGlyph size={size} />
+          <UncheckedGlyph size={size} />
           <span style={caption}>{size}px</span>
         </div>
       ))}
@@ -49,26 +40,39 @@ export function Ink() {
   return (
     <div className="hs-shell" style={stage}>
       <div style={cell}>
-        <CursorGlyph size={16} />
+        <UncheckedGlyph size={16} />
         <span style={caption}>text</span>
       </div>
       <div style={{ ...cell, color: 'var(--mut)' }}>
-        <CursorGlyph size={16} />
+        <UncheckedGlyph size={16} />
         <span style={caption}>mut</span>
       </div>
       <div style={{ ...cell, color: 'var(--accent)' }}>
-        <CursorGlyph size={16} />
+        <UncheckedGlyph size={16} />
         <span style={caption}>accent</span>
       </div>
     </div>
   );
 }
 
-/** In front of the transcript's live status line, which is where a turn wears it. */
-export function InTheTranscript() {
+/** On the glass button it normally rides. */
+export function OnGlass() {
   return (
-    <div className="hs-shell" style={panel}>
-      <LiveStatus icon={<CursorGlyph size={16} />} label="Clicking Sign in" meta="4s" />
+    <div className="hs-shell" style={stage}>
+      <button
+        className="hs-glassbtn"
+        style={{
+          width: 28,
+          height: 28,
+          borderRadius: 8,
+          display: 'grid',
+          placeItems: 'center',
+          color: 'var(--mut)',
+          cursor: 'pointer',
+        }}
+      >
+        <UncheckedGlyph size={15} />
+      </button>
     </div>
   );
 }

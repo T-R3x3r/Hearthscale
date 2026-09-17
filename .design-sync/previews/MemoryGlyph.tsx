@@ -1,6 +1,6 @@
-import { LiveStatus, ScrollGlyph } from '@hearthscale/ui';
+import { MemoryGlyph } from '@hearthscale/ui';
 
-// Scrolling a page — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
+// A machine's memory — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',
@@ -21,22 +21,13 @@ const caption: React.CSSProperties = {
   color: 'var(--dim)',
 };
 
-const panel: React.CSSProperties = {
-  width: 296,
-  padding: 18,
-  borderRadius: 12,
-  background: 'var(--win)',
-  border: '1px solid var(--winb)',
-  color: 'var(--text)',
-};
-
 /** The glyph at the shell's working sizes. */
 export function Sizes() {
   return (
     <div className="hs-shell" style={stage}>
-      {[16, 18, 20].map((size) => (
+      {[13, 16, 20].map((size) => (
         <div key={size} style={cell}>
-          <ScrollGlyph size={size} />
+          <MemoryGlyph size={size} />
           <span style={caption}>{size}px</span>
         </div>
       ))}
@@ -49,26 +40,39 @@ export function Ink() {
   return (
     <div className="hs-shell" style={stage}>
       <div style={cell}>
-        <ScrollGlyph size={16} />
+        <MemoryGlyph size={16} />
         <span style={caption}>text</span>
       </div>
       <div style={{ ...cell, color: 'var(--mut)' }}>
-        <ScrollGlyph size={16} />
+        <MemoryGlyph size={16} />
         <span style={caption}>mut</span>
       </div>
       <div style={{ ...cell, color: 'var(--accent)' }}>
-        <ScrollGlyph size={16} />
+        <MemoryGlyph size={16} />
         <span style={caption}>accent</span>
       </div>
     </div>
   );
 }
 
-/** In front of the transcript's live status line, which is where a turn wears it. */
-export function InTheTranscript() {
+/** On the glass button it normally rides. */
+export function OnGlass() {
   return (
-    <div className="hs-shell" style={panel}>
-      <LiveStatus icon={<ScrollGlyph size={16} />} label="Scrolling to the results" meta="4s" />
+    <div className="hs-shell" style={stage}>
+      <button
+        className="hs-glassbtn"
+        style={{
+          width: 28,
+          height: 28,
+          borderRadius: 8,
+          display: 'grid',
+          placeItems: 'center',
+          color: 'var(--mut)',
+          cursor: 'pointer',
+        }}
+      >
+        <MemoryGlyph size={15} />
+      </button>
     </div>
   );
 }
