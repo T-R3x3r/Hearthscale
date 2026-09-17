@@ -296,6 +296,13 @@
     var(--shadow-pop);
 }
 
+/* The light popup fill is near opaque so dialog text can sit over page
+   text; the bar floats over headings and pictures, so on the site it lets
+   more through. */
+.site[data-theme='light'] .site-nav[data-scrolled='true'] .site-nav-bar {
+  background: rgb(var(--tiprgb) / 0.7);
+}
+
 .site-nav-brand {
   color: inherit;
   text-decoration: none;
