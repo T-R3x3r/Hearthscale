@@ -174,12 +174,12 @@
 }
 
 .site-nav[data-scrolled='true'] {
-  padding: 12px 19px;
+  padding: 12px 12px;
 }
 
 .site-nav[data-scrolled='true'] .site-nav-bar {
   height: 56px;
-  max-width: 1250px;
+  max-width: 1264px;
   padding: 0 14px 0 4px;
   border-color: var(--tipline);
   border-radius: var(--r-card);
