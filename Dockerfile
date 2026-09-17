@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1
-# The app container: build the four packages the site and the api are made of,
-# then ship a runner holding apps/api's compiled output, its production
-# dependencies and the built site. One Node process serves both.
+# The app container: build the three packages the api is made of, then ship a
+# runner holding apps/api's compiled output and its production dependencies.
 
 # ── Builder ───────────────────────────────────────────────────────────────────
 FROM node:22-alpine AS builder
@@ -17,12 +16,11 @@ COPY . .
 # would need a C++ toolchain to fail in.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
-# Four filtered builds in dependency order, never `pnpm -r run build`: the
+# Three filtered builds in dependency order, never `pnpm -r run build`: the
 # Electron client and the Rust workspace are outside this image and cannot be
-# built inside it. The landing build includes the documentation pages.
+# built inside it.
 RUN pnpm --filter @hearthscale/ui build \
   && pnpm --filter @hearthscale/db build \
-  && pnpm --filter @hearthscale/landing build \
   && pnpm --filter @hearthscale/api build
 
 # A self-contained production copy of apps/api with its workspace dependencies
@@ -30,14 +28,12 @@ RUN pnpm --filter @hearthscale/ui build \
 # that does not set inject-workspace-packages.
 RUN pnpm --filter @hearthscale/api deploy --prod --legacy /prod/api
 
-# ── Runner ────────────────────────────────────────────────────────────────────
+# ── Runner ───────────────────────────────────────────────────────────────────
 FROM node:22-alpine AS runner
 ENV NODE_ENV=production
 WORKDIR /app
 
 COPY --from=builder /prod/api ./
-COPY --from=builder /app/apps/landing/dist ./public
-ENV FRONTEND_DIST=/app/public
 
 USER node
 EXPOSE 3001

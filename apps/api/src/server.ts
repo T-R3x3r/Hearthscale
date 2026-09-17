@@ -7,7 +7,7 @@ import { config } from './config.js';
 import { runMigrations } from './db/client.js';
 
 // Auth and product routes need the shared schema, but a database outage must
-// not take down the marketing page served by this same process.
+// not stop the process: the health check still answers.
 await runMigrations().catch((err: unknown) => {
   console.error('[api] database migration failed; product routes are unavailable:', err);
 });

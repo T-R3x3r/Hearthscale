@@ -2,10 +2,10 @@
 """Regenerate every raster icon from the brand's two vector sources.
 
 `icon.svg` is the tile: the mark on a white rounded square in Apple's icon
-grid. It becomes the macOS .icns, the Linux PNG sets, the web app icons and
-the tile PNGs here. `mark.svg` is the bare mark; scaled to the width of a
-transparent square less one pixel each side, it becomes the Windows icons —
-gold for the client, white for Hearthscale Server — and the site's favicons.
+grid. It becomes the macOS .icns, the Linux PNG sets and the tile PNGs here.
+`mark.svg` is the bare mark; scaled to the width of a transparent square less
+one pixel each side, it becomes the Windows icons: gold for the client, white
+for Hearthscale Server.
 
 The constants below mirror the two SVGs exactly. If you change the mark or
 the palette, change the tokens in `.design-sync/conventions.md` first, then
@@ -21,7 +21,6 @@ import pathlib
 
 BRAND = pathlib.Path(__file__).resolve().parent
 REPO = BRAND.parent.parent
-LANDING = REPO / "apps" / "landing" / "public"
 DESKTOP = REPO / "apps" / "desktop" / "resources"
 SERVER = REPO / "apps" / "inference" / "shell" / "icons"
 HEARTHD = REPO / "apps" / "inference" / "hearthd"
@@ -107,8 +106,6 @@ if __name__ == "__main__":
     tiles = {n: render_tile(n) for n in [16, 32, 48, 64, 128, 180, 192, 256, 512, 1024]}
     for n, tile in tiles.items():
         tile.save(BRAND / f"icon-{n}.png")
-    for n in [180, 192, 512]:
-        tiles[n].save(LANDING / f"icon-{n}.png")
     for n in [16, 32, 48, 64, 128, 256, 512]:
         tiles[n].save(DESKTOP / "icons" / f"{n}x{n}.png")
     tiles[32].save(SERVER / "32x32.png")
@@ -134,8 +131,4 @@ if __name__ == "__main__":
     render_mark(256, WHITE).save(SERVER / "icon-win-256.png")
     render_mark(32, WHITE).save(SERVER / "tray.png")
 
-    favicons = [render_mark(n) for n in [16, 32, 48]]
-    for f in favicons:
-        f.save(LANDING / f"favicon-{f.size[0]}.png")
-    write_ico(LANDING / "favicon.ico", favicons)
-    print("Wrote the tiles, the Windows icons of both programs and the site's favicons")
+    print("Wrote the tiles and the Windows icons of both programs")

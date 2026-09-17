@@ -55,19 +55,7 @@ export {
 export { Diagram, type DiagramProps } from './Diagram.js';
 export { Chart, type ChartProps } from './Chart.js';
 export { ArtifactCard, type ArtifactCardProps, type ArtifactKind } from './ArtifactCard.js';
-export { ChatBubble } from './Message.js';
 export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';
-export {
-  HearthAvatar,
-  AVATAR_STATES,
-  AVATAR_COLORWAYS,
-  type HearthAvatarProps,
-  type AvatarState,
-  type AvatarColorway,
-} from './HearthAvatar.js';
-
-export { StatusDot, type StatusDotProps } from './StatusDot.js';
-
 /* The shell surface: the desktop client's glass shell primitives. The
    Remix Icon glyphs (https://remixicon.com/) are its icon vocabulary; the
    popup primitives carry the two frost recipes. All of it renders inside
@@ -89,7 +77,6 @@ export {
   TrashGlyph,
   ChevronRightGlyph,
   ChevronDownGlyph,
-  ChevronUpGlyph,
   LaptopGlyph,
   NetworkGlyph,
   ClockGlyph,
@@ -118,7 +105,6 @@ export {
   AttachPlusGlyph,
   LockClosedGlyph,
   ShieldGlyph,
-  MenuGlyph,
   LockOpenGlyph,
   PaletteGlyph,
   KeyboardGlyph,

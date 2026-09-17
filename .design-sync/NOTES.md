@@ -22,10 +22,16 @@ One intentional drift: the app's header and modal-close buttons are 32px and
 28px; `IconButton` normalises to 30px (`size="md"`). Everything else is
 pixel-identical.
 
-**Consumption status (2026-09-01):** `apps/landing` and `apps/desktop` import
-`@hearthscale/ui`; the old web app is deleted. `packages/ui` is the sole source
-of UI components for every surface (`docs/archive/PLATFORM.md` §2, rule 13), and this
-folder is the source of truth for the design vocabulary the package implements.
+**Consumption status (2026-09-17):** `apps/desktop`, the Server dashboard
+(`apps/inference/shell/ui`), the installer window (`apps/installer/ui`) and the
+Schedules page (`bundled/schedules/ui`) import `@hearthscale/ui`; `apps/api`
+renders its link page from `@hearthscale/ui/server`. The site and the web app
+are deleted for a redesign from a clean sheet; the components only the site
+rendered (`ChatBubble`, `HearthAvatar` and its rig, `StatusDot`, `MenuGlyph`,
+`ChevronUpGlyph`) went with it, and the remote project still holds their cards
+until the next upload. `packages/ui` is the sole source of UI components for
+every surface (`docs/archive/PLATFORM.md` §2, rule 13), and this folder is the
+source of truth for the design vocabulary the package implements.
 
 ## Repo-specific gotchas
 
@@ -74,23 +80,6 @@ product card's ~304px cell either narrows its stage or takes
 `cfg.overrides.<Name>.cardMode: "column"`; a story that positions content
 outside its cell (`position: fixed`, a portal) takes `"single"` with a
 `primaryStory`.
-
-## The avatar (2026-08-12)
-
-`HearthAvatar` wraps the `<hearth-face>` custom element defined by
-`packages/ui/src/hearth-face.js`. That file is **vendored byte-for-byte** from
-the design projects' shared rig, where the Face Lab authors animations against
-the identical script. Never edit it in the package — re-copy it from the design
-project and re-run the build; `packages/ui/scripts/vendor-rig.mjs` copies it
-into `dist/` after tsc, and `src/hearth-face.d.ts` is the module shim that lets
-the side-effect import typecheck without `allowJs`.
-
-Current copy (2026-08-13): from the landing project
-(`4b3b1928-f2bc-42e6-a818-20d9e494aed5`, `hearth-face.js`). This revision
-replaced the automatic backdrop detection and `eye-ink` attribute with overlay
-eye rects driven by the `--hs-eye` CSS variable — the host paints the eyes by
-setting that variable (the landing uses `#0d1219`); unset, the eyes are true
-holes.
 
 ## Re-sync 2026-08-15 — the agent surface shipped
 

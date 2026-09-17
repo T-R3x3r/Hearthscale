@@ -3,7 +3,7 @@ import {
   CopyGlyph,
   RetryGlyph,
   PencilGlyph,
-  MenuGlyph,
+  SideWideGlyph,
   SendGlyph,
   StopGlyph,
   DotsGlyph,
@@ -32,7 +32,7 @@ export function Variants() {
   return (
     <div style={{ ...row, gap: 12 }}>
       <IconButton aria-label="Open sidebar" variant="ghost">
-        <MenuGlyph size={18} />
+        <SideWideGlyph size={18} />
       </IconButton>
       <IconButton aria-label="Stop generation" size="lg" variant="bordered">
         <StopGlyph />

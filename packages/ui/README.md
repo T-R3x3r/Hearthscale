@@ -20,7 +20,7 @@ import '@hearthscale/ui/ui.css';
 ## Paper Shaders
 
 Import any Paper shader, preset, or its types from `@hearthscale/ui/shaders`.
-This separate entry works in the Electron renderer and the React website;
+This separate entry works in the Electron renderer and in any Vite page;
 consumers bundle only the shaders they import. It pins `@paper-design/shaders-react`
 and its shader engine to 0.0.80. React 18/19 and WebGL2 are required; no service,
 native runtime, or model is involved. Mount shaders on the client and give them
@@ -28,8 +28,7 @@ an explicit size or a sized container.
 
 `HeatmapPicture` supplies the gold onboarding preset and the bundled Hearthscale
 mark, fills its container, and respects live reduced-motion changes. The UI build
-generates its image from `web/brand/mark.svg`, matching the website's public mark.
-It accepts
+generates its image from `web/brand/mark.svg`. It accepts
 Paper's `HeatmapProps`, including another `image`, palette, and dimensions. Other
 Paper components retain their upstream props and motion behavior; callers must
 handle reduced motion for animated uses. Paper pauses animation when the document
@@ -80,9 +79,7 @@ whose styling branches on an enum prop mirror it as a `data-*` attribute.
 | CodeBlock                                               | `hs-code-block`                                                            |                                |
 | Diagram                                                 | `hs-diagram`                                                               |                                |
 | Chart                                                   | `hs-chart`                                                                 |                                |
-| ChatBubble                                              | `hs-chat-bubble`                                                           |                                |
 | HearthPulse                                             | `hs-hearth-pulse`                                                          | `data-variant`, `data-state`   |
-| HearthAvatar                                            | `hs-hearth-avatar`                                                         | `data-state`                   |
 
 Boolean styling flags are deliberately not mirrored; where they matter to a
 theme, ARIA states (`aria-checked`, `aria-disabled`, `disabled`) already
@@ -144,14 +141,6 @@ two as literals.
 Inline React styles beat every stylesheet, in every layer, so a property a
 theme is meant to reach lives in the class rule rather than the `style`
 prop.
-
-## The avatar rig
-
-`src/hearth-face.js` is vendored byte-for-byte from the design tool and is
-never hand-edited; updates arrive as a fresh copy through
-`scripts/vendor-rig.mjs`. Themes and apps reach the avatar only through
-`HearthAvatar` props (`spec`, `preset`, `colorway`, `--hs-eye`) — never by
-patching the rig.
 
 ## Build notes
 

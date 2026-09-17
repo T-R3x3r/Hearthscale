@@ -77,7 +77,7 @@ try {
   );
 
   const value = `${SESSION.token}.${await makeSignature(SESSION.token, secret)}`;
-  const publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:5173';
+  const publicUrl = process.env.PUBLIC_URL ?? 'http://localhost:3001';
 
   console.log(`Seeded ${USER.email} — session valid for 30 days.\n`);
   console.log('Paste this into the browser console at %s, then reload:\n', publicUrl);

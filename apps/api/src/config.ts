@@ -5,7 +5,7 @@
 
 const port = Number(process.env.PORT ?? 3001);
 const nodeEnv = process.env.NODE_ENV ?? 'development';
-const publicUrl = (process.env.PUBLIC_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
+const publicUrl = (process.env.PUBLIC_URL ?? 'http://localhost:3001').replace(/\/+$/, '');
 const siteDomain = (process.env.SITE_DOMAIN ?? '').replace(/^\./, '').trim();
 
 export const config = {
@@ -13,11 +13,7 @@ export const config = {
   nodeEnv,
   production: nodeEnv === 'production',
 
-  /** Where the built site lives at runtime, when deployed beside the api; in dev it is
-   *  unset and Vite serves the frontend instead. */
-  frontendDist: process.env.FRONTEND_DIST ?? '',
-
-  /** Postgres. Unset ⇒ the site still boots; product routes answer 503. */
+  /** Postgres. Unset ⇒ the api still boots; product routes answer 503. */
   databaseUrl: process.env.DATABASE_URL ?? '',
 
   /** Canonical origin Better Auth uses to construct Google's callback URL. */
@@ -56,7 +52,7 @@ export const config = {
 
 export const hasDatabase = (): boolean => config.databaseUrl !== '';
 
-/** Better Auth is all-or-nothing; the marketing site remains available otherwise. */
+/** Better Auth is all-or-nothing; without it the api serves no sign-in. */
 export const hasAuth = (): boolean =>
   hasDatabase() &&
   config.auth.secret.length >= 32 &&

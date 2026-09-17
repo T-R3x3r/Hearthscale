@@ -178,8 +178,6 @@ export const PlayGlyph = remix('play', 'play-fill');
 export const ChevronRightGlyph = remix('chevron-right', 'arrow-right-s-line');
 /** Disclosure, open; dropdowns. @category Icons */
 export const ChevronDownGlyph = remix('chevron-down', 'arrow-down-s-line');
-/** Chevron up. @category Icons */
-export const ChevronUpGlyph = remix('chevron-up', 'arrow-up-s-line');
 /** Local device model. @category Icons */
 export const LaptopGlyph = remix('laptop', 'cpu-line');
 /** A model on another machine the user owns. @category Icons */
@@ -237,8 +235,6 @@ export const AttachPlusGlyph = remix('attach-plus', 'add-fill');
 export const LockClosedGlyph = remix('lock-closed', 'lock-fill');
 /** Protection — what a permission guards. @category Icons */
 export const ShieldGlyph = remix('shield', 'shield-fill');
-/** The hamburger that opens a narrow page's navigation. @category Icons */
-export const MenuGlyph = remix('menu', 'menu-line');
 /** Access opened up. @category Icons */
 export const LockOpenGlyph = remix('lock-open', 'lock-unlock-fill');
 /** Appearance settings. @category Icons */

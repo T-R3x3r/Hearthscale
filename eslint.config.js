@@ -16,11 +16,10 @@ export default tseslint.config(
       '**/target/**',
       // A bundled app's page, built by Vite beside its manifest.
       'bundled/*/ui.js',
-      // electron-vite's build output, the landing's prerender output, and the
-      // client's staged resources tree (links to built output and copied
-      // programs, filled by tools/release/stage-resources.mjs).
+      // electron-vite's build output and the client's staged resources tree
+      // (links to built output and copied programs, filled by
+      // tools/release/stage-resources.mjs).
       'apps/desktop/out/**',
-      '**/dist-ssr/**',
       'apps/desktop/resources/**',
       '**/*.timestamp-*.mjs',
       'apps/desktop/electron.vite.config.*.mjs',
@@ -30,9 +29,6 @@ export default tseslint.config(
       // Design handoffs: prototypes authored in HTML, kept as the reference the
       // implementation was read from. Not source, and not ours to lint.
       '**/design_handoff_*/**',
-      // The avatar rig, vendored byte-for-byte from its design tool (see
-      // `.design-sync/NOTES.md`). A lint fix here would fork the file.
-      'packages/ui/src/hearth-face.js',
     ],
   },
   js.configs.recommended,

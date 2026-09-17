@@ -2,20 +2,6 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "landing",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": [
-        "--filter",
-        "@hearthscale/landing",
-        "exec",
-        "vite",
-        "--port",
-        "5175",
-        "--strictPort"
-      ],
-      "port": 5175
-    },
-    {
       "name": "server-ui",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": [

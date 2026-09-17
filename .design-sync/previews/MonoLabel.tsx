@@ -1,4 +1,4 @@
-import { MonoLabel, StatusDot } from '@hearthscale/ui';
+import { MonoLabel } from '@hearthscale/ui';
 
 const stack: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'flex-start' };
 
@@ -9,10 +9,7 @@ export function InPlace() {
       <MonoLabel>Appearance</MonoLabel>
       <MonoLabel>Device · model</MonoLabel>
       <MonoLabel>Online · 2 models</MonoLabel>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <StatusDot size={6} />
-        <MonoLabel>Relay connected</MonoLabel>
-      </div>
+      <MonoLabel>Relay connected</MonoLabel>
     </div>
   );
 }

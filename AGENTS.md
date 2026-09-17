@@ -119,7 +119,6 @@ apps/
                It deploys from `main` (Lightsail); this branch reaches it by merging once the launch plan is built, so the
                platform's `/account/*` routes and the Account card are unbuilt
                and it has never run against this rebuild (PLATFORM.md §13).
-  landing/     hearthscale.com — the marketing site.
 packages/
   ui/          @hearthscale/ui — the design system: theme + components. The
                platform serves its build into every app realm at GET /ui/*.
@@ -198,8 +197,11 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo run --featur
 
 ### What is currently red
 
-- `apps/landing` still links to `app.hearthscale.com`, the deleted web app;
-  the link is dead until the landing's own pass.
+- hearthscale.com serves no site: `apps/landing` was deleted on 2026-09-17 for
+  a redesign from a clean sheet, so the api answers only `/api/*` and `/ui/*`,
+  and every `https://hearthscale.com/docs/…` link the client produces
+  (`apps/desktop/src/renderer/src/shell/docs.ts`) answers 404 until the
+  redesign ships documentation again.
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check` and
   `cargo check --workspace` are clean.
 

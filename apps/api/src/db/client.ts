@@ -13,9 +13,9 @@ let migrated: Promise<void> | null = null;
 /**
  * Lazily open the pool, memoised.
  *
- * Returns `null` when `DATABASE_URL` is unset, which keeps the fail-soft rule:
- * the marketing site must boot and serve with no database at all. Product routes check for null and answer 503 rather than
- * crashing the process that also serves the landing page.
+ * Returns `null` when `DATABASE_URL` is unset: the api boots with no database
+ * at all, and product routes check for null and answer 503 rather than crash
+ * the process.
  */
 export function getDb(): Database | null {
   if (!config.databaseUrl) return null;

@@ -22,14 +22,12 @@
     "Card": "src/Card.tsx",
     "Chart": "src/Chart.tsx",
     "ChartGlyph": "src/shell-icons.tsx",
-    "ChatBubble": "src/Message.tsx",
     "ChatGlyph": "src/shell-icons.tsx",
     "ChatIcon": "src/chat-icons.tsx",
     "CheckGlyph": "src/shell-icons.tsx",
     "CheckedGlyph": "src/shell-icons.tsx",
     "ChevronDownGlyph": "src/shell-icons.tsx",
     "ChevronRightGlyph": "src/shell-icons.tsx",
-    "ChevronUpGlyph": "src/shell-icons.tsx",
     "ClockGlyph": "src/shell-icons.tsx",
     "CloseGlyph": "src/shell-icons.tsx",
     "CloudGlyph": "src/shell-icons.tsx",
@@ -57,7 +55,6 @@
     "GoldActionButton": "src/Notice.tsx",
     "GraphicsGlyph": "src/shell-icons.tsx",
     "HammerGlyph": "src/shell-icons.tsx",
-    "HearthAvatar": "src/HearthAvatar.tsx",
     "HearthPulse": "src/HearthPulse.tsx",
     "HelpGlyph": "src/shell-icons.tsx",
     "HelpTip": "src/settings.tsx",
@@ -83,7 +80,6 @@
     "MarketGlyph": "src/shell-icons.tsx",
     "MaskedGlyph": "src/shell-icons.tsx",
     "MemoryGlyph": "src/shell-icons.tsx",
-    "MenuGlyph": "src/shell-icons.tsx",
     "MenuSurface": "src/ShellMenu.tsx",
     "Modal": "src/Modal.tsx",
     "ModeChip": "src/settings.tsx",
@@ -137,7 +133,6 @@
     "SideWideGlyph": "src/shell-icons.tsx",
     "SidebarRowMetrics": null,
     "SkillsGlyph": "src/shell-icons.tsx",
-    "StatusDot": "src/StatusDot.tsx",
     "StopGlyph": "src/shell-icons.tsx",
     "SunGlyph": "src/shell-icons.tsx",
     "TableGlyph": "src/shell-icons.tsx",
@@ -163,9 +158,6 @@
     "WinRestoreGlyph": "src/shell-icons.tsx"
   },
   "overrides": {
-    "HearthAvatar": {
-      "cardMode": "column"
-    },
     "PermissionCard": {
       "cardMode": "column"
     },

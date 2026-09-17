@@ -4381,3 +4381,13 @@ The first use is the gold Heatmap in the first desktop onboarding picture;
 its image is the Hearthscale mark (`apps/landing/public/mark.svg`, matching
 `web/brand/mark.svg`), bundled locally. The shared recipe respects reduced motion. Additional
 website placements are not selected yet.
+
+## The site and the web app are redesigned from a clean sheet — 2026-09-17
+
+Everything in `apps/landing` — the marketing page, the documentation pages,
+the favicons — is deleted, and nothing of it is reused in the redesign. The
+api's link page, the one sign-in the product has, stays as it is until its
+own redesign. The design-system components only the site rendered
+(`ChatBubble`, `HearthAvatar` and its rig, `StatusDot`, `MenuGlyph`,
+`ChevronUpGlyph`) are deleted with it. Plan 11's pages and 03-7's legal pages
+wait on the redesign; NOT-BUILT.md carries the register.

@@ -1,29 +1,17 @@
 /**
- * The Express app factory. Thin for now: it serves the built SPA and the health
- * check. The /api catch-all 404 sits BEFORE the SPA fallback so an unknown API
- * route returns JSON, never HTML — so the API can grow here without re-wiring.
+ * The Express app factory: the auth handler, the product routes under /api,
+ * and the design system's stylesheet the link page loads. An unknown /api
+ * route answers a JSON 404; every other path is a plain 404.
  */
 import path from 'node:path';
-import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import express, { type Express } from 'express';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './auth/auth.js';
-import { config } from './config.js';
 import { healthRouter } from './routes/health.js';
 import { adminRouter } from './routes/admin.js';
 import { linkRouter } from './routes/link.js';
 import { directoryRouter } from './routes/directory.js';
-
-/** The built site named by `FRONTEND_DIST`; unset means the api serves no
- *  site, and a path that does not exist is a startup error. */
-function resolveFrontendDist(): string | null {
-  if (!config.frontendDist) return null;
-  if (!fs.existsSync(config.frontendDist)) {
-    throw new Error(`FRONTEND_DIST names a path that does not exist: ${config.frontendDist}`);
-  }
-  return config.frontendDist;
-}
 
 export function createApp(): Express {
   const app = express();
@@ -54,7 +42,7 @@ export function createApp(): Express {
   app.use('/api', directoryRouter);
   // …more routers mount here as the API grows…
 
-  // Unknown /api routes → JSON 404 (must come before the SPA fallback).
+  // Unknown /api routes → JSON 404.
   app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'Not found' }));
 
   // The design system's stylesheet, and the font files it names relatively.
@@ -64,14 +52,6 @@ export function createApp(): Express {
     '/ui',
     express.static(path.dirname(createRequire(import.meta.url).resolve('@hearthscale/ui/ui.css'))),
   );
-
-  // The built site, and for every path it has no file for, the site's own
-  // 404 page under a 404 status.
-  const distDir = resolveFrontendDist();
-  if (distDir) {
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => res.status(404).sendFile(path.join(distDir, 'index.html')));
-  }
 
   // Error handler LAST.
   app.use(

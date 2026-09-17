@@ -248,15 +248,15 @@ Three places do not read a token, and none of them is an oversight:
 
 - **One accent thing per view.** `<Button variant="gold">` is the single
   primary action on a screen; everything else is `variant="outline"` or
-  `"ghost"`. The accent also marks presence (`StatusDot`), liveness
-  (`HearthPulse`), the send button and a selected level — never decoration.
+  `"ghost"`. The accent also marks liveness (`HearthPulse`), the send button
+  and a selected level — never decoration.
 - **Captions are mono.** Any label under ~11px uses `<MonoLabel>`: uppercase,
   wide-tracked, `--dim`. Never set a small caption in the UI font.
 - **Say what is wrong and offer one remedy.** Blocked states are a `<Notice>`
-  holding a `<StatusDot on={false} />`, a sentence, and one
-  `<GoldActionButton>`. No toasts, no banners, no modal errors. A destructive
-  or irreversible action asks through `<ShellConfirm>`; a small text entry
-  opens in `<ShellTextSheet>`; a list to pick from opens in `<SelectionDialog>`.
+  holding a sentence and one `<GoldActionButton>`. No toasts, no banners, no
+  modal errors. A destructive or irreversible action asks through
+  `<ShellConfirm>`; a small text entry opens in `<ShellTextSheet>`; a list to
+  pick from opens in `<SelectionDialog>`.
 - **Designed-but-unbuilt is shown, not hidden.** `<ToggleRow comingSoon>` dims
   the row to 45% and disables it. Ship the surface, admit it is inert.
 - **Settings are cards under muted headings.** Every group starts with a

@@ -14,10 +14,6 @@ ds-bundle/
 # implementation was read from. Not source, and not ours to format.
 *design_handoff_*/
 
-# The avatar rig, vendored byte-for-byte from its design tool (see
-# .design-sync/NOTES.md). Formatting it would fork the file.
-packages/ui/src/hearth-face.js
-
 # The bundled colourways, written by `colourway.ts` from one accent per
 # scheme. Formatting them would fork them from the generator's output.
 apps/desktop/resources/themes/

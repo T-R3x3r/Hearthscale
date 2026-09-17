@@ -74,7 +74,6 @@ Scope:
 | `hs-work`                                | a tool disclosure line ("Worked · n steps")              |
 | `hs-abar`                                | the per-turn action bar (copy, retry)                    |
 | `hs-jump`                                | scroll-to-latest                                         |
-| `hs-chat-bubble`                         | a user bubble                                            |
 | `hs-unknown-part`                        | a transcript part no registered view claims              |
 | `hs-described-image`                     | an attached picture and the description a model read     |
 | `hs-artifact-card`                       | a file the agent wrote, as a card that opens it          |
@@ -102,11 +101,11 @@ Scope:
 ## Product components (`packages/ui/src`)
 
 One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
-`hs-code-block`, `hs-diagram`, `hs-hearth-avatar`, `hs-hearth-pulse`,
+`hs-code-block`, `hs-diagram`, `hs-hearth-pulse`,
 `hs-icon-button`, `hs-lockup`, `hs-mark`, `hs-modal`, `hs-modal-backdrop`,
 `hs-mono-label`, `hs-notice`, `hs-page-title`, `hs-permission-card`,
 `hs-pulse`, `hs-terminal`, `hs-text-field`, `hs-gold-text`,
-`hs-gold-action-button`, `hs-eye`, `hs-blink`.
+`hs-gold-action-button`.
 
 ## Rules
 

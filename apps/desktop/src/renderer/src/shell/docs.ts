@@ -1,9 +1,9 @@
 /**
  * Every documentation URL the client can produce. The table is
- * `docs-map.json`, which the landing's build reads too, and the `satisfies`
- * clause below is what fails the typecheck when a settings page has no
- * documentation page. An unknown page or an unknown anchor throws by name:
- * a link to the index instead would hide the mistake.
+ * `docs-map.json`, and the `satisfies` clause below is what fails the
+ * typecheck when a settings page has no documentation page. An unknown page
+ * or an unknown anchor throws by name: a link to the index instead would hide
+ * the mistake.
  */
 import { isPlugin } from '@hearthscale/contract';
 import type { AppCatalogEntry } from '@hearthscale/contract';
