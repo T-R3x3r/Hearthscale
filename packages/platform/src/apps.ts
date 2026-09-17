@@ -193,6 +193,14 @@ export interface AppSupervisorOptions {
   accepting: () => boolean;
 }
 
+/** The one id the platform names, and it is a plugin's: `schedules` is
+ *  the authoring surface for a timer the core itself owns. It ships in
+ *  the bundle, and the first app enabled that recommends it enables it,
+ *  with no card of its own, so a data root holding no consent record for
+ *  it gets one then and not before. No app id is named anywhere, and no
+ *  second plugin id joins this one. */
+const ENABLED_ON_RECOMMEND = 'schedules';
+
 export class AppSupervisor {
   private readonly records = new Map<string, AppRecord>();
   private userLayers: PromptLayer[] = [];
@@ -574,10 +582,49 @@ export class AppSupervisor {
     this.state[id] = { ...this.state[id], enabled: true, facts };
     await this.persist();
     await this.mintDisclosureGrants(record);
+    await this.publish(id);
     await this.attachRecommended(record);
     await this.ensureWorkspace(record);
     await this.options.authority.append('app.enabled', record.manifest.name, { app: id });
     this.options.emit({ type: 'app/enabled', app: id });
+  }
+
+  /** An app's `publishes` becomes an app-backed connector whose lifecycle
+   *  is the app's enablement: an enabled app's publication is put in place
+   *  once and left alone while it stands, a disabled app's is disconnected,
+   *  and a removed app takes its connector, bindings and pins with it. */
+  async publish(id: string): Promise<void> {
+    const connectors = this.options.connectors;
+    const record = this.records.get(id);
+    if (!record) {
+      for (const info of connectors.list()) {
+        if (info.config.transport.kind === 'app' && info.config.transport.app === id) {
+          await connectors.remove(info.config.id);
+        }
+      }
+      return;
+    }
+    const publishes = record.manifest.publishes;
+    if (!publishes) return;
+    const existing = connectors.configOf(publishes.connector);
+    if (existing && !(existing.transport.kind === 'app' && existing.transport.app === id)) {
+      await this.options.log.write(
+        `app:${id}`,
+        'error',
+        `connector id "${publishes.connector}" is already taken; the publication is refused`,
+      );
+      return;
+    }
+    if (this.enabledIds().includes(id)) {
+      if (existing?.enabled) return;
+      await connectors.upsert({
+        id: publishes.connector,
+        transport: { kind: 'app', app: id },
+        enabled: true,
+      });
+    } else if (existing) {
+      await connectors.disconnect(publishes.connector);
+    }
   }
 
   /** `recommends` is the attachment: enabling attaches every recommended
@@ -592,6 +639,14 @@ export class AppSupervisor {
     const held = attached.size;
     for (const connector of record.manifest.recommends ?? []) {
       if (attached.has(connector)) continue;
+      if (
+        connector === ENABLED_ON_RECOMMEND &&
+        this.bundled.has(connector) &&
+        this.records.has(connector) &&
+        !this.consented(connector)
+      ) {
+        await this.enable(connector);
+      }
       if (!this.options.connectors.configOf(connector)?.enabled) continue;
       if (await this.options.connectors.setAttached(id, connector, true)) attached.add(connector);
     }

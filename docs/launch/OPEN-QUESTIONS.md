@@ -4358,6 +4358,13 @@ Server page. Automatic offline LAN discovery is required but incomplete in the
 desktop; plan 03's **Offline discovery of nearby Servers** records the missing
 path, and NOT-BUILT tracks it. Do not promise it in shipping copy until verified.
 
+## Schedules is enabled by the first app that recommends it — 2026-09-17
+
+A fresh install shows no app in the rail until one is installed from the
+Marketplace. The bundled `schedules` plugin is enabled, without a card, when
+the first app recommending it (Ash) is enabled, and is attached to it then.
+Plan 07, **Schedules as the default app**, carries the dated note.
+
 ## Ash installs from the Marketplace, not the first run — 2026-09-17
 
 The client's first run explains apps, plugins and connectors and ends with

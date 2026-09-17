@@ -344,11 +344,6 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     });
     await installBundledApps(options.bundledDir, join(dataRoot, 'apps'));
     await apps.init();
-    // The one id the platform names, and it is a plugin's: `schedules` is
-    // the authoring surface for a timer the core itself owns, so a data
-    // root holding no consent record for it starts with it enabled. No
-    // app id is named anywhere, and no second plugin id joins this one.
-    if (!apps.consented('schedules')) await apps.enable('schedules');
 
     // The catalogue: the seed the build ships until a fetch replaces it.
     const market = new Market({
@@ -415,40 +410,6 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     // server exists, then folds every installed app's manifest triggers.
     serverRef = server;
     await scheduler.init();
-    // An app's `publishes` becomes an app-backed connector whose
-    // lifecycle is the app's enablement (§7.11); a removed app takes its
-    // connector, bindings and pins with it.
-    const syncPublished = async (appId: string) => {
-      const record = apps.record(appId);
-      if (!record) {
-        for (const info of connectors.list()) {
-          if (info.config.transport.kind === 'app' && info.config.transport.app === appId) {
-            await connectors.remove(info.config.id);
-          }
-        }
-        return;
-      }
-      const publishes = record.manifest.publishes;
-      if (!publishes) return;
-      const existing = connectors.configOf(publishes.connector);
-      if (existing && !(existing.transport.kind === 'app' && existing.transport.app === appId)) {
-        await localLog.write(
-          `app:${appId}`,
-          'error',
-          `connector id "${publishes.connector}" is already taken; the publication is refused`,
-        );
-        return;
-      }
-      if (apps.enabledIds().includes(appId)) {
-        await connectors.upsert({
-          id: publishes.connector,
-          transport: { kind: 'app', app: appId },
-          enabled: true,
-        });
-      } else if (existing) {
-        await connectors.disconnect(publishes.connector);
-      }
-    };
     // The timers run only while an enabled app holds `scheduler.all`, the
     // surface that lists and authors every schedule; without one, nothing
     // fires and nothing is lost.
@@ -461,7 +422,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     };
     for (const entry of apps.catalog()) {
       scheduler.applyManifest(entry.manifest, entry.state === 'enabled');
-      await syncPublished(entry.manifest.id);
+      await apps.publish(entry.manifest.id);
     }
     holdTimers();
     // An app's state change re-folds its triggers and its published
@@ -478,7 +439,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       if (record) scheduler.applyManifest(record.manifest, apps.enabledIds().includes(event.app));
       else void scheduler.forget(event.app);
       holdTimers();
-      void syncPublished(event.app);
+      void apps.publish(event.app);
     });
 
     // The iroh listener: the machine's remote surface (§6.5), gated by

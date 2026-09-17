@@ -186,40 +186,40 @@ Six more decisions, taken 2026-09-06, land inside this plan:
 
 ## What we copy, and from whom
 
-| Source | Verified how | What we copy | What we do not |
-| --- | --- | --- | --- |
-| **Obsidian** `obsidianmd/obsidian-releases` | registry JSON read live; the repository's pull requests are **off** (`GET /pulls` → 404) and the five newest commits on `community-plugins.json` are "Obsidian Bot" mirror commits, two hours apart | the whole shape: one public repo holding a catalogue and no source; browse → **Install** then a separate **Enable**; no ratings and no reviews, deliberately; the catalogue as a **machine-written mirror of a directory**, not a submission surface; and the licence policy verbatim — a `LICENSE` file must exist and the licence must be stated, and no licence is mandated | the *name → repo* indirection (one API call per installed plugin per update check) — GitHub's 60-per-hour anonymous limit now covers `raw.githubusercontent.com` too, which breaks it behind CGNAT; `versions.json`, the per-plugin version history — the registry carries exactly one version per entry, and an entry the host cannot run says so in browse (D3) instead of offering an older build; and the requirement that the source be public, which is what answers 2026-09-05's private-repository decision with a flat no |
-| **Sublime Package Control** `repository.json` / `channel.json` | schema docs read live | the version, the direct artifact `url` and the compatibility constraint **in the registry entry**, so one conditional GET answers both "what exists" and "what is out of date"; the one-file-per-entry source with a compiled single file | `includes`, `libraries`, platform/python matrices; the crawler, which is deferred with a named trigger rather than dropped |
-| **Zed** `zed-industries/extensions` | `extensions.toml`, the publishing guide, and **394 open pull requests** counted live | nothing | the whole submission shape: a pull request per entry and per version bump, a maintainer-response window, an accepted-licence allow-list, submodules, vendor-hosted CI builds, a review team. A queue 394 deep at a company with staff is the measurement that decides against a queue here |
-| **Raycast** `ray publish`, and Raycast Teams | developer docs read live; **289 open pull requests and 450 merged in 30 days** counted live; the bot's own comment promises "up to 15 business days" | the *ergonomics* of the public path — the author publishes and the listing follows with no file of ours to edit — and, decisively, **Teams' answer to closed source: host the artifact ourselves and skip the repository entirely** | the monorepo, the build farm, the review team, the queue and its 15-business-day wait; and the MIT requirement, which every public-source store has and no closed-source store has |
-| **HACS** (Home Assistant Community Store) | publishing and FAQ docs read live | that "publish a GitHub release and be picked up" is a shipped, working flow, and that release **tags** are the version signal | its two limits, both fatal here: *"Only public repositories on GitHub will work with HACS"*, and a GitHub account per **user** — HACS makes every user sign in because *"unauthenticated requests on this API are rate limited to 60 requests every hour"*. Nothing in this plan puts a GitHub credential on a user's machine |
-| **VS Marketplace** and **Open VSX** | publishing docs read live | one lesson only: every product that lets an author keep the source closed proves identity with **an act**, not with source — an Azure DevOps organisation, a DNS TXT record, a claimed namespace | the publisher agreements, the namespace ceremony, the six-month verified-publisher bar, and a Java + Postgres + Elasticsearch stack |
-| **GitHub Apps** | the REST rate-limit, permissions and installation-token docs read live | the publish signal itself: an App installed on the author's repository. Installing one needs repository **admin**, so it is a stronger ownership proof than a linked account; `Contents: read` covers every release endpoint; and the limit is *"the installation's minimum rate limit of 5,000 requests per hour"* — **per installation**, so a crawl over a thousand repositories shares no budget | webhooks, which would be a hosted receiver whose downtime loses a publication; and any narrower permission than `Contents: read`, because none exists |
-| **Homebrew taps** | `docs.brew.sh/Taps` | the idea that a user-addable extra registry URL costs nothing on the server and keeps a catalogue from being a gate | shipping it at launch — a catalogue anyone can publish to is not a gate, so a second one buys nothing yet (deferred, see below) |
-| **BRAT** `TfTHacker/obsidian42-brat` (MIT) | endpoints listed in the digest | the GitHub release-asset API shapes the registry's crawler calls | vendoring the plugin itself, and calling any of it from the client |
-| **GitHub MCP server** `github/github-mcp-server` (MIT) | live probes of `api.githubcopilot.com`, its protected-resource document and `github.com/.well-known/oauth-authorization-server/login/oauth` | the all-toolsets endpoint `/mcp/x/all`, the documented `X-MCP-Lockdown` header, the device authorization grant | the shipped client secret its own binaries carry; the local Go binary; and the `X-MCP-Toolsets` and `X-MCP-Readonly` headers, which decide once, for every user and every model, which half of GitHub the product can reach |
-| **MCP authorization spec**, revision 2025-11-25 | spec read live | the client state machine: parse `WWW-Authenticate`, PRM → AS metadata, `resource` from the PRM, PKCE required | Client ID Metadata Documents at launch — neither GitHub nor Slack advertises support, so it buys nothing yet; **and the spec's scope ladder**, whose last rung is "use every `scopes_supported` from the PRM" — that rung asks GitHub for `delete_repo`, `admin:org` and `admin:enterprise`, which is the all-scopes consent screen D5 refuses Slack for (D5) |
-| **`fflate`** (MIT, ~8 KB) | npm | `unzipSync` for the artifact, with every archive check riding its `filter` callback — the callback is handed `{ name, size, originalSize, compression }` per entry during one pass | writing a central-directory reader by hand, and therefore any check that needs what only a hand-written reader sees (external file attributes, version-made-by) |
-| **Remix Icon** (Apache-2.0) | `packages/ui/node_modules/remixicon/icons/System` listed | one new mark, `download-fill`, named in `packages/ui/src/shell-icons.tsx` and written into `remix-paths.ts` by `packages/ui/scripts/remix-icons.mjs` | drawing anything; and `shield-check-fill`, which the deleted reviewed badge would have needed |
-| **T3 Code** | workspace read | nothing — it has no plugin story; MCP appears only as a client concern | — |
+| Source                                                         | Verified how                                                                                                                                                                                        | What we copy                                                                                                                                                                                                                                                                                                                                                                                         | What we do not                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Obsidian** `obsidianmd/obsidian-releases`                    | registry JSON read live; the repository's pull requests are **off** (`GET /pulls` → 404) and the five newest commits on `community-plugins.json` are "Obsidian Bot" mirror commits, two hours apart | the whole shape: one public repo holding a catalogue and no source; browse → **Install** then a separate **Enable**; no ratings and no reviews, deliberately; the catalogue as a **machine-written mirror of a directory**, not a submission surface; and the licence policy verbatim — a `LICENSE` file must exist and the licence must be stated, and no licence is mandated                       | the _name → repo_ indirection (one API call per installed plugin per update check) — GitHub's 60-per-hour anonymous limit now covers `raw.githubusercontent.com` too, which breaks it behind CGNAT; `versions.json`, the per-plugin version history — the registry carries exactly one version per entry, and an entry the host cannot run says so in browse (D3) instead of offering an older build; and the requirement that the source be public, which is what answers 2026-09-05's private-repository decision with a flat no |
+| **Sublime Package Control** `repository.json` / `channel.json` | schema docs read live                                                                                                                                                                               | the version, the direct artifact `url` and the compatibility constraint **in the registry entry**, so one conditional GET answers both "what exists" and "what is out of date"; the one-file-per-entry source with a compiled single file                                                                                                                                                            | `includes`, `libraries`, platform/python matrices; the crawler, which is deferred with a named trigger rather than dropped                                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Zed** `zed-industries/extensions`                            | `extensions.toml`, the publishing guide, and **394 open pull requests** counted live                                                                                                                | nothing                                                                                                                                                                                                                                                                                                                                                                                              | the whole submission shape: a pull request per entry and per version bump, a maintainer-response window, an accepted-licence allow-list, submodules, vendor-hosted CI builds, a review team. A queue 394 deep at a company with staff is the measurement that decides against a queue here                                                                                                                                                                                                                                         |
+| **Raycast** `ray publish`, and Raycast Teams                   | developer docs read live; **289 open pull requests and 450 merged in 30 days** counted live; the bot's own comment promises "up to 15 business days"                                                | the _ergonomics_ of the public path — the author publishes and the listing follows with no file of ours to edit — and, decisively, **Teams' answer to closed source: host the artifact ourselves and skip the repository entirely**                                                                                                                                                                  | the monorepo, the build farm, the review team, the queue and its 15-business-day wait; and the MIT requirement, which every public-source store has and no closed-source store has                                                                                                                                                                                                                                                                                                                                                 |
+| **HACS** (Home Assistant Community Store)                      | publishing and FAQ docs read live                                                                                                                                                                   | that "publish a GitHub release and be picked up" is a shipped, working flow, and that release **tags** are the version signal                                                                                                                                                                                                                                                                        | its two limits, both fatal here: _"Only public repositories on GitHub will work with HACS"_, and a GitHub account per **user** — HACS makes every user sign in because _"unauthenticated requests on this API are rate limited to 60 requests every hour"_. Nothing in this plan puts a GitHub credential on a user's machine                                                                                                                                                                                                      |
+| **VS Marketplace** and **Open VSX**                            | publishing docs read live                                                                                                                                                                           | one lesson only: every product that lets an author keep the source closed proves identity with **an act**, not with source — an Azure DevOps organisation, a DNS TXT record, a claimed namespace                                                                                                                                                                                                     | the publisher agreements, the namespace ceremony, the six-month verified-publisher bar, and a Java + Postgres + Elasticsearch stack                                                                                                                                                                                                                                                                                                                                                                                                |
+| **GitHub Apps**                                                | the REST rate-limit, permissions and installation-token docs read live                                                                                                                              | the publish signal itself: an App installed on the author's repository. Installing one needs repository **admin**, so it is a stronger ownership proof than a linked account; `Contents: read` covers every release endpoint; and the limit is _"the installation's minimum rate limit of 5,000 requests per hour"_ — **per installation**, so a crawl over a thousand repositories shares no budget | webhooks, which would be a hosted receiver whose downtime loses a publication; and any narrower permission than `Contents: read`, because none exists                                                                                                                                                                                                                                                                                                                                                                              |
+| **Homebrew taps**                                              | `docs.brew.sh/Taps`                                                                                                                                                                                 | the idea that a user-addable extra registry URL costs nothing on the server and keeps a catalogue from being a gate                                                                                                                                                                                                                                                                                  | shipping it at launch — a catalogue anyone can publish to is not a gate, so a second one buys nothing yet (deferred, see below)                                                                                                                                                                                                                                                                                                                                                                                                    |
+| **BRAT** `TfTHacker/obsidian42-brat` (MIT)                     | endpoints listed in the digest                                                                                                                                                                      | the GitHub release-asset API shapes the registry's crawler calls                                                                                                                                                                                                                                                                                                                                     | vendoring the plugin itself, and calling any of it from the client                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| **GitHub MCP server** `github/github-mcp-server` (MIT)         | live probes of `api.githubcopilot.com`, its protected-resource document and `github.com/.well-known/oauth-authorization-server/login/oauth`                                                         | the all-toolsets endpoint `/mcp/x/all`, the documented `X-MCP-Lockdown` header, the device authorization grant                                                                                                                                                                                                                                                                                       | the shipped client secret its own binaries carry; the local Go binary; and the `X-MCP-Toolsets` and `X-MCP-Readonly` headers, which decide once, for every user and every model, which half of GitHub the product can reach                                                                                                                                                                                                                                                                                                        |
+| **MCP authorization spec**, revision 2025-11-25                | spec read live                                                                                                                                                                                      | the client state machine: parse `WWW-Authenticate`, PRM → AS metadata, `resource` from the PRM, PKCE required                                                                                                                                                                                                                                                                                        | Client ID Metadata Documents at launch — neither GitHub nor Slack advertises support, so it buys nothing yet; **and the spec's scope ladder**, whose last rung is "use every `scopes_supported` from the PRM" — that rung asks GitHub for `delete_repo`, `admin:org` and `admin:enterprise`, which is the all-scopes consent screen D5 refuses Slack for (D5)                                                                                                                                                                      |
+| **`fflate`** (MIT, ~8 KB)                                      | npm                                                                                                                                                                                                 | `unzipSync` for the artifact, with every archive check riding its `filter` callback — the callback is handed `{ name, size, originalSize, compression }` per entry during one pass                                                                                                                                                                                                                   | writing a central-directory reader by hand, and therefore any check that needs what only a hand-written reader sees (external file attributes, version-made-by)                                                                                                                                                                                                                                                                                                                                                                    |
+| **Remix Icon** (Apache-2.0)                                    | `packages/ui/node_modules/remixicon/icons/System` listed                                                                                                                                            | one new mark, `download-fill`, named in `packages/ui/src/shell-icons.tsx` and written into `remix-paths.ts` by `packages/ui/scripts/remix-icons.mjs`                                                                                                                                                                                                                                                 | drawing anything; and `shield-check-fill`, which the deleted reviewed badge would have needed                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| **T3 Code**                                                    | workspace read                                                                                                                                                                                      | nothing — it has no plugin story; MCP appears only as a client concern                                                                                                                                                                                                                                                                                                                               | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 Verified: every GitHub and Slack probe quoted in `ext-mcp-connectors.md`
 (status codes, `www-authenticate` headers, both metadata documents); the
 Obsidian registry JSON and its bot-mirror commits; the Zed and Package Control
 schemas; the Raycast, Zed and Obsidian queue and policy facts; the GitHub rate
 limits, the GitHub App permission table, and the two hosting ceilings — GitHub
-Pages at *"no larger than 1 GB"* with *"10 builds per hour"*, and releases with
-*"no limit on the total size of a release, nor bandwidth usage"*.
+Pages at _"no larger than 1 GB"_ with _"10 builds per hour"_, and releases with
+_"no limit on the total size of a release, nor bandwidth usage"_.
 
 Inferred and **not** verified, each with the slice that settles it:
 
-| Not verified | Settled by |
-| --- | --- |
-| that `api.githubcopilot.com` accepts GitHub App user-to-server tokens | slice 5, before the entry ships |
-| that `/mcp/x/all` serves every toolset and publishes its own protected-resource document, as GitHub's toolset table says | slice 5 at the first sign-in, and slice 12, which measures the token cost of what is served |
-| that GitHub annotates its read tools with `readOnlyHint`, so a write tool arrives `mutating` without a header asking for it | slice 12 |
-| that a GitHub App user token refreshes with `client_id` alone, or that user-token expiry can be turned off on the App | slice 5 (D5, "The eight-hour token") |
-| that a comma-joined toolset path (`/mcp/x/repos,issues`) is accepted | never; no subset of the toolsets is asked for, so the single-name path `/mcp/x/all` is the only one used |
+| Not verified                                                                                                                  | Settled by                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| that `api.githubcopilot.com` accepts GitHub App user-to-server tokens                                                         | slice 5, before the entry ships                                                                                                                                                                                   |
+| that `/mcp/x/all` serves every toolset and publishes its own protected-resource document, as GitHub's toolset table says      | slice 5 at the first sign-in, and slice 12, which measures the token cost of what is served                                                                                                                       |
+| that GitHub annotates its read tools with `readOnlyHint`, so a write tool arrives `mutating` without a header asking for it   | slice 12                                                                                                                                                                                                          |
+| that a GitHub App user token refreshes with `client_id` alone, or that user-token expiry can be turned off on the App         | slice 5 (D5, "The eight-hour token")                                                                                                                                                                              |
+| that a comma-joined toolset path (`/mcp/x/repos,issues`) is accepted                                                          | never; no subset of the toolsets is asked for, so the single-name path `/mcp/x/all` is the only one used                                                                                                          |
 | the rate limit on requests authenticated with an App's own JWT — GitHub publishes the per-installation limit and not this one | never; the crawler caches each installation token for its full hour and lists installations hourly, which keeps the JWT spend near 500 an hour at a thousand repositories, so the number does not decide anything |
 
 **No narrowing header is used at all.** `X-MCP-Toolsets`, `X-MCP-Readonly` and
@@ -320,11 +320,11 @@ own audit trail stays in `status.json` and in the Action's commit history.
 {
   "entries": [
     {
-      "kind": "app",                    // "app" | "plugin" | "connector"
+      "kind": "app", // "app" | "plugin" | "connector"
       "id": "notes",
       "name": "Notes",
-      "version": "1.2.0",               // app and plugin only
-      "api": 1,                         // app and plugin only
+      "version": "1.2.0", // app and plugin only
+      "api": 1, // app and plugin only
       "description": "Keeps a daily note and answers questions about it.",
       "author": "Jane Developer",
       "homepage": "https://github.com/jane/hearthscale-notes",
@@ -344,7 +344,7 @@ own audit trail stays in `status.json` and in the Action's commit history.
       "source": {
         "repo": "jane/hearthscale-notes",
         "publisher": "jane",
-        "firstPublished": "2026-08-20T10:00:00Z"
+        "firstPublished": "2026-08-20T10:00:00Z",
       },
       // consentedFacts(app.json), verbatim and sorted: the exact array the
       // enable card renders, so browse and enable cannot disagree.
@@ -353,8 +353,8 @@ own audit trail stays in `status.json` and in the Action's commit history.
         "tool:add_note:mutating::",
         "tool:search_notes:::",
         "uses:notifications",
-        "uses:sessions"
-      ]
+        "uses:sessions",
+      ],
     },
     {
       "kind": "connector",
@@ -371,17 +371,17 @@ own audit trail stays in `status.json` and in the Action's commit history.
           // The one header, and it removes no tool: it hides issue and
           // comment text written by accounts without push access, which a
           // model would otherwise read as instructions.
-          "headers": { "X-MCP-Lockdown": "true" }
+          "headers": { "X-MCP-Lockdown": "true" },
         },
         "clientId": "<the Hearthscale GitHub App client id>",
         // The only scope ever requested for this connector (D5).
-        "scope": "read:user read:org repo"
+        "scope": "read:user read:org repo",
       },
       // A connector entry has no artifact and no crawl behind it: it is
       // Hearthscale's own editorial row, written by hand in this repository.
-      "source": { "publisher": "hearthscale" }
-    }
-  ]
+      "source": { "publisher": "hearthscale" },
+    },
+  ],
 }
 ```
 
@@ -529,12 +529,12 @@ Routes, all on `hearthp` because it owns the data root and is the only writer
 of the apps tree, and because a paired remote surface must be able to install
 just like the local one:
 
-| Route | Effect |
-| --- | --- |
-| `GET /market` | `{ entries, fetchedAt, stale }` from the cache |
-| `POST /market/refresh` | one conditional GET; 304 leaves the cache alone |
+| Route                      | Effect                                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
+| `GET /market`              | `{ entries, fetchedAt, stale }` from the cache                                                   |
+| `POST /market/refresh`     | one conditional GET; 304 leaves the cache alone                                                  |
 | `POST /market/install/:id` | download → verify → stage → swap; for a `connector` entry it calls the existing `upsert` instead |
-| `DELETE /app/:id` | stop the host, delete `<data>/apps/<id>`, drop the id from `market.json`'s `installed` |
+| `DELETE /app/:id`          | stop the host, delete `<data>/apps/<id>`, drop the id from `market.json`'s `installed`           |
 
 An install is a multi-megabyte download inside one request, so it also needs a
 transient event, or a page that reconnects mid-install and the **second** paired
@@ -733,7 +733,7 @@ becomes a fact the registry establishes from the bytes it serves rather than a
 number an author typed; an author who deletes a release, renames a repository or
 goes private breaks no existing install; and de-listing works, because deleting a
 mirrored asset stops new installs at once. GitHub's documented answer on the cost
-is *"no limit on the total size of a release, nor bandwidth usage"*.
+is _"no limit on the total size of a release, nor bandwidth usage"_.
 
 **Two costs are told to authors in the first paragraph of the publishing page,
 not the last.** `Contents: read` is the narrowest permission that reads a release
@@ -1082,7 +1082,7 @@ page and see `schedules_create`, `schedules_list`, `schedules_update`,
 `schedules_remove`.
 
 **The one genuinely new core mechanism: a published tool's core capability is
-granted to, recorded against and revoked from the *caller*, resolved from the
+granted to, recorded against and revoked from the _caller_, resolved from the
 running call and never from a parameter.**
 
 ```
@@ -1156,16 +1156,16 @@ capability-as-a-plugin mechanism, not a one-off.
 Alongside it, the scheduler is finished, because a user-facing authoring
 surface makes each of these a visible defect rather than a latent one:
 
-| Fix | Why |
-| --- | --- |
-| `DELETE /schedule/:id`, `PATCH /schedule/:id { enabled }`; the Schedules page and the per-app section gain Remove and an on/off switch | §7.3 says the user "lists and revokes"; revoke does not exist today |
-| `catchUp` passes through instead of being forced to `'skip'` (`apps.ts:1281`) | an invented default hiding a missing input |
-| the resolved timezone is written onto the record at creation | §7.2 says every schedule carries one; today it is often undefined |
+| Fix                                                                                                                                                             | Why                                                                                                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DELETE /schedule/:id`, `PATCH /schedule/:id { enabled }`; the Schedules page and the per-app section gain Remove and an on/off switch                          | §7.3 says the user "lists and revokes"; revoke does not exist today                                                                                                    |
+| `catchUp` passes through instead of being forced to `'skip'` (`apps.ts:1281`)                                                                                   | an invented default hiding a missing input                                                                                                                             |
+| the resolved timezone is written onto the record at creation                                                                                                    | §7.2 says every schedule carries one; today it is often undefined                                                                                                      |
 | `fire()` persists `lastFiredAt` for declared triggers too, so `schedules.json` becomes `{ created: ScheduleSpec[], declaredLastFired: Record<triggerId, iso> }` | `catchUp: 'once'` is inert across the only sleep that matters, a restart; `save()` writes `this.created` alone today, so a declared trigger has nowhere to put a stamp |
-| `scheduler.set` on an unknown id throws instead of returning silently | a silent no-op is not error handling |
-| at most 20 created triggers per app; over it the tool returns an error the model is told in words | a scheduled prompt is model-authored text that becomes a future `user` entry; the cap plus the visible list plus revoke is the brake |
-| before firing, an app whose attached connector is `needs_auth` defers with one `app` entry and one notification, and does not retry until the state changes | §8 line 1585, unimplemented |
-| `session: 'new' \| 'named' \| 'here'` — `'here'` writes `namedSession = run.sessionId` at creation, and is **refused in a manifest** | "remind me in this conversation" is the first thing anyone asks for; `'named'` binds a session only on first fire, so it cannot answer it |
+| `scheduler.set` on an unknown id throws instead of returning silently                                                                                           | a silent no-op is not error handling                                                                                                                                   |
+| at most 20 created triggers per app; over it the tool returns an error the model is told in words                                                               | a scheduled prompt is model-authored text that becomes a future `user` entry; the cap plus the visible list plus revoke is the brake                                   |
+| before firing, an app whose attached connector is `needs_auth` defers with one `app` entry and one notification, and does not retry until the state changes     | §8 line 1585, unimplemented                                                                                                                                            |
+| `session: 'new' \| 'named' \| 'here'` — `'here'` writes `namedSession = run.sessionId` at creation, and is **refused in a manifest**                            | "remind me in this conversation" is the first thing anyone asks for; `'named'` binds a session only on first fire, so it cannot answer it                              |
 
 **Deleted and replaced: `recommends` stops being a hint and becomes the
 attachment.** `AppManifest.recommends` is a list of connector ids that today is
@@ -1203,7 +1203,7 @@ the user enables Ash and sits on the card they accept.
 **One id is named in `boot.ts`, and it is a plugin's.** The platform knows
 `schedules`, because that plugin replaces a capability the core gives away
 today and its default state must match what the core did. **No other id may
-join it**, and no *app* id is named anywhere: the shell selects no app by name,
+join it**, and no _app_ id is named anywhere: the shell selects no app by name,
 `POST /session` requires `body.app`, and the platform enables no app by itself.
 That is the line 04-1 draws, and this is its one stated exception — a plugin
 the product ships, never an app a person installs. Nothing is parked in
@@ -1307,14 +1307,14 @@ repository are what slices 3 to 7 and 12 verify against — the registry
 repository of slice 8 replaces the hand-written seed with a compiled one and
 opens publishing to everyone, and nothing before it waits on it.
 
-Where a slice's own UI does not exist yet, the *result* is read through the
+Where a slice's own UI does not exist yet, the _result_ is read through the
 real UI that does — the Connectors and Apps settings pages — and the trigger is
 the route, from `hearthscale` in a terminal. The whole path is driven from the
 Marketplace page again at slices 7 and 12.
 
 **1. Per-tool narrowing on the connector page. [agent]**
-*Goal:* a 30-tool connector fits a 16k model.
-*Changes:* `connectors.ts` (`off` set in `connector-grants.json`; off deletes
+_Goal:_ a 30-tool connector fits a 16k model.
+_Changes:_ `connectors.ts` (`off` set in `connector-grants.json`; off deletes
 the pin and adds the name, on re-pins at the current hash; `adoptPins` drops an
 `off` name whose tool the server stopped listing; the measured per-tool cost),
 `packages/contract/src/platform.ts` (`ConnectorTool.tokens`), `server.ts` (the
@@ -1324,14 +1324,14 @@ Deleted: the refusal text naming a method that does not exist;
 `a.tools.connectors()` from `packages/app-sdk/src/index.ts`, `makeBuilder` in
 `packages/platform/host/app-host.cjs`, the `AgentSpec.connectors` field and its
 defaults in `apps.ts`, and the chat app's `a.tools.connectors()` call.
-*Verify:* against the **bundled browser connector**, which is on the machine,
+_Verify:_ against the **bundled browser connector**, which is on the machine,
 needs no network and publishes 19 tools: attach it to the chat app on the
 machine, watch the token cost fall as tools are switched off, confirm a
 switched-off tool is absent from the model's tool list, and confirm it does not
 return as "new" after a Reconnect. Then confirm that app still composes its
 agent with `connectors()` deleted.
 
-_2026-09-07:_ The whole *Deleted* list was already gone when this slice ran:
+_2026-09-07:_ The whole _Deleted_ list was already gone when this slice ran:
 04-6 deleted `a.tools.connectors()`, `makeBuilder`'s `agentSpec.connectors`,
 the `AgentSpec.connectors` field and its `apps.ts` defaults, and the refusal
 sentence naming `a.tools.connector(slot, …)`. The budget moved with it into
@@ -1359,15 +1359,15 @@ _2026-09-07:_ The page's measure priced every definition under the literal name
 the difference in the two prefixes. Both now price `<id>_<tool>`.
 
 **2. The OAuth relay to spec. [agent]**
-*Goal:* a real remote connector discovers correctly, and a server we cannot
+_Goal:_ a real remote connector discovers correctly, and a server we cannot
 authorise says so.
-*Changes:* `oauth.ts` — parse `WWW-Authenticate` for `resource_metadata` and
+_Changes:_ `oauth.ts` — parse `WWW-Authenticate` for `resource_metadata` and
 `scope`; take `resource` from the protected-resource document; send the scope
 of the one-line rule in D5; refuse a server advertising no
 `code_challenge_methods_supported`; the three-arm grant choice, whose third arm
 refuses a confidential-only server with a named message before any browser
 opens.
-*Verify:* by hand against **`https://mcp.slack.com/mcp`**, added by URL, which
+_Verify:_ by hand against **`https://mcp.slack.com/mcp`**, added by URL, which
 is the one public server this plan has probed and which exercises both halves:
 the daemon log shows `resource` resolved to `https://mcp.slack.com` from the
 protected-resource document and not `.../mcp` from the configured URL, and the
@@ -1427,8 +1427,8 @@ server named. It is unverified — no server this slice can reach issues a token
 so no call can be refused for scope.
 
 **3. The registry client and the seed catalogue. [agent]**
-*Goal:* the catalogue is in the daemon, offline and online.
-*Changes:* new `packages/platform/src/market.ts` (conditional GET, `ETag`,
+_Goal:_ the catalogue is in the daemon, offline and online.
+_Changes:_ new `packages/platform/src/market.ts` (conditional GET, `ETag`,
 `<data>/market.json` holding `{ entries, etag, fetchedAt, installed }`),
 new `bundled/registry.json` — **all three seed rows, written by hand**: the
 GitHub `connector` entry of D5, **Ash**, and Ash's artifacts plugin, each
@@ -1446,7 +1446,7 @@ defines and re-packed by `pack` from slice 6, so the same bytes answer both;
 slice 8's regeneration replaces both URLs with the mirrored ones. The six-hourly
 repeat runs only while `installed` is not empty and `boot.ts`'s `close()` clears
 it with the other timers.
-*Verify:* with the network off the seeded catalogue lists through `GET
+_Verify:_ with the network off the seeded catalogue lists through `GET
 /market`, every row carrying its own icon; each artifact row's `sha256` and
 `bytes` match the released asset, and nothing is installed here, which is slice 6.
 With the network on, `POST /market/refresh` returns 304 on the second call — the
@@ -1499,8 +1499,8 @@ so an unreachable host delays no boot.
 
 **4. `headers` and `scope` on the http transport, and connector install.
 [agent]**
-*Goal:* the GitHub entry can be expressed and installed.
-*Changes:* `packages/contract/src/platform.ts` (`headers?`, `scope?`),
+_Goal:_ the GitHub entry can be expressed and installed.
+_Changes:_ `packages/contract/src/platform.ts` (`headers?`, `scope?`),
 `connectors.ts:443-446` (pass headers to `StreamableHTTPClientTransport`;
 refuse an `Authorization` key at `upsert`), `oauth.ts` (the entry's `scope`
 wins over the challenge's), `market.ts` (a `connector` entry installs as
@@ -1511,7 +1511,7 @@ installed connector, and the changed-entry line), `server.ts` (`POST
 `server.ts:789`'s `DELETE /connector/:id` drops the id from `market.json`'s
 `installed`, so removing the last registry-installed connector ends the periodic
 fetch.
-*Verify:* install the seeded GitHub entry; the Connectors settings page shows
+_Verify:_ install the seeded GitHub entry; the Connectors settings page shows
 GitHub `needs_auth`; the daemon log shows the request going to `/mcp/x/all`
 carrying `X-MCP-Lockdown` and no narrowing header; edit the seed's headers,
 refresh, and confirm `connectors.json` is unchanged and the page shows the one
@@ -1551,14 +1551,14 @@ asked with.
 **5. The device authorization grant. [blocked: the connector GitHub App,
 registered with the device flow enabled and with the repository, issue and
 pull-request permissions the server's tools need]**
-*Goal:* GitHub authorises without a client secret.
-*Changes:* `oauth.ts` (`startDeviceLogin`, the poller, the entry scope on the
+_Goal:_ GitHub authorises without a client secret.
+_Changes:_ `oauth.ts` (`startDeviceLogin`, the poller, the entry scope on the
 device request, the refresh-failure path to `needs_auth`), `server.ts` (`POST
 /connector/:id/login/device`), the `connector.login` ask facts (user code
 instead of port), `apps/desktop/src/main/index.ts` (open the verification URI;
 the loopback listener is untouched), `settings/pages/Connectors.tsx` (the code
 card), `apps/hearthp/src/cli.ts` (the same for the terminal).
-*Verify:* Sign in on the GitHub connector, type the code on
+_Verify:_ Sign in on the GitHub connector, type the code on
 `github.com/login/device`, watch the state go `needs_auth → connecting →
 connected` and the tool list populate. Then confirm the three unverified facts:
 that `/mcp/x/all` answers discovery with its own protected-resource document,
@@ -1567,8 +1567,8 @@ hours later or with the token cleared, whether the refresh succeeds with
 `client_id` alone.
 
 **6. `pack`, install, update and uninstall. [agent]**
-*Goal:* an app arrives and leaves through the product.
-*Changes:* `apps/hearthp/src/cli.ts` (`pack` writes one `<id>-<version>.zip`
+_Goal:_ an app arrives and leaves through the product.
+_Changes:_ `apps/hearthp/src/cli.ts` (`pack` writes one `<id>-<version>.zip`
 with the folder contents at the archive root and prints the release tag and the
 `facts` the listing will publish; it carries `icon.png` beside the `icon.svg` it
 copies today at `cli.ts:85-87`; the per-file `sha256.json` is deleted) — the
@@ -1580,7 +1580,7 @@ update, the `installed` list), `packages/contract/src/platform.ts` (the
 `api.mismatch` error §7.7 already names), `server.ts` (`POST
 /market/install/:id` for artifact entries, `DELETE /app/:id`),
 `packages/platform/package.json` (`fflate`).
-*Verify:* `hearthscale pack` the scaffold app, attach the zip to a release on
+_Verify:_ `hearthscale pack` the scaffold app, attach the zip to a release on
 an ordinary personal GitHub repository, add its entry to the seed
 `bundled/registry.json`, install it, watch it appear as `found`, accept the
 enable card and use it; publish a version with one extra disclosure, update,
@@ -1618,8 +1618,8 @@ then stops the host itself, in that order, as the callback the installer runs
 before it renames the old folder aside.
 
 **7. The Marketplace surface. [agent]**
-*Goal:* the sidebar row has a destination.
-*Changes:* `packages/ui/src/shell-icons.tsx` (`DownloadGlyph` =
+_Goal:_ the sidebar row has a destination.
+_Changes:_ `packages/ui/src/shell-icons.tsx` (`DownloadGlyph` =
 `download-fill`), rerun `packages/ui/scripts/remix-icons.mjs`, update
 `packages/ui/CLASSES.md` and `.design-sync/config.json` and rebuild
 `packages/ui` in the same commit; `settings/corePages.tsx` (a Marketplace page
@@ -1640,7 +1640,7 @@ row when the registry version differs, Remove beside Disable, and the
 Marketplace row for a recommended plugin that is not installed). No new
 `packages/ui` component: the one addition is a glyph, and everything else is
 drawn with `SettingRow`, `Button`, `Notice` and `Card`.
-*Verify:* click the sidebar row, search, open an entry, read the same fact
+_Verify:_ click the sidebar row, search, open an entry, read the same fact
 lines the enable card will show and the provenance line beside them, install,
 and see the app row offer an update after the seed advances; confirm the phases
 read as words and no progress bar was drawn. Put a `javascript:` icon and an
@@ -1705,8 +1705,8 @@ per entry, beside the line that names it.
 the `hearthscale/registry` repository, the registry GitHub App with its private
 key in that repository's secrets, and the `apps.hearthscale.com` DNS record
 pointing at that repository's Pages site]**
-*Goal:* anyone can publish, from a public or a private repository.
-*Changes:* the public `hearthscale/registry` repository holding
+_Goal:_ anyone can publish, from a public or a private repository.
+_Changes:_ the public `hearthscale/registry` repository holding
 `registry/<id>.json`, `status.json` and the mirrored artifacts on its own
 releases; the scheduled crawler of D4 (App JWT, installations listed hourly,
 installation tokens cached for their hour, `releases/latest` per repository, the
@@ -1727,7 +1727,7 @@ inlined as `data:` URLs by that regeneration, because the seed is exactly the
 catalogue a machine with no network draws. `@hearthscale/app`
 publishes to npm in this slice, because an author outside this repository cannot
 build against it otherwise.
-*Verify:* install the App on a **private** repository, `hearthscale pack` the
+_Verify:_ install the App on a **private** repository, `hearthscale pack` the
 scaffold app, publish a release with the zip attached, wait one cycle, and
 confirm the entry appears with no `repo` and the card reads "source not public",
 the artifact and the icon mirrored on the registry's own release, and the sha256
@@ -1739,8 +1739,8 @@ repository already claimed and read that reason; break one fact by hand in the
 entry and confirm the installer refuses with `market.mismatch`.
 
 **9. Caller-scoped published calls. [agent]**
-*Goal:* a plugin can reach a core capability on the caller's behalf.
-*Changes:* `packages/platform/host/app-host.cjs` (`AsyncLocalStorage` around
+_Goal:_ a plugin can reach a core capability on the caller's behalf.
+_Changes:_ `packages/platform/host/app-host.cjs` (`AsyncLocalStorage` around
 the tool body; `callId` in the params of the four `schedule.*` calls, as
 `tool.output` and `run.file` already do, so `host-rpc.ts` is untouched;
 `ctx.schedule.list`), `packages/app-sdk/src/index.ts` (`schedule.list` on the
@@ -1749,7 +1749,7 @@ the tool body; `callId` in the params of the four `schedule.*` calls, as
 running call and throw `schedule.noCall` or `schedule.noAgent` rather than
 defaulting; `schedule.list` returns only the subject's triggers; the `schedule`
 card gains `run.sessionId` and names the subject app).
-*Verify:* a scratch plugin's tool creates a trigger; the card appears **inside
+_Verify:_ a scratch plugin's tool creates a trigger; the card appears **inside
 the calling session** naming the calling app; `GET /schedule` shows the trigger
 owned by the caller; the plugin's `list` returns that trigger and not another
 app's; Permissions lists the `schedule` grant under the caller; a hand-made
@@ -1778,8 +1778,8 @@ cannot import the platform's `ScheduleSpec`. It carries the fields the settings
 list reads, and not `namedSession`.
 
 **10. The scheduler finished. [agent]**
-*Goal:* every schedule can be seen, stopped and trusted.
-*Changes:* `packages/platform/src/scheduler.ts` (`schedules.json` becomes
+_Goal:_ every schedule can be seen, stopped and trusted.
+_Changes:_ `packages/platform/src/scheduler.ts` (`schedules.json` becomes
 `{ created, declaredLastFired }` and the old array file is deleted and
 rewritten, never migrated; timezone on the record; `set` throws on an unknown
 id; the per-app cap of twenty; `ScheduleSpec.session` becomes
@@ -1794,7 +1794,7 @@ signature), `server.ts` (`DELETE /schedule/:id`, `PATCH /schedule/:id
 passthrough instead of the forced `'skip'`, `'here'` writing `namedSession`
 from the resolved run), `settings/pages/Schedules.tsx` and `pages/App.tsx`
 (Remove and an on/off switch; no authoring).
-*Verify:* create a trigger through the plugin, see it fire into the named
+_Verify:_ create a trigger through the plugin, see it fire into the named
 session, switch it off, switch it on, remove it; restart the daemon across a
 declared trigger's window with `catchUp: 'once'` and confirm it runs once;
 dev-link a scratch app declaring `contributes.heartbeat` and confirm it still
@@ -1858,9 +1858,9 @@ slice 5 and blocked, and a freshly installed GitHub entry lands in `needs_auth`
 already, which is the state the deferral reads.
 
 **11. The `schedules` plugin and `recommends` as the attachment. [agent]**
-*Goal:* Simon's central point for schedules across agents, reached without the
+_Goal:_ Simon's central point for schedules across agents, reached without the
 platform naming an app.
-*Changes:* in Ash's repository, `recommends` gains `schedules`, released as a new
+_Changes:_ in Ash's repository, `recommends` gains `schedules`, released as a new
 version; `bundled/registry.json`'s Ash row is rewritten from that release, so its
 `facts` carry the `recommends:schedules` line the enable card draws; new
 `bundled/schedules/{app.json,backend.js}`, so **the one sentence
@@ -1876,7 +1876,7 @@ attaches every recommended id that names an installed enabled publisher and
 records it in the app's `recommended` list; the record gains that field),
 `settings/pages/App.tsx` (the recommendation line names the Marketplace row when
 the plugin is not installed).
-*Verify:* on a scratch data root, install Ash from the Marketplace with the
+_Verify:_ on a scratch data root, install Ash from the Marketplace with the
 artifacts plugin row kept, accept its enable card and read
 `recommends:schedules` and the artifacts plugin's own `recommends:` line on it;
 both are then attached without a second click and appear under Plugins. Ask Ash
@@ -1932,12 +1932,12 @@ catalogue loop that publishes each enabled app's connector.
 
 **12. GitHub as the first registry connector. [blocked: the connector GitHub
 App of slice 5]**
-*Goal:* one click adds GitHub.
-*Changes:* the registry entry of D1 with the real GitHub App client id and its
+_Goal:_ one click adds GitHub.
+_Changes:_ the registry entry of D1 with the real GitHub App client id and its
 `scope`; `settings/pages/Marketplace.tsx` (a connector entry installs
 through the existing `POST /connector` and then offers to attach it to an
 installed app).
-*Verify:* Install → Sign in → device code → connected; read the consent screen
+_Verify:_ Install → Sign in → device code → connected; read the consent screen
 and confirm it names the App's permissions and the repositories the user picks;
 attach it to Ash; ask it to summarise the open issues on a repository, answer
 the first-use card, and watch the tool calls. Then confirm what the entry now
@@ -1950,8 +1950,8 @@ large-context model.
 
 **13. The publishing page and the developer policies. [blocked: the
 `hearthscale/registry` repository of slice 8]**
-*Goal:* the store says exactly what it does and does not claim.
-*Changes:* the `hearthscale/registry` repository README — the three author steps,
+_Goal:_ the store says exactly what it does and does not claim.
+_Changes:_ the `hearthscale/registry` repository README — the three author steps,
 the `Contents: read` disclosure and the "a private repository is not a private
 app" paragraph, both in the first screen — and the same text handed to plan 11 as
 the publishing half of `apps/landing/docs/marketplace.md`, which 11-9 places. No
@@ -1966,7 +1966,7 @@ Then the developer policies
 published and not agreed to; the provenance-line copy; the `removed` list, the
 deletion of a removed entry's mirrored asset, and the one line an installed
 removed app shows on its settings row.
-*Verify:* read every string in the Marketplace page and the enable card against
+_Verify:_ read every string in the Marketplace page and the enable card against
 the policy text and confirm nothing claims a review; de-list an entry and
 confirm it leaves browse, its asset is gone, and the installed copy keeps
 working and says so.
@@ -2067,30 +2067,30 @@ were canon.
 
 ## Deferred
 
-| Left out | Trigger that brings it back |
-| --- | --- |
-| Slack as a shipped default | a Slack Marketplace listing, a confidential client, a Hearthscale-hosted token exchange and a fixed scope subset |
-| A Hearthscale-hosted model row on the enable card, for a machine that meets no local requirement | pricing decided; the card already draws whatever rows the matcher offers (D3), so a hosted row needs no new surface |
-| The hosted Client ID Metadata Document (§8, decided but unbuilt) | the first connector whose authorization server advertises `client_id_metadata_document_supported` |
-| A bundled stdio MCP server, and shipping the platform's Node on the connector PATH | a connector worth having that has no remote endpoint |
-| Extra registry URLs | someone outside Hearthscale wanting to run a catalogue of their own; open publishing removes the reason a tap existed |
-| Signing the registry file or any artifact | the catalogue moving off an origin we control |
-| Download counts, "popular" and "trending" | never, while "No telemetry, ever" stands; GitHub's own `download_count` may be summed by the Action if a sort order is ever wanted |
-| Ratings and reviews | never at this scale — they need identity, moderation and abuse handling, that is a server and a person |
-| Paid apps, a `price` field and the install-time licence gate | pricing decided (§14, §17) |
-| A remote kill switch for a de-listed app | a policy incident that a warning line cannot answer |
-| `hearthscale publish` | the first author who reports that attaching the zip to the release by hand was the step they got wrong; with no pull request to open, the command would only attach a file, and it would make `gh` a dependency |
-| `find_tools` deferred loading | a curated local model that searches tools well; a 7–14B model does not |
-| A connector directory fed from `registry.modelcontextprotocol.io` | more connector entries than one person can curate by hand |
-| Non-time triggers (file watchers, webhooks) in the schedules plugin | an app that needs one |
-| Authoring a schedule in settings | reversed 2026-09-11 — the Schedules app authors, see **Schedules as the default app** below |
-| A per-entry version history in the registry, so an older host can find a build it runs | a supported major older than the current one, which is the first time two builds of one app are both current |
-| A progress bar in `packages/ui`, and byte counts on the install event | a second surface that needs one; one page's four phases are four words |
-| Dynamic client registration verified against a real server | a public MCP server that advertises `registration_endpoint`; none has been identified, so the code path ships unexercised and is not claimed to work |
-| A code scan and an OSV check on submissions | a bundle rule that allows an import beyond `@hearthscale/app` and Node core |
-| A review queue, a reviewed badge and any turnaround promise | a person to staff it; Zed's 394 and Raycast's 289 open pull requests are what a queue costs a team with staff |
-| Namespacing an app id by its publisher | a squatted id that matters — it changes `APP_ID_PATTERN` and the folder name under `<data>/apps/`, so it is a contract and a filesystem change, not a registry field |
-| A crawler over a GitHub topic, and any GitHub API call from a user's machine | never; Search caps at 1,000 results and sees no private repository, and a per-user GitHub credential is the HACS design this plan refuses |
+| Left out                                                                                         | Trigger that brings it back                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Slack as a shipped default                                                                       | a Slack Marketplace listing, a confidential client, a Hearthscale-hosted token exchange and a fixed scope subset                                                                                                |
+| A Hearthscale-hosted model row on the enable card, for a machine that meets no local requirement | pricing decided; the card already draws whatever rows the matcher offers (D3), so a hosted row needs no new surface                                                                                             |
+| The hosted Client ID Metadata Document (§8, decided but unbuilt)                                 | the first connector whose authorization server advertises `client_id_metadata_document_supported`                                                                                                               |
+| A bundled stdio MCP server, and shipping the platform's Node on the connector PATH               | a connector worth having that has no remote endpoint                                                                                                                                                            |
+| Extra registry URLs                                                                              | someone outside Hearthscale wanting to run a catalogue of their own; open publishing removes the reason a tap existed                                                                                           |
+| Signing the registry file or any artifact                                                        | the catalogue moving off an origin we control                                                                                                                                                                   |
+| Download counts, "popular" and "trending"                                                        | never, while "No telemetry, ever" stands; GitHub's own `download_count` may be summed by the Action if a sort order is ever wanted                                                                              |
+| Ratings and reviews                                                                              | never at this scale — they need identity, moderation and abuse handling, that is a server and a person                                                                                                          |
+| Paid apps, a `price` field and the install-time licence gate                                     | pricing decided (§14, §17)                                                                                                                                                                                      |
+| A remote kill switch for a de-listed app                                                         | a policy incident that a warning line cannot answer                                                                                                                                                             |
+| `hearthscale publish`                                                                            | the first author who reports that attaching the zip to the release by hand was the step they got wrong; with no pull request to open, the command would only attach a file, and it would make `gh` a dependency |
+| `find_tools` deferred loading                                                                    | a curated local model that searches tools well; a 7–14B model does not                                                                                                                                          |
+| A connector directory fed from `registry.modelcontextprotocol.io`                                | more connector entries than one person can curate by hand                                                                                                                                                       |
+| Non-time triggers (file watchers, webhooks) in the schedules plugin                              | an app that needs one                                                                                                                                                                                           |
+| Authoring a schedule in settings                                                                 | reversed 2026-09-11 — the Schedules app authors, see **Schedules as the default app** below                                                                                                                     |
+| A per-entry version history in the registry, so an older host can find a build it runs           | a supported major older than the current one, which is the first time two builds of one app are both current                                                                                                    |
+| A progress bar in `packages/ui`, and byte counts on the install event                            | a second surface that needs one; one page's four phases are four words                                                                                                                                          |
+| Dynamic client registration verified against a real server                                       | a public MCP server that advertises `registration_endpoint`; none has been identified, so the code path ships unexercised and is not claimed to work                                                            |
+| A code scan and an OSV check on submissions                                                      | a bundle rule that allows an import beyond `@hearthscale/app` and Node core                                                                                                                                     |
+| A review queue, a reviewed badge and any turnaround promise                                      | a person to staff it; Zed's 394 and Raycast's 289 open pull requests are what a queue costs a team with staff                                                                                                   |
+| Namespacing an app id by its publisher                                                           | a squatted id that matters — it changes `APP_ID_PATTERN` and the folder name under `<data>/apps/`, so it is a contract and a filesystem change, not a registry field                                            |
+| A crawler over a GitHub topic, and any GitHub API call from a user's machine                     | never; Search caps at 1,000 results and sees no private repository, and a per-user GitHub credential is the HACS design this plan refuses                                                                       |
 
 ## Theme catalogue and installation - mapped 2026-09-10
 
@@ -2124,10 +2124,9 @@ Trigger: the theme marketplace slice is scheduled after the installable Cupertin
 example and styling API are reviewed. No additional registry URL or parallel theme
 marketplace is introduced.
 
-
 ## Schedules as the default app - decided 2026-09-11
 
-**Decision.** The bundled `schedules` plugin becomes the one default *app*: it
+**Decision.** The bundled `schedules` plugin becomes the one default _app_: it
 keeps its four published tools for agents and gains a main view and a panel
 of its own, drawn by its own `ui.js`, where every schedule of every app is
 listed, created, edited, paused and removed, and where each schedule's runs
@@ -2145,6 +2144,20 @@ protocol, a realm-drawn UI on the bridge, and consented capabilities. The
 one privilege it keeps is being the id `boot.ts` enables on a fresh data
 root, which exists. A music studio with no chat and a unique UI is the test
 of every seam below.
+
+**Enabled by the first app that recommends it — 2026-09-17.** A fresh data
+root no longer starts with `schedules` enabled: a first run whose rail shows
+only Schedules and the Marketplace sends the reader to the wrong place, and the
+first run's last page points at the Marketplace. The bundled plugin is
+enabled, with no card of its own, the first time an app that recommends it is
+enabled, and it is attached to that app in the same enable; a consent record
+for it, once written, stands. `boot.ts` names no id any more; the one named
+id moved to `AppSupervisor.attachRecommended`, and the publication of an
+app's connector moved into `AppSupervisor.publish`, run inside `enable` so
+the attachment finds the connector it needs. Verified 2026-09-17 on the
+Windows dev client: with the `schedules` record removed, the rail showed Ash
+alone; disabling and enabling Ash through the API enabled Schedules, attached
+it, and drew it in the rail.
 
 ### The seams
 
@@ -2273,23 +2286,23 @@ Each slice is verified by hand on the dev desktop before the next begins.
 **Slice 13 — The contract and the record. [agent]** `extends`,
 `scheduler.all`, `instances`, the record's new fields and the run history,
 `suspend`/`resume`, `nextRunAt`, the one-shot, `runScheduled` honouring
-project, model and notify. *Verified:* an agent-created schedule with a
+project, model and notify. _Verified:_ an agent-created schedule with a
 title fires into a new session under the named project on the named model,
 its run is recorded, and a one-shot fires once and reads as spent.
 
 **Slice 14 — The panel for every app, instances, and the page's calls.
-[agent]** S1, S2, S3, S4 and the `AppClient` type. *Verified:* the
+[agent]** S1, S2, S3, S4 and the `AppClient` type. _Verified:_ the
 reference app with `kind: 'own'` gains a toggle and opens two instances of
 one panel from its page, they survive a restart, and `open({ session })`
 lands on a session.
 
 **Slice 15 — The host protocol. [agent]** S5, S6, S7, the enable card lines,
-the timers suspended with the last holder. *Verified:* a probe app with
+the timers suspended with the last holder. _Verified:_ a probe app with
 `scheduler.all` lists every app's schedules; without it, `ctx.schedules` is
 absent; disabling the holder stops a schedule that was due.
 
 **Slice 16 — The app. [agent]** The manifest, the UI package, the build
-step, the scaffolder template, the app switch (S9). *Verified:* Schedules
+step, the scaffolder template, the app switch (S9). _Verified:_ Schedules
 appears under Apps in the sidebar and in settings; every picture's surface
 works: list, filter, search, create for Ash, edit, pause, remove, a
 suggestion accepted, a run opened; the panel opens on Create and on toggle;
@@ -2299,7 +2312,7 @@ two schedules stay open in two tabs.
 entries and the routes go; `docs/schedules.md` is rewritten, the app-author
 docs gain extends, instances, the panel calls and the UI template;
 `OPEN-QUESTIONS.md` records the decisions; `NOT-BUILT.md` records what was
-not verified. *Verified:* the settings search finds no schedule; the docs
+not verified. _Verified:_ the settings search finds no schedule; the docs
 link check passes.
 
 _2026-09-12:_ Slices 13 to 17 are built and verified on the dev desktop;
