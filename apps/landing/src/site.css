@@ -126,6 +126,95 @@
     );
 }
 
+/* The light scheme's own blob colours, in the same places on the same curve. */
+.site[data-theme='light'] .site-tint {
+  background:
+    radial-gradient(
+      1100px 700px at 8% 0px,
+      rgba(150, 192, 228, 0.42) 0%,
+      rgba(150, 192, 228, 0.4082) 10%,
+      rgba(150, 192, 228, 0.3763) 20%,
+      rgba(150, 192, 228, 0.3293) 30%,
+      rgba(150, 192, 228, 0.2722) 40%,
+      rgba(150, 192, 228, 0.21) 50%,
+      rgba(150, 192, 228, 0.1478) 60%,
+      rgba(150, 192, 228, 0.0907) 70%,
+      rgba(150, 192, 228, 0.0437) 80%,
+      rgba(150, 192, 228, 0.0118) 90%,
+      rgba(150, 192, 228, 0) 100%
+    ),
+    radial-gradient(
+      900px 600px at 92% 60px,
+      rgba(242, 211, 184, 0.32) 0%,
+      rgba(242, 211, 184, 0.311) 10%,
+      rgba(242, 211, 184, 0.2867) 20%,
+      rgba(242, 211, 184, 0.2509) 30%,
+      rgba(242, 211, 184, 0.2074) 40%,
+      rgba(242, 211, 184, 0.16) 50%,
+      rgba(242, 211, 184, 0.1126) 60%,
+      rgba(242, 211, 184, 0.0691) 70%,
+      rgba(242, 211, 184, 0.0333) 80%,
+      rgba(242, 211, 184, 0.009) 90%,
+      rgba(242, 211, 184, 0) 100%
+    ),
+    radial-gradient(
+      1000px 900px at 4% 1600px,
+      rgba(178, 214, 200, 0.34) 0%,
+      rgba(178, 214, 200, 0.3305) 10%,
+      rgba(178, 214, 200, 0.3046) 20%,
+      rgba(178, 214, 200, 0.2666) 30%,
+      rgba(178, 214, 200, 0.2203) 40%,
+      rgba(178, 214, 200, 0.17) 50%,
+      rgba(178, 214, 200, 0.1197) 60%,
+      rgba(178, 214, 200, 0.0734) 70%,
+      rgba(178, 214, 200, 0.0354) 80%,
+      rgba(178, 214, 200, 0.0095) 90%,
+      rgba(178, 214, 200, 0) 100%
+    ),
+    radial-gradient(
+      1000px 800px at 96% 2600px,
+      rgba(233, 222, 200, 0.36) 0%,
+      rgba(233, 222, 200, 0.3499) 10%,
+      rgba(233, 222, 200, 0.3226) 20%,
+      rgba(233, 222, 200, 0.2822) 30%,
+      rgba(233, 222, 200, 0.2333) 40%,
+      rgba(233, 222, 200, 0.18) 50%,
+      rgba(233, 222, 200, 0.1267) 60%,
+      rgba(233, 222, 200, 0.0778) 70%,
+      rgba(233, 222, 200, 0.0374) 80%,
+      rgba(233, 222, 200, 0.0101) 90%,
+      rgba(233, 222, 200, 0) 100%
+    ),
+    radial-gradient(
+      1000px 800px at 6% 3600px,
+      rgba(200, 186, 238, 0.3) 0%,
+      rgba(200, 186, 238, 0.2916) 10%,
+      rgba(200, 186, 238, 0.2688) 20%,
+      rgba(200, 186, 238, 0.2352) 30%,
+      rgba(200, 186, 238, 0.1944) 40%,
+      rgba(200, 186, 238, 0.15) 50%,
+      rgba(200, 186, 238, 0.1056) 60%,
+      rgba(200, 186, 238, 0.0648) 70%,
+      rgba(200, 186, 238, 0.0312) 80%,
+      rgba(200, 186, 238, 0.0084) 90%,
+      rgba(200, 186, 238, 0) 100%
+    ),
+    radial-gradient(
+      1200px 700px at 50% 100%,
+      rgba(150, 192, 228, 0.3) 0%,
+      rgba(150, 192, 228, 0.2916) 10%,
+      rgba(150, 192, 228, 0.2688) 20%,
+      rgba(150, 192, 228, 0.2352) 30%,
+      rgba(150, 192, 228, 0.1944) 40%,
+      rgba(150, 192, 228, 0.15) 50%,
+      rgba(150, 192, 228, 0.1056) 60%,
+      rgba(150, 192, 228, 0.0648) 70%,
+      rgba(150, 192, 228, 0.0312) 80%,
+      rgba(150, 192, 228, 0.0084) 90%,
+      rgba(150, 192, 228, 0) 100%
+    );
+}
+
 .site-grain {
   position: fixed;
   inset: 0;
@@ -307,16 +396,18 @@
 
 .site-os-tile {
   display: flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
   width: 22px;
   height: 22px;
   background: #fff;
 }
 
-/* The mark is a pixel larger than the tile on every side, pulled in by the
-   same pixel all round: its squares then start one pixel in, the same as
-   the gap between them, and nothing is left to alignment. */
-.site-os-tile .hs-brand-mark {
+/* The Microsoft mark is a pixel larger than the tile on every side, pulled
+   in by the same pixel all round: its squares then start one pixel in, the
+   same as the gap between them. */
+.site-os-tile[data-brand='microsoft'] .hs-brand-mark {
   margin: -1px;
 }
 
@@ -374,6 +465,14 @@
     0 6px 18px rgba(0, 0, 0, 0.2);
   overflow: hidden;
   background: var(--win);
+}
+
+.site[data-theme='light'] .site-shot {
+  border-color: rgba(20, 20, 30, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 24px 60px rgba(20, 20, 30, 0.14),
+    0 6px 18px rgba(20, 20, 30, 0.1);
 }
 
 .site-shot img {
@@ -517,6 +616,9 @@
 }
 
 .site-footer-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   margin-top: 48px;
   font-size: 13px;
   color: var(--dim);

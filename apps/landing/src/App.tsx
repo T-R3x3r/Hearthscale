@@ -1,5 +1,42 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BrandMark, Button, Lockup, Mark, type Brand } from '@hearthscale/ui';
+import {
+  BrandMark,
+  Button,
+  IconButton,
+  Lockup,
+  Mark,
+  MoonGlyph,
+  SunGlyph,
+  ThemeRoot,
+  type Brand,
+} from '@hearthscale/ui';
+
+type Scheme = 'light' | 'dark';
+
+function systemScheme(): Scheme {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+/** The colour scheme: the visitor's own choice once they have made one,
+ *  the system's until then. */
+function useScheme(): [Scheme, (scheme: Scheme) => void] {
+  const [choice, setChoice] = useState<Scheme | null>(() => {
+    const stored = localStorage.getItem('scheme');
+    return stored === 'light' || stored === 'dark' ? stored : null;
+  });
+  const [system, setSystem] = useState<Scheme>(systemScheme);
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => setSystem(query.matches ? 'dark' : 'light');
+    query.addEventListener('change', sync);
+    return () => query.removeEventListener('change', sync);
+  }, []);
+  const choose = (scheme: Scheme) => {
+    setChoice(scheme);
+    localStorage.setItem('scheme', scheme);
+  };
+  return [choice ?? system, choose];
+}
 
 type Os = 'macOS' | 'Windows' | 'Linux';
 
@@ -11,18 +48,26 @@ function visitorOs(): Os {
   return 'Windows';
 }
 
-const OS_MARK: Record<Os, Brand> = { macOS: 'apple', Windows: 'microsoft', Linux: 'linux' };
+/** Each platform's mark, at the size that leaves a pixel of the white
+ *  tile around its drawing: the Microsoft squares sit two units inside
+ *  their box, the Apple and Linux marks fill theirs. */
+const OS_MARK: Record<Os, { brand: Brand; size: number }> = {
+  macOS: { brand: 'apple', size: 20 },
+  Windows: { brand: 'microsoft', size: 24 },
+  Linux: { brand: 'linux', size: 20 },
+};
 
 function GetButton() {
   const os = visitorOs();
+  const mark = OS_MARK[os];
   return (
     <div className="site-get">
       <Button
         variant="gold"
         size="lg"
         icon={
-          <span className="site-os-tile">
-            <BrandMark brand={OS_MARK[os]} size={24} />
+          <span className="site-os-tile" data-brand={mark.brand}>
+            <BrandMark brand={mark.brand} size={mark.size} />
           </span>
         }
       >
@@ -91,7 +136,7 @@ function Nav() {
   );
 }
 
-function Hero() {
+function Hero({ scheme }: { scheme: Scheme }) {
   return (
     <section className="site-hero site-reveal">
       <div className="site-wrap site-hero-copy">
@@ -113,7 +158,10 @@ function Hero() {
         style={{ '--delay': '0.35s' } as React.CSSProperties}
       >
         <div className="site-shot">
-          <img src="/shots/chat.png" alt="Hearthscale with Ash answering a question" />
+          <img
+            src={scheme === 'light' ? '/shots/chat-light.png' : '/shots/chat.png'}
+            alt="Hearthscale with Ash answering a question"
+          />
         </div>
       </div>
     </section>
@@ -199,7 +247,7 @@ function Close() {
   );
 }
 
-function Footer() {
+function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Scheme) => void }) {
   return (
     <footer className="site-footer">
       <div className="site-wrap site-footer-grid">
@@ -232,12 +280,21 @@ function Footer() {
           <a href="#">Terms</a>
         </div>
       </div>
-      <div className="site-wrap site-footer-note">© 2026 Hearthscale</div>
+      <div className="site-wrap site-footer-note">
+        <span>© 2026 Hearthscale</span>
+        <IconButton
+          size="sm"
+          aria-label={scheme === 'dark' ? 'Switch to light' : 'Switch to dark'}
+          onClick={() => onScheme(scheme === 'dark' ? 'light' : 'dark')}
+        >
+          {scheme === 'dark' ? <SunGlyph size={14} /> : <MoonGlyph size={14} />}
+        </IconButton>
+      </div>
     </footer>
   );
 }
 
-export function App() {
+function App({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Scheme) => void }) {
   useReveal();
   return (
     <>
@@ -247,12 +304,21 @@ export function App() {
       <div className="site-grain" aria-hidden="true" />
       <Nav />
       <main>
-        <Hero />
+        <Hero scheme={scheme} />
         <Statement />
         <Rows />
         <Close />
       </main>
-      <Footer />
+      <Footer scheme={scheme} onScheme={onScheme} />
     </>
+  );
+}
+
+export function Site() {
+  const [scheme, choose] = useScheme();
+  return (
+    <ThemeRoot theme={scheme} className="site" style={{ minHeight: '100dvh' }}>
+      <App scheme={scheme} onScheme={choose} />
+    </ThemeRoot>
   );
 }
