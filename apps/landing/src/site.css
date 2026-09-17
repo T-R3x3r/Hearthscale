@@ -27,38 +27,86 @@
     radial-gradient(
       1100px 700px at 8% 0px,
       rgba(150, 158, 175, 0.11) 0%,
-      rgba(150, 158, 175, 0.05) 45%,
-      rgba(150, 158, 175, 0) 80%
+      rgba(150, 158, 175, 0.1069) 10%,
+      rgba(150, 158, 175, 0.0986) 20%,
+      rgba(150, 158, 175, 0.0862) 30%,
+      rgba(150, 158, 175, 0.0713) 40%,
+      rgba(150, 158, 175, 0.055) 50%,
+      rgba(150, 158, 175, 0.0387) 60%,
+      rgba(150, 158, 175, 0.0238) 70%,
+      rgba(150, 158, 175, 0.0114) 80%,
+      rgba(150, 158, 175, 0.0031) 90%,
+      rgba(150, 158, 175, 0) 100%
     ),
     radial-gradient(
       900px 600px at 92% 60px,
       rgba(94, 150, 196, 0.08) 0%,
-      rgba(94, 150, 196, 0.03) 50%,
-      rgba(94, 150, 196, 0) 80%
+      rgba(94, 150, 196, 0.0778) 10%,
+      rgba(94, 150, 196, 0.0717) 20%,
+      rgba(94, 150, 196, 0.0627) 30%,
+      rgba(94, 150, 196, 0.0518) 40%,
+      rgba(94, 150, 196, 0.04) 50%,
+      rgba(94, 150, 196, 0.0282) 60%,
+      rgba(94, 150, 196, 0.0173) 70%,
+      rgba(94, 150, 196, 0.0083) 80%,
+      rgba(94, 150, 196, 0.0022) 90%,
+      rgba(94, 150, 196, 0) 100%
     ),
     radial-gradient(
       1000px 900px at 4% 1600px,
       rgba(60, 150, 135, 0.07) 0%,
-      rgba(60, 150, 135, 0.03) 50%,
-      rgba(60, 150, 135, 0) 80%
+      rgba(60, 150, 135, 0.068) 10%,
+      rgba(60, 150, 135, 0.0627) 20%,
+      rgba(60, 150, 135, 0.0549) 30%,
+      rgba(60, 150, 135, 0.0454) 40%,
+      rgba(60, 150, 135, 0.035) 50%,
+      rgba(60, 150, 135, 0.0246) 60%,
+      rgba(60, 150, 135, 0.0151) 70%,
+      rgba(60, 150, 135, 0.0073) 80%,
+      rgba(60, 150, 135, 0.002) 90%,
+      rgba(60, 150, 135, 0) 100%
     ),
     radial-gradient(
       1000px 800px at 96% 2600px,
       rgba(150, 158, 175, 0.09) 0%,
-      rgba(150, 158, 175, 0.04) 50%,
-      rgba(150, 158, 175, 0) 80%
+      rgba(150, 158, 175, 0.0875) 10%,
+      rgba(150, 158, 175, 0.0806) 20%,
+      rgba(150, 158, 175, 0.0706) 30%,
+      rgba(150, 158, 175, 0.0583) 40%,
+      rgba(150, 158, 175, 0.045) 50%,
+      rgba(150, 158, 175, 0.0317) 60%,
+      rgba(150, 158, 175, 0.0194) 70%,
+      rgba(150, 158, 175, 0.0094) 80%,
+      rgba(150, 158, 175, 0.0025) 90%,
+      rgba(150, 158, 175, 0) 100%
     ),
     radial-gradient(
       1000px 800px at 6% 3600px,
       rgba(140, 110, 220, 0.06) 0%,
-      rgba(140, 110, 220, 0.02) 50%,
-      rgba(140, 110, 220, 0) 80%
+      rgba(140, 110, 220, 0.0583) 10%,
+      rgba(140, 110, 220, 0.0538) 20%,
+      rgba(140, 110, 220, 0.047) 30%,
+      rgba(140, 110, 220, 0.0389) 40%,
+      rgba(140, 110, 220, 0.03) 50%,
+      rgba(140, 110, 220, 0.0211) 60%,
+      rgba(140, 110, 220, 0.013) 70%,
+      rgba(140, 110, 220, 0.0062) 80%,
+      rgba(140, 110, 220, 0.0017) 90%,
+      rgba(140, 110, 220, 0) 100%
     ),
     radial-gradient(
       1200px 700px at 50% 100%,
       rgba(150, 158, 175, 0.08) 0%,
-      rgba(150, 158, 175, 0.03) 50%,
-      rgba(150, 158, 175, 0) 80%
+      rgba(150, 158, 175, 0.0778) 10%,
+      rgba(150, 158, 175, 0.0717) 20%,
+      rgba(150, 158, 175, 0.0627) 30%,
+      rgba(150, 158, 175, 0.0518) 40%,
+      rgba(150, 158, 175, 0.04) 50%,
+      rgba(150, 158, 175, 0.0282) 60%,
+      rgba(150, 158, 175, 0.0173) 70%,
+      rgba(150, 158, 175, 0.0083) 80%,
+      rgba(150, 158, 175, 0.0022) 90%,
+      rgba(150, 158, 175, 0) 100%
     );
 }
 
@@ -185,13 +233,6 @@
   box-shadow: inset 0 1px 0 var(--glossline);
 }
 
-.site-nav-links a[data-current='true'] {
-  color: var(--text);
-  background: var(--act);
-  border-color: var(--tipline);
-  box-shadow: inset 0 1px 0 var(--glossline);
-}
-
 .site-nav-actions {
   display: flex;
   align-items: center;
@@ -245,16 +286,50 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
 }
 
 .site-os-tile {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  overflow: hidden;
   background: #fff;
+}
+
+/* 2: the gold call to action as glass: a sheen over the top half, a bright
+   rim, a glimmer line, and the accent's own glow beneath. */
+.site-get .hs-button[data-variant='gold'] {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34),
+      rgba(255, 255, 255, 0.12) 48%,
+      rgba(255, 255, 255, 0) 52%
+    ),
+    var(--accent-grad);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 12px 32px rgba(240, 138, 18, 0.3);
+}
+
+.site-get .hs-button[data-variant='gold']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95) 50%, transparent);
+  pointer-events: none;
 }
 
 .site-more {

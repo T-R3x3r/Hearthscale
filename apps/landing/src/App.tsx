@@ -22,7 +22,7 @@ function GetButton() {
         size="lg"
         icon={
           <span className="site-os-tile">
-            <BrandMark brand={OS_MARK[os]} size={12} />
+            <BrandMark brand={OS_MARK[os]} size={30} />
           </span>
         }
       >
@@ -62,33 +62,8 @@ function useReveal() {
   }, []);
 }
 
-/** The id of the section under the middle of the window, if it is one of `ids`. */
-function useCurrentSection(ids: string[]): string | null {
-  const [current, setCurrent] = useState<string | null>(null);
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) setCurrent(entry.target.id);
-          else setCurrent((was) => (was === entry.target.id ? null : was));
-        }
-      },
-      { rootMargin: '-45% 0px -45% 0px' },
-    );
-    for (const id of ids) {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    }
-    return () => observer.disconnect();
-  }, [ids]);
-  return current;
-}
-
-const SECTIONS = ['apps', 'models'];
-
 function Nav() {
   const [scrolled, setScrolled] = useState(false);
-  const current = useCurrentSection(SECTIONS);
   useEffect(() => {
     const read = () => setScrolled(window.scrollY > 40);
     read();
@@ -102,12 +77,8 @@ function Nav() {
           <Lockup />
         </a>
         <nav className="site-nav-links" aria-label="Site">
-          <a href="#apps" data-current={current === 'apps'}>
-            Apps
-          </a>
-          <a href="#models" data-current={current === 'models'}>
-            Models
-          </a>
+          <a href="#apps">Apps</a>
+          <a href="#models">Models</a>
           <a href="/docs/">Docs</a>
           <a href="#">Pricing</a>
         </nav>
