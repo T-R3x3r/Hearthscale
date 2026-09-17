@@ -28,7 +28,8 @@ downloads, any of which may run on a different machine.
 ```
 apps/desktop      the Electron client
 apps/inference    the Rust inference client (its own Cargo workspace)
-apps/api          the device directory
+apps/api          the device directory, and the server behind the site
+apps/landing      hearthscale.com
 packages/ui       the design system
 packages/contract the shared contracts: inference and the session API
 packages/agent    the engine: loop, session store, compaction, core tools

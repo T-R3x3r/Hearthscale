@@ -1,17 +1,19 @@
 /**
  * The Express app factory: the auth handler, the product routes under /api,
- * and the design system's stylesheet the link page loads. An unknown /api
- * route answers a JSON 404; every other path is a plain 404.
+ * the design system's stylesheet the link page loads, and the site. An
+ * unknown /api route answers a JSON 404; every other path is the site's.
  */
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import express, { type Express } from 'express';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './auth/auth.js';
+import { config } from './config.js';
 import { healthRouter } from './routes/health.js';
 import { adminRouter } from './routes/admin.js';
 import { linkRouter } from './routes/link.js';
 import { directoryRouter } from './routes/directory.js';
+import { siteRouter } from './routes/site.js';
 
 export function createApp(): Express {
   const app = express();
@@ -52,6 +54,10 @@ export function createApp(): Express {
     '/ui',
     express.static(path.dirname(createRequire(import.meta.url).resolve('@hearthscale/ui/ui.css'))),
   );
+
+  // The site takes every path the api does not: its pages, its files, and
+  // its own 404.
+  if (config.frontendDist) app.use(siteRouter(config.frontendDist));
 
   // Error handler LAST.
   app.use(

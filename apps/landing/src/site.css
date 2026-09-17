@@ -462,6 +462,18 @@
   pointer-events: none;
 }
 
+.site-link {
+  color: var(--mut);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: var(--fw-med);
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.site-link:hover {
+  color: var(--text);
+}
+
 .site-more {
   color: var(--dim);
   text-decoration: none;
@@ -591,6 +603,21 @@
   font-weight: var(--fw-med);
   letter-spacing: -0.03em;
   text-wrap: balance;
+}
+
+/* ── The missing page ──────────────────────────────────────────────────── */
+
+.site-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+  padding: 220px 0 200px;
+}
+
+.site-missing .site-body {
+  text-align: center;
 }
 
 /* ── Footer ────────────────────────────────────────────────────────────── */

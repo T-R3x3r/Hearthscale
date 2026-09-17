@@ -50,7 +50,7 @@ command touches — use `cargo` there, and always set
 `CARGO_TARGET_DIR` outside the repo, because Dropbox's file locks break builds
 in place.
 
-`web/brand/` holds the brand assets; there is no site until its redesign lands. The
+`web/brand/` holds the brand assets; the shipped site is `apps/landing`. The
 design vocabulary's source of truth is `.design-sync/`; `packages/ui`
 implements it and is the only source of UI components. Every icon comes from
 Remix Icon (https://remixicon.com/), named in `packages/ui/src/shell-icons.tsx`,

@@ -35,10 +35,11 @@ pages of plan 11 and the site manifest — is deleted, and nothing of it is
 reused (the favicons moved to `web/brand/`, where the icon script writes
 them): the site and the web app are redesigned from a clean sheet
 (`OPEN-QUESTIONS.md`, **The site and the web app are redesigned from a clean
-sheet**). Until the redesign lands, hearthscale.com answers only `/api/*` and
-`/ui/*`; the api's link page (`apps/api/src/routes/link.tsx`) is the one page it
-renders, and it stays until its own redesign. Consequences this register
-carries: every plan 11 slice that shipped a page (11-1 to 11-3, 11-7 to 11-11)
+sheet**). The redesign's front page is built (2026-09-18: rendered to HTML at
+build time, with its Markdown mirror, sitemap, robots and llms files, served by
+the api from `FRONTEND_DIST` with a real 404); the api's link page
+(`apps/api/src/routes/link.tsx`) stays until its own redesign. Consequences
+this register carries: every plan 11 slice that shipped a page (11-1 to 11-3, 11-7 to 11-11)
 is unbuilt again; the Help button and the `?` links of 11-5 and 11-6 still
 produce `https://hearthscale.com/docs/…` URLs and every one answers 404;
 `app.schema.json` is served at no `$id`; the `/legal/…` pages 03-7 waits on

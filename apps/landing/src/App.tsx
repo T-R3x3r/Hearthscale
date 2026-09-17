@@ -336,7 +336,31 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
   );
 }
 
-function App({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Scheme) => void }) {
+function NotFound() {
+  return (
+    <section className="site-wrap site-missing">
+      <h1 className="site-h2">Page not found.</h1>
+      <p className="site-body">There is nothing at this address.</p>
+      <a href="/" className="site-link">
+        Back to the front page
+      </a>
+    </section>
+  );
+}
+
+/** The pages the site has: the front page, and the one a missing address
+ *  gets under a 404 status. */
+export type Page = 'home' | 'not-found';
+
+function App({
+  page,
+  scheme,
+  onScheme,
+}: {
+  page: Page;
+  scheme: Scheme;
+  onScheme: (scheme: Scheme) => void;
+}) {
   const [os] = useState<Os | null>(visitorOs);
   useReveal();
   return (
@@ -347,21 +371,27 @@ function App({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Scheme) 
       <div className="site-grain" aria-hidden="true" />
       <Nav />
       <main>
-        <Hero scheme={scheme} os={os} />
-        <Statement />
-        <Rows />
-        <Close os={os} />
+        {page === 'home' ? (
+          <>
+            <Hero scheme={scheme} os={os} />
+            <Statement />
+            <Rows />
+            <Close os={os} />
+          </>
+        ) : (
+          <NotFound />
+        )}
       </main>
       <Footer scheme={scheme} onScheme={onScheme} />
     </>
   );
 }
 
-export function Site() {
+export function Site({ page }: { page: Page }) {
   const [scheme, choose] = useScheme();
   return (
     <ThemeRoot theme={scheme} className="site" style={{ minHeight: '100dvh' }}>
-      <App scheme={scheme} onScheme={choose} />
+      <App page={page} scheme={scheme} onScheme={choose} />
     </ThemeRoot>
   );
 }

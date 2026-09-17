@@ -1,7 +1,7 @@
 import { renderToString } from 'react-dom/server';
-import { Site } from './App.tsx';
+import { Site, type Page } from './App.tsx';
 
-/** The page as HTML, for the build to write into `index.html`. */
-export function render(): string {
-  return renderToString(<Site />);
+/** A page as HTML, for the build to write into its file. */
+export function render(page: Page): string {
+  return renderToString(<Site page={page} />);
 }

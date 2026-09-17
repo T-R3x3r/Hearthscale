@@ -13,6 +13,10 @@ export const config = {
   nodeEnv,
   production: nodeEnv === 'production',
 
+  /** The built site (`apps/landing/dist`) the api serves at every path it
+   *  does not own; unset, the api serves no site. */
+  frontendDist: process.env.FRONTEND_DIST ?? '',
+
   /** Postgres. Unset ⇒ the api still boots; product routes answer 503. */
   databaseUrl: process.env.DATABASE_URL ?? '',
 
