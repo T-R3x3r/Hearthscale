@@ -148,7 +148,7 @@ function Hero({ scheme }: { scheme: Scheme }) {
         >
           The local AI platform, with apps that make it useful.
           <br />
-          Free, private, secure, and no setup.
+          Free, private, secure, with no setup needed.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
           <GetButton />
