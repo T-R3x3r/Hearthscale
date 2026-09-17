@@ -146,9 +146,9 @@ function Hero({ scheme }: { scheme: Scheme }) {
           className="site-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          The local AI platform, with apps that make it useful.
+          The local AI platform, built for people, not just developers.
           <br />
-          Free, private, secure, and no setup.
+          Free, private, secure, with no setup needed.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
           <GetButton />
