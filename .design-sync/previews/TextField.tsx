@@ -1,4 +1,4 @@
-import { TextField, Card, Button, PairIcon } from '@hearthscale/ui';
+import { TextField, Card, Button, NetworkGlyph } from '@hearthscale/ui';
 
 /** The pairing code: mono, wide-tracked, uppercased as it is typed. */
 export function CodeField() {
@@ -48,7 +48,7 @@ export function InForm() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <TextField label="Pairing code" appearance="code" defaultValue="7GX-K4P" />
           <TextField label="Name" labelNote="(optional)" placeholder="Mac mini (living room)" />
-          <Button variant="gold" size="lg" fullWidth icon={<PairIcon />}>
+          <Button variant="gold" size="lg" fullWidth icon={<NetworkGlyph />}>
             Pair device
           </Button>
         </div>

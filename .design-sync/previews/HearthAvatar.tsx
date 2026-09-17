@@ -1,6 +1,6 @@
-import { HearthAvatar, AVATAR_COLORWAYS, Notice, GoldLink } from '@hearthscale/ui';
+import { HearthAvatar, AVATAR_COLORWAYS, Notice, GoldActionButton } from '@hearthscale/ui';
 
-const caption: React.CSSProperties = { marginTop: 10, fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--fg3)', fontFamily: 'var(--font-mono)' };
+const caption: React.CSSProperties = { marginTop: 10, fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--dim)', fontFamily: 'var(--font-mono)' };
 const cell: React.CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'center' };
 
 /** The resting mark, breathing. The default in every surface. */
@@ -75,7 +75,7 @@ export function InANotice() {
       <Notice>
         <HearthAvatar size={20} state="asleep" />
         <span>Your Mac mini is offline. Nothing can answer until it wakes.</span>
-        <GoldLink href="#">Devices</GoldLink>
+        <GoldActionButton onClick={() => {}}>Devices</GoldActionButton>
       </Notice>
     </div>
   );

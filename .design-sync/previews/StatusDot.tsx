@@ -12,7 +12,7 @@ const caption: React.CSSProperties = {
   fontSize: 9.5,
   letterSpacing: '0.12em',
   textTransform: 'uppercase',
-  color: 'var(--fg3)',
+  color: 'var(--dim)',
 };
 
 /** Gold means reachable; grey means it is not. There is no third state. */
@@ -60,7 +60,7 @@ export function InPlace() {
         <StatusDot on ring />
         <div>
           <p style={{ margin: 0, fontSize: 14.5, fontWeight: 600 }}>Mac mini (living room)</p>
-          <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--fg2)' }}>
+          <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--mut)' }}>
             Online now · Apple M2 Pro · 32 GB
           </p>
         </div>

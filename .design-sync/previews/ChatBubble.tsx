@@ -1,4 +1,4 @@
-import { ChatBubble, IconButton, CopyIcon, RegenerateIcon, EditIcon, MonoLabel } from '@hearthscale/ui';
+import { ChatBubble, IconButton, CopyGlyph, RetryGlyph, PencilGlyph, MonoLabel } from '@hearthscale/ui';
 
 const thread: React.CSSProperties = { width: '100%', maxWidth: 700 };
 
@@ -40,13 +40,13 @@ export function InThread() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 2, marginTop: 12, marginLeft: -6 }}>
           <IconButton aria-label="Copy" title="Copy">
-            <CopyIcon size={15} />
+            <CopyGlyph size={15} />
           </IconButton>
           <IconButton aria-label="Regenerate" title="Regenerate">
-            <RegenerateIcon size={15} />
+            <RetryGlyph size={15} />
           </IconButton>
           <IconButton aria-label="Edit prompt" title="Edit prompt">
-            <EditIcon size={15} />
+            <PencilGlyph size={15} />
           </IconButton>
           <span style={{ marginLeft: 8 }}>
             <MonoLabel tracking={0.1}>qwen3-14b-q4_k_m</MonoLabel>

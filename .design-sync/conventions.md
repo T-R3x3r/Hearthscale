@@ -1,15 +1,18 @@
 # Building with Hearthscale
 
 Hearthscale is a local-AI product: people run a model on their own machine and
-talk to it from a desktop client. The interface is quiet and dense — one accent
-colour, no decoration, and it never pretends work is happening somewhere it
-isn't. Every state the product can be in has a designed, honest presentation.
+talk to it from a desktop client. The interface is a glass frame — a dark or
+light sheet over a field of soft colour blobs, with a solid inner window
+floating on it — quiet and dense, one accent colour, no decoration, and it
+never pretends work is happening somewhere it isn't. Every state the product
+can be in has a designed, honest presentation.
 
 ## 1. Wrap everything in `<ThemeRoot>` — nothing is styled without it
 
-Every colour, radius and font in this system is a CSS custom property defined
-on the `.hs-app` class, which **only `<ThemeRoot>` renders**. A component
-mounted outside it inherits nothing and paints as unstyled browser default.
+Every colour, radius, size and font in this system is a CSS custom property
+defined on the `.hs-shell` class, which **only `<ThemeRoot>` renders**. A
+component mounted outside it inherits nothing and paints as unstyled browser
+default.
 
 ```jsx
 <ThemeRoot theme="system" style={{ minHeight: '100dvh' }}>
@@ -18,8 +21,9 @@ mounted outside it inherits nothing and paints as unstyled browser default.
 ```
 
 `theme` is `"system"` (default, follows the OS), `"light"`, or `"dark"`. Use one
-root for the whole app, never one per screen. Both palettes are complete — never
-hand-write a dark-mode override.
+root for the whole app, never one per screen. Both schemes are complete — never
+hand-write a dark-mode override. The root paints the glass sheet itself
+(`--bg` under `--fadeL`), so a page needs no background of its own.
 
 ## 2. Style with the tokens, not with new utility classes
 
@@ -29,63 +33,38 @@ not exist. So for your own layout and glue, use inline styles that read the
 tokens:
 
 ```jsx
-<div style={{ display: 'flex', gap: 12, padding: 20, background: 'var(--panel)',
-              border: '1px solid var(--line)', borderRadius: 'var(--r-lg)' }}>
+<div style={{ display: 'flex', gap: 12, padding: 20, background: 'var(--win)',
+              border: 'var(--bw) solid var(--winb)', borderRadius: 'var(--r-card)' }}>
 ```
 
-The full vocabulary — use these names exactly:
-
-| Group | Tokens |
-|---|---|
-| Surfaces | `--bg` (page), `--side` (sidebar), `--panel` (raised), `--panel2` (recessed), `--bubble` (user message), `--hover` |
-| Lines | `--line` (hairline), `--line2` (control border) |
-| Text | `--fg` (primary), `--fg2` (secondary), `--fg3` (muted/captions) |
-| Accent | `--gold` `#ff9d2e`, `--gold2` `#ffd074`, `--grad` (the gradient fill), `--goldink` (text **on** gold) |
-| Danger | `--danger`, `--danger-soft` (its hover tint) |
-| Shape | `--r-sm` 6px, `--r` 8px, `--r-lg` 12px, `--shadow` |
-| Type | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono) |
-| Chat type | `--chat-size` (the conversation body size, set by the desktop), `--chat-lh` 1.65 (the line height it runs at) |
-| Glass | `--gs` (the glass factor, -1..1), `--glassrgb`, `--glassa`, `--glass`, `--wino`, `--panergb`, `--pane`, `--gloss`, `--glossline`, `--grain`, `--glimmer` |
-| Shell surfaces | `--win`, `--winb`, `--card`, `--cardb`, `--sline`, `--barbg`, `--wshadow` |
-| Shell text | `--text`, `--mut`, `--dim`, `--capt` (the caption glyphs) |
-| Shell states | `--hov`, `--act`, `--btnhov`, `--ok`, `--warn`, `--bad` |
-| Shell accent | `--accent`, `--accent-ink`, `--accent-grad`, `--accent-grad-off`, `--accent-shadow`, `--mark-hi` / `--mark-lo` (the turn mark's two gradient stops) |
-| Bubbles | `--bubu`, `--bubut` (the user bubble and its text), `--buba`, `--bubat` (the assistant's) |
-| Tips | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline` |
-| Scroll | `--scroll`, `--scrollhov` |
-| Brand | `--font-brand` (the wordmark's face; it never follows the interface font) |
-
-One helper class ships too: `hs-gold-text` (gradient text). The tokens from
-`--gs` down are the desktop shell's, defined on `.hs-shell`; the rest are
-`.hs-app`'s, and `--chat-size` / `--chat-lh` sit together on `.hs-app` because
-the shell nests inside it.
-
-### The shell scope
-
-The desktop shell is a second, complete palette on the `.hs-shell` class —
-glass over a colour-blob field, with a solid inner window floating on it. It
-is what the shell primitives (`MenuSurface`, `Tip`, the Remix Icon glyphs)
-read, so a preview that uses them wraps its stage in a `.hs-shell` div. Its
-colour axis is:
+### The colour axis
 
 | Group | Tokens |
 |---|---|
 | Sheet | `--bg`, `--fadeL` (the colour blobs), `--glass`, `--gloss`, `--glossline`, `--grain`, `--barbg` |
-| Inner window | `--win`, `--winb`, `--wshadow`, `--line`, `--card`, `--cardb`, `--sline` |
-| Ink | `--text`, `--mut`, `--dim`, `--capt` (caption symbols) |
-| States | `--hov`, `--act`, `--btnhov`, `--scroll`, `--scrollhov` |
-| Accent | `--accent`, `--ok`, `--warn`, `--bad`, `--glimmer` |
+| Glass factor | `--gs` (-1..1 around the designed look, set inline by the desktop), `--glassrgb`, `--glassa`, `--wino`, `--panergb`, `--pane`, `--glimmer` |
+| Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline` |
+| Ink | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--capt` (caption symbols) |
+| States | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov` |
+| Accent | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow`, `--mark-hi` / `--mark-lo` (the mark's two gradient stops) |
+| Status | `--ok`, `--warn`, `--bad` |
 | Diff | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch |
-| Bubbles | `--bubu` / `--bubut` (user), `--buba` / `--bubat` (assistant) |
-| Popups | `--tipbg`, `--tipline` |
+| Bubbles | `--bubu` / `--bubut` (the user bubble and its text), `--buba` / `--bubat` (the assistant's) |
+| Popups | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline` |
+| Type faces | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono), `--font-brand` (the wordmark's face; it never follows the interface font) |
+| Chat type | `--chat-size` (the conversation body size, set by the desktop), `--chat-lh` 1.65 (the line height it runs at) |
 
-Shell helper classes: `hs-md` (markdown prose), `hs-doc` (a documentation article's prose), `hs-scroll` and `hs-tabscroll`
-(scrollbars), `hs-tipwrap` (hover host for a `<Tip>`), `hs-utilbtn`,
-`hs-glassbtn`, `hs-hovbox` / `hs-hovbox-ink` / `hs-hovink` / `hs-hovmut`
-(hover fills), `hs-boxsel` / `hs-boxact` (held states), `hs-stitle` (the
-session-title fade), `hs-jump` (the scroll-to-latest button), `hs-mask` (a
-drop-in icon set's mark). `packages/ui/CLASSES.md` holds the whole list; every
-name there is versioned API.
+One helper class ships for text: `hs-gold-text` (the accent gradient as text).
+
+Shell helper classes: `hs-md` (markdown prose), `hs-doc` (a documentation
+article's prose), `hs-scroll` and `hs-tabscroll` (scrollbars), `hs-tipwrap`
+(hover host for a `<Tip>`), `hs-utilbtn`, `hs-glassbtn`, `hs-hovbox` /
+`hs-hovbox-ink` / `hs-hovink` / `hs-hovmut` (hover fills), `hs-boxsel` /
+`hs-boxact` (held states), `hs-inktext` / `hs-inkmut` / `hs-inkdim` (the ink an
+element rests at), `hs-stitle` (the session-title fade), `hs-jump` (the
+scroll-to-latest button), `hs-mask` (a drop-in icon set's mark).
+`packages/ui/CLASSES.md` holds the whole list; every name there is versioned
+API.
 
 ### The 42 shape, depth, material, type and motion tokens
 
@@ -196,7 +175,7 @@ look and are real only because a theme sets them. The press rule reaches both
 kinds of mark — `:is(svg, .hs-mask)` — so it still lands once a drop-in icon
 set has replaced our drawings with masked spans.
 
-**Focus — 1.** `--focus` `0 0 0 2px var(--accent)`, carried by one base
+**Focus — 1.** `--focus` `0 0 0 2px var(--btnhov)`, carried by one base
 `:focus-visible` rule over the shell's buttons, rows and inputs. **The shell
 has a visible keyboard focus ring**, and a theme restyles it like any other
 token.
@@ -225,34 +204,25 @@ depth, material and motion; the colourway owns colour and beats the theme on
 it. Because a colourway assigns variables, and a variable is inherited rather
 than overridden per rule, a colourway still recolours the guarded surfaces.
 
-### Theme authoring contract — 2026-09-10
-
-Sheets reject imports, remote URLs, `!important`, and unbalanced braces.
-Approval class names are ordinary styling hooks. The final guard layer pins
-presence and interaction (`display`, `visibility`, `opacity`, `pointer-events`,
-`position`); typography, colours, dimensions, corners and spacing live in base
-rules and can be themed. This is an operability convention, not a sandbox for
-untrusted CSS: themes must come from authors the wearer trusts.
-
 ### Presentation belongs in class rules
 
 Static presentation belongs in `packages/ui/src/shell.css` or `theme.css`,
 under named `hs-*` classes. Interaction variants use `data-*` or ARIA states.
 Inline styles carry measured positions, user-resized dimensions, content data,
 and explicit component overrides. Do not put a fixed presentation value inline
-where it prevents a theme from styling a component.
+where it prevents a theme from styling a component: no inline `color`,
+`opacity`, `background`, `border-radius`, `border`, `box-shadow`, `padding`,
+`gap`, `height` or `min-height` on an element carrying an `hs-*` class a base
+rule also styles.
 
 `--selection` and `--selection-ink` describe a selected row independently of
-hover. Switch tracks and thumbs have their own radius and colour tokens.
-Virtual sidebar slots use `--session-row-height`, `--subagent-row-height`,
-`--project-row-height` and `--selection-bar-height`; `SidebarRowMetrics` measures
-the styled slots so the virtual list and its painted rows agree. Theme authors
-must keep virtual slots a positive, uniform height per role.
-
-The shared product tokens (`--fg`, `--panel`, `--gold`, and related roles) map
-to the shell palette within a shell scope. Embedded app realms receive the
-same theme sheet, colourway, font faces, glass factor, text size and page zoom.
-App views use the supplied root and UI library so that these choices inherit.
+hover. Switch tracks and thumbs have their own radius and colour tokens
+(`--switch-radius`, `--switch-thumb-radius`, `--switch-thumb`,
+`--switch-thumb-on`, `--switch-gloss`). Virtual sidebar slots use
+`--session-row-height`, `--subagent-row-height`, `--project-row-height` and
+`--selection-bar-height`; theme authors must keep them a positive, uniform
+height per role. Embedded app realms receive the same theme sheet, colourway,
+font faces, glass factor, text size and page zoom.
 
 ### The house style binds us, not a theme
 
@@ -261,50 +231,51 @@ its own geometry: Cupertino uses modest rounded rectangles for text controls
 and cards, circular icon buttons, and pill switches. A global pill radius is
 not a substitute for styling those roles.
 
-Cupertino's source is [a separate installable repository](https://github.com/T-R3x3r/hearthscale-cupertino).
-It is not bundled: a person installs it into the user themes folder, and the
-product has no Cupertino-specific branch. The folder is also the community
-authoring example. Interface marks remain Remix Icon glyphs, with their
-Apache licence in the icon folder.
-
 ### Sites that keep a literal, and why
 
-Four places do not read a token, and none of them is an oversight:
+Three places do not read a token, and none of them is an oversight:
 
 - **The miniature window inside an Appearance preview tile.** Its corners are
   computed from its own tiny box, because the tile draws a *picture* of a
   control and not a control.
-- **The wordmark's geometry.** `Lockup` and `StackedLockup` hold tuned numbers
-  that move together under one `scale`. The lockup is one artefact, not a set
-  of type and shape roles — never re-space it by eye.
+- **The wordmark's geometry.** `Lockup` holds tuned numbers that move together
+  under one scale. The lockup is one artefact, not a set of type and shape
+  roles — never re-space it by eye.
 - **`MonoLabel`'s default size**, which is a prop default rather than a
-  declaration, and `ConnectorMark`'s inner mark size, which is derived from its
-  own box and is geometry rather than a type role.
-- **Document typography** has its own `hs-doc` class rules and can be styled
-  independently of the surrounding shell.
+  declaration.
 
 ## 4. House rules the components encode
 
-- **One gold thing per view.** `<Button variant="gold">` is the single primary
-  action on a screen. Everything else is `variant="outline"` or `"ghost"`.
-  Gold also marks selection (`SegmentedControl`), presence (`StatusDot`) and
-  liveness (`HearthPulse`) — never decoration.
+- **One accent thing per view.** `<Button variant="gold">` is the single
+  primary action on a screen; everything else is `variant="outline"` or
+  `"ghost"`. The accent also marks presence (`StatusDot`), liveness
+  (`HearthPulse`), the send button and a selected level — never decoration.
 - **Captions are mono.** Any label under ~11px uses `<MonoLabel>`: uppercase,
-  wide-tracked, `--fg3`. Never set a small caption in the UI font.
+  wide-tracked, `--dim`. Never set a small caption in the UI font.
 - **Say what is wrong and offer one remedy.** Blocked states are a `<Notice>`
-  holding a `<StatusDot on={false} />`, a sentence, and one `<GoldLink>` or
-  `<GoldActionButton>`. No toasts, no banners, no modal errors.
-- **Designed-but-unbuilt is shown, not hidden.** `<SettingRow comingSoon>` and
-  `<ToggleRow comingSoon>` dim the row to 45% and disable it. Ship the surface,
-  admit it is inert.
-- **Desktop dialog, phone sheet.** `<Modal>` on desktop; `<Sheet>` below `md`.
-  The sheet has no close button on purpose — drag it down or tap the backdrop.
-- **Interface and transcript icons come from Remix Icon only**, and there are two vocabularies (below).
-  Never mix in another icon set; a missing mark is picked and named on
-  remixicon.com, never drawn by hand.
-- **Brand geometry is fixed.** Use `<Lockup>` for mark + wordmark on a row, and
-  `<StackedLockup>` where the surface has height rather than width. Never place
-  a bare `<Mark>` beside hand-set text. Hearthscale Server wears `<Lockup server>`.
+  holding a `<StatusDot on={false} />`, a sentence, and one
+  `<GoldActionButton>`. No toasts, no banners, no modal errors. A destructive
+  or irreversible action asks through `<ShellConfirm>`; a small text entry
+  opens in `<ShellTextSheet>`; a list to pick from opens in `<SelectionDialog>`.
+- **Designed-but-unbuilt is shown, not hidden.** `<ToggleRow comingSoon>` dims
+  the row to 45% and disables it. Ship the surface, admit it is inert.
+- **Settings are cards under muted headings.** Every group starts with a
+  `<SettingsSection>` (`first` on the first one) and sits in one
+  `<SettingsCard>`; rows are `<ToggleRow>`, `<InfoRow>` and `<HelpTip>`,
+  actions are `<SettingsButton>`, choices are `<SettingsSelect>` and
+  `<ModeChip>`, search is `<SettingsSearch>`. The whole column is an
+  `hs-settings-content` element, which shares `--content-width` (778px) with
+  the composer.
+- **Menus are `MenuSurface`.** A popup is a `<MenuSurface>` anchored with
+  `anchorFrom`, holding `<MItem>` rows, `<MSection>` labels, `<MDivider>`
+  lines and `<MSub>` submenus. It flips and shifts to stay in the window.
+- **Interface and transcript icons come from Remix Icon only**, and there are
+  two vocabularies (§5). Never mix in another icon set; a missing mark is picked
+  and named on remixicon.com, never drawn by hand.
+- **Brand geometry is fixed.** Use `<Lockup>` for mark + wordmark on a row
+  (`<Lockup markOnly>` on a collapsed rail, `<Lockup server>` for Hearthscale
+  Server). Never place a bare `<Mark>` beside hand-set text. A maker's or a
+  service's logo is a `<BrandMark>` at exactly the size a role mark takes.
 - **One kind of tooltip.** Every hoverable control that needs a label hosts a
   `<Tip>` inside an `hs-tipwrap` element, or uses `<HelpTip>` where a whole
   sentence is needed. Never set a `title` attribute: the browser draws that one
@@ -343,20 +314,23 @@ its Remix icon by the name shown on remixicon.com; the paths come from the
 `<role>.svg`, each drawn as a mask in the surrounding ink, and it replaces only
 the roles it covers.
 
-**The interface vocabulary** — `packages/ui/src/shell-icons.tsx`. Fill variants
-by default, line variants where a lighter mark reads better. 83 roles:
+**The interface vocabulary** — `packages/ui/src/shell-icons.tsx`, one
+`<Name>Glyph` component per role, taking `size`, `style` and `className` and
+drawing in `currentColor`. Fill variants by default, line variants where a
+lighter mark reads better. 92 roles:
 
 `help` · `person` · `gear` · `dots` · `kebab` · `plus` · `pin` · `pencil` ·
-`archive` · `trash` · `chevron-right` · `chevron-down` · `tree-chevron` ·
-`laptop` · `network` · `server` · `cloud` · `subscription` · `check` ·
-`market` · `folder` · `doc` · `back` · `forward` · `reload` · `expand` ·
-`search` · `go` · `send` · `retry` · `edit` · `attach-plus` · `lock-closed` ·
-`lock-open` · `palette` · `keyboard` · `package` · `plug` · `clock` · `eye` ·
-`terminal` · `brain` · `sun` · `moon` · `chat` · `hammer` · `code` · `cursor` ·
-`scroll` · `image` · `table` · `diagram` · `chart` · `fork` · `branch` ·
-`tune` · `copy` · `close` · `globe` · `level-manual` · `level-auto` ·
-`level-skip` · `integrations` · `skills` · `update` · `download` ·
-`progress-1` … `progress-8` · `restart` · `project-open` · `project-closed` ·
+`archive` · `trash` · `run` · `pause` · `stop` · `play` · `chevron-right` ·
+`chevron-down` · `chevron-up` · `tree-chevron` · `laptop` · `network` ·
+`server` · `cloud` · `check` · `checked` · `unchecked` · `market` · `folder` ·
+`doc` · `back` · `forward` · `reload` · `expand` · `compact` · `search` · `go` ·
+`send` · `retry` · `restart` · `edit` · `attach-plus` · `lock-closed` ·
+`lock-open` · `shield` · `menu` · `palette` · `keyboard` · `package` · `plug` ·
+`clock` · `eye` · `terminal` · `brain` · `sun` · `moon` · `chat` · `hammer` ·
+`code` · `image` · `table` · `diagram` · `chart` · `fork` · `branch` · `tune` ·
+`copy` · `close` · `globe` · `graphics` · `memory` · `level-manual` ·
+`level-auto` · `level-skip` · `integrations` · `skills` · `update` ·
+`download` · `progress-1` … `progress-8` · `project-open` · `project-closed` ·
 `project-open-empty` · `project-closed-empty` · `side-wide` · `side-narrow` ·
 `panel-closed` · `panel-open`.
 
@@ -364,13 +338,13 @@ The last four are the shell's own rectangles rather than Remix marks. The
 window's caption glyphs, the session status mark and the brand are not icons
 and carry no role. `UiIcon` sits over this table and names the topics the
 interface talks about — `general`, `appearance`, `keybindings`, `providers`,
-`connectors`, `integrations`, `skills`, `permissions`, `schedules`, `about`,
-`archive`, `sessions`, `publishes`, `app`, `plugin`, `marketplace` — so a topic
-wears one mark everywhere.
+`connectors`, `skills`, `permissions`, `about`, `archive`, `sessions`,
+`publishes`, `app`, `plugin`, `marketplace` — so a topic wears one mark
+everywhere.
 
 **The transcript vocabulary** — `packages/ui/src/chat-icons.tsx`, drawn through
-`<ChatIcon>`. Remix line variants, so a running turn's marks read lighter than
-the interface around them. It is replaced on its own, by a drop-in set's
+`<ChatIcon name>`. Remix line variants, so a running turn's marks read lighter
+than the interface around them. It is replaced on its own, by a drop-in set's
 `chat/` folder, and an app names a mark from this list for its own tools. 20
 roles:
 
@@ -378,36 +352,39 @@ roles:
 `code` · `eye` · `globe` · `hammer` · `image` · `keyboard` · `click` ·
 `scroll` · `search` · `pen` · `terminal` · `wrench` · `x`.
 
-A third, smaller set — `icons.tsx` — is the marketing site's own 20×20 stroked
-drawing, and belongs to that surface alone.
-
 **A mark's size is layout, and layout is the product's.** A theme changes what
 a mark *is*, never how big it is: there is no icon-size token, and every size
 comes from the call site. Where a surface draws an application's own picture in
 place of a role mark, it draws it at exactly the size that role mark takes, in
 a square box, so no layout moves when an app brings an icon of its own.
 
+**Vendor brand marks.** Model makers, runtimes, providers and connector
+services are identified by `<BrandMark brand>`, generated from LobeHub
+(`@lobehub/icons-static-svg`, MIT) and Simple Icons (CC0); `brandOfModel`,
+`brandOfPublisher`, `brandOfService` and `brandOfHost` pick the brand from a
+name. This exception is limited to identification; action glyphs stay Remix.
+
 ## 6. A representative screen
+
+A settings page, as the desktop and the Server dashboard both draw it:
 
 ```jsx
 <ThemeRoot theme="system" style={{ minHeight: '100dvh' }}>
-  <PageHeader title="Devices" relayStatus="connected" />
-  <div style={{ maxWidth: 840, margin: '0 auto', padding: '40px 28px' }}>
-    <PageTitle lead="Machines running the Hearthscale client. Models on these answer your chats.">
-      Your devices
-    </PageTitle>
-    <Card flush>
-      <ListRow>
-        <StatusDot on ring />
-        <div style={{ flex: 1, minWidth: 180 }}>
-          <p style={{ margin: 0, fontSize: 14.5, fontWeight: 600 }}>Mac mini (living room)</p>
-          <p style={{ margin: '3px 0 0', fontSize: 12.5, color: 'var(--fg2)' }}>
-            Online now · Apple M2 Pro · 32 GB
-          </p>
-        </div>
-        <Button size="sm" icon={<RenameIcon />}>Rename</Button>
-      </ListRow>
-    </Card>
+  <div className="hs-settings-content" style={{ padding: '18px 29px' }}>
+    <SettingsSection first action={<SettingsButton label="Add a folder" icon={<PlusGlyph size={13} />} onClick={add} />}>
+      Permissions
+    </SettingsSection>
+    <SettingsCard>
+      <InfoRow title="Permission level" value="Supervised" />
+      <ToggleRow title="Keep this machine available" sub="Stay online and answer chats after sign-out." on onFlip={flip} />
+      <div className="hs-settings-actions">
+        <SettingsButton label="Manage permissions" onClick={manage} />
+      </div>
+    </SettingsCard>
+    <SettingsSection>Archive</SettingsSection>
+    <SettingsCard>
+      <span className="hs-settings-note">Nothing archived.</span>
+    </SettingsCard>
   </div>
 </ThemeRoot>
 ```
@@ -416,56 +393,9 @@ Read `styles.css` and its imports before styling anything unusual — the
 compiled theme is the authority, and each component's `.prompt.md` carries its
 real props.
 
-### Vendor brand marks - 2026-09-10
-
-Vendor logos use `BrandMark` from `packages/ui`, generated from LobeHub
-(`@lobehub/icons-static-svg`, MIT) and Simple Icons (CC0). This exception is
-limited to identifying model makers, runtimes, providers and connector services;
-interface and transcript action glyphs continue to use Remix Icon.
-
-### Settings cards — 2026-09-10
-
-`SettingsCard` encloses a logical group, including its empty state and actions.
-Outer outlines and inner dividers both use the faint `--line` colour.
-Nested `hs-setrow` elements have dividers, with no inner border or fill.
-`hs-settings-group` separates permission categories within that card. Notes
-and actions share the rows’ 18px inset. `hs-settings-content` and the chat
-composer share `--content-width` (778px); settings have 29px side gutters.
-Category pages use section headings beneath the breadcrumb, without a second
-page title. Sidebar headings align with navigation icons.
-Section search fields and folder actions sit beside the heading, aligned to
-the right edge of the cards. Heading search fields are 240px wide by default.
-App, plugin and connector management actions sit below the cards, flush with
-their right edge. Menus open toward the window interior and flip or shift to
-stay visible. Their selected and hovered rows use the shell menu palette,
-independent of the recessed settings control fill.
-
-
-Every settings group requires a `SettingsSection`, including the first group
-and empty lists. Use `first` on a first heading inside a wrapper. Headings use
-a 30px minimum row height and the shared settings scroll container reserves
-symmetric scrollbar gutters; do not add page-specific widths or top insets.
-`SelectionDialog` supplies a modal icon/name list with the shared Toggle component,
-keyboard focus containment, a cancel action and an explicit submit action.
-
-Selection-dialog rows share the header content edges, with no nested inset.
-A `--line` hairline separates the controls from the selectable list.
-
 Chat message rows use a 4px horizontal inset, matching the timing summary's
 text edge. Sent prompts, streamed replies and settled replies share that inset;
-the composer and settings column keep their own width.
-All shell search fields use `SettingsSearch`: an empty, unfocused hint is
-centered and slides left on focus. Use short hints that fit clear of the search
-icon without truncation. Clicking any part of the field focuses its input.
-
-## Shader imagery
-
-Paper Shaders is the shared shader library for desktop and website artwork.
-Import components and types through `@hearthscale/ui/shaders`. Compose reusable
-recipes in `packages/ui`, with sized canvases and reduced-motion support.
-`HeatmapPicture` is the gold onboarding recipe (`hs-heatmap-picture`); its default
-image is the Hearthscale mark, generated from `web/brand/mark.svg`.
-`ServerPicture` and `AppsPicture` draw glass tiles over `MeshBackdrop`, the
-drifting mesh in the shell window's wash colours; `picture.tsx` holds both
-parts. Every animated recipe reads `useReducedMotion` and holds still. Paper
-shaders render on the client using WebGL2; keep offline image inputs local.
+the composer and settings column keep their own width. All shell search fields
+are `SettingsSearch`: an empty, unfocused hint is centred and slides left on
+focus; use short hints that fit clear of the search icon, and clicking any part
+of the field focuses its input.

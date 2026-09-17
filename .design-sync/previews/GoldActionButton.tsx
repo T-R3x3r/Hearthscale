@@ -1,6 +1,6 @@
 import { GoldActionButton, Notice, MonoLabel, StatusDot } from '@hearthscale/ui';
 
-/** The remedy inside a notice: same gradient treatment as GoldLink, but an action. */
+/** The remedy inside a notice: the gradient treatment for an action inside body copy. */
 export function InNotice() {
   return (
     <Notice>

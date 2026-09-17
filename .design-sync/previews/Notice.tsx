@@ -1,4 +1,4 @@
-import { Notice, GoldLink, GoldActionButton, StatusDot, MonoLabel } from '@hearthscale/ui';
+import { Notice, GoldActionButton, StatusDot, MonoLabel } from '@hearthscale/ui';
 
 const stack: React.CSSProperties = {
   display: 'flex',
@@ -14,12 +14,12 @@ export function ChatStates() {
       <Notice>
         <StatusDot size={7} on={false} />
         No device is paired yet.
-        <GoldLink href="/pair">Pair one</GoldLink>
+        <GoldActionButton onClick={() => {}}>Pair one</GoldActionButton>
       </Notice>
       <Notice>
         <StatusDot size={7} on={false} />
         All paired devices are offline. Start Hearthscale on a device.
-        <GoldLink href="/devices">View devices</GoldLink>
+        <GoldActionButton onClick={() => {}}>View devices</GoldActionButton>
       </Notice>
       <Notice>
         <StatusDot size={7} on={false} />

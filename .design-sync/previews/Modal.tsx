@@ -1,4 +1,4 @@
-import { Modal, SegmentedControl, SettingRow, Toggle, MonoLabel } from '@hearthscale/ui';
+import { Modal, SettingsSection, SettingsCard, ToggleRow, InfoRow } from '@hearthscale/ui';
 
 /**
  * A `transform` on the wrapper makes it the containing block for the modal's
@@ -20,35 +20,23 @@ export function Settings() {
   return (
     <div style={stage}>
       <Modal title="Settings" onClose={() => {}}>
-        <div style={{ padding: 20 }}>
-          <div style={{ marginBottom: 10 }}>
-            <MonoLabel>Appearance</MonoLabel>
-          </div>
-          <SegmentedControl
-            options={[
-              { label: 'System', value: 'system' },
-              { label: 'Light', value: 'light' },
-              { label: 'Dark', value: 'dark' },
-            ]}
-            value="system"
-            onChange={() => {}}
-          />
-          <div style={{ marginTop: 22 }}>
-            <SettingRow
+        <div className="hs-settings-content" style={{ padding: 20 }}>
+          <SettingsSection first>Appearance</SettingsSection>
+          <SettingsCard>
+            <InfoRow title="Scheme" value="System" />
+            <ToggleRow
               title="Keep this machine available"
-              detail="Stay online and answer chats after sign-out."
-              comingSoon
-            >
-              <Toggle checked={false} disabled aria-label="Keep this machine available" />
-            </SettingRow>
-            <SettingRow
+              sub="Stay online and answer chats after sign-out."
+              on={false}
+              onFlip={() => {}}
+            />
+            <ToggleRow
               title="Launch at login"
-              detail="Start Hearthscale when this machine boots."
-              comingSoon
-            >
-              <Toggle checked={false} disabled aria-label="Launch at login" />
-            </SettingRow>
-          </div>
+              sub="Start Hearthscale when this machine boots."
+              on
+              onFlip={() => {}}
+            />
+          </SettingsCard>
         </div>
       </Modal>
     </div>

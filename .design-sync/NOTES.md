@@ -131,7 +131,7 @@ transcript's tool marks (`chat-icons.tsx`) are a separate vocabulary.
 - **Drift between the apps and `packages/ui`** is prevented only by code
   review: `apps/desktop` must never render its own copies of a pattern the
   package holds.
-- **`componentSrcMap` rots.** It names every exported component explicitly — 193
+- **`componentSrcMap` rots.** It names every exported component explicitly — 149
   today. A rename in `packages/ui/src` that isn't mirrored there drops the
   component to `general` with no doc; a deletion leaves a dead entry. Add an
   entry AND an `@category` tag on the exported symbol itself with every new
@@ -242,5 +242,61 @@ above the `import`, so the tag reached nothing and the component landed in
 3 removed; render check clean across 193 with zero warnings. Every component in
 `pendingGrade` graded good, so the list is empty. `upload.any` is true: 114
 components, 18 delete paths, plus the bundle, the styling and the sidecar.
-**The upload is pending** — it is the one step of the recipe this pass could not
-run. The bundle sits at `C:/Users/Bebob/hearthscale-ds-bundle`.
+That upload never ran: the remote anchor still described the 2026-08-30
+bundle when the 2026-09-17 pass fetched it.
+
+## Re-sync 2026-09-17 — the glass frame is the one palette
+
+Two uploads in one pass. The first carried the 2026-09-08 backlog plus ten
+new previews (the five `ModelBrowser` parts, `SelectionDialog`, four glyphs)
+and deleted `StreamingIndicator`, `SystemMessage`, `TypingDots`. The second
+followed the cleanup Simon asked for: only the desktop's glass design in the
+design system.
+
+What changed in the package (`393644e`, `4903926`, `516b7cc`):
+
+- 61 components and glyphs no surface rendered were deleted: the
+  pre-greenfield transcript cards, `Composer`, `Menu`, `Sheet`,
+  `SegmentedControl`, `SettingRow`, `PageHeader`, `SidebarItem`,
+  `ConversationRow`, `GoldLink`, `ListRow`, `StackedLockup`, `Avatar`,
+  `SectionLabel`, `TurnMark` and three glyphs.
+- `ThemeRoot` renders `.hs-shell`. The cream/navy/gold `.hs-app` palette and
+  the block that mapped `--fg`, `--gold`, `--panel`, `--r-lg` … onto shell
+  tokens are gone; every caller reads `--text`, `--accent`, `--win`,
+  `--r-card` … directly. The landing site and the api link page changed look
+  with it (the landing is due an overhaul). The desktop frame keeps its
+  `data-collapsed` / `data-rdrag` / `data-sdrag` / `data-vswitch` states on
+  `.hs-shell-frame`.
+- `icons.tsx` (the hand-drawn 20-viewBox set) is gone; `ChevronUpGlyph`,
+  `ShieldGlyph` and `MenuGlyph` were added for the roles it alone covered,
+  and `StatusDot` has its own file.
+- `conventions.md` was rewritten to lead with the shell scope; it no longer
+  names the shader pictures (`@hearthscale/ui/shaders` is not in the bundle)
+  or `ConnectorMark` (an `apps/desktop` component). Kept at ~21k characters so
+  the README stays under the app's 32k prompt window.
+
+The Claude Design project's own canvases and uploads from August
+(`templates/explorations`, `templates/avatar`, `templates/thinking-indicator`,
+`design_handoff_thinking_indicator`, `guidelines/redesign-handoff`,
+`uploads/*`, 57 files) were deleted on Simon's decision; nothing of them is
+in the repo.
+
+**Run result.** Verdict v2 `ok: true`, anchor `ok`, 149 components, render
+check 149/149 clean, all grades carried forward. Upload: 759 files written,
+392 deleted, anchor last. The remote holds exactly the build plus the app's
+own `_ds_manifest.json` and `_adherence.oxlintrc.json`.
+
+Two things this pass could not do:
+
+- The desktop window was not inspected after the palette merge (screen access
+  was declined and the renderer needs Electron). The change is the mechanical
+  rewrite the deleted remap block already performed, and the landing renders
+  whole on it, but the first desktop launch after `4903926` deserves a look.
+- The Server dashboard UI cannot be previewed standalone: `main.tsx` awaits
+  the daemon's token before it mounts.
+
+Recipe notes: the remote's `_ds_sync.json` comes back through `get_file` as
+one JSON string — write it to `.design-sync/.cache/remote-sync.json` before
+the driver run. `--entry` is cwd-relative: `packages/ui/dist/index.js`. The
+`finalize_plan` delete list takes globs, so `components/**` and `_preview/**`
+cover a long diff; `delete_files` still takes explicit paths, 250 per call.

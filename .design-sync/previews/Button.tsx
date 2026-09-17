@@ -1,11 +1,11 @@
-import { Button, PairIcon, DownloadIcon, RenameIcon, UnpairIcon } from '@hearthscale/ui';
+import { Button, NetworkGlyph, DownloadGlyph, PencilGlyph, CloseGlyph } from '@hearthscale/ui';
 
 const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' };
 
 export function Primary() {
   return (
     <div style={row}>
-      <Button variant="gold" icon={<PairIcon />}>
+      <Button variant="gold" icon={<NetworkGlyph />}>
         Pair a device
       </Button>
     </div>
@@ -25,13 +25,13 @@ export function Variants() {
 export function Sizes() {
   return (
     <div style={row}>
-      <Button size="sm" variant="outline" icon={<RenameIcon />}>
+      <Button size="sm" variant="outline" icon={<PencilGlyph />}>
         Rename
       </Button>
-      <Button size="md" variant="outline" icon={<UnpairIcon />}>
+      <Button size="md" variant="outline" icon={<CloseGlyph />}>
         Unpair
       </Button>
-      <Button size="lg" variant="gold" icon={<DownloadIcon />}>
+      <Button size="lg" variant="gold" icon={<DownloadGlyph />}>
         Download the client
       </Button>
     </div>
@@ -41,7 +41,7 @@ export function Sizes() {
 export function FullWidth() {
   return (
     <div style={{ maxWidth: 380 }}>
-      <Button variant="gold" size="lg" fullWidth icon={<PairIcon />}>
+      <Button variant="gold" size="lg" fullWidth icon={<NetworkGlyph />}>
         Pair device
       </Button>
     </div>

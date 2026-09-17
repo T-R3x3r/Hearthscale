@@ -1,7 +1,7 @@
 import { Mark } from '@hearthscale/ui';
 
 const row: React.CSSProperties = { display: 'flex', alignItems: 'flex-end', gap: 28 };
-const caption: React.CSSProperties = { marginTop: 8, fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--fg3)', fontFamily: 'var(--font-mono)' };
+const caption: React.CSSProperties = { marginTop: 8, fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--dim)', fontFamily: 'var(--font-mono)' };
 
 export function Default() {
   return (

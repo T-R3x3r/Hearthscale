@@ -10,7 +10,7 @@ const stage: React.CSSProperties = {
   width: 480,
   padding: 18,
   borderRadius: 12,
-  background: 'var(--panel)',
+  background: 'var(--win)',
   border: '1px solid var(--line)',
 };
 

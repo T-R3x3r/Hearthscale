@@ -1,6 +1,6 @@
 import { HearthPulse, MonoLabel, ChatBubble } from '@hearthscale/ui';
 
-const caption: React.CSSProperties = { marginTop: 10, fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--fg3)', fontFamily: 'var(--font-mono)' };
+const caption: React.CSSProperties = { marginTop: 10, fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--dim)', fontFamily: 'var(--font-mono)' };
 const cell: React.CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'flex-start' };
 
 /** Medley: holds one behaviour for a few seconds, then drifts into another. */
@@ -51,7 +51,7 @@ export function UnderTheReply() {
   return (
     <div style={{ width: '100%', maxWidth: 700 }}>
       <ChatBubble>Summarise the transcript I dropped in.</ChatBubble>
-      <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.65, color: 'var(--fg)' }}>
+      <p style={{ margin: 0, fontSize: 14.5, lineHeight: 1.65, color: 'var(--text)' }}>
         Three threads, one decision, and an owner for each.
       </p>
       <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 16 }}>
