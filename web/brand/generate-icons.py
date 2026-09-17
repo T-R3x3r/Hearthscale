@@ -95,6 +95,35 @@ def render_mark(size, colour=None):
     return out.resize((size, size), Image.LANCZOS)
 
 
+def render_mark_snapped(size, colour=None):
+    """The mark on the pixel grid, for the sizes where anti-aliasing dims it:
+    whole-pixel bars and gaps at the mark's own 2:1 ratio, whole-pixel
+    heights at its own proportions, the gradient row by row. No resampling,
+    so every bar pixel carries the full colour."""
+    scale = (size - 2) / (50 - 14 + MARK_SW)
+    bar = max(1, round(MARK_SW * scale))
+    gap = max(1, round(bar / 2))
+    pitch = bar + gap
+    heights = [round((length + MARK_SW) * scale) for _, length in MARK]
+    left = (size - (5 * bar + 4 * gap)) // 2
+    bottom = (size + max(heights)) // 2            # the row below the baseline
+    top = bottom - max(heights)                    # the tallest bar's first row
+
+    mask = Image.new("L", (size, size), 0)
+    md = ImageDraw.Draw(mask)
+    for i, height in enumerate(heights):
+        x = left + i * pitch
+        box = [x, bottom - height, x + bar - 1, bottom - 1]
+        if bar >= 4:
+            md.rounded_rectangle(box, radius=bar // 2, fill=255)
+        else:
+            md.rectangle(box, fill=255)
+
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    out.paste(_paint(size, colour, top + bar // 2, bottom - 1), (0, 0), mask)
+    return out
+
+
 def write_ico(path, frames):
     # Largest first: Pillow keeps only the sizes the first frame covers.
     frames = sorted(frames, key=lambda f: -f.size[0])
@@ -131,7 +160,7 @@ if __name__ == "__main__":
     render_mark(256, WHITE).save(SERVER / "icon-win-256.png")
     render_mark(32, WHITE).save(SERVER / "tray.png")
 
-    favicons = [render_mark(n) for n in [16, 32, 48]]
+    favicons = [render_mark_snapped(16), render_mark_snapped(32), render_mark(48)]
     for f in favicons:
         f.save(BRAND / f"favicon-{f.size[0]}.png")
     write_ico(BRAND / "favicon.ico", favicons)
