@@ -17,10 +17,11 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* Selected text wears a gold between the mark's bright stop and the accent,
-   with the ink that sits on the accent, in both schemes. */
+/* Selected text wears a gold of its own, chosen by eye between the mark's
+   bright stop and the accent, with the ink that sits on the accent, in both
+   schemes. */
 .site ::selection {
-  background: color-mix(in srgb, var(--mark-hi) 70%, var(--accent));
+  background: #ffbf4d;
   color: var(--accent-ink);
 }
 
