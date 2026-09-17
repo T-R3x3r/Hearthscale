@@ -18,10 +18,10 @@
 }
 
 /* Selected text wears a gold of its own, chosen by eye between the mark's
-   bright stop and the accent, with the ink that sits on the accent, in both
-   schemes. */
+   bright stop and the accent, a shade short of solid so the page shows
+   through, with the ink that sits on the accent, in both schemes. */
 .site ::selection {
-  background: #ffbf4d;
+  background: rgb(255 191 77 / 0.92);
   color: var(--accent-ink);
 }
 
