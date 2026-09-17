@@ -296,13 +296,7 @@
   width: 22px;
   height: 22px;
   border-radius: 4px;
-  overflow: hidden;
   background: #fff;
-}
-
-/* The mark's own padding is uneven, so it is nudged to sit centred. */
-.site-os-tile .hs-brand-mark {
-  transform: translate(-1px, -1px);
 }
 
 /* 2: the gold call to action as glass: a sheen over the top half, a bright

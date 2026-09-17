@@ -22,7 +22,7 @@ function GetButton() {
         size="lg"
         icon={
           <span className="site-os-tile">
-            <BrandMark brand={OS_MARK[os]} size={24} />
+            <BrandMark brand={OS_MARK[os]} size={22} />
           </span>
         }
       >
