@@ -402,6 +402,17 @@
   gap: 10px;
 }
 
+/* One mark per platform is in the button; the one the button names shows. */
+.site-os-mark {
+  display: none;
+}
+
+.site-get[data-os='Windows'] .site-os-mark[data-os='Windows'],
+.site-get[data-os='macOS'] .site-os-mark[data-os='macOS'],
+.site-get[data-os='Linux'] .site-os-mark[data-os='Linux'] {
+  display: inline-flex;
+}
+
 .site-os-tile {
   display: flex;
   align-items: center;
@@ -629,6 +640,19 @@
   color: var(--text);
 }
 
+.site-when-light,
+.site[data-theme='light'] .site-when-dark {
+  display: none;
+}
+
+.site[data-theme='light'] .site-when-light {
+  display: block;
+}
+
+.site-when-dark {
+  display: block;
+}
+
 .site-footer-note {
   display: flex;
   align-items: center;
@@ -640,8 +664,10 @@
 
 /* ── Reveal on first sight ─────────────────────────────────────────────── */
 
+/* Scoped to `html.js`, which the page's first script sets: a reader without
+   JavaScript, or a fetch that runs none, gets every item in place. */
 @media (prefers-reduced-motion: no-preference) {
-  .site-reveal .site-reveal-item {
+  .js .site-reveal .site-reveal-item {
     opacity: 0;
     transform: translateY(56px);
     will-change: opacity, transform;
@@ -651,20 +677,20 @@
       filter 1.1s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0s),
       line-height 1.1s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0s);
   }
-  .site-reveal .site-reveal-far {
+  .js .site-reveal .site-reveal-far {
     transform: translateY(96px);
   }
-  .site-reveal .site-reveal-text {
+  .js .site-reveal .site-reveal-text {
     filter: blur(8px);
     line-height: 1.35;
   }
-  .site-reveal[data-revealed='true'] .site-reveal-item {
+  .js .site-reveal[data-revealed='true'] .site-reveal-item {
     opacity: 1;
     transform: none;
     filter: none;
     will-change: auto;
   }
-  .site-reveal[data-revealed='true'] .site-reveal-text {
+  .js .site-reveal[data-revealed='true'] .site-reveal-text {
     line-height: 0.98;
   }
 }

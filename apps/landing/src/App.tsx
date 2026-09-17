@@ -12,9 +12,21 @@ import {
   type Brand,
 } from '@hearthscale/ui';
 
+/**
+ * The page renders twice: once at build time to HTML, so a fetch without
+ * JavaScript reads the whole page, and once in the browser, hydrating that
+ * HTML. The build has no window, so everything the visitor decides, the
+ * colour scheme and the platform, starts as the build's default here and is
+ * set on the DOM by the inline script in `index.html` before hydration, from
+ * the same rules these hooks use. The two therefore agree, and React finds
+ * the HTML it expects.
+ */
+const inBrowser = typeof window !== 'undefined';
+
 type Scheme = 'light' | 'dark';
 
 function systemScheme(): Scheme {
+  if (!inBrowser) return 'dark';
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
@@ -22,6 +34,7 @@ function systemScheme(): Scheme {
  *  the system's until then. */
 function useScheme(): [Scheme, (scheme: Scheme) => void] {
   const [choice, setChoice] = useState<Scheme | null>(() => {
+    if (!inBrowser) return null;
     const stored = localStorage.getItem('scheme');
     return stored === 'light' || stored === 'dark' ? stored : null;
   });
@@ -41,8 +54,10 @@ function useScheme(): [Scheme, (scheme: Scheme) => void] {
 
 type Os = 'macOS' | 'Windows' | 'Linux';
 
-/** The visitor's platform: the one download the page offers. */
-function visitorOs(): Os {
+/** The visitor's platform: the one download the page offers. Unknown at
+ *  build time, when the button names no platform. */
+function visitorOs(): Os | null {
+  if (!inBrowser) return null;
   const ua = navigator.userAgent;
   if (/Mac/.test(ua)) return 'macOS';
   if (/Linux/.test(ua)) return 'Linux';
@@ -51,25 +66,41 @@ function visitorOs(): Os {
 
 const OS_MARK: Record<Os, Brand> = { macOS: 'apple', Windows: 'microsoft', Linux: 'linux' };
 
-/** The platform's mark. The Microsoft squares are coloured, so they stand on
- *  a white tile; the Apple and Linux marks are drawn in the button's ink. */
+/** One platform's mark, shown only when the button names that platform. The
+ *  Microsoft squares are coloured, so they stand on a white tile; the Apple
+ *  and Linux marks are drawn in the button's ink. */
 function OsMark({ os }: { os: Os }) {
-  if (os === 'Windows') {
-    return (
-      <span className="site-os-tile">
-        <BrandMark brand="microsoft" size={24} />
-      </span>
-    );
-  }
-  return <BrandMark brand={OS_MARK[os]} size={18} />;
+  return (
+    <span className="site-os-mark" data-os={os}>
+      {os === 'Windows' ? (
+        <span className="site-os-tile">
+          <BrandMark brand="microsoft" size={24} />
+        </span>
+      ) : (
+        <BrandMark brand={OS_MARK[os]} size={18} />
+      )}
+    </span>
+  );
 }
 
-function GetButton() {
-  const os = visitorOs();
+function GetButton({ os }: { os: Os | null }) {
   return (
-    <div className="site-get">
-      <Button variant="gold" size="lg" icon={<OsMark os={os} />}>
-        Get Hearthscale for {os}
+    <div className="site-get" data-os={os ?? undefined}>
+      <Button
+        variant="gold"
+        size="lg"
+        icon={
+          <>
+            <OsMark os="Windows" />
+            <OsMark os="macOS" />
+            <OsMark os="Linux" />
+          </>
+        }
+      >
+        <span>
+          Get Hearthscale
+          <span className="site-os-name">{os ? ` for ${os}` : ''}</span>
+        </span>
       </Button>
       <a href="#" className="site-more">
         More platforms
@@ -137,7 +168,7 @@ function Nav() {
   );
 }
 
-function Hero({ scheme }: { scheme: Scheme }) {
+function Hero({ scheme, os }: { scheme: Scheme; os: Os | null }) {
   return (
     <section className="site-hero site-reveal">
       <div className="site-wrap site-hero-copy">
@@ -151,7 +182,7 @@ function Hero({ scheme }: { scheme: Scheme }) {
           Free, private, secure, with no setup needed.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
-          <GetButton />
+          <GetButton os={os} />
         </div>
       </div>
       <div
@@ -161,7 +192,11 @@ function Hero({ scheme }: { scheme: Scheme }) {
         <div className="site-shot">
           <img
             src={scheme === 'light' ? '/shots/chat-light.png' : '/shots/chat.png'}
-            alt="Hearthscale with Ash answering a question"
+            data-src-light="/shots/chat-light.png"
+            data-src-dark="/shots/chat.png"
+            width={2040}
+            height={1292}
+            alt="The Hearthscale desktop app: a sidebar of chats on the left, and Ash answering a question about dinner from what is in the fridge"
           />
         </div>
       </div>
@@ -232,7 +267,7 @@ function Rows() {
   );
 }
 
-function Close() {
+function Close({ os }: { os: Os | null }) {
   return (
     <section className="site-wrap site-close site-reveal">
       <div className="site-reveal-item">
@@ -242,7 +277,7 @@ function Close() {
         Bring your AI home.
       </h2>
       <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
-        <GetButton />
+        <GetButton os={os} />
       </div>
     </section>
   );
@@ -268,6 +303,7 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
           <a href="#">Build an app</a>
           <a href="#">Publish</a>
           <a href="#">GitHub</a>
+          <a href="/llms.txt">llms.txt</a>
         </div>
         <div className="site-footer-col">
           <strong>Company</strong>
@@ -285,10 +321,15 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
         <span>© 2026 Hearthscale</span>
         <IconButton
           size="sm"
-          aria-label={scheme === 'dark' ? 'Switch to light' : 'Switch to dark'}
+          aria-label="Switch between light and dark"
           onClick={() => onScheme(scheme === 'dark' ? 'light' : 'dark')}
         >
-          {scheme === 'dark' ? <SunGlyph size={14} /> : <MoonGlyph size={14} />}
+          <span className="site-when-dark">
+            <SunGlyph size={14} />
+          </span>
+          <span className="site-when-light">
+            <MoonGlyph size={14} />
+          </span>
         </IconButton>
       </div>
     </footer>
@@ -296,6 +337,7 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
 }
 
 function App({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Scheme) => void }) {
+  const [os] = useState<Os | null>(visitorOs);
   useReveal();
   return (
     <>
@@ -305,10 +347,10 @@ function App({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Scheme) 
       <div className="site-grain" aria-hidden="true" />
       <Nav />
       <main>
-        <Hero scheme={scheme} />
+        <Hero scheme={scheme} os={os} />
         <Statement />
         <Rows />
-        <Close />
+        <Close os={os} />
       </main>
       <Footer scheme={scheme} onScheme={onScheme} />
     </>

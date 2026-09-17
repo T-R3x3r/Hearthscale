@@ -1,11 +1,16 @@
 import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import '@hearthscale/ui/ui.css';
 import './site.css';
 import { Site } from './App.tsx';
 
-createRoot(document.getElementById('root')!).render(
+// A built page arrives with its HTML already in place and is hydrated; the
+// dev server serves the empty shell and renders from nothing.
+const root = document.getElementById('root')!;
+const site = (
   <StrictMode>
     <Site />
-  </StrictMode>,
+  </StrictMode>
 );
+if (root.firstElementChild) hydrateRoot(root, site);
+else createRoot(root).render(site);

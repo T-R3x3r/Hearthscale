@@ -42,7 +42,7 @@ export function iconStore() {
       for (const listener of listeners) listener();
     },
     use(): IconSvgs | null {
-      return useSyncExternalStore(subscribe, () => active);
+      return useSyncExternalStore(subscribe, () => active, () => active);
     },
   };
 }
