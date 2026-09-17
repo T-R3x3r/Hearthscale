@@ -17,6 +17,13 @@
   -webkit-font-smoothing: antialiased;
 }
 
+/* Selected text wears the mark's bright stop, with the ink that sits on the
+   accent, in both schemes. */
+.site ::selection {
+  background: var(--mark-hi);
+  color: var(--accent-ink);
+}
+
 /* ── The field: a quiet version of the shell's colour blobs ────────────── */
 
 .site-nav {
