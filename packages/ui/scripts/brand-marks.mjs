@@ -1,9 +1,11 @@
 /**
  * Writes `src/brand-svg.ts`: the logo of every brand in `SOURCES`, as the
- * markup of one 24-unit SVG, typed against the names `src/brand-marks.tsx`
+ * markup of one SVG, typed against the names `src/brand-marks.tsx`
  * declares. A `lobe:<file>` entry is read from `@lobehub/icons-static-svg`
- * (MIT) and a `simple:<slug>` entry from `simple-icons` (CC0). A brand is
- * added by naming it in both tables and running this script.
+ * (MIT), a `simple:<slug>` entry from `simple-icons` (CC0), and a
+ * `file:<name>` entry from `brand/<name>.svg`, a mark vendored whole with its
+ * own viewBox and its notice in `THIRD-PARTY-NOTICES.md`. A brand is added by
+ * naming it in both tables and running this script.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { format, resolveConfig } from 'prettier';
@@ -20,6 +22,7 @@ const LOBE = join(
   'icons',
 );
 const simple = createRequire(import.meta.url)('simple-icons');
+const BRAND = join(ROOT, 'brand');
 const OUT = join(ROOT, 'src/brand-svg.ts');
 
 /** Where each brand's logo is read from. */
@@ -82,7 +85,7 @@ const SOURCES = {
   vercel: 'simple:vercel',
   sentry: 'simple:sentry',
   apple: 'simple:apple',
-  linux: 'simple:linux',
+  linux: 'file:linux-tux',
 };
 
 const entries = Object.entries(SOURCES).map(([brand, source]) => {
@@ -93,6 +96,20 @@ const entries = Object.entries(SOURCES).map(([brand, source]) => {
 /** The `<svg>` for one brand: its root attributes and inner markup, with
  *  the title and the sizing of the source stripped, at 100% of its box. */
 function markup({ kind, name }) {
+  if (kind === 'file') {
+    const svg = readFileSync(join(BRAND, `${name}.svg`), 'utf8');
+    const head = svg.match(/<svg([^>]*)>/);
+    const box = head && head[1].match(/ viewBox="([^"]*)"/);
+    if (!head || !box) throw new Error(`no svg root with a viewBox in ${name}.svg`);
+    const inner = svg
+      .slice(head.index + head[0].length)
+      .replace(/<\/svg>\s*$/, '')
+      .replace(/<title>[^<]*<\/title>/, '')
+      .replace(/\s+/g, ' ')
+      .replace(/> </g, '><')
+      .trim();
+    return `<svg viewBox="${box[1]}" xmlns:xlink="http://www.w3.org/1999/xlink" style="display:block;width:100%;height:100%">${inner}</svg>`;
+  }
   if (kind === 'simple') {
     const key = `si${name[0].toUpperCase()}${name.slice(1)}`;
     const icon = simple[key];
@@ -124,9 +141,9 @@ writeFileSync(
   await format(
     `/**
  * The logo of every brand \`brand-marks.tsx\` names, as the markup of one
- * 24-unit SVG. Written by \`scripts/brand-marks.mjs\` from the
- * \`@lobehub/icons-static-svg\` (MIT) and \`simple-icons\` (CC0) packages;
- * not edited by hand.
+ * SVG. Written by \`scripts/brand-marks.mjs\` from the
+ * \`@lobehub/icons-static-svg\` (MIT) and \`simple-icons\` (CC0) packages and
+ * the files under \`brand/\`; not edited by hand.
  */
 import type { Brand } from './brand-marks.js';
 
