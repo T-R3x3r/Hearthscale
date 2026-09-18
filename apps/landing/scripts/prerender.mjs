@@ -16,15 +16,15 @@ import { pathToFileURL } from 'node:url';
 const ORIGIN = 'https://hearthscale.com';
 const dist = new URL('../dist/', import.meta.url);
 
-/** The pages with an address, with the head each one carries. The front
- *  page's head is the one written in `index.html`; the others rewrite it. */
+/** The pages with an address, with the description each one carries. The
+ *  front page's head is the one written in `index.html`; the others rewrite
+ *  it, with the title the page names for itself. */
 const PAGES = [
   { page: 'home', file: 'index', path: '/' },
   {
     page: 'pricing',
     file: 'pricing',
     path: '/pricing',
-    title: 'Pricing - Hearthscale',
     description:
       'Hearthscale is free, with no account and nothing that runs out. Supporting it is optional; organisations buy a licence.',
   },
@@ -32,26 +32,25 @@ const PAGES = [
     page: 'download',
     file: 'download',
     path: '/download',
-    title: 'Download - Hearthscale',
     description:
       'Hearthscale for Windows and Linux, free, and Hearthscale Server for the machine that runs models for the rest. The macOS build is not released yet.',
   },
 ];
 
-const { render, structuredData } = await import(
+const { render, structuredData, title } = await import(
   pathToFileURL(join(tmpdir(), 'hearthscale-landing-ssr', 'entry-server.js')).href
 );
 const shell = readFileSync(new URL('index.html', dist), 'utf8');
 const mount = '<div id="root"></div>';
 if (!shell.includes(mount)) throw new Error('index.html has no empty root to fill');
 
-for (const { page, file, path, title, description } of PAGES) {
+for (const { page, file, path, description } of PAGES) {
   const html = render(page);
   const root = page === 'home' ? '<div id="root">' : `<div id="root" data-page="${page}">`;
   let doc = shell.replace(mount, `${root}${html}</div>`);
   if (page !== 'home') {
     doc = doc
-      .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+      .replace(/<title>[^<]*<\/title>/, `<title>${title(page)}</title>`)
       .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${description}$2`)
       .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${ORIGIN}${path}$2`)
       .replace(
@@ -59,9 +58,9 @@ for (const { page, file, path, title, description } of PAGES) {
         `$1${ORIGIN}${path}.md$2`,
       )
       .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${ORIGIN}${path}$2`)
-      .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${title}$2`)
+      .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${title(page)}$2`)
       .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${description}$2`)
-      .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${title}$2`)
+      .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${title(page)}$2`)
       .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${description}$2`)
       .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, () => {
         const data = structuredData(page);
@@ -74,7 +73,7 @@ for (const { page, file, path, title, description } of PAGES) {
 
 const missing = shell
   .replace(mount, `<div id="root" data-page="not-found">${render('not-found')}</div>`)
-  .replace(/<title>[^<]*<\/title>/, '<title>Page not found - Hearthscale</title>')
+  .replace(/<title>[^<]*<\/title>/, `<title>${title('not-found')}</title>`)
   .replace(/\s*<link rel="canonical"[^>]*\/>/, '')
   .replace(/\s*<link rel="alternate" type="text\/markdown"[^>]*\/>/, '')
   .replace(/\s*<meta (property="og:|name="twitter:)[^>]*\/>/g, '')

@@ -731,6 +731,14 @@ function NotFound() {
  *  status. */
 export type Page = 'home' | 'pricing' | 'download' | 'not-found';
 
+/** Each page's title, shown on the tab and written into the built page. */
+export const PAGE_TITLE: Record<Page, string> = {
+  home: 'Hearthscale - Own your intelligence',
+  pricing: 'Pricing - Hearthscale',
+  download: 'Download - Hearthscale',
+  'not-found': 'Page not found - Hearthscale',
+};
+
 const PAGE_AT: Record<string, Page> = { '/pricing': 'pricing', '/download': 'download' };
 
 /** The page at a path, for the dev server, which serves every path the
@@ -750,6 +758,9 @@ function App({
 }) {
   const [os] = useState<Os | null>(visitorOs);
   useReveal();
+  useEffect(() => {
+    document.title = PAGE_TITLE[page];
+  }, [page]);
   return (
     <>
       <div className="site-field" aria-hidden="true">

@@ -1,5 +1,10 @@
 import { renderToString } from 'react-dom/server';
-import { DOWNLOAD, FAQ, Site, type Page } from './App.tsx';
+import { DOWNLOAD, FAQ, PAGE_TITLE, Site, type Page } from './App.tsx';
+
+/** A page's title, the one the tab shows. */
+export function title(page: Page): string {
+  return PAGE_TITLE[page];
+}
 
 /** A page as HTML, for the build to write into its file. */
 export function render(page: Page): string {
