@@ -241,23 +241,36 @@ read it too.
 **What the entry carries.** `MarketEntry` becomes:
 
 ```ts
-interface MarketArtifactEntry {           // kind 'app' | 'plugin' | 'theme'
-  kind; id; name; version; api;           // api: apps and plugins only
-  description;                            // the manifest's one line
-  categories: Category[];                 // apps and plugins; [] for a theme
+interface MarketArtifactEntry {
+  // kind 'app' | 'plugin' | 'theme'
+  kind;
+  id;
+  name;
+  version;
+  api; // api: apps and plugins only
+  description; // the manifest's one line
+  categories: Category[]; // apps and plugins; [] for a theme
   payment: 'free' | 'optional' | 'paid';
-  author; homepage; license;              // license: GitHub's SPDX id, or "Other"
-  url; sha256; bytes;                     // the asset on the developer's release
-  icon: string;                           // https: (raw.githubusercontent.com at the tag) or data:
-  screenshots: string[];                  // https: at the tag, at most five
-  readme: string;                         // https: at the tag
-  source: { repo: string; publisher: string; firstPublished: string;
-            verified?: { repo?: string; at: string } };   // D7
-  facts: string[];                        // apps and plugins; a theme's are []
-  publishedAt: string; updatedAt: string; // this version's release, the first listing
-  featured?: true;                        // D10, written by an admin
-  theme?: { shape: boolean; light: boolean; dark: boolean;
-            icons: boolean; font: boolean };             // themes only
+  author;
+  homepage;
+  license; // license: GitHub's SPDX id, or "Other"
+  url;
+  sha256;
+  bytes; // the asset on the developer's release
+  icon: string; // https: (raw.githubusercontent.com at the tag) or data:
+  screenshots: string[]; // https: at the tag, at most five
+  readme: string; // https: at the tag
+  source: {
+    repo: string;
+    publisher: string;
+    firstPublished: string;
+    verified?: { repo?: string; at: string };
+  }; // D7
+  facts: string[]; // apps and plugins; a theme's are []
+  publishedAt: string;
+  updatedAt: string; // this version's release, the first listing
+  featured?: true; // D10, written by an admin
+  theme?: { shape: boolean; light: boolean; dark: boolean; icons: boolean; font: boolean }; // themes only
 }
 ```
 
@@ -704,34 +717,34 @@ the tag.
 
 ## What plan 07 says that this plan supersedes
 
-| Plan 07 | Here |
-| --- | --- |
-| D1: `registry/<id>.json` files compiled by an Action into `registry.json` on GitHub Pages at `apps.hearthscale.com` | D2: rows in Postgres, served live by the api at `hearthscale.com/api/market` |
-| D1: three kinds | D1: four kinds, a category list, a payment kind |
-| D2: "the third thing we host … two static files on GitHub's own infrastructure" | D2: the api hosts the catalogue; nobody hosts the bytes |
-| D3: "Nothing is ever installed automatically"; install is not enable | D8 |
+| Plan 07                                                                                                                               | Here                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| D1: `registry/<id>.json` files compiled by an Action into `registry.json` on GitHub Pages at `apps.hearthscale.com`                   | D2: rows in Postgres, served live by the api at `hearthscale.com/api/market`                                                 |
+| D1: three kinds                                                                                                                       | D1: four kinds, a category list, a payment kind                                                                              |
+| D2: "the third thing we host … two static files on GitHub's own infrastructure"                                                       | D2: the api hosts the catalogue; nobody hosts the bytes                                                                      |
+| D3: "Nothing is ever installed automatically"; install is not enable                                                                  | D8                                                                                                                           |
 | D4: the registry GitHub App as the publish signal; a scheduled crawl; the mirror of every artifact; `status.json`; the `removed` list | D3, D4, D5: a sign-in, a submission, a poll of the developer's own release; the dashboard; archive and removal as row states |
-| D4: "The registry never executes an author's code" | Kept for the api; D7 runs the developer's build on GitHub's runner, optionally |
-| Theme catalogue and installation, mapped 2026-09-10 | D9, built |
-| Slice 7: the Marketplace as a settings page | Slice 11: a shell mode, the settings page deleted |
-| Slices 8, 12, 13 | Slices 4 to 8 and 13 |
-| Deferred: "A code scan and an OSV check on submissions" | D6 builds the scan; the OSV check stays deferred |
-| Deferred: "Download counts … GitHub's own `download_count` may be summed" | D5 records it; showing it stays deferred |
+| D4: "The registry never executes an author's code"                                                                                    | Kept for the api; D7 runs the developer's build on GitHub's runner, optionally                                               |
+| Theme catalogue and installation, mapped 2026-09-10                                                                                   | D9, built                                                                                                                    |
+| Slice 7: the Marketplace as a settings page                                                                                           | Slice 11: a shell mode, the settings page deleted                                                                            |
+| Slices 8, 12, 13                                                                                                                      | Slices 4 to 8 and 13                                                                                                         |
+| Deferred: "A code scan and an OSV check on submissions"                                                                               | D6 builds the scan; the OSV check stays deferred                                                                             |
+| Deferred: "Download counts … GitHub's own `download_count` may be summed"                                                             | D5 records it; showing it stays deferred                                                                                     |
 
 ## Deferred
 
-| Left out | Trigger that brings it back |
-| --- | --- |
-| Hearthscale gating a paid app's run; any price on a listing | Pricing decided (`../SOMEDAY.md`, **Paid apps on a store that hosts nothing**) |
-| A webhook from the GitHub App in place of the five-minute poll | The poll's cadence binding, which at one `304` per repository it does not |
-| An upload endpoint, for a publisher with no GitHub repository | A publisher who asks; the entry's `url` may already be any `https:` address with a hash |
-| Sorting by GitHub's download count, "popular" | The catalogue outgrowing name order; the count is already recorded |
-| Ratings and reviews | Never at this scale |
-| A reviewed badge, a review queue, a turnaround | A person to staff it |
-| An OSV check of a verified-source entry's lockfile | The first verified-source entry |
-| A per-entry version history | A supported major older than the current one |
-| Transfer of an entry between accounts; contributors credited on a listing | The first request |
-| A remote kill switch | A policy incident the "No longer listed" line cannot answer |
-| Namespacing an id by its publisher | A squatted id that matters |
-| Editorial rows and collections beyond the `featured` flag | The catalogue holding more than one screen |
-| The store on a paired remote surface installing themes | The folder is the local machine's |
+| Left out                                                                  | Trigger that brings it back                                                             |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Hearthscale gating a paid app's run; any price on a listing               | Pricing decided (`../SOMEDAY.md`, **Paid apps on a store that hosts nothing**)          |
+| A webhook from the GitHub App in place of the five-minute poll            | The poll's cadence binding, which at one `304` per repository it does not               |
+| An upload endpoint, for a publisher with no GitHub repository             | A publisher who asks; the entry's `url` may already be any `https:` address with a hash |
+| Sorting by GitHub's download count, "popular"                             | The catalogue outgrowing name order; the count is already recorded                      |
+| Ratings and reviews                                                       | Never at this scale                                                                     |
+| A reviewed badge, a review queue, a turnaround                            | A person to staff it                                                                    |
+| An OSV check of a verified-source entry's lockfile                        | The first verified-source entry                                                         |
+| A per-entry version history                                               | A supported major older than the current one                                            |
+| Transfer of an entry between accounts; contributors credited on a listing | The first request                                                                       |
+| A remote kill switch                                                      | A policy incident the "No longer listed" line cannot answer                             |
+| Namespacing an id by its publisher                                        | A squatted id that matters                                                              |
+| Editorial rows and collections beyond the `featured` flag                 | The catalogue holding more than one screen                                              |
+| The store on a paired remote surface installing themes                    | The folder is the local machine's                                                       |
