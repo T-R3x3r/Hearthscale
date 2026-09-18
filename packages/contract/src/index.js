@@ -1,0 +1,20 @@
+/**
+ * The inference contract: the single shared boundary between the inference
+ * client (Rust/Tauri) and every requester (the desktop app, the platform daemon).
+ *
+ * Versioned, and versioned loudly: a peer speaking an older major version is
+ * told so in the handshake response; it must never fail as if it had never
+ * connected. Required fields are never added to existing messages.
+ */
+export const CONTRACT_VERSION = '0.1.0';
+/** Well-known loopback port for same-machine discovery. Never the
+ *  directory service: local use must work with no account and no internet. */
+export const LOOPBACK_PORT = 7283;
+/** ALPN for the identical protocol served over iroh streams. */
+export const IROH_ALPN = 'hearthscale/contract/0';
+export * from './generation.ts';
+export * from './control.ts';
+export * from './app.ts';
+export * from './platform.ts';
+export * from './market.ts';
+//# sourceMappingURL=index.js.map

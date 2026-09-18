@@ -4,6 +4,10 @@
     "rootDir": "src",
     "outDir": "dist",
     "noEmit": false,
+    // The build reads the contract package's built declarations, never its
+    // sources: emitted files import the package by name.
+    "paths": {},
+    "allowImportingTsExtensions": false,
     // Consumed as a library: the design-system converter reads these types as
     // the components' public API contract.
     "declaration": true,

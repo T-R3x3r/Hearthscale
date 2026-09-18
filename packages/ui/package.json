@@ -29,7 +29,7 @@
   ],
   "scripts": {
     "icons": "node scripts/remix-icons.mjs && node scripts/brand-marks.mjs",
-    "build": "node scripts/remix-icons.mjs && node scripts/brand-marks.mjs && node ../../web/brand/generate-shader-mark.mjs && tsc -p tsconfig.build.json && tailwindcss -i src/theme.css -o dist/ui.css && node scripts/vendor-fonts.mjs",
+    "build": "pnpm --filter @hearthscale/contract build && node scripts/remix-icons.mjs && node scripts/brand-marks.mjs && node ../../web/brand/generate-shader-mark.mjs && tsc -p tsconfig.build.json && tailwindcss -i src/theme.css -o dist/ui.css && node scripts/vendor-fonts.mjs",
     "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
@@ -50,6 +50,7 @@
   },
   "dependencies": {
     "@floating-ui/dom": "1.8.0",
+    "@hearthscale/contract": "workspace:*",
     "@paper-design/shaders-react": "0.0.80",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-web-links": "^0.12.0",

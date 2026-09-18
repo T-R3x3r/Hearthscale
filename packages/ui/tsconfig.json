@@ -9,7 +9,12 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "types": [],
-    "noEmit": true
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "@hearthscale/contract": ["../contract/src/index.ts"]
+    },
+    "allowImportingTsExtensions": true
   },
   "include": ["src"]
 }

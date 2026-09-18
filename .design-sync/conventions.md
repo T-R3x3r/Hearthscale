@@ -362,6 +362,13 @@ holds every name the documentation uses, and a name outside it fails the
 build. `hearthscale` and `hearthscale-mono` are the mark, in gold and in the
 text colour.
 
+**The Marketplace** — `packages/ui/src/market/`, one surface both hosts draw:
+`<MarketBrowse>` is the filter row, the featured cards and the grid, and
+`<MarketDetail>` is one entry's page with the install control the host fills.
+`<MarketMark entry size>` draws an entry's own picture in full colour as an
+image, the service mark for a connector, and the kind's role mark where an
+entry names none. Every filter is the host's state.
+
 **A mark's size is layout, and layout is the product's.** A theme changes what
 a mark *is*, never how big it is: there is no icon-size token, and every size
 comes from the call site. Where a surface draws an application's own picture in
