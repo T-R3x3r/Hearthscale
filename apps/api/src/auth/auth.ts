@@ -37,7 +37,7 @@ function buildAuth() {
           await sendMail(
             user.email,
             'Reset your Hearthscale password',
-            `Someone asked to reset the password of the Hearthscale account for ${user.email}. If that was you, open this link within the hour:\n\n${url}\n\nIf it was not you, ignore this message; nothing changes.`,
+            `Someone asked to reset the password of the Hearthscale account for ${user.email}. If this was you, open the following link and reset your password. It expires in one hour.\n\n${url}\n\nIf this was not you, you can safely ignore this email.`,
           );
         },
       }),
