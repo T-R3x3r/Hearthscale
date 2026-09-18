@@ -17,13 +17,14 @@ COPY . .
 # would need a C++ toolchain to fail in.
 RUN pnpm install --frozen-lockfile --ignore-scripts
 
-# Four filtered builds in dependency order, never `pnpm -r run build`: the
+# Five filtered builds in dependency order, never `pnpm -r run build`: the
 # Electron client and the Rust workspace are outside this image and cannot be
 # built inside it. The site's `build:site` skips the step that dates the
 # documentation pages from git: the context carries no history, so the
 # workflow writes `docs/last-updated.json` before this build starts.
 RUN pnpm --filter @hearthscale/ui build \
   && pnpm --filter @hearthscale/db build \
+  && pnpm --filter @hearthscale/contract build \
   && pnpm --filter @hearthscale/landing build:site \
   && pnpm --filter @hearthscale/api build
 
@@ -48,5 +49,6 @@ EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
   CMD wget -qO- "http://127.0.0.1:${PORT:-3001}/api/health" || exit 1
 
-# One process: migrate on startup, then serve.
-CMD ["node", "dist/server.js"]
+# One process: migrate on startup, then serve. The contract package is
+# TypeScript source, read with the types stripped.
+CMD ["node", "--experimental-strip-types", "dist/server.js"]

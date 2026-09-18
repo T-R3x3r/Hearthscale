@@ -11,12 +11,13 @@
     "dev": "node --env-file-if-exists=../../.env --import tsx --watch src/server.ts",
     "dev:session": "node --env-file-if-exists=../../.env scripts/dev-session.mjs",
     "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/server.js",
+    "start": "node --experimental-strip-types dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.6.25",
+    "@hearthscale/contract": "workspace:*",
     "@hearthscale/db": "workspace:*",
     "@hearthscale/ui": "workspace:*",
     "better-auth": "^1.6.25",

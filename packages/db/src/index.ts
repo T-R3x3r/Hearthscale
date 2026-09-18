@@ -4,11 +4,17 @@ export {
   docsFeedback,
   hs,
   linkedDevice,
+  marketEntry,
+  marketScan,
   session,
   user,
   verification,
   type DocsOpinion,
   type LinkedDeviceKind,
+  type MarketKind,
+  type MarketState,
+  type ScanFinding,
+  type ScanLevel,
   type UserRole,
 } from './schema.js';
 export {

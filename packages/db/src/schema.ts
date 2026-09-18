@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, pgSchema, text, timestamp, uniqueIndex } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  index,
+  jsonb,
+  pgSchema,
+  text,
+  timestamp,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 
 /**
  * Everything lives in a dedicated `hearthscale` Postgres schema.
@@ -145,4 +154,87 @@ export const docsFeedback = hs.table(
     check('docs_feedback_opinion_valid', sql`${table.opinion} in ('good', 'bad')`),
     index('docs_feedback_path_idx').on(table.path),
   ],
+);
+
+// ---------- The marketplace (docs/launch/13 D2) ----------
+
+export type MarketKind = 'app' | 'plugin' | 'connector' | 'theme';
+
+/** `listed` is in the catalogue; `withheld` has no version that passed the
+ *  scan; `archived` was taken down by its publisher; `removed` by an admin. */
+export type MarketState = 'listed' | 'withheld' | 'archived' | 'removed';
+
+/**
+ * One entry of the catalogue: the repository it is read from, who owns
+ * it, whether it is listed, and the published row as the daemon and the
+ * site read it. A connector row is written by an admin and has no
+ * repository and no owner.
+ */
+export const marketEntry = hs.table(
+  'market_entry',
+  {
+    /** The entry id, global across the four kinds. */
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull().$type<MarketKind>(),
+    ownerUserId: text('owner_user_id').references(() => user.id, { onDelete: 'cascade' }),
+    /** `owner/name` of the public repository whose releases are read. */
+    repo: text('repo'),
+    /** `owner/name` of the source repository the Hearthscale GitHub App
+     *  reads for build verification, once the publisher linked one. */
+    sourceRepo: text('source_repo'),
+    state: text('state').notNull().$type<MarketState>(),
+    /** The published entry, as `GET /api/market` answers it; null while no
+     *  version has passed. */
+    entry: jsonb('entry'),
+    featured: boolean('featured').notNull().default(false),
+    /** The `ETag` of the last `releases/latest` answer, so the watch's next
+     *  read is free while nothing changed. */
+    releaseEtag: text('release_etag'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('market_entry_kind_valid', sql`${table.kind} in ('app', 'plugin', 'connector', 'theme')`),
+    check(
+      'market_entry_state_valid',
+      sql`${table.state} in ('listed', 'withheld', 'archived', 'removed')`,
+    ),
+    uniqueIndex('market_entry_repo_idx').on(table.repo),
+    index('market_entry_owner_idx').on(table.ownerUserId),
+    index('market_entry_state_idx').on(table.state),
+  ],
+);
+
+export type ScanLevel = 'error' | 'warning' | 'pass';
+
+/** One finding of a scan, in one of its sections. */
+export interface ScanFinding {
+  section: 'archive' | 'manifest' | 'imports' | 'code' | 'network' | 'pictures' | 'theme';
+  level: ScanLevel;
+  message: string;
+  /** The file and line the finding names, where there is one. */
+  file?: string;
+  line?: number;
+}
+
+/**
+ * One scan of one release: every finding, and whether the release was
+ * listed. The latest scan per entry is what the publisher's dashboard
+ * shows.
+ */
+export const marketScan = hs.table(
+  'market_scan',
+  {
+    id: text('id').primaryKey(),
+    entryId: text('entry_id')
+      .notNull()
+      .references(() => marketEntry.id, { onDelete: 'cascade' }),
+    /** The release tag the scan read. */
+    version: text('version').notNull(),
+    findings: jsonb('findings').notNull().$type<ScanFinding[]>(),
+    /** Whether the release passed with no error. */
+    passed: boolean('passed').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('market_scan_entry_idx').on(table.entryId, table.createdAt)],
 );

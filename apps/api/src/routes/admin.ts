@@ -1,7 +1,7 @@
-import { Router, type Request, type RequestHandler } from 'express';
+import { Router } from 'express';
 import { count, desc, eq, sql } from 'drizzle-orm';
 import { session, user } from '@hearthscale/db';
-import { resolveActor, type AdminActor } from '../auth/admin.js';
+import { actorOf, requireAdmin, resolveActor } from '../auth/admin.js';
 import { getDb } from '../db/client.js';
 
 export const adminRouter: Router = Router();
@@ -15,27 +15,6 @@ export const adminRouter: Router = Router();
  * **Every route is gated server-side.** `requireAdmin` is the control, and it
  * re-reads the role from Postgres on every request.
  */
-
-/** Attached by `requireAdmin` so handlers don't resolve the actor twice. */
-interface AdminRequest extends Request {
-  actor?: AdminActor;
-}
-
-const requireAdmin: RequestHandler = (req, res, next) => {
-  void (async () => {
-    if (!getDb()) return res.status(503).json({ ok: false, error: 'Database not configured' });
-
-    const actor = await resolveActor(req);
-    if (!actor) return res.status(401).json({ ok: false, error: 'Not signed in' });
-    // 403, not 404: the existence of `/api/admin` is not a secret.
-    if (!actor.admin) return res.status(403).json({ ok: false, error: 'Admin access required' });
-
-    (req as AdminRequest).actor = actor;
-    return next();
-  })().catch(next);
-};
-
-const actorOf = (req: unknown): AdminActor => (req as AdminRequest).actor!;
 
 /**
  * Whether the caller may see the admin surface at all.
