@@ -700,11 +700,11 @@
 .site-faq-list {
   width: 100%;
   margin-top: 22px;
-  border-top: var(--bw) solid var(--line);
+  border-top: var(--bw) solid var(--tipline);
 }
 
 .site-faq-item {
-  border-bottom: var(--bw) solid var(--line);
+  border-bottom: var(--bw) solid var(--tipline);
 }
 
 .site-faq-item {
