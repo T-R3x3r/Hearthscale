@@ -220,9 +220,9 @@ Larry Ewing, from https://commons.wikimedia.org/wiki/File:Tux.svg.
 ### Windows tile
 
 `packages/ui/brand/windows-tile.svg`, the Windows mark in `brand-svg.ts`, is
-the four Microsoft squares from `@lobehub/icons-static-svg`'s
-`microsoft-color.svg` (MIT, noticed above under LobeHub vendor logos), set on a white
-square two units clear on every side.
+four squares in Microsoft's colours, as `@lobehub/icons-static-svg` carries
+them (MIT, noticed above under LobeHub vendor logos), on a white square with an
+edge one unit wide, the width of the gap between the squares.
 
 ### Paper Shaders
 
