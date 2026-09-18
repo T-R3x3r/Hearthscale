@@ -66,6 +66,17 @@ const OPEN_IN = [
 /** The key under which this browser remembers a folded sidebar. */
 const FOLDED = 'docs-sidebar-folded';
 
+const SIDEBAR = 268;
+const CONTENT = 1016;
+
+/** Where the open sidebar's left edge rests: after the gutter the grid
+ *  leaves when the window is wider than the sidebar, the page column and
+ *  the contents column together. */
+function openSidebarLeft(el: HTMLElement): number {
+  const width = el.closest('.docs')?.clientWidth ?? window.innerWidth;
+  return Math.max(0, (width - SIDEBAR - CONTENT - SIDEBAR) / 2);
+}
+
 const rootOf = (page: DocsPage): DocsRoot => roots.find((root) => root.slug === page.root)!;
 
 /**
@@ -91,10 +102,15 @@ export function Docs({
   const [drawer, setDrawer] = useState(false);
   const [folded, setFolded] = useState(false);
   const [searching, setSearching] = useState(false);
-  const hover = useEdgeHover(folded);
   const root = rootOf(current);
   const aside = useRef<HTMLElement>(null);
-  const rested = useRef<DOMRect | null>(null);
+  /** Where the sidebar's left edge is meant to be, or null before it has
+   *  stood anywhere. */
+  const rested = useRef<number | null>(null);
+  /** Where the sidebar's left edge is on screen, mid-slide included. */
+  const visual = useRef(0);
+  const slide = useRef<{ target: number; frame: number } | null>(null);
+  const hover = useEdgeHover(folded, () => slide.current !== null);
 
   // A sidebar this browser folded before opens folded, with no slide:
   // the fold is where it starts, not a change from somewhere.
@@ -106,21 +122,42 @@ export function Docs({
   }, []);
 
   // Open, the sidebar stands in its column; folded, it waits off the left
-  // edge; hovered, it rests 8px in. Each is a place of its own, and a
-  // change between two of them is one slide from where the sidebar was to
-  // where it now is, whatever the grid does underneath.
+  // edge; hovered, it rests 8px in. A change between two of them is one
+  // slide from where the sidebar was to where it will rest, drawn frame
+  // by frame against wherever the grid has put it meanwhile, since the
+  // column opens under it at the same time.
   useLayoutEffect(() => {
     const el = aside.current;
     if (!el) return;
-    const next = el.getBoundingClientRect();
+    const target = folded ? (hover.hovered ? 8 : -SIDEBAR) : openSidebarLeft(el);
     const prev = rested.current;
-    if (prev && Math.abs(prev.left - next.left) > 0.5) {
-      el.animate([{ transform: `translateX(${prev.left - next.left}px)` }, { transform: 'none' }], {
-        duration: 280,
-        easing: 'cubic-bezier(0.2, 0, 0, 1)',
-      });
+    rested.current = target;
+    if (slide.current?.target === target) return;
+    if (slide.current) cancelAnimationFrame(slide.current.frame);
+    slide.current = null;
+    if (prev === null || Math.abs(visual.current - target) < 0.5) {
+      visual.current = target;
+      el.style.transform = '';
+      return;
     }
-    rested.current = next;
+    const from = visual.current;
+    const start = performance.now();
+    const paint = (now: number) => {
+      const t = Math.min(1, (now - start) / 280);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const wanted = from + (target - from) * eased;
+      el.style.transform = 'none';
+      const standing = el.getBoundingClientRect().left;
+      visual.current = wanted;
+      if (t < 1) {
+        el.style.transform = `translateX(${wanted - standing}px)`;
+        slide.current = { target, frame: requestAnimationFrame(paint) };
+      } else {
+        el.style.transform = '';
+        slide.current = null;
+      }
+    };
+    paint(start);
   }, [folded, hover.hovered]);
 
   const fold = (next: boolean) => {
@@ -281,10 +318,12 @@ export function Docs({
 /**
  * Whether the pointer rests at the left edge while the sidebar is folded,
  * the way Fumadocs swings it back in: a rest on the edge or on the
- * sidebar itself counts, a touch never does, and leaving towards the
- * window's edge waits half a second before letting go.
+ * sidebar itself counts, a touch never does, nothing counts while the
+ * sidebar is mid-slide — folding puts it under a pointer that has not
+ * moved — and leaving towards the window's edge waits half a second
+ * before letting go.
  */
-function useEdgeHover(folded: boolean) {
+function useEdgeHover(folded: boolean, sliding: () => boolean) {
   const [hovered, setHovered] = useState(false);
   const timer = useRef(0);
   useEffect(() => {
@@ -292,12 +331,12 @@ function useEdgeHover(folded: boolean) {
   }, [folded]);
   const handlers = {
     onPointerEnter: (e: ReactPointerEvent) => {
-      if (!folded || e.pointerType === 'touch') return;
+      if (!folded || e.pointerType === 'touch' || sliding()) return;
       window.clearTimeout(timer.current);
       setHovered(true);
     },
     onPointerLeave: (e: ReactPointerEvent) => {
-      if (!folded || e.pointerType === 'touch') return;
+      if (!folded || e.pointerType === 'touch' || sliding()) return;
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(
         () => setHovered(false),
@@ -975,7 +1014,9 @@ function Contents({ page }: { page: DocsPage }) {
  * Which headings the reader is at: every one the window shows; when it
  * shows none, the last one above the top edge, whose section is being
  * read; and at the very bottom of the page the ones below the fold as
- * well, since the page cannot scroll them any higher.
+ * well, since the page cannot scroll them any higher. Measured afresh
+ * on every scroll and every change of the page's layout, never kept
+ * from an earlier look.
  */
 function useActiveHeadings(ids: string[]): Set<string> {
   const [active, setActive] = useState<Set<string>>(() => new Set(ids.slice(0, 1)));
@@ -985,39 +1026,37 @@ function useActiveHeadings(ids: string[]): Set<string> {
       .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => el !== null);
     if (elements.length === 0) return;
-    const visible = new Set<string>();
     const settle = () => {
-      const atBottom =
-        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      if (atBottom) {
-        const below = elements.filter((el) => el.getBoundingClientRect().top > 0);
-        if (below.length > 0) {
-          setActive(new Set(below.map((el) => el.id)));
-          return;
-        }
-      }
-      if (visible.size > 0) {
-        setActive(new Set(ids.filter((id) => visible.has(id))));
-        return;
-      }
-      const above = elements.filter((el) => el.getBoundingClientRect().top <= 0);
-      const reading = above[above.length - 1];
-      if (reading) setActive(new Set([reading.id]));
+      const height = window.innerHeight;
+      const rects = elements.map((el) => [el.id, el.getBoundingClientRect()] as const);
+      const atBottom = height + window.scrollY >= document.documentElement.scrollHeight - 4;
+      const below = atBottom ? rects.filter(([, r]) => r.top > 0) : [];
+      const shown = rects.filter(([, r]) => r.top >= 0 && r.bottom <= height);
+      const above = rects.filter(([, r]) => r.top < 0);
+      const chosen =
+        below.length > 0
+          ? below
+          : shown.length > 0
+            ? shown
+            : above.length > 0
+              ? [above[above.length - 1]!]
+              : rects.slice(0, 1);
+      setActive((current) => {
+        const next = new Set(chosen.map(([id]) => id));
+        return next.size === current.size && [...next].every((id) => current.has(id))
+          ? current
+          : next;
+      });
     };
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) visible.add(entry.target.id);
-          else visible.delete(entry.target.id);
-        }
-        settle();
-      },
-      { threshold: 0.9 },
-    );
+    settle();
+    const observer = new IntersectionObserver(settle, { threshold: [0, 0.5, 1] });
     elements.forEach((el) => observer.observe(el));
+    const resized = new ResizeObserver(settle);
+    resized.observe(document.documentElement);
     window.addEventListener('scroll', settle, { passive: true });
     return () => {
       observer.disconnect();
+      resized.disconnect();
       window.removeEventListener('scroll', settle);
     };
   }, [key]);

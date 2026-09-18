@@ -469,6 +469,18 @@
   padding-right: 4px;
 }
 
+/* The documentation's chapters fade out above Back, and scroll a little
+   past their last row, the way the session sidebar does. */
+.hs-docs-nav-scroll {
+  padding-bottom: 76px;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 calc(100% - 76px),
+    transparent calc(100% - 14px)
+  );
+  mask-image: linear-gradient(180deg, #000 calc(100% - 76px), transparent calc(100% - 14px));
+}
+
 .hs-nav-footer {
   flex: none;
   padding-right: 4px;

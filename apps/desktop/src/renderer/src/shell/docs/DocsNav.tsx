@@ -87,14 +87,17 @@ export function DocsNav(props: {
           onPage={props.onPage}
         />
       )}
-      <div className="hs-scroll hs-nav-scroll">
+      <div className="hs-scroll hs-nav-scroll hs-docs-nav-scroll">
         {query ? (
           groups.length === 0 ? (
             <NavHeader first>Nothing matches</NavHeader>
           ) : (
             groups.map((group, i) => (
               <div key={group.root.slug}>
-                <NavHeader first={i === 0}>{group.root.title}</NavHeader>
+                <NavHeader first={i === 0}>
+                  <DocsIcon name={group.root.icon} size={14} />
+                  {group.root.title}
+                </NavHeader>
                 {group.hits.map((hit) => (
                   <Row
                     key={hit.key}
