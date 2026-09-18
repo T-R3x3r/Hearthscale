@@ -1295,7 +1295,7 @@
 }
 
 .site-enterprise-block .site-note {
-  max-width: none;
+  max-width: 54ch;
 }
 
 .site-enterprise-block .site-glass-link {
