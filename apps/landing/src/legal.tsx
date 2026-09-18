@@ -2,15 +2,13 @@
  * The two legal pages, as text: what the privacy policy and the terms of
  * service say. Each is a title, the date it was last changed, and sections
  * of paragraphs and lists, closed by the contact section the page draws
- * with its link. The governing law in square brackets is the operator's to
- * fill in before the pages are published.
+ * with its link.
  */
 export const LEGAL_UPDATED = '18 September 2026';
 
 export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
 export const CONTACT_NAME = 'X / Twitter';
-export const GOVERNING_LAW = '[governing law and place of jurisdiction]';
 
 export interface LegalSection {
   heading: string;
@@ -240,7 +238,9 @@ export const TERMS: LegalText = {
     },
     {
       heading: 'Governing Law',
-      body: [`These Terms are governed by ${GOVERNING_LAW}.`],
+      body: [
+        'These Terms are governed by applicable law in the jurisdiction where the developers are located. Any disputes arising from these Terms or your use of the Application shall be resolved in accordance with that jurisdiction’s laws.',
+      ],
     },
     {
       heading: 'Changes to These Terms',

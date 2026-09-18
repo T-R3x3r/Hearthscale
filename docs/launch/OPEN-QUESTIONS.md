@@ -4428,7 +4428,8 @@ Chat's pages and in Hearthscale's words: local by design, an optional account
 and exactly what it stores, the sign-in providers, the reset mail, the
 Marketplace, the paid plans, and the limits of liability. They stand without
 the navigation bar and with the footer, like the sign-in page. The operator is
-Simon Ole Wagenfuehrer and the contact is X / Twitter, https://x.com/HearthscaleAI;
-the governing law stands in square brackets until Simon fills it.
+Simon Ole Wagenfuehrer, the contact is X / Twitter, https://x.com/HearthscaleAI,
+and the governing law is that of the jurisdiction where the developers are
+located, as Atomic Chat words it.
 `/legal/security` from Q30 is not written. Google's consent screen is pointed
 at the two addresses once the site is deployed.
