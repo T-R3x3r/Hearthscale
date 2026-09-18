@@ -103,7 +103,7 @@ for (const { page, file, path, description, index = true } of PAGES) {
     doc = doc
       .replace(/\s*<link rel="canonical"[^>]*\/>/, '')
       .replace(/\s*<link rel="alternate" type="text\/markdown"[^>]*\/>/, '')
-      .replace(/\s*<meta (property="og:|name="twitter:)[^>]*\/>/g, '')
+      .replace(/\s*<meta\s+(property="og:|name="twitter:)[^>]*\/>/g, '')
       .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
       .replace(
         '<meta name="viewport"',
@@ -119,7 +119,7 @@ const missing = shell
   .replace(/<title>[^<]*<\/title>/, `<title>${title('not-found')}</title>`)
   .replace(/\s*<link rel="canonical"[^>]*\/>/, '')
   .replace(/\s*<link rel="alternate" type="text\/markdown"[^>]*\/>/, '')
-  .replace(/\s*<meta (property="og:|name="twitter:)[^>]*\/>/g, '')
+  .replace(/\s*<meta\s+(property="og:|name="twitter:)[^>]*\/>/g, '')
   .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
   .replace(
     '<meta name="viewport"',
