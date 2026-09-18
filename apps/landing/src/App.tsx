@@ -129,7 +129,7 @@ function useReveal() {
           if (!entry.isIntersecting) continue;
           const el = entry.target as HTMLElement;
           if (el.classList.contains('site-reveal-late') && performance.now() - opened < 500) {
-            el.style.setProperty('--wait', '3.5s');
+            el.style.setProperty('--wait', '2.5s');
           }
           el.dataset.revealed = 'true';
           observer.unobserve(el);
