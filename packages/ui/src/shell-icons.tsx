@@ -294,9 +294,7 @@ export const SkillsGlyph = remix('skills', 'receipt-fill');
 /** An update ready to download. @category Icons */
 export const UpdateGlyph = remix('update', 'download-2-fill');
 /** Take a catalogue entry onto this machine. @category Icons */
-export const DownloadGlyph = remix('download', 'download-fill');
-/** A download, drawn in line, for a row that is one. @category Icons */
-export const DownloadLineGlyph = remix('download-line', 'download-2-line');
+export const DownloadGlyph = remix('download', 'download-2-line');
 const PROGRESS = [
   remix('progress-1', 'progress-1-fill'),
   remix('progress-2', 'progress-2-fill'),

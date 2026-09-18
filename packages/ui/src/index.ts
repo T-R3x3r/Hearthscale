@@ -139,7 +139,6 @@ export {
   SkillsGlyph,
   UpdateGlyph,
   DownloadGlyph,
-  DownloadLineGlyph,
   ProgressGlyph,
   RestartGlyph,
   ServerGlyph,
