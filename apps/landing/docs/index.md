@@ -24,7 +24,7 @@ one of them.
 
 These pages describe the client as it ships. Each one is also available as
 plain markdown at its own address with `.md` appended, for example
-[/docs/keyboard/index.md](/docs/keyboard.md).
+[/docs/keyboard.md](/docs/keyboard.md).
 
 Start here:
 

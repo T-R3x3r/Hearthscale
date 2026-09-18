@@ -112,7 +112,10 @@ import type { ReviewComment } from '../review.ts';
 import { AppOnboarding, ClientOnboarding } from './onboarding/Onboarding.tsx';
 import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
-import { helpUrl } from './docs.ts';
+import { DocsNav } from './docs/DocsNav.tsx';
+import { DocsView } from './docs/DocsView.tsx';
+import { fetchManifest, type DocsManifest } from './docs/manifest.ts';
+import { helpTarget, type DocsTarget } from './docs/targets.ts';
 import {
   bindingOf,
   comboFromEvent,
@@ -294,6 +297,10 @@ export function Shell() {
     query: string;
     reveal: string | null;
   } | null>(null);
+  /** The documentation on screen, over whatever was there. */
+  const [docs, setDocs] = useState<DocsTarget | null>(null);
+  const [docsQuery, setDocsQuery] = useState('');
+  const [manifest, setManifest] = useState<DocsManifest | 'failed' | null>(null);
   /** The walkthrough on screen, and nothing else while one is: the
    *  client's own first run until this install has finished it, an app's
    *  introduction, and either one again on demand from settings. */
@@ -637,6 +644,20 @@ export function Shell() {
     setSettings({ page: lastSettingsPage.current, query: '', reveal });
   };
   const closeSettings = () => setSettings(null);
+  const openDocs = (target: DocsTarget) => {
+    setDocs(target);
+    setDocsQuery('');
+  };
+  const closeDocs = () => setDocs(null);
+  const readManifest = () => {
+    setManifest(null);
+    fetchManifest().then(setManifest, () => setManifest('failed'));
+  };
+  // The manifest is read when the documentation first opens, and again
+  // only on demand.
+  useEffect(() => {
+    if (docs && manifest === null) readManifest();
+  }, [docs]);
   const setSettingsPage = (page: string) => {
     lastSettingsPage.current = page;
     setSettings({ page, query: '', reveal: null });
@@ -1213,6 +1234,34 @@ export function Shell() {
     if (project) setOpenProjects((m) => ({ ...m, [project]: true }));
   };
 
+  // A `hearthscale://prompt?text=…` link from elsewhere on the machine
+  // starts a session in the open app with the text as its draft, over any
+  // mode that was on screen.
+  const openPrompt = useRef<(text: string) => void>(() => {});
+  openPrompt.current = (text) => {
+    const app = selAppId ?? shellApps[0]?.id;
+    if (!app) return;
+    setDocs(null);
+    setSettings(null);
+    newSession(app);
+    setMemory((m) => ({ ...m, [`new:${app}`]: { ...(m[`new:${app}`] ?? {}), draft: text } }));
+  };
+  useEffect(
+    () =>
+      window.hearthscale.onOpenUrl((link) => {
+        let url: URL;
+        try {
+          url = new URL(link);
+        } catch {
+          return;
+        }
+        const text = url.searchParams.get('text');
+        if (url.protocol === 'hearthscale:' && url.host === 'prompt' && text)
+          openPrompt.current(text);
+      }),
+    [],
+  );
+
   const ensureSession = async () => {
     if (selSession) return selSession;
     if (!selAppId) throw new Error('no app to open a session in');
@@ -1279,14 +1328,29 @@ export function Shell() {
 
         <TitleBar
           onAccount={() => void openAccount()}
-          onHelp={() => void window.hearthscale.openExternal(helpUrl(settings?.page ?? null, apps))}
+          onHelp={() => openDocs(helpTarget(settings?.page ?? null, apps))}
           settingsOpen={settings !== null}
-          onSettings={() => (settings ? closeSettings() : openSettings())}
+          onSettings={() => {
+            setDocs(null);
+            if (settings) closeSettings();
+            else openSettings();
+          }}
         />
 
         <div className="hs-frame-body">
           <div className="hs-side">
-            {settings ? (
+            {docs ? (
+              <DocsNav
+                collapsed={collapsed}
+                manifest={typeof manifest === 'object' ? manifest : null}
+                slug={docs.slug}
+                query={docsQuery}
+                onQuery={setDocsQuery}
+                onPage={(slug, hash) => setDocs({ slug, hash })}
+                onLink={(href) => void window.hearthscale.openExternal(href)}
+                onBack={closeDocs}
+              />
+            ) : settings ? (
               <SettingsNav
                 collapsed={collapsed}
                 apps={apps}
@@ -1375,7 +1439,19 @@ export function Shell() {
 
           <div className="hs-window-wrap">
             <div className="hs-window">
-              {settings ? (
+              {docs ? (
+                <DocsView
+                  manifest={manifest}
+                  onRetry={readManifest}
+                  slug={docs.slug}
+                  hash={docs.hash}
+                  collapsed={collapsed}
+                  onToggleCollapsed={() => setCollapsed((c) => !c)}
+                  onPage={(slug, hash) => setDocs({ slug, hash })}
+                  onExternal={(url) => void window.hearthscale.openExternal(url)}
+                  onClose={closeDocs}
+                />
+              ) : settings ? (
                 <PlatformEvents.Provider value={subscribeTurn}>
                   <SettingsView
                     page={settings.page}
@@ -1393,6 +1469,7 @@ export function Shell() {
                     onAppsChanged={() => void listApps().then(setApps)}
                     onConnectorsChanged={refreshConnectors}
                     onWalkthrough={(app) => setWalk({ app })}
+                    onDocs={openDocs}
                   />
                 </PlatformEvents.Provider>
               ) : (

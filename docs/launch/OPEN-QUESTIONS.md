@@ -4461,6 +4461,9 @@ fence and a heading with its own `{#id}`. Every address is slashless:
 `/docs/manifest.json` the tree with every page's headings, for the desktop
 client. The docs pages carry no nav bar and no footer. This supersedes plan
 11's "no search", "no copy button" and "no in-app documentation viewer":
-the client will show the same pages inside the app, read live from the
-site, and register `hearthscale://` so the "Open" menu can reach it.
+the client shows the same pages in a documentation mode of its own — the
+Help button and every `?` open it, the sidebar holds the chapters and a
+search over titles and headings, the page is read live from the site —
+and registers `hearthscale://`, answering `prompt?text=…` with a new
+session that carries the text as its draft.
 

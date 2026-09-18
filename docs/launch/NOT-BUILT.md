@@ -43,8 +43,11 @@ this register carries: the documentation is built again at `/docs` in the
 Fumadocs shape (2026-09-18: sidebar, search, contents column, Copy Markdown,
 Open menu, Markdown twins, `manifest.json`), and the Help button and the `?`
 links of 11-5 and 11-6 produce the slashless `https://hearthscale.com/docs/…`
-URLs it answers; the in-app viewer and the `hearthscale://` scheme the Open
-menu names are not built yet; `app.schema.json` is served at no `$id`; the `/legal/…` pages 03-7 waits on
+URLs it answers, inside the client's own documentation mode, which reads the
+site's manifest and Markdown live; the client answers
+`hearthscale://prompt?text=…` for the Open menu, registered by packaged
+builds and checked in a dev run only, never yet from an installed build;
+`app.schema.json` is served at no `$id`; the `/legal/…` pages 03-7 waits on
 have no host. The design-system components only the site rendered
 (`ChatBubble`, `HearthAvatar` and its rig, `StatusDot`, `MenuGlyph`,
 `ChevronUpGlyph`) went with it; the remote design project still shows their

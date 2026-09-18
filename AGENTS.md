@@ -205,8 +205,10 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo run --featur
 
 ### What is currently red
 
-- The "Open in Hearthscale" entry of the documentation's Open menu names
-  `hearthscale://prompt?text=…`, which no build of the client registers yet.
+- `hearthscale://prompt?text=…` is registered by packaged builds of the
+  client and answered by the running one; no installed build has been
+  checked with it yet, and the documentation's other Open targets (ChatGPT,
+  Claude, Cursor) are untested links.
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check` and
   `cargo check --workspace` are clean.
 

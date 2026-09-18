@@ -167,7 +167,6 @@ writeFileSync(
         description,
         headings,
         crumbs,
-        markdown: `${ORIGIN}${path}.md`,
       })),
     },
     null,

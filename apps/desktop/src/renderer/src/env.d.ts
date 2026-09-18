@@ -97,6 +97,7 @@ interface Window {
     userThemes(): string[];
     deleteTheme(folder: string): void;
     onThemesChanged(fn: () => void): () => void;
+    onOpenUrl(fn: (url: string) => void): () => void;
     themesDir: string;
     iconsDir: string;
     fontsDir: string;

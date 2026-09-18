@@ -751,10 +751,32 @@ async function start(): Promise<void> {
       { label: 'Quit Hearthscale', click: () => void quit() },
     ]),
   );
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
     win.show();
     win.focus();
+    const url = linkIn(argv);
+    if (url) openLink(url);
   });
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    openLink(url);
+  });
+  // A `hearthscale://` link reaches the shell once it listens; one that
+  // arrived first waits for that.
+  let pendingLink = linkIn(process.argv);
+  let shellListens = false;
+  const openLink = (url: string) => {
+    win.show();
+    win.focus();
+    if (shellListens) win.webContents.send('hs:open-url', url);
+    else pendingLink = url;
+  };
+  ipcMain.on('hs:open-url-ready', () => {
+    shellListens = true;
+    if (pendingLink) win.webContents.send('hs:open-url', pendingLink);
+    pendingLink = null;
+  });
+  if (app.isPackaged) app.setAsDefaultProtocolClient(SCHEME);
 
   // Closing the window never stops serving: the platform, the app hosts and
   // the schedules keep running, and the tray is how the window comes back.
@@ -864,6 +886,14 @@ async function start(): Promise<void> {
       }
     });
   }
+}
+
+/** The scheme other programs open the client through. */
+const SCHEME = 'hearthscale';
+
+/** The `hearthscale://` address among a launch's arguments, if any. */
+function linkIn(argv: string[]): string | null {
+  return argv.find((arg) => arg.startsWith(`${SCHEME}://`)) ?? null;
 }
 
 // One client per user: a second start hands off to the running one, which

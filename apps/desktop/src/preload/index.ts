@@ -230,6 +230,17 @@ contextBridge.exposeInMainWorld('hearthscale', {
       ipcRenderer.off('hs:themes', listener);
     };
   },
+  /** A `hearthscale://` address the machine handed the client, from a
+   *  link elsewhere. Subscribing also asks for one that arrived before
+   *  the shell was listening. Returns the way to stop listening. */
+  onOpenUrl: (fn: (url: string) => void): (() => void) => {
+    const listener = (_event: unknown, url: string) => fn(url);
+    ipcRenderer.on('hs:open-url', listener);
+    ipcRenderer.send('hs:open-url-ready');
+    return () => {
+      ipcRenderer.off('hs:open-url', listener);
+    };
+  },
   /** The user's themes folder, where a new one is dropped. */
   themesDir,
   /** The drop-in folders for icon sets and fonts. */

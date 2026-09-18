@@ -15,7 +15,7 @@ import {
   ShellConfirm,
   TrashGlyph,
 } from '@hearthscale/ui';
-import { docsUrl } from '../../docs.ts';
+import { docsTarget, type DocsTarget } from '../../docs/targets.ts';
 import { formatBytes } from '../format.ts';
 import {
   getHello,
@@ -32,7 +32,13 @@ import { LevelRow } from '../LevelRow.tsx';
 import { SandboxCard } from '../SandboxCard.tsx';
 import { FileGrantDialog } from '../FileGrantDialog.tsx';
 
-export function PermissionsPage({ reveal }: { reveal: string | null }) {
+export function PermissionsPage({
+  reveal,
+  onDocs,
+}: {
+  reveal: string | null;
+  onDocs: (target: DocsTarget) => void;
+}) {
   const { levels, set } = useLevels(useContext(PlatformEvents));
   const [pickerMenu, setPickerMenu] = useState<MenuAnchor | null>(null);
   const [paths, setPaths] = useState<string[]>([]);
@@ -69,7 +75,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
         <SandboxCard
           sandbox={sandbox}
           onSetUp={refresh}
-          helpOpen={() => void window.hearthscale.openExternal(docsUrl('permissions', 'sandbox'))}
+          helpOpen={() => onDocs(docsTarget('permissions', 'sandbox'))}
         />
       )}
 
@@ -77,7 +83,7 @@ export function PermissionsPage({ reveal }: { reveal: string | null }) {
         <LevelRow
           levels={levels}
           onChange={(l) => set(undefined, l)}
-          helpOpen={() => void window.hearthscale.openExternal(docsUrl('permissions', 'level'))}
+          helpOpen={() => onDocs(docsTarget('permissions', 'level'))}
         />
       )}
 

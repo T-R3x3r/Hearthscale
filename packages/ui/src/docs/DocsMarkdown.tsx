@@ -36,11 +36,15 @@ import { remarkDocsDirectives, remarkHeadingIds } from './content.js';
 export function DocsMarkdown({
   source,
   onNavigate,
+  onExternal,
 }: {
   source: string;
   /** Called with a same-site link's address when it is clicked, in place
    *  of the browser's own navigation. */
   onNavigate?: (href: string) => void;
+  /** Called with another site's address when it is clicked, in place of
+   *  a new tab: a host with no tabs of its own hands the link out. */
+  onExternal?: (href: string) => void;
 }) {
   const components: Components = {
     h1: heading(1),
@@ -65,18 +69,19 @@ export function DocsMarkdown({
     a({ href, children, ...rest }) {
       const origin = typeof location === 'undefined' ? '' : location.origin;
       const external = /^[a-z]+:/i.test(href ?? '') && !(origin && href?.startsWith(origin));
-      const props: AnchorHTMLAttributes<HTMLAnchorElement> = external
-        ? { target: '_blank', rel: 'noreferrer' }
-        : {};
+      const props: AnchorHTMLAttributes<HTMLAnchorElement> =
+        external && !onExternal ? { target: '_blank', rel: 'noreferrer' } : {};
       return (
         <a
           {...rest}
           {...props}
           href={href}
           onClick={(event) => {
-            if (!onNavigate || external || !href || event.metaKey || event.ctrlKey) return;
+            if (!href || event.metaKey || event.ctrlKey) return;
+            const handler = external ? onExternal : onNavigate;
+            if (!handler) return;
             event.preventDefault();
-            onNavigate(href);
+            handler(href);
           }}
         >
           {children}

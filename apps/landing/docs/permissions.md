@@ -35,10 +35,10 @@ Each one names itself:
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `PERMISSION · FILE WRITE`           | A tool would write or change a file that no permission covers                                             |
 | `PERMISSION · RUN COMMAND`          | A shell command the agent wants to run. The label says `(UNSANDBOXED)` where the fence is not holding     |
-| `PERMISSION · PROTECTED PATH`       | Anything reads a path in the protected set — see [the floor](/docs/permissions#floor)                    |
+| `PERMISSION · PROTECTED PATH`       | Anything reads a path in the protected set — see [the floor](/docs/permissions#floor)                     |
 | `PERMISSION · SANDBOX`              | A fenced command tried to leave its fence. `NOT PRE-CHECKED` where the command was too long to read first |
 | `PERMISSION · YOUR BROWSER PROFILE` | An app would read websites through your own signed-in browser profile                                     |
-| `PERMISSION · CONNECTOR`            | An app would call a [connector's](/docs/connectors) tools for the first time                             |
+| `PERMISSION · CONNECTOR`            | An app would call a [connector's](/docs/connectors) tools for the first time                              |
 | `PERMISSION · ANOTHER APP`          | An app would start a conversation inside another app                                                      |
 
 A card the platform raises outside any conversation — opening a

@@ -36,12 +36,14 @@ technically readable, and reading it is the same act `PLATFORM.md` §1 rules
 out for other products' on-disk tokens. _Trigger:_ a supported, documented
 export from the user's main browser.
 
-**Deep links (`hearthscale://`).** Any link on the machine opens the client at
-a session, a settings section or an app view; apps register routes for their
-own views. The notification click of `PLATFORM.md` Slice 7 opens a session
-through the client directly and needs no scheme. _Trigger:_ a second emitter
-outside the client — the website's feedback button, or an app that registers a
-route.
+**Deep-link routes beyond the prompt.** The client registers `hearthscale://`
+and answers one route, `prompt?text=…`, which the documentation's "Open in
+Hearthscale" uses. A link that opens the client at a session, a settings
+section or an app view, and routes an app registers for its own views, are
+not built. The notification click of `PLATFORM.md` Slice 7 opens a session
+through the client directly and needs no scheme. _Trigger:_ an emitter that
+needs one of those routes — the website's feedback button, or an app that
+registers a route.
 
 **File watchers and webhooks as trigger types.** The scheduler fires on time
 today; a watched folder or an inbound webhook are the same trigger shape with

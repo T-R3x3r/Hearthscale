@@ -12,6 +12,7 @@ import { GearGlyph, SideNarrowGlyph, SideWideGlyph, Tip } from '@hearthscale/ui'
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { appOfPage, pageName } from './corePages.tsx';
 import type { SettingsHit } from './search.ts';
+import type { DocsTarget } from '../docs/targets.ts';
 import { AppPage } from './pages/App.tsx';
 import { AppearancePage } from './pages/Appearance.tsx';
 import { ConnectorsPage } from './pages/Connectors.tsx';
@@ -42,6 +43,8 @@ export function SettingsView(props: {
   /** Opens a walkthrough: the client's own first run for null, and an
    *  app's introduction for its id. */
   onWalkthrough: (app: string | null) => void;
+  /** Opens a page of the documentation over the settings. */
+  onDocs: (target: DocsTarget) => void;
 }) {
   const keyOverrides = useKeybindingOverrides();
   const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
@@ -139,7 +142,7 @@ export function SettingsView(props: {
   ) : props.page === 'keys' ? (
     <KeybindingsPage />
   ) : props.page === 'providers' ? (
-    <ProvidersPage catalog={props.catalog} />
+    <ProvidersPage catalog={props.catalog} onDocs={props.onDocs} />
   ) : root === 'connectors' ? (
     <ConnectorsPage
       apps={props.apps}
@@ -152,7 +155,7 @@ export function SettingsView(props: {
       onOpen={(name) => props.onPage(name ? `skills/${name}` : 'skills')}
     />
   ) : props.page === 'permissions' ? (
-    <PermissionsPage reveal={flash} />
+    <PermissionsPage reveal={flash} onDocs={props.onDocs} />
   ) : root === 'market' ? (
     <MarketplacePage
       apps={props.apps}

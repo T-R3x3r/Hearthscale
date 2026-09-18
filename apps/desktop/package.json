@@ -159,6 +159,14 @@
       "perMachine": false,
       "differentialPackage": true
     },
+    "protocols": [
+      {
+        "name": "Hearthscale",
+        "schemes": [
+          "hearthscale"
+        ]
+      }
+    ],
     "npmRebuild": false,
     "publish": {
       "provider": "github",
