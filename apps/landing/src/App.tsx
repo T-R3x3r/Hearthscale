@@ -808,11 +808,11 @@ function lastUsedMethod(): string | null {
  * Log in or sign up, and, signed in, log out or delete the account. The
  * session and the methods on offer are read from the api once the page is
  * in the browser; until then the page stands as built, signed out, with
- * the email form alone.
+ * every method.
  */
 function Account() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
-  const [social, setSocial] = useState<SocialId[]>([]);
+  const [social, setSocial] = useState<SocialId[]>(SOCIAL.map(({ id }) => id));
   const [lastUsed, setLastUsed] = useState<string | null>(null);
   const [mode, setMode] = useState<'in' | 'up'>('in');
   const [email, setEmail] = useState('');
@@ -828,7 +828,7 @@ function Account() {
       api('/sign-in/methods'),
     ]);
     setSession(current.ok && current.data ? (current.data as Session) : null);
-    setSocial(methods.ok ? methods.data.social : []);
+    if (methods.ok) setSocial(methods.data.social);
     setLastUsed(lastUsedMethod());
   };
   useEffect(() => {
@@ -914,7 +914,7 @@ function Account() {
   return (
     <section className="site-wrap site-signin site-reveal">
       <div className="site-reveal-item">
-        <Mark width={54} height={42} />
+        <Mark width={72} height={56} />
       </div>
       {session ? (
         <>
@@ -987,13 +987,6 @@ function Account() {
           >
             Log in or sign up
           </h1>
-          <p
-            className="site-tier-lead site-reveal-item"
-            style={{ '--delay': '0.1s' } as React.CSSProperties}
-          >
-            Link your computers, support Hearthscale, or buy a licence. Nothing on your computer
-            needs an account.
-          </p>
           {notice && <p className="site-tier-note">{notice}</p>}
           {social.length > 0 && (
             <div className="site-stack">
@@ -1131,7 +1124,13 @@ function App({
         <div className="site-tint" />
       </div>
       <div className="site-grain" aria-hidden="true" />
-      <Nav page={page} />
+      {page === 'account' ? (
+        <a href="/" className="site-signin-brand" aria-label="Hearthscale">
+          <Lockup />
+        </a>
+      ) : (
+        <Nav page={page} />
+      )}
       <main>
         {page === 'home' && (
           <>
@@ -1146,7 +1145,7 @@ function App({
         {page === 'account' && <Account />}
         {page === 'not-found' && <NotFound />}
       </main>
-      <Footer scheme={scheme} onScheme={onScheme} />
+      {page !== 'account' && <Footer scheme={scheme} onScheme={onScheme} />}
     </>
   );
 }

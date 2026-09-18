@@ -1080,17 +1080,38 @@
   white-space: nowrap;
 }
 
-/* ── Account: log in or sign up, one narrow column; signed in, log out or
-      delete ────────────────────────────────────────────────────────────── */
+/* ── Account: log in or sign up, one narrow column standing alone in the
+      viewport, the lockup in the corner; signed in, log out or delete ─── */
+
+.site-signin-brand {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  height: 72px;
+  padding: 0 18px;
+  zoom: 1.2;
+  color: inherit;
+  text-decoration: none;
+}
 
 .site-signin {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
   gap: 14px;
   width: min(380px, calc(100% - 48px));
-  padding: 150px 0 180px;
+  min-height: calc(100dvh / var(--z));
+  padding: 72px 0 40px;
+  box-sizing: border-box;
+}
+
+.site-signin .site-tier-title {
+  margin-bottom: 8px;
 }
 
 .site-signin .site-stack {
