@@ -1106,12 +1106,12 @@
   gap: 14px;
   width: min(380px, calc(100% - 48px));
   min-height: calc(100dvh / var(--z));
-  padding: 72px 0 40px;
+  padding: 52px 0 20px;
   box-sizing: border-box;
 }
 
 .site-signin .site-tier-title {
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 
 .site-signin-body {
@@ -1120,6 +1120,14 @@
   align-items: center;
   gap: 10px;
   width: 100%;
+}
+
+.site-signin-lead {
+  margin: -6px 0 6px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--mut);
+  text-wrap: pretty;
 }
 
 .site-signin .site-stack {
@@ -1244,7 +1252,7 @@
 
 /* The terms stand well apart from the form. */
 .site-signin-body > .site-tier-note:last-child {
-  margin-top: 28px;
+  margin-top: 22px;
 }
 
 .site-signin .site-tier-note a {

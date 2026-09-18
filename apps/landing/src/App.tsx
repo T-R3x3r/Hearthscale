@@ -1081,6 +1081,10 @@ function Account() {
     title = 'Log in or sign up';
     body = (
       <>
+        <p className="site-signin-lead">
+          A Hearthscale account allows you to seamlessly connect Hearthscale devices, purchase apps
+          &amp; licenses. Creating an account is not required to download or use the app.
+        </p>
         {notice && <p className="site-tier-note">{notice}</p>}
         {social.length > 0 && (
           <div className="site-stack">
