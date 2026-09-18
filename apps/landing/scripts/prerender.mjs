@@ -30,7 +30,7 @@ const PAGES = [
   },
 ];
 
-const { render } = await import(
+const { render, faqStructuredData } = await import(
   pathToFileURL(join(tmpdir(), 'hearthscale-landing-ssr', 'entry-server.js')).href
 );
 const shell = readFileSync(new URL('index.html', dist), 'utf8');
@@ -55,7 +55,12 @@ for (const { page, file, path, title, description } of PAGES) {
       .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${description}$2`)
       .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${title}$2`)
       .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${description}$2`)
-      .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '');
+      .replace(
+        /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
+        page === 'pricing'
+          ? `<script type="application/ld+json">${faqStructuredData()}</script>`
+          : '',
+      );
   }
   writeFileSync(new URL(`${file}.html`, dist), doc);
   writeFileSync(new URL(`${file}.md`, dist), markdown(html, path));

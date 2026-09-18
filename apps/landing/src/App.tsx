@@ -397,7 +397,9 @@ function Plan({
   );
 }
 
-const FAQ: { question: string; answer: string }[] = [
+/** The pricing questions and their answers, rendered on the page and
+ *  written into its structured data by the build. */
+export const FAQ: { question: string; answer: string }[] = [
   {
     question: 'Do I have to pay for commercial use?',
     answer:
