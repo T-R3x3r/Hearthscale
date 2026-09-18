@@ -175,18 +175,25 @@ export function DocsView(props: {
         ))}
         {page && typeof body === 'object' && body?.slug === page.slug && (
           <span
-            className="hs-hovbox hs-settings-home"
-            style={{ marginLeft: 'auto' }}
+            className="hs-glassbtn hs-hovink hs-inktext"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              height: 26,
+              margin: '0 8px 0 auto',
+              padding: '0 10px',
+              fontSize: 'var(--fs-sm)',
+              cursor: 'pointer',
+            }}
             onClick={() =>
               props.onAsk(
                 `Read ${DOCS_ORIGIN}${page.path}, I want to ask questions about it. Every page of the documentation is listed at ${DOCS_ORIGIN}/llms.txt, and each one is Markdown at its address with .md appended.\n\n---\n\n${body.text}`,
               )
             }
           >
-            <span className="hs-settings-home-mark">
-              <DocsIcon name="chat-3-line" size={16} />
-            </span>
-            <span className="hs-toolbar-label">Ask Ash</span>
+            <DocsIcon name="chat-3-line" size={13} />
+            Ask Ash
           </span>
         )}
       </div>

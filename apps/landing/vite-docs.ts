@@ -21,12 +21,13 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
-import { outline, parseFrontMatter } from '@hearthscale/ui/docs';
+import { markdownTwin, outline, parseFrontMatter } from '@hearthscale/ui/docs';
 import type { DocsNode, DocsPage, DocsRoot } from './src/docs/model.ts';
 
 const ID = 'virtual:hearthscale-docs';
 const RESOLVED = '\0' + ID;
 const ROOT = fileURLToPath(new URL('./docs/', import.meta.url));
+const ORIGIN = 'https://hearthscale.com';
 
 interface Meta {
   title?: string;
@@ -188,6 +189,18 @@ export function docsPlugin(): Plugin {
       return `export const roots = ${JSON.stringify(roots)};\nexport const pages = roots.flatMap((root) => root.pages);`;
     },
     configureServer(server) {
+      // The Markdown twin of each page, at its address with `.md`
+      // appended, as the built site serves it.
+      server.middlewares.use((req, res, next) => {
+        const match = /^\/docs\/(.+)\.md$/.exec(req.url ?? '');
+        if (!match) return next();
+        const page = readDocs()
+          .flatMap((root) => root.pages)
+          .find((entry) => entry.slug === match[1]);
+        if (!page) return next();
+        res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+        res.end(markdownTwin(page, ORIGIN));
+      });
       server.watcher.add(ROOT);
       const changed = (file: string) => {
         if (!file.startsWith(ROOT.replace(/[\\/]+$/, '') + sep)) return;

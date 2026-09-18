@@ -4487,3 +4487,9 @@ search over titles and headings, the page is read live from the site —
 and registers `hearthscale://`, answering `prompt?text=…` with a new
 session that carries the text as its draft.
 
+## One accent in both schemes — 2026-09-18
+
+The accent is `#ff9d2e` in the light scheme as in the dark: the link
+underlines, the contents line, the switches and the window frame carry
+the same gold everywhere, on the site and in the client. The light
+scheme's darker orange is gone.

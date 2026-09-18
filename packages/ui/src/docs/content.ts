@@ -165,6 +165,19 @@ export function remarkCodeTabs() {
   };
 }
 
+/**
+ * A page as one Markdown file, read away from the site: the title as a
+ * heading, the description, and the body with every picture named in
+ * full at `origin`.
+ */
+export function markdownTwin(
+  page: { title: string; description: string; body: string },
+  origin: string,
+): string {
+  const body = page.body.replace(/!\[([^\]]*)\]\(\//g, `![$1](${origin}/`);
+  return `# ${page.title}\n\n${page.description ? `${page.description}\n\n` : ''}${body}`;
+}
+
 export interface Heading {
   depth: number;
   id: string;

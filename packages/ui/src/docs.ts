@@ -3,6 +3,7 @@
  * holds, for a build that lays pages out and an index that searches them.
  */
 export {
+  markdownTwin,
   outline,
   parseFrontMatter,
   remarkCodeTabs,

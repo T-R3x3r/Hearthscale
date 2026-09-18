@@ -768,12 +768,13 @@ function Actions({ page }: { page: DocsPage }) {
             trailing={leaves}
             onClick={() => {
               setMenu(null);
-              window.open(`${url}.md`, '_blank', 'noopener');
+              window.open(`${page.path}.md`, '_blank', 'noopener');
             }}
           />
           <MItem
             icon={<Mark width={15} height={12} />}
             label="Open in Hearthscale"
+            trailing={<DocsIcon name="computer-line" size={13} />}
             onClick={() => {
               setMenu(null);
               location.href = `hearthscale://prompt?text=${prompt}`;

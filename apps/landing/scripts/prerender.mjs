@@ -12,6 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { markdownTwin } from '@hearthscale/ui/docs';
 
 const ORIGIN = 'https://hearthscale.com';
 const dist = new URL('../dist/', import.meta.url);
@@ -151,13 +152,7 @@ for (const page of docsPages) {
     )
     .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '');
   writeFileSync(new URL(`${file}.html`, dist), doc);
-  // The Markdown twin is read away from the site, so a picture on it
-  // names the site in full.
-  const body = page.body.replace(/!\[([^\]]*)\]\(\//g, `![$1](${ORIGIN}/`);
-  writeFileSync(
-    new URL(`${file}.md`, dist),
-    `# ${page.title}\n\n${page.description ? `${page.description}\n\n` : ''}${body}`,
-  );
+  writeFileSync(new URL(`${file}.md`, dist), markdownTwin(page, ORIGIN));
 }
 writeFileSync(
   new URL('docs/manifest.json', dist),

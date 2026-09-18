@@ -22,6 +22,7 @@ export const DOCS_ICONS = new Set([
   docsIcon('arrow-right-line'),
   docsIcon('book-open-line'),
   docsIcon('chat-3-line'),
+  docsIcon('computer-line'),
   docsIcon('check-line'),
   docsIcon('checkbox-circle-line'),
   docsIcon('close-circle-line'),

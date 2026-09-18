@@ -53,7 +53,7 @@ export const BUILT_IN = {
     text: '#15181f',
     mut: '#4c5260',
     capt: '#b0b5be',
-    accent: '#cf7514',
+    accent: '#ff9d2e',
   },
 };
 
