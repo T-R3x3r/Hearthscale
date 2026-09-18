@@ -87,7 +87,7 @@ const SERVER_DOWNLOAD: Partial<Record<Os, string>> = {
 /** One platform's mark. The Windows tile carries its own white square, so
  *  it is drawn larger than the bare Apple and Linux marks. */
 function PlatformMark({ os, small = false }: { os: Os; small?: boolean }) {
-  const size = os === 'Windows' ? 24 : 18;
+  const size = os === 'Windows' ? 22 : 18;
   return <BrandMark brand={OS_MARK[os]} size={small ? size - 4 : size} />;
 }
 
