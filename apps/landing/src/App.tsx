@@ -18,7 +18,15 @@ import {
   ThemeRoot,
   type Brand,
 } from '@hearthscale/ui';
-import { LEGAL_UPDATED, PRIVACY, TERMS, type LegalText } from './legal.tsx';
+import {
+  CONTACT_NAME,
+  CONTACT_URL,
+  LEGAL_UPDATED,
+  OPERATOR,
+  PRIVACY,
+  TERMS,
+  type LegalText,
+} from './legal.tsx';
 
 /**
  * The page renders twice: once at build time to HTML, so a fetch without
@@ -1199,6 +1207,13 @@ function Legal({ text }: { text: LegalText }) {
           )}
         </section>
       ))}
+      <section>
+        <h2>{text.contactHeading}</h2>
+        <p>
+          Hearthscale is operated by {OPERATOR}. Questions? Find us on{' '}
+          <a href={CONTACT_URL}>{CONTACT_NAME}</a>.
+        </p>
+      </section>
     </article>
   );
 }

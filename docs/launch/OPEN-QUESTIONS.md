@@ -4427,8 +4427,8 @@ everything but this page.
 Chat's pages and in Hearthscale's words: local by design, an optional account
 and exactly what it stores, the sign-in providers, the reset mail, the
 Marketplace, the paid plans, and the limits of liability. They stand without
-the navigation bar and with the footer, like the sign-in page. Three facts
-are the operator's and stand in square brackets until Simon fills them: the
-operator's name and address, the contact address, and the governing law.
+the navigation bar and with the footer, like the sign-in page. The operator is
+Simon Ole Wagenfuehrer and the contact is X / Twitter, https://x.com/HearthscaleAI;
+the governing law stands in square brackets until Simon fills it.
 `/legal/security` from Q30 is not written. Google's consent screen is pointed
 at the two addresses once the site is deployed.

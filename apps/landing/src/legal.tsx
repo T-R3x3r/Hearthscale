@@ -1,13 +1,15 @@
 /**
  * The two legal pages, as text: what the privacy policy and the terms of
  * service say. Each is a title, the date it was last changed, and sections
- * of paragraphs and lists. The three facts in square brackets are the
- * operator's to fill in before the pages are published.
+ * of paragraphs and lists, closed by the contact section the page draws
+ * with its link. The governing law in square brackets is the operator's to
+ * fill in before the pages are published.
  */
 export const LEGAL_UPDATED = '18 September 2026';
 
-export const OPERATOR = '[operator name and address]';
-export const CONTACT = '[contact address]';
+export const OPERATOR = 'Simon Ole Wagenfuehrer';
+export const CONTACT_URL = 'https://x.com/HearthscaleAI';
+export const CONTACT_NAME = 'X / Twitter';
 export const GOVERNING_LAW = '[governing law and place of jurisdiction]';
 
 export interface LegalSection {
@@ -19,6 +21,7 @@ export interface LegalText {
   title: string;
   lead: string;
   sections: LegalSection[];
+  contactHeading: string;
 }
 
 export const PRIVACY: LegalText = {
@@ -129,13 +132,8 @@ export const PRIVACY: LegalText = {
         'We may update this policy. Changes are posted on this page with an updated "Last updated" date. Continued use after updates constitutes acceptance of the revised policy.',
       ],
     },
-    {
-      heading: '15. Contact',
-      body: [
-        `Hearthscale is operated by ${OPERATOR}. Questions about this policy? Contact us at ${CONTACT}.`,
-      ],
-    },
   ],
+  contactHeading: '15. Contact',
 };
 
 export const TERMS: LegalText = {
@@ -250,11 +248,6 @@ export const TERMS: LegalText = {
         'We may update these Terms. When we do, we update the "Last updated" date at the top of this page. Continued use of the Application after changes constitutes acceptance of the updated Terms.',
       ],
     },
-    {
-      heading: 'Contact',
-      body: [
-        `Hearthscale is operated by ${OPERATOR}. Questions about these Terms? Contact us at ${CONTACT}.`,
-      ],
-    },
   ],
+  contactHeading: 'Contact',
 };

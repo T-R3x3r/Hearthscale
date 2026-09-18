@@ -1308,6 +1308,10 @@
   margin-bottom: 6px;
 }
 
+.site-legal a {
+  color: var(--text);
+}
+
 /* ── The missing page ──────────────────────────────────────────────────── */
 
 .site-missing {
