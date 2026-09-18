@@ -1129,7 +1129,7 @@
 
 /* A sign-in method, or a step of one, is a button drawn as the glass row,
    its label centred; where that method was the last one used, a small
-   gold pill sits on its top-right corner, half over the edge. */
+   gold tag sits on its top-right corner, over the edge. */
 .site-signin .site-glass-link {
   position: relative;
   box-sizing: border-box;
@@ -1149,9 +1149,9 @@
 .site-signin .site-glass-link small {
   position: absolute;
   top: -10px;
-  right: 12px;
-  padding: 3px 9px;
-  border-radius: 999px;
+  right: -8px;
+  padding: 3px 8px;
+  border-radius: var(--r-ctl);
   background:
     linear-gradient(
       180deg,
