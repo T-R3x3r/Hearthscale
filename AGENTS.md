@@ -17,7 +17,7 @@ build, sign and publish a release. **Both run no tests.** Nothing is checked
 automatically — run the commands below yourself.
 
 **The plan of record is [`docs/launch/`](docs/launch/).** Its `README.md` is the
-build order, `01-…` to `12-…` are the category plans, `OPEN-QUESTIONS.md`
+build order, `01-…` to `13-…` are the category plans, `OPEN-QUESTIONS.md`
 records every decision with its date, and `NOT-BUILT.md` is the register of what
 was not built, not built as the plan wrote it, or not verified.
 [`docs/SOMEDAY.md`](docs/SOMEDAY.md) holds

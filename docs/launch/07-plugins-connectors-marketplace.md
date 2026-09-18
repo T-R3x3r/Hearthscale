@@ -1,5 +1,11 @@
 # 07 — Plugins, connectors and marketplace
 
+_2026-09-19:_ **the registry, the hosting and the publishing of this plan are
+superseded by [`13-marketplace.md`](13-marketplace.md)** — D1, D2 and D4, the
+theme section of 2026-09-10, and slices 3 (the address), 7, 8, 12 and 13. D3's
+installer, D5 to D8 and the schedules section stand. Where the two disagree,
+plan 13 wins.
+
 Date: 2026-09-05, revised 2026-09-06. Branch `feat/greenfield`, HEAD `0002c8d`.
 Repository `C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`. Every path
 below is relative to that root unless it is absolute.

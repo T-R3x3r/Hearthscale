@@ -2,8 +2,11 @@
 
 ## How to read this
 
-This folder holds twelve category plans, numbered `01` to `12`, plus this master
-plan and [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md).
+This folder holds thirteen category plans, numbered `01` to `13`, plus this
+master plan and [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md). Plan 13, the
+marketplace, was written on 2026-09-19 and replaces plan 07's registry,
+hosting and publishing design; it is the one plan written after the build of
+the other twelve.
 [`NOT-BUILT.md`](NOT-BUILT.md) is the register of what the build did not build,
 did not build as its plan wrote it, or did not verify. Each category plan states
 where the code stands today, what it copies and from whom, the design decisions
@@ -573,6 +576,28 @@ page. One conflict between plans was resolved in favour of the decided text:
 the daemon's own tier pull on an empty library (01-13) stands and the models
 step shows its progress (note Seven beside 12-2).
 
+### Phase 14 — The marketplace, live on the site and in the client
+
+**Slices.** 13-1 The entry shape, the category list, and the theme manifest
+`[agent]` · 13-2 Install means enabled, and updates apply themselves `[agent]`
+· 13-3 The catalogue address `[agent]` · 13-4 The tables and the public
+catalogue `[agent]` · 13-5 Sign in with GitHub, the submission and the
+ownership check `[agent]` · 13-6 The release watch and the scan `[agent]` ·
+13-7 The publisher dashboard `[agent]` · 13-8 Verified source through GitHub's
+runners `[blocked]` · 13-9 The store components `[agent]` · 13-10 The site's
+marketplace, rendered live by the api `[agent]` · 13-11 The desktop's store
+mode `[agent]` · 13-12 Themes in the store `[agent]` · 13-13 The documentation
+and the policies `[agent]` · 13-14 The design pass, both hosts `[needs Simon]`.
+
+**Why here.** Planned 2026-09-19, after the thirteen phases were built and the
+documentation stood in its final shape. Phase A (13-1 to 13-3) changes the
+contract and the daemon and nothing a user sees; phase B (13-4 to 13-8) is the
+registry service inside the api; phase C (13-9 to 13-13) is the surface in
+both hosts and the docs. 13-11 and 13-12 wait on 13-9; 13-10 waits on 13-4;
+13-14 is Simon's pass over the running store, as 12-1 was over the flow.
+
+**Questions first.** None.
+
 ---
 
 ## Within each category
@@ -701,6 +726,32 @@ number.
 | 12 | GitHub as the first registry connector | blocked | One click adds GitHub |
 | 13 | The publishing page and the developer policies | blocked | The store says exactly what it does and does not claim |
 
+_2026-09-19:_ slices 3 (the address), 7, 8, 12 and 13 are superseded by plan
+13; the connector row of 12 is an admin-written row there.
+
+### 13 — The marketplace
+
+Planned 2026-09-19, after the twelve; the store on the site and in the client,
+publishing without a person, and themes.
+[`13-marketplace.md`](13-marketplace.md).
+
+| # | Slice | Tag | Goal |
+| --- | --- | --- | --- |
+| 1 | The entry shape, the category list, and the theme manifest | agent | Every reader of the catalogue speaks one shape |
+| 2 | Install means enabled, and updates apply themselves | agent | One press puts the app in the sidebar; a differing version arrives by itself |
+| 3 | The catalogue address | agent | The daemon reads `hearthscale.com/api/market` |
+| 4 | The tables and the public catalogue | agent | The catalogue answers live from Postgres |
+| 5 | Sign in with GitHub, the submission and the ownership check | agent | A repository the publisher owns becomes an entry |
+| 6 | The release watch and the scan | agent | A release becomes a version, or a finding |
+| 7 | The publisher dashboard | agent | A publisher reads every finding and presses two buttons |
+| 8 | Verified source through GitHub's runners | blocked | A build that matches its source carries the mark |
+| 9 | The store components | agent | Browse and detail, host-free, in `packages/ui` |
+| 10 | The site's marketplace, rendered live by the api | agent | Every listing is a page, indexed, with no deploy |
+| 11 | The desktop's store mode | agent | The foot button opens the same store; the settings page is gone |
+| 12 | Themes in the store | agent | A theme installs, updates and leaves from its tile |
+| 13 | The documentation and the policies | agent | The docs root says what the store does and asserts |
+| 14 | The design pass, both hosts | needs Simon | The store looks like Hearthscale |
+
 ### 08 — Settings and UI polish
 
 | # | Slice | Tag | Goal |
@@ -813,7 +864,10 @@ state it dated.
 | A **public releases repository** — `T-R3x3r/hearthscale-releases` — and its PAT secret | Simon | 10-8; the feed's name is baked into every shipped `app-update.yml`, and the installer reads `latest.yml` from it |
 | A **Google OAuth client** with the local redirect URI registered, and an external consent screen Google has verified | Simon, in the Google Cloud console | 03-2b for local verification, 03-7 for the live origin |
 | A **connector GitHub App**, registered with the device flow enabled **and with the repository, issue and pull-request permissions the GitHub MCP server's tools need** — the App's own permissions and the repositories the user picks are the only bound on what a token may write | Simon | 07-5, 07-12 |
-| A **registry GitHub App** and the **`hearthscale/registry`** repository, with the App's private key in that repository's secrets, and the **`apps.hearthscale.com`** CNAME with the Pages custom-domain setting | Simon | 07-8, 07-13 |
+| A **registry GitHub App** and the **`hearthscale/registry`** repository, with the App's private key in that repository's secrets, and the **`apps.hearthscale.com`** CNAME with the Pages custom-domain setting | Simon | Nothing since 2026-09-19: plan 13 builds none of the three |
+| A **GitHub OAuth client** for sign-in on the apex, its id and secret in the api's environment | Simon | The live sign-in of 13-5; the submission and the ownership check are verified with a seeded session |
+| A **`GITHUB_TOKEN`** in the api's environment for the release watch | Simon | 13-6's cadence on the live api; the unauthenticated limit suffices for verification |
+| The **Hearthscale GitHub App** (`Contents: read`, installable by anyone) and the **`hearthscale/verify`** repository with the App's private key and the api's verify secret | Simon | 13-8 |
 | The **merge to `main`**, and the first deploy from the merged tree | Simon | 10-9's live cutover, 03-7, 11-12 |
 | A **working API key** for one OpenAI-compatible endpoint | Simon | 02-6 |
 | **Ollama and LM Studio (0.4.0 or later)** installed and running, each with a model | Simon's machine | 02-4 |
@@ -1236,6 +1290,26 @@ Nothing here is scheduled; an item cannot be both in a build order and deferred.
 | A review queue, a reviewed badge, any turnaround promise | A person to staff it |
 | Namespacing an app id by its publisher | A squatted id that matters |
 | A crawler over a GitHub topic, or any GitHub API call from a user's machine | **Never**; Search caps at 1,000 results and sees no private repository |
+
+_2026-09-19:_ the rows on download counts, paid apps, the code scan and the
+review queue are restated in plan 13's own Deferred table, which wins.
+
+### 13 — the marketplace
+
+| Item | Trigger |
+| --- | --- |
+| Hearthscale gating a paid app's run; any price on a listing | Pricing decided |
+| A webhook in place of the five-minute poll | The poll's cadence binding |
+| An upload endpoint for a publisher with no GitHub repository | A publisher who asks |
+| Sorting by GitHub's download count | The catalogue outgrowing name order |
+| Ratings and reviews | **Never** at this scale |
+| A reviewed badge, a review queue, a turnaround | A person to staff it |
+| An OSV check of a verified-source entry's lockfile | The first verified-source entry |
+| A per-entry version history | A supported major older than the current one |
+| Transfer of an entry; contributors on a listing | The first request |
+| A remote kill switch | A policy incident the "No longer listed" line cannot answer |
+| Namespacing an id by its publisher | A squatted id that matters |
+| Editorial collections beyond `featured` | The catalogue holding more than one screen |
 
 ### 08 — settings and polish
 

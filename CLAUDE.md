@@ -57,7 +57,7 @@ Remix Icon (https://remixicon.com/), named in `packages/ui/src/shell-icons.tsx`,
 never drawn by hand.
 
 **The plan of record is `docs/launch/`**: its `README.md` is the build order,
-`01-…` to `12-…` are the category plans, `OPEN-QUESTIONS.md` records every
+`01-…` to `13-…` are the category plans, `OPEN-QUESTIONS.md` records every
 decision with its date, and `NOT-BUILT.md` is the register of what was not
 built, not built as the plan wrote it, or not verified.
 `docs/SOMEDAY.md` holds deferred ideas with their

@@ -4497,3 +4497,32 @@ scheme's darker orange is gone.
 ## Task-led desktop, Server and developer guides — 2026-09-18
 
 Requested: replace the public docs with release-quality workflow guides, using LM Studio Bionic as the editorial and visual reference, with plentiful light-mode product screenshots. Cover Hearthscale Server and begin developer documentation for apps, plugins and connectors; leave CLI and Marketplace guides until those flows are ready. The content and figure conventions live in plan 11, **Task-led desktop, Server and developer guides**.
+
+## The marketplace — 2026-09-19
+
+Decided over 2026-09-18 and 2026-09-19, and written as plan 13, which replaces
+plan 07's registry, hosting and publishing design. One catalogue of four kinds —
+app, plugin, connector, theme — with kind computed and one to three categories
+per app or plugin from a fixed list, and a payment kind (free, optional, paid)
+as a disclosure and never a price. The catalogue lives in Postgres and the api
+serves it live, to the desktop at `hearthscale.com/api/market` and as the site's
+own `/marketplace` pages rendered on every request; the registry repository,
+the crawler, GitHub Pages and `apps.hearthscale.com` are not built. Publishing
+is Obsidian's shape with no human step: sign in with GitHub, submit a public
+repository once, and every release whose tag equals the manifest's version is a
+version; a five-minute conditional poll and a dashboard button find it. The
+developer's own release hosts the zip and the api records its hash; the icon,
+the screenshots and the README are files in the repository at the tag and
+nothing is mirrored. The scan reads the built code alone — the archive, the
+manifest, the imports, dynamic code, undisclosed hosts, concealment, the
+pictures — and an error withholds the version; a developer may add a source
+repository through the Hearthscale GitHub App and a build on GitHub's runner
+that matches earns the "Build verified" mark, optionally. Install means
+enabled, and an update whose facts did not widen applies itself; a widened one
+parks as before. Logos are drawn in full colour as images in the store and in
+the sidebar. Themes are a fourth kind with an id and a version, packed by the
+same command, installed by the client into its own themes folder. The store is
+one component set in `packages/ui` drawn by both hosts, with the filters in one
+horizontal row and no sidebar; the desktop's settings page for it is deleted.
+Paid gating waits on pricing (`docs/SOMEDAY.md`). The look is Simon's design
+pass after the technical build.
