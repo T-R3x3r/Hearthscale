@@ -108,13 +108,13 @@ function OsMark({ os }: { os: Os }) {
 }
 
 /**
- * The download for the visitor's platform, and a smaller link to the rest
- * where the page wants one. A platform with no build, and the build itself,
- * where no platform is known, lead to the download page; the inline script
- * in `index.html` sets the platform's own address before hydration, from
- * the addresses carried here.
+ * The download for the visitor's platform, and a smaller link to the rest.
+ * A platform with no build, and the build itself, where no platform is
+ * known, lead to the download page; the inline script in `index.html` sets
+ * the platform's own address before hydration, from the addresses carried
+ * here.
  */
-function GetButton({ os, more }: { os: Os | null; more?: { href: string; label: string } }) {
+function GetButton({ os }: { os: Os | null }) {
   return (
     <div
       className="site-get"
@@ -139,11 +139,9 @@ function GetButton({ os, more }: { os: Os | null; more?: { href: string; label: 
           <span className="site-os-name">{os ? ` for ${os}` : ''}</span>
         </span>
       </Button>
-      {more && (
-        <a href={more.href} className="site-more">
-          {more.label}
-        </a>
-      )}
+      <a href="/download" className="site-more">
+        More platforms
+      </a>
     </div>
   );
 }
@@ -232,7 +230,7 @@ function Hero({ scheme, os }: { scheme: Scheme; os: Os | null }) {
           Free, private, secure, with no setup needed.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
-          <GetButton os={os} more={{ href: '/download', label: 'More platforms' }} />
+          <GetButton os={os} />
         </div>
       </div>
       <div
@@ -327,7 +325,7 @@ function Close({ os }: { os: Os | null }) {
         Bring your AI home.
       </h2>
       <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
-        <GetButton os={os} more={{ href: '/download', label: 'More platforms' }} />
+        <GetButton os={os} />
       </div>
     </section>
   );
@@ -645,7 +643,7 @@ function Platform({
   );
 }
 
-function Download({ os }: { os: Os | null }) {
+function Download() {
   return (
     <>
       <section className="site-wrap site-page-hero site-reveal">
@@ -656,12 +654,9 @@ function Download({ os }: { os: Os | null }) {
         >
           Free, for Windows and Linux.
         </p>
-        <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
-          <GetButton os={os} />
-        </div>
         <div id="platforms" className="site-platform-grid">
           {PLATFORMS.map((platform, index) => (
-            <Platform key={platform.os} {...platform} delay={`${0.35 + index * 0.1}s`} />
+            <Platform key={platform.os} {...platform} delay={`${0.2 + index * 0.1}s`} />
           ))}
         </div>
       </section>
@@ -778,7 +773,7 @@ function App({
           </>
         )}
         {page === 'pricing' && <Pricing />}
-        {page === 'download' && <Download os={os} />}
+        {page === 'download' && <Download />}
         {page === 'not-found' && <NotFound />}
       </main>
       <Footer scheme={scheme} onScheme={onScheme} />
