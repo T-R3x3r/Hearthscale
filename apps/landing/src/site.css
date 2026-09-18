@@ -482,10 +482,11 @@
 }
 
 /* A link drawn as the navigation's glass row, resting on its plate so it
-   reads as a button where it stands alone; a plan's plain button wears the
+   reads as a button where it stands alone; a card's plain button wears the
    same glass. */
 .site-glass-link,
-.site-plan .hs-button[data-variant='outline'] {
+.site-plan .hs-button[data-variant='outline'],
+.site-platform .hs-button[data-variant='outline'] {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -502,7 +503,8 @@
 }
 
 .site-glass-link:hover,
-.site-plan .hs-button[data-variant='outline']:hover {
+.site-plan .hs-button[data-variant='outline']:hover,
+.site-platform .hs-button[data-variant='outline']:hover {
   background: var(--btnhov);
 }
 
@@ -639,7 +641,7 @@
 
 /* ── Pricing: a quieter page, a size below the front page ─────────────── */
 
-.site-pricing-hero {
+.site-page-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -648,14 +650,14 @@
   padding: 168px 0 0;
 }
 
-.site-pricing-lead {
+.site-page-lead {
   margin: 0;
   font-size: clamp(18px, calc(1.8vw / var(--z)), 24px);
   line-height: 1.45;
   color: var(--mut);
 }
 
-.site-pricing-note {
+.site-note {
   margin: 0;
   max-width: 62ch;
   font-size: 15px;
@@ -747,7 +749,7 @@
   color: var(--mut);
 }
 
-.site-pricing-h2 {
+.site-section-title {
   margin: 0;
   font-size: clamp(26px, calc(2.3vw / var(--z)), 32px);
   line-height: 1.1;
@@ -852,6 +854,108 @@
   stroke: currentColor;
   stroke-width: 1.6;
   stroke-linejoin: round;
+}
+
+/* ── Download: every platform in a row, then the server and the Linux
+      first run ─────────────────────────────────────────────────────────── */
+
+.site-platform-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  width: min(980px, 100%);
+  margin-top: 64px;
+  text-align: left;
+}
+
+.site-platform {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 24px 26px;
+}
+
+.site-platform-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.site-platform-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+
+.site-platform-name {
+  margin: 0;
+  font-size: 17px;
+  font-weight: var(--fw-semi);
+  letter-spacing: -0.01em;
+}
+
+.site-platform-system {
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--mut);
+}
+
+/* Where the button would stand on a platform that has no build. */
+.site-platform-soon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--dim);
+}
+
+.site-server,
+.site-linux {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 140px 0 0;
+}
+
+.site-server-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.site-linux {
+  align-items: flex-start;
+  text-align: left;
+  width: min(760px, calc(100% - 48px));
+  padding-bottom: 180px;
+}
+
+.site-linux .site-note {
+  max-width: none;
+}
+
+.site-code {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 18px 20px;
+  border-radius: var(--r-card);
+  border: var(--bw) solid var(--tipline);
+  background: var(--hov);
+  box-shadow: inset 0 1px 0 var(--glossline);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text);
 }
 
 /* ── The missing page ──────────────────────────────────────────────────── */
@@ -1007,10 +1111,11 @@
   .site-footer-grid {
     grid-template-columns: 1fr 1fr;
   }
-  .site-plan-grid {
+  .site-plan-grid,
+  .site-platform-grid {
     grid-template-columns: 1fr;
   }
-  .site-pricing-hero {
+  .site-page-hero {
     padding-top: 120px;
   }
   .site-market {

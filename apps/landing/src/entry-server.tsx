@@ -1,21 +1,38 @@
 import { renderToString } from 'react-dom/server';
-import { FAQ, Site, type Page } from './App.tsx';
+import { DOWNLOAD, FAQ, Site, type Page } from './App.tsx';
 
 /** A page as HTML, for the build to write into its file. */
 export function render(page: Page): string {
   return renderToString(<Site page={page} />);
 }
 
-/** The pricing page's questions as schema.org structured data, from the
- *  same list the page renders, so the two cannot disagree. */
-export function faqStructuredData(): string {
-  return JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'FAQPage',
-    mainEntity: FAQ.map(({ question, answer }) => ({
-      '@type': 'Question',
-      name: question,
-      acceptedAnswer: { '@type': 'Answer', text: answer },
-    })),
-  });
+/** A page's schema.org structured data, from the same lists the page
+ *  renders, so the two cannot disagree. The front page carries its own in
+ *  `index.html`; a page without any gets none. */
+export function structuredData(page: Page): string | null {
+  if (page === 'pricing') {
+    return JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: FAQ.map(({ question, answer }) => ({
+        '@type': 'Question',
+        name: question,
+        acceptedAnswer: { '@type': 'Answer', text: answer },
+      })),
+    });
+  }
+  if (page === 'download') {
+    return JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      '@id': 'https://hearthscale.com/#app',
+      name: 'Hearthscale',
+      url: 'https://hearthscale.com/download',
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: Object.keys(DOWNLOAD).join(', '),
+      downloadUrl: Object.values(DOWNLOAD),
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+    });
+  }
+  return null;
 }

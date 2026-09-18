@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
 
 export type ButtonVariant = 'gold' | 'outline' | 'ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -16,6 +16,8 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   icon?: ReactNode;
   /** Stretch to the container — how the pair form and phone CTAs render. */
   fullWidth?: boolean;
+  /** An address makes the button a link to it, drawn the same. */
+  href?: string;
 }
 
 const SIZES: Record<ButtonSize, string> = {
@@ -43,30 +45,47 @@ export function Button({
   size = 'md',
   icon,
   fullWidth = false,
+  href,
   type = 'button',
   className,
   style,
   ...rest
 }: ButtonProps) {
+  const classes = [
+    // `hs-button` is the stable theme selector; see README "Stable class
+    // names". Renaming it breaks published themes.
+    'hs-button',
+    'inline-flex cursor-pointer items-center justify-center rounded-(--r-ctl) whitespace-nowrap',
+    'disabled:cursor-default disabled:opacity-50',
+    SIZES[size],
+    VARIANTS[variant],
+    fullWidth ? 'w-full' : '',
+    className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  if (href !== undefined) {
+    return (
+      <a
+        {...(rest as AnchorHTMLAttributes<HTMLAnchorElement>)}
+        href={href}
+        data-variant={variant}
+        data-size={size}
+        className={`${classes} no-underline`}
+        style={style}
+      >
+        {icon}
+        {children}
+      </a>
+    );
+  }
   return (
     <button
       {...rest}
       type={type}
       data-variant={variant}
       data-size={size}
-      className={[
-        // `hs-button` is the stable theme selector; see README "Stable class
-        // names". Renaming it breaks published themes.
-        'hs-button',
-        'inline-flex cursor-pointer items-center justify-center rounded-(--r-ctl) whitespace-nowrap',
-        'disabled:cursor-default disabled:opacity-50',
-        SIZES[size],
-        VARIANTS[variant],
-        fullWidth ? 'w-full' : '',
-        className ?? '',
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      className={classes}
       style={style}
     >
       {icon}

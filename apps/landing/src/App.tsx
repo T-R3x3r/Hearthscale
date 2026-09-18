@@ -4,6 +4,7 @@ import {
   Button,
   CheckGlyph,
   ChevronDownGlyph,
+  DownloadGlyph,
   IconButton,
   Lockup,
   Mark,
@@ -70,29 +71,61 @@ function visitorOs(): Os | null {
 
 const OS_MARK: Record<Os, Brand> = { macOS: 'apple', Windows: 'microsoft', Linux: 'linux' };
 
-/** One platform's mark, shown only when the button names that platform. The
- *  Microsoft squares are coloured, so they stand on a white tile; the Apple
- *  and Linux marks are drawn in the button's ink. */
+const FEED = 'https://github.com/T-R3x3r/hearthscale-releases/releases/latest/download';
+
+/** Each platform's download, under the name the release feed keeps for the
+ *  life of the product. A platform not here has no build on the feed. */
+export const DOWNLOAD: Partial<Record<Os, string>> = {
+  Windows: `${FEED}/Hearthscale-Setup-x64.exe`,
+  Linux: `${FEED}/Hearthscale-x86_64.AppImage`,
+};
+
+const SERVER_DOWNLOAD: Partial<Record<Os, string>> = {
+  Windows: `${FEED}/Hearthscale-Server-Setup-x64.exe`,
+  Linux: `${FEED}/Hearthscale-Server-x86_64.AppImage`,
+};
+
+/** One platform's mark. The Microsoft squares are coloured, so they stand on
+ *  a white tile; the Apple and Linux marks are drawn in the surrounding ink. */
+function PlatformMark({ os }: { os: Os }) {
+  return os === 'Windows' ? (
+    <span className="site-os-tile">
+      <BrandMark brand="microsoft" size={24} />
+    </span>
+  ) : (
+    <BrandMark brand={OS_MARK[os]} size={18} />
+  );
+}
+
+/** A platform's mark inside the download button, shown only when the button
+ *  names that platform. */
 function OsMark({ os }: { os: Os }) {
   return (
     <span className="site-os-mark" data-os={os}>
-      {os === 'Windows' ? (
-        <span className="site-os-tile">
-          <BrandMark brand="microsoft" size={24} />
-        </span>
-      ) : (
-        <BrandMark brand={OS_MARK[os]} size={18} />
-      )}
+      <PlatformMark os={os} />
     </span>
   );
 }
 
-function GetButton({ os }: { os: Os | null }) {
+/**
+ * The download for the visitor's platform, and a smaller link to the rest
+ * where the page wants one. A platform with no build, and the build itself,
+ * where no platform is known, lead to the download page; the inline script
+ * in `index.html` sets the platform's own address before hydration, from
+ * the addresses carried here.
+ */
+function GetButton({ os, more }: { os: Os | null; more?: { href: string; label: string } }) {
   return (
-    <div className="site-get" data-os={os ?? undefined}>
+    <div
+      className="site-get"
+      data-os={os ?? undefined}
+      data-href-windows={DOWNLOAD.Windows}
+      data-href-linux={DOWNLOAD.Linux}
+    >
       <Button
         variant="gold"
         size="lg"
+        href={(os && DOWNLOAD[os]) ?? '/download'}
         icon={
           <>
             <OsMark os="Windows" />
@@ -106,9 +139,11 @@ function GetButton({ os }: { os: Os | null }) {
           <span className="site-os-name">{os ? ` for ${os}` : ''}</span>
         </span>
       </Button>
-      <a href="#" className="site-more">
-        More platforms
-      </a>
+      {more && (
+        <a href={more.href} className="site-more">
+          {more.label}
+        </a>
+      )}
     </div>
   );
 }
@@ -162,7 +197,9 @@ function Nav({ page }: { page: Page }) {
           <Lockup />
         </a>
         <nav className="site-nav-links" aria-label="Site">
-          <a href="#">Download</a>
+          <a href="/download" data-current={page === 'download'}>
+            Download
+          </a>
           <a href="/pricing" data-current={page === 'pricing'}>
             Pricing
           </a>
@@ -195,7 +232,7 @@ function Hero({ scheme, os }: { scheme: Scheme; os: Os | null }) {
           Free, private, secure, with no setup needed.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
-          <GetButton os={os} />
+          <GetButton os={os} more={{ href: '/download', label: 'More platforms' }} />
         </div>
       </div>
       <div
@@ -290,7 +327,7 @@ function Close({ os }: { os: Os | null }) {
         Bring your AI home.
       </h2>
       <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
-        <GetButton os={os} />
+        <GetButton os={os} more={{ href: '/download', label: 'More platforms' }} />
       </div>
     </section>
   );
@@ -305,7 +342,7 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
         </div>
         <div className="site-footer-col">
           <strong>Product</strong>
-          <a href="#">Download</a>
+          <a href="/download">Download</a>
           <a href="/#apps">Apps</a>
           <a href="/#models">Models</a>
           <a href="/pricing">Pricing</a>
@@ -425,9 +462,9 @@ export const FAQ: { question: string; answer: string }[] = [
 function Faq() {
   return (
     <section className="site-wrap site-faq site-reveal">
-      <h2 className="site-pricing-h2 site-reveal-item">FAQ</h2>
+      <h2 className="site-section-title site-reveal-item">FAQ</h2>
       <p
-        className="site-pricing-note site-reveal-item"
+        className="site-note site-reveal-item"
         style={{ '--delay': '0.1s' } as React.CSSProperties}
       >
         Frequently asked questions about pricing.
@@ -454,10 +491,10 @@ function Pricing() {
   const [billing, setBilling] = useState<'yearly' | 'monthly'>('yearly');
   return (
     <>
-      <section className="site-wrap site-pricing-hero site-reveal">
+      <section className="site-wrap site-page-hero site-reveal">
         <h1 className="site-h1 site-reveal-item">Free.</h1>
         <p
-          className="site-pricing-lead site-reveal-item"
+          className="site-page-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
           No strings attached.
@@ -466,9 +503,9 @@ function Pricing() {
         </p>
       </section>
       <section className="site-wrap site-market site-reveal site-reveal-late">
-        <h2 className="site-pricing-h2 site-reveal-item">App Marketplace</h2>
+        <h2 className="site-section-title site-reveal-item">App Marketplace</h2>
         <p
-          className="site-pricing-note site-reveal-item"
+          className="site-note site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
           Hearthscale ships with Ash, a free and powerful general-purpose agent, built for
@@ -485,9 +522,9 @@ function Pricing() {
         </a>
       </section>
       <section className="site-wrap site-plans site-reveal site-reveal-late">
-        <h2 className="site-pricing-h2 site-reveal-item">100% user-supported.</h2>
+        <h2 className="site-section-title site-reveal-item">100% user-supported.</h2>
         <p
-          className="site-pricing-note site-reveal-item"
+          className="site-note site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
           Optional plans and licences fund the independent development of Hearthscale.
@@ -539,6 +576,145 @@ function Pricing() {
   );
 }
 
+const PLATFORMS: { os: Os; id: string; system: string; points: string[] }[] = [
+  {
+    os: 'Windows',
+    id: 'windows',
+    system: 'Windows 10 or 11, 64-bit',
+    points: ['One installer for the app, Ash and the engine', 'Updates itself'],
+  },
+  {
+    os: 'macOS',
+    id: 'macos',
+    system: 'Apple silicon',
+    points: ['The same app, with Ash and the engine'],
+  },
+  {
+    os: 'Linux',
+    id: 'linux',
+    system: '64-bit, as an AppImage',
+    points: ['The file is the program, nothing to install', 'Updates itself'],
+  },
+];
+
+function Platform({
+  os,
+  id,
+  system,
+  points,
+  delay,
+}: {
+  os: Os;
+  id: string;
+  system: string;
+  points: string[];
+  delay: string;
+}) {
+  const href = DOWNLOAD[os];
+  return (
+    <div
+      id={id}
+      className="site-platform site-glass site-reveal-item"
+      style={{ '--delay': delay } as React.CSSProperties}
+    >
+      <div className="site-platform-head">
+        <span className="site-platform-mark">
+          <PlatformMark os={os} />
+        </span>
+        <h3 className="site-platform-name">{os}</h3>
+      </div>
+      <p className="site-platform-system">{system}</p>
+      {href ? (
+        <Button size="md" fullWidth href={href} icon={<DownloadGlyph size={15} />}>
+          Download for {os}
+        </Button>
+      ) : (
+        <p className="site-platform-soon">Not released yet.</p>
+      )}
+      <ul className="site-list">
+        {points.map((point) => (
+          <li key={point}>
+            <span className="site-list-mark">
+              <CheckGlyph size={14} />
+            </span>
+            <span>{point}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Download({ os }: { os: Os | null }) {
+  return (
+    <>
+      <section className="site-wrap site-page-hero site-reveal">
+        <h1 className="site-h1 site-reveal-item">Download.</h1>
+        <p
+          className="site-page-lead site-reveal-item"
+          style={{ '--delay': '0.1s' } as React.CSSProperties}
+        >
+          Free, for Windows and Linux.
+        </p>
+        <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
+          <GetButton os={os} />
+        </div>
+        <div id="platforms" className="site-platform-grid">
+          {PLATFORMS.map((platform, index) => (
+            <Platform key={platform.os} {...platform} delay={`${0.35 + index * 0.1}s`} />
+          ))}
+        </div>
+      </section>
+      <section className="site-wrap site-server site-reveal">
+        <h2 className="site-section-title site-reveal-item">Hearthscale Server</h2>
+        <p
+          className="site-note site-reveal-item"
+          style={{ '--delay': '0.1s' } as React.CSSProperties}
+        >
+          Run models on one machine and use them from every computer you own. Hearthscale Server is
+          the engine and its dashboard, without the app.
+        </p>
+        <div
+          className="site-server-links site-reveal-item"
+          style={{ '--delay': '0.2s' } as React.CSSProperties}
+        >
+          <a href={SERVER_DOWNLOAD.Windows} className="site-glass-link">
+            <PlatformMark os="Windows" />
+            Server for Windows
+          </a>
+          <a href={SERVER_DOWNLOAD.Linux} className="site-glass-link">
+            <PlatformMark os="Linux" />
+            Server for Linux
+          </a>
+        </div>
+      </section>
+      <section className="site-wrap site-linux site-reveal">
+        <h2 className="site-section-title site-reveal-item">On Linux</h2>
+        <p
+          className="site-note site-reveal-item"
+          style={{ '--delay': '0.1s' } as React.CSSProperties}
+        >
+          The AppImage is the whole program: make it executable and run it, and keep it where it is,
+          because updates replace that file. On Ubuntu 24.04 and later, a program needs an AppArmor
+          profile before it may open a sandbox, and the command sandbox needs bubblewrap, socat and
+          ripgrep. Before Ubuntu 24.04 the FUSE package is named libfuse2.
+        </p>
+        <pre
+          className="site-code site-reveal-item"
+          style={{ '--delay': '0.2s' } as React.CSSProperties}
+        >
+          {`sudo apt install libfuse2t64 bubblewrap socat ripgrep
+curl -LO ${FEED}/hearthscale.apparmor
+sudo install -m 644 hearthscale.apparmor /etc/apparmor.d/hearthscale
+sudo apparmor_parser -r /etc/apparmor.d/hearthscale
+chmod +x Hearthscale-x86_64.AppImage
+./Hearthscale-x86_64.AppImage`}
+        </pre>
+      </section>
+    </>
+  );
+}
+
 function NotFound() {
   return (
     <section className="site-wrap site-missing">
@@ -553,12 +729,14 @@ function NotFound() {
 
 /** The pages the site has, and the one a missing address gets under a 404
  *  status. */
-export type Page = 'home' | 'pricing' | 'not-found';
+export type Page = 'home' | 'pricing' | 'download' | 'not-found';
+
+const PAGE_AT: Record<string, Page> = { '/pricing': 'pricing', '/download': 'download' };
 
 /** The page at a path, for the dev server, which serves every path the
  *  same shell. */
 export function pageAt(pathname: string): Page {
-  return pathname.replace(/\/+$/, '') === '/pricing' ? 'pricing' : 'home';
+  return PAGE_AT[pathname.replace(/\/+$/, '')] ?? 'home';
 }
 
 function App({
@@ -589,6 +767,7 @@ function App({
           </>
         )}
         {page === 'pricing' && <Pricing />}
+        {page === 'download' && <Download os={os} />}
         {page === 'not-found' && <NotFound />}
       </main>
       <Footer scheme={scheme} onScheme={onScheme} />

@@ -28,9 +28,17 @@ const PAGES = [
     description:
       'Hearthscale is free, with no account and nothing that runs out. Supporting it is optional; organisations buy a licence.',
   },
+  {
+    page: 'download',
+    file: 'download',
+    path: '/download',
+    title: 'Download - Hearthscale',
+    description:
+      'Hearthscale for Windows and Linux, free, and Hearthscale Server for the machine that runs models for the rest. The macOS build is not released yet.',
+  },
 ];
 
-const { render, faqStructuredData } = await import(
+const { render, structuredData } = await import(
   pathToFileURL(join(tmpdir(), 'hearthscale-landing-ssr', 'entry-server.js')).href
 );
 const shell = readFileSync(new URL('index.html', dist), 'utf8');
@@ -55,12 +63,10 @@ for (const { page, file, path, title, description } of PAGES) {
       .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${description}$2`)
       .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${title}$2`)
       .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${description}$2`)
-      .replace(
-        /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
-        page === 'pricing'
-          ? `<script type="application/ld+json">${faqStructuredData()}</script>`
-          : '',
-      );
+      .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, () => {
+        const data = structuredData(page);
+        return data ? `<script type="application/ld+json">${data}</script>` : '';
+      });
   }
   writeFileSync(new URL(`${file}.html`, dist), doc);
   writeFileSync(new URL(`${file}.md`, dist), markdown(html, path));
@@ -91,12 +97,18 @@ ${PAGES.map(({ path }) => `  <url>\n    <loc>${ORIGIN}${path}</loc>\n    <lastmo
 
 console.log(`prerendered ${PAGES.map((p) => p.file).join(', ')}, 404 and sitemap.xml`);
 
-/** The page's headings, questions, paragraphs and list items, in order, as
- *  Markdown. */
+/** The page's headings, questions, paragraphs, list items, commands and
+ *  standalone links, in order, as Markdown. A link inside a paragraph keeps
+ *  its address; a link drawn as a button is a line of its own. */
 function markdown(html, path) {
+  const absolute = (href) => (href.startsWith('/') ? ORIGIN + href : href);
   const text = (fragment) =>
     fragment
       .replace(/<br\s*\/?>/g, '\n')
+      .replace(
+        /<a\b[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gs,
+        (_, href, inner) => `[${inner.replace(/<[^>]+>/g, '').trim()}](${absolute(href)})`,
+      )
       .replace(/<[^>]+>/g, '')
       .replace(/&amp;/g, '&')
       .replace(/&lt;/g, '<')
@@ -106,14 +118,26 @@ function markdown(html, path) {
       .trim();
   const lines = [`Hearthscale, ${ORIGIN}${path}`, ''];
   let inList = false;
-  for (const match of html.matchAll(/<(h1|h2|h3|summary|p|li)\b[^>]*>(.*?)<\/\1>/gs)) {
-    const [, tag, inner] = match;
-    const body = text(inner);
+  for (const match of html.matchAll(/<(h1|h2|h3|summary|p|li|pre|a)\b([^>]*)>(.*?)<\/\1>/gs)) {
+    const [, tag, attributes, inner] = match;
+    if (tag === 'a' && !/class="[^"]*(?:hs-button|site-glass-link)/.test(attributes)) continue;
+    if (tag === 'a' && /href="#"/.test(attributes)) continue;
+    const body =
+      tag === 'a' ? text(match[0]) : tag === 'pre' ? `\`\`\`\n${text(inner)}\n\`\`\`` : text(inner);
     if (!body) continue;
     if (inList && tag !== 'li') lines.push('');
     inList = tag === 'li';
-    const mark = { h1: '# ', h2: '## ', h3: '### ', summary: '### ', p: '', li: '- ' }[tag];
-    lines.push(mark + body.replace(/\n/g, tag === 'p' ? '\n' : ' '));
+    const mark = {
+      h1: '# ',
+      h2: '## ',
+      h3: '### ',
+      summary: '### ',
+      p: '',
+      li: '- ',
+      pre: '',
+      a: '',
+    }[tag];
+    lines.push(mark + (tag === 'p' || tag === 'pre' ? body : body.replace(/\n/g, ' ')));
     if (!inList) lines.push('');
   }
   if (inList) lines.push('');

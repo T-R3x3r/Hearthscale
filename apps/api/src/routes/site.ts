@@ -13,6 +13,7 @@ import express, { Router } from 'express';
 const PAGES = [
   { path: '/', file: 'index' },
   { path: '/pricing', file: 'pricing' },
+  { path: '/download', file: 'download' },
 ];
 
 /** Whether the Accept header ranks Markdown ahead of HTML. */

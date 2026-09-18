@@ -106,6 +106,8 @@
         root.querySelectorAll('.site-get').forEach(function (get) {
           get.dataset.os = os;
           get.querySelector('.site-os-name').textContent = ' for ' + os;
+          var href = get.getAttribute('data-href-' + os.toLowerCase());
+          if (href) get.querySelector('.hs-button').href = href;
         });
       })();
     </script>
