@@ -6,6 +6,7 @@ import {
   IconButton,
   Lockup,
   Mark,
+  MarketGlyph,
   ModeChip,
   MoonGlyph,
   PersonGlyph,
@@ -395,32 +396,31 @@ function Pricing() {
   return (
     <>
       <section className="site-wrap site-pricing-hero site-reveal">
-        <h1 className="site-pricing-title site-reveal-item">
-          <span className="hs-gold-text">Free</span>, without strings attached.
-        </h1>
+        <h1 className="site-h1 site-reveal-item">Free.</h1>
         <p
           className="site-pricing-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
+          No strings attached.
+          <br />
           No account needed.
         </p>
       </section>
       <section className="site-wrap site-market site-reveal">
-        <h2 className="site-pricing-h2 site-reveal-item">Apps set their own price.</h2>
+        <h2 className="site-pricing-h2 site-reveal-item">Apps from the Marketplace.</h2>
         <p
           className="site-pricing-note site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          Ash, the assistant Hearthscale ships with, is free. The other apps in the Marketplace are
-          priced by the people who build them, and buying one pays them for their work. Hearthscale
-          keeps a share of each sale to review apps for safety and quality, and to fund its own
-          development.
+          Ash comes free with Hearthscale. Other apps are priced by their makers: a purchase pays
+          the developer, and a share funds app review and Hearthscale itself.
         </p>
         <a
           href="#"
           className="site-glass-link site-reveal-item"
           style={{ '--delay': '0.2s' } as React.CSSProperties}
         >
+          <MarketGlyph size={15} />
           Browse the Marketplace
         </a>
       </section>
