@@ -1118,7 +1118,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
 }
 
@@ -1178,19 +1178,31 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   text-align: left;
 }
 
-/* The fields sit close: a short gap under each label, and the button one
-   step below the last field. */
+/* Each field is named inside itself; its label is kept for readers that
+   need it and taken out of the flow. */
 .site-signin .hs-text-field label {
-  margin-bottom: 4px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
-.site-signin-form .site-glass-link {
-  margin-top: 4px;
+/* "Forgot your password?" stands at the right, just above the password. */
+.site-signin-forgot {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px 0 -6px;
+}
+
+.site-signin-forgot .site-more {
+  font-size: 13px;
 }
 
 .site-signin-form .site-tier-note {
@@ -1203,14 +1215,6 @@
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--bad);
-}
-
-.site-signin-links {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
 }
 
 .site-signin .site-more {

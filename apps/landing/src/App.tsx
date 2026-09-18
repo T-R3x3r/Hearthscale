@@ -986,9 +986,12 @@ function Account() {
     void action();
   };
 
+  // The fields are named inside themselves; the label stays for readers
+  // that need it, and the stylesheet keeps it out of sight.
   const emailField = (
     <TextField
       label="Email"
+      placeholder="Email"
       type="email"
       autoComplete="email"
       required
@@ -996,18 +999,22 @@ function Account() {
       onChange={(event) => setEmail(event.target.value)}
     />
   );
-  const passwordField = (fresh: boolean) => (
-    <TextField
-      label={fresh && view === 'reset' ? 'New password' : 'Password'}
-      type="password"
-      autoComplete={fresh ? 'new-password' : 'current-password'}
-      minLength={fresh ? 8 : undefined}
-      required
-      hint={fresh ? 'At least 8 characters.' : undefined}
-      value={password}
-      onChange={(event) => setPassword(event.target.value)}
-    />
-  );
+  const passwordField = (fresh: boolean) => {
+    const label = fresh && view === 'reset' ? 'New password' : 'Password';
+    return (
+      <TextField
+        label={label}
+        placeholder={label}
+        type="password"
+        autoComplete={fresh ? 'new-password' : 'current-password'}
+        minLength={fresh ? 8 : undefined}
+        required
+        hint={fresh ? 'At least 8 characters.' : undefined}
+        value={password}
+        onChange={(event) => setPassword(event.target.value)}
+      />
+    );
+  };
 
   let title: string;
   let body: ReactNode;
@@ -1100,6 +1107,7 @@ function Account() {
           {view === 'up' && (
             <TextField
               label="Name"
+              placeholder="Name"
               type="text"
               autoComplete="name"
               required
@@ -1108,28 +1116,28 @@ function Account() {
             />
           )}
           {emailField}
+          {view === 'in' && passwordReset && (
+            <div className="site-signin-forgot">
+              <button type="button" className="site-more" onClick={() => show('forgot')}>
+                Forgot your password?
+              </button>
+            </div>
+          )}
           {passwordField(view === 'up')}
           {error && <p className="site-form-error">{error}</p>}
           <MethodButton type="submit" disabled={busy} last={view === 'in' && lastUsed === 'email'}>
             <MailGlyph size={16} />
             {view === 'in' ? 'Continue with email' : 'Create account'}
           </MethodButton>
-          <div className="site-signin-links">
-            <button
-              type="button"
-              className="site-more"
-              onClick={() => show(view === 'in' ? 'up' : 'in')}
-            >
-              {view === 'in'
-                ? 'New to Hearthscale? Create an account'
-                : 'Already have an account? Log in'}
-            </button>
-            {view === 'in' && passwordReset && (
-              <button type="button" className="site-more" onClick={() => show('forgot')}>
-                Forgot your password?
-              </button>
-            )}
-          </div>
+          <button
+            type="button"
+            className="site-more"
+            onClick={() => show(view === 'in' ? 'up' : 'in')}
+          >
+            {view === 'in'
+              ? 'New to Hearthscale? Create an account'
+              : 'Already have an account? Log in'}
+          </button>
         </form>
         <p className="site-tier-note">
           By creating an account, you agree to the <a href="#">Terms of Service</a> and the{' '}
