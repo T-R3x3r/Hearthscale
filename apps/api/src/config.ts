@@ -34,10 +34,6 @@ export const config = {
       clientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim(),
       clientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
     },
-    microsoft: {
-      clientId: (process.env.MICROSOFT_CLIENT_ID ?? '').trim(),
-      clientSecret: (process.env.MICROSOFT_CLIENT_SECRET ?? '').trim(),
-    },
     github: {
       clientId: (process.env.GITHUB_CLIENT_ID ?? '').trim(),
       clientSecret: (process.env.GITHUB_CLIENT_SECRET ?? '').trim(),
@@ -85,11 +81,11 @@ export const hasMail = (): boolean => config.mail.resendApiKey !== '' && config.
  *  no sign-in at all. Email and password always work once it runs. */
 export const hasAuth = (): boolean => hasDatabase() && config.auth.secret.length >= 32;
 
-export type SocialProvider = 'google' | 'microsoft' | 'github' | 'huggingface';
+export type SocialProvider = 'google' | 'github' | 'huggingface';
 
 /** The social providers with both halves of their credentials set. */
 export const socialProviders = (): SocialProvider[] =>
-  (['google', 'microsoft', 'github', 'huggingface'] as const).filter(
+  (['google', 'github', 'huggingface'] as const).filter(
     (provider) =>
       config.auth[provider].clientId !== '' && config.auth[provider].clientSecret !== '',
   );
