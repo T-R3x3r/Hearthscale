@@ -1256,13 +1256,16 @@ function Enterprise() {
   return (
     <section className="site-wrap site-enterprise site-reveal">
       <div className="site-enterprise-copy">
-        <h1 className="site-h2 site-reveal-item">Local AI, on every desk.</h1>
+        <h1 className="site-h2 site-reveal-item">Only local is truly private.</h1>
         <p
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          Models run on your own machines, nothing about the work leaves them, and every app asks
-          before it acts. Hearthscale Server gives one machine's models to the whole team.
+          Your data is valuable and deserves to stay yours. Hearthscale lets an organisation build,
+          use and serve local AI applications with ease: agents, and the AI in everyday tools such
+          as email, autocomplete and voice dictation. It is built with data privacy, auditability
+          and organisations in mind. Buy one strong computer, make it a Hearthscale Server, and a
+          whole team runs its inference on it.
         </p>
         <div
           className="site-enterprise-block site-reveal-item"
@@ -1300,8 +1303,7 @@ function Enterprise() {
       >
         <h2 className="site-plan-name">Tell us what you need.</h2>
         <p className="site-note">
-          A feature, a deployment, a question about the licence: write to us, and we answer by
-          email.
+          A feature, a deployment, a question about the licence: write to us.
         </p>
         {!enabled ? (
           <p className="site-note">
