@@ -9,7 +9,7 @@ A plugin publishes tools for other apps through a connector. It does not need a 
 
 ## Enable an app {#enable}
 
-Open the app in Settings and use its enable switch. Review the information and permission requests before enabling it. An app can declare the network destinations, file access and capabilities it needs.
+An app installed from the [Marketplace](/docs/marketplace) is enabled at once: its page showed every network destination, file access and capability it asks for before you pressed Install. An app that arrives another way — a folder you put in place, or one linked with `hearthscale dev` — waits on its settings page with an enable switch, and the same information to review before you turn it on.
 
 If the app needs a model, Hearthscale checks its model requirements. Connect a suitable provider if it cannot find one.
 

@@ -36,4 +36,8 @@ Account linking helps your devices find one another. The Server still approves a
 
 Fetching an app update, runtime or model connects to its download host. Searching models in Server's Explore connects to Hugging Face.
 
+## The Marketplace
+
+Opening the Marketplace fetches the catalogue from hearthscale.com, and the check that follows every six hours runs only while something you installed came from it; the request carries the identifier of the copy you already have and nothing else. A listing's logo, screenshots and README load from GitHub, which keeps an access log Hearthscale does not control, and an install downloads the publisher's own release from there.
+
 See the [privacy policy](/legal/privacy) for the website and service's policy. This guide describes product behavior.
