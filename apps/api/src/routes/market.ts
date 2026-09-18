@@ -1,18 +1,21 @@
 import { createHash } from 'node:crypto';
 import { Router } from 'express';
-import { and, asc, eq } from 'drizzle-orm';
-import { marketEntry, type MarketState } from '@hearthscale/db';
+import { and, asc, eq, sql } from 'drizzle-orm';
+import { marketEntry, marketScan, type MarketState } from '@hearthscale/db';
 import type { MarketConnectorEntry, MarketEntry } from '@hearthscale/contract';
 import { getDb } from '../db/client.js';
 import { requireAdmin } from '../auth/admin.js';
+import { resolveUserId } from '../auth/session.js';
+import { checkRelease, latestScan, publisherLogin, rescan, submit } from '../market/registry.js';
 
 /**
  * The catalogue (`docs/launch/13-marketplace.md` D2): every listed entry,
  * live from Postgres, for the daemon's conditional GET and the site's
- * pages; one entry by id; and the admin's own rows — a connector, which
- * has no repository behind it, and the `featured` flag. The catalogue is
- * public and every origin may read it, since the desktop's renderer reads
- * it too.
+ * pages; one entry by id; the publisher's own rows under the session — a
+ * submission, the scan, the two buttons and Archive; and the admin's
+ * rows — a connector, which has no repository behind it, and the
+ * `featured` flag. The catalogue is public and every origin may read it,
+ * since the desktop's renderer reads it too.
  */
 export const marketRouter: Router = Router();
 
@@ -58,6 +61,104 @@ marketRouter.get('/market', async (req, res) => {
   res.type('application/json');
   return res.send(body);
 });
+
+// ---- The publisher's rows ---------------------------------------------
+
+/** Every entry the signed-in publisher owns, each with its latest scan. */
+marketRouter.get('/market/mine', async (req, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ ok: false, error: 'Database not configured' });
+  const userId = await resolveUserId(req);
+  if (!userId) return res.status(401).json({ ok: false, error: 'Not signed in' });
+  const rows = await db
+    .select()
+    .from(marketEntry)
+    .where(eq(marketEntry.ownerUserId, userId))
+    .orderBy(asc(marketEntry.createdAt));
+  const entries = [];
+  for (const row of rows) {
+    const scan = await latestScan(row.id);
+    const [count] = await db
+      .select({ value: sql<number>`count(*)::int` })
+      .from(marketScan)
+      .where(eq(marketScan.entryId, row.id));
+    entries.push({
+      id: row.id,
+      kind: row.kind,
+      repo: row.repo,
+      sourceRepo: row.sourceRepo,
+      state: row.state,
+      entry: row.entry,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      releases: count?.value ?? 0,
+      scan: scan && {
+        version: scan.version,
+        passed: scan.passed,
+        findings: scan.findings,
+        at: scan.createdAt,
+      },
+    });
+  }
+  return res.json({ ok: true, login: await publisherLogin(userId), entries });
+});
+
+/** A repository, listed once; every release after it is a version. */
+marketRouter.post('/market/submit', async (req, res) => {
+  const db = getDb();
+  if (!db) return res.status(503).json({ ok: false, error: 'Database not configured' });
+  const userId = await resolveUserId(req);
+  if (!userId) return res.status(401).json({ ok: false, error: 'Not signed in' });
+  const repo = (req.body as { repo?: unknown })?.repo;
+  if (typeof repo !== 'string' || !repo.trim()) {
+    return res.status(400).json({ ok: false, error: 'Name a repository' });
+  }
+  const outcome = await submit(userId, repo);
+  return res.status(outcome.ok ? 200 : 400).json(outcome);
+});
+
+/** The signed-in publisher's own row, or the refusal. */
+async function ownRow(req: Parameters<typeof resolveUserId>[0], id: string) {
+  const db = getDb();
+  if (!db) return { status: 503, error: 'Database not configured', row: null };
+  const userId = await resolveUserId(req);
+  if (!userId) return { status: 401, error: 'Not signed in', row: null };
+  const [row] = await db.select().from(marketEntry).where(eq(marketEntry.id, id)).limit(1);
+  if (!row || row.ownerUserId !== userId) return { status: 404, error: 'No such entry', row: null };
+  return { status: 200, error: null, row };
+}
+
+/** Reads the repository's latest release now, without waiting for the poll. */
+marketRouter.post('/market/:id/check', async (req, res) => {
+  const { status, error, row } = await ownRow(req, String(req.params.id));
+  if (!row) return res.status(status).json({ ok: false, error });
+  return res.json({ ok: true, outcome: await checkRelease(row) });
+});
+
+/** Scans the current release again. */
+marketRouter.post('/market/:id/rescan', async (req, res) => {
+  const { status, error, row } = await ownRow(req, String(req.params.id));
+  if (!row) return res.status(status).json({ ok: false, error });
+  return res.json({ ok: true, scanned: await rescan(row) });
+});
+
+/** Takes the entry out of the catalogue, or puts it back. */
+for (const [verb, state] of [
+  ['archive', 'archived'],
+  ['unarchive', 'listed'],
+] as const) {
+  marketRouter.post(`/market/:id/${verb}`, async (req, res) => {
+    const { status, error, row } = await ownRow(req, String(req.params.id));
+    if (!row) return res.status(status).json({ ok: false, error });
+    if (row.state === 'removed') return res.status(403).json({ ok: false, error: 'Removed' });
+    const next: MarketState = state === 'listed' && !row.entry ? 'withheld' : state;
+    await getDb()!
+      .update(marketEntry)
+      .set({ state: next, updatedAt: new Date() })
+      .where(eq(marketEntry.id, row.id));
+    return res.json({ ok: true, state: next });
+  });
+}
 
 marketRouter.get('/market/:id', async (req, res) => {
   const entry = await listedEntry(String(req.params.id));

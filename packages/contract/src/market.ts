@@ -110,8 +110,8 @@ interface MarketArtifactBase {
      *  source repository where it is public. */
     verified?: { repo?: string; at: string };
   };
-  /** When this version's release was published, and when the entry was
-   *  first listed. */
+  /** When the entry was first listed, and when this version's release was
+   *  published. */
   publishedAt: string;
   updatedAt: string;
   /** Drawn large above the grid; written by an admin. */
@@ -156,6 +156,24 @@ export interface MarketConnectorEntry {
 
 /** One row of the catalogue. Ids are global across the four kinds. */
 export type MarketEntry = MarketPackageEntry | MarketThemeEntry | MarketConnectorEntry;
+
+// ---------- The archive ----------
+
+/** What one artifact may unpack to and how many entries it may hold. The
+ *  installer and the scanner both read these from inside the unzip filter,
+ *  because a matching hash says nothing about what the bytes expand to. */
+export const ARCHIVE_LIMITS = { bytes: 64 * 1024 * 1024, entries: 2000 } as const;
+
+/** Whether an archive entry's name reaches outside the folder it is
+ *  unpacked into: a parent step, an absolute path, or a drive. */
+export function escapingPath(name: string): boolean {
+  return (
+    name.split(/[\\/]/).includes('..') ||
+    name.startsWith('/') ||
+    name.startsWith('\\') ||
+    /^[a-zA-Z]:/.test(name)
+  );
+}
 
 // ---------- Themes ----------
 

@@ -21,7 +21,9 @@ import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/p
 import { dirname, join } from 'node:path';
 import { unzipSync } from 'fflate';
 import {
+  ARCHIVE_LIMITS,
   consentedFacts,
+  escapingPath,
   isPlugin,
   parseAppManifest,
   type ConnectorConfig,
@@ -37,13 +39,6 @@ const REGISTRY_URL = process.env.HEARTHSCALE_MARKET_URL ?? 'https://hearthscale.
 /** How long a fetched catalogue stands before it reads as stale, and how
  *  often the repeat fetches. */
 const REFRESH_MS = 6 * 60 * 60 * 1000;
-
-/** What one artifact may unpack to and how many entries it may hold.
- *  `unzipSync` decompresses wholly in memory and a matching hash says
- *  nothing about what the bytes expand to, so the caps ride the filter
- *  and abandon the pass before the allocation grows. */
-const MAX_UNPACKED_BYTES = 64 * 1024 * 1024;
-const MAX_ARCHIVE_ENTRIES = 2000;
 
 /** How long a swap waits before its one retry: on Windows a just-stopped
  *  host's handles are released a moment after the process is gone. */
@@ -318,19 +313,19 @@ export class Market {
     const files = unzipSync(new Uint8Array(await readFile(part)), {
       filter: ({ name, originalSize }) => {
         total += originalSize;
-        if (total > MAX_UNPACKED_BYTES) {
+        if (total > ARCHIVE_LIMITS.bytes) {
           throw new Error(
-            `market.artifact: ${entry.id} unpacks to more than ${MAX_UNPACKED_BYTES / 1024 / 1024} MB`,
+            `market.artifact: ${entry.id} unpacks to more than ${ARCHIVE_LIMITS.bytes / 1024 / 1024} MB`,
           );
         }
-        if (names.size >= MAX_ARCHIVE_ENTRIES) {
+        if (names.size >= ARCHIVE_LIMITS.entries) {
           throw new Error(
-            `market.artifact: ${entry.id} holds more than ${MAX_ARCHIVE_ENTRIES} entries`,
+            `market.artifact: ${entry.id} holds more than ${ARCHIVE_LIMITS.entries} entries`,
           );
         }
         if (names.has(name)) throw new Error(`market.artifact: ${entry.id} names "${name}" twice`);
         names.add(name);
-        if (isEscaping(name)) {
+        if (escapingPath(name)) {
           throw new Error(`market.artifact: ${entry.id} holds the path "${name}"`);
         }
         return true;
@@ -557,16 +552,4 @@ function storageError(e: unknown): unknown {
 function isBusy(e: unknown): boolean {
   const code = (e as NodeJS.ErrnoException | null)?.code;
   return code === 'EBUSY' || code === 'EPERM';
-}
-
-/** Whether an archive entry names anything but a path inside the archive.
- *  A drive letter and a leading separator are absolute on one platform
- *  each, and both are refused on both. */
-function isEscaping(name: string): boolean {
-  return (
-    name.split(/[\\/]/).includes('..') ||
-    name.startsWith('/') ||
-    name.startsWith('\\') ||
-    /^[a-zA-Z]:/.test(name)
-  );
 }

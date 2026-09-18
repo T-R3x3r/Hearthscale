@@ -53,6 +53,11 @@ export const config = {
     to: (process.env.MAIL_TO ?? '').trim(),
   },
 
+  /** The token the registry reads GitHub with: a release, a folder at a
+   *  tag, a user. Unset, the reads run unauthenticated under GitHub's
+   *  sixty-an-hour limit. */
+  github: { token: (process.env.GITHUB_TOKEN ?? '').trim() },
+
   /**
    * Bootstrap for `/admin`. The `user.role` column is the real source of
    * truth; this exists because the first admin cannot be granted through the
