@@ -3,6 +3,7 @@ import {
   BrandMark,
   Button,
   CheckGlyph,
+  ChevronDownGlyph,
   IconButton,
   Lockup,
   Mark,
@@ -347,7 +348,6 @@ function Plan({
   unit,
   action,
   points,
-  primary = false,
   delay,
   control,
 }: {
@@ -356,7 +356,6 @@ function Plan({
   unit: string;
   action: string;
   points: string[];
-  primary?: boolean;
   delay: string;
   control?: ReactNode;
 }) {
@@ -374,7 +373,7 @@ function Plan({
         <span className="site-plan-currency">USD</span>
       </p>
       <p className="site-plan-unit">{unit}</p>
-      <Button variant={primary ? 'gold' : 'outline'} size="md" fullWidth>
+      <Button size="md" fullWidth>
         {action}
       </Button>
       <ul className="site-list">
@@ -388,6 +387,57 @@ function Plan({
         ))}
       </ul>
     </div>
+  );
+}
+
+const FAQ: { question: string; answer: string }[] = [
+  {
+    question: 'Do I have to pay for commercial use?',
+    answer:
+      'Personal use is free. Using Hearthscale at work, in an organisation, needs an Enterprise licence, per user, billed monthly or yearly.',
+  },
+  {
+    question: 'What does the Supporter plan get me?',
+    answer:
+      'It keeps Hearthscale independent. Supporters get early access to new releases and a supporter badge. The plan is optional, and you can cancel any time.',
+  },
+  {
+    question: 'Are the apps in the Marketplace free?',
+    answer:
+      'Some are, and Ash always is. Each developer sets the price of their own app, and a purchase pays that developer.',
+  },
+  {
+    question: 'Do you store, access or process my data?',
+    answer:
+      'No. Hearthscale runs on your computer and your data stays there. There is no account, no telemetry, and nothing leaves unless you send it.',
+  },
+];
+
+function Faq() {
+  return (
+    <section className="site-wrap site-faq site-reveal">
+      <h2 className="site-pricing-h2 site-reveal-item">FAQ</h2>
+      <p
+        className="site-pricing-note site-reveal-item"
+        style={{ '--delay': '0.1s' } as React.CSSProperties}
+      >
+        Frequently asked questions about pricing.
+      </p>
+      <div
+        className="site-faq-list site-reveal-item"
+        style={{ '--delay': '0.2s' } as React.CSSProperties}
+      >
+        {FAQ.map(({ question, answer }) => (
+          <details key={question} className="site-faq-item">
+            <summary>
+              <span>{question}</span>
+              <ChevronDownGlyph size={16} />
+            </summary>
+            <p>{answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -445,7 +495,6 @@ function Pricing() {
               'A supporter badge',
               'Cancel any time',
             ]}
-            primary
             delay="0.2s"
           />
           <Plan
@@ -477,6 +526,7 @@ function Pricing() {
           />
         </div>
       </section>
+      <Faq />
     </>
   );
 }

@@ -682,7 +682,68 @@
 }
 
 .site-plans {
-  padding: 140px 0 160px;
+  padding: 140px 0 0;
+}
+
+/* ── FAQ: questions that open in place, hairlines between them ─────────── */
+
+.site-faq {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(760px, calc(100% - 48px));
+  padding: 140px 0 180px;
+}
+
+.site-faq .site-pricing-note {
+  max-width: none;
+}
+
+.site-faq-list {
+  width: 100%;
+  margin-top: 22px;
+  border-top: var(--bw) solid var(--line);
+}
+
+.site-faq-item {
+  border-bottom: var(--bw) solid var(--line);
+}
+
+.site-faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0;
+  list-style: none;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.site-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.site-faq-item summary svg {
+  flex: none;
+  color: var(--dim);
+  transition: transform var(--dur) var(--ease);
+}
+
+.site-faq-item[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.site-faq-item p {
+  margin: 0;
+  padding: 0 0 20px;
+  max-width: 62ch;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--mut);
 }
 
 .site-pricing-h2 {

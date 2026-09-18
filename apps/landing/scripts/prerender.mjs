@@ -86,7 +86,8 @@ ${PAGES.map(({ path }) => `  <url>\n    <loc>${ORIGIN}${path}</loc>\n    <lastmo
 
 console.log(`prerendered ${PAGES.map((p) => p.file).join(', ')}, 404 and sitemap.xml`);
 
-/** The page's headings, paragraphs and list items, in order, as Markdown. */
+/** The page's headings, questions, paragraphs and list items, in order, as
+ *  Markdown. */
 function markdown(html, path) {
   const text = (fragment) =>
     fragment
@@ -100,13 +101,13 @@ function markdown(html, path) {
       .trim();
   const lines = [`Hearthscale, ${ORIGIN}${path}`, ''];
   let inList = false;
-  for (const match of html.matchAll(/<(h1|h2|h3|p|li)\b[^>]*>(.*?)<\/\1>/gs)) {
+  for (const match of html.matchAll(/<(h1|h2|h3|summary|p|li)\b[^>]*>(.*?)<\/\1>/gs)) {
     const [, tag, inner] = match;
     const body = text(inner);
     if (!body) continue;
     if (inList && tag !== 'li') lines.push('');
     inList = tag === 'li';
-    const mark = { h1: '# ', h2: '## ', h3: '### ', p: '', li: '- ' }[tag];
+    const mark = { h1: '# ', h2: '## ', h3: '### ', summary: '### ', p: '', li: '- ' }[tag];
     lines.push(mark + body.replace(/\n/g, tag === 'p' ? '\n' : ' '));
     if (!inList) lines.push('');
   }
