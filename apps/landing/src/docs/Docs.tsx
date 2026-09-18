@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import MiniSearch from 'minisearch';
 import {
   BrandMark,
@@ -15,6 +23,8 @@ import {
   MoonGlyph,
   SearchGlyph,
   SettingsSearch,
+  SideNarrowGlyph,
+  SideWideGlyph,
   SunGlyph,
   anchorFrom,
   type MenuAnchor,
@@ -53,15 +63,19 @@ const OPEN_IN = [
   { name: 'Hearthscale', brand: null, url: (p: string) => `hearthscale://prompt?text=${p}` },
 ] as const;
 
+/** The key under which this browser remembers a folded sidebar. */
+const FOLDED = 'docs-sidebar-folded';
+
 const rootOf = (page: DocsPage): DocsRoot => roots.find((root) => root.slug === page.root)!;
 
 /**
  * The documentation, in the shape of Fumadocs: a sidebar with the search,
- * the picker between the roots and the chapters; the page with its
- * crumbs, actions, body, last-updated date, feedback and the pages either
- * side; and the contents column with the line that follows the reading.
- * Moving between pages stays on this screen; the address, the title and
- * the scroll position follow.
+ * the picker between the roots and the chapters, which folds away to a
+ * small panel and swings back in while the pointer rests at the left
+ * edge; the page with its title, actions, body, last-updated date,
+ * feedback and the pages either side; and the contents column with the
+ * line that follows the reading. Moving between pages stays on this
+ * screen; the address, the title and the scroll position follow.
  */
 export function Docs({
   path,
@@ -75,7 +89,18 @@ export function Docs({
   const [current, setCurrent] = useState<DocsPage>(() => docsPageAt(path) ?? roots[0]!.pages[0]!);
   const [query, setQuery] = useState('');
   const [drawer, setDrawer] = useState(false);
+  const [folded, setFolded] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const hover = useEdgeHover(folded);
   const root = rootOf(current);
+
+  useEffect(() => {
+    setFolded(localStorage.getItem(FOLDED) === 'true');
+  }, []);
+  const fold = (next: boolean) => {
+    setFolded(next);
+    localStorage.setItem(FOLDED, String(next));
+  };
 
   const go = (href: string) => {
     const [pathname, hash] = href.split('#');
@@ -113,7 +138,12 @@ export function Docs({
   const home = root.pages[0]!;
 
   return (
-    <div className="docs" data-drawer={drawer}>
+    <div
+      className="docs"
+      data-drawer={drawer}
+      data-folded={folded}
+      data-hovered={folded && hover.hovered}
+    >
       <div className="docs-topbar">
         <IconButton size="sm" aria-label="Open the chapters" onClick={() => setDrawer(true)}>
           <DocsIcon name="align-left" size={15} />
@@ -121,7 +151,7 @@ export function Docs({
         <a href="/" className="docs-brand" aria-label="Hearthscale">
           <Lockup />
         </a>
-        <IconButton size="sm" aria-label="Search" onClick={() => setDrawer(true)}>
+        <IconButton size="sm" aria-label="Search" onClick={() => setSearching(true)}>
           <SearchGlyph size={15} />
         </IconButton>
       </div>
@@ -131,58 +161,75 @@ export function Docs({
           <div className="site-tint" />
         </div>
       </div>
-      <aside className="docs-sidebar">
-        <div className="docs-sidebar-head">
-          <div className="docs-sidebar-brand">
-            <a href="/" className="docs-brand" aria-label="Hearthscale">
-              <Lockup />
-            </a>
-            <IconButton size="sm" aria-label="Close the chapters" onClick={() => setDrawer(false)}>
-              <CloseGlyph size={14} />
+      <div className="docs-sidebar-slot">
+        {folded && <div className="docs-edge" {...hover.handlers} />}
+        <aside className="docs-sidebar" {...hover.handlers}>
+          <div className="docs-sidebar-head">
+            <div className="docs-sidebar-brand">
+              <a href="/" className="docs-brand" aria-label="Hearthscale">
+                <Lockup />
+              </a>
+              <IconButton
+                size="sm"
+                className="docs-fold"
+                aria-label={folded ? 'Keep the chapters open' : 'Fold the chapters away'}
+                onClick={() => fold(!folded)}
+              >
+                {folded ? <SideWideGlyph size={15} /> : <SideNarrowGlyph size={15} />}
+              </IconButton>
+              <IconButton
+                size="sm"
+                className="docs-drawer-close"
+                aria-label="Close the chapters"
+                onClick={() => setDrawer(false)}
+              >
+                <CloseGlyph size={14} />
+              </IconButton>
+            </div>
+            <SettingsSearch value={query} placeholder="Search" onChange={setQuery} />
+            <RootPicker current={root} page={current} go={go} />
+          </div>
+          <nav className="docs-tree" aria-label="Chapters">
+            {query.trim() ? (
+              <Hits query={query} rootSlug={null} go={go} />
+            ) : (
+              <>
+                <a
+                  href={home.path}
+                  className="docs-item"
+                  data-depth={0}
+                  data-active={home.slug === current.slug}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    go(home.path);
+                  }}
+                >
+                  <DocsIcon name="book-open-line" size={16} />
+                  {home.title}
+                </a>
+                <Tree nodes={root.tree} depth={0} current={current} go={go} />
+              </>
+            )}
+          </nav>
+          <div className="docs-sidebar-foot">
+            <IconButton
+              size="sm"
+              aria-label="Switch between light and dark"
+              onClick={() => onScheme(scheme === 'dark' ? 'light' : 'dark')}
+            >
+              {scheme === 'dark' ? <SunGlyph size={14} /> : <MoonGlyph size={14} />}
             </IconButton>
           </div>
-          <SettingsSearch value={query} placeholder="Search" onChange={setQuery} />
-          <RootPicker current={root} page={current} go={go} />
-        </div>
-        <nav className="docs-tree" aria-label="Chapters">
-          {query.trim() ? (
-            <Hits query={query} go={go} />
-          ) : (
-            <>
-              <a
-                href={home.path}
-                className="docs-item"
-                data-depth={0}
-                data-active={home.slug === current.slug}
-                onClick={(e) => {
-                  e.preventDefault();
-                  go(home.path);
-                }}
-              >
-                <DocsIcon name="book-open-line" size={16} />
-                {home.title}
-              </a>
-              <Tree nodes={root.tree} depth={0} current={current} go={go} />
-            </>
-          )}
-        </nav>
-        <div className="docs-sidebar-foot">
-          <a
-            href="https://github.com/T-R3x3r/hearthscale-releases"
-            className="docs-foot-link"
-            aria-label="GitHub"
-          >
-            <BrandMark brand="github" size={16} />
-          </a>
-          <IconButton
-            size="sm"
-            aria-label="Switch between light and dark"
-            onClick={() => onScheme(scheme === 'dark' ? 'light' : 'dark')}
-          >
-            {scheme === 'dark' ? <SunGlyph size={14} /> : <MoonGlyph size={14} />}
-          </IconButton>
-        </div>
-      </aside>
+        </aside>
+      </div>
+      <div className="docs-rail" data-shown={folded && !hover.hovered}>
+        <IconButton size="sm" aria-label="Keep the chapters open" onClick={() => fold(false)}>
+          <SideWideGlyph size={15} />
+        </IconButton>
+        <IconButton size="sm" aria-label="Search" onClick={() => setSearching(true)}>
+          <SearchGlyph size={15} />
+        </IconButton>
+      </div>
       <main className="docs-main">
         <article className="docs-article">
           <h1 className="docs-title">{current.title}</h1>
@@ -200,7 +247,47 @@ export function Docs({
         </article>
       </main>
       <Contents key={current.slug} page={current} />
+      {searching && <SearchDialog go={go} onClose={() => setSearching(false)} />}
     </div>
+  );
+}
+
+/**
+ * Whether the pointer rests at the left edge while the sidebar is folded,
+ * the way Fumadocs swings it back in: a rest on the edge or on the
+ * sidebar itself counts, a touch never does, and leaving towards the
+ * window's edge waits half a second before letting go.
+ */
+function useEdgeHover(folded: boolean) {
+  const [hovered, setHovered] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => {
+    if (!folded) setHovered(false);
+  }, [folded]);
+  const handlers = {
+    onPointerEnter: (e: ReactPointerEvent) => {
+      if (!folded || e.pointerType === 'touch') return;
+      window.clearTimeout(timer.current);
+      setHovered(true);
+    },
+    onPointerLeave: (e: ReactPointerEvent) => {
+      if (!folded || e.pointerType === 'touch') return;
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(
+        () => setHovered(false),
+        Math.min(e.clientX, document.body.clientWidth - e.clientX) > 100 ? 0 : 500,
+      );
+    },
+  };
+  return { hovered, handlers };
+}
+
+/** A root's icon at full ink, whatever the row around it draws in. */
+function RootIcon({ root, size }: { root: DocsRoot; size: number }) {
+  return (
+    <span className="docs-root-icon">
+      <DocsIcon name={root.icon} size={size} />
+    </span>
   );
 }
 
@@ -227,7 +314,7 @@ function RootPicker({
         aria-expanded={menu !== null}
         onClick={(event) => setMenu(anchorFrom('root', event))}
       >
-        <DocsIcon name={current.icon} size={16} />
+        <RootIcon root={current} size={16} />
         <span className="docs-root-title">{current.title}</span>
         <DocsIcon name="expand-up-down-line" size={14} />
       </button>
@@ -236,7 +323,7 @@ function RootPicker({
           {roots.map((root) => (
             <MItem
               key={root.slug}
-              icon={<DocsIcon name={root.icon} size={14} />}
+              icon={<RootIcon root={root} size={14} />}
               label={root.title}
               onClick={() => {
                 setMenu(null);
@@ -371,48 +458,74 @@ function Folder({
 interface Hit {
   id: string;
   slug: string;
+  root: string;
   title: string;
   heading: string;
   text: string;
   path: string;
 }
 
+let engine: MiniSearch<Hit> | null = null;
+
+/** The index over every page's sections, built on the first search. */
+function searchIndex(): MiniSearch<Hit> {
+  if (engine) return engine;
+  engine = new MiniSearch<Hit>({
+    fields: ['title', 'heading', 'text'],
+    storeFields: ['slug', 'root', 'title', 'heading', 'text', 'path'],
+    searchOptions: { boost: { title: 3, heading: 2 }, prefix: true, fuzzy: 0.2 },
+  });
+  engine.addAll(
+    pages.flatMap((page) =>
+      page.sections.map((section) => ({
+        id: `${page.slug}#${section.id}`,
+        slug: page.slug,
+        root: page.root,
+        title: page.title,
+        heading: section.heading,
+        text: section.text,
+        path: section.id ? `${page.path}#${section.id}` : page.path,
+      })),
+    ),
+  );
+  return engine;
+}
+
+interface Group {
+  page: DocsPage;
+  headings: Hit[];
+}
+
+/** The pages that match a query, each with the headings on it that did,
+ *  within one root or across all of them. */
+function search(query: string, rootSlug: string | null): Group[] {
+  const hits = searchIndex()
+    .search(query, rootSlug ? { filter: (hit) => hit.root === rootSlug } : {})
+    .slice(0, 16) as unknown as Hit[];
+  const byPage = new Map<string, Hit[]>();
+  for (const hit of hits) {
+    const list = byPage.get(hit.slug) ?? [];
+    list.push(hit);
+    byPage.set(hit.slug, list);
+  }
+  return [...byPage.entries()].map(([slug, list]) => ({
+    page: pages.find((p) => p.slug === slug)!,
+    headings: list.filter((hit) => hit.path.includes('#')),
+  }));
+}
+
 /** The pages and headings that match the search, in the sidebar's own
  *  rows: a page, then the headings on it that matched. */
-function Hits({ query, go }: { query: string; go: (href: string) => void }) {
-  const engine = useMemo(() => {
-    const search = new MiniSearch<Hit>({
-      fields: ['title', 'heading', 'text'],
-      storeFields: ['slug', 'title', 'heading', 'text', 'path'],
-      searchOptions: { boost: { title: 3, heading: 2 }, prefix: true, fuzzy: 0.2 },
-    });
-    search.addAll(
-      pages.flatMap((page) =>
-        page.sections.map((section) => ({
-          id: `${page.slug}#${section.id}`,
-          slug: page.slug,
-          title: page.title,
-          heading: section.heading,
-          text: section.text,
-          path: section.id ? `${page.path}#${section.id}` : page.path,
-        })),
-      ),
-    );
-    return search;
-  }, []);
-  const groups = useMemo(() => {
-    const hits = engine.search(query).slice(0, 16) as unknown as Hit[];
-    const byPage = new Map<string, Hit[]>();
-    for (const hit of hits) {
-      const list = byPage.get(hit.slug) ?? [];
-      list.push(hit);
-      byPage.set(hit.slug, list);
-    }
-    return [...byPage.entries()].map(([slug, list]) => ({
-      page: pages.find((p) => p.slug === slug)!,
-      headings: list.filter((hit) => hit.path.includes('#')),
-    }));
-  }, [engine, query]);
+function Hits({
+  query,
+  rootSlug,
+  go,
+}: {
+  query: string;
+  rootSlug: string | null;
+  go: (href: string) => void;
+}) {
+  const groups = useMemo(() => search(query, rootSlug), [query, rootSlug]);
   if (groups.length === 0) return <div className="docs-empty">Nothing found for “{query}”.</div>;
   return (
     <>
@@ -446,6 +559,97 @@ function Hits({ query, go }: { query: string; go: (href: string) => void }) {
         </div>
       ))}
     </>
+  );
+}
+
+/**
+ * Search in the middle of the window, for a folded sidebar and a narrow
+ * screen: the field, a filter that narrows the search from every root to
+ * one, and the matching pages with their headings. Escape closes it.
+ */
+function SearchDialog({ go, onClose }: { go: (href: string) => void; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const [scope, setScope] = useState<DocsRoot | null>(null);
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [onClose]);
+  const open = (href: string) => {
+    onClose();
+    go(href);
+  };
+  return (
+    <div className="docs-search" onClick={onClose}>
+      <div
+        className="docs-search-panel"
+        role="dialog"
+        aria-label="Search the documentation"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="docs-search-field">
+          <SearchGlyph size={16} />
+          <input
+            ref={input}
+            type="search"
+            placeholder="Search the docs"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <button
+            type="button"
+            className="docs-search-scope"
+            aria-haspopup="menu"
+            onClick={(e) => setMenu(anchorFrom('scope', e))}
+          >
+            {scope ? (
+              <RootIcon root={scope} size={14} />
+            ) : (
+              <DocsIcon name="layout-line" size={14} />
+            )}
+            {scope ? scope.title : 'All'}
+            <ChevronDownGlyph size={12} />
+          </button>
+          {menu && (
+            <MenuSurface anchor={menu} align="right" onDismiss={() => setMenu(null)} minWidth={200}>
+              <MItem
+                icon={<DocsIcon name="layout-line" size={14} />}
+                label="All"
+                checked={scope === null}
+                onClick={() => {
+                  setScope(null);
+                  setMenu(null);
+                }}
+              />
+              {roots.map((root) => (
+                <MItem
+                  key={root.slug}
+                  icon={<RootIcon root={root} size={14} />}
+                  label={root.title}
+                  checked={scope?.slug === root.slug}
+                  onClick={() => {
+                    setScope(root);
+                    setMenu(null);
+                  }}
+                />
+              ))}
+            </MenuSurface>
+          )}
+        </div>
+        <div className="docs-search-results">
+          {query.trim() ? (
+            <Hits query={query} rootSlug={scope?.slug ?? null} go={open} />
+          ) : (
+            <div className="docs-empty">Type to search{scope ? ` in ${scope.title}` : ''}.</div>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 

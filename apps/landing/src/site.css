@@ -1478,6 +1478,17 @@
   grid-template-areas: '. sidebar main toc .';
   min-height: 100dvh;
   background: var(--win);
+  transition: grid-template-columns var(--dur) var(--ease);
+}
+
+/* Folded, the sidebar's column closes and the sidebar waits off the
+   left edge; while the pointer rests there it swings in as a card. */
+.docs[data-folded='true'] {
+  --docs-side: 0px;
+}
+
+.docs[data-folded='true'] .docs-side {
+  display: none;
 }
 
 .docs-side {
@@ -1495,14 +1506,82 @@
   display: none;
 }
 
-.docs-sidebar {
+.docs-sidebar-slot {
   position: sticky;
   top: 0;
+  z-index: 20;
   grid-area: sidebar;
+  height: 100dvh;
+  pointer-events: none;
+}
+
+.docs-sidebar-slot > * {
+  pointer-events: auto;
+}
+
+.docs-edge {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 16px;
+}
+
+.docs-sidebar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  width: 268px;
   overflow: hidden;
+  transition:
+    transform var(--dur) var(--ease),
+    top var(--dur) var(--ease),
+    bottom var(--dur) var(--ease),
+    border-radius var(--dur) var(--ease);
+}
+
+.docs[data-folded='true'] .docs-sidebar {
+  position: fixed;
+  top: 8px;
+  bottom: 8px;
+  border: var(--bw) solid var(--tipline);
+  border-radius: 14px;
+  background: var(--card);
+  transform: translateX(-268px);
+}
+
+.docs[data-hovered='true'] .docs-sidebar {
+  box-shadow: var(--shadow-pop);
+  transform: translateX(8px);
+}
+
+/* The panel that stands in for a folded sidebar: open it again, or
+   search. Hidden while the sidebar shows. */
+.docs-rail {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: var(--bw) solid var(--tipline);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow-pop);
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.docs-rail[data-shown='false'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.docs-drawer-close {
+  display: none;
 }
 
 .docs-field {
@@ -1531,10 +1610,6 @@
    lines up with the search field's edge. */
 .docs-sidebar-brand .docs-brand {
   margin-left: -15px;
-}
-
-.docs-sidebar-brand .hs-icon-button {
-  display: none;
 }
 
 .docs-brand {
@@ -1578,6 +1653,11 @@
 .docs-root:hover,
 .docs-root[aria-expanded='true'] {
   background: var(--btnhov);
+}
+
+.docs-root-icon {
+  display: inline-flex;
+  color: var(--text);
 }
 
 .docs-root-title {
@@ -1736,20 +1816,8 @@
 .docs-sidebar-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 8px 16px 16px;
-  border-top: var(--bw) solid var(--tipline);
-}
-
-.docs-foot-link {
-  display: inline-flex;
-  padding: 6px;
-  border-radius: 8px;
-  color: var(--mut);
-}
-
-.docs-foot-link:hover {
-  color: var(--text);
 }
 
 /* The page. */
@@ -2062,6 +2130,85 @@
   color: var(--accent);
 }
 
+/* Search in the middle of the window. */
+.docs-search {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+}
+
+.docs-search-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, calc(100% - 32px));
+  max-height: 70vh;
+  border: var(--bw) solid var(--tipline);
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+
+.docs-search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 12px 16px;
+  border-bottom: var(--bw) solid var(--tipline);
+  color: var(--dim);
+}
+
+.docs-search-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.docs-search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.docs-search-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px 5px 8px;
+  border: var(--bw) solid var(--tipline);
+  border-radius: 8px;
+  background: var(--hov);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: var(--fw-med);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.docs-search-scope:hover {
+  background: var(--btnhov);
+}
+
+.docs-search-results {
+  padding: 8px;
+  overflow-y: auto;
+}
+
+.docs-search-results .docs-item {
+  font-size: 14.5px;
+}
+
 @media (max-width: 1280px) {
   .docs {
     --docs-toc: 0px;
@@ -2093,27 +2240,41 @@
     background: var(--card);
   }
 
-  .docs-side {
+  .docs-side,
+  .docs-edge,
+  .docs-rail,
+  .docs-fold {
     display: none;
   }
 
-  .docs-sidebar {
+  .docs-sidebar-slot {
     position: fixed;
     top: 0;
     bottom: 0;
     left: 0;
     z-index: 50;
     width: min(320px, 85vw);
-    background: var(--card);
+    height: auto;
     transform: translateX(-100%);
     transition: transform var(--dur) var(--ease);
   }
 
-  .docs[data-drawer='true'] .docs-sidebar {
+  .docs[data-drawer='true'] .docs-sidebar-slot {
     transform: none;
   }
 
-  .docs-sidebar-brand .hs-icon-button {
+  .docs-sidebar,
+  .docs[data-folded='true'] .docs-sidebar {
+    top: 0;
+    bottom: 0;
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    background: var(--card);
+    transform: none;
+  }
+
+  .docs-drawer-close {
     display: inline-flex;
   }
 
@@ -2130,5 +2291,181 @@
 
   .docs-pager[data-both='true'] {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── The missing page ──────────────────────────────────────────────────── */
+
+.site-missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+  padding: 220px 0 200px;
+}
+
+.site-missing .site-body {
+  text-align: center;
+}
+
+/* ── Footer ────────────────────────────────────────────────────────────── */
+
+.site-footer {
+  padding: 56px 0 40px;
+  border-top: var(--bw) solid var(--line);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+}
+
+/* The light scheme's hairline token is a shade of its own background and
+   vanishes here, so the footer takes the popup rim instead. */
+.site[data-theme='light'] .site-footer {
+  border-top-color: var(--tipline);
+}
+
+.site-footer-grid {
+  display: grid;
+  grid-template-columns: 2fr repeat(4, 1fr);
+  gap: 32px;
+}
+
+.site-footer-brand {
+  margin-left: -10px;
+}
+
+.site-footer-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.site-footer-col strong {
+  font-size: 14px;
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.site-footer-col a {
+  color: var(--mut);
+  text-decoration: none;
+  font-size: 14px;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.site-footer-col a:hover {
+  color: var(--text);
+}
+
+.site-when-light,
+.site[data-theme='light'] .site-when-dark {
+  display: none;
+}
+
+.site[data-theme='light'] .site-when-light {
+  display: block;
+}
+
+.site-when-dark {
+  display: block;
+}
+
+.site-footer-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 48px;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+/* ── Reveal on first sight ─────────────────────────────────────────────── */
+
+/* Scoped to `html.js`, which the page's first script sets: a reader without
+   JavaScript, or a fetch that runs none, gets every item in place. */
+@media (prefers-reduced-motion: no-preference) {
+  .js .site-reveal .site-reveal-item {
+    opacity: 0;
+    transform: translateY(56px);
+    will-change: opacity, transform;
+    transition:
+      opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0s),
+      transform 1.1s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0s),
+      filter 1.1s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0s),
+      line-height 1.1s cubic-bezier(0.22, 1, 0.36, 1) var(--delay, 0s);
+    transition-delay: calc(var(--delay, 0s) + var(--wait, 0s));
+  }
+  .js .site-reveal .site-reveal-far {
+    transform: translateY(96px);
+  }
+  .js .site-reveal .site-reveal-text {
+    filter: blur(8px);
+    line-height: 1.35;
+  }
+  .js .site-reveal[data-revealed='true'] .site-reveal-item {
+    opacity: 1;
+    transform: none;
+    filter: none;
+    will-change: auto;
+  }
+  .js .site-reveal[data-revealed='true'] .site-reveal-text {
+    line-height: 0.98;
+  }
+  /* A page opened at an anchor shows everything in place at once. */
+  .js.site-still .site-reveal .site-reveal-item {
+    transition: none;
+  }
+}
+
+/* ── Narrow screens ────────────────────────────────────────────────────── */
+
+@media (max-width: 1100px) {
+  .site {
+    --z: 1;
+  }
+}
+
+@media (max-width: 960px) {
+  .site-nav-links {
+    display: none;
+  }
+  .site-hero {
+    padding-top: 120px;
+  }
+  .site-hero-shot {
+    margin-top: 48px;
+  }
+  .site-row,
+  .site-row[data-flip='true'] {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .site-row[data-flip='true'] > .site-row-copy {
+    order: 0;
+  }
+  .site-row-copy {
+    padding: 0;
+  }
+  .site-statement {
+    padding: 120px 0 80px;
+  }
+  .site-footer-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .site-plan-grid,
+  .site-enterprise {
+    grid-template-columns: 1fr;
+  }
+  .site-enterprise {
+    padding-top: 120px;
+    gap: 40px;
+  }
+  .site-page-hero {
+    padding-top: 120px;
+  }
+  .site-market {
+    padding-top: 120px;
+  }
+  .site-plans {
+    padding-top: 100px;
   }
 }

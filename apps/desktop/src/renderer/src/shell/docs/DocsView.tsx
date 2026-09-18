@@ -127,7 +127,8 @@ export function DocsView(props: {
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: previous && next ? '1fr 1fr' : '1fr',
+              gridTemplateColumns:
+                previous && next ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)',
               gap: 12,
               marginTop: 16,
             }}
@@ -195,6 +196,7 @@ function PagerCard({
         display: 'flex',
         flexDirection: 'column',
         gap: 4,
+        minWidth: 0,
         padding: 14,
         border: 'var(--bw) solid var(--tipline)',
         borderRadius: 'var(--r-card)',
@@ -218,7 +220,12 @@ function PagerCard({
       </span>
       <span
         className="hs-search-summary"
-        style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+        style={{
+          display: 'block',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        }}
       >
         {page.description || (side === 'previous' ? 'Previous page' : 'Next page')}
       </span>
