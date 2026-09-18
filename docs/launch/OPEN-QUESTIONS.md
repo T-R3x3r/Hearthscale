@@ -4392,3 +4392,12 @@ own redesign. The design-system components only the site rendered
 (`ChatBubble`, `HearthAvatar` and its rig, `StatusDot`, `MenuGlyph`,
 `ChevronUpGlyph`) are deleted with it. Plan 11's pages and 03-7's legal pages
 wait on the redesign; NOT-BUILT.md carries the register.
+
+## Pricing, as the site states it — 2026-09-18
+
+Hearthscale is free, with no account and nothing that runs out, and so is
+Ash; apps in the Marketplace set their own price. Development is
+user-supported: an optional Supporter plan at 5 USD a month for individuals,
+and a licence for organisations at 20 USD per user a month or 200 USD per
+user a year. Cloud models and every other paid service stay undecided. Set
+by Simon for the site's pricing page; it will evolve, and the page follows.

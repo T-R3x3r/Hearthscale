@@ -1,11 +1,12 @@
 /**
- * The last build step. Renders the front page to HTML and writes it into the
- * built `index.html`, so a fetch without JavaScript reads the whole page;
- * writes the same page as Markdown beside it, for readers that ask for text;
- * writes the missing-page as `404.html`, with no canonical address and no
- * indexing; and writes the sitemap with today's date. Runs after `vite build`
- * has produced `dist/` and the build-time render bundle in the temp folder
- * named in `vite.config.ts`.
+ * The last build step. Renders every page to HTML and writes each into its
+ * own file, cut from the built `index.html` with the head rewritten for the
+ * page, so a fetch without JavaScript reads the whole page; writes each page
+ * as Markdown beside it, for readers that ask for text; writes the
+ * missing-page as `404.html`, with no canonical address and no indexing; and
+ * writes the sitemap with today's date. Runs after `vite build` has produced
+ * `dist/` and the build-time render bundle in the temp folder named in
+ * `vite.config.ts`.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,6 +16,20 @@ import { pathToFileURL } from 'node:url';
 const ORIGIN = 'https://hearthscale.com';
 const dist = new URL('../dist/', import.meta.url);
 
+/** The pages with an address, with the head each one carries. The front
+ *  page's head is the one written in `index.html`; the others rewrite it. */
+const PAGES = [
+  { page: 'home', file: 'index', path: '/' },
+  {
+    page: 'pricing',
+    file: 'pricing',
+    path: '/pricing',
+    title: 'Pricing - Hearthscale',
+    description:
+      'Hearthscale is free, with no account and nothing that runs out. Supporting it is optional; organisations buy a licence.',
+  },
+];
+
 const { render } = await import(
   pathToFileURL(join(tmpdir(), 'hearthscale-landing-ssr', 'entry-server.js')).href
 );
@@ -22,9 +37,29 @@ const shell = readFileSync(new URL('index.html', dist), 'utf8');
 const mount = '<div id="root"></div>';
 if (!shell.includes(mount)) throw new Error('index.html has no empty root to fill');
 
-const home = render('home');
-writeFileSync(new URL('index.html', dist), shell.replace(mount, `<div id="root">${home}</div>`));
-writeFileSync(new URL('index.md', dist), markdown(home));
+for (const { page, file, path, title, description } of PAGES) {
+  const html = render(page);
+  const root = page === 'home' ? '<div id="root">' : `<div id="root" data-page="${page}">`;
+  let doc = shell.replace(mount, `${root}${html}</div>`);
+  if (page !== 'home') {
+    doc = doc
+      .replace(/<title>[^<]*<\/title>/, `<title>${title}</title>`)
+      .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${description}$2`)
+      .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${ORIGIN}${path}$2`)
+      .replace(
+        /(<link rel="alternate" type="text\/markdown" href=")[^"]*(")/,
+        `$1${ORIGIN}${path}.md$2`,
+      )
+      .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${ORIGIN}${path}$2`)
+      .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${title}$2`)
+      .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${description}$2`)
+      .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${title}$2`)
+      .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${description}$2`)
+      .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '');
+  }
+  writeFileSync(new URL(`${file}.html`, dist), doc);
+  writeFileSync(new URL(`${file}.md`, dist), markdown(html, path));
+}
 
 const missing = shell
   .replace(mount, `<div id="root" data-page="not-found">${render('not-found')}</div>`)
@@ -44,18 +79,15 @@ writeFileSync(
   new URL('sitemap.xml', dist),
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>${ORIGIN}/</loc>
-    <lastmod>${today}</lastmod>
-  </url>
+${PAGES.map(({ path }) => `  <url>\n    <loc>${ORIGIN}${path}</loc>\n    <lastmod>${today}</lastmod>\n  </url>`).join('\n')}
 </urlset>
 `,
 );
 
-console.log('prerendered index.html, index.md and sitemap.xml');
+console.log(`prerendered ${PAGES.map((p) => p.file).join(', ')}, 404 and sitemap.xml`);
 
-/** The page's headings and paragraphs, in order, as Markdown. */
-function markdown(page) {
+/** The page's headings, paragraphs and list items, in order, as Markdown. */
+function markdown(html, path) {
   const text = (fragment) =>
     fragment
       .replace(/<br\s*\/?>/g, '\n')
@@ -66,13 +98,17 @@ function markdown(page) {
       .replace(/&quot;/g, '"')
       .replace(/&#x27;/g, "'")
       .trim();
-  const lines = [`Hearthscale, ${ORIGIN}/`, ''];
-  for (const match of page.matchAll(/<(h1|h2|h3|p)\b[^>]*>(.*?)<\/\1>/gs)) {
+  const lines = [`Hearthscale, ${ORIGIN}${path}`, ''];
+  let inList = false;
+  for (const match of html.matchAll(/<(h1|h2|h3|p|li)\b[^>]*>(.*?)<\/\1>/gs)) {
     const [, tag, inner] = match;
     const body = text(inner);
     if (!body) continue;
-    const mark = { h1: '# ', h2: '## ', h3: '### ', p: '' }[tag];
-    lines.push(mark + body.replace(/\n/g, tag === 'p' ? '\n' : ' '), '');
+    if (inList && tag !== 'li') lines.push('');
+    inList = tag === 'li';
+    const mark = { h1: '# ', h2: '## ', h3: '### ', p: '', li: '- ' }[tag];
+    lines.push(mark + body.replace(/\n/g, tag === 'p' ? '\n' : ' '));
+    if (!inList) lines.push('');
   }
   return lines.join('\n');
 }

@@ -7,4 +7,6 @@ Hearthscale is a desktop app for Windows, macOS and Linux that runs AI models on
 ## Pages
 
 - [Home](https://hearthscale.com/): what Hearthscale is, and the download
-- [Home as Markdown](https://hearthscale.com/index.md): the same page as plain text
+- [Pricing](https://hearthscale.com/pricing): free with no account; an optional supporter plan; a licence for organisations
+- [Home as Markdown](https://hearthscale.com/index.md): the front page as plain text
+- [Pricing as Markdown](https://hearthscale.com/pricing.md): the pricing page as plain text

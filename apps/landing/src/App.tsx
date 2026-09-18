@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   BrandMark,
   Button,
+  CheckGlyph,
   IconButton,
   Lockup,
   Mark,
@@ -136,7 +137,7 @@ function useReveal() {
   }, []);
 }
 
-function Nav() {
+function Nav({ page }: { page: Page }) {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const read = () => setScrolled(window.scrollY > 40);
@@ -152,7 +153,9 @@ function Nav() {
         </a>
         <nav className="site-nav-links" aria-label="Site">
           <a href="#">Download</a>
-          <a href="#">Pricing</a>
+          <a href="/pricing" data-current={page === 'pricing'}>
+            Pricing
+          </a>
           <a href="#">Marketplace</a>
           <a href="#">Resources</a>
           <a href="#">Enterprise</a>
@@ -293,9 +296,9 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
         <div className="site-footer-col">
           <strong>Product</strong>
           <a href="#">Download</a>
-          <a href="#apps">Apps</a>
-          <a href="#models">Models</a>
-          <a href="#">Pricing</a>
+          <a href="/#apps">Apps</a>
+          <a href="/#models">Models</a>
+          <a href="/pricing">Pricing</a>
         </div>
         <div className="site-footer-col">
           <strong>Developers</strong>
@@ -336,6 +339,122 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
   );
 }
 
+function Plan({
+  name,
+  price,
+  unit,
+  also,
+  action,
+  points,
+  primary = false,
+  delay,
+}: {
+  name: string;
+  price: string;
+  unit: string;
+  also?: string;
+  action: string;
+  points: string[];
+  primary?: boolean;
+  delay: string;
+}) {
+  return (
+    <div
+      className="site-plan site-glass site-reveal-item"
+      style={{ '--delay': delay } as React.CSSProperties}
+    >
+      <h3 className="site-plan-name">{name}</h3>
+      <p className="site-plan-price">
+        <span className="site-plan-amount">${price}</span>{' '}
+        <span className="site-plan-currency">USD</span>
+      </p>
+      <p className="site-plan-unit">
+        {unit}
+        {also && (
+          <>
+            <br />
+            {also}
+          </>
+        )}
+      </p>
+      <Button variant={primary ? 'gold' : 'outline'} size="md" fullWidth>
+        {action}
+      </Button>
+      <ul className="site-list">
+        {points.map((point) => (
+          <li key={point}>
+            <span className="site-list-mark">
+              <CheckGlyph size={14} />
+            </span>
+            <span>{point}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Pricing() {
+  return (
+    <>
+      <section className="site-wrap site-pricing-hero site-reveal">
+        <h1 className="site-h1 site-reveal-item">Free, without the fine print.</h1>
+        <p
+          className="site-lead site-reveal-item"
+          style={{ '--delay': '0.1s' } as React.CSSProperties}
+        >
+          No account to create. Nothing to unlock.
+          <br />
+          Nothing that runs out.
+        </p>
+        <p
+          className="site-body site-pricing-apps site-reveal-item"
+          style={{ '--delay': '0.2s' } as React.CSSProperties}
+        >
+          Hearthscale is free, and so is Ash, the assistant it comes with. Apps in the Marketplace
+          set their own price: most are free, some are paid, and you pay only for the ones you
+          choose.
+        </p>
+      </section>
+      <section className="site-wrap site-plans site-reveal">
+        <h2 className="site-h2 site-reveal-item">100% user-supported.</h2>
+        <p
+          className="site-lead site-reveal-item"
+          style={{ '--delay': '0.1s' } as React.CSSProperties}
+        >
+          The people who use Hearthscale are the only ones who fund it.
+          <br />
+          Supporting it is optional for you. A licence is what organisations pay.
+        </p>
+        <div className="site-plan-grid">
+          <Plan
+            name="Supporter"
+            price="5"
+            unit="Per month"
+            action="Become a supporter"
+            points={[
+              'Optional, for anyone',
+              'Funds development and nothing else',
+              'Cancel whenever you like',
+            ]}
+            primary
+            delay="0.2s"
+          />
+          <Plan
+            name="Enterprise"
+            price="20"
+            unit="Per user, per month"
+            also="or $200 per user, per year"
+            action="Get a licence"
+            points={['Required for commercial use', 'Keeps Hearthscale independent']}
+            delay="0.3s"
+          />
+        </div>
+      </section>
+    </>
+  );
+}
+
 function NotFound() {
   return (
     <section className="site-wrap site-missing">
@@ -348,9 +467,15 @@ function NotFound() {
   );
 }
 
-/** The pages the site has: the front page, and the one a missing address
- *  gets under a 404 status. */
-export type Page = 'home' | 'not-found';
+/** The pages the site has, and the one a missing address gets under a 404
+ *  status. */
+export type Page = 'home' | 'pricing' | 'not-found';
+
+/** The page at a path, for the dev server, which serves every path the
+ *  same shell. */
+export function pageAt(pathname: string): Page {
+  return pathname.replace(/\/+$/, '') === '/pricing' ? 'pricing' : 'home';
+}
 
 function App({
   page,
@@ -369,18 +494,23 @@ function App({
         <div className="site-tint" />
       </div>
       <div className="site-grain" aria-hidden="true" />
-      <Nav />
+      <Nav page={page} />
       <main>
-        {page === 'home' ? (
+        {page === 'home' && (
           <>
             <Hero scheme={scheme} os={os} />
             <Statement />
             <Rows />
             <Close os={os} />
           </>
-        ) : (
-          <NotFound />
         )}
+        {page === 'pricing' && (
+          <>
+            <Pricing />
+            <Close os={os} />
+          </>
+        )}
+        {page === 'not-found' && <NotFound />}
       </main>
       <Footer scheme={scheme} onScheme={onScheme} />
     </>

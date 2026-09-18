@@ -354,6 +354,13 @@
   box-shadow: inset 0 1px 0 var(--glossline);
 }
 
+.site-nav-links a[data-current='true'] {
+  color: var(--text);
+  background: var(--act);
+  border-color: var(--tipline);
+  box-shadow: inset 0 1px 0 var(--glossline);
+}
+
 .site-nav-actions {
   display: flex;
   align-items: center;
@@ -623,6 +630,108 @@
   text-wrap: balance;
 }
 
+/* ── Pricing ───────────────────────────────────────────────────────────── */
+
+.site-pricing-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 26px;
+  padding: 168px 0 0;
+}
+
+.site-pricing-apps {
+  max-width: 60ch;
+  text-align: center;
+  margin-top: 6px;
+}
+
+.site-plans {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 26px;
+  padding: 160px 0 40px;
+}
+
+.site-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  width: min(820px, 100%);
+  margin-top: 22px;
+  text-align: left;
+}
+
+.site-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px 28px 30px;
+}
+
+.site-plan-name {
+  margin: 0;
+  font-size: 19px;
+  font-weight: var(--fw-semi);
+  letter-spacing: -0.01em;
+}
+
+.site-plan-price {
+  margin: 8px 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.site-plan-amount {
+  font-size: 48px;
+  line-height: 1;
+  font-weight: var(--fw-semi);
+  letter-spacing: -0.03em;
+}
+
+.site-plan-currency {
+  font-size: 14px;
+  color: var(--mut);
+}
+
+.site-plan-unit {
+  margin: 0 0 8px;
+  min-height: 42px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--mut);
+}
+
+.site-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.site-list li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 10px;
+  align-items: start;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.site-list-mark {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  color: var(--accent);
+}
+
 /* ── The missing page ──────────────────────────────────────────────────── */
 
 .site-missing {
@@ -774,5 +883,14 @@
   }
   .site-footer-grid {
     grid-template-columns: 1fr 1fr;
+  }
+  .site-plan-grid {
+    grid-template-columns: 1fr;
+  }
+  .site-pricing-hero {
+    padding-top: 120px;
+  }
+  .site-plans {
+    padding-top: 100px;
   }
 }

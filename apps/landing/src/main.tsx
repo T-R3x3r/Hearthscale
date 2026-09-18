@@ -2,15 +2,16 @@ import { StrictMode } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import '@hearthscale/ui/ui.css';
 import './site.css';
-import { Site } from './App.tsx';
+import { pageAt, Site, type Page } from './App.tsx';
 
 // A built page arrives with its HTML already in place, named on the root,
-// and is hydrated; the dev server serves the empty shell and renders the
-// front page from nothing.
+// and is hydrated; the dev server serves the empty shell at every path and
+// the page is read from the address.
 const root = document.getElementById('root')!;
+const built = root.dataset.page as Page | undefined;
 const site = (
   <StrictMode>
-    <Site page={root.dataset.page === 'not-found' ? 'not-found' : 'home'} />
+    <Site page={built ?? pageAt(location.pathname)} />
   </StrictMode>
 );
 if (root.firstElementChild) hydrateRoot(root, site);

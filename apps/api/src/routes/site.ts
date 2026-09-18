@@ -1,12 +1,19 @@
 /**
  * The site (`apps/landing`, built): its pages, the files that describe them,
- * and the two rules a fetch-only reader depends on. A request that prefers
- * Markdown gets the front page as Markdown. A path that has no file gets the
- * site's own missing-page under a 404 status, never a 200.
+ * and the rules a fetch-only reader depends on. Every page has one address;
+ * its file names redirect there. A request that prefers Markdown gets the
+ * page as Markdown. A path that has no file gets the site's own missing-page
+ * under a 404 status, never a 200.
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import express, { Router } from 'express';
+
+/** The pages with an address, and the file each is built to. */
+const PAGES = [
+  { path: '/', file: 'index' },
+  { path: '/pricing', file: 'pricing' },
+];
 
 /** Whether the Accept header ranks Markdown ahead of HTML. */
 function prefersMarkdown(accept: string | undefined): boolean {
@@ -18,19 +25,24 @@ function prefersMarkdown(accept: string | undefined): boolean {
 
 /** The router over one built site, whose folder must hold the build. */
 export function siteRouter(dist: string): Router {
-  for (const file of ['index.html', 'index.md', '404.html']) {
+  const files = ['404.html', ...PAGES.flatMap(({ file }) => [`${file}.html`, `${file}.md`])];
+  for (const file of files) {
     if (!existsSync(join(dist, file))) {
       throw new Error(`FRONTEND_DIST holds no built site: ${join(dist, file)} is missing`);
     }
   }
-  const router = Router();
+  // Strict, so that a page's address with a trailing slash reaches the
+  // redirect below rather than the page itself.
+  const router = Router({ strict: true });
 
-  router.get('/', (req, res) => {
-    res.setHeader('Vary', 'Accept');
-    res.sendFile(join(dist, prefersMarkdown(req.get('accept')) ? 'index.md' : 'index.html'));
-  });
-  // One address per page: the file name behind the front page is not one.
-  router.get('/index.html', (_req, res) => res.redirect(301, '/'));
+  for (const { path, file } of PAGES) {
+    router.get(path, (req, res) => {
+      res.setHeader('Vary', 'Accept');
+      res.sendFile(join(dist, `${file}.${prefersMarkdown(req.get('accept')) ? 'md' : 'html'}`));
+    });
+    const aliases = path === '/' ? ['/index.html'] : [`${path}/`, `${path}.html`];
+    for (const alias of aliases) router.get(alias, (_req, res) => res.redirect(301, path));
+  }
 
   // Built assets carry a content hash in their name, so they never change
   // under one address and may be cached for good.
