@@ -176,9 +176,12 @@ kinds of mark — `:is(svg, .hs-mask)` — so it still lands once a drop-in icon
 set has replaced our drawings with masked spans.
 
 **Focus — 1.** `--focus` `0 0 0 2px var(--btnhov)`, carried by one base
-`:focus-visible` rule over the shell's buttons, rows and inputs. **The shell
+`:focus-visible` rule over the shell's buttons, rows and chips. **The shell
 has a visible keyboard focus ring**, and a theme restyles it like any other
-token.
+token. **Text inputs are excluded, everywhere and always:** a text control
+matches `:focus-visible` on a click as well, so an input shows no outline, no
+border change and no ring on focus; its caret is the focus. No component and
+no theme adds one.
 
 ## 3. Themes: four layers, and where a theme's reach ends
 

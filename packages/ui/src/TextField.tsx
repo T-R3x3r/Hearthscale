@@ -15,8 +15,10 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
 }
 
 /**
- * A labelled text input. Focus moves the border to gold — the only focus
- * affordance the product uses, so never remove the outline without it.
+ * A labelled text input. It shows nothing on focus: no outline, no border
+ * colour, no ring. The caret is the focus. A text control matches
+ * `:focus-visible` on a click as well, so any focus treatment would draw on
+ * every click, and the product never does that on an input.
  * @category Forms
  */
 export function TextField({
@@ -40,7 +42,7 @@ export function TextField({
         {...rest}
         id={inputId}
         className={[
-          'hs-field-input w-full rounded-(--r-row) border outline-none focus:border-(--accent)',
+          'hs-field-input w-full rounded-(--r-row) border outline-none',
           appearance === 'code'
             ? 'px-3.5 py-3 font-mono text-[19px] tracking-[0.2em] uppercase'
             : 'px-3.5 py-[11px] text-sm',

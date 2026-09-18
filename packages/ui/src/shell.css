@@ -2934,9 +2934,6 @@
   background: var(--card);
   color: var(--text);
 }
-.hs-field-input:focus {
-  border-color: var(--accent);
-}
 .hs-field-note,
 .hs-field-hint {
   color: var(--dim);

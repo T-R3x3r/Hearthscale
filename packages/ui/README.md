@@ -44,16 +44,16 @@ import { HeatmapPicture, MeshGradient, LiquidMetal } from '@hearthscale/ui/shade
 Defined on `.hs-shell` in `src/theme.css`, one set for the dark scheme and
 one for `[data-theme='light']`:
 
-| Group           | Variables                                                                              |
-| --------------- | -------------------------------------------------------------------------------------- |
-| Surfaces        | `--bg` `--glass` `--win` `--winb` `--card` `--cardb` `--line` `--sline` `--barbg`   |
-| Text            | `--text` `--mut` `--dim` `--capt`                                                     |
-| States          | `--hov` `--act` `--btnhov` `--selection` `--selection-ink` `--ok` `--warn` `--bad`  |
-| Accent          | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-shadow`       |
-| Bubbles         | `--bubu` `--bubut` `--buba` `--bubat`                                                 |
+| Group           | Variables                                                                          |
+| --------------- | ---------------------------------------------------------------------------------- |
+| Surfaces        | `--bg` `--glass` `--win` `--winb` `--card` `--cardb` `--line` `--sline` `--barbg`  |
+| Text            | `--text` `--mut` `--dim` `--capt`                                                  |
+| States          | `--hov` `--act` `--btnhov` `--selection` `--selection-ink` `--ok` `--warn` `--bad` |
+| Accent          | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-shadow`    |
+| Bubbles         | `--bubu` `--bubut` `--buba` `--bubat`                                              |
 | Shape and depth | `--r-ctl` `--r-row` `--r-mark` `--r-card` `--r-round` `--r-xs` `--bw` `--shadow-*` |
-| Type            | `--fs-*` `--fw-*` `--font-app` `--font-mono` `--font-brand`                           |
-| Chat and glass  | `--chat-size` `--chat-lh` `--gs` (set inline by the desktop)                          |
+| Type            | `--fs-*` `--fw-*` `--font-app` `--font-mono` `--font-brand`                        |
+| Chat and glass  | `--chat-size` `--chat-lh` `--gs` (set inline by the desktop)                       |
 
 The full list with every value is the token section of
 `.design-sync/conventions.md`.
@@ -63,23 +63,23 @@ The full list with every value is the token section of
 Every exported component carries its class on the root element. Components
 whose styling branches on an enum prop mirror it as a `data-*` attribute.
 
-| Component                                               | Class                                                                      | Variant hooks                  |
-| ------------------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------ |
-| ThemeRoot                                               | `hs-shell`                                                                 | `data-theme="light" \| "dark"` |
-| Mark / Lockup                                           | `hs-mark` / `hs-lockup`                                                    |                                |
-| Button                                                  | `hs-button`                                                                | `data-variant`, `data-size`    |
-| IconButton                                              | `hs-icon-button`                                                           | `data-variant`, `data-size`    |
-| Notice / GoldActionButton                               | `hs-notice` / `hs-gold-action-button`                                      |                                |
-| Card                                                    | `hs-card`                                                                  | `data-tone`                    |
-| MonoLabel / PageTitle                                   | `hs-mono-label` / `hs-page-title`                                          |                                |
-| TextField                                               | `hs-text-field`                                                            | `data-variant`                 |
-| Toggle                                                  | `hs-tog`                                                                   |                                |
-| Modal                                                   | `hs-modal`, backdrop `hs-modal-backdrop`                                   |                                |
-| PermissionCard                                          | `hs-permission-card`                                                       |                                |
-| CodeBlock                                               | `hs-code-block`                                                            |                                |
-| Diagram                                                 | `hs-diagram`                                                               |                                |
-| Chart                                                   | `hs-chart`                                                                 |                                |
-| HearthPulse                                             | `hs-hearth-pulse`                                                          | `data-variant`, `data-state`   |
+| Component                 | Class                                    | Variant hooks                  |
+| ------------------------- | ---------------------------------------- | ------------------------------ |
+| ThemeRoot                 | `hs-shell`                               | `data-theme="light" \| "dark"` |
+| Mark / Lockup             | `hs-mark` / `hs-lockup`                  |                                |
+| Button                    | `hs-button`                              | `data-variant`, `data-size`    |
+| IconButton                | `hs-icon-button`                         | `data-variant`, `data-size`    |
+| Notice / GoldActionButton | `hs-notice` / `hs-gold-action-button`    |                                |
+| Card                      | `hs-card`                                | `data-tone`                    |
+| MonoLabel / PageTitle     | `hs-mono-label` / `hs-page-title`        |                                |
+| TextField                 | `hs-text-field`                          | `data-variant`                 |
+| Toggle                    | `hs-tog`                                 |                                |
+| Modal                     | `hs-modal`, backdrop `hs-modal-backdrop` |                                |
+| PermissionCard            | `hs-permission-card`                     |                                |
+| CodeBlock                 | `hs-code-block`                          |                                |
+| Diagram                   | `hs-diagram`                             |                                |
+| Chart                     | `hs-chart`                               |                                |
+| HearthPulse               | `hs-hearth-pulse`                        | `data-variant`, `data-state`   |
 
 Boolean styling flags are deliberately not mirrored; where they matter to a
 theme, ARIA states (`aria-checked`, `aria-disabled`, `disabled`) already
@@ -182,7 +182,6 @@ through Floating UI, flips and shifts within the window, and scrolls long
 lists. Settings pickers portal into the shell so control colours and scroll
 containers cannot obscure the popup or its selected and hovered rows.
 
-
 Every settings group starts with `SettingsSection`. Its minimum 30px height
 keeps headings aligned with and without actions. `hs-settings-scroll` reserves
 symmetric scrollbar gutters so long pages align with short pages.
@@ -192,6 +191,11 @@ existing Toggle at the right, explicit submit, pending and error states.
 
 Selection dialogs focus their heading on open, leaving switches unoutlined
 until keyboard navigation reaches them.
+
+Text inputs show nothing on focus: no outline, no border colour, no ring,
+in any component and on any surface. The caret is the focus. A text control
+matches `:focus-visible` on a click as well, so any focus treatment would
+draw on every click.
 
 Selection-dialog footer actions use `hs-settings-button` sizing. The body is
 constrained to the viewport; its list can shrink and scroll while the footer
