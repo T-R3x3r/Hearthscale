@@ -1211,7 +1211,7 @@
    need it and taken out of the flow. */
 .site-signin .hs-text-field label,
 .site-request .hs-text-field label,
-.site-request-message span {
+.site-request-field > span:first-child {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1267,7 +1267,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 420px;
   gap: 64px;
-  align-items: start;
+  align-items: stretch;
   padding: 168px 0 160px;
 }
 
@@ -1282,7 +1282,7 @@
 }
 
 .site-enterprise-copy .site-tier-lead {
-  max-width: 52ch;
+  max-width: none;
 }
 
 .site-enterprise-block {
@@ -1301,11 +1301,70 @@
   margin-top: 6px;
 }
 
+/* The card stands as tall as the column beside it, its message box taking
+   whatever height is left, so its bottom meets the licence link's. */
 .site-request {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 26px 26px 28px;
+}
+
+.site-request .site-signin-form {
+  flex: 1;
+}
+
+.site-request-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.site-request-field {
+  display: flex;
+  flex-direction: column;
+}
+
+.site-request-message {
+  flex: 1;
+}
+
+.site-request-select {
+  position: relative;
+  display: block;
+}
+
+.site-request-select select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 11px 36px 11px 14px;
+  border: var(--bw) solid var(--cardb);
+  border-radius: var(--r-row);
+  background: var(--card);
+  outline: none;
+  appearance: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.site-request-select select:invalid {
+  color: var(--dim);
+}
+
+.site-request-select select option {
+  color: var(--text);
+  background: var(--card);
+}
+
+.site-request-select svg {
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  transform: translateY(-50%);
+  color: var(--dim);
+  pointer-events: none;
 }
 
 .site-request .site-glass-link {
@@ -1331,6 +1390,8 @@
 .site-request-message textarea {
   box-sizing: border-box;
   width: 100%;
+  height: 100%;
+  min-height: 96px;
   padding: 11px 14px;
   border: var(--bw) solid var(--cardb);
   border-radius: var(--r-row);

@@ -1225,11 +1225,15 @@ function Legal({ text }: { text: LegalText }) {
  * way to it, and a form whose message goes to the inbox by mail. The form
  * stands only while the api takes requests, which it says on load.
  */
+const TEAM_SIZES = ['1 to 10', '11 to 50', '51 to 200', '201 to 1,000', 'More than 1,000'];
+
 function Enterprise() {
   const [enabled, setEnabled] = useState(true);
-  const [name, setName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [organisation, setOrganisation] = useState('');
+  const [teamSize, setTeamSize] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -1244,7 +1248,14 @@ function Enterprise() {
   const send = async () => {
     setBusy(true);
     setError(null);
-    const { ok, data } = await api('/enterprise/request', { name, email, organisation, message });
+    const { ok, data } = await api('/enterprise/request', {
+      firstName,
+      lastName,
+      email,
+      organisation,
+      teamSize,
+      message,
+    });
     if (ok) {
       setSent(true);
     } else {
@@ -1264,8 +1275,8 @@ function Enterprise() {
           Your data is valuable and deserves to stay yours. Hearthscale lets an organisation build,
           use and serve local AI applications with ease: agents, and the AI in everyday tools such
           as email, autocomplete and voice dictation. It is built with data privacy, auditability
-          and organisations in mind. Buy one strong computer, make it a Hearthscale Server, and a
-          whole team runs its inference on it.
+          and organisations in mind. One capable machine running Hearthscale Server can serve
+          inference to an entire team.
         </p>
         <div
           className="site-enterprise-block site-reveal-item"
@@ -1319,14 +1330,24 @@ function Enterprise() {
               void send();
             }}
           >
-            <TextField
-              label="Name"
-              placeholder="Name"
-              autoComplete="name"
-              required
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
+            <div className="site-request-pair">
+              <TextField
+                label="First name"
+                placeholder="First name"
+                autoComplete="given-name"
+                required
+                value={firstName}
+                onChange={(event) => setFirstName(event.target.value)}
+              />
+              <TextField
+                label="Last name"
+                placeholder="Last name"
+                autoComplete="family-name"
+                required
+                value={lastName}
+                onChange={(event) => setLastName(event.target.value)}
+              />
+            </div>
             <TextField
               label="Work email"
               placeholder="Work email"
@@ -1344,13 +1365,34 @@ function Enterprise() {
               value={organisation}
               onChange={(event) => setOrganisation(event.target.value)}
             />
-            <label className="site-request-message">
+            <label className="site-request-field">
+              <span>How many people will use Hearthscale?</span>
+              <span className="site-request-select">
+                <select
+                  className="hs-field-input"
+                  required
+                  value={teamSize}
+                  onChange={(event) => setTeamSize(event.target.value)}
+                >
+                  <option value="" disabled>
+                    How many people will use Hearthscale?
+                  </option>
+                  {TEAM_SIZES.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDownGlyph size={14} />
+              </span>
+            </label>
+            <label className="site-request-field site-request-message">
               <span>Message</span>
               <textarea
                 className="hs-field-input"
                 placeholder="What does your organisation need?"
                 required
-                rows={5}
+                rows={4}
                 maxLength={4000}
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
