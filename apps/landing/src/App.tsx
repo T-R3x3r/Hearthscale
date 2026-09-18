@@ -116,16 +116,23 @@ function GetButton({ os }: { os: Os | null }) {
 /**
  * Reveals every `site-reveal` element the first time it scrolls into view:
  * the stylesheet lifts its items in from below, each on its own delay. What
- * is already on screen at load reveals on the first frame.
+ * is already on screen at load reveals on the first frame, except a
+ * `site-reveal-late` element, which then waits a beat so what came before
+ * it lands first.
  */
 function useReveal() {
   useEffect(() => {
+    const opened = performance.now();
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
-          (entry.target as HTMLElement).dataset.revealed = 'true';
-          observer.unobserve(entry.target);
+          const el = entry.target as HTMLElement;
+          if (el.classList.contains('site-reveal-late') && performance.now() - opened < 500) {
+            el.style.setProperty('--wait', '0.75s');
+          }
+          el.dataset.revealed = 'true';
+          observer.unobserve(el);
         }
       },
       { threshold: 0.2 },
@@ -456,7 +463,7 @@ function Pricing() {
           No account needed.
         </p>
       </section>
-      <section className="site-wrap site-market site-reveal">
+      <section className="site-wrap site-market site-reveal site-reveal-late">
         <h2 className="site-pricing-h2 site-reveal-item">App Marketplace</h2>
         <p
           className="site-pricing-note site-reveal-item"
@@ -475,7 +482,7 @@ function Pricing() {
           Browse the Marketplace
         </a>
       </section>
-      <section className="site-wrap site-plans site-reveal">
+      <section className="site-wrap site-plans site-reveal site-reveal-late">
         <h2 className="site-pricing-h2 site-reveal-item">100% user-supported.</h2>
         <p
           className="site-pricing-note site-reveal-item"
