@@ -404,7 +404,8 @@
 }
 
 .site-hero-copy .hs-button[data-size='lg'],
-.site-close .hs-button[data-size='lg'] {
+.site-close .hs-button[data-size='lg'],
+.site-tier .hs-button[data-size='lg'] {
   margin-top: 10px;
   padding: 15px 24px;
   font-size: 16px;
@@ -482,11 +483,10 @@
 }
 
 /* A link drawn as the navigation's glass row, resting on its plate so it
-   reads as a button where it stands alone; a card's plain button wears the
+   reads as a button where it stands alone; a plan's plain button wears the
    same glass. */
 .site-glass-link,
-.site-plan .hs-button[data-variant='outline'],
-.site-platform .hs-button[data-variant='outline'] {
+.site-plan .hs-button[data-variant='outline'] {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -503,8 +503,7 @@
 }
 
 .site-glass-link:hover,
-.site-plan .hs-button[data-variant='outline']:hover,
-.site-platform .hs-button[data-variant='outline']:hover {
+.site-plan .hs-button[data-variant='outline']:hover {
   background: var(--btnhov);
 }
 
@@ -856,96 +855,195 @@
   stroke-linejoin: round;
 }
 
-/* ── Download: every platform in a row, then the server and the Linux
-      first run ─────────────────────────────────────────────────────────── */
+/* ── Download: three tiers down one column, each under its own icon: the
+      app, Hearthscale Server, then the command line ──────────────────── */
 
-.site-platform-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  width: min(980px, 100%);
-  margin-top: 64px;
-  text-align: left;
+.site-download {
+  width: min(860px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 150px 0 180px;
 }
 
-.site-platform {
+.site-tier {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 24px 24px 26px;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 72px 0;
+  border-top: var(--bw) solid var(--tipline);
 }
 
-.site-platform-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.site-tier:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 
-.site-platform-mark {
+.site-tier:last-child {
+  padding-bottom: 0;
+}
+
+/* The tile each download is known by: the app's white tile with the gold
+   mark, the Server's dark tile with the white mark, and a glass tile for
+   the command line. */
+.site-tier-icon {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 6px;
+  border-radius: 13px;
 }
 
-.site-platform-name {
+.site-tier-icon[data-kind='app'] {
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.site-tier-icon[data-kind='server'] {
+  background: #141416;
+  color: #fff;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.site-tier-icon[data-kind='cli'] {
+  color: var(--text);
+  background: var(--hov);
+  border: var(--bw) solid var(--tipline);
+  box-shadow: inset 0 1px 0 var(--glossline);
+}
+
+.site-tier-title {
   margin: 0;
-  font-size: 17px;
+  font-size: clamp(28px, calc(2.6vw / var(--z)), 36px);
+  line-height: 1.1;
   font-weight: var(--fw-semi);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
 }
 
-.site-platform-system {
-  margin: 0 0 6px;
-  font-size: 14px;
+.site-tier-lead {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 18px;
   line-height: 1.5;
   color: var(--mut);
+  text-wrap: pretty;
 }
 
-/* Where the button would stand on a platform that has no build. */
-.site-platform-soon {
+.site-tier .site-get {
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.site-tier .hs-button[data-size='lg'] {
+  margin-top: 0;
+}
+
+.site-platforms {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 36px;
-  margin: 0;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.site-tier .site-get .site-platforms {
+  margin-top: 0;
+}
+
+/* The platform the button already names is not offered a second time. */
+.site-get[data-os='Windows'] .site-platforms a[data-os='Windows'],
+.site-get[data-os='Linux'] .site-platforms a[data-os='Linux'] {
+  display: none;
+}
+
+.site-tier-note {
+  margin: 4px 0 0;
+  max-width: 62ch;
   font-size: 14px;
+  line-height: 1.6;
   color: var(--dim);
 }
 
-.site-server,
-.site-linux {
+/* One install command: which platforms it is for, then the line and its
+   copy button on a glass row. */
+.site-cmd-group {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 14px;
-  padding: 140px 0 0;
-}
-
-.site-server-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
   gap: 10px;
-  margin-top: 10px;
+  width: 100%;
+  margin-top: 14px;
 }
 
-.site-linux {
-  align-items: flex-start;
-  text-align: left;
-  width: min(760px, calc(100% - 48px));
-  padding-bottom: 180px;
+.site-cmd-group h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: var(--fw-semi);
 }
 
-.site-linux .site-note {
-  max-width: none;
+.site-cmd {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.site-cmd-label {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--mut);
+}
+
+.site-cmd-mark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+
+.site-cmd-mark .site-os-tile {
+  width: 16px;
+  height: 16px;
+}
+
+.site-cmd-mark .site-os-tile .hs-brand-mark {
+  width: 18px;
+  height: 18px;
+}
+
+.site-cmd-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 6px 6px 16px;
+  border-radius: var(--r-row);
+  border: var(--bw) solid var(--tipline);
+  background: var(--hov);
+  box-shadow: inset 0 1px 0 var(--glossline);
+}
+
+.site-cmd-line pre {
+  flex: 1;
+  margin: 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text);
 }
 
 .site-code {
   box-sizing: border-box;
   width: 100%;
-  margin: 10px 0 0;
+  margin: 4px 0 0;
   padding: 18px 20px;
   border-radius: var(--r-card);
   border: var(--bw) solid var(--tipline);
@@ -1111,8 +1209,7 @@
   .site-footer-grid {
     grid-template-columns: 1fr 1fr;
   }
-  .site-plan-grid,
-  .site-platform-grid {
+  .site-plan-grid {
     grid-template-columns: 1fr;
   }
   .site-page-hero {

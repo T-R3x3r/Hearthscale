@@ -4,7 +4,7 @@ import {
   Button,
   CheckGlyph,
   ChevronDownGlyph,
-  DownloadGlyph,
+  CopyGlyph,
   IconButton,
   Lockup,
   Mark,
@@ -13,6 +13,7 @@ import {
   MoonGlyph,
   PersonGlyph,
   SunGlyph,
+  TerminalGlyph,
   ThemeRoot,
   type Brand,
 } from '@hearthscale/ui';
@@ -108,13 +109,13 @@ function OsMark({ os }: { os: Os }) {
 }
 
 /**
- * The download for the visitor's platform, and a smaller link to the rest.
- * A platform with no build, and the build itself, where no platform is
+ * The download for the visitor's platform, with what the page puts beneath
+ * it. A platform with no build, and the build itself, where no platform is
  * known, lead to the download page; the inline script in `index.html` sets
  * the platform's own address before hydration, from the addresses carried
  * here.
  */
-function GetButton({ os }: { os: Os | null }) {
+function GetButton({ os, children }: { os: Os | null; children: ReactNode }) {
   return (
     <div
       className="site-get"
@@ -139,10 +140,17 @@ function GetButton({ os }: { os: Os | null }) {
           <span className="site-os-name">{os ? ` for ${os}` : ''}</span>
         </span>
       </Button>
-      <a href="/download" className="site-more">
-        More platforms
-      </a>
+      {children}
     </div>
+  );
+}
+
+/** The small link beneath the front page's download button. */
+function MorePlatforms() {
+  return (
+    <a href="/download" className="site-more">
+      More platforms
+    </a>
   );
 }
 
@@ -230,7 +238,9 @@ function Hero({ scheme, os }: { scheme: Scheme; os: Os | null }) {
           Free, private, secure, with no setup needed.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
-          <GetButton os={os} />
+          <GetButton os={os}>
+            <MorePlatforms />
+          </GetButton>
         </div>
       </div>
       <div
@@ -325,7 +335,9 @@ function Close({ os }: { os: Os | null }) {
         Bring your AI home.
       </h2>
       <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
-        <GetButton os={os} />
+        <GetButton os={os}>
+          <MorePlatforms />
+        </GetButton>
       </div>
     </section>
   );
@@ -574,104 +586,143 @@ function Pricing() {
   );
 }
 
-const PLATFORMS: { os: Os; id: string; system: string; points: string[] }[] = [
+/** One line that installs on a machine with no desktop. Each address is
+ *  served by the site. */
+const INSTALL: { name: string; lines: { os: Os[]; label: string; command: string }[] }[] = [
   {
-    os: 'Windows',
-    id: 'windows',
-    system: 'Windows 10 or 11, 64-bit',
-    points: ['One installer for the app, Ash and the engine', 'Updates itself'],
+    name: 'Hearthscale, without the app',
+    lines: [
+      {
+        os: ['macOS', 'Linux'],
+        label: 'macOS and Linux',
+        command: 'curl -fsSL https://hearthscale.com/install.sh | sh',
+      },
+      {
+        os: ['Windows'],
+        label: 'Windows',
+        command: 'irm https://hearthscale.com/install.ps1 | iex',
+      },
+    ],
   },
   {
-    os: 'macOS',
-    id: 'macos',
-    system: 'Apple silicon',
-    points: ['The same app, with Ash and the engine'],
-  },
-  {
-    os: 'Linux',
-    id: 'linux',
-    system: '64-bit, as an AppImage',
-    points: ['The file is the program, nothing to install', 'Updates itself'],
+    name: 'Hearthscale Server',
+    lines: [
+      {
+        os: ['macOS', 'Linux'],
+        label: 'macOS and Linux',
+        command: 'curl -fsSL https://hearthscale.com/install-server.sh | sh',
+      },
+      {
+        os: ['Windows'],
+        label: 'Windows',
+        command: 'irm https://hearthscale.com/install-server.ps1 | iex',
+      },
+    ],
   },
 ];
 
-function Platform({
-  os,
-  id,
-  system,
-  points,
-  delay,
-}: {
-  os: Os;
-  id: string;
-  system: string;
-  points: string[];
-  delay: string;
-}) {
-  const href = DOWNLOAD[os];
+/** Puts the text on the clipboard, and shows a check for a moment. */
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
   return (
-    <div
-      id={id}
-      className="site-platform site-glass site-reveal-item"
-      style={{ '--delay': delay } as React.CSSProperties}
+    <IconButton
+      size="sm"
+      aria-label="Copy the command"
+      onClick={() => {
+        void navigator.clipboard.writeText(text);
+        setCopied(true);
+      }}
     >
-      <div className="site-platform-head">
-        <span className="site-platform-mark">
-          <PlatformMark os={os} />
-        </span>
-        <h3 className="site-platform-name">{os}</h3>
-      </div>
-      <p className="site-platform-system">{system}</p>
-      {href ? (
-        <Button size="md" fullWidth href={href} icon={<DownloadGlyph size={15} />}>
-          Download for {os}
-        </Button>
-      ) : (
-        <p className="site-platform-soon">Not released yet.</p>
-      )}
-      <ul className="site-list">
-        {points.map((point) => (
-          <li key={point}>
-            <span className="site-list-mark">
-              <CheckGlyph size={14} />
-            </span>
-            <span>{point}</span>
-          </li>
+      {copied ? <CheckGlyph size={14} /> : <CopyGlyph size={14} />}
+    </IconButton>
+  );
+}
+
+function Command({ os, label, command }: { os: Os[]; label: string; command: string }) {
+  return (
+    <div className="site-cmd">
+      <p className="site-cmd-label">
+        {os.map((platform) => (
+          <span key={platform} className="site-cmd-mark">
+            <PlatformMark os={platform} />
+          </span>
         ))}
-      </ul>
+        {label}
+      </p>
+      <div className="site-cmd-line">
+        <pre>{command}</pre>
+        <CopyButton text={command} />
+      </div>
     </div>
   );
 }
 
-function Download() {
+function Download({ os }: { os: Os | null }) {
   return (
-    <>
-      <section className="site-wrap site-page-hero site-reveal">
-        <h1 className="site-h1 site-reveal-item">Download.</h1>
+    <div className="site-download">
+      <section className="site-tier site-reveal">
+        <span className="site-tier-icon site-reveal-item" data-kind="app">
+          <Mark width={31} height={24} />
+        </span>
+        <h1
+          className="site-tier-title site-reveal-item"
+          style={{ '--delay': '0.05s' } as React.CSSProperties}
+        >
+          Download Hearthscale
+        </h1>
         <p
-          className="site-page-lead site-reveal-item"
+          className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          Free, for Windows and Linux.
+          The app, Ash and the engine, in one install. Free.
         </p>
-        <div id="platforms" className="site-platform-grid">
-          {PLATFORMS.map((platform, index) => (
-            <Platform key={platform.os} {...platform} delay={`${0.2 + index * 0.1}s`} />
-          ))}
+        <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
+          <GetButton os={os}>
+            <div className="site-platforms">
+              <a href={DOWNLOAD.Windows} className="site-glass-link" data-os="Windows">
+                <PlatformMark os="Windows" />
+                Windows
+              </a>
+              <a href={DOWNLOAD.Linux} className="site-glass-link" data-os="Linux">
+                <PlatformMark os="Linux" />
+                Linux
+              </a>
+            </div>
+          </GetButton>
         </div>
-      </section>
-      <section className="site-wrap site-server site-reveal">
-        <h2 className="site-section-title site-reveal-item">Hearthscale Server</h2>
         <p
-          className="site-note site-reveal-item"
+          className="site-tier-note site-reveal-item"
+          style={{ '--delay': '0.2s' } as React.CSSProperties}
+        >
+          Windows 10 or 11, 64-bit. Linux 64-bit, as an AppImage. The macOS build is not released
+          yet. Every install updates itself.
+        </p>
+      </section>
+      <section className="site-tier site-reveal">
+        <span className="site-tier-icon site-reveal-item" data-kind="server">
+          <Mark width={31} height={24} mono />
+        </span>
+        <h2
+          className="site-tier-title site-reveal-item"
+          style={{ '--delay': '0.05s' } as React.CSSProperties}
+        >
+          Download Hearthscale Server
+        </h2>
+        <p
+          className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          Run models on one machine and use them from every computer you own. Hearthscale Server is
-          the engine and its dashboard, without the app.
+          The engine and its dashboard, without the app. Run models on one machine and use them from
+          every computer you own.
         </p>
         <div
-          className="site-server-links site-reveal-item"
-          style={{ '--delay': '0.2s' } as React.CSSProperties}
+          className="site-platforms site-reveal-item"
+          style={{ '--delay': '0.15s' } as React.CSSProperties}
         >
           <a href={SERVER_DOWNLOAD.Windows} className="site-glass-link">
             <PlatformMark os="Windows" />
@@ -683,10 +734,45 @@ function Download() {
           </a>
         </div>
       </section>
-      <section className="site-wrap site-linux site-reveal">
-        <h2 className="site-section-title site-reveal-item">On Linux</h2>
+      <section className="site-tier site-reveal">
+        <span className="site-tier-icon site-reveal-item" data-kind="cli">
+          <TerminalGlyph size={26} />
+        </span>
+        <h2
+          className="site-tier-title site-reveal-item"
+          style={{ '--delay': '0.05s' } as React.CSSProperties}
+        >
+          Install from the command line
+        </h2>
         <p
-          className="site-note site-reveal-item"
+          className="site-tier-lead site-reveal-item"
+          style={{ '--delay': '0.1s' } as React.CSSProperties}
+        >
+          For servers, cloud machines and CI, with no desktop. One line installs the platform
+          without the app, or Hearthscale Server on its own.
+        </p>
+        {INSTALL.map(({ name, lines }, index) => (
+          <div
+            key={name}
+            className="site-cmd-group site-reveal-item"
+            style={{ '--delay': `${0.15 + index * 0.05}s` } as React.CSSProperties}
+          >
+            <h3>{name}</h3>
+            {lines.map((line) => (
+              <Command key={line.label} {...line} />
+            ))}
+          </div>
+        ))}
+      </section>
+      <section className="site-tier site-reveal">
+        <h2
+          className="site-tier-title site-reveal-item"
+          style={{ '--delay': '0.05s' } as React.CSSProperties}
+        >
+          First run on Linux
+        </h2>
+        <p
+          className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
           The AppImage is the whole program: make it executable and run it, and keep it where it is,
@@ -696,7 +782,7 @@ function Download() {
         </p>
         <pre
           className="site-code site-reveal-item"
-          style={{ '--delay': '0.2s' } as React.CSSProperties}
+          style={{ '--delay': '0.15s' } as React.CSSProperties}
         >
           {`sudo apt install libfuse2t64 bubblewrap socat ripgrep
 curl -LO ${FEED}/hearthscale.apparmor
@@ -706,7 +792,7 @@ chmod +x Hearthscale-x86_64.AppImage
 ./Hearthscale-x86_64.AppImage`}
         </pre>
       </section>
-    </>
+    </div>
   );
 }
 
@@ -773,7 +859,7 @@ function App({
           </>
         )}
         {page === 'pricing' && <Pricing />}
-        {page === 'download' && <Download />}
+        {page === 'download' && <Download os={os} />}
         {page === 'not-found' && <NotFound />}
       </main>
       <Footer scheme={scheme} onScheme={onScheme} />

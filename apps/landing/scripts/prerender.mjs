@@ -33,7 +33,7 @@ const PAGES = [
     file: 'download',
     path: '/download',
     description:
-      'Hearthscale for Windows and Linux, free, and Hearthscale Server for the machine that runs models for the rest. The macOS build is not released yet.',
+      'Hearthscale for Windows and Linux, Hearthscale Server, and one-line installs for machines with no desktop. Free. The macOS build is not released yet.',
   },
 ];
 
