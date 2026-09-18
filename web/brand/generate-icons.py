@@ -4,7 +4,8 @@
 `icon.svg` is the tile: the mark on a white rounded square in Apple's icon
 grid. It becomes the macOS .icns, the Linux PNG sets and the tile PNGs here.
 `icon-server.svg` is Hearthscale Server's tile: the mark in white on a dark
-glass square on the same grid. It becomes the Server's macOS .icns.
+glass square on the same grid. It becomes the Server's macOS .icns and its
+Linux PNGs.
 `mark.svg` is the bare mark; scaled to the width of a transparent square less
 one pixel each side, it becomes the Windows icons, gold for the client and
 white for Hearthscale Server, and the favicons here.
@@ -199,14 +200,15 @@ if __name__ == "__main__":
         tile.save(BRAND / f"icon-{n}.png")
     for n in [16, 32, 48, 64, 128, 256, 512]:
         tiles[n].save(DESKTOP / "icons" / f"{n}x{n}.png")
-    tiles[32].save(SERVER / "32x32.png")
-    tiles[128].save(SERVER / "128x128.png")
-    tiles[256].save(SERVER / "128x128@2x.png")
-    tiles[512].save(SERVER / "icon.png")
     tiles[1024].save(DESKTOP / "icon.icns", format="ICNS")
-    server_tile = render_server_tile(1024)
-    server_tile.save(SERVER / "icon.icns", format="ICNS")
-    server_tile.resize((512, 512), Image.LANCZOS).save(BRAND / "icon-server-512.png")
+
+    server = {n: render_server_tile(n) for n in [32, 128, 256, 512, 1024]}
+    server[32].save(SERVER / "32x32.png")
+    server[128].save(SERVER / "128x128.png")
+    server[256].save(SERVER / "128x128@2x.png")
+    server[512].save(SERVER / "icon.png")
+    server[512].save(BRAND / "icon-server-512.png")
+    server[1024].save(SERVER / "icon.icns", format="ICNS")
 
     app = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
     tray = [16, 20, 24, 32, 40, 48, 64]
