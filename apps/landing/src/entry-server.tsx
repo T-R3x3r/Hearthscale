@@ -1,14 +1,21 @@
 import { renderToString } from 'react-dom/server';
 import { DOWNLOAD, FAQ, PAGE_TITLE, Site, type Page } from './App.tsx';
-
-/** A page's title, the one the tab shows. */
-export function title(page: Page): string {
-  return PAGE_TITLE[page];
-}
+import { docsTitle } from './docs/Docs.tsx';
+import { pages, tree } from 'virtual:hearthscale-docs';
 
 /** A page as HTML, for the build to write into its file. */
-export function render(page: Page): string {
-  return renderToString(<Site page={page} />);
+export function render(page: Page, path: string): string {
+  return renderToString(<Site page={page} path={path} />);
+}
+
+/** A page's title, the one the tab shows; a docs page's is its own. */
+export function title(page: Page, path = '/'): string {
+  return page === 'docs' ? docsTitle(path) : PAGE_TITLE[page];
+}
+
+/** The documentation, for the build to write page by page. */
+export function docs() {
+  return { tree, pages };
 }
 
 /** A page's schema.org structured data, from the same lists the page

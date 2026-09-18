@@ -139,6 +139,7 @@ export {
   SkillsGlyph,
   UpdateGlyph,
   DownloadGlyph,
+  LinkGlyph,
   MailGlyph,
   ProgressGlyph,
   RestartGlyph,
@@ -211,3 +212,4 @@ export {
   ModelTile,
   ModelStat,
 } from './ModelBrowser.js';
+export { Callout, DocsCard, DocsMarkdown, Tabs, type CalloutType } from './docs/DocsMarkdown.js';

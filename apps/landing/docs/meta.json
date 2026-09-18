@@ -1,0 +1,27 @@
+{
+  "title": "Hearthscale",
+  "pages": [
+    "---Start here---",
+    "install",
+    "account",
+    "---Everyday use---",
+    "conversations",
+    "panels",
+    "apps",
+    "schedules",
+    "---Extending---",
+    "marketplace",
+    "connectors",
+    "skills",
+    "models",
+    "themes",
+    "server",
+    "---Settings and privacy---",
+    "settings",
+    "appearance",
+    "keyboard",
+    "permissions",
+    "privacy",
+    "troubleshooting"
+  ]
+}

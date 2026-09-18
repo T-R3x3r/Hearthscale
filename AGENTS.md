@@ -122,7 +122,11 @@ apps/
   landing/     hearthscale.com — the site: one React page on the design
                system, rendered to HTML at build time with its Markdown
                mirror, sitemap, robots and llms files beside it, and served
-               by the api from `FRONTEND_DIST`.
+               by the api from `FRONTEND_DIST`. The documentation is the
+               Markdown under `landing/docs/`: a file is a page, a folder a
+               group, `meta.json` the order (Fumadocs' conventions), and the
+               blocks a page may write are listed at the top of
+               `packages/ui/src/docs/DocsMarkdown.tsx`.
 packages/
   ui/          @hearthscale/ui — the design system: theme + components. The
                platform serves its build into every app realm at GET /ui/*.
@@ -201,9 +205,8 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo run --featur
 
 ### What is currently red
 
-- The site is its front page only: every `https://hearthscale.com/docs/…`
-  link the client produces (`apps/desktop/src/renderer/src/shell/docs.ts`)
-  answers the site's 404 until the redesign ships documentation pages.
+- The "Open in Hearthscale" entry of the documentation's Open menu names
+  `hearthscale://prompt?text=…`, which no build of the client registers yet.
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check` and
   `cargo check --workspace` are clean.
 

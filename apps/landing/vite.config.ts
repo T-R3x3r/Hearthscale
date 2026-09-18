@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
+import { docsPlugin } from './vite-docs.ts';
 
 // The dependency cache and the build-time render bundle live outside the
 // repository: Dropbox holds a lock on freshly written folders, and both the
@@ -14,7 +15,7 @@ import { defineConfig } from 'vite';
 // package's `@xterm/*` imports can be pointed at a stub; a plain Node
 // process cannot load them.
 export default defineConfig(({ isSsrBuild }) => ({
-  plugins: [react()],
+  plugins: [react(), docsPlugin()],
   cacheDir: join(tmpdir(), 'hearthscale-landing-vite'),
   // The dev server hands `/api` to a local api, so the sign-in page works
   // on one origin, as it does in production behind the api.

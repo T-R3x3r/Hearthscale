@@ -27,6 +27,7 @@ import {
   TERMS,
   type LegalText,
 } from './legal.tsx';
+import { Docs } from './docs/Docs.tsx';
 
 /**
  * The page renders twice: once at build time to HTML, so a fetch without
@@ -224,7 +225,7 @@ function Nav({ page }: { page: Page }) {
             Pricing
           </a>
           <a href="#">Marketplace</a>
-          <a href="#">Resources</a>
+          <a href="/docs">Resources</a>
           <a href="/enterprise" data-current={page === 'enterprise'}>
             Enterprise
           </a>
@@ -375,7 +376,7 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
         </div>
         <div className="site-footer-col">
           <strong>Developers</strong>
-          <a href="/docs/">Docs</a>
+          <a href="/docs">Docs</a>
           <a href="#">Build an app</a>
           <a href="#">Publish</a>
           <a href="https://github.com/T-R3x3r/hearthscale-releases">GitHub</a>
@@ -797,7 +798,7 @@ interface Session {
 
 /** One call to the api on this origin; the body, when there is one, is
  *  JSON, and so is the answer. */
-async function api(path: string, body?: unknown): Promise<{ ok: boolean; data: any }> {
+async function api(path: string, body?: unknown): Promise<{ ok: boolean; data: unknown }> {
   const response = await fetch(`/api${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
@@ -807,13 +808,19 @@ async function api(path: string, body?: unknown): Promise<{ ok: boolean; data: a
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await response.text();
-  let data: any = null;
+  let data: unknown = null;
   try {
     data = text ? JSON.parse(text) : null;
   } catch {
     data = null;
   }
   return { ok: response.ok, data };
+}
+
+/** A string field of an answer, when it carries one. */
+function field(data: unknown, key: string): string | undefined {
+  const value = (data as Record<string, unknown> | null)?.[key];
+  return typeof value === 'string' ? value : undefined;
 }
 
 /** The method the last sign-in in this browser used, from the cookie the
@@ -868,8 +875,12 @@ function Account() {
     ]);
     setSession(current.ok && current.data ? (current.data as Session) : null);
     if (methods.ok) {
-      setSocial(methods.data.social);
-      setPasswordReset(methods.data.passwordReset === true);
+      const { social, passwordReset } = methods.data as {
+        social: SocialId[];
+        passwordReset: boolean;
+      };
+      setSocial(social);
+      setPasswordReset(passwordReset === true);
     }
     setLastUsed(lastUsedMethod());
   };
@@ -886,8 +897,7 @@ function Account() {
     void refresh();
   }, []);
 
-  const failed = (data: any, fallback: string) =>
-    setError(typeof data?.message === 'string' ? data.message : fallback);
+  const failed = (data: unknown, fallback: string) => setError(field(data, 'message') ?? fallback);
 
   const show = (next: 'in' | 'up' | 'forgot') => {
     setView(next);
@@ -899,8 +909,9 @@ function Account() {
     setBusy(true);
     setError(null);
     const { ok, data } = await api('/auth/sign-in/social', { provider, callbackURL: '/account' });
-    if (ok && typeof data?.url === 'string') {
-      location.href = data.url;
+    const url = field(data, 'url');
+    if (ok && url) {
+      location.href = url;
       return;
     }
     failed(data, 'Sign-in with this provider did not start.');
@@ -974,7 +985,9 @@ function Account() {
     setError(null);
     const { ok, data } = await api('/auth/list-accounts');
     const needsPassword =
-      ok && Array.isArray(data) && data.some((entry) => entry?.providerId === 'credential');
+      ok &&
+      Array.isArray(data) &&
+      data.some((entry) => field(entry, 'providerId') === 'credential');
     setDeleting({ needsPassword });
   };
 
@@ -993,7 +1006,7 @@ function Account() {
       setView('in');
       setNotice('Your account is deleted.');
       await refresh();
-    } else if (data?.code === 'SESSION_EXPIRED') {
+    } else if (field(data, 'code') === 'SESSION_EXPIRED') {
       setError('Log out, log in again, and then delete your account.');
     } else {
       failed(data, 'The account was not deleted.');
@@ -1257,7 +1270,7 @@ function Enterprise() {
 
   useEffect(() => {
     void api('/enterprise/request').then(({ ok, data }) =>
-      setEnabled(ok && data?.enabled === true),
+      setEnabled(ok && (data as { enabled?: boolean } | null)?.enabled === true),
     );
   }, []);
 
@@ -1275,7 +1288,7 @@ function Enterprise() {
     if (ok) {
       setSent(true);
     } else {
-      setError(typeof data?.error === 'string' ? data.error : 'The request was not sent.');
+      setError(field(data, 'error') ?? 'The request was not sent.');
     }
     setBusy(false);
   };
@@ -1442,7 +1455,15 @@ function NotFound() {
 /** The pages the site has, and the one a missing address gets under a 404
  *  status. */
 export type Page =
-  'home' | 'pricing' | 'download' | 'account' | 'privacy' | 'terms' | 'enterprise' | 'not-found';
+  | 'home'
+  | 'pricing'
+  | 'download'
+  | 'account'
+  | 'privacy'
+  | 'terms'
+  | 'enterprise'
+  | 'docs'
+  | 'not-found';
 
 /** Each page's title, shown on the tab and written into the built page. */
 export const PAGE_TITLE: Record<Page, string> = {
@@ -1453,6 +1474,7 @@ export const PAGE_TITLE: Record<Page, string> = {
   privacy: 'Privacy Policy - Hearthscale',
   terms: 'Terms of Service - Hearthscale',
   enterprise: 'Enterprise - Hearthscale',
+  docs: 'Docs - Hearthscale',
   'not-found': 'Page not found - Hearthscale',
 };
 
@@ -1468,23 +1490,38 @@ const PAGE_AT: Record<string, Page> = {
 /** The page at a path, for the dev server, which serves every path the
  *  same shell. */
 export function pageAt(pathname: string): Page {
-  return PAGE_AT[pathname.replace(/\/+$/, '')] ?? 'home';
+  const clean = pathname.replace(/\/+$/, '');
+  if (clean === '/docs' || clean.startsWith('/docs/')) return 'docs';
+  return PAGE_AT[clean] ?? 'home';
 }
 
 function App({
   page,
+  path,
   scheme,
   onScheme,
 }: {
   page: Page;
+  path: string;
   scheme: Scheme;
   onScheme: (scheme: Scheme) => void;
 }) {
   const [os] = useState<Os | null>(visitorOs);
   useReveal();
   useEffect(() => {
-    document.title = PAGE_TITLE[page];
+    if (page !== 'docs') document.title = PAGE_TITLE[page];
   }, [page]);
+  if (page === 'docs') {
+    return (
+      <>
+        <div className="site-field" aria-hidden="true">
+          <div className="site-tint" />
+        </div>
+        <div className="site-grain" aria-hidden="true" />
+        <Docs path={path} scheme={scheme} onScheme={onScheme} />
+      </>
+    );
+  }
   return (
     <>
       <div className="site-field" aria-hidden="true">
@@ -1520,11 +1557,11 @@ function App({
   );
 }
 
-export function Site({ page }: { page: Page }) {
+export function Site({ page, path }: { page: Page; path: string }) {
   const [scheme, choose] = useScheme();
   return (
     <ThemeRoot theme={scheme} className="site" style={{ minHeight: '100dvh' }}>
-      <App page={page} scheme={scheme} onScheme={choose} />
+      <App page={page} path={path} scheme={scheme} onScheme={choose} />
     </ThemeRoot>
   );
 }

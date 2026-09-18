@@ -16,6 +16,7 @@ export const BRAND_NAMES = {
   codex: 'Codex',
   anthropic: 'Anthropic',
   claude: 'Claude',
+  cursor: 'Cursor',
   huggingface: 'Hugging Face',
   ollama: 'Ollama',
   lmstudio: 'LM Studio',

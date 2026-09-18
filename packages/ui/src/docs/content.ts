@@ -1,0 +1,172 @@
+/**
+ * What a documentation page is made of, read from its Markdown: the front
+ * matter, the headings with their ids, and the text under each heading for
+ * search. Runs at build time and in the browser alike, so it holds no
+ * React; the remark plugins here are the ones `DocsMarkdown` renders with,
+ * so a heading has one id everywhere.
+ */
+import remarkDirective from 'remark-directive';
+import remarkGfm from 'remark-gfm';
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
+import { visit } from 'unist-util-visit';
+import type { Root } from 'mdast';
+
+export interface FrontMatter {
+  title: string;
+  description: string;
+  /** Every other key the front matter carries, as written. */
+  [key: string]: string;
+}
+
+/** The front matter between the leading `---` fences, one `key: value` per
+ *  line, and the Markdown after it. A page without front matter has an
+ *  empty title. */
+export function parseFrontMatter(source: string): { data: FrontMatter; body: string } {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(source);
+  const data: FrontMatter = { title: '', description: '' };
+  if (!match) return { data, body: source };
+  for (const line of (match[1] ?? '').split(/\r?\n/)) {
+    const colon = line.indexOf(':');
+    if (colon === -1) continue;
+    const key = line.slice(0, colon).trim();
+    let value = line.slice(colon + 1).trim();
+    if (/^(["']).*\1$/.test(value)) value = value.slice(1, -1);
+    data[key] = value;
+  }
+  return { data, body: source.slice(match[0].length) };
+}
+
+/** A heading's id from its text, the way GitHub makes one. */
+export function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/<[^>]+>/g, '')
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .trim()
+    .replace(/\s+/g, '-');
+}
+
+const EXPLICIT_ID = /\s*\{#([A-Za-z0-9_-]+)\}\s*$/;
+
+/** The plain text of a node: its own value and its children's, in order. */
+function textOf(node: { value?: string; children?: unknown[] }): string {
+  if (typeof node.value === 'string') return node.value;
+  if (!Array.isArray(node.children)) return '';
+  return node.children.map((child) => textOf(child as typeof node)).join('');
+}
+
+/**
+ * Gives every heading an id: the one written after it as `{#id}`, or one
+ * made from its text, made unique down the page. The `{#id}` suffix is
+ * removed from the heading's last text node.
+ */
+export function remarkHeadingIds() {
+  return (tree: Root) => {
+    const seen = new Map<string, number>();
+    visit(tree, 'heading', (node) => {
+      let id: string | undefined;
+      const last = node.children[node.children.length - 1];
+      if (last && last.type === 'text') {
+        const match = EXPLICIT_ID.exec(last.value);
+        if (match) {
+          id = match[1];
+          last.value = last.value.slice(0, match.index);
+          if (!last.value) node.children.pop();
+        }
+      }
+      if (!id) {
+        const base = slugify(textOf(node)) || 'section';
+        const count = seen.get(base) ?? 0;
+        seen.set(base, count + 1);
+        id = count === 0 ? base : `${base}-${count}`;
+      }
+      node.data = { ...node.data, hProperties: { ...(node.data?.hProperties ?? {}), id } };
+    });
+  };
+}
+
+/** The directive names a page may use, and the element each becomes. */
+const DIRECTIVES = new Set([
+  'callout',
+  'cards',
+  'card',
+  'tabs',
+  'tab',
+  'steps',
+  'step',
+  'accordion',
+]);
+
+/**
+ * Turns the `:::name{attr="…"}` blocks a page writes into elements the
+ * renderer knows: a `div` carrying `data-docs="name"` and the attributes
+ * written on the directive. An unknown directive is left as it is, so a
+ * typo shows on the page instead of vanishing.
+ */
+export function remarkDocsDirectives() {
+  return (tree: Root) => {
+    visit(tree, (node) => {
+      if (
+        node.type !== 'containerDirective' &&
+        node.type !== 'leafDirective' &&
+        node.type !== 'textDirective'
+      ) {
+        return;
+      }
+      if (!DIRECTIVES.has(node.name)) return;
+      const attributes = Object.fromEntries(
+        Object.entries(node.attributes ?? {}).map(([key, value]) => [`data-${key}`, value ?? '']),
+      );
+      node.data = {
+        ...node.data,
+        hName: 'div',
+        hProperties: { 'data-docs': node.name, ...attributes },
+      };
+    });
+  };
+}
+
+export interface Heading {
+  depth: number;
+  id: string;
+  text: string;
+}
+
+/** One stretch of a page for search: the heading it stands under, and the
+ *  words beneath it up to the next heading. */
+export interface Section {
+  id: string;
+  heading: string;
+  text: string;
+}
+
+const parser = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkDirective)
+  .use(remarkDocsDirectives)
+  .use(remarkHeadingIds);
+
+/** The headings of a page and its text by section, for the contents column
+ *  and for search. The title is the section before the first heading. */
+export function outline(body: string, title: string): { headings: Heading[]; sections: Section[] } {
+  const tree = parser.runSync(parser.parse(body)) as Root;
+  const headings: Heading[] = [];
+  const sections: Section[] = [{ id: '', heading: title, text: '' }];
+  for (const node of tree.children) {
+    if (node.type === 'heading') {
+      const id = String((node.data?.hProperties as { id?: string } | undefined)?.id ?? '');
+      const text = textOf(node).trim();
+      headings.push({ depth: node.depth, id, text });
+      sections.push({ id, heading: text, text: '' });
+    } else {
+      const words = textOf(node as { value?: string; children?: unknown[] })
+        .replace(/\s+/g, ' ')
+        .trim();
+      const current = sections[sections.length - 1];
+      if (words && current) current.text = current.text ? `${current.text} ${words}` : words;
+    }
+  }
+  return { headings, sections };
+}

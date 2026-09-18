@@ -8,7 +8,7 @@
  * `dist/` and the build-time render bundle in the temp folder named in
  * `vite.config.ts`.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -67,7 +67,7 @@ const PAGES = [
   },
 ];
 
-const { render, structuredData, title } = await import(
+const { render, structuredData, title, docs } = await import(
   pathToFileURL(join(tmpdir(), 'hearthscale-landing-ssr', 'entry-server.js')).href
 );
 const shell = readFileSync(new URL('index.html', dist), 'utf8');
@@ -75,7 +75,7 @@ const mount = '<div id="root"></div>';
 if (!shell.includes(mount)) throw new Error('index.html has no empty root to fill');
 
 for (const { page, file, path, description, index = true } of PAGES) {
-  const html = render(page);
+  const html = render(page, path);
   const root = page === 'home' ? '<div id="root">' : `<div id="root" data-page="${page}">`;
   let doc = shell.replace(mount, `${root}${html}</div>`);
   if (page !== 'home') {
@@ -114,8 +114,69 @@ for (const { page, file, path, description, index = true } of PAGES) {
   writeFileSync(new URL(`${file}.md`, dist), markdown(html, path));
 }
 
+// The documentation: a page per file under `docs/`, with its Markdown
+// beside it, and the manifest the desktop client reads the tree from.
+const { tree, pages: docsPages } = docs();
+mkdirSync(new URL('docs/', dist), { recursive: true });
+for (const page of docsPages) {
+  const file = page.slug ? `docs/${page.slug}` : 'docs/index';
+  mkdirSync(new URL(`${file}/..`, dist), { recursive: true });
+  const description = page.description || `${page.title}, in the Hearthscale documentation.`;
+  const doc = shell
+    .replace(mount, `<div id="root" data-page="docs">${render('docs', page.path)}</div>`)
+    .replace(/<title>[^<]*<\/title>/, `<title>${escape(title('docs', page.path))}</title>`)
+    .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${escape(description)}$2`)
+    .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${ORIGIN}${page.path}$2`)
+    .replace(
+      /(<link rel="alternate" type="text\/markdown" href=")[^"]*(")/,
+      `$1${ORIGIN}${page.path}.md$2`,
+    )
+    .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${ORIGIN}${page.path}$2`)
+    .replace(
+      /(<meta property="og:title" content=")[^"]*(")/,
+      `$1${escape(title('docs', page.path))}$2`,
+    )
+    .replace(
+      /(<meta\s+property="og:description"\s+content=")[^"]*(")/,
+      `$1${escape(description)}$2`,
+    )
+    .replace(
+      /(<meta name="twitter:title" content=")[^"]*(")/,
+      `$1${escape(title('docs', page.path))}$2`,
+    )
+    .replace(
+      /(<meta\s+name="twitter:description"\s+content=")[^"]*(")/,
+      `$1${escape(description)}$2`,
+    )
+    .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '');
+  writeFileSync(new URL(`${file}.html`, dist), doc);
+  writeFileSync(
+    new URL(`${file}.md`, dist),
+    `# ${page.title}\n\n${page.description ? `${page.description}\n\n` : ''}${page.body}`,
+  );
+}
+writeFileSync(
+  new URL('docs/manifest.json', dist),
+  JSON.stringify(
+    {
+      tree,
+      pages: docsPages.map(({ slug, path, title, description, headings, crumbs }) => ({
+        slug,
+        path,
+        title,
+        description,
+        headings,
+        crumbs,
+        markdown: `${ORIGIN}${path}.md`,
+      })),
+    },
+    null,
+    2,
+  ),
+);
+
 const missing = shell
-  .replace(mount, `<div id="root" data-page="not-found">${render('not-found')}</div>`)
+  .replace(mount, `<div id="root" data-page="not-found">${render('not-found', '/404')}</div>`)
   .replace(/<title>[^<]*<\/title>/, `<title>${title('not-found')}</title>`)
   .replace(/\s*<link rel="canonical"[^>]*\/>/, '')
   .replace(/\s*<link rel="alternate" type="text\/markdown"[^>]*\/>/, '')
@@ -132,7 +193,7 @@ writeFileSync(
   new URL('sitemap.xml', dist),
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${PAGES.filter(({ index = true }) => index)
+${[...PAGES.filter(({ index = true }) => index), ...docsPages]
   .map(
     ({ path }) =>
       `  <url>\n    <loc>${ORIGIN}${path}</loc>\n    <lastmod>${today}</lastmod>\n  </url>`,
@@ -142,7 +203,50 @@ ${PAGES.filter(({ index = true }) => index)
 `,
 );
 
-console.log(`prerendered ${PAGES.map((p) => p.file).join(', ')}, 404 and sitemap.xml`);
+// llms.txt: the site's pages, then the documentation, each with its
+// Markdown mirror.
+writeFileSync(
+  new URL('llms.txt', dist),
+  `# Hearthscale
+
+> The local AI platform, built for everyone, not just developers. Free, private, secure, with no setup needed.
+
+Hearthscale is a desktop app for Windows, macOS and Linux that runs AI models on your own computer, and the platform for the apps and agents that use them. Apps are installed from its Marketplace, each runs in a sandbox and asks before it acts, and Hearthscale Server runs a model on one machine so every computer you own can use it.
+
+## Pages
+
+${PAGES.filter(({ index = true }) => index)
+  .map(
+    ({ path, description }) =>
+      `- [${title(pageOf(path), path)}](${ORIGIN}${path}): ${description ?? 'what Hearthscale is, and the download'}`,
+  )
+  .join('\n')}
+
+## Documentation
+
+Every page below is also plain Markdown at its address with \`.md\` appended; \`${ORIGIN}/docs/manifest.json\` lists the pages and their headings.
+
+${docsPages.map((page) => `- [${page.title}](${ORIGIN}${page.path}): ${page.description || page.title}`).join('\n')}
+`,
+);
+
+console.log(
+  `prerendered ${PAGES.map((p) => p.file).join(', ')}, ${docsPages.length} docs pages, 404, sitemap.xml and llms.txt`,
+);
+
+/** The page name of a site address in PAGES. */
+function pageOf(path) {
+  return PAGES.find((entry) => entry.path === path).page;
+}
+
+/** Text as it may stand inside an attribute or a title. */
+function escape(text) {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 /** The page's headings, questions, paragraphs, list items, commands and
  *  standalone links, in order, as Markdown. A link inside a paragraph keeps

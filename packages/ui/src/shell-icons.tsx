@@ -299,6 +299,8 @@ export const SkillsGlyph = remix('skills', 'receipt-fill');
 export const UpdateGlyph = remix('update', 'download-2-fill');
 /** Take a catalogue entry onto this machine. @category Icons */
 export const DownloadGlyph = remix('download', 'download-2-line');
+/** A link to a place on the page. @category Icons */
+export const LinkGlyph = remix('link', 'link');
 /** An email address, or a message sent to one. @category Icons */
 export const MailGlyph = remix('mail', 'mail-line');
 const PROGRESS = [

@@ -1,9 +1,9 @@
 /**
- * The site (`apps/landing`, built): its pages, the files that describe them,
- * and the rules a fetch-only reader depends on. Every page has one address;
- * its file names redirect there. A request that prefers Markdown gets the
- * page as Markdown. A path that has no file gets the site's own missing-page
- * under a 404 status, never a 200.
+ * The site (`apps/landing`, built): its pages, the documentation, the files
+ * that describe them, and the rules a fetch-only reader depends on. Every
+ * page has one address; its file names redirect there. A request that
+ * prefers Markdown gets the page as Markdown. A path that has no file gets
+ * the site's own missing-page under a 404 status, never a 200.
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -48,6 +48,22 @@ export function siteRouter(dist: string): Router {
     const aliases = path === '/' ? ['/index.html'] : [`${path}/`, `${path}.html`];
     for (const alias of aliases) router.get(alias, (_req, res) => res.redirect(301, path));
   }
+
+  // The documentation: `/docs` and `/docs/<page>` are files under `docs/`
+  // in the build, each with its Markdown beside it; a trailing slash or an
+  // `.html` redirects to the page's one address.
+  router.get(/^\/docs(?:\/(.+?))?(\/|\.html)$/, (req, res) => {
+    const slug = req.params[0];
+    res.redirect(301, slug ? `/docs/${slug}` : '/docs');
+  });
+  router.get(/^\/docs(?:\/(.+))?$/, (req, res, next) => {
+    const slug = req.params[0] ?? 'index';
+    if (slug.endsWith('.md') || slug.endsWith('.json')) return next();
+    const file = join(dist, 'docs', `${slug}.html`);
+    if (!existsSync(file)) return next();
+    res.setHeader('Vary', 'Accept');
+    res.sendFile(prefersMarkdown(req.get('accept')) ? file.replace(/\.html$/, '.md') : file);
+  });
 
   // Built assets carry a content hash in their name, so they never change
   // under one address and may be cached for good.

@@ -10,7 +10,7 @@ import type { AppCatalogEntry } from '@hearthscale/contract';
 import map from './docs-map.json';
 import { appOfPage, type CorePageId } from './settings/corePages.tsx';
 
-const DOCS_ROOT = 'https://hearthscale.com/docs/';
+const DOCS_ROOT = 'https://hearthscale.com/docs';
 
 type DocsEntry = { path: string; rows: string[] };
 
@@ -22,9 +22,9 @@ const CONCEPTS: Record<string, DocsEntry> = map.concepts;
 function urlOf(table: Record<string, DocsEntry>, name: string, row?: string): string {
   const entry = table[name];
   if (!entry) throw new Error(`docs: no page for ${name}`);
-  if (row === undefined) return `${DOCS_ROOT}${entry.path}/`;
+  if (row === undefined) return `${DOCS_ROOT}/${entry.path}`;
   if (!entry.rows.includes(row)) throw new Error(`docs: no anchor for ${name}/${row}`);
-  return `${DOCS_ROOT}${entry.path}/#${row}`;
+  return `${DOCS_ROOT}/${entry.path}#${row}`;
 }
 
 /** The page a settings page documents, and the anchor of one of its rows. */

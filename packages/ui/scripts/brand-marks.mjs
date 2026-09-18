@@ -39,6 +39,7 @@ const SOURCES = {
   codex: 'lobe:codex-color',
   anthropic: 'lobe:anthropic',
   claude: 'lobe:claude-color',
+  cursor: 'lobe:cursor',
   huggingface: 'lobe:huggingface-color',
   ollama: 'lobe:ollama',
   lmstudio: 'lobe:lmstudio',

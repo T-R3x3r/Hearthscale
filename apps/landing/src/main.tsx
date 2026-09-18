@@ -11,7 +11,7 @@ const root = document.getElementById('root')!;
 const built = root.dataset.page as Page | undefined;
 const site = (
   <StrictMode>
-    <Site page={built ?? pageAt(location.pathname)} />
+    <Site page={built ?? pageAt(location.pathname)} path={location.pathname} />
   </StrictMode>
 );
 if (root.firstElementChild) hydrateRoot(root, site);

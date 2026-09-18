@@ -4443,3 +4443,24 @@ and on the right a form — name, work email, organisation, message — that the
 api passes on to the inbox by mail with the writer as reply-to. There are no
 supporting organisations to list yet, so none are. The form stands only while
 the api can send mail to an inbox; until then the page points at X / Twitter.
+
+## The documentation — 2026-09-18
+
+The documentation lives at `/docs` in the shape of Fumadocs on the site's
+own stack: the sidebar of chapters with search behind Ctrl+K, the page with
+its breadcrumb, "Copy Markdown" and an "Open" menu that hands the page to
+ChatGPT, Claude, Cursor or Hearthscale with the prompt "Read <url>, I want to
+ask questions about it.", and the contents column. A page is a Markdown file
+under `apps/landing/docs/`, a folder is a group, and a folder's `meta.json`
+orders its pages the way Fumadocs' does (`---Label---` for a separator,
+`...` for the rest, `[Text](url)` for a link, `!name` to leave one out).
+Beyond plain Markdown a page may write `:::callout`, `::::cards`/`:::card`,
+`::::tabs`/`:::tab`, `::::steps`/`:::step`, `:::accordion`, a titled code
+fence and a heading with its own `{#id}`. Every address is slashless:
+`/docs/<page>` is the page, `/docs/<page>.md` its Markdown, and
+`/docs/manifest.json` the tree with every page's headings, for the desktop
+client. The docs pages carry no nav bar and no footer. This supersedes plan
+11's "no search", "no copy button" and "no in-app documentation viewer":
+the client will show the same pages inside the app, read live from the
+site, and register `hearthscale://` so the "Open" menu can reach it.
+
