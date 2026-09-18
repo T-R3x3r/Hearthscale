@@ -93,6 +93,22 @@ export function Docs({
   const [searching, setSearching] = useState(false);
   const hover = useEdgeHover(folded);
   const root = rootOf(current);
+  const slot = useRef<HTMLDivElement>(null);
+  const shell = useRef<HTMLDivElement>(null);
+
+  // The sidebar is fixed to the window, so it can slide without the grid
+  // moving under it; where it stands while open is where its column is.
+  useLayoutEffect(() => {
+    const el = slot.current;
+    if (!el) return;
+    const place = () =>
+      shell.current?.style.setProperty('--docs-slot-left', `${el.getBoundingClientRect().left}px`);
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    observer.observe(document.documentElement);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     setFolded(localStorage.getItem(FOLDED) === 'true');
@@ -139,6 +155,7 @@ export function Docs({
 
   return (
     <div
+      ref={shell}
       className="docs"
       data-drawer={drawer}
       data-folded={folded}
@@ -161,7 +178,7 @@ export function Docs({
           <div className="site-tint" />
         </div>
       </div>
-      <div className="docs-sidebar-slot">
+      <div ref={slot} className="docs-sidebar-slot">
         {folded && <div className="docs-edge" {...hover.handlers} />}
         <aside className="docs-sidebar" {...hover.handlers}>
           <div className="docs-sidebar-head">
@@ -170,12 +187,12 @@ export function Docs({
                 <Lockup />
               </a>
               <IconButton
-                size="sm"
+                size="lg"
                 className="docs-fold"
                 aria-label={folded ? 'Keep the chapters open' : 'Fold the chapters away'}
                 onClick={() => fold(!folded)}
               >
-                {folded ? <SideWideGlyph size={15} /> : <SideNarrowGlyph size={15} />}
+                {folded ? <SideWideGlyph size={22} /> : <SideNarrowGlyph size={22} />}
               </IconButton>
               <IconButton
                 size="sm"
@@ -223,11 +240,11 @@ export function Docs({
         </aside>
       </div>
       <div className="docs-rail" data-shown={folded && !hover.hovered}>
-        <IconButton size="sm" aria-label="Keep the chapters open" onClick={() => fold(false)}>
-          <SideWideGlyph size={15} />
+        <IconButton size="lg" aria-label="Keep the chapters open" onClick={() => fold(false)}>
+          <SideWideGlyph size={22} />
         </IconButton>
-        <IconButton size="sm" aria-label="Search" onClick={() => setSearching(true)}>
-          <SearchGlyph size={15} />
+        <IconButton size="lg" aria-label="Search" onClick={() => setSearching(true)}>
+          <SearchGlyph size={21} />
         </IconButton>
       </div>
       <main className="docs-main">
@@ -587,39 +604,41 @@ function SearchDialog({ go, onClose }: { go: (href: string) => void; onClose: ()
   return (
     <div className="docs-search" onClick={onClose}>
       <div
-        className="docs-search-panel"
+        className="docs-search-panel site-glass"
         role="dialog"
         aria-label="Search the documentation"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="docs-search-field">
-          <SearchGlyph size={16} />
+          <SearchGlyph size={18} />
           <input
             ref={input}
             type="search"
-            placeholder="Search the docs"
+            placeholder="Search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          <button type="button" className="docs-search-esc" onClick={onClose}>
+            Esc
+          </button>
+        </div>
+        <div className="docs-search-filter">
+          <span>Filter</span>
           <button
             type="button"
             className="docs-search-scope"
             aria-haspopup="menu"
             onClick={(e) => setMenu(anchorFrom('scope', e))}
           >
-            {scope ? (
-              <RootIcon root={scope} size={14} />
-            ) : (
-              <DocsIcon name="layout-line" size={14} />
-            )}
+            {scope && <RootIcon root={scope} size={14} />}
             {scope ? scope.title : 'All'}
             <ChevronDownGlyph size={12} />
           </button>
           {menu && (
-            <MenuSurface anchor={menu} align="right" onDismiss={() => setMenu(null)} minWidth={200}>
+            <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)} minWidth={300}>
               <MItem
-                icon={<DocsIcon name="layout-line" size={14} />}
                 label="All"
+                sub="Every documentation"
                 checked={scope === null}
                 onClick={() => {
                   setScope(null);
@@ -631,6 +650,7 @@ function SearchDialog({ go, onClose }: { go: (href: string) => void; onClose: ()
                   key={root.slug}
                   icon={<RootIcon root={root} size={14} />}
                   label={root.title}
+                  sub={root.description}
                   checked={scope?.slug === root.slug}
                   onClick={() => {
                     setScope(root);
@@ -936,9 +956,9 @@ function Contents({ page }: { page: DocsPage }) {
 }
 
 /**
- * Which headings are on screen: every one inside the band from 20px
- * below the top of the window to 40% down it; the first heading at the
- * very top of the page, and the last ones at the very bottom.
+ * Which headings are on screen: every one the window shows, and at the
+ * very bottom of the page the ones below the fold as well, since the
+ * page cannot scroll them any higher.
  */
 function useActiveHeadings(ids: string[]): Set<string> {
   const [active, setActive] = useState<Set<string>>(() => new Set(ids.slice(0, 1)));
@@ -957,15 +977,13 @@ function useActiveHeadings(ids: string[]): Set<string> {
         }
         if (visible.size > 0) setActive(new Set(ids.filter((id) => visible.has(id))));
       },
-      { rootMargin: '-20px 0% -40% 0%', threshold: 1 },
+      { threshold: 0.9 },
     );
     elements.forEach((el) => observer.observe(el));
     const edges = () => {
-      const atTop = window.scrollY < 4;
       const atBottom =
         window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      if (atTop) setActive(new Set(ids.slice(0, 1)));
-      else if (atBottom) {
+      if (atBottom) {
         const below = elements.filter((el) => el.getBoundingClientRect().top > 0);
         if (below.length > 0) setActive(new Set(below.map((el) => el.id)));
       }

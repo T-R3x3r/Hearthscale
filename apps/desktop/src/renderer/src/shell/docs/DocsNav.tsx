@@ -7,7 +7,7 @@
  * Back: a chapter has no icon to stand for it. Wide 236px ↔ rail 60px,
  * the same two widths as the session sidebar it stands in for.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BackGlyph,
   ChevronDownGlyph,
@@ -120,8 +120,10 @@ export function DocsNav(props: {
   );
 }
 
-/** One chapter row: its name, what may stand before it, and what may
- *  stand at its end. */
+/** One chapter row: its name on one line, fading out where it runs past
+ *  the row and sliding into view while the pointer rests on it, the way
+ *  a session's title does; what may stand before it; and what may stand
+ *  at its end. */
 function Row({
   name,
   selected,
@@ -135,14 +137,35 @@ function Row({
   leading?: ReactNode;
   trailing?: ReactNode;
 }) {
+  const text = useRef<HTMLSpanElement>(null);
+  const [shift, setShift] = useState(0);
   return (
     <div
       className="hs-mitem hs-hovbox-ink hs-inkmut hs-navrow"
       data-sel={selected ? 'true' : 'false'}
       onClick={onClick}
+      onMouseEnter={() => {
+        const el = text.current;
+        if (el) setShift(Math.max(0, el.scrollWidth - el.clientWidth));
+      }}
+      onMouseLeave={() => setShift(0)}
     >
       {leading && <span className="hs-nav-icon">{leading}</span>}
-      <span style={{ flex: 1, minWidth: 0 }}>{name}</span>
+      <span
+        ref={text}
+        className={shift > 0 ? undefined : 'hs-stitle'}
+        style={{ flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap' }}
+      >
+        <span
+          style={{
+            display: 'inline-block',
+            transform: `translateX(-${shift}px)`,
+            transition: `transform ${Math.max(0.3, shift / 40)}s linear`,
+          }}
+        >
+          {name}
+        </span>
+      </span>
       {trailing}
     </div>
   );

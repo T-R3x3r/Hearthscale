@@ -1527,28 +1527,38 @@
   width: 16px;
 }
 
+/* Fixed to the window and placed where its column is, so folding and
+   swinging are one slide each, with nothing under the sidebar moving
+   it: open, it stands at its column; folded, it waits off the left edge
+   as a card; hovered, the card rests 8px in. */
 .docs-sidebar {
-  position: absolute;
+  position: fixed;
   top: 0;
   bottom: 0;
-  left: 0;
+  left: var(--docs-slot-left, 0px);
   display: flex;
   flex-direction: column;
   width: 268px;
   overflow: hidden;
+  border: var(--bw) solid transparent;
+  border-radius: 0;
   transition:
     transform var(--dur) var(--ease),
+    left var(--dur) var(--ease),
     top var(--dur) var(--ease),
     bottom var(--dur) var(--ease),
-    border-radius var(--dur) var(--ease);
+    border-radius var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    background-color var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
 }
 
 .docs[data-folded='true'] .docs-sidebar {
-  position: fixed;
   top: 8px;
   bottom: 8px;
-  border: var(--bw) solid var(--tipline);
-  border-radius: 14px;
+  left: 0;
+  border-color: var(--tipline);
+  border-radius: var(--r-card);
   background: var(--card);
   transform: translateX(-268px);
 }
@@ -1566,10 +1576,10 @@
   left: 16px;
   z-index: 10;
   display: flex;
-  gap: 2px;
-  padding: 2px;
+  gap: 4px;
+  padding: 4px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 12px;
+  border-radius: var(--r-card);
   background: var(--card);
   box-shadow: var(--shadow-pop);
   transition: opacity var(--dur-fast) var(--ease);
@@ -2146,21 +2156,16 @@
 .docs-search-panel {
   display: flex;
   flex-direction: column;
-  width: min(640px, calc(100% - 32px));
+  width: min(720px, calc(100% - 32px));
   max-height: 70vh;
-  border: var(--bw) solid var(--tipline);
-  border-radius: 14px;
-  background: var(--card);
-  box-shadow: var(--shadow-pop);
   overflow: hidden;
 }
 
 .docs-search-field {
-  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 12px 12px 16px;
+  gap: 12px;
+  padding: 14px 14px 14px 18px;
   border-bottom: var(--bw) solid var(--tipline);
   color: var(--dim);
 }
@@ -2172,7 +2177,7 @@
   background: none;
   outline: none;
   font: inherit;
-  font-size: 16px;
+  font-size: 20px;
   color: var(--text);
 }
 
@@ -2180,28 +2185,55 @@
   display: none;
 }
 
+.docs-search-esc {
+  padding: 6px 10px;
+  border: var(--bw) solid var(--tipline);
+  border-radius: var(--r-row);
+  background: var(--hov);
+  color: var(--mut);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.docs-search-esc:hover {
+  color: var(--text);
+}
+
+.docs-search-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  font-size: 14px;
+  color: var(--mut);
+}
+
 .docs-search-scope {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px 5px 8px;
-  border: var(--bw) solid var(--tipline);
-  border-radius: 8px;
-  background: var(--hov);
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: var(--fw-med);
   cursor: pointer;
   white-space: nowrap;
 }
 
 .docs-search-scope:hover {
-  background: var(--btnhov);
+  background: var(--hov);
 }
 
 .docs-search-results {
-  padding: 8px;
+  padding: 4px 8px 8px;
+  border-top: var(--bw) solid var(--tipline);
   overflow-y: auto;
 }
 
@@ -2265,8 +2297,10 @@
 
   .docs-sidebar,
   .docs[data-folded='true'] .docs-sidebar {
+    position: absolute;
     top: 0;
     bottom: 0;
+    left: 0;
     width: 100%;
     border: 0;
     border-radius: 0;

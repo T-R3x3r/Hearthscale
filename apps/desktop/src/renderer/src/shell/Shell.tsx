@@ -644,9 +644,12 @@ export function Shell() {
     setSettings({ page: lastSettingsPage.current, query: '', reveal });
   };
   const closeSettings = () => setSettings(null);
+  // The documentation's chapters have no icons for a rail, so the mode
+  // opens with the sidebar wide.
   const openDocs = (target: DocsTarget) => {
     setDocs(target);
     setDocsQuery('');
+    setCollapsed(false);
   };
   const closeDocs = () => setDocs(null);
   const readManifest = () => {
