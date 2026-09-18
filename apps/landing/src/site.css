@@ -1148,8 +1148,8 @@
 
 .site-signin .site-glass-link small {
   position: absolute;
-  top: -10px;
-  right: -8px;
+  top: -6px;
+  right: -6px;
   padding: 3px 8px;
   border-radius: var(--r-ctl);
   background:
@@ -1242,9 +1242,9 @@
   margin: 0;
 }
 
-/* The terms stand a little apart from the form. */
+/* The terms stand well apart from the form. */
 .site-signin-body > .site-tier-note:last-child {
-  margin-top: 10px;
+  margin-top: 28px;
 }
 
 .site-signin .site-tier-note a {
