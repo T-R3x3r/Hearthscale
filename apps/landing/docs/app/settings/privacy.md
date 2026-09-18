@@ -17,7 +17,7 @@ made it so.**
   result, and the titles and summaries written for them. They are files in your
   data folder and nothing uploads them.
 - **The files a tool read or wrote**, and the paths it resolved — with one
-  exception, which is a turn you chose to run somewhere else, [below](/docs/privacy#elsewhere).
+  exception, which is a turn you chose to run somewhere else, [below](/docs/app/settings/privacy#elsewhere).
 - **Your permissions.** Grants, permission levels, the record of what was
   decided and how — all local, and there is no copy anywhere else to revoke.
 - **Your keys.** The install's own token, the credentials you sign connectors
@@ -25,7 +25,7 @@ made it so.**
   system's keychain. They are never written to a file and never sent to us.
 - **The logs.** One local file a day for the platform and one rotating file for
   the engine, described in
-  [Troubleshooting](/docs/troubleshooting#logs). Nothing ships them anywhere.
+  [Troubleshooting](/docs/app/settings/troubleshooting#logs). Nothing ships them anywhere.
 
 **There is no telemetry.** No analytics, no usage ping, no crash reporter, no
 "help us improve" switch that is on by default and no version of one that is
@@ -68,7 +68,7 @@ published from. No identifier, no account, no body, and nothing about the
 machine beyond what any HTTPS request carries. It runs fifteen seconds after
 start and then every six hours; switching **Check for updates automatically**
 off makes no update network call at all. See
-[Updates](/docs/settings#updates).
+[Updates](/docs/app/settings#updates).
 
 ### Linking an account {#account}
 
@@ -80,7 +80,7 @@ address that computer can be reached at.
 
 No conversation, no file, no key and no model list is ever sent there, and the
 account grants nothing: an approval on the other computer is what lets two
-machines talk. See [Account](/docs/account).
+machines talk. See [Account](/docs/app/start/account).
 
 ### The engine's own address {#endpoint}
 
@@ -105,7 +105,7 @@ the turn is not on this computer.
 Nothing arranges this by itself. A cloud endpoint exists because you added it,
 another computer serves because you linked it and approved it, and the model
 that folds a long conversation into a summary always resolves to one on this
-device. See [Models](/docs/models#elsewhere).
+device. See [Models](/docs/app/extend/models#elsewhere).
 
 ### The ChatGPT subscription bridge {#codex}
 
@@ -117,7 +117,7 @@ any other provider that is not this computer.
 
 ### Connectors {#connectors}
 
-A [connector](/docs/connectors) is an outside service, so every one of its
+A [connector](/docs/app/extend/connectors) is an outside service, so every one of its
 tools is treated as outbound and the first call an app makes to one asks you.
 Signing in opens the server's own page in the browser you normally use, and the
 token it returns goes to your keychain. What a connector's tools then send is
@@ -130,14 +130,14 @@ marked as such and asks before it runs. Reading a website through your own
 signed-in browser profile is its own permission, asked once per app, because
 the permission is your profile rather than one site.
 
-The [permission level](/docs/permissions#level) decides how much of that is
+The [permission level](/docs/app/settings/permissions#level) decides how much of that is
 silent, and never whether the record is kept: every call is written to the
 conversation's own log with how it was decided, whether or not anyone was
 asked.
 
 ## Answering the question the Permissions page raises {#answer}
 
-[Permissions](/docs/permissions) says what asks before it happens. This page
+[Permissions](/docs/app/settings/permissions) says what asks before it happens. This page
 says where the bytes go. Together they are the whole of it: a conversation, the
 files it touched and the keys it used stay on this machine, and every route off
 it is in the list above, opened by an act of yours and revocable in the same

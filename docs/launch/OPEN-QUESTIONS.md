@@ -4447,19 +4447,39 @@ the api can send mail to an inbox; until then the page points at X / Twitter.
 ## The documentation — 2026-09-18
 
 The documentation lives at `/docs` in the shape of Fumadocs on the site's
-own stack: the sidebar of chapters with search behind Ctrl+K, the page with
-its breadcrumb, "Copy Markdown" and an "Open" menu that hands the page to
-ChatGPT, Claude, Cursor or Hearthscale with the prompt "Read <url>, I want to
-ask questions about it.", and the contents column. A page is a Markdown file
-under `apps/landing/docs/`, a folder is a group, and a folder's `meta.json`
-orders its pages the way Fumadocs' does (`---Label---` for a separator,
-`...` for the rest, `[Text](url)` for a link, `!name` to leave one out).
-Beyond plain Markdown a page may write `:::callout`, `::::cards`/`:::card`,
-`::::tabs`/`:::tab`, `::::steps`/`:::step`, `:::accordion`, a titled code
-fence and a heading with its own `{#id}`. Every address is slashless:
-`/docs/<page>` is the page, `/docs/<page>.md` its Markdown, and
-`/docs/manifest.json` the tree with every page's headings, for the desktop
-client. The docs pages carry no nav bar and no footer. This supersedes plan
+own stack, in Fumadocs' own grid: the sidebar hugs the left edge and holds
+the search field (the desktop's own, whose placeholder sits centred and
+slides left on focus; typing turns the chapters into the pages and headings
+that match, with no dialog and no shortcut), the picker between the roots
+— Desktop app, Hearthscale Server, Command line, Marketplace, each with its
+icon and description — and the chapters, where a folder opens and closes
+and the folder holding the page shows a guide line. The page column is
+centred, with the crumbs, the title, "Copy Markdown" and the "Open" menu
+that hands the page to ChatGPT, Claude, Cursor or Hearthscale with the
+prompt "Read <url>, I want to ask questions about it.", the body, "Last
+updated on" the page's last commit date, "How is this guide?" with Good
+and Bad and a message that the api keeps in the `docs_feedback` table, and
+the pages either side as two cards, one across the width when only one
+exists. The contents column draws one line through its headings, lit
+beside the headings on screen and sliding as the reading moves. The
+coloured field stays under the sidebar; the page stands on the window
+colour. A root is a folder under `apps/landing/docs/` whose `meta.json`
+sets `root: true` with its title, description and icon; a folder is a
+group with `defaultOpen` and an index page of its own; a folder's
+`meta.json` orders its pages the way Fumadocs' does (`---Label---` for a
+separator, `...` for the rest, `[Text](url)` for a link, `!name` to leave
+one out). Beyond plain Markdown a page may write `:::callout` in five
+types with their icons, `::::cards{cols}`/`:::card{icon}`,
+`::::tabs`/`:::tab`, fences side by side with `tab="…"`, `::::steps`/
+`:::step`, `:::accordion`, a code fence with a title, line numbers or no
+copy button, coloured by Shiki in the GitHub themes, pictures, and a
+heading with its own `{#id}`. Every address is slashless:
+`/docs/<root>/<page>` is the page, `/docs/<root>/<page>.md` its Markdown,
+`/docs` leads to the desktop app's index, and `/docs/manifest.json` holds
+the roots with every page's headings and date, for the desktop client.
+The dates come from git: `scripts/docs-dates.mjs` writes
+`docs/last-updated.json` before the site builds, on the machine that holds
+the history. The docs pages carry no nav bar and no footer. This supersedes plan
 11's "no search", "no copy button" and "no in-app documentation viewer":
 the client shows the same pages in a documentation mode of its own — the
 Help button and every `?` open it, the sidebar holds the chapters and a

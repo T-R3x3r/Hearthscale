@@ -115,11 +115,12 @@ for (const { page, file, path, description, index = true } of PAGES) {
 }
 
 // The documentation: a page per file under `docs/`, with its Markdown
-// beside it, and the manifest the desktop client reads the tree from.
-const { tree, pages: docsPages } = docs();
+// beside it, and the manifest the desktop client reads the roots from.
+const roots = docs();
+const docsPages = roots.flatMap((root) => root.pages);
 mkdirSync(new URL('docs/', dist), { recursive: true });
 for (const page of docsPages) {
-  const file = page.slug ? `docs/${page.slug}` : 'docs/index';
+  const file = `docs/${page.slug}`;
   mkdirSync(new URL(`${file}/..`, dist), { recursive: true });
   const description = page.description || `${page.title}, in the Hearthscale documentation.`;
   const doc = shell
@@ -150,23 +151,33 @@ for (const page of docsPages) {
     )
     .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '');
   writeFileSync(new URL(`${file}.html`, dist), doc);
+  // The Markdown twin is read away from the site, so a picture on it
+  // names the site in full.
+  const body = page.body.replace(/!\[([^\]]*)\]\(\//g, `![$1](${ORIGIN}/`);
   writeFileSync(
     new URL(`${file}.md`, dist),
-    `# ${page.title}\n\n${page.description ? `${page.description}\n\n` : ''}${page.body}`,
+    `# ${page.title}\n\n${page.description ? `${page.description}\n\n` : ''}${body}`,
   );
 }
 writeFileSync(
   new URL('docs/manifest.json', dist),
   JSON.stringify(
     {
-      tree,
-      pages: docsPages.map(({ slug, path, title, description, headings, crumbs }) => ({
+      roots: roots.map(({ slug, title, description, icon, tree, pages }) => ({
         slug,
-        path,
         title,
         description,
-        headings,
-        crumbs,
+        icon,
+        tree,
+        pages: pages.map((page) => ({
+          slug: page.slug,
+          path: page.path,
+          title: page.title,
+          description: page.description,
+          headings: page.headings,
+          crumbs: page.crumbs,
+          lastModified: page.lastModified,
+        })),
       })),
     },
     null,
@@ -225,7 +236,16 @@ ${PAGES.filter(({ index = true }) => index)
 
 Every page below is also plain Markdown at its address with \`.md\` appended; \`${ORIGIN}/docs/manifest.json\` lists the pages and their headings.
 
-${docsPages.map((page) => `- [${page.title}](${ORIGIN}${page.path}): ${page.description || page.title}`).join('\n')}
+${roots
+  .map(
+    (root) =>
+      `\n### ${root.title}\n\n${root.pages
+        .map(
+          (page) => `- [${page.title}](${ORIGIN}${page.path}): ${page.description || page.title}`,
+        )
+        .join('\n')}`,
+  )
+  .join('\n')}
 `,
 );
 

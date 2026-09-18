@@ -13,7 +13,7 @@ the path every author uses.
 A **plugin** is an app with no agent and no main view of its own: it publishes
 tools for other apps to use rather than a place to talk. The browser is a
 plugin. Plugins have their own group in settings and never appear in the
-sidebar. They are described on the [Connectors](/docs/connectors#plugins)
+sidebar. They are described on the [Connectors](/docs/app/extend/connectors#plugins)
 page.
 
 ## Installing one {#install}
@@ -76,15 +76,15 @@ Every installed app has a page of its own in settings, under **Apps** or
 
 - **Model** — which model this app's agent runs on. **Automatic** lets
   Hearthscale pick the best card on this machine that meets what the app asked
-  for; see [Models](/docs/models#requirement).
+  for; see [Models](/docs/app/extend/models#requirement).
 - **Information** — the description, the kind, the version, the state, which
   sandbox it runs in, and the disclosure list above.
 - **Show introduction** — the app's own cards again, for an app that has
   them.
-- **Permissions** — this app's [permission level](/docs/permissions#level)
+- **Permissions** — this app's [permission level](/docs/app/settings/permissions#level)
   and every folder, website, connector, terminal and panel it holds, each with
   **Revoke**.
-- **Connectors** — which [connectors](/docs/connectors) are attached, with
+- **Connectors** — which [connectors](/docs/app/extend/connectors) are attached, with
   **Detach** and a switch each, and the ones the app recommends.
 - **Panels** — which other apps may show a panel inside this one.
 - **Archive** — the conversations you archived, with **Restore** and
@@ -97,7 +97,7 @@ An app that declares projects gets a folder under your home directory named
 after it, and each project inside it is a folder holding that project's
 conversations. That is the folder the app works in by default; anything
 outside it is a folder you granted, and you can see every one of them on the
-[Permissions](/docs/permissions) page.
+[Permissions](/docs/app/settings/permissions) page.
 
 ## Disabling and removing {#remove}
 

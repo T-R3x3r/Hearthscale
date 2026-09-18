@@ -36,7 +36,7 @@ there carries a remove control on its tile, and one that ships with
 Hearthscale does not. A theme whose sheets fail the check is listed with the
 reason on its tile and cannot be picked.
 
-Writing one is its own subject — see [Themes](/docs/themes).
+Writing one is its own subject — see [Themes](/docs/app/extend/themes).
 
 ## Colourways {#colourway}
 

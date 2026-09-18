@@ -22,7 +22,7 @@ and `⌃B` on macOS.
 A combination names the physical key, not the character it types, so a
 shortcut keeps working when the keyboard layout changes.
 
-Three of these open a [panel](/docs/panels), and a panel exists only where
+Three of these open a [panel](/docs/app/use/panels), and a panel exists only where
 the app you are in offers it: in an app with no terminal, `` Ctrl+` `` does
 nothing. Where the app already has a terminal open, the shortcut returns to
 that tab rather than starting a second shell.

@@ -58,14 +58,14 @@ without detaching it.
 
 An app may recommend connectors. Enabling the app attaches every recommended
 connector that is already installed, and the [enable
-card](/docs/apps#enable) says so, one line each. Detaching one afterwards
+card](/docs/app/use/apps#enable) says so, one line each. Detaching one afterwards
 stays detached; the next enable does not undo your choice. A recommended
 connector you have not installed draws a row with **Open in the Marketplace**.
 
 Attaching is still not permission to call. The first time an app actually
 calls one of a connector's tools, Hearthscale asks, once for that app and that
 connector. The permission is listed under **Connectors** on the
-[Permissions](/docs/permissions#access) page and can be revoked there;
+[Permissions](/docs/app/settings/permissions#access) page and can be revoked there;
 detaching revokes it in the same act, and removing a connector revokes it for
 every app it was attached to.
 

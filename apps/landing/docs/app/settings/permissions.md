@@ -26,7 +26,7 @@ says will happen.
 A card raised by something the model proposed carries two answers, **Allow**
 and **Not now**, and Enter and Escape answer them. Some carry a third on the
 left which grants something durable instead of answering once — **Always allow
-in this folder** on a file write. What that mints appears in [Access](/docs/permissions#access)
+in this folder** on a file write. What that mints appears in [Access](/docs/app/settings/permissions#access)
 below, in the words you were shown.
 
 Each one names itself:
@@ -35,14 +35,14 @@ Each one names itself:
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | `PERMISSION · FILE WRITE`           | A tool would write or change a file that no permission covers                                             |
 | `PERMISSION · RUN COMMAND`          | A shell command the agent wants to run. The label says `(UNSANDBOXED)` where the fence is not holding     |
-| `PERMISSION · PROTECTED PATH`       | Anything reads a path in the protected set — see [the floor](/docs/permissions#floor)                     |
+| `PERMISSION · PROTECTED PATH`       | Anything reads a path in the protected set — see [the floor](/docs/app/settings/permissions#floor)                     |
 | `PERMISSION · SANDBOX`              | A fenced command tried to leave its fence. `NOT PRE-CHECKED` where the command was too long to read first |
 | `PERMISSION · YOUR BROWSER PROFILE` | An app would read websites through your own signed-in browser profile                                     |
-| `PERMISSION · CONNECTOR`            | An app would call a [connector's](/docs/connectors) tools for the first time                              |
+| `PERMISSION · CONNECTOR`            | An app would call a [connector's](/docs/app/extend/connectors) tools for the first time                              |
 | `PERMISSION · ANOTHER APP`          | An app would start a conversation inside another app                                                      |
 
 A card the platform raises outside any conversation — opening a
-[terminal](/docs/panels#terminal), creating a [schedule](/docs/schedules),
+[terminal](/docs/app/use/panels#terminal), creating a [schedule](/docs/app/use/schedules),
 being given a folder to work in, signing a connector in — is drawn at the foot
 of the transcript instead, and its buttons name what they will do: **Deny**
 beside **Open a terminal here**, or **Read** and **Read and write**, or **Sign
@@ -168,12 +168,12 @@ seccomp filter. Three programs must be on the machine — `bwrap`, `socat` and
 `rg` — and each one is a named error when it is missing; the status row says
 which. We ask for them, we do not ship them. Ubuntu 23.10 and later also block
 the unprivileged user namespaces bubblewrap needs, which is fixed by a
-`sysctl` or an AppArmor profile; [Install](/docs/install) carries both.
+`sysctl` or an AppArmor profile; [Install](/docs/app/start/install) carries both.
 
 One consequence of the fence is worth stating plainly: on Linux a fenced
 command has no route out of its own network namespace, so a development server
 the agent starts under it cannot be reached from your browser. A server
-started in the [terminal panel](/docs/panels#terminal) can, because the
+started in the [terminal panel](/docs/app/use/panels#terminal) can, because the
 terminal is not fenced.
 
 And one honest limit. For reading and writing files, Hearthscale resolves the

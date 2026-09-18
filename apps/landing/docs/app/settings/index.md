@@ -20,7 +20,7 @@ Providers, Permissions, Marketplace.
 
 **Apps** — one row per app you installed.
 
-**Plugins** — one row per [plugin](/docs/connectors#plugins): the browser,
+**Plugins** — one row per [plugin](/docs/app/extend/connectors#plugins): the browser,
 and anything else that publishes tools without a view of its own.
 
 A group with no rows draws nothing at all — no header, no placeholder row and
@@ -57,7 +57,7 @@ already done shows as done and a step you skipped is offered again. Nothing is
 undone by opening it, and closing it before the last card records nothing.
 
 An app with an introduction of its own carries its own **Show introduction**
-row on its page; see [Apps](/docs/apps#introduction).
+row on its page; see [Apps](/docs/app/use/apps#introduction).
 
 ## Updates {#updates}
 

@@ -24,7 +24,7 @@ conversation and changing your mind leaves nothing behind.
 A new conversation is called **New session** until the first exchange
 finishes. The utility model then names it in two or
 three words, at most 32 characters, once and never again. The utility model is
-the one named under **Defaults** on the [Providers](/docs/models#providers)
+the one named under **Defaults** on the [Providers](/docs/app/extend/models#providers)
 page.
 
 To name it yourself, open the row's `⋯` menu and choose **Rename**. The title
@@ -74,8 +74,8 @@ Shift+Enter starts a new line.
   folder**, and a **Connectors** submenu listing the connectors this app has,
   each with a switch, plus **Manage connectors** which opens the app's own
   settings page. Attaching a folder outside what the app may already read
-  raises a card first — see [Permissions](/docs/permissions).
-- The mark beside it is the [permission level](/docs/permissions#level) of
+  raises a card first — see [Permissions](/docs/app/settings/permissions).
+- The mark beside it is the [permission level](/docs/app/settings/permissions#level) of
   the app that owns the conversation. It always shows the level in force, and
   changing it there changes it everywhere.
 - The ring on the right shows how full the context window is, and how much is
@@ -86,7 +86,7 @@ Two characters open a menu while you type:
 - `@` at the start of a word lists the files in the conversation's workspace
   and inserts the one you pick. Folders are shown for orientation and cannot
   be picked; a folder is attached with **Attach external folder**.
-- `/` at the start of a line lists the [skills](/docs/skills) the app holds
+- `/` at the start of a line lists the [skills](/docs/app/extend/skills) the app holds
   and writes `Use the <name> skill: ` for you.
 
 ## What rides with a message {#attachments}
@@ -94,13 +94,13 @@ Two characters open a menu while you type:
 Anything attached shows as a chip above the text, with an `×` to drop it, and
 is consumed by the message that sends it. Three kinds of chip exist:
 
-- **Files**, from the `+` menu, from the [files panel](/docs/panels#files),
+- **Files**, from the `+` menu, from the [files panel](/docs/app/use/panels#files),
   from a file's right-click menu, or from an `@` mention.
 - **Terminal selections**, sent from the
-  [terminal panel](/docs/panels#terminal). The chip names the shell and the
+  [terminal panel](/docs/app/use/panels#terminal). The chip names the shell and the
   number of lines.
 - **Review comments**, made by selecting lines in the
-  [diff panel](/docs/panels#diff). The chip names the file and the range.
+  [diff panel](/docs/app/use/panels#diff). The chip names the file and the range.
 
 Pictures ride with the message as pictures. Where the model cannot see images,
 Hearthscale describes each one with a model that can and sends the description

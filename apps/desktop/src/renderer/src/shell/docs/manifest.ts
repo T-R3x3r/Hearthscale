@@ -1,16 +1,26 @@
 /**
- * The documentation as the site publishes it: `docs/manifest.json` lays out
- * the sidebar tree and names every page with its headings, and each page's
- * Markdown twin stands beside it. Both are read live from the site; the
- * manifest once per run, a page once per run, and a read that fails is
- * forgotten so the next try reads again.
+ * The documentation as the site publishes it: `docs/manifest.json` names
+ * every root — the desktop app, the server, the command line, the
+ * marketplace — with its sidebar tree and its pages and their headings,
+ * and each page's Markdown twin stands beside it. Both are read live from
+ * the site; the manifest once per run, a page once per run, and a read
+ * that fails is forgotten so the next try reads again.
  */
 
 export const DOCS_ORIGIN = 'https://hearthscale.com';
 
 export type DocsNode =
-  | { kind: 'page'; slug: string; title: string }
-  | { kind: 'folder'; slug: string; title: string; defaultOpen: boolean; children: DocsNode[] }
+  | { kind: 'page'; slug: string; title: string; icon: string | null }
+  | {
+      kind: 'folder';
+      slug: string;
+      title: string;
+      icon: string | null;
+      defaultOpen: boolean;
+      /** True when the folder has an index page of its own at its slug. */
+      index: boolean;
+      children: DocsNode[];
+    }
   | { kind: 'separator'; title: string }
   | { kind: 'link'; title: string; href: string };
 
@@ -21,21 +31,47 @@ export interface DocsHeading {
 }
 
 export interface DocsPageEntry {
-  /** '' for the index. */
+  /** `app`, `app/start/install`, `cli` and so on. */
   slug: string;
   /** The page's address on the site, without the origin. */
   path: string;
   title: string;
   description: string;
   headings: DocsHeading[];
-  /** The titles of the folders above the page, outermost first. */
+  /** The titles of the folders above the page, outermost first, the root
+   *  included. */
   crumbs: string[];
+  /** When the page was last committed, as an ISO date. */
+  lastModified: string;
+}
+
+export interface DocsRoot {
+  slug: string;
+  title: string;
+  description: string;
+  /** A documentation icon name, `hearthscale` for the mark. */
+  icon: string;
+  tree: DocsNode[];
+  /** Every page of the root, in sidebar order, the index first. */
+  pages: DocsPageEntry[];
 }
 
 export interface DocsManifest {
-  tree: DocsNode[];
-  /** Every page, in the order the sidebar shows them. */
-  pages: DocsPageEntry[];
+  roots: DocsRoot[];
+}
+
+/** The page at a slug, across every root. */
+export function pageOf(manifest: DocsManifest, slug: string): DocsPageEntry | undefined {
+  for (const root of manifest.roots) {
+    const page = root.pages.find((entry) => entry.slug === slug);
+    if (page) return page;
+  }
+  return undefined;
+}
+
+/** The root a slug belongs to: the one whose slug the page's starts with. */
+export function rootOf(manifest: DocsManifest, slug: string): DocsRoot | undefined {
+  return manifest.roots.find((root) => slug === root.slug || slug.startsWith(`${root.slug}/`));
 }
 
 let manifest: Promise<DocsManifest> | null = null;

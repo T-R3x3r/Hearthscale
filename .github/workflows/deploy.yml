@@ -25,6 +25,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The documentation pages are dated from their last commit.
+          fetch-depth: 0
+
+      - name: Date the documentation pages
+        run: node apps/landing/scripts/docs-dates.mjs
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4

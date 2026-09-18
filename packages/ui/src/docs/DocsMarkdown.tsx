@@ -1,6 +1,7 @@
 import {
   Children,
   isValidElement,
+  useEffect,
   useState,
   type AnchorHTMLAttributes,
   type ComponentPropsWithoutRef,
@@ -11,22 +12,26 @@ import Markdown, { type Components, type ExtraProps } from 'react-markdown';
 import remarkDirective from 'remark-directive';
 import remarkGfm from 'remark-gfm';
 import { ChevronRightGlyph, CopyGlyph, LinkGlyph } from '../shell-icons.js';
-import { remarkDocsDirectives, remarkHeadingIds } from './content.js';
+import { remarkCodeTabs, remarkDocsDirectives, remarkHeadingIds } from './content.js';
+import { highlight } from './highlight.js';
+import { DocsIcon } from './icons.js';
 
 /**
  * A documentation page's body, rendered from its Markdown with the parts a
  * page may write beyond plain Markdown:
  *
- *   :::callout{type="info" title="…"}   an aside, in info, warn, error or success
- *   ::::cards / :::card{title href}     a grid of linked cards
- *   ::::tabs / :::tab{title}            one panel at a time
- *   ::::steps / :::step                 numbered steps
- *   :::accordion{title}                 a heading that opens
- *   ```ts title="file.ts"               a code block with a name
- *   ## Heading {#id}                    a heading with an id of its own
+ *   :::callout{type="info" title="…"}       an aside: info, warn, error, success or idea
+ *   ::::cards{cols="3"} / :::card{title href icon}   a grid of cards, two across unless told
+ *   ::::tabs / :::tab{title}                one panel at a time
+ *   ::::steps / :::step                     numbered steps
+ *   :::accordion{title}                     a heading that opens
+ *   ```ts title="file.ts" lineNumbers noCopy   a code block with a name, numbers, no copy button
+ *   ```sh tab="npm" … ```sh tab="pnpm"       fences side by side become tabs
+ *   ## Heading {#id}                        a heading with an id of its own
  *
  * A block that holds other blocks opens and closes with one more colon
- * than the blocks inside it.
+ * than the blocks inside it. An icon is a Remix Icon name from
+ * `icons.tsx`.
  *
  * Every heading carries an id and a link to itself. A link to another
  * site opens in a new tab; a link on this site is left to the host, which
@@ -55,16 +60,26 @@ export function DocsMarkdown({
     h6: heading(6),
     pre({ children, node }) {
       const code = Children.toArray(children).find(isValidElement) as
-        ReactElement<{ children?: ReactNode }> | undefined;
+        ReactElement<{ className?: string; children?: ReactNode }> | undefined;
       if (!code) return null;
       const text = Children.toArray(code.props.children)
         .map((child) => (typeof child === 'string' ? child : ''))
         .join('')
         .replace(/\n$/, '');
       const first = node?.children[0];
-      const meta = first?.type === 'element' ? (first.data as { meta?: string })?.meta : undefined;
-      const title = /title="([^"]*)"/.exec(meta ?? '')?.[1];
-      return <Code text={text} {...(title && { title })} />;
+      const meta = (first?.type === 'element' ? (first.data as { meta?: string })?.meta : '') ?? '';
+      const language = /language-([\w-]+)/.exec(code.props.className ?? '')?.[1] ?? '';
+      const title = /title="([^"]*)"/.exec(meta)?.[1];
+      const numbered = /(?:^|\s)lineNumbers(?:=(\d+))?(?:\s|$)/.exec(meta);
+      return (
+        <DocsCode
+          code={text}
+          language={language}
+          {...(title && { title })}
+          {...(numbered && { firstLine: numbered[1] ? Number(numbered[1]) : 1 })}
+          copy={!/(?:^|\s)noCopy(?:\s|$)/.test(meta)}
+        />
+      );
     },
     a({ href, children, ...rest }) {
       const origin = typeof location === 'undefined' ? '' : location.origin;
@@ -87,6 +102,9 @@ export function DocsMarkdown({
           {children}
         </a>
       );
+    },
+    img({ node: _node, ...rest }) {
+      return <img {...rest} className="hs-docs-image" loading="lazy" />;
     },
     table({ children }) {
       return (
@@ -113,13 +131,15 @@ export function DocsMarkdown({
           );
         }
         case 'cards':
-          return <div className="hs-docs-cards">{children}</div>;
+          return <Cards cols={Number(attr('cols') ?? 2)}>{children}</Cards>;
         case 'card': {
           const href = attr('href');
+          const icon = attr('icon');
           return (
             <DocsCard
               title={attr('title') ?? ''}
               {...(href && { href })}
+              {...(icon && { icon })}
               {...(onNavigate && { onNavigate })}
             >
               {children}
@@ -152,7 +172,13 @@ export function DocsMarkdown({
   return (
     <div className="hs-docs-prose">
       <Markdown
-        remarkPlugins={[remarkGfm, remarkDirective, remarkDocsDirectives, remarkHeadingIds]}
+        remarkPlugins={[
+          remarkGfm,
+          remarkDirective,
+          remarkDocsDirectives,
+          remarkCodeTabs,
+          remarkHeadingIds,
+        ]}
         components={components}
       >
         {source}
@@ -186,10 +212,18 @@ function heading(depth: 1 | 2 | 3 | 4 | 5 | 6) {
   };
 }
 
-export type CalloutType = 'info' | 'warn' | 'error' | 'success';
+export type CalloutType = 'info' | 'warn' | 'error' | 'success' | 'idea';
 
-/** An aside set apart from the text: a note, a warning, an error, or a
- *  success, with an optional title. @category Docs */
+const CALLOUT_ICON: Record<CalloutType, string> = {
+  info: 'information-line',
+  warn: 'alert-line',
+  error: 'close-circle-line',
+  success: 'checkbox-circle-line',
+  idea: 'lightbulb-line',
+};
+
+/** An aside set apart from the text — a note, a warning, an error, a
+ *  success or an idea — with its icon and an optional title. @category Docs */
 export function Callout({
   type = 'info',
   title,
@@ -201,26 +235,49 @@ export function Callout({
 }) {
   return (
     <div className="hs-docs-callout" data-type={type}>
-      {title && <div className="hs-docs-callout-title">{title}</div>}
-      <div className="hs-docs-callout-body">{children}</div>
+      <span className="hs-docs-callout-icon">
+        <DocsIcon name={CALLOUT_ICON[type] ?? CALLOUT_ICON.info} size={16} />
+      </span>
+      <div className="hs-docs-callout-text">
+        {title && <div className="hs-docs-callout-title">{title}</div>}
+        <div className="hs-docs-callout-body">{children}</div>
+      </div>
     </div>
   );
 }
 
-/** One card in a grid: a title, a description, and where it leads. @category Docs */
+/** A grid of cards, `cols` across on a wide page and one across on a
+ *  narrow one. @category Docs */
+export function Cards({ cols = 2, children }: { cols?: number; children: ReactNode }) {
+  return (
+    <div className="hs-docs-cards" style={{ '--cols': cols } as React.CSSProperties}>
+      {children}
+    </div>
+  );
+}
+
+/** One card in a grid: an icon, a title, a description, and where it
+ *  leads. @category Docs */
 export function DocsCard({
   title,
   href,
+  icon,
   children,
   onNavigate,
 }: {
   title: string;
   href?: string;
+  icon?: string;
   children?: ReactNode;
   onNavigate?: (href: string) => void;
 }) {
   const body = (
     <>
+      {icon && (
+        <span className="hs-docs-card-icon">
+          <DocsIcon name={icon} size={16} />
+        </span>
+      )}
       <div className="hs-docs-card-title">{title}</div>
       {children && <div className="hs-docs-card-body">{children}</div>}
     </>
@@ -272,31 +329,85 @@ export function Tabs({ children }: { children: ReactNode }) {
   );
 }
 
-/** A code block with a copy button in its corner and, when the fence names
- *  one, a title bar above it. */
-function Code({ text, title }: { text: string; title?: string }) {
+/**
+ * A code block: the code in its language's colours once the highlighter
+ * has them, plain until then; a title bar when the fence names one; line
+ * numbers on request; and a copy button, in the bar or floating in the
+ * corner. @category Docs
+ */
+export function DocsCode({
+  code,
+  language,
+  title,
+  firstLine,
+  copy = true,
+}: {
+  code: string;
+  language: string;
+  title?: string;
+  /** The number of the first line, when lines are numbered. */
+  firstLine?: number;
+  copy?: boolean;
+}) {
+  const [html, setHtml] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setHtml(null);
+    void highlight(code, language).then((out) => {
+      if (live && out) setHtml(out);
+    });
+    return () => {
+      live = false;
+    };
+  }, [code, language]);
+  const button = copy && <CopyButton text={code} />;
+  return (
+    <figure className="hs-docs-code" data-numbered={firstLine !== undefined}>
+      {title && (
+        <div className="hs-docs-code-title">
+          <span>{title}</span>
+          {button}
+        </div>
+      )}
+      <div
+        className="hs-docs-code-body"
+        style={firstLine === undefined ? undefined : { counterReset: `line ${firstLine - 1}` }}
+      >
+        {html ? (
+          <div className="hs-docs-code-lit" dangerouslySetInnerHTML={{ __html: html }} />
+        ) : (
+          <pre>
+            <code>
+              {code.split('\n').map((line, i) => (
+                <span key={i}>
+                  <span className="line">{line}</span>
+                  {'\n'}
+                </span>
+              ))}
+            </code>
+          </pre>
+        )}
+        {!title && button}
+      </div>
+    </figure>
+  );
+}
+
+function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="hs-docs-code">
-      {title && <div className="hs-docs-code-title">{title}</div>}
-      <div className="hs-docs-code-body">
-        <pre>
-          <code>{text}</code>
-        </pre>
-        <button
-          type="button"
-          className="hs-docs-code-copy"
-          aria-label={copied ? 'Copied' : 'Copy'}
-          data-copied={copied}
-          onClick={() => {
-            void navigator.clipboard.writeText(text);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1500);
-          }}
-        >
-          <CopyGlyph size={13} />
-        </button>
-      </div>
-    </div>
+    <button
+      type="button"
+      className="hs-docs-code-copy"
+      aria-label={copied ? 'Copied' : 'Copy'}
+      data-copied={copied}
+      onClick={() => {
+        void navigator.clipboard.writeText(text);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }}
+    >
+      {copied ? <DocsIcon name="check-line" size={13} /> : <CopyGlyph size={13} />}
+    </button>
   );
 }

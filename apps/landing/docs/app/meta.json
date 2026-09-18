@@ -1,0 +1,7 @@
+{
+  "title": "Desktop app",
+  "description": "Hearthscale on your computer",
+  "icon": "hearthscale",
+  "root": true,
+  "pages": ["start", "use", "extend", "settings"]
+}

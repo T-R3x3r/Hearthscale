@@ -1,16 +1,53 @@
 {
   "pages": {
-    "general": { "path": "settings", "rows": [] },
-    "appearance": { "path": "appearance", "rows": [] },
-    "keys": { "path": "keyboard", "rows": [] },
-    "providers": { "path": "models", "rows": ["device"] },
-    "connectors": { "path": "connectors", "rows": ["plugins"] },
-    "permissions": { "path": "permissions", "rows": ["sandbox", "level"] },
-    "schedules": { "path": "schedules", "rows": [] },
-    "market": { "path": "marketplace", "rows": [] },
-    "skills": { "path": "skills", "rows": [] }
+    "general": {
+      "path": "app/settings",
+      "rows": []
+    },
+    "appearance": {
+      "path": "app/settings/appearance",
+      "rows": []
+    },
+    "keys": {
+      "path": "app/settings/keyboard",
+      "rows": []
+    },
+    "providers": {
+      "path": "app/extend/models",
+      "rows": [
+        "device"
+      ]
+    },
+    "connectors": {
+      "path": "app/extend/connectors",
+      "rows": [
+        "plugins"
+      ]
+    },
+    "permissions": {
+      "path": "app/settings/permissions",
+      "rows": [
+        "sandbox",
+        "level"
+      ]
+    },
+    "schedules": {
+      "path": "app/use/schedules",
+      "rows": []
+    },
+    "market": {
+      "path": "marketplace",
+      "rows": []
+    },
+    "skills": {
+      "path": "app/extend/skills",
+      "rows": []
+    }
   },
   "concepts": {
-    "app": { "path": "apps", "rows": [] }
+    "app": {
+      "path": "app/use/apps",
+      "rows": []
+    }
   }
 }

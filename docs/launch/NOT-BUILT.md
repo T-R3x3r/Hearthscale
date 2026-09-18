@@ -40,11 +40,15 @@ build time, with its Markdown mirror, sitemap, robots and llms files, served by
 the api from `FRONTEND_DIST` with a real 404); the api's link page
 (`apps/api/src/routes/link.tsx`) stays until its own redesign. Consequences
 this register carries: the documentation is built again at `/docs` in the
-Fumadocs shape (2026-09-18: sidebar, search, contents column, Copy Markdown,
-Open menu, Markdown twins, `manifest.json`), and the Help button and the `?`
-links of 11-5 and 11-6 produce the slashless `https://hearthscale.com/docs/…`
-URLs it answers, inside the client's own documentation mode, which reads the
-site's manifest and Markdown live; the client answers
+Fumadocs shape (2026-09-18: four roots with a picker, folders, the sidebar
+search, the contents line, Copy Markdown, Open menu, last-updated dates,
+feedback into the `docs_feedback` table, Markdown twins, `manifest.json`),
+and the Help button and the `?` links of 11-5 and 11-6 produce the slashless
+`https://hearthscale.com/docs/…` URLs it answers, inside the client's own
+documentation mode, which reads the site's manifest and Markdown live; the
+dates need the deploy's `fetch-depth: 0` checkout and the dating step before
+the image builds, neither yet run; the `docs_feedback` migration has run on
+the local database only; the client answers
 `hearthscale://prompt?text=…` for the Open menu, registered by packaged
 builds and checked in a dev run only, never yet from an installed build;
 `app.schema.json` is served at no `$id`; the `/legal/…` pages 03-7 waits on

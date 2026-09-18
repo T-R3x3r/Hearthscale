@@ -1,13 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import MiniSearch from 'minisearch';
 import {
   BrandMark,
-  ChevronDownGlyph,
-  ChevronRightGlyph,
   CloseGlyph,
   CopyGlyph,
+  DocsIcon,
   DocsMarkdown,
-  DocGlyph,
+  ChevronDownGlyph,
   IconButton,
   Lockup,
   Mark,
@@ -15,25 +14,28 @@ import {
   MItem,
   MoonGlyph,
   SearchGlyph,
+  SettingsSearch,
   SunGlyph,
   anchorFrom,
   type MenuAnchor,
 } from '@hearthscale/ui';
-import { pages, tree } from 'virtual:hearthscale-docs';
-import type { DocsNode, DocsPage } from './model.ts';
+import { pages, roots } from 'virtual:hearthscale-docs';
+import type { DocsNode, DocsPage, DocsRoot } from './model.ts';
 
 type Scheme = 'light' | 'dark';
 
-/** The page at an address under `/docs`, or the index. */
+/** The page at an address under `/docs`; `/docs` itself is the first
+ *  root's index. */
 export function docsPageAt(pathname: string): DocsPage | undefined {
   const slug = pathname.replace(/^\/docs\/?/, '').replace(/\/+$/, '');
+  if (!slug) return roots[0]?.pages[0];
   return pages.find((page) => page.slug === slug);
 }
 
 /** The title a docs address shows on the tab. */
 export function docsTitle(pathname: string): string {
   const page = docsPageAt(pathname);
-  return page && page.slug ? `${page.title} - Hearthscale Docs` : 'Docs - Hearthscale';
+  return page ? `${page.title} - Hearthscale Docs` : 'Docs - Hearthscale';
 }
 
 const PROMPT = (url: string) => `Read ${url}, I want to ask questions about it.`;
@@ -51,11 +53,15 @@ const OPEN_IN = [
   { name: 'Hearthscale', brand: null, url: (p: string) => `hearthscale://prompt?text=${p}` },
 ] as const;
 
+const rootOf = (page: DocsPage): DocsRoot => roots.find((root) => root.slug === page.root)!;
+
 /**
- * The documentation: a sidebar of chapters with search, the page with its
- * breadcrumb, actions and body, and the contents column. Moving between
- * pages stays on this screen; the address, the title and the scroll
- * position follow.
+ * The documentation, in the shape of Fumadocs: a sidebar with the search,
+ * the picker between the roots and the chapters; the page with its
+ * crumbs, actions, body, last-updated date, feedback and the pages either
+ * side; and the contents column with the line that follows the reading.
+ * Moving between pages stays on this screen; the address, the title and
+ * the scroll position follow.
  */
 export function Docs({
   path,
@@ -66,9 +72,10 @@ export function Docs({
   scheme: Scheme;
   onScheme: (scheme: Scheme) => void;
 }) {
-  const [current, setCurrent] = useState<DocsPage>(() => docsPageAt(path) ?? pages[0]!);
-  const [searching, setSearching] = useState(false);
+  const [current, setCurrent] = useState<DocsPage>(() => docsPageAt(path) ?? roots[0]!.pages[0]!);
+  const [query, setQuery] = useState('');
   const [drawer, setDrawer] = useState(false);
+  const root = rootOf(current);
 
   const go = (href: string) => {
     const [pathname, hash] = href.split('#');
@@ -80,6 +87,7 @@ export function Docs({
     history.pushState(null, '', href);
     setCurrent(page);
     setDrawer(false);
+    setQuery('');
     requestAnimationFrame(() => {
       const target = hash ? document.getElementById(hash) : null;
       if (target) target.scrollIntoView();
@@ -98,52 +106,69 @@ export function Docs({
   useEffect(() => {
     document.title = docsTitle(current.path);
   }, [current]);
-  useEffect(() => {
-    const key = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setSearching(true);
-      }
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, []);
 
-  const index = pages.findIndex((page) => page.slug === current.slug);
-  const previous = index > 0 ? pages[index - 1] : undefined;
-  const next = index >= 0 && index < pages.length - 1 ? pages[index + 1] : undefined;
+  const index = root.pages.indexOf(current);
+  const previous = index > 0 ? root.pages[index - 1] : undefined;
+  const next = root.pages[index + 1];
+  const home = root.pages[0]!;
+  /** The folders above the page and the page itself; a root's own index
+   *  is named once. */
+  const trail =
+    current.crumbs[current.crumbs.length - 1] === current.title
+      ? current.crumbs
+      : [...current.crumbs, current.title];
 
   return (
     <div className="docs" data-drawer={drawer}>
       <div className="docs-topbar">
         <IconButton size="sm" aria-label="Open the chapters" onClick={() => setDrawer(true)}>
-          <DocGlyph size={15} />
+          <DocsIcon name="align-left" size={15} />
         </IconButton>
         <a href="/" className="docs-brand" aria-label="Hearthscale">
           <Lockup />
         </a>
-        <IconButton size="sm" aria-label="Search" onClick={() => setSearching(true)}>
+        <IconButton size="sm" aria-label="Search" onClick={() => setDrawer(true)}>
           <SearchGlyph size={15} />
         </IconButton>
       </div>
       {drawer && <div className="docs-scrim" onClick={() => setDrawer(false)} />}
       <aside className="docs-sidebar">
-        <div className="docs-sidebar-top">
-          <a href="/" className="docs-brand" aria-label="Hearthscale">
-            <Lockup />
-          </a>
-          <IconButton size="sm" aria-label="Close the chapters" onClick={() => setDrawer(false)}>
-            <CloseGlyph size={14} />
-          </IconButton>
+        <div className="site-field docs-field" aria-hidden="true">
+          <div className="site-tint" />
         </div>
-        <button type="button" className="docs-search-button" onClick={() => setSearching(true)}>
-          <SearchGlyph size={14} />
-          <span>Search</span>
-          <kbd>Ctrl</kbd>
-          <kbd>K</kbd>
-        </button>
+        <div className="docs-sidebar-head">
+          <div className="docs-sidebar-brand">
+            <a href="/" className="docs-brand" aria-label="Hearthscale">
+              <Lockup />
+            </a>
+            <IconButton size="sm" aria-label="Close the chapters" onClick={() => setDrawer(false)}>
+              <CloseGlyph size={14} />
+            </IconButton>
+          </div>
+          <SettingsSearch value={query} placeholder="Search" onChange={setQuery} />
+          <RootPicker current={root} page={current} go={go} />
+        </div>
         <nav className="docs-tree" aria-label="Chapters">
-          <Tree nodes={tree} current={current.slug} go={go} />
+          {query.trim() ? (
+            <Hits query={query} go={go} />
+          ) : (
+            <>
+              <a
+                href={home.path}
+                className="docs-item"
+                data-depth={0}
+                data-active={home.slug === current.slug}
+                onClick={(e) => {
+                  e.preventDefault();
+                  go(home.path);
+                }}
+              >
+                <DocsIcon name="book-open-line" size={16} />
+                {home.title}
+              </a>
+              <Tree nodes={root.tree} depth={0} current={current} go={go} />
+            </>
+          )}
         </nav>
         <div className="docs-sidebar-foot">
           <a
@@ -164,102 +189,134 @@ export function Docs({
       </aside>
       <main className="docs-main">
         <article className="docs-article">
-          {current.crumbs.length > 0 && (
-            <div className="docs-crumbs">
-              {current.crumbs.map((crumb) => (
-                <span key={crumb}>
-                  {crumb}
-                  <ChevronRightGlyph size={12} />
-                </span>
-              ))}
-              <span>{current.title}</span>
-            </div>
-          )}
+          <div className="docs-crumbs">
+            {trail.map((crumb, i) => (
+              <span key={crumb}>
+                {i > 0 && <DocsIcon name="arrow-right-line" size={12} />}
+                {crumb}
+              </span>
+            ))}
+          </div>
           <h1 className="docs-title">{current.title}</h1>
           {current.description && <p className="docs-description">{current.description}</p>}
           <Actions page={current} />
           <DocsMarkdown key={current.slug} source={current.body} onNavigate={go} />
-          <div className="docs-pager">
-            {previous ? (
-              <a
-                href={previous.path}
-                className="docs-pager-link"
-                onClick={(e) => {
-                  e.preventDefault();
-                  go(previous.path);
-                }}
-              >
-                <span>Previous</span>
-                <strong>{previous.title}</strong>
-              </a>
-            ) : (
-              <span />
-            )}
-            {next && (
-              <a
-                href={next.path}
-                className="docs-pager-link docs-pager-next"
-                onClick={(e) => {
-                  e.preventDefault();
-                  go(next.path);
-                }}
-              >
-                <span>Next</span>
-                <strong>{next.title}</strong>
-              </a>
-            )}
+          <div className="docs-foot">
+            <LastUpdated date={current.lastModified} />
+            <Feedback key={current.slug} path={current.path} />
+          </div>
+          <div className="docs-pager" data-both={Boolean(previous && next)}>
+            {previous && <PagerCard page={previous} side="previous" go={go} />}
+            {next && <PagerCard page={next} side="next" go={go} />}
           </div>
         </article>
-        <Contents key={current.slug} page={current} />
       </main>
-      {searching && <Search onClose={() => setSearching(false)} go={go} />}
+      <Contents key={current.slug} page={current} />
     </div>
   );
 }
 
+/** The picker between the roots: the one on screen, and a menu of the
+ *  rest. Switching lands on the same page in the other root when it has
+ *  one, and on its index otherwise. */
+function RootPicker({
+  current,
+  page,
+  go,
+}: {
+  current: DocsRoot;
+  page: DocsPage;
+  go: (href: string) => void;
+}) {
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  const relative = page.slug.slice(current.slug.length);
+  return (
+    <>
+      <button
+        type="button"
+        className="docs-root"
+        aria-haspopup="menu"
+        aria-expanded={menu !== null}
+        onClick={(event) => setMenu(anchorFrom('root', event))}
+      >
+        <span className="docs-root-icon">
+          <DocsIcon name={current.icon} size={16} />
+        </span>
+        <span className="docs-root-text">
+          <span className="docs-root-title">{current.title}</span>
+          <span className="docs-root-description">{current.description}</span>
+        </span>
+        <DocsIcon name="expand-up-down-line" size={14} />
+      </button>
+      {menu && (
+        <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)} minWidth={236}>
+          {roots.map((root) => (
+            <MItem
+              key={root.slug}
+              icon={<DocsIcon name={root.icon} size={14} />}
+              label={root.title}
+              onClick={() => {
+                setMenu(null);
+                const same = root.pages.find((p) => p.slug === root.slug + relative);
+                go((same ?? root.pages[0]!).path);
+              }}
+            />
+          ))}
+        </MenuSurface>
+      )}
+    </>
+  );
+}
+
+/** The chapters of a root: folders that open and close, pages, the
+ *  separators and links a folder's order names. */
 function Tree({
   nodes,
+  depth,
   current,
   go,
 }: {
   nodes: DocsNode[];
-  current: string;
+  depth: number;
+  current: DocsPage;
   go: (href: string) => void;
 }) {
   return (
     <>
-      {nodes.map((node, index) => {
+      {nodes.map((node, i) => {
         switch (node.kind) {
           case 'separator':
             return (
-              <div key={index} className="docs-tree-label">
+              <div key={`sep-${i}`} className="docs-separator" data-first={i === 0}>
                 {node.title}
               </div>
             );
           case 'link':
             return (
-              <a key={index} href={node.href} className="docs-tree-link">
+              <a key={`link-${i}`} href={node.href} className="docs-item" data-depth={depth}>
+                <DocsIcon name="link" size={16} />
                 {node.title}
               </a>
             );
           case 'page':
             return (
               <a
-                key={index}
-                href={node.slug ? `/docs/${node.slug}` : '/docs'}
-                className="docs-tree-link"
-                data-current={node.slug === current}
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey) return;
-                  event.preventDefault();
-                  go(node.slug ? `/docs/${node.slug}` : '/docs');
+                key={node.slug}
+                href={`/docs/${node.slug}`}
+                className="docs-item"
+                data-depth={depth}
+                data-active={node.slug === current.slug}
+                onClick={(e) => {
+                  e.preventDefault();
+                  go(`/docs/${node.slug}`);
                 }}
               >
+                {node.icon && <DocsIcon name={node.icon} size={16} />}
                 {node.title}
               </a>
             );
           case 'folder':
-            return <Folder key={index} node={node} current={current} go={go} />;
+            return <Folder key={node.slug} node={node} depth={depth} current={current} go={go} />;
         }
       })}
     </>
@@ -268,35 +325,148 @@ function Tree({
 
 function Folder({
   node,
+  depth,
   current,
   go,
 }: {
-  node: Extract<DocsNode, { kind: 'folder' }>;
-  current: string;
+  node: DocsNode & { kind: 'folder' };
+  depth: number;
+  current: DocsPage;
   go: (href: string) => void;
 }) {
-  const inside = current === node.slug || current.startsWith(`${node.slug}/`);
+  const inside = current.slug === node.slug || current.slug.startsWith(`${node.slug}/`);
   const [open, setOpen] = useState(node.defaultOpen || inside);
+  useEffect(() => {
+    if (inside) setOpen(true);
+  }, [inside]);
+  const label = (
+    <>
+      {node.icon && <DocsIcon name={node.icon} size={16} />}
+      <span className="docs-item-text">{node.title}</span>
+      <ChevronDownGlyph size={14} className="docs-chevron" />
+    </>
+  );
   return (
-    <div className="docs-tree-folder" data-open={open}>
-      <button
-        type="button"
-        className="docs-tree-link docs-tree-toggle"
-        onClick={() => setOpen(!open)}
-      >
-        <span>{node.title}</span>
-        <ChevronDownGlyph size={13} />
-      </button>
+    <div className="docs-folder" data-open={open}>
+      {node.index ? (
+        <a
+          href={`/docs/${node.slug}`}
+          className="docs-item"
+          data-depth={depth}
+          data-active={current.slug === node.slug}
+          onClick={(e) => {
+            e.preventDefault();
+            if ((e.target as HTMLElement).closest('.docs-chevron')) {
+              setOpen((o) => !o);
+              return;
+            }
+            setOpen(true);
+            go(`/docs/${node.slug}`);
+          }}
+        >
+          {label}
+        </a>
+      ) : (
+        <button
+          type="button"
+          className="docs-item"
+          data-depth={depth}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {label}
+        </button>
+      )}
       {open && (
-        <div className="docs-tree-children">
-          <Tree nodes={node.children} current={current} go={go} />
+        <div className="docs-folder-children" data-depth={depth + 1}>
+          <Tree nodes={node.children} depth={depth + 1} current={current} go={go} />
         </div>
       )}
     </div>
   );
 }
 
-/** Copy the page as Markdown, and hand it to another tool with a prompt. */
+interface Hit {
+  id: string;
+  slug: string;
+  title: string;
+  heading: string;
+  text: string;
+  path: string;
+}
+
+/** The pages and headings that match the search, in the sidebar's own
+ *  rows: a page, then the headings on it that matched. */
+function Hits({ query, go }: { query: string; go: (href: string) => void }) {
+  const engine = useMemo(() => {
+    const search = new MiniSearch<Hit>({
+      fields: ['title', 'heading', 'text'],
+      storeFields: ['slug', 'title', 'heading', 'text', 'path'],
+      searchOptions: { boost: { title: 3, heading: 2 }, prefix: true, fuzzy: 0.2 },
+    });
+    search.addAll(
+      pages.flatMap((page) =>
+        page.sections.map((section) => ({
+          id: `${page.slug}#${section.id}`,
+          slug: page.slug,
+          title: page.title,
+          heading: section.heading,
+          text: section.text,
+          path: section.id ? `${page.path}#${section.id}` : page.path,
+        })),
+      ),
+    );
+    return search;
+  }, []);
+  const groups = useMemo(() => {
+    const hits = engine.search(query).slice(0, 16) as unknown as Hit[];
+    const byPage = new Map<string, Hit[]>();
+    for (const hit of hits) {
+      const list = byPage.get(hit.slug) ?? [];
+      list.push(hit);
+      byPage.set(hit.slug, list);
+    }
+    return [...byPage.entries()].map(([slug, list]) => ({
+      page: pages.find((p) => p.slug === slug)!,
+      headings: list.filter((hit) => hit.path.includes('#')),
+    }));
+  }, [engine, query]);
+  if (groups.length === 0) return <div className="docs-empty">Nothing found for “{query}”.</div>;
+  return (
+    <>
+      {groups.map(({ page, headings }) => (
+        <div key={page.slug} className="docs-hit-group">
+          <a
+            href={page.path}
+            className="docs-item docs-hit-page"
+            onClick={(e) => {
+              e.preventDefault();
+              go(page.path);
+            }}
+          >
+            <span className="docs-hit-crumbs">{page.crumbs.join(' › ')}</span>
+            <span>{page.title}</span>
+          </a>
+          {headings.map((hit) => (
+            <a
+              key={hit.id}
+              href={hit.path}
+              className="docs-item docs-hit-heading"
+              onClick={(e) => {
+                e.preventDefault();
+                go(hit.path);
+              }}
+            >
+              <DocsIcon name="hashtag" size={14} />
+              {hit.heading}
+            </a>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Copy Markdown, and Open in a tool that reads the page. */
 function Actions({ page }: { page: DocsPage }) {
   const [copied, setCopied] = useState(false);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
@@ -351,158 +521,274 @@ function Actions({ page }: { page: DocsPage }) {
   );
 }
 
-/** The headings of the page, the one on screen marked. */
-function Contents({ page }: { page: DocsPage }) {
-  const [active, setActive] = useState('');
+/** When the page was last committed, in the reader's own locale — set
+ *  after mount, so the built page and the browser never disagree. */
+function LastUpdated({ date }: { date: string }) {
+  const [text, setText] = useState('');
   useEffect(() => {
-    const targets = page.headings
-      .map((heading) => document.getElementById(heading.id))
-      .filter((el): el is HTMLElement => el !== null);
-    if (targets.length === 0) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter((entry) => entry.isIntersecting);
-        if (visible.length > 0) setActive(visible[0]!.target.id);
-      },
-      { rootMargin: '-80px 0px -70% 0px', threshold: 0 },
-    );
-    targets.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [page]);
-  const headings = page.headings.filter((heading) => heading.depth <= 3);
-  if (headings.length === 0) return <div className="docs-contents" />;
-  return (
-    <aside className="docs-contents">
-      <div className="docs-contents-title">
-        <DocGlyph size={14} />
-        On this page
-      </div>
-      {headings.map((heading) => (
-        <a
-          key={heading.id}
-          href={`#${heading.id}`}
-          className="docs-contents-link"
-          data-depth={heading.depth}
-          data-active={heading.id === active}
-        >
-          {heading.text}
-        </a>
-      ))}
-    </aside>
-  );
+    setText(new Date(date).toLocaleDateString(undefined, { dateStyle: 'long' }));
+  }, [date]);
+  return <p className="docs-updated">Last updated on {text}</p>;
 }
 
-interface Hit {
-  id: string;
-  slug: string;
-  title: string;
-  heading: string;
-  text: string;
-  path: string;
-}
-
-/** Search across every page, by heading and by text, from a dialog. */
-function Search({ onClose, go }: { onClose: () => void; go: (href: string) => void }) {
-  const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
-  const engine = useMemo(() => {
-    const search = new MiniSearch<Hit>({
-      fields: ['title', 'heading', 'text'],
-      storeFields: ['slug', 'title', 'heading', 'text', 'path'],
-      searchOptions: { boost: { title: 3, heading: 2 }, prefix: true, fuzzy: 0.2 },
-    });
-    search.addAll(
-      pages.flatMap((page) =>
-        page.sections.map((section) => ({
-          id: `${page.slug}#${section.id}`,
-          slug: page.slug,
-          title: page.title,
-          heading: section.heading,
-          text: section.text,
-          path: section.id ? `${page.path}#${section.id}` : page.path,
-        })),
-      ),
-    );
-    return search;
-  }, []);
-  const hits = useMemo(
-    () => (query.trim() ? (engine.search(query).slice(0, 12) as unknown as Hit[]) : []),
-    [engine, query],
-  );
-  useEffect(() => input.current?.focus(), []);
-  useEffect(() => setSelected(0), [query]);
-  const open = (hit: Hit) => {
-    onClose();
-    go(hit.path);
+/**
+ * How is this guide? Good or bad, then a message, sent to the api and
+ * remembered in this browser so the page shows the thanks on the next
+ * visit.
+ */
+function Feedback({ path }: { path: string }) {
+  const key = `docs-feedback-${path}`;
+  const [opinion, setOpinion] = useState<'good' | 'bad' | null>(null);
+  const [message, setMessage] = useState('');
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  useEffect(() => {
+    if (localStorage.getItem(key)) setState('sent');
+  }, [key]);
+  const submit = async () => {
+    if (!opinion) return;
+    setState('sending');
+    try {
+      const response = await fetch('/api/docs/feedback', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ path, opinion, message }),
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      localStorage.setItem(key, JSON.stringify({ opinion, message }));
+      setState('sent');
+    } catch {
+      setState('failed');
+    }
   };
-  return (
-    <div className="docs-search" onClick={onClose}>
-      <div
-        className="docs-search-panel site-glass"
-        role="dialog"
-        aria-label="Search the documentation"
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') onClose();
-          if (event.key === 'ArrowDown') {
-            event.preventDefault();
-            setSelected((s) => Math.min(s + 1, hits.length - 1));
-          }
-          if (event.key === 'ArrowUp') {
-            event.preventDefault();
-            setSelected((s) => Math.max(s - 1, 0));
-          }
-          if (event.key === 'Enter' && hits[selected]) open(hits[selected]);
-        }}
-      >
-        <div className="docs-search-field">
-          <SearchGlyph size={15} />
-          <input
-            ref={input}
-            type="search"
-            placeholder="Search the docs"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <kbd>Esc</kbd>
-        </div>
-        <div className="docs-search-results">
-          {query.trim() && hits.length === 0 && (
-            <div className="docs-search-empty">Nothing found for “{query}”.</div>
-          )}
-          {hits.map((hit, i) => (
-            <button
-              key={hit.id}
-              type="button"
-              className="docs-search-hit"
-              data-selected={i === selected}
-              onMouseEnter={() => setSelected(i)}
-              onClick={() => open(hit)}
-            >
-              <span className="docs-search-hit-title">
-                {hit.title}
-                {hit.heading !== hit.title && (
-                  <>
-                    <ChevronRightGlyph size={12} />
-                    {hit.heading}
-                  </>
-                )}
-              </span>
-              {hit.text && <span className="docs-search-hit-text">{snippet(hit.text, query)}</span>}
-            </button>
-          ))}
-        </div>
+  if (state === 'sent') {
+    return (
+      <div className="docs-feedback docs-feedback-thanks">
+        <span>Thank you for your feedback.</span>
+        <button
+          type="button"
+          className="docs-action"
+          onClick={() => {
+            localStorage.removeItem(key);
+            setOpinion(null);
+            setMessage('');
+            setState('idle');
+          }}
+        >
+          Submit again
+        </button>
       </div>
+    );
+  }
+  return (
+    <div className="docs-feedback">
+      <div className="docs-feedback-row">
+        <span>How is this guide?</span>
+        {(['good', 'bad'] as const).map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            className="docs-feedback-choice"
+            data-active={opinion === choice}
+            onClick={() => setOpinion(choice)}
+          >
+            <DocsIcon name={choice === 'good' ? 'thumb-up-line' : 'thumb-down-line'} size={15} />
+            {choice === 'good' ? 'Good' : 'Bad'}
+          </button>
+        ))}
+      </div>
+      {opinion && (
+        <form
+          className="docs-feedback-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <textarea
+            className="docs-feedback-text"
+            placeholder="Leave your feedback…"
+            value={message}
+            rows={3}
+            autoFocus
+            onChange={(e) => setMessage(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void submit();
+              }
+            }}
+          />
+          <div className="docs-feedback-send">
+            <button type="submit" className="docs-action" disabled={state === 'sending'}>
+              Submit
+            </button>
+            {state === 'failed' && (
+              <span className="docs-feedback-failed">Not sent. Try again.</span>
+            )}
+          </div>
+        </form>
+      )}
     </div>
   );
 }
 
-/** A short run of the text around the first word of the query. */
-function snippet(text: string, query: string): ReactNode {
-  const word = query.trim().split(/\s+/)[0] ?? '';
-  const at = word ? text.toLowerCase().indexOf(word.toLowerCase()) : -1;
-  const start = Math.max(0, at - 60);
-  const piece = text.slice(start, start + 160);
-  return `${start > 0 ? '…' : ''}${piece}${start + 160 < text.length ? '…' : ''}`;
+function PagerCard({
+  page,
+  side,
+  go,
+}: {
+  page: DocsPage;
+  side: 'previous' | 'next';
+  go: (href: string) => void;
+}) {
+  return (
+    <a
+      href={page.path}
+      className="docs-pager-card"
+      data-side={side}
+      onClick={(e) => {
+        e.preventDefault();
+        go(page.path);
+      }}
+    >
+      <span className="docs-pager-name">
+        <DocsIcon name={side === 'previous' ? 'arrow-left-line' : 'arrow-right-line'} size={15} />
+        {page.title}
+      </span>
+      <span className="docs-pager-description">
+        {page.description || (side === 'previous' ? 'Previous page' : 'Next page')}
+      </span>
+    </a>
+  );
+}
+
+const LINE_OFFSET = [8, 20, 32];
+
+/**
+ * The headings of the page down the right, with a line beside them: the
+ * part of it beside the headings on screen is lit, and slides as the
+ * reading moves. The line is one path through every heading, drawn once
+ * in the border colour and once in the accent, the second cut to the
+ * lit part.
+ */
+function Contents({ page }: { page: DocsPage }) {
+  const headings = page.headings.filter((heading) => heading.depth <= 3);
+  const active = useActiveHeadings(headings.map((heading) => heading.id));
+  const list = useRef<HTMLDivElement>(null);
+  const [path, setPath] = useState('');
+  const [track, setTrack] = useState<[number, number]>([0, 0]);
+  useLayoutEffect(() => {
+    const container = list.current;
+    if (!container) return;
+    const measure = () => {
+      const items = [...container.querySelectorAll<HTMLElement>('.docs-contents-link')];
+      let d = '';
+      const positions: [number, number][] = [];
+      let upperX = 0;
+      let upperBottom = 0;
+      items.forEach((item, i) => {
+        const depth = Number(item.dataset.depth ?? 2) - 2;
+        const x = (LINE_OFFSET[depth] ?? 8) + 0.5;
+        const styles = getComputedStyle(item);
+        const top = item.offsetTop + parseFloat(styles.paddingTop);
+        const bottom = item.offsetTop + item.clientHeight - parseFloat(styles.paddingBottom);
+        d +=
+          i === 0
+            ? `M${x} ${top} L${x} ${bottom}`
+            : ` L${upperX} ${upperBottom} ${x} ${top} L${x} ${bottom}`;
+        positions.push([top, bottom]);
+        upperX = x;
+        upperBottom = bottom;
+      });
+      setPath(d);
+      const ids = items.map((item) => item.dataset.id ?? '');
+      const first = ids.findIndex((id) => active.has(id));
+      const last = ids.length - 1 - [...ids].reverse().findIndex((id) => active.has(id));
+      if (first === -1) setTrack([0, 0]);
+      else setTrack([positions[first]![0], positions[last]![1]]);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [active, headings.length]);
+  if (headings.length === 0) return <aside className="docs-contents" />;
+  const clip = `polygon(0 ${track[0]}px, 100% ${track[0]}px, 100% ${track[1]}px, 0 ${track[1]}px)`;
+  return (
+    <aside className="docs-contents">
+      <div className="docs-contents-title">
+        <DocsIcon name="align-left" size={15} />
+        On this page
+      </div>
+      <div ref={list} className="docs-contents-list">
+        <svg className="docs-contents-track" aria-hidden="true">
+          <path d={path} />
+        </svg>
+        <svg
+          className="docs-contents-thumb"
+          aria-hidden="true"
+          style={{ clipPath: clip } as CSSProperties}
+        >
+          <path d={path} />
+        </svg>
+        {headings.map((heading) => (
+          <a
+            key={heading.id}
+            href={`#${heading.id}`}
+            className="docs-contents-link"
+            data-id={heading.id}
+            data-depth={heading.depth}
+            data-active={active.has(heading.id)}
+          >
+            {heading.text}
+          </a>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+/**
+ * Which headings are on screen: every one inside the band from 20px
+ * below the top of the window to 40% down it; the first heading at the
+ * very top of the page, and the last ones at the very bottom.
+ */
+function useActiveHeadings(ids: string[]): Set<string> {
+  const [active, setActive] = useState<Set<string>>(() => new Set(ids.slice(0, 1)));
+  const key = ids.join('|');
+  useEffect(() => {
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (elements.length === 0) return;
+    const visible = new Set<string>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.add(entry.target.id);
+          else visible.delete(entry.target.id);
+        }
+        if (visible.size > 0) setActive(new Set(ids.filter((id) => visible.has(id))));
+      },
+      { rootMargin: '-20px 0% -40% 0%', threshold: 1 },
+    );
+    elements.forEach((el) => observer.observe(el));
+    const edges = () => {
+      const atTop = window.scrollY < 4;
+      const atBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      if (atTop) setActive(new Set(ids.slice(0, 1)));
+      else if (atBottom) {
+        const below = elements.filter((el) => el.getBoundingClientRect().top > 0);
+        if (below.length > 0) setActive(new Set(below.map((el) => el.id)));
+      }
+    };
+    window.addEventListener('scroll', edges, { passive: true });
+    edges();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', edges);
+    };
+  }, [key]);
+  return active;
 }

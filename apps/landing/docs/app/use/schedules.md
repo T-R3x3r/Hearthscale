@@ -54,12 +54,12 @@ You can also ask for a schedule in a conversation, in your own words —
 creates it through the Schedules app's tools. The first time an app does,
 Hearthscale asks, in the conversation you are in; the permission is recorded
 against that app and is listed and revocable on the
-[Permissions](/docs/permissions) page. A schedule made this way belongs to
+[Permissions](/docs/app/settings/permissions) page. A schedule made this way belongs to
 the app that asked, runs under that app's own permission level, and appears
 in the Schedules app like any other.
 
 An app may declare a schedule in its manifest. That kind is part of what you
-agreed to when you [enabled the app](/docs/apps#enable): it is listed but
+agreed to when you [enabled the app](/docs/app/use/apps#enable): it is listed but
 read-only, and it goes when you disable the app.
 
 ## Suggestions {#suggestions}

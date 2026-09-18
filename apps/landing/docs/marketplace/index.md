@@ -36,7 +36,7 @@ needs a connection to install this".
 An entry page for an app or a plugin holds **What it asks for**: one row per
 fact, drawn from the manifest, before anything is downloaded. Those are the
 same facts you will be asked to agree to on the [enable
-card](/docs/apps#enable) once the app is installed, so there is no surprise
+card](/docs/app/use/apps#enable) once the app is installed, so there is no surprise
 between the two.
 
 An entry page for a connector holds **The server** instead: its transport, its
@@ -85,7 +85,7 @@ review queue, and none of the three is planned into any surface here.
 
 What carries safety instead is the three things you can see: the facts on the
 listing, re-derived by the installer; the enable card, which shows you the
-difference when an app asks for more; and the [sandbox](/docs/permissions#sandbox).
+difference when an app asks for more; and the [sandbox](/docs/app/settings/permissions#sandbox).
 
 ## Writing an app {#authoring}
 

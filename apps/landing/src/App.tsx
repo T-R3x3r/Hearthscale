@@ -1514,9 +1514,6 @@ function App({
   if (page === 'docs') {
     return (
       <>
-        <div className="site-field" aria-hidden="true">
-          <div className="site-tint" />
-        </div>
         <div className="site-grain" aria-hidden="true" />
         <Docs path={path} scheme={scheme} onScheme={onScheme} />
       </>

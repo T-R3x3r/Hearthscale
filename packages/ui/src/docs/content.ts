@@ -127,6 +127,44 @@ export function remarkDocsDirectives() {
   };
 }
 
+/**
+ * Groups a run of code fences that each carry `tab="…"` in their meta into
+ * one tabbed block: the fences become the panels, and the tab text their
+ * titles, so a page writes one fence per package manager or platform
+ * without wrapping them by hand.
+ */
+export function remarkCodeTabs() {
+  return (tree: Root) => {
+    visit(tree, (node) => {
+      if (!('children' in node)) return;
+      const children = node.children as Root['children'];
+      for (let i = 0; i < children.length; i++) {
+        const tab = (child: Root['children'][number]): string | null =>
+          child.type === 'code'
+            ? (/(?:^|\s)tab="([^"]*)"/.exec(child.meta ?? '')?.[1] ?? null)
+            : null;
+        if (tab(children[i]!) === null) continue;
+        let end = i;
+        while (end + 1 < children.length && tab(children[end + 1]!) !== null) end++;
+        const panels = children.slice(i, end + 1).map((code) => ({
+          type: 'containerDirective' as const,
+          name: 'tab',
+          attributes: {},
+          children: [code],
+          data: { hName: 'div', hProperties: { 'data-docs': 'tab', 'data-title': tab(code) } },
+        }));
+        children.splice(i, end - i + 1, {
+          type: 'containerDirective',
+          name: 'tabs',
+          attributes: {},
+          children: panels,
+          data: { hName: 'div', hProperties: { 'data-docs': 'tabs' } },
+        } as Root['children'][number]);
+      }
+    });
+  };
+}
+
 export interface Heading {
   depth: number;
   id: string;

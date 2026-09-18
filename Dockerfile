@@ -19,10 +19,12 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # Four filtered builds in dependency order, never `pnpm -r run build`: the
 # Electron client and the Rust workspace are outside this image and cannot be
-# built inside it.
+# built inside it. The site's `build:site` skips the step that dates the
+# documentation pages from git: the context carries no history, so the
+# workflow writes `docs/last-updated.json` before this build starts.
 RUN pnpm --filter @hearthscale/ui build \
   && pnpm --filter @hearthscale/db build \
-  && pnpm --filter @hearthscale/landing build \
+  && pnpm --filter @hearthscale/landing build:site \
   && pnpm --filter @hearthscale/api build
 
 # A self-contained production copy of apps/api with its workspace dependencies

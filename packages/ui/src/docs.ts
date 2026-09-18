@@ -5,6 +5,7 @@
 export {
   outline,
   parseFrontMatter,
+  remarkCodeTabs,
   remarkDocsDirectives,
   remarkHeadingIds,
   slugify,

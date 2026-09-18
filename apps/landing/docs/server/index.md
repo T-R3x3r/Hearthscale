@@ -90,7 +90,7 @@ and keep-alive settings.
 approved computer, the models each holds, and **Revoke**.
 
 **Account** — this engine's own link. Each program links its own identity; see
-[Account](/docs/account#programs).
+[Account](/docs/app/start/account#programs).
 
 The window shares the client's appearance: a theme, a colourway or a scheme
 chosen in the client is the one this window opens with.

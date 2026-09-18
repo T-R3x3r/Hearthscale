@@ -123,10 +123,15 @@ apps/
                system, rendered to HTML at build time with its Markdown
                mirror, sitemap, robots and llms files beside it, and served
                by the api from `FRONTEND_DIST`. The documentation is the
-               Markdown under `landing/docs/`: a file is a page, a folder a
-               group, `meta.json` the order (Fumadocs' conventions), and the
-               blocks a page may write are listed at the top of
-               `packages/ui/src/docs/DocsMarkdown.tsx`.
+               Markdown under `landing/docs/`: a root folder per
+               documentation (`meta.json` with `root: true`), a file a page,
+               a folder a group, `meta.json` the order (Fumadocs'
+               conventions; the header of `landing/vite-docs.ts` spells them
+               out), and the blocks a page may write are listed at the top
+               of `packages/ui/src/docs/DocsMarkdown.tsx`. Icons are the
+               names in `packages/ui/src/docs/icons.tsx`. Pages are dated
+               from git by `landing/scripts/docs-dates.mjs`, which the site
+               build runs first.
 packages/
   ui/          @hearthscale/ui — the design system: theme + components. The
                platform serves its build into every app realm at GET /ui/*.

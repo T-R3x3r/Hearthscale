@@ -1,0 +1,6 @@
+{
+  "title": "Command line",
+  "description": "The hearthscale command",
+  "icon": "terminal-line",
+  "root": true
+}

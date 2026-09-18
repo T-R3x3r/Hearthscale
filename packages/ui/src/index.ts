@@ -212,4 +212,13 @@ export {
   ModelTile,
   ModelStat,
 } from './ModelBrowser.js';
-export { Callout, DocsCard, DocsMarkdown, Tabs, type CalloutType } from './docs/DocsMarkdown.js';
+export {
+  Callout,
+  Cards,
+  DocsCard,
+  DocsCode,
+  DocsMarkdown,
+  Tabs,
+  type CalloutType,
+} from './docs/DocsMarkdown.js';
+export { DocsIcon } from './docs/icons.js';

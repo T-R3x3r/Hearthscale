@@ -6,7 +6,7 @@ description: Writing a theme — the folder shape, the styling tokens, the four 
 A theme is a folder a person writes. There is no editor for one inside
 Hearthscale and there will not be: a theme is CSS, a manifest and, if it wants
 them, drawings and font files. Choosing one is described on the
-[Appearance](/docs/appearance#theme) page; this page is for making one.
+[Appearance](/docs/app/settings/appearance#theme) page; this page is for making one.
 
 ## The folder {#folder}
 

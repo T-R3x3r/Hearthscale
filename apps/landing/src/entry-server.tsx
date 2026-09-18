@@ -1,7 +1,7 @@
 import { renderToString } from 'react-dom/server';
 import { DOWNLOAD, FAQ, PAGE_TITLE, Site, type Page } from './App.tsx';
 import { docsTitle } from './docs/Docs.tsx';
-import { pages, tree } from 'virtual:hearthscale-docs';
+import { roots } from 'virtual:hearthscale-docs';
 
 /** A page as HTML, for the build to write into its file. */
 export function render(page: Page, path: string): string {
@@ -15,7 +15,7 @@ export function title(page: Page, path = '/'): string {
 
 /** The documentation, for the build to write page by page. */
 export function docs() {
-  return { tree, pages };
+  return roots;
 }
 
 /** A page's schema.org structured data, from the same lists the page

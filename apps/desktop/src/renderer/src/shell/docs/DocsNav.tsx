@@ -1,12 +1,26 @@
 /**
- * The sidebar in documentation mode: a search field, the chapters the
- * site's manifest lays out, and Back at the foot. With a query, the rows
- * are the pages and headings whose words match it. The rail keeps only
- * Back: a chapter has no icon to stand for it. Wide 236px ↔ rail 60px,
- * the same two widths as the session sidebar it stands in for.
+ * The sidebar in documentation mode: a search field, the picker between
+ * the roots the site publishes, the chapters of the root on screen —
+ * folders that open and close, pages, separators — and Back at the foot.
+ * With a query, the rows are the pages and headings of every root whose
+ * words match it. The rail keeps only Back: a chapter has no icon to
+ * stand for it. Wide 236px ↔ rail 60px, the same two widths as the
+ * session sidebar it stands in for.
  */
-import { BackGlyph, DocGlyph, LinkGlyph, NavHeader, NavRow, SettingsSearch } from '@hearthscale/ui';
-import type { DocsManifest, DocsNode } from './manifest.ts';
+import { useEffect, useState } from 'react';
+import {
+  BackGlyph,
+  ChevronDownGlyph,
+  DocsIcon,
+  MenuSurface,
+  MItem,
+  NavHeader,
+  NavRow,
+  SettingsSearch,
+  anchorFrom,
+  type MenuAnchor,
+} from '@hearthscale/ui';
+import { rootOf, type DocsManifest, type DocsNode, type DocsRoot } from './manifest.ts';
 
 export function DocsNav(props: {
   collapsed: boolean;
@@ -33,61 +47,36 @@ export function DocsNav(props: {
     );
   }
 
+  const root = props.manifest ? rootOf(props.manifest, props.slug) : undefined;
   const query = props.query.trim().toLowerCase();
-  const rows = (nodes: DocsNode[], first: boolean): JSX.Element[] =>
-    nodes.flatMap((node, i) => {
-      switch (node.kind) {
-        case 'separator':
-          return [
-            <NavHeader key={`sep-${node.title}`} first={first && i === 0}>
-              {node.title}
-            </NavHeader>,
-          ];
-        case 'folder':
-          return [
-            <NavHeader key={`folder-${node.slug}`} first={first && i === 0}>
-              {node.title}
-            </NavHeader>,
-            ...rows(node.children, false),
-          ];
-        case 'link':
-          return [
-            <NavRow
-              key={`link-${node.href}`}
-              icon={<LinkGlyph size={14} />}
-              name={node.title}
-              selected={false}
-              onClick={() => props.onLink(node.href)}
-            />,
-          ];
-        case 'page':
-          return [
-            <NavRow
-              key={node.slug}
-              icon={<DocGlyph size={14} />}
-              name={node.title}
-              selected={props.slug === node.slug}
-              onClick={() => props.onPage(node.slug, null)}
-            />,
-          ];
-      }
-    });
 
-  /** The pages whose title holds the query, and the headings that do. */
-  const hits = (props.manifest?.pages ?? []).flatMap((page) => {
-    const own = page.title.toLowerCase().includes(query)
-      ? [{ key: page.slug, name: page.title, hash: null as string | null, page }]
-      : [];
-    const headings = page.headings
-      .filter((heading) => heading.text.toLowerCase().includes(query))
-      .map((heading) => ({
-        key: `${page.slug}#${heading.id}`,
-        name: `${page.title} › ${heading.text}`,
-        hash: heading.id as string | null,
-        page,
-      }));
-    return [...own, ...headings];
-  });
+  /** The pages of every root whose title holds the query, and the
+   *  headings that do. */
+  const hits = (props.manifest?.roots ?? []).flatMap((each) =>
+    each.pages.flatMap((page) => {
+      const own = page.title.toLowerCase().includes(query)
+        ? [
+            {
+              key: page.slug,
+              name: page.title,
+              sub: page.crumbs.join(' › '),
+              hash: null as string | null,
+              page,
+            },
+          ]
+        : [];
+      const headings = page.headings
+        .filter((heading) => heading.text.toLowerCase().includes(query))
+        .map((heading) => ({
+          key: `${page.slug}#${heading.id}`,
+          name: heading.text,
+          sub: page.title,
+          hash: heading.id as string | null,
+          page,
+        }));
+      return [...own, ...headings];
+    }),
+  );
 
   return (
     <div className="hs-nav-column">
@@ -97,6 +86,14 @@ export function DocsNav(props: {
         onChange={props.onQuery}
         style={{ margin: '0 4px 8px 0', flex: 'none' }}
       />
+      {props.manifest && root && (
+        <RootPicker
+          roots={props.manifest.roots}
+          current={root}
+          slug={props.slug}
+          onPage={props.onPage}
+        />
+      )}
       <div className="hs-scroll hs-nav-scroll">
         {query ? (
           hits.length === 0 ? (
@@ -105,24 +102,30 @@ export function DocsNav(props: {
             hits.map((hit) => (
               <NavRow
                 key={hit.key}
-                icon={<DocGlyph size={14} />}
+                icon={<DocsIcon name={hit.hash ? 'hashtag' : 'file-text-line'} size={14} />}
                 name={hit.name}
                 selected={props.slug === hit.page.slug && hit.hash === null}
                 onClick={() => props.onPage(hit.page.slug, hit.hash)}
               />
             ))
           )
-        ) : (
+        ) : root ? (
           <>
             <NavRow
-              icon={<DocGlyph size={14} />}
-              name="Documentation"
-              selected={props.slug === ''}
-              onClick={() => props.onPage('', null)}
+              icon={<DocsIcon name="book-open-line" size={14} />}
+              name={root.pages[0]?.title ?? root.title}
+              selected={props.slug === root.slug}
+              onClick={() => props.onPage(root.slug, null)}
             />
-            {rows(props.manifest?.tree ?? [], false)}
+            <Tree
+              nodes={root.tree}
+              depth={0}
+              slug={props.slug}
+              onPage={props.onPage}
+              onLink={props.onLink}
+            />
           </>
-        )}
+        ) : null}
       </div>
       <div className="hs-nav-footer">
         <div className="hs-glassbtn hs-hovink hs-inktext hs-nav-back" onClick={props.onBack}>
@@ -130,6 +133,171 @@ export function DocsNav(props: {
           Back
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The root on screen, and a menu of the rest. Switching lands on the
+ *  same page in the other root when it has one, and on its index
+ *  otherwise. */
+function RootPicker({
+  roots,
+  current,
+  slug,
+  onPage,
+}: {
+  roots: DocsRoot[];
+  current: DocsRoot;
+  slug: string;
+  onPage: (slug: string, hash: string | null) => void;
+}) {
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  const relative = slug.slice(current.slug.length);
+  return (
+    <>
+      <div
+        className="hs-glassbtn hs-hovink hs-inktext hs-nav-back"
+        style={{ margin: '0 4px 8px 0', justifyContent: 'flex-start' }}
+        onClick={(event) => setMenu(anchorFrom('docs-root', event))}
+      >
+        <DocsIcon name={current.icon} size={16} />
+        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {current.title}
+        </span>
+        <DocsIcon name="expand-up-down-line" size={14} />
+      </div>
+      {menu && (
+        <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)} minWidth={220}>
+          {roots.map((root) => (
+            <MItem
+              key={root.slug}
+              icon={<DocsIcon name={root.icon} size={14} />}
+              label={root.title}
+              sub={root.description}
+              onClick={() => {
+                setMenu(null);
+                const same = root.pages.find((page) => page.slug === root.slug + relative);
+                onPage(same ? same.slug : root.slug, null);
+              }}
+            />
+          ))}
+        </MenuSurface>
+      )}
+    </>
+  );
+}
+
+function Tree({
+  nodes,
+  depth,
+  slug,
+  onPage,
+  onLink,
+}: {
+  nodes: DocsNode[];
+  depth: number;
+  slug: string;
+  onPage: (slug: string, hash: string | null) => void;
+  onLink: (href: string) => void;
+}) {
+  return (
+    <>
+      {nodes.map((node, i) => {
+        switch (node.kind) {
+          case 'separator':
+            return (
+              <NavHeader key={`sep-${i}`} first={i === 0 && depth === 0}>
+                {node.title}
+              </NavHeader>
+            );
+          case 'link':
+            return (
+              <NavRow
+                key={`link-${i}`}
+                icon={<DocsIcon name="link" size={14} />}
+                name={node.title}
+                selected={false}
+                onClick={() => onLink(node.href)}
+              />
+            );
+          case 'page':
+            return (
+              <div key={node.slug} style={{ paddingLeft: depth * 12 }}>
+                <NavRow
+                  icon={<DocsIcon name={node.icon ?? 'file-text-line'} size={14} />}
+                  name={node.title}
+                  selected={slug === node.slug}
+                  onClick={() => onPage(node.slug, null)}
+                />
+              </div>
+            );
+          case 'folder':
+            return (
+              <Folder
+                key={node.slug}
+                node={node}
+                depth={depth}
+                slug={slug}
+                onPage={onPage}
+                onLink={onLink}
+              />
+            );
+        }
+      })}
+    </>
+  );
+}
+
+function Folder({
+  node,
+  depth,
+  slug,
+  onPage,
+  onLink,
+}: {
+  node: DocsNode & { kind: 'folder' };
+  depth: number;
+  slug: string;
+  onPage: (slug: string, hash: string | null) => void;
+  onLink: (href: string) => void;
+}) {
+  const inside = slug === node.slug || slug.startsWith(`${node.slug}/`);
+  const [open, setOpen] = useState(node.defaultOpen || inside);
+  useEffect(() => {
+    if (inside) setOpen(true);
+  }, [inside]);
+  return (
+    <div style={{ paddingLeft: depth * 12 }}>
+      <div
+        className="hs-mitem hs-hovbox-ink hs-inkmut hs-navrow"
+        data-sel={slug === node.slug ? 'true' : 'false'}
+        onClick={(event) => {
+          const chevron = (event.target as HTMLElement).closest('[data-chevron]');
+          if (chevron || !node.index) {
+            setOpen((o) => !o);
+            return;
+          }
+          setOpen(true);
+          onPage(node.slug, null);
+        }}
+      >
+        <span className="hs-nav-icon">
+          <DocsIcon name={node.icon ?? 'folder-line'} size={14} />
+        </span>
+        <span style={{ flex: 1, minWidth: 0 }}>{node.title}</span>
+        <span
+          data-chevron=""
+          style={{
+            display: 'inline-flex',
+            color: 'var(--dim)',
+            transform: open ? undefined : 'rotate(-90deg)',
+            transition: 'transform var(--dur-fast) var(--ease)',
+          }}
+        >
+          <ChevronDownGlyph size={14} />
+        </span>
+      </div>
+      {open && <Tree nodes={node.children} depth={1} slug={slug} onPage={onPage} onLink={onLink} />}
     </div>
   );
 }

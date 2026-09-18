@@ -114,7 +114,7 @@ card is plain about what it is granting:
 That is one card per app and folder, ever. After it, nothing about the
 terminal asks and nothing about it is reviewed: what you type is yours.
 Granted folders are listed under **Terminals** on the
-[Permissions](/docs/permissions) page and can be revoked there.
+[Permissions](/docs/app/settings/permissions) page and can be revoked there.
 
 The shell is `powershell.exe` on Windows and your `$SHELL` on macOS and Linux.
 The tab is named after the shell and the folder it is in, so you can see which

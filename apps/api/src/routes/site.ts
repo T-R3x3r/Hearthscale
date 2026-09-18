@@ -55,11 +55,10 @@ export function siteRouter(dist: string): Router {
   // the desktop client reads the manifest and the Markdown from its own
   // origin, so every reader may fetch them.
   router.use((req, res, next) => {
-    if (req.path === '/docs' || req.path === '/docs.md' || req.path.startsWith('/docs/'))
-      res.setHeader('Access-Control-Allow-Origin', '*');
+    if (req.path.startsWith('/docs/')) res.setHeader('Access-Control-Allow-Origin', '*');
     next();
   });
-  router.get('/docs.md', (_req, res) => res.sendFile(join(dist, 'docs', 'index.md')));
+  router.get('/docs', (_req, res) => res.redirect(301, '/docs/app'));
   router.get(/^\/docs(?:\/(.+?))?(\/|\.html)$/, (req, res) => {
     const slug = req.params[0];
     res.redirect(301, slug ? `/docs/${slug}` : '/docs');

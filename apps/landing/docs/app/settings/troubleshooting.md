@@ -9,7 +9,7 @@ commands below and one text file are what tell you what happened.
 ## Two commands {#commands}
 
 `hearthscale` is on your PATH after an install on Windows, and after one link
-on macOS; [where it lives](/docs/troubleshooting#command) is the last section
+on macOS; [where it lives](/docs/app/settings/troubleshooting#command) is the last section
 of this page.
 
 ```
@@ -124,7 +124,7 @@ does not have it; a shell you open afterwards does.
 **macOS.** A shim inside the application, at
 `/Applications/Hearthscale.app/Contents/Resources/bin/hearthscale`. Nothing
 puts it on your PATH: the one `ln -s` line in
-[Install](/docs/install#macos) is what does that.
+[Install](/docs/app/start/install#macos) is what does that.
 
 **Linux.** The same shim, inside the AppImage. An AppImage mounts itself under
 a fresh path for the length of one run, readable only by the user who started

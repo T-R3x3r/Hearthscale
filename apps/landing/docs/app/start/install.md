@@ -51,7 +51,7 @@ environment to a process, and opening a new shell is the whole of the fix.
 
 A new version is not installed by hand: the client checks for one, downloads it
 and installs it when you press the buttons. See
-[Updates](/docs/settings#updates).
+[Updates](/docs/app/settings#updates).
 
 ### Uninstalling {#windows-uninstall}
 
@@ -168,7 +168,7 @@ watches.
 **No line here puts `hearthscale` on your PATH.** The command lives inside the
 AppImage, which mounts itself under a fresh path for the length of one run and
 is readable only by the user who started it, so there is nothing stable to link
-to. See [Troubleshooting](/docs/troubleshooting#command).
+to. See [Troubleshooting](/docs/app/settings/troubleshooting#command).
 
 ### Uninstalling {#linux-uninstall}
 
@@ -197,27 +197,27 @@ the program goes and where your data goes, read while the payload comes down.
 Then the client opens on:
 
 - **Command sandbox** — Windows only. States what the
-  [sandbox](/docs/permissions#sandbox) is enforcing and offers the one
+  [sandbox](/docs/app/settings/permissions#sandbox) is enforcing and offers the one
   elevated step where it has not been set up, and says that what runs without
   asking starts at Manual and is changed in the composer's picker.
 - **Account** — **Create an account**, under one sentence: an account makes it
   easy to set up remote compute on another computer. Skipping is silent, and
-  nothing local needs one. See [Account](/docs/account).
+  nothing local needs one. See [Account](/docs/app/start/account).
 - **Models** — the set of curated models this computer takes and what it comes
   to, with what is already here marked **On this computer** and **Download**
   beside what is not.
 - **Install Ash** — one press installs Ash from the
   [Marketplace](/docs/marketplace), with whatever comes with it listed under
   **Installs with it**, and the step ends on Ash's own
-  [enable card](/docs/apps#enable).
+  [enable card](/docs/app/use/apps#enable).
 
 macOS and Linux have no installer window and no sandbox step: there is nothing
 to set up on those platforms, so the step is absent rather than present and
 refusing.
 
 **Show onboarding** on the General settings page runs the whole flow again; see
-[Settings](/docs/settings#onboarding). An app can carry cards of its own, drawn
-in the same window; see [Apps](/docs/apps#introduction).
+[Settings](/docs/app/settings#onboarding). An app can carry cards of its own, drawn
+in the same window; see [Apps](/docs/app/use/apps#introduction).
 
 ## Where everything is written {#data}
 

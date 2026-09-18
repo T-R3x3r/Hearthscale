@@ -1,11 +1,13 @@
 export * as schema from './schema.js';
 export {
   account,
+  docsFeedback,
   hs,
   linkedDevice,
   session,
   user,
   verification,
+  type DocsOpinion,
   type LinkedDeviceKind,
   type UserRole,
 } from './schema.js';

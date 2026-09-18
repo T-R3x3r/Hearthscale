@@ -12,7 +12,7 @@ import { appOfPage, type CorePageId } from '../settings/corePages.tsx';
 
 /** A place in the documentation: a page by its slug, and a heading on it. */
 export interface DocsTarget {
-  /** '' for the index. */
+  /** `app` for the desktop app's index, `app/start/install` and so on. */
   slug: string;
   hash: string | null;
 }
@@ -45,7 +45,7 @@ export function docsTarget(page: string, row?: string): DocsTarget {
  * carries the same page as its root.
  */
 export function helpTarget(page: string | null, apps: AppCatalogEntry[]): DocsTarget {
-  if (page === null) return { slug: '', hash: null };
+  if (page === null) return { slug: 'app', hash: null };
   const app = appOfPage(page, apps);
   if (app)
     return isPlugin(app.manifest) ? docsTarget('connectors', 'plugins') : targetOf(CONCEPTS, 'app');

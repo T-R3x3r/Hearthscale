@@ -123,3 +123,26 @@ export const linkedDevice = hs.table(
     index('linked_device_user_id_idx').on(table.userId),
   ],
 );
+
+export type DocsOpinion = 'good' | 'bad';
+
+/**
+ * What a reader said of a documentation page: which page, whether the
+ * guide was good or bad, and the words they left, if any. Nothing names
+ * the reader; the address of the page is the whole key.
+ */
+export const docsFeedback = hs.table(
+  'docs_feedback',
+  {
+    id: text('id').primaryKey(),
+    /** The page's address on the site, `/docs/app/start/install`. */
+    path: text('path').notNull(),
+    opinion: text('opinion').notNull().$type<DocsOpinion>(),
+    message: text('message').notNull().default(''),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('docs_feedback_opinion_valid', sql`${table.opinion} in ('good', 'bad')`),
+    index('docs_feedback_path_idx').on(table.path),
+  ],
+);

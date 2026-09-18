@@ -3319,8 +3319,11 @@
   border-bottom: var(--bw) solid var(--line);
 }
 
-/* ── Docs: a documentation page's prose and the parts it may write ──────
-   Rendered by DocsMarkdown, on the site and in the client alike. */
+/* ── Documentation prose ───────────────────────────────────────────────
+   The body of a documentation page, in the shape of Fumadocs: 15.5px
+   text, headings with a link that shows on hover, and the blocks a page
+   may write — callouts, cards, tabs, steps, accordions, tables, images
+   and code in its language's colours. */
 .hs-docs-prose {
   font-size: 15.5px;
   line-height: 1.7;
@@ -3352,6 +3355,11 @@
 .hs-docs-prose li > p {
   margin: 0;
 }
+.hs-docs-prose blockquote {
+  padding-left: 14px;
+  border-left: 2px solid var(--tipline);
+  color: var(--mut);
+}
 .hs-docs-prose a {
   color: var(--text);
   text-decoration: underline;
@@ -3365,85 +3373,69 @@
   font-weight: var(--fw-semi);
 }
 .hs-docs-prose code {
-  padding: 1px 5px;
-  border-radius: var(--r-xs);
+  padding: 2px 5px;
+  border: var(--bw) solid var(--tipline);
+  border-radius: 6px;
   background: var(--hov);
   font-family: var(--font-mono);
-  font-size: 0.88em;
-}
-.hs-docs-prose pre code {
-  padding: 0;
-  background: none;
-  font-size: inherit;
-}
-.hs-docs-prose blockquote {
-  padding-left: 16px;
-  border-left: 2px solid var(--tipline);
-  color: var(--mut);
+  font-size: 0.86em;
 }
 .hs-docs-prose hr {
   margin: 28px 0;
   border: 0;
   border-top: var(--bw) solid var(--tipline);
 }
-.hs-docs-prose img {
-  max-width: 100%;
-  border-radius: var(--r-row);
-}
 .hs-docs-heading {
   position: relative;
-  scroll-margin-top: 96px;
+  margin: 36px 0 12px;
   font-weight: var(--fw-semi);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
   line-height: 1.3;
+  scroll-margin-top: 80px;
 }
-.hs-docs-prose h1 {
+h1.hs-docs-heading {
   margin: 0 0 12px;
-  font-size: 30px;
-  letter-spacing: -0.025em;
+  font-size: 1.75em;
 }
-.hs-docs-prose h2 {
-  margin: 40px 0 12px;
+h2.hs-docs-heading {
   padding-bottom: 8px;
   border-bottom: var(--bw) solid var(--tipline);
-  font-size: 22px;
+  font-size: 1.4em;
 }
-.hs-docs-prose h3 {
-  margin: 28px 0 8px;
-  font-size: 17px;
+h3.hs-docs-heading {
+  font-size: 1.15em;
 }
-.hs-docs-prose h4,
-.hs-docs-prose h5,
-.hs-docs-prose h6 {
-  margin: 20px 0 6px;
-  font-size: 15.5px;
+h4.hs-docs-heading,
+h5.hs-docs-heading,
+h6.hs-docs-heading {
+  font-size: 1em;
 }
 .hs-docs-anchor {
-  position: absolute;
-  top: 50%;
-  left: -24px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
   color: var(--dim);
   opacity: 0;
+  vertical-align: middle;
   text-decoration: none;
   transition: opacity var(--dur-fast) var(--ease);
-}
-.hs-docs-prose h2 .hs-docs-anchor {
-  transform: translateY(calc(-50% - 4px));
 }
 .hs-docs-heading:hover .hs-docs-anchor,
 .hs-docs-anchor:focus-visible {
   opacity: 1;
 }
+.hs-docs-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 0 16px;
+  border-radius: 10px;
+}
 .hs-docs-table {
   margin: 0 0 16px;
   overflow-x: auto;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-row);
+  border-radius: 10px;
 }
 .hs-docs-table table {
   width: 100%;
@@ -3464,63 +3456,95 @@
 .hs-docs-table tr:last-child td {
   border-bottom: 0;
 }
+
+/* Code: a card with a rounded border; a title bar when the fence names
+   one; the copy button in that bar, or floating in the corner and shown
+   on hover. Every token carries both themes' colours from Shiki and the
+   page's theme picks one. */
 .hs-docs-code {
+  position: relative;
   margin: 0 0 16px;
+  border: var(--bw) solid var(--tipline);
+  border-radius: 12px;
+  background: var(--card);
+  overflow: hidden;
 }
 .hs-docs-code-title {
-  padding: 6px 12px;
-  border: var(--bw) solid var(--tipline);
-  border-bottom: 0;
-  border-radius: var(--r-row) var(--r-row) 0 0;
-  background: var(--hov);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 8px 0 14px;
+  border-bottom: var(--bw) solid var(--tipline);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--mut);
+}
+.hs-docs-code-title > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .hs-docs-code-body {
   position: relative;
-  border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-row);
-  background: var(--card);
 }
-.hs-docs-code-title + .hs-docs-code-body {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-}
-.hs-docs-code-body pre {
+.hs-docs-code pre {
   margin: 0;
-  padding: 12px 44px 12px 14px;
+  padding: 12px 14px;
   overflow-x: auto;
+  max-height: 600px;
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.7;
+  background: transparent !important;
 }
-.hs-docs-code-body code {
+.hs-docs-code code {
+  display: block;
   padding: 0;
   border: 0;
   background: none;
   font-size: inherit;
 }
+.hs-docs-code code span {
+  color: var(--shiki-light, inherit);
+}
+[data-theme='dark'] .hs-docs-code code span {
+  color: var(--shiki-dark, inherit);
+}
+.hs-docs-code[data-numbered='true'] .line::before {
+  counter-increment: line;
+  content: counter(line);
+  display: inline-block;
+  width: 28px;
+  margin-right: 12px;
+  text-align: right;
+  color: var(--dim);
+}
 .hs-docs-code-copy {
-  position: absolute;
-  top: 8px;
-  right: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--hov);
   color: var(--mut);
   cursor: pointer;
-  opacity: 0;
   transition:
     opacity var(--dur-fast) var(--ease),
     color var(--dur-fast) var(--ease);
 }
-.hs-docs-code-body:hover .hs-docs-code-copy,
+.hs-docs-code-body > .hs-docs-code-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  opacity: 0;
+  backdrop-filter: blur(8px);
+}
+.hs-docs-code-body:hover > .hs-docs-code-copy,
 .hs-docs-code-copy:focus-visible,
 .hs-docs-code-copy[data-copied='true'] {
   opacity: 1;
@@ -3529,18 +3553,23 @@
 .hs-docs-code-copy[data-copied='true'] {
   color: var(--accent);
 }
+
+/* A callout: an icon in the type's colour, a rail of the same colour,
+   and the text beside it. */
 .hs-docs-callout {
   --callout: var(--accent);
   display: flex;
-  flex-direction: column;
-  gap: 4px;
+  gap: 10px;
   margin: 0 0 16px;
-  padding: 12px 14px 12px 16px;
+  padding: 12px 14px 12px 10px;
   border: var(--bw) solid var(--tipline);
-  border-left: 3px solid var(--callout);
-  border-radius: var(--r-row);
-  background: var(--hov);
+  border-left: 3px solid color-mix(in srgb, var(--callout) 55%, transparent);
+  border-radius: 12px;
+  background: var(--card);
   font-size: 14.5px;
+}
+.hs-docs-callout[data-type='info'] {
+  --callout: #3b82f6;
 }
 .hs-docs-callout[data-type='warn'] {
   --callout: var(--warn);
@@ -3551,26 +3580,48 @@
 .hs-docs-callout[data-type='success'] {
   --callout: var(--ok);
 }
+.hs-docs-callout[data-type='idea'] {
+  --callout: var(--accent);
+}
+.hs-docs-callout-icon {
+  flex: none;
+  display: inline-flex;
+  margin-top: 3px;
+  color: var(--callout);
+}
+.hs-docs-callout-text {
+  flex: 1;
+  min-width: 0;
+}
 .hs-docs-callout-title {
+  margin-bottom: 2px;
   font-weight: var(--fw-semi);
 }
 .hs-docs-callout-body > :last-child {
   margin-bottom: 0;
 }
+
+/* Cards: a grid, `--cols` across, that folds to one column on a narrow
+   page; each card an icon tile, a title and its description. */
 .hs-docs-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
   gap: 12px;
   margin: 0 0 16px;
+}
+@media (max-width: 640px) {
+  .hs-docs-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .hs-docs-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   padding: 16px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-card);
-  background: var(--hov);
+  border-radius: 12px;
+  background: var(--card);
   color: var(--text);
   text-decoration: none;
   transition: background-color var(--dur-fast) var(--ease);
@@ -3582,7 +3633,19 @@
 a.hs-docs-card:hover {
   background: var(--btnhov);
 }
+.hs-docs-card-icon {
+  display: inline-flex;
+  width: fit-content;
+  margin-bottom: 6px;
+  padding: 6px;
+  border: var(--bw) solid var(--tipline);
+  border-radius: 8px;
+  background: var(--hov);
+  color: var(--mut);
+  box-shadow: var(--shadow-pop);
+}
 .hs-docs-card-title {
+  font-size: 14.5px;
   font-weight: var(--fw-semi);
 }
 .hs-docs-card-body {
@@ -3592,10 +3655,14 @@ a.hs-docs-card:hover {
 .hs-docs-card-body > :last-child {
   margin-bottom: 0;
 }
+
+/* Tabs: a bar of titles over one panel. A code block inside loses its
+   own frame, since the tabs draw one. */
 .hs-docs-tabs {
   margin: 0 0 16px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-row);
+  border-radius: 12px;
+  background: var(--card);
   overflow: hidden;
 }
 .hs-docs-tabs-bar {
@@ -3604,31 +3671,46 @@ a.hs-docs-card:hover {
   padding: 4px;
   border-bottom: var(--bw) solid var(--tipline);
   background: var(--hov);
+  overflow-x: auto;
 }
 .hs-docs-tab {
-  padding: 5px 11px;
+  padding: 6px 12px;
   border: 0;
-  border-radius: var(--r-ctl);
+  border-radius: 8px;
   background: none;
   font: inherit;
   font-size: 13.5px;
   font-weight: var(--fw-med);
   color: var(--mut);
   cursor: pointer;
+  white-space: nowrap;
 }
-.hs-docs-tab[aria-selected='true'] {
-  background: var(--act);
+.hs-docs-tab:hover {
   color: var(--text);
 }
-.hs-docs-tab-panel {
-  padding: 14px 16px 0;
+.hs-docs-tab[aria-selected='true'] {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: inset 0 0 0 var(--bw) var(--tipline);
 }
+.hs-docs-tab-panel {
+  padding: 14px 16px;
+}
+.hs-docs-tab-panel > :last-child {
+  margin-bottom: 0;
+}
+.hs-docs-tab-panel > .hs-docs-code:only-child {
+  margin: -14px -16px;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Steps: a numbered badge on a line down the left. */
 .hs-docs-steps {
   counter-reset: step;
-  margin: 0 0 16px;
+  margin: 0 0 16px 12px;
   padding-left: 36px;
   border-left: var(--bw) solid var(--tipline);
-  margin-left: 12px;
 }
 .hs-docs-step {
   position: relative;
@@ -3639,15 +3721,15 @@ a.hs-docs-card:hover {
   content: counter(step);
   position: absolute;
   top: 0;
-  left: -49px;
+  left: -52px;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   border: var(--bw) solid var(--tipline);
   border-radius: 999px;
-  background: var(--win);
-  font-size: 12.5px;
+  background: var(--card);
+  font-size: 13px;
   font-weight: var(--fw-semi);
   color: var(--mut);
 }
@@ -3656,20 +3738,23 @@ a.hs-docs-card:hover {
   padding-bottom: 0;
   border-bottom: 0;
   font-size: 15.5px;
+  line-height: 30px;
 }
 .hs-docs-accordion {
   margin: 0 0 12px;
   border: var(--bw) solid var(--tipline);
-  border-radius: var(--r-row);
+  border-radius: 12px;
+  background: var(--card);
 }
 .hs-docs-accordion summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 14px;
-  list-style: none;
-  cursor: pointer;
+  padding: 12px 16px;
+  font-size: 14.5px;
   font-weight: var(--fw-semi);
+  cursor: pointer;
+  list-style: none;
 }
 .hs-docs-accordion summary::-webkit-details-marker {
   display: none;
@@ -3682,5 +3767,9 @@ a.hs-docs-card:hover {
   transform: rotate(90deg);
 }
 .hs-docs-accordion-body {
-  padding: 0 14px 6px;
+  padding: 0 16px 14px;
+  font-size: 14.5px;
+}
+.hs-docs-accordion-body > :last-child {
+  margin-bottom: 0;
 }

@@ -1,0 +1,6 @@
+{
+  "title": "Hearthscale Server",
+  "description": "One machine serving every computer you own",
+  "icon": "server-line",
+  "root": true
+}

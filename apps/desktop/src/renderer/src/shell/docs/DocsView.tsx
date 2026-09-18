@@ -1,21 +1,29 @@
 /**
  * The inner window in documentation mode: "Docs" and the page's crumbs in
  * the header slot the chat header uses, then one centred column holding
- * the page, read from the site. A link to another page opens it here, a
+ * the page read from the site, the date it was last changed, and the
+ * pages either side of it. A link to another page opens it here, a
  * heading link scrolls to it, and any other link goes to the machine's
  * browser. Escape leaves the mode.
  */
 import { useEffect, useRef, useState } from 'react';
 import {
   Button,
-  DocGlyph,
+  DocsIcon,
   DocsMarkdown,
   SideNarrowGlyph,
   SideWideGlyph,
   Tip,
 } from '@hearthscale/ui';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
-import { DOCS_ORIGIN, fetchPage, type DocsManifest, type DocsPageEntry } from './manifest.ts';
+import {
+  DOCS_ORIGIN,
+  fetchPage,
+  pageOf,
+  rootOf,
+  type DocsManifest,
+  type DocsPageEntry,
+} from './manifest.ts';
 
 export function DocsView(props: {
   /** The site's manifest, `failed` while it could not be read, null while
@@ -43,10 +51,11 @@ export function DocsView(props: {
   }, []);
 
   const manifest = typeof props.manifest === 'object' ? props.manifest : null;
-  const page = manifest?.pages.find((entry) => entry.slug === props.slug);
-  const index = page && manifest ? manifest.pages.indexOf(page) : -1;
-  const previous = index > 0 ? manifest?.pages[index - 1] : undefined;
-  const next = manifest && index >= 0 ? manifest.pages[index + 1] : undefined;
+  const page = manifest ? pageOf(manifest, props.slug) : undefined;
+  const root = manifest ? rootOf(manifest, props.slug) : undefined;
+  const index = page && root ? root.pages.indexOf(page) : -1;
+  const previous = index > 0 ? root?.pages[index - 1] : undefined;
+  const next = root && index >= 0 ? root.pages[index + 1] : undefined;
 
   const [body, setBody] = useState<{ slug: string; text: string } | 'failed' | null>(null);
   const [tries, setTries] = useState(0);
@@ -83,22 +92,20 @@ export function DocsView(props: {
       return;
     }
     const url = new URL(href, DOCS_ORIGIN);
-    if (
-      url.origin === DOCS_ORIGIN &&
-      (url.pathname === '/docs' || url.pathname.startsWith('/docs/'))
-    ) {
-      props.onPage(url.pathname.replace(/^\/docs\/?/, ''), url.hash ? url.hash.slice(1) : null);
+    if (url.origin === DOCS_ORIGIN && url.pathname.startsWith('/docs/')) {
+      props.onPage(url.pathname.slice('/docs/'.length), url.hash ? url.hash.slice(1) : null);
       return;
     }
     props.onExternal(url.href);
   };
 
-  const trail = page ? [...page.crumbs, page.slug ? page.title : null].filter(Boolean) : [];
-  const pager = (entry: DocsPageEntry, label: string) => (
-    <Button variant="outline" onClick={() => props.onPage(entry.slug, null)}>
-      {label}: {entry.title}
-    </Button>
-  );
+  /** The folders above the page and the page itself; a root's own index
+   *  is named once. */
+  const trail = page
+    ? page.crumbs[page.crumbs.length - 1] === page.title
+      ? page.crumbs
+      : [...page.crumbs, page.title]
+    : [];
   const content =
     props.manifest === 'failed' ? (
       <Unreachable what="The documentation" onRetry={props.onRetry} />
@@ -109,10 +116,24 @@ export function DocsView(props: {
     ) : body?.slug !== page.slug ? null : (
       <>
         <DocsMarkdown source={body.text} onNavigate={navigate} onExternal={navigate} />
+        <span
+          className="hs-search-summary"
+          style={{ marginTop: 32, paddingTop: 16, borderTop: 'var(--bw) solid var(--tipline)' }}
+        >
+          Last updated on{' '}
+          {new Date(page.lastModified).toLocaleDateString(undefined, { dateStyle: 'long' })}
+        </span>
         {(previous || next) && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 24 }}>
-            <span>{previous && pager(previous, 'Previous')}</span>
-            <span>{next && pager(next, 'Next')}</span>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: previous && next ? '1fr 1fr' : '1fr',
+              gap: 12,
+              marginTop: 16,
+            }}
+          >
+            {previous && <PagerCard page={previous} side="previous" onPage={props.onPage} />}
+            {next && <PagerCard page={next} side="next" onPage={props.onPage} />}
           </div>
         )}
       </>
@@ -129,9 +150,12 @@ export function DocsView(props: {
             chip={sidebarCombo ? displayCombo(sidebarCombo) : undefined}
           />
         </span>
-        <span className="hs-hovbox hs-settings-home" onClick={() => props.onPage('', null)}>
+        <span
+          className="hs-hovbox hs-settings-home"
+          onClick={() => props.onPage(root?.slug ?? 'app', null)}
+        >
           <span className="hs-settings-home-mark">
-            <DocGlyph size={17} />
+            <DocsIcon name="book-open-line" size={17} />
           </span>
           <span className="hs-toolbar-label">Docs</span>
         </span>
@@ -151,6 +175,54 @@ export function DocsView(props: {
         <div className="hs-settings-content">{content}</div>
       </div>
     </>
+  );
+}
+
+/** The page before or after this one, as a card that names it. */
+function PagerCard({
+  page,
+  side,
+  onPage,
+}: {
+  page: DocsPageEntry;
+  side: 'previous' | 'next';
+  onPage: (slug: string, hash: string | null) => void;
+}) {
+  return (
+    <div
+      className="hs-hovbox"
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 4,
+        padding: 14,
+        border: 'var(--bw) solid var(--tipline)',
+        borderRadius: 'var(--r-card)',
+        background: 'var(--card)',
+        textAlign: side === 'next' ? 'right' : 'left',
+        cursor: 'pointer',
+      }}
+      onClick={() => onPage(page.slug, null)}
+    >
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          flexDirection: side === 'next' ? 'row-reverse' : 'row',
+          fontWeight: 'var(--fw-med)',
+        }}
+      >
+        <DocsIcon name={side === 'previous' ? 'arrow-left-line' : 'arrow-right-line'} size={14} />
+        {page.title}
+      </span>
+      <span
+        className="hs-search-summary"
+        style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+      >
+        {page.description || (side === 'previous' ? 'Previous page' : 'Next page')}
+      </span>
+    </div>
   );
 }
 

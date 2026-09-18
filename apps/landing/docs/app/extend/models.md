@@ -71,7 +71,7 @@ elsewhere: the bytes still leave this computer.
 Hosting changes disclosure and nothing else. A cloud model gets the same tools
 a local one gets, and no surface offers a "local only" model with less to work
 with. There is one exception, and it is a refusal rather than a narrowing: a
-[scheduled](/docs/schedules) turn never runs on a subscription provider. It
+[scheduled](/docs/app/use/schedules) turn never runs on a subscription provider. It
 is refused, with the reason in words, and never quietly re-routed somewhere
 else.
 
@@ -133,7 +133,7 @@ about everything you brought yourself.
 **Other computers** lists engines on machines you have linked; each row shows
 the machine's name, whether it has approved this computer, how many models it
 serves, and **Detach**. **Add a computer** offers the computers on your
-account that are not already listed. See [Account](/docs/account#computers)
+account that are not already listed. See [Account](/docs/app/start/account#computers)
 for what linking does and does not do.
 
 **Runtimes on this device or network** lists an Ollama or an LM Studio found

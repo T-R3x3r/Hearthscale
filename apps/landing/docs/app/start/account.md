@@ -29,7 +29,7 @@ again after that starts a fresh one.
 
 **Linked.** It opens the account service's site.
 
-Your computers are listed on the [Providers](/docs/models#providers) page,
+Your computers are listed on the [Providers](/docs/app/extend/models#providers) page,
 where a linked account shows each device with its name and which of the two
 kinds it is. The list is read-only about the other rows: a computer can only
 remove itself.
@@ -65,7 +65,7 @@ models from a second computer takes four acts, in this order:
 1. Link this computer from the profile mark.
 2. Sign in and link the other computer's engine, from its own window or its
    own terminal.
-3. Add the computer on the [Providers](/docs/models#providers) page.
+3. Add the computer on the [Providers](/docs/app/extend/models#providers) page.
 4. Answer the question on that computer — the Hearthscale Server window asks
    there, or, on a machine with no screen, its terminal does.
 

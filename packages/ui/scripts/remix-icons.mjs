@@ -14,7 +14,11 @@ const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '
 // Resolved rather than joined: a hoisted install puts the package in the
 // workspace root's node_modules, not this one's.
 const ICONS = join(fileURLToPath(import.meta.resolve('remixicon/package.json')), '..', 'icons');
-const SOURCES = [join(ROOT, 'src/shell-icons.tsx'), join(ROOT, 'src/chat-icons.tsx')];
+const SOURCES = [
+  join(ROOT, 'src/shell-icons.tsx'),
+  join(ROOT, 'src/chat-icons.tsx'),
+  join(ROOT, 'src/docs/icons.tsx'),
+];
 const OUT = join(ROOT, 'src/remix-paths.ts');
 
 const files = new Map();
@@ -27,9 +31,11 @@ for (const category of readdirSync(ICONS)) {
 const names = [
   ...new Set(
     SOURCES.flatMap((source) =>
-      [...readFileSync(source, 'utf8').matchAll(/\b(?:remix|mark)\('[^']+', '([^']+)'/g)].map(
-        (m) => m[1],
-      ),
+      [
+        ...readFileSync(source, 'utf8').matchAll(
+          /\b(?:remix|mark)\('[^']+', '([^']+)'|\bdocsIcon\('([^']+)'\)/g,
+        ),
+      ].map((m) => m[1] ?? m[2]),
     ),
   ),
 ].sort();
