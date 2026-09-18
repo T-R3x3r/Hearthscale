@@ -1,5 +1,5 @@
 {
-  "title": "Everyday use",
+  "title": "Work with Hearthscale",
   "defaultOpen": true,
-  "pages": ["conversations", "panels", "apps", "schedules"]
+  "pages": ["conversations", "files", "coding", "browser", "panels", "schedules", "apps"]
 }

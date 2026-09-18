@@ -1,55 +1,40 @@
 ---
-title: Skills
-description: What a skill is, where one comes from, how to add your own, and what the Skills page shows.
+title: Use skills
+description: Give Ash reusable instructions for a recurring task.
 ---
 
-A skill is a written instruction an agent can read when it needs it: how you
-want a particular job done, in your words, in a file. It is not code and it is
-not a tool. It is the thing you would otherwise have to explain again every
-time.
+A skill is a folder with a **SKILL.md** file containing instructions. Use one to teach an app a repeatable workflow, a writing style or a way to handle a particular kind of file.
 
-Skills follow the published Agent Skills format: a folder with a `SKILL.md`
-inside it, whose front matter carries a `name` and a `description`.
+Skills provide guidance. The app still needs the tools and permissions required to follow it.
 
-## How a skill reaches a model {#index}
+## Use a skill in a conversation
 
-Only the name and the description are put in front of the model, as a short
-index at the top of the conversation, with a note saying where to read the
-rest. The body of the skill arrives only when the model actually asks for it,
-by reading the file — so a folder of long skills costs almost nothing until
-one of them is needed.
+Type **/** at the beginning of a line in the composer. Select a skill to insert a request to use it, then add the material or details for your task.
 
-Because reading is how a skill's body arrives, an app whose agent cannot read
-files cannot use skills.
+> Use the meeting-summary skill: turn these notes into decisions, action items and open questions.
 
-You can also point at one yourself: type `/` at the start of a line in the
-composer, pick a skill, and Hearthscale writes `Use the <name> skill: ` for
-you. That is a typing shortcut, not a second channel — the words go into your
-message like any others.
+An app can also discover relevant skills from their descriptions and read their instructions when needed.
 
-## Where skills come from {#sources}
+## See installed skills
 
-Two places:
+Open **Settings → Skills**. Each row shows where the skill comes from: your skills folder or an enabled app. Select a skill to read its description and source information.
 
-- **Your own folder.** A `skills` folder in Hearthscale's data directory. Drop
-  a skill folder in and it is found.
-- **An app's folder.** An app may ship skills of its own, and they are
-  available to that app.
+If two skills have the same name, Settings identifies which copy is in use. Give your own skills distinctive names to avoid that collision.
 
-Where two folders claim the same name, the first one found is kept and the
-other is not used. Nothing is silently overwritten and nothing merges.
+## Add your own skill
 
-## The Skills page {#page}
+Create a folder inside the platform's **skills** directory, then add a **SKILL.md** file. The [data-location guide](/docs/app/settings/troubleshooting#data) lists the platform folder for each operating system.
 
-**Settings → Skills** lists every skill on this computer. Each row shows its
-name, its description, and where it came from — the app's id, or `user` for
-one of yours. With none, the page reads "Nothing in your skills folder, and no
-app ships one."
+```markdown title="skills/meeting-summary/SKILL.md"
+---
+name: meeting-summary
+description: Turn meeting notes into decisions, action items and open questions.
+---
 
-Opening a row gives its description and, under **Information**, a **Found in**
-row reading "your own skills folder" or "the _&lt;app&gt;_ app's folder". Where two
-folders claimed one name, a **Claimed twice** row names the other claimant and
-says which copy is in use.
+Read the supplied notes. Separate confirmed decisions from suggestions.
+List each action with its owner and due date when the notes provide them.
+Mark missing owners and dates as unspecified.
+Finish with questions that still need an answer.
+```
 
-The page does not show a skill's body. A body is the model's to read, and no
-surface here is given the handle it would read it with.
+Restart Hearthscale’s platform after adding the folder, then check Settings → Skills and the skill menu. For supporting files and app-bundled skills, see [Build a skill](/docs/developers/skills).

@@ -1,0 +1,20 @@
+{
+  "title": "Developers",
+  "description": "Build apps, plugins and connectors",
+  "icon": "terminal-line",
+  "root": true,
+  "pages": [
+    "first-app",
+    "---Apps---",
+    "manifest",
+    "tools",
+    "permissions",
+    "storage",
+    "ui",
+    "---Extensions---",
+    "plugins",
+    "connectors",
+    "skills",
+    "[Theme authoring](/docs/app/extend/themes)"
+  ]
+}

@@ -1,89 +1,42 @@
 ---
-title: Appearance
-description: The colour scheme, themes and colourways, icon sets and fonts, the glass slider, and the two size controls.
+title: Change the appearance
+description: Choose your colours, theme, font and interface size.
 ---
 
-**Settings → Appearance** holds everything about how Hearthscale looks. Every
-choice on the page is a preference of this computer, and nothing on it is a
-setting of one app: a theme, a colourway, an icon set and a font are chosen
-once and worn everywhere, including the Hearthscale Server window.
+Open **Settings → Appearance**. Changes apply as you make them, including to app views and the Hearthscale Server window.
 
-Nothing here reloads the window. A change is applied as you make it, and
-hovering a tile shows what it would look like before you commit to it.
+:::figure{caption="Choose a colour scheme, then a theme and colourway."}
+![Appearance settings with Light selected, the Hearthscale theme and several colourways.](/docs/images/appearance.jpg)
+:::
 
-## Colour scheme {#scheme}
+## Light, dark or system {#scheme}
 
-Three tiles: **System**, **Light** and **Dark**. System follows what your
-computer is set to and changes when your computer does.
+Choose **Light** or **Dark** to keep that appearance, or **System** to follow your computer. Light and dark can use different colourways.
 
-Light and dark are separate looks, not one look with the colours inverted, and
-they are chosen separately in the colourway grid below.
+## Choose a theme {#theme}
 
-## Theme {#theme}
+A theme can change shapes, typography and motion, and may include colours, icons or fonts. The tile lists what it supplies. Hover a tile to preview it, then select it to apply.
 
-A theme reshapes the client: its corners, its borders, its shadows, its type
-and its motion, and, where the theme brings them, its colours, its icons and
-its font as well.
+Use **Themes folder** to open the directory for installed themes. Extract a theme's folder there. If Hearthscale rejects a stylesheet, its tile explains why.
 
-The grid starts with **Hearthscale**, the built-in look, and then lists every
-theme folder found on this computer. Under each tile is what picking it will
-set — "shape, colours, icons, font" — and the name of whoever made it. Picking
-a theme sets only the parts it brings and leaves the other parts as they are.
+## Choose colours {#colourway}
 
-The **Themes folder** button beside the heading opens the folder themes are
-read from. Drop a folder in and it appears without a restart; a theme you put
-there carries a remove control on its tile, and one that ships with
-Hearthscale does not. A theme whose sheets fail the check is listed with the
-reason on its tile and cannot be picked.
+Colourways change the palette while keeping the current theme's shapes. Each tile has a light and a dark orb; choose them independently.
 
-Writing one is its own subject — see [Themes](/docs/app/extend/themes).
+To make your own, use the empty colourway tile, name it, choose its colours and select **Save colourway**.
 
-## Colourways {#colourway}
+## Fonts and icons {#font}
 
-A colourway is the colour half on its own: it recolours whatever theme you are
-wearing, and it never changes any of the shapes.
+Choose a font and icon set from their sections. **Fonts folder** and **Icons folder** open their install locations. The **System** font option uses your computer's interface font.
 
-Each tile carries two orbs, one for light and one for dark, and they are
-picked independently — so you can run one maker's light colours with another's
-dark. **Hearthscale** is the built-in pair.
+## Adjust size and glass {#size}
 
-The last tile is the maker. Click one of its empty orbs, give the colourway a
-name, pick a colour for that scheme, then pick a colour for the other one, and
-**Save colourway** writes it as a real folder beside the others. It is the
-same kind of artefact as a colourway that ships with the product; nothing
-about it is second class. The status colours — the red, the amber and the
-green that mean something — are not recoloured, because they have to read as
-themselves whatever accent you chose.
+| Setting        | Changes                                                          |
+| -------------- | ---------------------------------------------------------------- |
+| Glass opacity  | How solid the frosted surfaces appear. At 100%, they are opaque. |
+| Interface size | The scale of the whole interface, including app views.           |
+| Chat text size | The conversation text, including its headings, code and tables.  |
 
-## Icon set {#icons}
+If a colour or font makes reading difficult, select the built-in Hearthscale theme and colourway, then adjust sizing separately.
 
-**Default** is the icon set Hearthscale draws with. Anything else is a folder
-of drawings that replace the marks role by role. A set may come from the icons
-folder, which the **Icons folder** button opens, or from inside a theme.
-
-A set changes what a mark is, never how big it is: sizes are layout, and
-layout stays the product's.
-
-## Font {#font}
-
-**Default** is the interface face Hearthscale ships. Anything else is a folder
-under the fonts folder, which the **Fonts folder** button opens, or a face
-that came with a theme. A **System** set is always there, so you can go back
-to your computer's own face at any time.
-
-## Glass opacity {#glass}
-
-One slider, from 40% to 100%, for how solid the frosted surfaces are. At 100%
-they are opaque.
-
-## Interface size {#uisize}
-
-Everything outside the conversation, from 80% to 130% in steps of ten. It is
-page zoom, so it scales an app's own views and the browser panel's pages with
-the rest of the window.
-
-## Chat text size {#chatsize}
-
-The conversation body, from 12 to 19 pixels. It moves the whole reply and your
-own message with it — headings, code and tables scale along with the body —
-and it moves nothing else in the window.
+To create a theme, see [Make a theme](/docs/app/extend/themes).

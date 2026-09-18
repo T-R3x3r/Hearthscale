@@ -25,6 +25,7 @@ import { DocsIcon } from './icons.js';
  *   ::::tabs / :::tab{title}                one panel at a time
  *   ::::steps / :::step                     numbered steps
  *   :::accordion{title}                     a heading that opens
+ *   :::figure{caption}                      an image with a visible caption
  *   ```ts title="file.ts" lineNumbers noCopy   a code block with a name, numbers, no copy button
  *   ```sh tab="npm" … ```sh tab="pnpm"       fences side by side become tabs
  *   ## Heading {#id}                        a heading with an id of its own
@@ -104,7 +105,22 @@ export function DocsMarkdown({
       );
     },
     img({ node: _node, ...rest }) {
-      return <img {...rest} className="hs-docs-image" loading="lazy" />;
+      return (
+        <a
+          className="hs-docs-image-link"
+          href={rest.src}
+          target="_blank"
+          rel="noreferrer"
+          title="Open full-size image"
+          onClick={(event) => {
+            if (!onExternal || !rest.src || event.metaKey || event.ctrlKey) return;
+            event.preventDefault();
+            onExternal(new URL(rest.src, location.href).href);
+          }}
+        >
+          <img {...rest} className="hs-docs-image" loading="lazy" />
+        </a>
+      );
     },
     table({ children }) {
       return (
@@ -126,6 +142,13 @@ export function DocsMarkdown({
         return value;
       };
       switch (kind) {
+        case 'figure':
+          return (
+            <figure className="hs-docs-figure">
+              {children}
+              <figcaption>{required('caption')}</figcaption>
+            </figure>
+          );
         case 'callout': {
           const title = attr('title');
           const type = attr('type') ?? 'info';

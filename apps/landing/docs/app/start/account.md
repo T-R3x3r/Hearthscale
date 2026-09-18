@@ -1,103 +1,36 @@
 ---
-title: Account
-description: What an account is for, what it is not needed for, signing in, linking a computer, and the profile mark on the title bar.
+title: Accounts and linked computers
+description: Let your computers find one another without making local use depend on sign-in.
 ---
 
-**The account is for a remote engine, and for nothing else.**
+A Hearthscale account lists your linked computers so you can select a Server from the desktop app. Local models on the same computer work without signing in.
 
-On one computer, Hearthscale's parts find each other over the loopback
-interface with no account, no sign-in and no network, and they always will.
-**No online sign-in is required for local use**; linking an account is
-optional, and "the account service is unreachable" is an ordinary state, not
-an error.
+Linking a computer does not approve model sharing. The Server's owner still approves a new connection on the computer serving the models.
 
-What an account buys is one thing: another computer of yours can serve models
-to this one without you copying an address between them. It lists your
-computers so they can find each other. It grants nothing, it pairs nothing,
-and nothing local depends on it.
+## Link the desktop app {#signin}
 
-## The profile mark {#menu}
+Click the **Profile** control in the title bar. If the app is not linked, it opens an approval page in your browser. Sign in using one of the methods offered there, then approve the computer.
 
-The person mark in the title bar opens your browser, and draws no menu of its
-own. What it opens depends on the state of the link.
+Return to Hearthscale after approval. If a link expires, start again from Profile.
 
-**Not linked.** It starts a link and opens the approval page. A link is valid
-for ten minutes and is abandoned if Hearthscale restarts; pressing the mark
-again after that starts a fresh one.
+## Link a Server {#programs}
 
-**Linking.** It opens the same approval page again.
+Open **Hearthscale Server → Account → Sign in and link**. Approve that link in your browser too.
 
-**Linked.** It opens the account service's site.
+The desktop app and Server have separate identities, even on the same computer. Linking one does not link the other.
 
-Your computers are listed on the [Providers](/docs/app/extend/models#providers) page,
-where a linked account shows each device with its name and which of the two
-kinds it is. The list is read-only about the other rows: a computer can only
-remove itself.
+## Add the Server {#computers}
 
-## Signing in {#signin}
+Open **Settings → Providers → Add a computer** in the desktop app. Choose the Server, then approve the requesting computer in the Server's approval window.
 
-There is exactly one place to sign in, and it is the approval page a device
-sends you to. Pressing the profile mark opens your own browser on that page;
-signed out, it offers one button, **Continue with Google**; signed in, it asks
-you to approve this computer, and the client picks the approval up and
-finishes.
+Follow [Share models between computers](/docs/server/sharing) for the complete setup.
 
-The sign-in happens in the browser you normally use, never in a window inside
-Hearthscale. There is no separate account website and no other page on that
-origin that needs a session.
+## If your computers are missing
 
-## Each program links itself {#programs}
+Check that the desktop app and the Server are linked to the same account. The Server must link through its own Account page. If the directory is unavailable, local models still work.
 
-A computer running the full download has two identities: the platform, which
-is what the client links, and the engine, which links itself from the
-Hearthscale [Server](/docs/server) window's own **Sign in & link** button or
-from its own command line. One program, one identity — the profile mark never
-links the engine for you.
+Automatic discovery on a LAN without internet access is not available in the desktop workflow.
 
-A machine with no screen links from the command line and opens the printed
-approval URL in a browser anywhere.
+## Unlinking and revoking {#unlink}
 
-## Adding another computer {#computers}
-
-Linking is not the whole of it, and no surface here claims otherwise. Serving
-models from a second computer takes four acts, in this order:
-
-1. Link this computer from the profile mark.
-2. Sign in and link the other computer's engine, from its own window or its
-   own terminal.
-3. Add the computer on the [Providers](/docs/app/extend/models#providers) page.
-4. Answer the question on that computer — the Hearthscale Server window asks
-   there, or, on a machine with no screen, its terminal does.
-
-What the account removes is step three's address: the endpoint id, the relay
-and the IP addresses you would otherwise have to carry across by hand. Neither
-the link nor the approval goes away, and the second computer is never
-discovered automatically.
-
-Adding a computer publishes this computer's address to a directory so that the
-two can meet; the page says so under the button. No address is ever typed and
-none is stored.
-
-The row for a computer says which of four things is happening, in words:
-waiting for that computer to approve this one; ready, with the models it
-serves; "has not approved this computer" — approve it there, then check again;
-or "did not answer", which means it may be off or not on a network this one
-can reach. A computer that has not approved stays that way until somebody
-approves it. There is no timer, no first-turn exception and no automatic
-approval for a computer on the same account.
-
-Adding a computer neither replaces nor disables the engine on this one. Two
-computers serve at the same time, and a remote one that is unreachable is one
-unreachable provider — the models on this machine keep answering.
-
-## Unlinking {#unlink}
-
-`hearthscale account unlink`, run on this computer's command line, removes
-this computer's row from your account. It touches nothing else: no pairing, no permission, no conversation, no connector. It does not
-change which engines talk to which, because the account never authorised those
-connections in the first place — the engine's own approval did, and revoking
-one is done on the computer that granted it.
-
-Where the account service cannot be reached, the unlink is kept rather than
-forced, because a computer can only remove itself and there would be nothing
-left to do it with.
+The Server's **Account → Unlink** removes its account-directory link. To stop a computer from using its models, use **Surfaces → Revoke** on the Server. These controls do different things: account linking helps discovery; a sharing grant authorizes the connection.

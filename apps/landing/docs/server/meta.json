@@ -1,6 +1,7 @@
 {
   "title": "Hearthscale Server",
-  "description": "One machine serving every computer you own",
-  "icon": "hearthscale-mono",
-  "root": true
+  "description": "Run, manage and share local models",
+  "icon": "computer-line",
+  "root": true,
+  "pages": ["start", "models", "runtime", "local-api", "sharing", "troubleshooting"]
 }

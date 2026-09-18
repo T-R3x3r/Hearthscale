@@ -96,6 +96,7 @@ const DIRECTIVES = new Set([
   'steps',
   'step',
   'accordion',
+  'figure',
 ]);
 
 /**

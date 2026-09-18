@@ -1,4 +1,5 @@
 {
-  "title": "Extending",
-  "pages": ["connectors", "skills", "models", "themes"]
+  "title": "Models and extensions",
+  "defaultOpen": true,
+  "pages": ["models", "connectors", "skills", "themes"]
 }

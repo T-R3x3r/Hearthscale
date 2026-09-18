@@ -1,45 +1,37 @@
 ---
-title: Keyboard
-description: Every shortcut the client ships with, as it reads on each platform, and how to change one.
+title: Keyboard shortcuts
+description: Open panels quickly and customize your key bindings.
 ---
 
-Every shortcut is a combination of modifiers and one key. The defaults use the
-Control key on every platform; the client prints a combination the way the
-platform writes it, so the same default reads `Ctrl+B` on Windows and Linux
-and `⌃B` on macOS.
+Open **Settings → Keybindings** to inspect or change the bindings on this computer.
 
-## The shortcuts {#shortcuts}
+:::figure{caption="Select a binding in Settings → Keybindings to change it."}
+![Keybindings settings with shortcuts for the sidebar, panels, browser, files, terminal and settings.](/docs/images/keybindings.jpg)
+:::
 
-| Command          | Windows and Linux | macOS    |
-| ---------------- | ----------------- | -------- |
-| Toggle sidebar   | `Ctrl+B`          | `⌃B`     |
-| Toggle panel     | `Ctrl+.`          | `⌃.`     |
-| New browser tab  | `Ctrl+T`          | `⌃T`     |
-| Open files panel | `Ctrl+P`          | `⌃P`     |
-| Open terminal    | `` Ctrl+` ``      | `` ⌃` `` |
-| Open settings    | `Ctrl+,`          | `⌃,`     |
+## Default shortcuts
 
-A combination names the physical key, not the character it types, so a
-shortcut keeps working when the keyboard layout changes.
+| Action           | Windows and Linux | macOS     |
+| ---------------- | ----------------- | --------- |
+| Toggle sidebar   | Ctrl+B            | ⌃B        |
+| Toggle panel     | Ctrl+.            | ⌃.        |
+| New browser tab  | Ctrl+T            | ⌃T        |
+| Open files panel | Ctrl+P            | ⌃P        |
+| Open terminal    | Ctrl+backtick     | ⌃backtick |
+| Open Settings    | Ctrl+,            | ⌃,        |
 
-Three of these open a [panel](/docs/app/use/panels), and a panel exists only where
-the app you are in offers it: in an app with no terminal, `` Ctrl+` `` does
-nothing. Where the app already has a terminal open, the shortcut returns to
-that tab rather than starting a second shell.
+On macOS, **⌃ means Control**, not Command. These are the defaults; a custom binding shown in Settings takes precedence.
 
-## Changing a shortcut {#change}
+A panel shortcut needs an app that offers that panel.
 
-Open Settings and choose Keybindings. Each command shows its combination in a
-chip.
+## Change a binding
 
-1. Click the chip. It reads "Press keys…" and shows the modifiers you hold.
-2. Press the new combination. The first key that is not a modifier saves it.
-3. Press Escape instead to keep the current combination.
+Select a command's binding and press the combination you want to use. Read any conflict message before keeping it. Use the reset controls to return a command, or all commands, to their defaults.
 
-If the combination is already used by another command, the row says so and
-offers two choices: **Use here instead** moves the combination to this command
-and leaves the other one without a shortcut, and **Keep** changes nothing.
+## In a conversation
 
-The × beside a chip removes the command's shortcut. **Reset** beside a changed
-command restores its default, and **Reset all to defaults** at the top of the
-page restores every one.
+**Enter** sends your message. **Shift+Enter** adds a line. Type **@** at the start of a word to reference a workspace file, or **/** at the start of a line to choose a skill.
+
+## In the terminal
+
+**Ctrl+C** interrupts the process. Use **Ctrl+Shift+C** to copy selected output and **Ctrl+V** to paste. The terminal's context menu also provides **Send selection to the composer**.

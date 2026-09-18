@@ -34,6 +34,7 @@ client/app/gen/
 # Model weights & inference binaries (never commit these)
 *.gguf
 models/
+!apps/landing/docs/server/models/
 sidecar-bin/
 
 # design-sync (Claude Design system sync) — staged scripts, build output and

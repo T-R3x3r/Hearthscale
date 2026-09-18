@@ -28,6 +28,29 @@ not, waits on `endpoint.online()`, and exposes no nearby-Server discovery list.
 Implement and verify discovery, approval and inference between two LAN machines
 with internet disconnected before advertising this in onboarding.
 
+## Documentation release verification
+
+**2026-09-18 — built, visual verification incomplete.** Plan 11,
+**Task-led desktop, Server and developer guides**: the public tree contains
+43 pages across Desktop, Server, Developers, CLI and Marketplace. Sixteen
+light-mode screenshots captured from the real Windows desktop and Server
+illustrate the guides, alongside the existing introductory image. Figures have
+captions, alternative text and links to the full-size capture.
+
+The shared UI build, site client and SSR builds, and prerender completed.
+The client build used `--emptyOutDir false` because Dropbox held the existing
+output folder. Typechecking and lint passed. Generated documentation links,
+image paths and the desktop Help map resolve. The root formatting check
+reports existing issues outside this documentation change.
+
+Browser visual review, narrow layouts, dark-mode reading, interactive search,
+full-size image opening and the final desktop Help rendering still need a
+manual pass. Computer Use stopped because URL policy enforcement was
+unsupported for the connected Windows browser. App, plugin, custom-view and
+MCP examples were checked against source contracts; their complete enablement
+and conversation flows still need real-UI verification. No deployment was
+performed.
+
 ## The site and the web app, cleared for a redesign
 
 **2026-09-17.** `apps/landing` — the marketing page, the nineteen documentation
@@ -40,7 +63,7 @@ build time, with its Markdown mirror, sitemap, robots and llms files, served by
 the api from `FRONTEND_DIST` with a real 404); the api's link page
 (`apps/api/src/routes/link.tsx`) stays until its own redesign. Consequences
 this register carries: the documentation is built again at `/docs` in the
-Fumadocs shape (2026-09-18: four roots with a picker, folders, the sidebar
+Fumadocs shape (2026-09-18: five roots with a picker, folders, the sidebar
 search, the contents line, Copy Markdown, Open menu, last-updated dates,
 feedback into the `docs_feedback` table, Markdown twins, `manifest.json`),
 and the Help button and the `?` links of 11-5 and 11-6 produce the slashless
@@ -86,7 +109,7 @@ packaged-build gaps below remain.
 | The Google round trip                                           | 03 · slice 2b                                                 | The approval page and the flow are built and verified with a seeded session cookie; the Google credentials are placeholders, so no sign-in has ever gone through Google                                                                                                                                                                    | Simon registers a Google OAuth client with the local redirect URI                                                                                                                                                                                    |
 | The live origin                                                 | 03 · slice 7                                                  | The constant in `account.ts` and `link.rs` and `PUBLIC_URL` in `deploy.yml` name `https://hearthscale.com`; the Google OAuth client has no redirect URI for the apex and no verified consent screen, so a sign-in on the live origin fails at Google                                                                                       | Simon adds `https://hearthscale.com/api/auth/callback/google` to the OAuth client, publishes `/legal/privacy/` and `/legal/terms/` on the apex and gets Google's verification                                                                        |
 | The design pass, both step lists                                | 12 · slice 1                                                  | Tagged `[needs Simon]`; a placeholder step list stands in its place                                                                                                                                                                                                                                                                        | Simon's design pass over the client's steps and the Server download's two                                                                                                                                                                            |
-| The onboarding flow's real content                              | 12 · slice 2                                                  | It is built against that placeholder list and nothing else                                                                                                                                                                                                                                                                                 | Slice 1, then the step list and one edit to `/docs/install`'s four bullets                                                                                                                                                                          |
+| The onboarding flow's real content                              | 12 · slice 2                                                  | It is built against that placeholder list and nothing else                                                                                                                                                                                                                                                                                 | Slice 1, then the step list and one edit to `/docs/install`'s four bullets                                                                                                                                                                           |
 
 ## 2. Built differently from the plan
 
@@ -211,7 +234,7 @@ source, and this section is the index into them.
 | 08 settings and polish         | Chip metrics in `em`; `@file` tagging inside the prompt text; dragging a file onto the composer; pasting a picture; a draft surviving a restart; the duplicated sidebar widths; lifting the 2 s connector poll; the General page's two `comingSoon` rows; group labels in the collapsed rail; a picture for an attachment on Linux; splitting the `plugin` and `app` role marks; an account surface in the client; offering a hosted model where the machine can run none                                                                                                                                               | [`08-settings-and-ui-polish.md`](08-settings-and-ui-polish.md) `## Deferred`                     |
 | 09 design system and themes    | Theme-declared settings; a snippets folder and its layer; a theme gallery; a theme's CSS reaching an app realm; an app supplying a transcript mark as a drawing; `preview.png` gallery images; merging the `.hs-app` and `.hs-shell` vocabularies; icon size and stroke tokens; contrast and density controls; interface size as a token scale; an in-app theme editor (never); restyling the landing through a theme                                                                                                                                                                                                   | [`09-design-system-themes-appearance.md`](09-design-system-themes-appearance.md) `## Deferred`   |
 | 10 distribution and updates    | A Nightly channel; the headless install and `hearthscale update`; splitting `hearthp` into its own process; the iroh accept listener and paired remote surfaces; macOS x64 and Linux arm64; `deb`, `rpm`, `flatpak` and `snap`; evicting an idle app-host fork; an in-app updater for Hearthscale Server; release notes in the app; staged rollouts; the installer as a repair path; a resource panel; React Compiler, transcript virtualisation and `content-visibility`; realms at `sandbox: true`; the browser panel on `WebContentsView`; discarding idle browser tabs; a crash reporter (never)                    | [`10-distribution-updates-performance.md`](10-distribution-updates-performance.md) `## Deferred` |
-| 11 documentation               | The site's copy pass; documentation search and its index; a help popover and `help.open`; a "Copy Markdown" button; an offline copy; an in-app markdown viewer; markdown twins outside `/docs/`; a `?` on `connectors`/`install`; a `?` on a section heading; documentation versioning; a second language; developer documentation; a public documentation repository; screenshots and recordings; a "Report a problem" route; legal copy under `/legal/`; a roadmap page; analytics (never)                                                                                                                            | [`11-documentation.md`](11-documentation.md) `## Deferred`                                       |
+| 11 documentation               | The site's copy pass; documentation search and its index; a help popover and `help.open`; a "Copy Markdown" button; an offline copy; an in-app markdown viewer; markdown twins outside `/docs/`; a `?` on `connectors`/`install`; a `?` on a section heading; documentation versioning; a second language; a public documentation repository; recordings; a "Report a problem" route; legal copy under `/legal/`; a roadmap page; analytics (never)                                                                                                                                                                     | [`11-documentation.md`](11-documentation.md) `## Deferred`                                       |
 | 12 onboarding                  | A product tour; a downloader `.app` on macOS; importing non-credential data from another AI app; restoring a profile from another machine; any measurement of the flow (never); a per-app first-run flow                                                                                                                                                                                                                                                                                                                                                                                                                | [`12-onboarding.md`](12-onboarding.md) `## Deferred`                                             |
 
 And the ideas kept in [`../SOMEDAY.md`](../SOMEDAY.md), one line each:

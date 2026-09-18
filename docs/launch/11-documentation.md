@@ -9,6 +9,29 @@ first, and those dated 2026-09-06 the second.
 
 ## The ask
 
+### Task-led desktop, Server and developer guides — 2026-09-18
+
+The public documentation is rewritten around workflows in the implemented
+product. Desktop, Server and Developers are separate roots. CLI and Marketplace
+retain short availability pages until their distribution and publishing flows
+are ready. Existing desktop Help destinations remain addressable.
+
+Pages use short introductions, descriptive headings, concrete steps, focused
+examples and relevant next-page links. Light-mode product screenshots sit next
+to the instructions they illustrate, with descriptive alternative text and
+captions; figures use the shared documentation renderer. Screenshots must come
+from the real product, contain no credentials or personal work, and never
+illustrate an unimplemented state. LM Studio's Bionic documentation is the
+editorial and visual reference, not a source of Hearthscale product claims.
+
+Server coverage includes installation, model discovery and downloads, library
+management, load settings, memory residency, runtimes, sharing, the local HTTP
+API and troubleshooting. Developer coverage explains the app/plugin/connector
+distinction, a complete minimal app, manifests, tools, permissions, UI panels,
+storage, skills and app-backed and MCP connectors. Source-checkout workflows
+are identified as such; unpublished packages, headless installers and direct
+SDK model operations are not presented as available.
+
 > docs/help markdown based on website and then linking it up the client
 
 ## Where we stand
@@ -1202,14 +1225,10 @@ are the site redesign's, which happens after the build.
   in the keybinding format, and Linear's pattern is a good one. With nineteen
   pages, "open the page for what you are looking at" is a better answer than a
   menu whose first item is a search field.
-- **No developer documentation.** A theme is not developer documentation: it is a
-  folder a user writes for a page the client already draws, and `/docs/themes/`
-  is where its shape is written down. `docs/archive/PLATFORM.md` §1 marks the SDK
-  and the platform ambition Internal "until the SDK is published on purpose". A
-  developer property is a separate, deliberate act, and both Obsidian and
-  Raycast keep it on a separate host. `app.schema.json` is served because a
-  scaffolded manifest already points at it, and a JSON file nobody links is not
-  public communication.
+- **Developer documentation lives under `/docs/developers`.** The decision
+  **Task-led desktop, Server and developer guides — 2026-09-18** makes the
+  implemented extension contract public through source-checkout guides.
+  Unimplemented SDK capabilities stay out of those guides.
 - **No legal copy.** `/legal/` is reserved so `/docs/privacy/` never has to
   move; Simon writes what goes there, and nothing in this plan waits for it.
 - **No analytics.** No Google Analytics, no Plausible, no Algolia. There is no
@@ -1847,9 +1866,8 @@ SOMEDAY.md`". The tree names two files where four entries exist, and user
 | A `?` on a section heading (`access`, `readers`, `colourway`)                                                                                                               | Never while section headings carry no marks; the Help button opens the page instead                                                                                                                                                                |
 | Documentation versioning                                                                                                                                                    | Two supported client majors at once                                                                                                                                                                                                                |
 | A second language                                                                                                                                                           | A market decision; the URL shape `/<lang>/docs/<path>/` is reserved now so nothing has to be retrofitted                                                                                                                                           |
-| Developer documentation and a `docs.hearthscale.com` property                                                                                                               | The SDK is published on purpose (`docs/archive/PLATFORM.md` §1)                                                                                                                                                                                    |
 | A public documentation repository and community contributions                                                                                                               | The repository becomes public                                                                                                                                                                                                                      |
-| Screenshots and short recordings in the pages                                                                                                                               | The UI stops moving; every image is a maintenance cost that the stale-note rule punishes                                                                                                                                                           |
+| Short recordings in the pages                                                                                                                                               | The UI stops moving; every image is a maintenance cost that the stale-note rule punishes                                                                                                                                                           |
 | A "Report a problem" route inside the client                                                                                                                                | `SOMEDAY.md`'s feedback entry gets its server, its public list and its moderation answer                                                                                                                                                           |
 | Legal copy under `/legal/`                                                                                                                                                  | Simon writes it; the namespace is reserved now so `/docs/privacy/` never has to move                                                                                                                                                               |
 | A roadmap page                                                                                                                                                              | The site redesign has a roadmap worth reading; it returns as a marketing page with content in it, not as chrome                                                                                                                                    |

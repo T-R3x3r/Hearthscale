@@ -1,81 +1,64 @@
 ---
-title: Schedules
-description: What a schedule is, where every schedule is listed and written, and how one is paused, changed or removed.
+title: Schedule a task
+description: Run a prompt later or repeat it on a schedule.
 ---
 
-A schedule is a turn that starts by itself. Hearthscale's own core owns the
-timer, the record and the firing, so a schedule runs whether or not the app
-it belongs to is open and whether or not you are looking at it.
+Open **Schedules** in the sidebar to create a task that runs in one of your apps. A schedule chooses the prompt, app, model and time; its runs appear as conversations you can inspect.
 
-## The Schedules app {#app}
+## Create a schedule {#author}
 
-**Schedules** is an app in the sidebar, installed with Hearthscale. It has no
-conversations of its own: its page lists every schedule on this computer,
-whichever app it belongs to, and its panel is where one is read and written.
+::::steps
+:::step
 
-The list carries a search field and four filters:
+### Open a new schedule
 
-- **All** — every schedule;
-- **Active** — the ones that will fire;
-- **Paused** — the ones switched off;
-- **Completed** — the runs that happened, newest first. A run opens the
-  conversation it produced.
+Choose **Create** in Schedules. Give it a title and write the prompt the app should receive.
 
-Each row names the schedule, the app it runs in, its rhythm in words, and
-when it next runs, or that it is paused, or when a one-time schedule fired.
-A row opens the schedule in the panel on the right; several can stay open
-in their own tabs. **Create** opens a fresh one, and so does opening the
-panel with nothing in it.
+> Read the notes in this project's folder. Write a short weekly summary of completed work and open questions.
 
-## Writing one {#author}
+:::
+:::step
 
-The panel holds the title, the words the app is told when the schedule
-fires, and two cards:
+### Choose where it runs
 
-- **Details** — the app it runs in, whether each run is a new conversation
-  or one conversation continued, the project it files under, and the model
-  it runs on. The model stays the app's default unless you pick one.
-- **Frequency** — daily, weekdays, weekly on a day, monthly on a date, once
-  at an instant, or a cron expression of your own, each with its time; and
-  whether every run, only a failed run, or no run sends a notification.
+Under **Details**, select the app. Choose a new conversation for each run or a continuing conversation. Set a project and model if needed.
+:::
+:::step
 
-**Create** makes it, and the panel becomes that schedule's own tab. On an
-existing schedule, **Save** appears once a field changed. The header carries
-the pause switch and **Remove**, and the runs the schedule had are listed
-below.
+### Choose when it runs
 
-A one-time schedule whose instant has already passed is refused, and so is
-a cron expression that does not parse.
+Under **Frequency**, choose a recurring time or a one-time date. New schedules created here use the host computer’s timezone. Choose whether notifications should cover every run, failures only or no runs.
+:::
+:::step
 
-## Asking an app for one {#agent}
+### Save and inspect it
 
-You can also ask for a schedule in a conversation, in your own words —
-"remind me every weekday morning to look at the inbox" — and the agent
-creates it through the Schedules app's tools. The first time an app does,
-Hearthscale asks, in the conversation you are in; the permission is recorded
-against that app and is listed and revocable on the
-[Permissions](/docs/app/settings/permissions) page. A schedule made this way belongs to
-the app that asked, runs under that app's own permission level, and appears
-in the Schedules app like any other.
+Choose **Create**. Open the schedule to review its next run. After changing an existing schedule, choose **Save**.
+:::
+::::
 
-An app may declare a schedule in its manifest. That kind is part of what you
-agreed to when you [enabled the app](/docs/app/use/apps#enable): it is listed but
-read-only, and it goes when you disable the app.
+:::figure{caption="A schedule brings the prompt, app, model and timing together. It starts running only after you choose Create."}
+![A new schedule editor with title, prompt, app, conversation, model, repeat time and notification controls.](/docs/images/schedule-draft.jpg)
+:::
 
-## Suggestions {#suggestions}
+## Ask an app to schedule something {#agent}
 
-An app may offer schedules it thinks are worth having — a weekly digest, a
-morning check. They appear under **Suggestions** at the foot of the list,
-with **Add**; nothing fires until you add one.
+Attach the Schedules connector to the app, then describe the task and timing in a conversation.
 
-## Switching the app off {#off}
+> Every weekday at 9 am in Europe/Berlin, start a new conversation and summarize the notes in this project. Notify me if the task fails.
 
-The Schedules app has a switch in the header of its settings page, like every
-app. Switching it off removes it from the sidebar and stops every timer on
-this computer; switching it on brings the timers back, and a window that
-passed in between is run or skipped as each schedule says.
+Check the resulting schedule in Schedules before relying on it.
 
-A schedule whose app is waiting on something does not fire and does not fail
-silently: where an attached connector needs signing in again, the turn is put
-off, the app writes one line saying so and sends one notification, and it does
-not try again until you have fixed it.
+## Pause and review {#manage}
+
+Use **All**, **Active** and **Paused** to find schedules. **Completed** shows runs; open one to inspect its conversation. The schedule's details include a pause switch and **Remove**.
+
+An app may also suggest a schedule. Suggestions do not run until you add them. App-declared schedules can have fields controlled by their publisher.
+
+## What needs to stay running? {#running}
+
+The computer hosting the app must be awake with Hearthscale's platform running. Its model provider and connectors must be available. A missed run follows the schedule's catch-up policy; do not assume every missed occurrence will replay.
+
+A scheduled task uses the app's permissions. If it needs an approval while no window is available to answer, it cannot complete that action. Inspect the run's reason and grant only the access the task needs before trying again.
+
+Disabling the Schedules app stops its timers. Re-enabling it resumes scheduling according to each schedule's catch-up behavior.

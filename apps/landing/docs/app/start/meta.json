@@ -1,5 +1,5 @@
 {
-  "title": "Start here",
+  "title": "Get started",
   "defaultOpen": true,
-  "pages": ["install", "account"]
+  "pages": ["install", "first-conversation", "account"]
 }

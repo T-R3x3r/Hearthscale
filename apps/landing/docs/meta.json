@@ -1,4 +1,4 @@
 {
   "title": "Hearthscale",
-  "pages": ["app", "server", "cli", "marketplace"]
+  "pages": ["app", "server", "developers", "cli", "marketplace"]
 }

@@ -1,111 +1,54 @@
 ---
-title: Connectors
-description: What a connector is, how one is installed and signed in to, how it is attached to an app, what its tools may do, and what a plugin is.
+title: Connectors and plugins
+description: Give an app access to tools from a plugin or an MCP server.
 ---
 
-A connector is an outside service Hearthscale can call: a Model Context
-Protocol server, either a program that runs on this computer or a server on
-the network. It is installed once and authorised for each app separately, so
-having GitHub installed does not mean every app can reach GitHub.
+A **connector** is a set of tools an app can use. It may come from an MCP server or from a Hearthscale app. A **plugin** is a Hearthscale app that publishes a connector without its own main view or agent.
 
-**Settings → Connectors** lists what you have, in two groups: **Installed by
-you**, and **Published by an app**.
+Install a connector once, then choose which apps can use it. Installing it does not attach it to every app.
 
-## Installing one {#install}
+## Add an MCP connector {#add}
 
-There are two ways in.
+Open **Settings → Connectors** and find the add form.
 
-From the [Marketplace](/docs/marketplace), an entry of the connector kind
-carries the address and, where the server needs one, the scope it will ask
-for. Install writes the connector; nothing is downloaded, because a connector
-is a configuration and not an artefact.
+1. Give the connector an ID you can recognize.
+2. Choose its transport: a local command using **stdio**, or an **HTTP** endpoint.
+3. Enter the command or URL supplied by the connector's publisher.
+4. If a local command needs a secret environment variable, enter its name and value in the secret fields.
+5. Add the connector and inspect its status and discovered tools.
 
-From the **Install a connector** card on the Connectors page, by hand: an id,
-then either a command to run or a URL to call, and, for a command, one
-optional secret. A secret typed there goes to your operating system's
-keychain, never to a file. The card takes a command or a URL and nothing else:
-a scope, and any header a server wants, come from a registry entry only.
+For local commands, arguments are separated by whitespace. The form is not a shell command editor: do not enter pipelines or rely on shell quoting for paths containing spaces.
 
-Pressing Install is the consent, so the connector is switched on at once — and
-unauthorised. Where it needs signing in, its state reads **needs auth** until
-you do.
+An HTTP connector may show **Sign in** when authentication is required. Complete that flow in your browser. A service that requires unavailable client registration cannot be connected just by retrying.
 
-## Signing in {#auth}
+:::figure{caption="Install an MCP connector here, then attach it to the apps that need it."}
+![Connector settings showing the connected Schedules connector and the form for installing an MCP connector.](/docs/images/connectors.jpg)
+:::
 
-Open the connector and press **Sign in**. Hearthscale chooses the way in from
-what the server itself advertises, in this order:
+## Attach it to an app {#attach}
 
-1. Where the server offers a device grant, you get a code to type into a page.
-2. Otherwise a loopback redirect with PKCE, in the browser you normally use.
-3. Where the server offers neither, it is refused before any browser opens,
-   with the reason named.
+Open the app's settings page and its **Connectors** section. Attach the connector there. Review the permission request when the app first uses it.
 
-That third case is not hypothetical. **A server that accepts only a client
-secret cannot be added.** Slack's is one: it needs a Hearthscale-hosted token
-exchange that does not exist yet, so adding `https://mcp.slack.com/mcp` by URL
-is refused with the reason rather than half-working.
+In a conversation, **+ → Connectors** lets you switch attached connectors on or off for that conversation. **Manage connectors** opens the app's settings.
 
-A connector never carries a static credential of ours. An `Authorization`
-header written into a connector's configuration is refused, so signing in is
-the only way a credential gets there.
+## Review the tools {#tools}
 
-## Attaching one to an app {#attach}
+Open a connector in **Settings → Connectors** to see its tools, approximate prompt cost and the apps using it. Tool switches control which tools are accepted. **Review new tools** lets you inspect tools that appeared after the connection was established.
 
-Installing is not attaching. An app reaches a connector only when it is
-attached to that app, on the app's own settings page: **Attach a connector**
-adds one, **Detach** takes it away, and a switch beside each one turns it off
-without detaching it.
+A connected server with no accepted tools will not give the agent useful actions. Check this page when an app cannot find a tool you expected.
 
-An app may recommend connectors. Enabling the app attaches every recommended
-connector that is already installed, and the [enable
-card](/docs/app/use/apps#enable) says so, one line each. Detaching one afterwards
-stays detached; the next enable does not undo your choice. A recommended
-connector you have not installed draws a row with **Open in the Marketplace**.
+:::figure{caption="Inspect a connector’s tools and see which apps use it."}
+![The Schedules connector details with accepted tools, their descriptions and the app using them.](/docs/images/connector-tools.jpg)
+:::
 
-Attaching is still not permission to call. The first time an app actually
-calls one of a connector's tools, Hearthscale asks, once for that app and that
-connector. The permission is listed under **Connectors** on the
-[Permissions](/docs/app/settings/permissions#access) page and can be revoked there;
-detaching revokes it in the same act, and removing a connector revokes it for
-every app it was attached to.
+## Built-in plugins {#plugins}
 
-## What a connector's tools may do {#tools}
+The Browser plugin provides browsing tools. The Schedules app publishes tools for creating and managing scheduled tasks. They use the same per-app connector attachment model.
 
-Every tool a connector serves is treated as outbound, because it leaves the
-process. A tool the server marks as read-only raises a quieter card; it never
-removes one.
+A plugin has its own enable switch in Settings. Disabling the publisher makes its connector unavailable.
 
-A connector's tools reach an agent only when you have pinned them, and the
-connector's own page is where that is done — one switch per tool, with what it
-costs in the prompt and what it says it does. Switching a tool off deletes its
-pin and stops it being offered again as new. Switching it on pins it at the
-description the server is serving now, so you are agreeing to what it does
-today rather than what it did when you first saw it.
+## Disconnect or remove
 
-When a connector changes what it serves, the page says so — "N new tools" —
-and nothing new reaches an agent until you have looked.
+**Disconnect** stops a connector. **Reconnect** retries a failed connection. **Remove** removes its configuration. To take access away from one app, remove that app's attachment or revoke its grant in [Permissions](/docs/app/settings/permissions#access).
 
-The page also shows what the connector is: its transport, its URL or the
-command it runs, how many tools are accepted and roughly what they cost in a
-prompt, and which apps have it attached. **Manage** at the foot holds
-**Connect**, **Reconnect**, **Sign in**, **Log out**, **Disconnect** and
-**Remove**.
-
-Where the connector came from a catalogue entry that has since changed, the
-page says so — "the registry entry for github changed; re-install to take it"
-— and re-installing is how you take it. Nothing you have installed is ever
-rewritten behind your back. Where the new entry asks for a different scope,
-the old token is dropped and the connector asks you to sign in again.
-
-## Plugins {#plugins}
-
-A **plugin** is an app that publishes a connector and has no agent and no main
-view of its own. It is a way of packaging tools rather than a place to talk,
-so it never appears in the sidebar and it lives in the **Plugins** group in
-settings. Everything else about it is an app: it has a folder, a manifest, an
-enable card and a page.
-
-The browser is a plugin. Connectors published this way appear under **Published by an app**
-on the Connectors page, named as "published by the _Browser_ plugin", and they
-are attached, switched and revoked exactly like a connector you installed
-yourself.
+Building a connector? Start with [developer documentation](/docs/developers/connectors).

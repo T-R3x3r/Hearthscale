@@ -3441,6 +3441,33 @@ h6.hs-docs-heading {
   margin: 0 0 16px;
   border-radius: 10px;
 }
+.hs-docs-image-link {
+  display: block;
+  cursor: zoom-in;
+}
+.hs-docs-image-link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 4px;
+  border-radius: 10px;
+}
+.hs-docs-figure {
+  margin: 28px 0;
+}
+.hs-docs-figure > p {
+  margin: 0;
+}
+.hs-docs-figure .hs-docs-image {
+  width: 100%;
+  margin: 0;
+  border: var(--bw) solid var(--tipline);
+}
+.hs-docs-figure figcaption {
+  margin-top: 10px;
+  color: var(--mut);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: center;
+}
 .hs-docs-table {
   margin: 0 0 16px;
   overflow-x: auto;

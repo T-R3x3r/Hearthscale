@@ -163,3 +163,8 @@ Settings grouping: `hs-settings-card` (`SettingsCard`) owns the outer border;
 `hs-selection-option`, `hs-selection-icon`, `hs-selection-name`,
 `hs-selection-description`, `hs-selection-error` and `hs-selection-controls`
 style `SelectionDialog` and its optional controls.
+
+Documentation images use `hs-docs-image` inside `hs-docs-image-link`, which
+opens the original image at full size. `hs-docs-figure` groups the image and
+its semantic `figcaption`. Figures inherit the current theme and maintain
+their own spacing within the article.

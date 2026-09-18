@@ -4493,3 +4493,7 @@ The accent is `#ff9d2e` in the light scheme as in the dark: the link
 underlines, the contents line, the switches and the window frame carry
 the same gold everywhere, on the site and in the client. The light
 scheme's darker orange is gone.
+
+## Task-led desktop, Server and developer guides — 2026-09-18
+
+Requested: replace the public docs with release-quality workflow guides, using LM Studio Bionic as the editorial and visual reference, with plentiful light-mode product screenshots. Cover Hearthscale Server and begin developer documentation for apps, plugins and connectors; leave CLI and Marketplace guides until those flows are ready. The content and figure conventions live in plan 11, **Task-led desktop, Server and developer guides**.

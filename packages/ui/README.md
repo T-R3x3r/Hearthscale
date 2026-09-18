@@ -205,3 +205,10 @@ stays visible. Description and error text have bounded overflow.
 label makes the entire field focus the input; use short hints that fit clear
 of the icon and move left on focus. `.hs-turn` aligns sent and assistant
 messages with the timing summary's 4px inset, including during streaming.
+
+## Documentation figures
+
+DocsMarkdown accepts a `:::figure{caption="…"}` container around a Markdown
+image. It renders a semantic figure and caption, with theme-aware spacing and
+a keyboard-accessible link to the full-size image. The same renderer serves
+the website and desktop Help.

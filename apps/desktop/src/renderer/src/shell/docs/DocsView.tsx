@@ -89,8 +89,14 @@ export function DocsView(props: {
       return;
     }
     const url = new URL(href, DOCS_ORIGIN);
-    if (url.origin === DOCS_ORIGIN && url.pathname.startsWith('/docs/')) {
-      props.onPage(url.pathname.slice('/docs/'.length), url.hash ? url.hash.slice(1) : null);
+    const slug = url.pathname.slice('/docs/'.length);
+    if (
+      url.origin === DOCS_ORIGIN &&
+      url.pathname.startsWith('/docs/') &&
+      manifest &&
+      pageOf(manifest, slug)
+    ) {
+      props.onPage(slug, url.hash ? url.hash.slice(1) : null);
       return;
     }
     props.onExternal(url.href);

@@ -574,7 +574,7 @@ export function App() {
         },
         {
           title: 'Your setup',
-          text: `${product.name} picks the best models for your computer. Skip them if another device runs ${product.name} Server for you. Add any model later in the Server settings.`,
+          text: `${product.name} picks the best models for your computer. Skip them if another device runs ${product.name} Server for you. Add any model later in the Server settings.`,
           body: offer ? (
             <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div

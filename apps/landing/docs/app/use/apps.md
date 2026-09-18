@@ -1,117 +1,34 @@
 ---
-title: Apps
-description: What an app is, how one is installed and enabled, the facts you agree to when you enable it, and what an app's own settings page holds.
+title: Apps and plugins
+description: Choose the tools, permissions and panels each app can use.
 ---
 
-An app is a separate program inside Hearthscale. It has its own folder, its
-own conversations, its own tools, its own memory and skills, and its own
-panels; it is bound to the other apps only by the runtime it sits in and the
-design system it draws with. Ash, the chat app, is one of them, and it arrives
-the way any other app does — from the [Marketplace](/docs/marketplace), down
-the path every author uses.
+An app is a workspace for a particular kind of work. It can provide an assistant, a main view, panels, tools or a combination of these. Ash is an app; Schedules is an app with its own interface.
 
-A **plugin** is an app with no agent and no main view of its own: it publishes
-tools for other apps to use rather than a place to talk. The browser is a
-plugin. Plugins have their own group in settings and never appear in the
-sidebar. They are described on the [Connectors](/docs/app/extend/connectors#plugins)
-page.
+A plugin publishes tools for other apps through a connector. It does not need a conversation list or main view of its own.
 
-## Installing one {#install}
+## Enable an app {#enable}
 
-Open the Marketplace — the button at the foot of the sidebar, or the
-**Marketplace** row in settings — pick an entry and press Install. Nothing is
-ever installed on your behalf: an update to an app you already have is offered
-and waits for you, because a new version can ask for more than the old one
-did.
+Open the app in Settings and use its enable switch. Review the information and permission requests before enabling it. An app can declare the network destinations, file access and capabilities it needs.
 
-Installing puts the app's folder in place. It does not switch the app on, and
-it grants the app nothing. As the rule goes: a folder that appears is found,
-not installed. The consent is the next step.
+If the app needs a model, Hearthscale checks its model requirements. Connect a suitable provider if it cannot find one.
 
-## Enabling one {#enable}
+:::figure{caption="Each app has a settings page for its model, state and access."}
+![Ash’s settings page with its model, version, enabled state and declared access.](/docs/images/app-settings.jpg)
+:::
 
-An app that is present but not enabled shows one thing on its settings page: a
-list headed **Would allow**, and a button reading **Enable** with the app's
-name. The list is the whole of what you are agreeing to, stated as facts the
-core computed from the app's own manifest, one line each:
+## Configure it
 
-- `Talks to the network: <host>`
-- `Reads files under: <path>`
-- `Runs programs on this computer`
-- `Keeps its own secrets in the system keychain`
-- `Reads and continues its own sessions`
-- `Runs on a schedule`, `Checks in on idle sessions`, `Sends notifications`
-- `Attaches the <name> connector when it is installed`
-- `Runs on <what kind of model it needs>`
-- `Tool "<name>" changes things` or `sends data out`
+The app's settings are where you manage its model choice, permission level, connectors and panel placements. The sections available depend on what the app provides.
 
-Press Enable and the list is headed **Agreed to** from then on. Enabling mints
-one read permission for each folder the app disclosed, records the facts you
-agreed to word for word, and creates the app's own folder under your home
-directory where the app keeps projects.
+Attach only the connectors relevant to that app's work. You can switch an attached connector off in a conversation without removing it from the computer.
 
-If a later version of the app asks for more than you agreed to, the app stops
-and says so — "This app asks for more than you approved:" — with the new lines
-listed and one button to accept them. It does not run in the meantime.
+## Disable an app
 
-## Its introduction {#introduction}
+Switch the app off in Settings to stop it. Its published connector and declared schedules become unavailable. Disabling is different from deleting its conversations or stored data.
 
-An app may carry an introduction: a few cards that say what it is for, each
-with a picture, a title, a line under it, and either a short list or something
-to press — a model to download, for instance. They open once, on their own,
-after you first enable the app, and again when a new version of the app brings
-a new introduction. Closing the cards before the last one records nothing, so
-they are offered again next time.
+Use **Archive** on the app's settings page to restore or delete archived conversations.
 
-They are never in the way of anything: the cards are a window over the product,
-**Back** and the dots walk through them, and the mark at the top right, Escape
-and a click outside all close them. **Show introduction** on the app's own
-settings page opens them again whenever you want, and that row is drawn only
-for an app that has one.
+## Build your own
 
-## The app's settings page {#page}
-
-Every installed app has a page of its own in settings, under **Apps** or
-**Plugins**. It holds, in order:
-
-- **Model** — which model this app's agent runs on. **Automatic** lets
-  Hearthscale pick the best card on this machine that meets what the app asked
-  for; see [Models](/docs/app/extend/models#requirement).
-- **Information** — the description, the kind, the version, the state, which
-  sandbox it runs in, and the disclosure list above.
-- **Show introduction** — the app's own cards again, for an app that has
-  them.
-- **Permissions** — this app's [permission level](/docs/app/settings/permissions#level)
-  and every folder, website, connector, terminal and panel it holds, each with
-  **Revoke**.
-- **Connectors** — which [connectors](/docs/app/extend/connectors) are attached, with
-  **Detach** and a switch each, and the ones the app recommends.
-- **Panels** — which other apps may show a panel inside this one.
-- **Archive** — the conversations you archived, with **Restore** and
-  **Delete**.
-- **Conversations** — how many there are and how much disk they use.
-
-## Projects and folders {#projects}
-
-An app that declares projects gets a folder under your home directory named
-after it, and each project inside it is a folder holding that project's
-conversations. That is the folder the app works in by default; anything
-outside it is a folder you granted, and you can see every one of them on the
-[Permissions](/docs/app/settings/permissions) page.
-
-## Disabling and removing {#remove}
-
-The switch in the page header turns the app off without touching anything it
-holds; it leaves the sidebar and its timers, if it keeps any, stop. Turning
-the switch on again leads to the card that enables it, so what the app would
-be allowed is read before it runs. **Revoke every permission of this app**
-drops its grants and leaves the app in place; the
-next connector call and the next folder it needs will ask again. **Delete
-every session of this app** removes its conversations.
-
-**Remove** deletes the app's folder. What it leaves behind is stated plainly:
-"Its folder goes. Your conversations with it, what you allowed it and its own
-data stay, and the next step offers to clear them." Those leftovers are then
-listed under **Left behind** on the Permissions page, with one button to clear
-each. An app that ships with Hearthscale has no Remove, because it would be
-put back at the next start.
+Start with [Build your first app](/docs/developers/first-app) for a complete local example. See [Plugins](/docs/developers/plugins) if you want to contribute tools to existing apps.
