@@ -394,7 +394,7 @@ const FAQ: { question: string; answer: string }[] = [
   {
     question: 'Do I have to pay for commercial use?',
     answer:
-      'Personal use is free. Using Hearthscale at work, in an organisation, needs an Enterprise licence, per user, billed monthly or yearly.',
+      'Personal use is free, and so is trying Hearthscale out at work. Using it at work for the long term needs an Enterprise licence, per user, billed monthly or yearly.',
   },
   {
     question: 'What does the Supporter plan get me?',
@@ -409,7 +409,7 @@ const FAQ: { question: string; answer: string }[] = [
   {
     question: 'Do you store, access or process my data?',
     answer:
-      'No. Hearthscale runs on your computer and your data stays there. There is no account, no telemetry, and nothing leaves unless you send it.',
+      'No. Hearthscale runs on your computer and your data stays there: no account, no telemetry, and nothing leaves unless you send it. Supporting Hearthscale or buying a licence does need an account, and we keep no more about you than our payment processor and the law require. That changes nothing about where models run or what we can see. Your sessions stay private.',
   },
 ];
 
