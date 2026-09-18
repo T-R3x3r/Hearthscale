@@ -28,6 +28,7 @@ import {
   type LegalText,
 } from './legal.tsx';
 import { Docs } from './docs/Docs.tsx';
+import { Publishing } from './Publishing.tsx';
 
 /**
  * The page renders twice: once at build time to HTML, so a fetch without
@@ -377,8 +378,8 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
         <div className="site-footer-col">
           <strong>Developers</strong>
           <a href="/docs">Docs</a>
-          <a href="#">Build an app</a>
-          <a href="#">Publish</a>
+          <a href="/docs/marketplace#authoring">Build an app</a>
+          <a href="/account/publishing">Publish</a>
           <a href="https://github.com/T-R3x3r/hearthscale-releases">GitHub</a>
           <a href="/llms.txt">llms.txt</a>
         </div>
@@ -798,7 +799,7 @@ interface Session {
 
 /** One call to the api on this origin; the body, when there is one, is
  *  JSON, and so is the answer. */
-async function api(path: string, body?: unknown): Promise<{ ok: boolean; data: unknown }> {
+export async function api(path: string, body?: unknown): Promise<{ ok: boolean; data: unknown }> {
   const response = await fetch(`/api${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: {
@@ -818,7 +819,7 @@ async function api(path: string, body?: unknown): Promise<{ ok: boolean; data: u
 }
 
 /** A string field of an answer, when it carries one. */
-function field(data: unknown, key: string): string | undefined {
+export function field(data: unknown, key: string): string | undefined {
   const value = (data as Record<string, unknown> | null)?.[key];
   return typeof value === 'string' ? value : undefined;
 }
@@ -1057,6 +1058,9 @@ function Account() {
       <>
         <p className="site-tier-lead">Logged in as {session.user.email}.</p>
         <div className="site-stack">
+          <a href="/account/publishing" className="site-glass-link">
+            Publishing
+          </a>
           <MethodButton type="button" disabled={busy} onClick={logOut}>
             Log out
           </MethodButton>
@@ -1459,6 +1463,7 @@ export type Page =
   | 'pricing'
   | 'download'
   | 'account'
+  | 'publishing'
   | 'privacy'
   | 'terms'
   | 'enterprise'
@@ -1471,6 +1476,7 @@ export const PAGE_TITLE: Record<Page, string> = {
   pricing: 'Pricing - Hearthscale',
   download: 'Download - Hearthscale',
   account: 'Account - Hearthscale',
+  publishing: 'Publishing - Hearthscale',
   privacy: 'Privacy Policy - Hearthscale',
   terms: 'Terms of Service - Hearthscale',
   enterprise: 'Enterprise - Hearthscale',
@@ -1482,6 +1488,7 @@ const PAGE_AT: Record<string, Page> = {
   '/pricing': 'pricing',
   '/download': 'download',
   '/account': 'account',
+  '/account/publishing': 'publishing',
   '/legal/privacy': 'privacy',
   '/legal/terms': 'terms',
   '/enterprise': 'enterprise',
@@ -1544,6 +1551,7 @@ function App({
         {page === 'pricing' && <Pricing />}
         {page === 'download' && <Download />}
         {page === 'account' && <Account />}
+        {page === 'publishing' && <Publishing />}
         {page === 'enterprise' && <Enterprise />}
         {page === 'privacy' && <Legal text={PRIVACY} />}
         {page === 'terms' && <Legal text={TERMS} />}

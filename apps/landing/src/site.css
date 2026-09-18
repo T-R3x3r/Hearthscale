@@ -2442,3 +2442,184 @@
     padding-top: 100px;
   }
 }
+
+/* ---------- Publishing, under the account ---------- */
+
+.site-publishing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding-top: 120px;
+  padding-bottom: 80px;
+  max-width: 760px;
+}
+
+.site-publishing .site-tier-lead {
+  max-width: 60ch;
+}
+
+.site-publishing-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 20px;
+}
+
+.site-publishing-form .site-note {
+  max-width: none;
+}
+
+.site-publishing-form .site-glass-link {
+  justify-content: center;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.site-publishing-form .site-glass-link:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.site-publishing-agree {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--mut);
+  cursor: pointer;
+}
+
+.site-publishing-agree input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+
+.site-publishing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.site-publishing-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 16px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.site-publishing-row img {
+  border-radius: 9px;
+}
+
+.site-publishing-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.site-publishing-row-text span {
+  font-size: 13px;
+  color: var(--mut);
+}
+
+.site-publishing-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.site-publishing-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  color: var(--mut);
+}
+
+.site-publishing-fact strong {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.site-publishing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.site-publishing-actions .site-glass-link {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.site-publishing-actions .site-glass-link:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.site-publishing-scan {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.site-publishing-section h3 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mut);
+}
+
+.site-publishing-findings {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.site-publishing-findings li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.site-publishing-findings code {
+  font-size: 12px;
+}
+
+.site-publishing-level {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--good);
+}
+
+.site-publishing-findings li[data-level='error'] .site-publishing-level {
+  color: var(--bad);
+}
+
+.site-publishing-findings li[data-level='warning'] .site-publishing-level {
+  color: var(--warn);
+}

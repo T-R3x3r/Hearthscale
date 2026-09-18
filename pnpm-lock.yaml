@@ -250,6 +250,9 @@ importers:
 
   apps/landing:
     dependencies:
+      '@hearthscale/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
       '@hearthscale/ui':
         specifier: workspace:*
         version: link:../../packages/ui

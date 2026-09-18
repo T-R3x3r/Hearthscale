@@ -47,6 +47,13 @@ const PAGES = [
     index: false,
   },
   {
+    page: 'publishing',
+    file: 'account-publishing',
+    path: '/account/publishing',
+    description: 'List an app, a plugin or a theme on the Hearthscale Marketplace.',
+    index: false,
+  },
+  {
     page: 'privacy',
     file: 'legal-privacy',
     path: '/legal/privacy',

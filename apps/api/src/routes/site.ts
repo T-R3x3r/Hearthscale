@@ -15,6 +15,7 @@ const PAGES = [
   { path: '/pricing', file: 'pricing' },
   { path: '/download', file: 'download' },
   { path: '/account', file: 'account' },
+  { path: '/account/publishing', file: 'account-publishing' },
   { path: '/legal/privacy', file: 'legal-privacy' },
   { path: '/legal/terms', file: 'legal-terms' },
   { path: '/enterprise', file: 'enterprise' },

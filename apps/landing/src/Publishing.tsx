@@ -1,0 +1,335 @@
+import { useEffect, useState } from 'react';
+import { CheckGlyph, TextField } from '@hearthscale/ui';
+import type { MarketEntry } from '@hearthscale/contract';
+import { api, field } from './App.tsx';
+
+/**
+ * Publishing, under the account: the repositories the signed-in publisher
+ * listed, one entry's dashboard — the listed version, the dates, the
+ * latest scan with every finding, "Check for new releases", "Request
+ * review" and Archive — and the form that lists a repository once. Every
+ * fact on a listing lives in the repository, so nothing here edits one.
+ */
+
+interface Finding {
+  section: string;
+  level: 'error' | 'warning' | 'pass';
+  message: string;
+  file?: string;
+  line?: number;
+}
+
+interface Owned {
+  id: string;
+  kind: string;
+  repo: string | null;
+  sourceRepo: string | null;
+  state: 'listed' | 'withheld' | 'archived' | 'removed';
+  entry: MarketEntry | null;
+  createdAt: string;
+  updatedAt: string;
+  releases: number;
+  scan: { version: string; passed: boolean; findings: Finding[]; at: string } | null;
+}
+
+const STATE: Record<Owned['state'], string> = {
+  listed: 'Listed',
+  withheld: 'Not listed yet',
+  archived: 'Archived',
+  removed: 'Removed',
+};
+
+const SECTION: Record<string, string> = {
+  archive: 'The archive',
+  manifest: 'The manifest',
+  imports: 'The imports',
+  code: 'The code',
+  network: 'The network',
+  pictures: 'The pictures and the text',
+  theme: 'The theme',
+};
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+
+export function Publishing() {
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const [login, setLogin] = useState<string | null>(null);
+  const [entries, setEntries] = useState<Owned[]>([]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [repo, setRepo] = useState('');
+  const [agreed, setAgreed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [findings, setFindings] = useState<Finding[] | null>(null);
+
+  const refresh = async () => {
+    const { ok, data } = await api('/market/mine');
+    if (!ok) {
+      setSignedIn(false);
+      return;
+    }
+    const mine = data as { login: string | null; entries: Owned[] };
+    setSignedIn(true);
+    setLogin(mine.login);
+    setEntries(mine.entries);
+  };
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  const act = async (path: string, body: unknown = {}) => {
+    setBusy(true);
+    setError(null);
+    const { ok, data } = await api(path, body);
+    if (!ok) setError(field(data, 'error') ?? 'That did not work.');
+    await refresh();
+    setBusy(false);
+    return { ok, data };
+  };
+
+  const list = async () => {
+    setFindings(null);
+    const { ok, data } = await act('/market/submit', { repo });
+    const outcome = data as { id?: string; findings?: Finding[] } | null;
+    if (outcome?.findings) setFindings(outcome.findings);
+    if (ok && outcome?.id) {
+      setRepo('');
+      setOpen(outcome.id);
+    }
+  };
+
+  const connectGitHub = async () => {
+    setBusy(true);
+    const { data } = await api('/auth/link-social', {
+      provider: 'github',
+      callbackURL: '/account/publishing',
+    });
+    const url = field(data, 'url');
+    if (url) location.href = url;
+    else setBusy(false);
+  };
+
+  const current = entries.find((e) => e.id === open) ?? null;
+
+  if (signedIn === null) return <section className="site-wrap site-publishing" />;
+  if (signedIn === false) {
+    return (
+      <section className="site-wrap site-publishing">
+        <h1 className="site-h2">Publishing</h1>
+        <p className="site-tier-lead">
+          Log in to list an app, a plugin or a theme on the Marketplace.
+        </p>
+        <a href="/account" className="site-glass-link">
+          Log in
+        </a>
+      </section>
+    );
+  }
+
+  if (current) {
+    const listed = current.entry;
+    const version = listed && 'version' in listed ? listed.version : null;
+    const grouped = new Map<string, Finding[]>();
+    for (const f of current.scan?.findings ?? []) {
+      grouped.set(f.section, [...(grouped.get(f.section) ?? []), f]);
+    }
+    return (
+      <section className="site-wrap site-publishing">
+        <button type="button" className="site-more" onClick={() => setOpen(null)}>
+          ← Your entries
+        </button>
+        <h1 className="site-h2">{listed?.name ?? current.id}</h1>
+        <p className="site-tier-lead">
+          {STATE[current.state]}
+          {version && ` · ${version}`} · {current.kind} ·{' '}
+          {current.repo && <a href={`https://github.com/${current.repo}`}>{current.repo}</a>}
+        </p>
+        <div className="site-publishing-facts">
+          <Fact label="First listed" value={when(current.createdAt)} />
+          <Fact label="Latest change" value={when(current.updatedAt)} />
+          <Fact label="Releases scanned" value={String(current.releases)} />
+          {listed && (
+            <Fact
+              label="Listing"
+              value={
+                <a href={`/marketplace/${current.id}`}>hearthscale.com/marketplace/{current.id}</a>
+              }
+            />
+          )}
+        </div>
+        <div className="site-publishing-actions">
+          <button
+            type="button"
+            className="site-glass-link"
+            disabled={busy}
+            onClick={() => void act(`/market/${current.id}/check`)}
+          >
+            Check for new releases
+          </button>
+          <button
+            type="button"
+            className="site-glass-link"
+            disabled={busy}
+            onClick={() => void act(`/market/${current.id}/rescan`)}
+          >
+            Request review
+          </button>
+          {current.state !== 'removed' && (
+            <button
+              type="button"
+              className="site-glass-link"
+              disabled={busy}
+              onClick={() =>
+                void act(
+                  `/market/${current.id}/${current.state === 'archived' ? 'unarchive' : 'archive'}`,
+                )
+              }
+            >
+              {current.state === 'archived' ? 'Put it back' : 'Archive'}
+            </button>
+          )}
+        </div>
+        {error && <p className="site-form-error">{error}</p>}
+        {current.scan ? (
+          <div className="site-publishing-scan">
+            <h2 className="site-plan-name">
+              {current.scan.version}: {current.scan.passed ? 'listed' : 'not listed'}
+            </h2>
+            <p className="site-note">Scanned on {when(current.scan.at)}.</p>
+            {[...grouped].map(([section, list]) => (
+              <div key={section} className="site-publishing-section">
+                <h3>{SECTION[section] ?? section}</h3>
+                <FindingList findings={list} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="site-note">No release has been scanned yet.</p>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section className="site-wrap site-publishing">
+      <h1 className="site-h2">Publishing</h1>
+      <p className="site-tier-lead">
+        A public GitHub repository you own becomes an entry. After that, every release whose tag is
+        the manifest's version is a new version, and nothing else is needed.
+      </p>
+      {login === null ? (
+        <div className="site-publishing-form site-glass">
+          <p className="site-note">
+            Connect GitHub to your account, so the Marketplace can tell which repositories are
+            yours.
+          </p>
+          <button type="button" className="site-glass-link" disabled={busy} onClick={connectGitHub}>
+            Connect GitHub
+          </button>
+        </div>
+      ) : (
+        <form
+          className="site-publishing-form site-glass site-signin-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void list();
+          }}
+        >
+          <p className="site-note">
+            Listing as <strong>{login}</strong>. The repository must hold a release with the zip
+            from <code>hearthscale pack</code>, a README, a LICENSE and an icon.
+          </p>
+          <TextField
+            label="Repository"
+            placeholder="owner/name, or its address on GitHub"
+            required
+            value={repo}
+            onChange={(event) => setRepo(event.target.value)}
+          />
+          <label className="site-publishing-agree">
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+            <span>
+              I have read the <a href="/docs/marketplace#policies">developer policies</a>: a LICENSE
+              file, no concealed code, no client-side telemetry, no dynamic ads, no self-updating
+              code, and every network host disclosed in the manifest.
+            </span>
+          </label>
+          {error && <p className="site-form-error">{error}</p>}
+          <button type="submit" className="site-glass-link" disabled={busy || !agreed}>
+            List it
+          </button>
+          {findings && (
+            <div className="site-publishing-section">
+              <h3>What the scan found</h3>
+              <FindingList findings={findings} />
+            </div>
+          )}
+        </form>
+      )}
+      {entries.length > 0 && (
+        <div className="site-publishing-list">
+          <h2 className="site-plan-name">Your entries</h2>
+          {entries.map((e) => {
+            const listed = e.entry;
+            return (
+              <button
+                key={e.id}
+                type="button"
+                className="site-publishing-row site-glass"
+                onClick={() => {
+                  setError(null);
+                  setOpen(e.id);
+                }}
+              >
+                {listed && 'icon' in listed && (
+                  <img src={listed.icon} alt="" width={36} height={36} />
+                )}
+                <span className="site-publishing-row-text">
+                  <strong>{listed?.name ?? e.id}</strong>
+                  <span>
+                    {STATE[e.state]}
+                    {listed && 'version' in listed && ` · ${listed.version}`} · {e.kind}
+                    {e.scan && !e.scan.passed && ` · the scan of ${e.scan.version} found errors`}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="site-publishing-fact">
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+function FindingList({ findings }: { findings: Finding[] }) {
+  return (
+    <ul className="site-publishing-findings">
+      {findings.map((f, i) => (
+        <li key={i} data-level={f.level}>
+          <span className="site-publishing-level">
+            {f.level === 'pass' ? <CheckGlyph size={13} /> : f.level === 'error' ? '✕' : '!'}
+          </span>
+          <span>
+            {f.file && (
+              <code>
+                {f.file}
+                {f.line ? `:${f.line}` : ''}
+              </code>
+            )}{' '}
+            {f.message}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
