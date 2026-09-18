@@ -19,7 +19,8 @@ const dist = new URL('../dist/', import.meta.url);
 /** The pages with an address, with the description each one carries. The
  *  front page's head is the one written in `index.html`; the others rewrite
  *  it, with the title the page names for itself. A page marked `index:
- *  false` asks not to be indexed and is left out of the sitemap. */
+ *  false` asks not to be indexed, names no canonical address, and is left
+ *  out of the sitemap. */
 const PAGES = [
   { page: 'home', file: 'index', path: '/' },
   {
@@ -75,11 +76,18 @@ for (const { page, file, path, description, index = true } of PAGES) {
         return data ? `<script type="application/ld+json">${data}</script>` : '';
       });
   }
+  // A page that asks not to be indexed names no canonical address, no
+  // Markdown alternate and no social card, and carries no structured data.
   if (!index) {
-    doc = doc.replace(
-      '<meta name="viewport"',
-      '<meta name="robots" content="noindex" />\n    <meta name="viewport"',
-    );
+    doc = doc
+      .replace(/\s*<link rel="canonical"[^>]*\/>/, '')
+      .replace(/\s*<link rel="alternate" type="text\/markdown"[^>]*\/>/, '')
+      .replace(/\s*<meta (property="og:|name="twitter:)[^>]*\/>/g, '')
+      .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
+      .replace(
+        '<meta name="viewport"',
+        '<meta name="robots" content="noindex" />\n    <meta name="viewport"',
+      );
   }
   writeFileSync(new URL(`${file}.html`, dist), doc);
   writeFileSync(new URL(`${file}.md`, dist), markdown(html, path));
