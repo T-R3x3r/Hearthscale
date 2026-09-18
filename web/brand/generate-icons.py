@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Regenerate every raster icon from the brand's two vector sources.
+"""Regenerate every raster icon from the brand's three vector sources.
 
 `icon.svg` is the tile: the mark on a white rounded square in Apple's icon
 grid. It becomes the macOS .icns, the Linux PNG sets and the tile PNGs here.
+`icon-server.svg` is Hearthscale Server's tile: the mark in white on a dark
+glass square on the same grid. It becomes the Server's macOS .icns.
 `mark.svg` is the bare mark; scaled to the width of a transparent square less
 one pixel each side, it becomes the Windows icons, gold for the client and
 white for Hearthscale Server, and the favicons here.
@@ -35,10 +37,17 @@ TILE_BASE, TILE_SW = 694, 81
 MARK = [(14, 15), (23, 22), (32, 27), (41, 22), (50, 15)]   # (x, length)
 MARK_SW = 6
 
+# --- the Server's glass (mirrors icon-server.svg) ---
+SERVER_TOP, SERVER_BOT = (43, 43, 47), (19, 19, 22)   # #2b2b2f over #131316
+SERVER_LIGHT, SERVER_LIGHT_END = 0.16, 0.62            # white, fading out at 62% of the tile
+SERVER_EDGE = 6                                        # the top line, the bottom shade, the rim
+SERVER_TOP_LINE, SERVER_BOTTOM_SHADE, SERVER_RIM = 0.35, 0.5, 0.16
+
 # --- palette (the accent tokens in .design-sync/conventions.md) ---
 GOLD_TOP = (255, 208, 116)  # #ffd074  gradient top
 GOLD_BOT = (255, 157, 46)   # #ff9d2e  gradient base
 WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
 
 
 def _capsule(draw, x, top, bottom, r, fill):
@@ -70,11 +79,64 @@ def render_tile(size):
         [u(TILE_INSET), u(TILE_INSET), u(1024 - TILE_INSET) - 1, u(1024 - TILE_INSET) - 1],
         radius=u(TILE_RX), fill=WHITE + (255,),
     )
+    tile.paste(_paint(S, None, u(TILE_BARS[2][1]), u(TILE_BASE)), (0, 0), _bars_mask(S, u))
+    return tile.resize((size, size), Image.LANCZOS)
+
+
+def _bars_mask(S, u):
+    """The five bars of the tile, as a mask at the supersampled size."""
     mask = Image.new("L", (S, S), 0)
     md = ImageDraw.Draw(mask)
     for x, top in TILE_BARS:
         _capsule(md, u(x), u(top), u(TILE_BASE), u(TILE_SW / 2), 255)
-    tile.paste(_paint(S, None, u(TILE_BARS[2][1]), u(TILE_BASE)), (0, 0), mask)
+    return mask
+
+
+def render_server_tile(size):
+    ss = 2
+    S = 1024 * ss
+    u = lambda v: v * ss
+    box = [u(TILE_INSET), u(TILE_INSET), u(1024 - TILE_INSET) - 1, u(1024 - TILE_INSET) - 1]
+    top, bottom = box[1], box[3]
+    height = bottom - top
+
+    shape = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(shape).rounded_rectangle(box, radius=u(TILE_RX), fill=255)
+
+    def rows(colour, alpha_at):
+        """A layer of one colour whose alpha varies by row, cut to the tile."""
+        layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        for y in range(top, bottom + 1):
+            a = alpha_at((y - top) / height)
+            if a > 0:
+                d.line([(0, y), (S, y)], fill=colour + (round(a * 255),))
+        cut = Image.new("L", (S, S), 0)
+        cut.paste(layer.getchannel("A"), mask=shape)
+        layer.putalpha(cut)
+        return layer
+
+    base = Image.new("RGBA", (S, S))
+    d = ImageDraw.Draw(base)
+    for y in range(top, bottom + 1):
+        t = (y - top) / height
+        d.line([(0, y), (S, y)], fill=tuple(round(a + (b - a) * t) for a, b in zip(SERVER_TOP, SERVER_BOT)) + (255,))
+    tile = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    tile.paste(base, (0, 0), shape)
+
+    light = lambda t: SERVER_LIGHT * (1 - t / SERVER_LIGHT_END) if t < SERVER_LIGHT_END else 0
+    tile.alpha_composite(rows(WHITE, light))
+    edge = u(SERVER_EDGE) / height
+    tile.alpha_composite(rows(WHITE, lambda t: SERVER_TOP_LINE if t < edge else 0))
+    tile.alpha_composite(rows(BLACK, lambda t: SERVER_BOTTOM_SHADE if t > 1 - edge else 0))
+
+    rim = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    ImageDraw.Draw(rim).rounded_rectangle(
+        box, radius=u(TILE_RX), outline=WHITE + (round(SERVER_RIM * 255),), width=u(SERVER_EDGE),
+    )
+    tile.alpha_composite(rim)
+
+    tile.paste(WHITE + (255,), (0, 0), _bars_mask(S, u))
     return tile.resize((size, size), Image.LANCZOS)
 
 
@@ -141,8 +203,10 @@ if __name__ == "__main__":
     tiles[128].save(SERVER / "128x128.png")
     tiles[256].save(SERVER / "128x128@2x.png")
     tiles[512].save(SERVER / "icon.png")
-    for path in [SERVER / "icon.icns", DESKTOP / "icon.icns"]:
-        tiles[1024].save(path, format="ICNS")
+    tiles[1024].save(DESKTOP / "icon.icns", format="ICNS")
+    server_tile = render_server_tile(1024)
+    server_tile.save(SERVER / "icon.icns", format="ICNS")
+    server_tile.resize((512, 512), Image.LANCZOS).save(BRAND / "icon-server-512.png")
 
     app = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
     tray = [16, 20, 24, 32, 40, 48, 64]
@@ -164,4 +228,4 @@ if __name__ == "__main__":
     for f in favicons:
         f.save(BRAND / f"favicon-{f.size[0]}.png")
     write_ico(BRAND / "favicon.ico", favicons)
-    print("Wrote the tiles, the Windows icons of both programs and the favicons")
+    print("Wrote the tiles, the Server's tile, the Windows icons of both programs and the favicons")

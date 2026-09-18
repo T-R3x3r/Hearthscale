@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Hearthscale Server">
+  <title>Hearthscale Server — app icon</title>
+  <!-- The Server's tile: the five-bar mark in white on a dark glass square,
+       on the same grid as icon.svg: an 824px tile centered on a 1024 canvas,
+       corner radius 185px, the bars at the same places. The glass is the
+       one the site draws the tile with: a dark gradient, a soft light
+       fading from the top edge, a bright line along that edge, a rim, and
+       a shade along the bottom edge. Every raster of it comes from
+       generate-icons.py, which mirrors these numbers. -->
+  <defs>
+    <linearGradient id="base" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2b2b2f" />
+      <stop offset="1" stop-color="#131316" />
+    </linearGradient>
+    <linearGradient id="light" x1="512" y1="100" x2="512" y2="924" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ffffff" stop-opacity="0.16" />
+      <stop offset="0.62" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+    <clipPath id="tile">
+      <rect x="100" y="100" width="824" height="824" rx="185" />
+    </clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#base)" />
+  <g clip-path="url(#tile)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#light)" />
+    <rect x="100" y="100" width="824" height="6" fill="#ffffff" fill-opacity="0.35" />
+    <rect x="100" y="918" width="824" height="6" fill="#000000" fill-opacity="0.5" />
+  </g>
+  <rect x="103" y="103" width="818" height="818" rx="182" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="6" />
+  <g stroke="#ffffff" stroke-width="81" stroke-linecap="round" fill="none">
+    <path d="M269 694V491.5" />
+    <path d="M390.5 694V397" />
+    <path d="M512 694V330" />
+    <path d="M633.5 694V397" />
+    <path d="M755 694V491.5" />
+  </g>
+</svg>
