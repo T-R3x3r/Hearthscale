@@ -226,6 +226,10 @@ if __name__ == "__main__":
     render_mark(256, WHITE).save(SERVER / "icon-win-256.png")
     render_mark(32, WHITE).save(SERVER / "tray.png")
 
+    # The bare mark, large, on nothing: for the places that take a PNG and
+    # no SVG, such as an OAuth application's picture.
+    render_mark(1024).save(BRAND / "mark-1024.png")
+
     favicons = [render_mark_snapped(16), render_mark_snapped(32), render_mark(48)]
     for f in favicons:
         f.save(BRAND / f"favicon-{f.size[0]}.png")
