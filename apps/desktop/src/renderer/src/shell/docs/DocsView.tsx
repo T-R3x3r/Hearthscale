@@ -36,6 +36,8 @@ export function DocsView(props: {
   onToggleCollapsed: () => void;
   onPage: (slug: string, hash: string | null) => void;
   onExternal: (url: string) => void;
+  /** Starts a session with the page as its opening message. */
+  onAsk: (prompt: string) => void;
   onClose: () => void;
 }) {
   const keyOverrides = useKeybindingOverrides();
@@ -171,6 +173,22 @@ export function DocsView(props: {
             </span>
           </span>
         ))}
+        {page && typeof body === 'object' && body?.slug === page.slug && (
+          <span
+            className="hs-hovbox hs-settings-home"
+            style={{ marginLeft: 'auto' }}
+            onClick={() =>
+              props.onAsk(
+                `Read ${DOCS_ORIGIN}${page.path}, I want to ask questions about it. Every page of the documentation is listed at ${DOCS_ORIGIN}/llms.txt, and each one is Markdown at its address with .md appended.\n\n---\n\n${body.text}`,
+              )
+            }
+          >
+            <span className="hs-settings-home-mark">
+              <DocsIcon name="chat-3-line" size={16} />
+            </span>
+            <span className="hs-toolbar-label">Ask Ash</span>
+          </span>
+        )}
       </div>
       <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
         <div className="hs-settings-content">{content}</div>

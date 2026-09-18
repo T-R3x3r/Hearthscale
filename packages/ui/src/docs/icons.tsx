@@ -28,6 +28,7 @@ export const DOCS_ICONS = new Set([
   docsIcon('cpu-line'),
   docsIcon('download-2-line'),
   docsIcon('expand-up-down-line'),
+  docsIcon('external-link-line'),
   docsIcon('file-text-line'),
   docsIcon('folder-line'),
   docsIcon('global-line'),

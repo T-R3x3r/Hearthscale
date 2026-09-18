@@ -50,8 +50,9 @@ export function docsTitle(pathname: string): string {
 
 const PROMPT = (url: string) => `Read ${url}, I want to ask questions about it.`;
 
-/** Where "Open" hands the page: each target takes the prompt in its own
- *  address. Hearthscale's own scheme is the desktop app's. */
+/** Where "Open" hands the page. Each tool takes the prompt in its own
+ *  address and opens in a new tab; Hearthscale's own scheme asks the
+ *  browser to hand the prompt to the desktop app, so it opens in place. */
 const OPEN_IN = [
   { name: 'ChatGPT', brand: 'openai', url: (p: string) => `https://chatgpt.com/?q=${p}` },
   { name: 'Claude', brand: 'claude', url: (p: string) => `https://claude.ai/new?q=${p}` },
@@ -60,8 +61,9 @@ const OPEN_IN = [
     brand: 'cursor',
     url: (p: string) => `cursor://anysphere.cursor-deeplink/prompt?text=${p}`,
   },
-  { name: 'Hearthscale', brand: null, url: (p: string) => `hearthscale://prompt?text=${p}` },
 ] as const;
+
+const leaves = <DocsIcon name="external-link-line" size={13} />;
 
 /** The key under which this browser remembers a folded sidebar. */
 const FOLDED = 'docs-sidebar-folded';
@@ -759,18 +761,30 @@ function Actions({ page }: { page: DocsPage }) {
         <ChevronDownGlyph size={13} />
       </button>
       {menu && (
-        <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)} minWidth={200}>
+        <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)} minWidth={220}>
+          <MItem
+            icon={<DocsIcon name="file-text-line" size={14} />}
+            label="View as Markdown"
+            trailing={leaves}
+            onClick={() => {
+              setMenu(null);
+              window.open(`${url}.md`, '_blank', 'noopener');
+            }}
+          />
+          <MItem
+            icon={<Mark width={15} height={12} />}
+            label="Open in Hearthscale"
+            onClick={() => {
+              setMenu(null);
+              location.href = `hearthscale://prompt?text=${prompt}`;
+            }}
+          />
           {OPEN_IN.map((target) => (
             <MItem
               key={target.name}
-              icon={
-                target.brand ? (
-                  <BrandMark brand={target.brand} size={14} />
-                ) : (
-                  <Mark width={15} height={12} />
-                )
-              }
+              icon={<BrandMark brand={target.brand} size={14} />}
               label={`Open in ${target.name}`}
+              trailing={leaves}
               onClick={() => {
                 setMenu(null);
                 window.open(target.url(prompt), '_blank', 'noopener');
