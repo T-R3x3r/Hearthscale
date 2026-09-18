@@ -137,9 +137,9 @@ export function DocsNav(props: {
   );
 }
 
-/** The root on screen, and a menu of the rest. Switching lands on the
- *  same page in the other root when it has one, and on its index
- *  otherwise. */
+/** The root on screen in the search field's own frame, and a menu of the
+ *  rest. Switching lands on the same page in the other root when it has
+ *  one, and on its index otherwise. */
 function RootPicker({
   roots,
   current,
@@ -156,15 +156,27 @@ function RootPicker({
   return (
     <>
       <div
-        className="hs-glassbtn hs-hovink hs-inktext hs-nav-back"
-        style={{ margin: '0 4px 8px 0', justifyContent: 'flex-start' }}
+        className="hs-url"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 7,
+          height: 30,
+          margin: '0 4px 8px 0',
+          padding: '0 10px',
+          border: 'var(--bw) solid var(--tipline)',
+          boxSizing: 'border-box',
+          fontSize: 'var(--fs-sm)',
+          color: 'var(--text)',
+          cursor: 'pointer',
+        }}
         onClick={(event) => setMenu(anchorFrom('docs-root', event))}
       >
-        <DocsIcon name={current.icon} size={16} />
+        <DocsIcon name={current.icon} size={14} />
         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {current.title}
         </span>
-        <DocsIcon name="expand-up-down-line" size={14} />
+        <DocsIcon name="expand-up-down-line" size={13} />
       </div>
       {menu && (
         <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)} minWidth={220}>
@@ -173,7 +185,6 @@ function RootPicker({
               key={root.slug}
               icon={<DocsIcon name={root.icon} size={14} />}
               label={root.title}
-              sub={root.description}
               onClick={() => {
                 setMenu(null);
                 const same = root.pages.find((page) => page.slug === root.slug + relative);

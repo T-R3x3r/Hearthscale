@@ -1463,8 +1463,8 @@
    Fumadocs' grid: two gutters that share what is left, the sidebar,
    the page column and the contents column, so the three centre
    themselves and the sidebar hugs the left edge of a wide window. The
-   sidebar carries the coloured field; the page stands on the plain
-   window colour. */
+   coloured field fills everything left of the page column — the gutter
+   and the sidebar — and the page stands on the plain window colour. */
 .docs {
   --docs-side: 268px;
   --docs-toc: 268px;
@@ -1480,6 +1480,17 @@
   background: var(--win);
 }
 
+.docs-side {
+  position: sticky;
+  top: 0;
+  grid-column: 1 / 3;
+  grid-row: 1;
+  height: 100dvh;
+  overflow: hidden;
+  border-right: var(--bw) solid var(--tipline);
+  background: var(--card);
+}
+
 .docs-topbar {
   display: none;
 }
@@ -1492,15 +1503,11 @@
   flex-direction: column;
   height: 100dvh;
   overflow: hidden;
-  isolation: isolate;
-  border-right: var(--bw) solid var(--tipline);
-  background: var(--card);
 }
 
 .docs-field {
   position: absolute;
   inset: 0;
-  z-index: -1;
   overflow: hidden;
   opacity: 0.7;
 }
@@ -1518,6 +1525,12 @@
   justify-content: space-between;
   min-height: 32px;
   margin-bottom: 6px;
+}
+
+/* The lockup carries 15px before its mark; pulled back so the mark
+   lines up with the search field's edge. */
+.docs-sidebar-brand .docs-brand {
+  margin-left: -15px;
 }
 
 .docs-sidebar-brand .hs-icon-button {
@@ -1544,12 +1557,14 @@
   font-size: 14px;
 }
 
-/* The picker between the roots. */
+/* The picker between the roots: the search field's own width, height
+   and corners, holding the root's icon and title. */
 .docs-root {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px;
+  gap: 8px;
+  height: 34px;
+  padding: 0 10px;
   border: var(--bw) solid var(--tipline);
   border-radius: 10px;
   background: var(--hov);
@@ -1565,34 +1580,11 @@
   background: var(--btnhov);
 }
 
-.docs-root-icon {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: var(--bw) solid var(--tipline);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--text);
-}
-
-.docs-root-text {
+.docs-root-title {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.docs-root-title {
   font-size: 14px;
   font-weight: var(--fw-med);
-}
-
-.docs-root-description {
-  font-size: 12.5px;
-  color: var(--mut);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1670,8 +1662,9 @@
 }
 
 .docs-item[data-active='true'] {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
+  background: var(--selection);
+  color: var(--selection-ink);
+  box-shadow: inset 0 1px 0 var(--glossline);
 }
 
 .docs-item > .hs-glyph {
@@ -1705,17 +1698,6 @@
   left: 10px;
   width: 1px;
   background: var(--tipline);
-}
-
-.docs-folder-children[data-depth='1'] > .docs-item[data-active='true']::before,
-.docs-folder-children[data-depth='1'] > .docs-folder > .docs-item[data-active='true']::before {
-  content: '';
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 10px;
-  width: 1px;
-  background: var(--accent);
 }
 
 /* Search results in the chapters' place. */
@@ -1785,30 +1767,6 @@
   min-width: 0;
   max-width: 900px;
   padding: 56px 32px 64px;
-}
-
-.docs-crumbs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 14px;
-  font-size: 13.5px;
-  color: var(--mut);
-}
-
-.docs-crumbs > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.docs-crumbs > span:last-child {
-  color: var(--text);
-}
-
-.docs-crumbs .hs-glyph {
-  color: var(--dim);
 }
 
 .docs-title {
@@ -2135,6 +2093,10 @@
     background: var(--card);
   }
 
+  .docs-side {
+    display: none;
+  }
+
   .docs-sidebar {
     position: fixed;
     top: 0;
@@ -2142,6 +2104,7 @@
     left: 0;
     z-index: 50;
     width: min(320px, 85vw);
+    background: var(--card);
     transform: translateX(-100%);
     transition: transform var(--dur) var(--ease);
   }

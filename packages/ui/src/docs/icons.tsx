@@ -1,7 +1,8 @@
 /**
  * The icons a documentation page or its sidebar may name: Remix Icon names
  * in front matter, `meta.json` and card directives, drawn from the same
- * path table as the shell's own glyphs. `hearthscale` is the mark itself.
+ * path table as the shell's own glyphs. `hearthscale` is the mark itself
+ * in the brand's gold, `hearthscale-mono` the mark in the text colour.
  * The table names every icon the documentation may use; a name outside
  * it draws nothing and throws, so a typo shows in the build.
  */
@@ -16,6 +17,7 @@ export const DOCS_ICONS = new Set([
   docsIcon('align-left'),
   docsIcon('alert-line'),
   docsIcon('apps-2-line'),
+  docsIcon('apps-fill'),
   docsIcon('arrow-left-line'),
   docsIcon('arrow-right-line'),
   docsIcon('book-open-line'),
@@ -53,6 +55,8 @@ export const DOCS_ICONS = new Set([
 /** A documentation icon by name, at `size`. @category Docs */
 export function DocsIcon({ name, size = 16 }: { name: string; size?: number }) {
   if (name === 'hearthscale') return <Mark width={size} height={Math.round(size * 0.8)} />;
+  if (name === 'hearthscale-mono')
+    return <Mark width={size} height={Math.round(size * 0.8)} mono />;
   const d = REMIX[name];
   if (!d || !DOCS_ICONS.has(name)) throw new Error(`docs: no icon named "${name}"`);
   return (

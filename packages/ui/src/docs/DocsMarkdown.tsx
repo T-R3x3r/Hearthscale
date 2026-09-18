@@ -223,7 +223,8 @@ const CALLOUT_ICON: Record<CalloutType, string> = {
 };
 
 /** An aside set apart from the text — a note, a warning, an error, a
- *  success or an idea — with its icon and an optional title. @category Docs */
+ *  success or an idea — with a rail and an icon in the type's colour, and
+ *  an optional title. @category Docs */
 export function Callout({
   type = 'info',
   title,
@@ -235,6 +236,7 @@ export function Callout({
 }) {
   return (
     <div className="hs-docs-callout" data-type={type}>
+      <span className="hs-docs-callout-rail" />
       <span className="hs-docs-callout-icon">
         <DocsIcon name={CALLOUT_ICON[type] ?? CALLOUT_ICON.info} size={16} />
       </span>

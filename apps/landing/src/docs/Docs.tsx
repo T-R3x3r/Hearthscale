@@ -111,12 +111,6 @@ export function Docs({
   const previous = index > 0 ? root.pages[index - 1] : undefined;
   const next = root.pages[index + 1];
   const home = root.pages[0]!;
-  /** The folders above the page and the page itself; a root's own index
-   *  is named once. */
-  const trail =
-    current.crumbs[current.crumbs.length - 1] === current.title
-      ? current.crumbs
-      : [...current.crumbs, current.title];
 
   return (
     <div className="docs" data-drawer={drawer}>
@@ -132,10 +126,12 @@ export function Docs({
         </IconButton>
       </div>
       {drawer && <div className="docs-scrim" onClick={() => setDrawer(false)} />}
-      <aside className="docs-sidebar">
-        <div className="site-field docs-field" aria-hidden="true">
+      <div className="docs-side" aria-hidden="true">
+        <div className="site-field docs-field">
           <div className="site-tint" />
         </div>
+      </div>
+      <aside className="docs-sidebar">
         <div className="docs-sidebar-head">
           <div className="docs-sidebar-brand">
             <a href="/" className="docs-brand" aria-label="Hearthscale">
@@ -189,14 +185,6 @@ export function Docs({
       </aside>
       <main className="docs-main">
         <article className="docs-article">
-          <div className="docs-crumbs">
-            {trail.map((crumb, i) => (
-              <span key={crumb}>
-                {i > 0 && <DocsIcon name="arrow-right-line" size={12} />}
-                {crumb}
-              </span>
-            ))}
-          </div>
           <h1 className="docs-title">{current.title}</h1>
           {current.description && <p className="docs-description">{current.description}</p>}
           <Actions page={current} />
@@ -239,13 +227,8 @@ function RootPicker({
         aria-expanded={menu !== null}
         onClick={(event) => setMenu(anchorFrom('root', event))}
       >
-        <span className="docs-root-icon">
-          <DocsIcon name={current.icon} size={16} />
-        </span>
-        <span className="docs-root-text">
-          <span className="docs-root-title">{current.title}</span>
-          <span className="docs-root-description">{current.description}</span>
-        </span>
+        <DocsIcon name={current.icon} size={16} />
+        <span className="docs-root-title">{current.title}</span>
         <DocsIcon name="expand-up-down-line" size={14} />
       </button>
       {menu && (
