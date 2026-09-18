@@ -49,24 +49,27 @@ export function DocsNav(props: {
   const root = props.manifest ? rootOf(props.manifest, props.slug) : undefined;
   const query = props.query.trim().toLowerCase();
 
-  /** The pages of every root whose title holds the query, and the
-   *  headings that do. */
-  const hits = (props.manifest?.roots ?? []).flatMap((each) =>
-    each.pages.flatMap((page) => {
-      const own = page.title.toLowerCase().includes(query)
-        ? [{ key: page.slug, name: page.title, hash: null as string | null, page }]
-        : [];
-      const headings = page.headings
-        .filter((heading) => heading.text.toLowerCase().includes(query))
-        .map((heading) => ({
-          key: `${page.slug}#${heading.id}`,
-          name: heading.text,
-          hash: heading.id as string | null,
-          page,
-        }));
-      return [...own, ...headings];
-    }),
-  );
+  /** For each root, the pages whose title holds the query and the
+   *  headings that do; a root with none is left out. */
+  const groups = (props.manifest?.roots ?? [])
+    .map((each) => ({
+      root: each,
+      hits: each.pages.flatMap((page) => {
+        const own = page.title.toLowerCase().includes(query)
+          ? [{ key: page.slug, name: page.title, hash: null as string | null, page }]
+          : [];
+        const headings = page.headings
+          .filter((heading) => heading.text.toLowerCase().includes(query))
+          .map((heading) => ({
+            key: `${page.slug}#${heading.id}`,
+            name: heading.text,
+            hash: heading.id as string | null,
+            page,
+          }));
+        return [...own, ...headings];
+      }),
+    }))
+    .filter((group) => group.hits.length > 0);
 
   return (
     <div className="hs-nav-column">
@@ -86,17 +89,21 @@ export function DocsNav(props: {
       )}
       <div className="hs-scroll hs-nav-scroll">
         {query ? (
-          hits.length === 0 ? (
+          groups.length === 0 ? (
             <NavHeader first>Nothing matches</NavHeader>
           ) : (
-            hits.map((hit) => (
-              <Row
-                key={hit.key}
-                name={hit.name}
-                selected={props.slug === hit.page.slug && hit.hash === null}
-                onClick={() => props.onPage(hit.page.slug, hit.hash)}
-                leading={hit.hash ? <DocsIcon name="hashtag" size={13} /> : undefined}
-              />
+            groups.map((group, i) => (
+              <div key={group.root.slug}>
+                <NavHeader first={i === 0}>{group.root.title}</NavHeader>
+                {group.hits.map((hit) => (
+                  <Row
+                    key={hit.key}
+                    name={hit.name}
+                    selected={props.slug === hit.page.slug && hit.hash === null}
+                    onClick={() => props.onPage(hit.page.slug, hit.hash)}
+                  />
+                ))}
+              </div>
             ))
           )
         ) : root ? (

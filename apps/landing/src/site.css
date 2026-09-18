@@ -1527,15 +1527,15 @@
   width: 16px;
 }
 
-/* Fixed to the window and placed where its column is, so folding and
-   swinging are one slide each, with nothing under the sidebar moving
-   it: open, it stands at its column; folded, it waits off the left edge
-   as a card; hovered, the card rests 8px in. */
+/* Open, the sidebar fills its column and moves with it; folded, it is a
+   card waiting off the left edge of the window; hovered, the card rests
+   8px in. The slide between any two of these is drawn in script from
+   the measured positions. */
 .docs-sidebar {
-  position: fixed;
+  position: absolute;
   top: 0;
   bottom: 0;
-  left: var(--docs-slot-left, 0px);
+  left: 0;
   display: flex;
   flex-direction: column;
   width: 268px;
@@ -1543,10 +1543,6 @@
   border: var(--bw) solid transparent;
   border-radius: 0;
   transition:
-    transform var(--dur) var(--ease),
-    left var(--dur) var(--ease),
-    top var(--dur) var(--ease),
-    bottom var(--dur) var(--ease),
     border-radius var(--dur) var(--ease),
     border-color var(--dur) var(--ease),
     background-color var(--dur) var(--ease),
@@ -1554,18 +1550,18 @@
 }
 
 .docs[data-folded='true'] .docs-sidebar {
+  position: fixed;
   top: 8px;
   bottom: 8px;
-  left: 0;
+  left: -268px;
   border-color: var(--tipline);
   border-radius: var(--r-card);
   background: var(--card);
-  transform: translateX(-268px);
 }
 
 .docs[data-hovered='true'] .docs-sidebar {
+  left: 8px;
   box-shadow: var(--shadow-pop);
-  transform: translateX(8px);
 }
 
 /* The panel that stands in for a folded sidebar: open it again, or
@@ -1575,6 +1571,7 @@
   top: 16px;
   left: 16px;
   z-index: 10;
+  zoom: 0.9;
   display: flex;
   gap: 4px;
   padding: 4px;
@@ -2157,8 +2154,7 @@
   display: flex;
   flex-direction: column;
   width: min(720px, calc(100% - 32px));
-  max-height: 70vh;
-  overflow: hidden;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
 }
 
 .docs-search-field {
@@ -2167,6 +2163,7 @@
   gap: 12px;
   padding: 14px 14px 14px 18px;
   border-bottom: var(--bw) solid var(--tipline);
+  border-radius: var(--r-card) var(--r-card) 0 0;
   color: var(--dim);
 }
 
@@ -2232,9 +2229,11 @@
 }
 
 .docs-search-results {
+  max-height: 50vh;
   padding: 4px 8px 8px;
   border-top: var(--bw) solid var(--tipline);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .docs-search-results .docs-item {
@@ -2296,7 +2295,8 @@
   }
 
   .docs-sidebar,
-  .docs[data-folded='true'] .docs-sidebar {
+  .docs[data-folded='true'] .docs-sidebar,
+  .docs[data-hovered='true'] .docs-sidebar {
     position: absolute;
     top: 0;
     bottom: 0;
@@ -2305,7 +2305,7 @@
     border: 0;
     border-radius: 0;
     background: var(--card);
-    transform: none;
+    box-shadow: none;
   }
 
   .docs-drawer-close {

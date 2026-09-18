@@ -3360,13 +3360,14 @@
   border-left: 2px solid var(--tipline);
   color: var(--mut);
 }
-.hs-docs-prose a {
+.hs-shell .hs-docs-prose a {
   color: var(--text);
   text-decoration: underline;
-  text-decoration-color: var(--dim);
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
-.hs-docs-prose a:hover {
+.hs-shell .hs-docs-prose a:hover {
   text-decoration-color: var(--text);
 }
 .hs-docs-prose strong {
@@ -3551,7 +3552,7 @@ h6.hs-docs-heading {
 }
 .hs-docs-code-copy:hover,
 .hs-docs-code-copy[data-copied='true'] {
-  color: var(--accent);
+  color: var(--text);
 }
 
 /* A callout: a card with a rail inside it in the type's colour, the

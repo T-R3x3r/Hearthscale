@@ -93,26 +93,36 @@ export function Docs({
   const [searching, setSearching] = useState(false);
   const hover = useEdgeHover(folded);
   const root = rootOf(current);
-  const slot = useRef<HTMLDivElement>(null);
-  const shell = useRef<HTMLDivElement>(null);
+  const aside = useRef<HTMLElement>(null);
+  const rested = useRef<DOMRect | null>(null);
 
-  // The sidebar is fixed to the window, so it can slide without the grid
-  // moving under it; where it stands while open is where its column is.
-  useLayoutEffect(() => {
-    const el = slot.current;
-    if (!el) return;
-    const place = () =>
-      shell.current?.style.setProperty('--docs-slot-left', `${el.getBoundingClientRect().left}px`);
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(el);
-    observer.observe(document.documentElement);
-    return () => observer.disconnect();
-  }, []);
-
+  // A sidebar this browser folded before opens folded, with no slide:
+  // the fold is where it starts, not a change from somewhere.
   useEffect(() => {
-    setFolded(localStorage.getItem(FOLDED) === 'true');
+    if (localStorage.getItem(FOLDED) === 'true') {
+      rested.current = null;
+      setFolded(true);
+    }
   }, []);
+
+  // Open, the sidebar stands in its column; folded, it waits off the left
+  // edge; hovered, it rests 8px in. Each is a place of its own, and a
+  // change between two of them is one slide from where the sidebar was to
+  // where it now is, whatever the grid does underneath.
+  useLayoutEffect(() => {
+    const el = aside.current;
+    if (!el) return;
+    const next = el.getBoundingClientRect();
+    const prev = rested.current;
+    if (prev && Math.abs(prev.left - next.left) > 0.5) {
+      el.animate([{ transform: `translateX(${prev.left - next.left}px)` }, { transform: 'none' }], {
+        duration: 280,
+        easing: 'cubic-bezier(0.2, 0, 0, 1)',
+      });
+    }
+    rested.current = next;
+  }, [folded, hover.hovered]);
+
   const fold = (next: boolean) => {
     setFolded(next);
     localStorage.setItem(FOLDED, String(next));
@@ -155,7 +165,6 @@ export function Docs({
 
   return (
     <div
-      ref={shell}
       className="docs"
       data-drawer={drawer}
       data-folded={folded}
@@ -178,9 +187,9 @@ export function Docs({
           <div className="site-tint" />
         </div>
       </div>
-      <div ref={slot} className="docs-sidebar-slot">
+      <div className="docs-sidebar-slot">
         {folded && <div className="docs-edge" {...hover.handlers} />}
-        <aside className="docs-sidebar" {...hover.handlers}>
+        <aside ref={aside} className="docs-sidebar" {...hover.handlers}>
           <div className="docs-sidebar-head">
             <div className="docs-sidebar-brand">
               <a href="/" className="docs-brand" aria-label="Hearthscale">
@@ -597,6 +606,17 @@ function SearchDialog({ go, onClose }: { go: (href: string) => void; onClose: ()
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [onClose]);
+  // The page behind the dialog holds still; the gutter it kept for its
+  // scrollbar stays, so nothing shifts.
+  useEffect(() => {
+    const { overflow, scrollbarGutter } = document.documentElement.style;
+    document.documentElement.style.overflow = 'hidden';
+    document.documentElement.style.scrollbarGutter = 'stable';
+    return () => {
+      document.documentElement.style.overflow = overflow;
+      document.documentElement.style.scrollbarGutter = scrollbarGutter;
+    };
+  }, []);
   const open = (href: string) => {
     onClose();
     go(href);
@@ -638,7 +658,6 @@ function SearchDialog({ go, onClose }: { go: (href: string) => void; onClose: ()
             <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)} minWidth={300}>
               <MItem
                 label="All"
-                sub="Every documentation"
                 checked={scope === null}
                 onClick={() => {
                   setScope(null);
@@ -650,7 +669,6 @@ function SearchDialog({ go, onClose }: { go: (href: string) => void; onClose: ()
                   key={root.slug}
                   icon={<RootIcon root={root} size={14} />}
                   label={root.title}
-                  sub={root.description}
                   checked={scope?.slug === root.slug}
                   onClick={() => {
                     setScope(root);
@@ -661,13 +679,11 @@ function SearchDialog({ go, onClose }: { go: (href: string) => void; onClose: ()
             </MenuSurface>
           )}
         </div>
-        <div className="docs-search-results">
-          {query.trim() ? (
+        {query.trim() && (
+          <div className="docs-search-results">
             <Hits query={query} rootSlug={scope?.slug ?? null} go={open} />
-          ) : (
-            <div className="docs-empty">Type to search{scope ? ` in ${scope.title}` : ''}.</div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -956,9 +972,10 @@ function Contents({ page }: { page: DocsPage }) {
 }
 
 /**
- * Which headings are on screen: every one the window shows, and at the
- * very bottom of the page the ones below the fold as well, since the
- * page cannot scroll them any higher.
+ * Which headings the reader is at: every one the window shows; when it
+ * shows none, the last one above the top edge, whose section is being
+ * read; and at the very bottom of the page the ones below the fold as
+ * well, since the page cannot scroll them any higher.
  */
 function useActiveHeadings(ids: string[]): Set<string> {
   const [active, setActive] = useState<Set<string>>(() => new Set(ids.slice(0, 1)));
@@ -969,30 +986,39 @@ function useActiveHeadings(ids: string[]): Set<string> {
       .filter((el): el is HTMLElement => el !== null);
     if (elements.length === 0) return;
     const visible = new Set<string>();
+    const settle = () => {
+      const atBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      if (atBottom) {
+        const below = elements.filter((el) => el.getBoundingClientRect().top > 0);
+        if (below.length > 0) {
+          setActive(new Set(below.map((el) => el.id)));
+          return;
+        }
+      }
+      if (visible.size > 0) {
+        setActive(new Set(ids.filter((id) => visible.has(id))));
+        return;
+      }
+      const above = elements.filter((el) => el.getBoundingClientRect().top <= 0);
+      const reading = above[above.length - 1];
+      if (reading) setActive(new Set([reading.id]));
+    };
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) visible.add(entry.target.id);
           else visible.delete(entry.target.id);
         }
-        if (visible.size > 0) setActive(new Set(ids.filter((id) => visible.has(id))));
+        settle();
       },
       { threshold: 0.9 },
     );
     elements.forEach((el) => observer.observe(el));
-    const edges = () => {
-      const atBottom =
-        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      if (atBottom) {
-        const below = elements.filter((el) => el.getBoundingClientRect().top > 0);
-        if (below.length > 0) setActive(new Set(below.map((el) => el.id)));
-      }
-    };
-    window.addEventListener('scroll', edges, { passive: true });
-    edges();
+    window.addEventListener('scroll', settle, { passive: true });
     return () => {
       observer.disconnect();
-      window.removeEventListener('scroll', edges);
+      window.removeEventListener('scroll', settle);
     };
   }, [key]);
   return active;
