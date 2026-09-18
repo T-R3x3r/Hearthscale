@@ -699,7 +699,7 @@ function Download() {
           className="site-tier-note site-reveal-item"
           style={{ '--delay': '0.2s' } as React.CSSProperties}
         >
-          Windows 10 or 11, and Linux, 64-bit. macOS is coming. Updates itself.
+          Windows 10 or 11, and Linux, 64-bit. macOS is coming.
         </p>
       </section>
       <section className="site-tier site-reveal">
@@ -726,7 +726,8 @@ function Download() {
           className="site-tier-note site-reveal-item"
           style={{ '--delay': '0.2s' } as React.CSSProperties}
         >
-          * Not required to run Hearthscale.
+          Windows 10 or 11, and Linux, 64-bit. macOS is coming.
+          <br />* Not required to run Hearthscale.
         </p>
       </section>
       <section className="site-tier site-reveal">
