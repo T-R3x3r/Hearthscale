@@ -173,7 +173,7 @@ export function DocsView(props: {
             </span>
           </span>
         ))}
-        {page && typeof body === 'object' && body?.slug === page.slug && (
+        {page && (
           <span
             className="hs-glassbtn hs-hovink hs-inktext"
             style={{
@@ -187,8 +187,10 @@ export function DocsView(props: {
               cursor: 'pointer',
             }}
             onClick={() =>
-              props.onAsk(
-                `Read ${DOCS_ORIGIN}${page.path}, I want to ask questions about it. Every page of the documentation is listed at ${DOCS_ORIGIN}/llms.txt, and each one is Markdown at its address with .md appended.\n\n---\n\n${body.text}`,
+              void fetchPage(page).then((text) =>
+                props.onAsk(
+                  `Read ${DOCS_ORIGIN}${page.path}, I want to ask questions about it. Every page of the documentation is listed at ${DOCS_ORIGIN}/llms.txt, and each one is Markdown at its address with .md appended.\n\n---\n\n${text}`,
+                ),
               )
             }
           >
