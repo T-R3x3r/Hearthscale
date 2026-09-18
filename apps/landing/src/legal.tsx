@@ -211,13 +211,13 @@ export const TERMS: LegalText = {
     {
       heading: 'Exclusion of Warranties',
       body: [
-        'THE APPLICATION IS PROVIDED "AS IS" WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.',
+        'The Application is provided "as is" without warranties of any kind, express or implied, including but not limited to warranties of merchantability, fitness for a particular purpose, and non-infringement.',
       ],
     },
     {
       heading: 'Limitation of Liability',
       body: [
-        'TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, HEARTHSCALE SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES ARISING FROM YOUR USE OF OR INABILITY TO USE THE APPLICATION, INCLUDING LOSS OF DATA, LOSS OF PROFITS, OR BUSINESS INTERRUPTION. YOUR SOLE REMEDY FOR DISSATISFACTION WITH THE APPLICATION IS TO STOP USING IT.',
+        'To the maximum extent permitted by applicable law, Hearthscale shall not be liable for any indirect, incidental, special, consequential or punitive damages arising from your use of or inability to use the Application, including loss of data, loss of profits or business interruption. Your sole remedy for dissatisfaction with the Application is to stop using it.',
       ],
     },
     {
