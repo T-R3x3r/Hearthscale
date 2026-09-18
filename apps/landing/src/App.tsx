@@ -6,6 +6,7 @@ import {
   IconButton,
   Lockup,
   Mark,
+  ModeChip,
   MoonGlyph,
   PersonGlyph,
   SunGlyph,
@@ -343,40 +344,35 @@ function Plan({
   name,
   price,
   unit,
-  also,
   action,
   points,
   primary = false,
   delay,
+  control,
 }: {
   name: string;
   price: string;
   unit: string;
-  also?: string;
   action: string;
   points: string[];
   primary?: boolean;
   delay: string;
+  control?: ReactNode;
 }) {
   return (
     <div
       className="site-plan site-glass site-reveal-item"
       style={{ '--delay': delay } as React.CSSProperties}
     >
-      <h3 className="site-plan-name">{name}</h3>
+      <div className="site-plan-head">
+        <h3 className="site-plan-name">{name}</h3>
+        {control}
+      </div>
       <p className="site-plan-price">
         <span className="site-plan-amount">${price}</span>{' '}
         <span className="site-plan-currency">USD</span>
       </p>
-      <p className="site-plan-unit">
-        {unit}
-        {also && (
-          <>
-            <br />
-            {also}
-          </>
-        )}
-      </p>
+      <p className="site-plan-unit">{unit}</p>
       <Button variant={primary ? 'gold' : 'outline'} size="md" fullWidth>
         {action}
       </Button>
@@ -395,59 +391,65 @@ function Plan({
 }
 
 function Pricing() {
+  const [billing, setBilling] = useState<'yearly' | 'monthly'>('yearly');
   return (
     <>
       <section className="site-wrap site-pricing-hero site-reveal">
-        <h1 className="site-h1 site-reveal-item">Free, without the fine print.</h1>
+        <h1 className="site-pricing-title site-reveal-item">Free, for everyone.</h1>
         <p
-          className="site-lead site-reveal-item"
+          className="site-pricing-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          No account to create. Nothing to unlock.
-          <br />
-          Nothing that runs out.
+          No account. Nothing to unlock.
         </p>
         <p
-          className="site-body site-pricing-apps site-reveal-item"
+          className="site-pricing-note site-reveal-item"
           style={{ '--delay': '0.2s' } as React.CSSProperties}
         >
-          Hearthscale is free, and so is Ash, the assistant it comes with. Apps in the Marketplace
-          set their own price: most are free, some are paid, and you pay only for the ones you
-          choose.
+          Hearthscale and Ash, its assistant, are free.
+          <br />
+          Apps in the Marketplace set their own price.
         </p>
       </section>
       <section className="site-wrap site-plans site-reveal">
-        <h2 className="site-h2 site-reveal-item">100% user-supported.</h2>
+        <h2 className="site-pricing-h2 site-reveal-item">100% user-supported.</h2>
         <p
-          className="site-lead site-reveal-item"
+          className="site-pricing-note site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          The people who use Hearthscale are the only ones who fund it.
-          <br />
-          Supporting it is optional for you. A licence is what organisations pay.
+          Optional plans and licences fund the independent development of Hearthscale.
         </p>
         <div className="site-plan-grid">
           <Plan
             name="Supporter"
             price="5"
             unit="Per month"
-            action="Become a supporter"
-            points={[
-              'Optional, for anyone',
-              'Funds development and nothing else',
-              'Cancel whenever you like',
-            ]}
+            action="Support Hearthscale"
+            points={['Funds independent development', 'Cancel any time']}
             primary
             delay="0.2s"
           />
           <Plan
             name="Enterprise"
-            price="20"
-            unit="Per user, per month"
-            also="or $200 per user, per year"
+            price={billing === 'yearly' ? '200' : '20'}
+            unit={billing === 'yearly' ? 'Per user, per year' : 'Per user, per month'}
             action="Get a licence"
-            points={['Required for commercial use', 'Keeps Hearthscale independent']}
+            points={['Required for commercial use', 'Funds independent development']}
             delay="0.3s"
+            control={
+              <div className="site-billing" role="group" aria-label="Billing period">
+                <ModeChip
+                  label="Yearly"
+                  selected={billing === 'yearly'}
+                  onClick={() => setBilling('yearly')}
+                />
+                <ModeChip
+                  label="Monthly"
+                  selected={billing === 'monthly'}
+                  onClick={() => setBilling('monthly')}
+                />
+              </div>
+            }
           />
         </div>
       </section>
@@ -504,12 +506,7 @@ function App({
             <Close os={os} />
           </>
         )}
-        {page === 'pricing' && (
-          <>
-            <Pricing />
-            <Close os={os} />
-          </>
-        )}
+        {page === 'pricing' && <Pricing />}
         {page === 'not-found' && <NotFound />}
       </main>
       <Footer scheme={scheme} onScheme={onScheme} />
