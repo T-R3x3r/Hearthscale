@@ -14,7 +14,8 @@
  * or folder name, `---Label---` for a separator, `...` for every page not
  * named, sorted by title, `[Text](url)` for a link, or `!name` to leave one
  * out. A folder's `index.md` is the folder's own page. A page's front
- * matter may name an `icon` as well. Dates come from
+ * matter names its `title` and `description`, and may name an `icon`.
+ * Dates come from
  * `docs/last-updated.json`, which `scripts/docs-dates.mjs` writes.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -53,16 +54,17 @@ function readPage(
   dates: Record<string, string>,
 ): DocsPage {
   const { data, body } = parseFrontMatter(readFileSync(file, 'utf8'));
-  const title = data.title || slug.split('/').pop() || 'Documentation';
-  const { headings, sections } = outline(body, title);
   const key = relative(ROOT, file).split(sep).join('/');
+  if (!data.title || !data.description)
+    throw new Error(`docs: ${key} names no title or no description in its front matter`);
+  const { headings, sections } = outline(body, data.title);
   const lastModified = dates[key];
   if (!lastModified) throw new Error(`docs: last-updated.json has no date for ${key}`);
   return {
     slug,
     path: pathOf(slug),
     root,
-    title,
+    title: data.title,
     description: data.description,
     icon: data.icon || null,
     body,

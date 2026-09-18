@@ -3789,3 +3789,55 @@ a.hs-docs-card:hover {
 .hs-docs-accordion-body > :last-child {
   margin-bottom: 0;
 }
+
+/* Under a page: the date it was last changed, and the pages either side
+   as cards, two across when both exist. */
+.hs-docs-updated {
+  margin: 0;
+  font-size: 14px;
+  color: var(--mut);
+}
+.hs-docs-pager {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 24px;
+}
+.hs-docs-pager[data-both='true'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.hs-shell .hs-docs-pager-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 16px;
+  border: var(--bw) solid var(--tipline);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 14px;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.hs-docs-pager-card:hover {
+  background: var(--btnhov);
+}
+.hs-docs-pager-card[data-side='next'] {
+  text-align: right;
+}
+.hs-docs-pager-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--fw-med);
+}
+.hs-docs-pager-card[data-side='next'] .hs-docs-pager-name {
+  flex-direction: row-reverse;
+}
+.hs-docs-pager-description {
+  overflow: hidden;
+  color: var(--mut);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

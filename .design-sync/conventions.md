@@ -333,9 +333,9 @@ lighter mark reads better. 92 roles:
 `code` · `image` · `table` · `diagram` · `chart` · `fork` · `branch` · `tune` ·
 `copy` · `close` · `globe` · `graphics` · `memory` · `level-manual` ·
 `level-auto` · `level-skip` · `integrations` · `skills` · `update` ·
-`download` · `progress-1` … `progress-8` · `project-open` · `project-closed` ·
-`project-open-empty` · `project-closed-empty` · `side-wide` · `side-narrow` ·
-`panel-closed` · `panel-open`.
+`download` · `link` · `mail` · `progress-1` … `progress-8` · `project-open` ·
+`project-closed` · `project-open-empty` · `project-closed-empty` · `side-wide` ·
+`side-narrow` · `panel-closed` · `panel-open`.
 
 The last four are the shell's own rectangles rather than Remix marks. The
 window's caption glyphs, the session status mark and the brand are not icons
@@ -354,6 +354,13 @@ roles:
 `back` · `brain` · `camera` · `check` · `chevron-down` · `alert` · `clock` ·
 `code` · `eye` · `globe` · `hammer` · `image` · `keyboard` · `click` ·
 `scroll` · `search` · `pen` · `terminal` · `wrench` · `x`.
+
+**The documentation vocabulary** — `packages/ui/src/docs/icons.tsx`, drawn
+through `<DocsIcon name>`. A documentation page, a `meta.json` and a card
+directive name a Remix icon by its remixicon.com name; the table in that file
+holds every name the documentation uses, and a name outside it fails the
+build. `hearthscale` and `hearthscale-mono` are the mark, in gold and in the
+text colour.
 
 **A mark's size is layout, and layout is the product's.** A theme changes what
 a mark *is*, never how big it is: there is no icon-size token, and every size

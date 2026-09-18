@@ -1,6 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { DOWNLOAD, FAQ, PAGE_TITLE, Site, type Page } from './App.tsx';
-import { docsTitle } from './docs/Docs.tsx';
+import { docsPageAt, docsTitle } from './docs/Docs.tsx';
 import { roots } from 'virtual:hearthscale-docs';
 
 /** A page as HTML, for the build to write into its file. */
@@ -21,7 +21,20 @@ export function docs() {
 /** A page's schema.org structured data, from the same lists the page
  *  renders, so the two cannot disagree. The front page carries its own in
  *  `index.html`; a page without any gets none. */
-export function structuredData(page: Page): string | null {
+export function structuredData(page: Page, path = '/'): string | null {
+  if (page === 'docs') {
+    const doc = docsPageAt(path)!;
+    return JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'TechArticle',
+      headline: doc.title,
+      description: doc.description,
+      url: `https://hearthscale.com${doc.path}`,
+      dateModified: doc.lastModified,
+      isPartOf: { '@id': 'https://hearthscale.com/#website' },
+      publisher: { '@id': 'https://hearthscale.com/#organization' },
+    });
+  }
   if (page === 'pricing') {
     return JSON.stringify({
       '@context': 'https://schema.org',

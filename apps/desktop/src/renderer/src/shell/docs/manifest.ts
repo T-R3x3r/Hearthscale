@@ -3,8 +3,9 @@
  * every root — the desktop app, the server, the command line, the
  * marketplace — with its sidebar tree and its pages and their headings,
  * and each page's Markdown twin stands beside it. Both are read live from
- * the site; the manifest once per run, a page once per run, and a read
- * that fails is forgotten so the next try reads again.
+ * the site, once per run: the manifest when the documentation opens, and
+ * every page straight after it, so a page opens without a wait. A read
+ * that fails is forgotten, so the next try reads again.
  */
 
 export const DOCS_ORIGIN = 'https://hearthscale.com';
@@ -86,6 +87,10 @@ async function read(url: string): Promise<Response> {
 export function fetchManifest(): Promise<DocsManifest> {
   manifest ??= read(`${DOCS_ORIGIN}/docs/manifest.json`)
     .then((response) => response.json() as Promise<DocsManifest>)
+    .then((read) => {
+      for (const root of read.roots) for (const page of root.pages) fetchPage(page).catch(() => {});
+      return read;
+    })
     .catch((error: unknown) => {
       manifest = null;
       throw error;

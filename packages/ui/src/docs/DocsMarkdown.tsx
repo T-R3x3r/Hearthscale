@@ -118,14 +118,20 @@ export function DocsMarkdown({
       const kind = props['data-docs'] ?? props.dataDocs;
       const attr = (name: string): string | undefined =>
         props[`data-${name}`] ?? props[`data${name.charAt(0).toUpperCase()}${name.slice(1)}`];
+      /** An attribute the block cannot do without; a block that leaves it
+       *  out fails the render, and so the build, by name. */
+      const required = (name: string): string => {
+        const value = attr(name);
+        if (value === undefined) throw new Error(`docs: a ${kind} block names no ${name}`);
+        return value;
+      };
       switch (kind) {
         case 'callout': {
           const title = attr('title');
+          const type = attr('type') ?? 'info';
+          if (!(type in CALLOUT_ICON)) throw new Error(`docs: no callout type "${type}"`);
           return (
-            <Callout
-              type={(attr('type') as CalloutType | undefined) ?? 'info'}
-              {...(title && { title })}
-            >
+            <Callout type={type as CalloutType} {...(title && { title })}>
               {children}
             </Callout>
           );
@@ -137,7 +143,7 @@ export function DocsMarkdown({
           const icon = attr('icon');
           return (
             <DocsCard
-              title={attr('title') ?? ''}
+              title={required('title')}
               {...(href && { href })}
               {...(icon && { icon })}
               {...(onNavigate && { onNavigate })}
@@ -149,7 +155,7 @@ export function DocsMarkdown({
         case 'tabs':
           return <Tabs>{children}</Tabs>;
         case 'tab':
-          return <div data-title={attr('title') ?? 'Tab'}>{children}</div>;
+          return <div data-title={required('title')}>{children}</div>;
         case 'steps':
           return <div className="hs-docs-steps">{children}</div>;
         case 'step':
@@ -159,7 +165,7 @@ export function DocsMarkdown({
             <details className="hs-docs-accordion">
               <summary>
                 <ChevronRightGlyph size={14} />
-                {attr('title')}
+                {required('title')}
               </summary>
               <div className="hs-docs-accordion-body">{children}</div>
             </details>
@@ -212,7 +218,7 @@ function heading(depth: 1 | 2 | 3 | 4 | 5 | 6) {
   };
 }
 
-export type CalloutType = 'info' | 'warn' | 'error' | 'success' | 'idea';
+type CalloutType = 'info' | 'warn' | 'error' | 'success' | 'idea';
 
 const CALLOUT_ICON: Record<CalloutType, string> = {
   info: 'information-line',
@@ -224,8 +230,8 @@ const CALLOUT_ICON: Record<CalloutType, string> = {
 
 /** An aside set apart from the text — a note, a warning, an error, a
  *  success or an idea — with a rail and an icon in the type's colour, and
- *  an optional title. @category Docs */
-export function Callout({
+ *  an optional title. */
+function Callout({
   type = 'info',
   title,
   children,
@@ -238,7 +244,7 @@ export function Callout({
     <div className="hs-docs-callout" data-type={type}>
       <span className="hs-docs-callout-rail" />
       <span className="hs-docs-callout-icon">
-        <DocsIcon name={CALLOUT_ICON[type] ?? CALLOUT_ICON.info} size={16} />
+        <DocsIcon name={CALLOUT_ICON[type]} size={16} />
       </span>
       <div className="hs-docs-callout-text">
         {title && <div className="hs-docs-callout-title">{title}</div>}
@@ -249,8 +255,8 @@ export function Callout({
 }
 
 /** A grid of cards, `cols` across on a wide page and one across on a
- *  narrow one. @category Docs */
-export function Cards({ cols = 2, children }: { cols?: number; children: ReactNode }) {
+ *  narrow one. */
+function Cards({ cols = 2, children }: { cols?: number; children: ReactNode }) {
   return (
     <div className="hs-docs-cards" style={{ '--cols': cols } as React.CSSProperties}>
       {children}
@@ -259,8 +265,8 @@ export function Cards({ cols = 2, children }: { cols?: number; children: ReactNo
 }
 
 /** One card in a grid: an icon, a title, a description, and where it
- *  leads. @category Docs */
-export function DocsCard({
+ *  leads. */
+function DocsCard({
   title,
   href,
   icon,
@@ -301,10 +307,10 @@ export function DocsCard({
 }
 
 /** Panels shown one at a time, chosen by the `data-title` each child
- *  carries. @category Docs */
-export function Tabs({ children }: { children: ReactNode }) {
+ *  carries. */
+function Tabs({ children }: { children: ReactNode }) {
   const panels = Children.toArray(children).filter(isValidElement) as ReactElement<{
-    'data-title'?: string;
+    'data-title': string;
     children?: ReactNode;
   }>[];
   const [selected, setSelected] = useState(0);
@@ -320,7 +326,7 @@ export function Tabs({ children }: { children: ReactNode }) {
             className="hs-docs-tab"
             onClick={() => setSelected(index)}
           >
-            {panel.props['data-title'] ?? `Tab ${index + 1}`}
+            {panel.props['data-title']}
           </button>
         ))}
       </div>
@@ -335,9 +341,9 @@ export function Tabs({ children }: { children: ReactNode }) {
  * A code block: the code in its language's colours once the highlighter
  * has them, plain until then; a title bar when the fence names one; line
  * numbers on request; and a copy button, in the bar or floating in the
- * corner. @category Docs
+ * corner.
  */
-export function DocsCode({
+function DocsCode({
   code,
   language,
   title,
@@ -376,7 +382,7 @@ export function DocsCode({
         style={firstLine === undefined ? undefined : { counterReset: `line ${firstLine - 1}` }}
       >
         {html ? (
-          <div className="hs-docs-code-lit" dangerouslySetInnerHTML={{ __html: html }} />
+          <div dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
           <pre>
             <code>

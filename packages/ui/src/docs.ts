@@ -6,11 +6,6 @@ export {
   markdownTwin,
   outline,
   parseFrontMatter,
-  remarkCodeTabs,
-  remarkDocsDirectives,
-  remarkHeadingIds,
-  slugify,
-  type FrontMatter,
   type Heading,
   type Section,
 } from './docs/content.js';

@@ -14,22 +14,15 @@
     },
     "providers": {
       "path": "app/extend/models",
-      "rows": [
-        "device"
-      ]
+      "rows": ["device"]
     },
     "connectors": {
       "path": "app/extend/connectors",
-      "rows": [
-        "plugins"
-      ]
+      "rows": ["plugins"]
     },
     "permissions": {
       "path": "app/settings/permissions",
-      "rows": [
-        "sandbox",
-        "level"
-      ]
+      "rows": ["sandbox", "level"]
     },
     "schedules": {
       "path": "app/use/schedules",

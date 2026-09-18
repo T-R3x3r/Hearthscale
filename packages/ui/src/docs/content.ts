@@ -12,7 +12,7 @@ import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 import type { Root } from 'mdast';
 
-export interface FrontMatter {
+interface FrontMatter {
   title: string;
   description: string;
   /** Every other key the front matter carries, as written. */
@@ -38,7 +38,7 @@ export function parseFrontMatter(source: string): { data: FrontMatter; body: str
 }
 
 /** A heading's id from its text, the way GitHub makes one. */
-export function slugify(text: string): string {
+function slugify(text: string): string {
   return text
     .toLowerCase()
     .replace(/<[^>]+>/g, '')
@@ -175,7 +175,7 @@ export function markdownTwin(
   origin: string,
 ): string {
   const body = page.body.replace(/!\[([^\]]*)\]\(\//g, `![$1](${origin}/`);
-  return `# ${page.title}\n\n${page.description ? `${page.description}\n\n` : ''}${body}`;
+  return `# ${page.title}\n\n${page.description}\n\n${body}`;
 }
 
 export interface Heading {
@@ -207,7 +207,7 @@ export function outline(body: string, title: string): { headings: Heading[]; sec
   const sections: Section[] = [{ id: '', heading: title, text: '' }];
   for (const node of tree.children) {
     if (node.type === 'heading') {
-      const id = String((node.data?.hProperties as { id?: string } | undefined)?.id ?? '');
+      const { id } = node.data!.hProperties as { id: string };
       const text = textOf(node).trim();
       headings.push({ depth: node.depth, id, text });
       sections.push({ id, heading: text, text: '' });

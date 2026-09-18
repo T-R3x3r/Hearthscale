@@ -49,24 +49,22 @@ export function siteRouter(dist: string): Router {
     for (const alias of aliases) router.get(alias, (_req, res) => res.redirect(301, path));
   }
 
-  // The documentation: `/docs` and `/docs/<page>` are files under `docs/`
-  // in the build, each with its Markdown beside it; a trailing slash or an
-  // `.html` redirects to the page's one address. The pages are public, and
-  // the desktop client reads the manifest and the Markdown from its own
-  // origin, so every reader may fetch them.
+  // The documentation: `/docs/<page>` is a file under `docs/` in the
+  // build, with its Markdown beside it; `/docs` leads to the first page,
+  // and a trailing slash or an `.html` redirects to the page's one
+  // address. The pages are public, and the desktop client reads the
+  // manifest and the Markdown from its own origin, so every reader may
+  // fetch them.
   router.use((req, res, next) => {
     if (req.path.startsWith('/docs/')) res.setHeader('Access-Control-Allow-Origin', '*');
     next();
   });
-  router.get('/docs', (_req, res) => res.redirect(301, '/docs/app'));
-  router.get(/^\/docs(?:\/(.+?))?(\/|\.html)$/, (req, res) => {
-    const slug = req.params[0];
-    res.redirect(301, slug ? `/docs/${slug}` : '/docs');
-  });
-  router.get(/^\/docs(?:\/(.+))?$/, (req, res, next) => {
-    const slug = req.params[0] ?? 'index';
-    if (slug.endsWith('.md') || slug.endsWith('.json')) return next();
-    const file = join(dist, 'docs', `${slug}.html`);
+  router.get(['/docs', '/docs/'], (_req, res) => res.redirect(301, '/docs/app'));
+  router.get(/^\/docs\/(.+?)(\/|\.html)$/, (req, res) =>
+    res.redirect(301, `/docs/${req.params[0]}`),
+  );
+  router.get(/^\/docs\/(.+)$/, (req, res, next) => {
+    const file = join(dist, 'docs', `${req.params[0]}.html`);
     if (!existsSync(file)) return next();
     res.setHeader('Vary', 'Accept');
     res.sendFile(prefersMarkdown(req.get('accept')) ? file.replace(/\.html$/, '.md') : file);

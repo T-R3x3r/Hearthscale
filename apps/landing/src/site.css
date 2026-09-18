@@ -1904,12 +1904,6 @@
   border-top: var(--bw) solid var(--tipline);
 }
 
-.docs-updated {
-  margin: 0;
-  font-size: 14px;
-  color: var(--mut);
-}
-
 .docs-feedback {
   display: flex;
   flex-direction: column;
@@ -2001,57 +1995,6 @@
   border: var(--bw) solid var(--tipline);
   border-radius: 12px;
   background: var(--card);
-}
-
-.docs-pager {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  margin-top: 24px;
-}
-
-.docs-pager[data-both='true'] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.docs-pager-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 16px;
-  border: var(--bw) solid var(--tipline);
-  border-radius: 12px;
-  background: var(--card);
-  color: var(--text);
-  font-size: 14px;
-  text-decoration: none;
-  transition: background-color var(--dur-fast) var(--ease);
-}
-
-.docs-pager-card:hover {
-  background: var(--btnhov);
-}
-
-.docs-pager-card[data-side='next'] {
-  text-align: right;
-}
-
-.docs-pager-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: var(--fw-med);
-}
-
-.docs-pager-card[data-side='next'] .docs-pager-name {
-  flex-direction: row-reverse;
-}
-
-.docs-pager-description {
-  color: var(--mut);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* The contents column. */
@@ -2321,10 +2264,6 @@
 
   .docs-article {
     padding: 24px 16px 48px;
-  }
-
-  .docs-pager[data-both='true'] {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 

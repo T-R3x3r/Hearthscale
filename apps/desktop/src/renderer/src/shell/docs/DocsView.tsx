@@ -11,19 +11,14 @@ import {
   Button,
   DocsIcon,
   DocsMarkdown,
+  DocsPager,
+  DocsUpdated,
   SideNarrowGlyph,
   SideWideGlyph,
   Tip,
 } from '@hearthscale/ui';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
-import {
-  DOCS_ORIGIN,
-  fetchPage,
-  pageOf,
-  rootOf,
-  type DocsManifest,
-  type DocsPageEntry,
-} from './manifest.ts';
+import { DOCS_ORIGIN, fetchPage, pageOf, rootOf, type DocsManifest } from './manifest.ts';
 
 export function DocsView(props: {
   /** The site's manifest, `failed` while it could not be read, null while
@@ -118,27 +113,10 @@ export function DocsView(props: {
     ) : body?.slug !== page.slug ? null : (
       <>
         <DocsMarkdown source={body.text} onNavigate={navigate} onExternal={navigate} />
-        <span
-          className="hs-search-summary"
-          style={{ marginTop: 32, paddingTop: 16, borderTop: 'var(--bw) solid var(--tipline)' }}
-        >
-          Last updated on{' '}
-          {new Date(page.lastModified).toLocaleDateString(undefined, { dateStyle: 'long' })}
-        </span>
-        {(previous || next) && (
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns:
-                previous && next ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)',
-              gap: 12,
-              marginTop: 16,
-            }}
-          >
-            {previous && <PagerCard page={previous} side="previous" onPage={props.onPage} />}
-            {next && <PagerCard page={next} side="next" onPage={props.onPage} />}
-          </div>
-        )}
+        <div style={{ marginTop: 32, paddingTop: 16, borderTop: 'var(--bw) solid var(--tipline)' }}>
+          <DocsUpdated date={page.lastModified} />
+        </div>
+        <DocsPager {...(previous && { previous })} {...(next && { next })} onNavigate={navigate} />
       </>
     );
 
@@ -155,7 +133,7 @@ export function DocsView(props: {
         </span>
         <span
           className="hs-hovbox hs-settings-home"
-          onClick={() => props.onPage(root?.slug ?? 'app', null)}
+          onClick={() => root && props.onPage(root.slug, null)}
         >
           <span className="hs-settings-home-mark">
             <DocsIcon name="book-open-line" size={17} />
@@ -203,60 +181,6 @@ export function DocsView(props: {
         <div className="hs-settings-content">{content}</div>
       </div>
     </>
-  );
-}
-
-/** The page before or after this one, as a card that names it. */
-function PagerCard({
-  page,
-  side,
-  onPage,
-}: {
-  page: DocsPageEntry;
-  side: 'previous' | 'next';
-  onPage: (slug: string, hash: string | null) => void;
-}) {
-  return (
-    <div
-      className="hs-hovbox"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 4,
-        minWidth: 0,
-        padding: 14,
-        border: 'var(--bw) solid var(--tipline)',
-        borderRadius: 'var(--r-card)',
-        background: 'var(--card)',
-        textAlign: side === 'next' ? 'right' : 'left',
-        cursor: 'pointer',
-      }}
-      onClick={() => onPage(page.slug, null)}
-    >
-      <span
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 6,
-          flexDirection: side === 'next' ? 'row-reverse' : 'row',
-          fontWeight: 'var(--fw-med)',
-        }}
-      >
-        <DocsIcon name={side === 'previous' ? 'arrow-left-line' : 'arrow-right-line'} size={14} />
-        {page.title}
-      </span>
-      <span
-        className="hs-search-summary"
-        style={{
-          display: 'block',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {page.description || (side === 'previous' ? 'Previous page' : 'Next page')}
-      </span>
-    </div>
   );
 }
 

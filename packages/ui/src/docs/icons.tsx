@@ -3,8 +3,9 @@
  * in front matter, `meta.json` and card directives, drawn from the same
  * path table as the shell's own glyphs. `hearthscale` is the mark itself
  * in the brand's gold, `hearthscale-mono` the mark in the text colour.
- * The table names every icon the documentation may use; a name outside
- * it draws nothing and throws, so a typo shows in the build.
+ * The table names every icon the documentation uses; a page that needs
+ * another adds its name here. A name outside it throws, so a typo shows
+ * in the build.
  */
 import { Mark } from '../Logo.js';
 import { REMIX } from '../remix-paths.js';
@@ -26,32 +27,18 @@ export const DOCS_ICONS = new Set([
   docsIcon('check-line'),
   docsIcon('checkbox-circle-line'),
   docsIcon('close-circle-line'),
-  docsIcon('cpu-line'),
   docsIcon('download-2-line'),
   docsIcon('expand-up-down-line'),
   docsIcon('external-link-line'),
   docsIcon('file-text-line'),
-  docsIcon('folder-line'),
-  docsIcon('global-line'),
   docsIcon('hashtag'),
   docsIcon('information-line'),
-  docsIcon('keyboard-line'),
-  docsIcon('layout-line'),
   docsIcon('lightbulb-line'),
   docsIcon('link'),
-  docsIcon('lock-line'),
-  docsIcon('palette-line'),
-  docsIcon('plug-line'),
-  docsIcon('rocket-line'),
-  docsIcon('server-line'),
-  docsIcon('settings-3-line'),
   docsIcon('shield-check-line'),
-  docsIcon('store-2-line'),
   docsIcon('terminal-line'),
   docsIcon('thumb-down-line'),
   docsIcon('thumb-up-line'),
-  docsIcon('time-line'),
-  docsIcon('user-line'),
 ]);
 
 /** A documentation icon by name, at `size`. @category Docs */

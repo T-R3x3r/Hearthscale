@@ -4,7 +4,8 @@
  * page, so a fetch without JavaScript reads the whole page; writes each page
  * as Markdown beside it, for readers that ask for text; writes the
  * missing-page as `404.html`, with no canonical address and no indexing; and
- * writes the sitemap with today's date. Runs after `vite build` has produced
+ * writes the sitemap, a site page dated today and a docs page the day it was
+ * last committed. Runs after `vite build` has produced
  * `dist/` and the build-time render bundle in the temp folder named in
  * `vite.config.ts`.
  */
@@ -123,11 +124,11 @@ mkdirSync(new URL('docs/', dist), { recursive: true });
 for (const page of docsPages) {
   const file = `docs/${page.slug}`;
   mkdirSync(new URL(`${file}/..`, dist), { recursive: true });
-  const description = page.description || `${page.title}, in the Hearthscale documentation.`;
+  const description = escape(page.description);
   const doc = shell
     .replace(mount, `<div id="root" data-page="docs">${render('docs', page.path)}</div>`)
     .replace(/<title>[^<]*<\/title>/, `<title>${escape(title('docs', page.path))}</title>`)
-    .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${escape(description)}$2`)
+    .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${description}$2`)
     .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${ORIGIN}${page.path}$2`)
     .replace(
       /(<link rel="alternate" type="text\/markdown" href=")[^"]*(")/,
@@ -138,19 +139,16 @@ for (const page of docsPages) {
       /(<meta property="og:title" content=")[^"]*(")/,
       `$1${escape(title('docs', page.path))}$2`,
     )
-    .replace(
-      /(<meta\s+property="og:description"\s+content=")[^"]*(")/,
-      `$1${escape(description)}$2`,
-    )
+    .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${description}$2`)
     .replace(
       /(<meta name="twitter:title" content=")[^"]*(")/,
       `$1${escape(title('docs', page.path))}$2`,
     )
+    .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${description}$2`)
     .replace(
-      /(<meta\s+name="twitter:description"\s+content=")[^"]*(")/,
-      `$1${escape(description)}$2`,
-    )
-    .replace(/\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/, '');
+      /<script type="application\/ld\+json">[\s\S]*?<\/script>/,
+      () => `<script type="application/ld+json">${structuredData('docs', page.path)}</script>`,
+    );
   writeFileSync(new URL(`${file}.html`, dist), doc);
   writeFileSync(new URL(`${file}.md`, dist), markdownTwin(page, ORIGIN));
 }
@@ -193,15 +191,20 @@ const missing = shell
   );
 writeFileSync(new URL('404.html', dist), missing);
 
+// The sitemap dates a site page today, the day it was built, and a docs
+// page the day it was last committed.
 const today = new Date().toISOString().slice(0, 10);
 writeFileSync(
   new URL('sitemap.xml', dist),
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[...PAGES.filter(({ index = true }) => index), ...docsPages]
+${[
+  ...PAGES.filter(({ index = true }) => index).map(({ path }) => [path, today]),
+  ...docsPages.map((page) => [page.path, page.lastModified.slice(0, 10)]),
+]
   .map(
-    ({ path }) =>
-      `  <url>\n    <loc>${ORIGIN}${path}</loc>\n    <lastmod>${today}</lastmod>\n  </url>`,
+    ([path, date]) =>
+      `  <url>\n    <loc>${ORIGIN}${path}</loc>\n    <lastmod>${date}</lastmod>\n  </url>`,
   )
   .join('\n')}
 </urlset>
@@ -235,9 +238,7 @@ ${roots
   .map(
     (root) =>
       `\n### ${root.title}\n\n${root.pages
-        .map(
-          (page) => `- [${page.title}](${ORIGIN}${page.path}): ${page.description || page.title}`,
-        )
+        .map((page) => `- [${page.title}](${ORIGIN}${page.path}): ${page.description}`)
         .join('\n')}`,
   )
   .join('\n')}

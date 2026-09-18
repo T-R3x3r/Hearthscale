@@ -14,6 +14,8 @@ import {
   CopyGlyph,
   DocsIcon,
   DocsMarkdown,
+  DocsPager,
+  DocsUpdated,
   ChevronDownGlyph,
   IconButton,
   Lockup,
@@ -29,6 +31,7 @@ import {
   anchorFrom,
   type MenuAnchor,
 } from '@hearthscale/ui';
+import { markdownTwin } from '@hearthscale/ui/docs';
 import { pages, roots } from 'virtual:hearthscale-docs';
 import type { DocsNode, DocsPage, DocsRoot } from './model.ts';
 
@@ -68,15 +71,14 @@ const leaves = <DocsIcon name="external-link-line" size={13} />;
 /** The key under which this browser remembers a folded sidebar. */
 const FOLDED = 'docs-sidebar-folded';
 
-const SIDEBAR = 268;
-const CONTENT = 1016;
+const ORIGIN = 'https://hearthscale.com';
 
 /** Where the open sidebar's left edge rests: after the gutter the grid
  *  leaves when the window is wider than the sidebar, the page column and
- *  the contents column together. */
-function openSidebarLeft(el: HTMLElement): number {
-  const width = el.closest('.docs')?.clientWidth ?? window.innerWidth;
-  return Math.max(0, (width - SIDEBAR - CONTENT - SIDEBAR) / 2);
+ *  the contents column together, whose width the stylesheet names. */
+function openSidebarLeft(docs: HTMLElement): number {
+  const width = parseFloat(getComputedStyle(docs).getPropertyValue('--docs-width'));
+  return Math.max(0, (docs.clientWidth - width) / 2);
 }
 
 const rootOf = (page: DocsPage): DocsRoot => roots.find((root) => root.slug === page.root)!;
@@ -105,6 +107,7 @@ export function Docs({
   const [folded, setFolded] = useState(false);
   const [searching, setSearching] = useState(false);
   const root = rootOf(current);
+  const shell = useRef<HTMLDivElement>(null);
   const aside = useRef<HTMLElement>(null);
   /** Where the sidebar's left edge is meant to be, or null before it has
    *  stood anywhere. */
@@ -130,8 +133,8 @@ export function Docs({
   // column opens under it at the same time.
   useLayoutEffect(() => {
     const el = aside.current;
-    if (!el) return;
-    const target = folded ? (hover.hovered ? 8 : -SIDEBAR) : openSidebarLeft(el);
+    if (!el || !shell.current) return;
+    const target = folded ? (hover.hovered ? 8 : -el.offsetWidth) : openSidebarLeft(shell.current);
     const prev = rested.current;
     rested.current = target;
     if (slide.current?.target === target) return;
@@ -204,6 +207,7 @@ export function Docs({
 
   return (
     <div
+      ref={shell}
       className="docs"
       data-drawer={drawer}
       data-folded={folded}
@@ -298,17 +302,14 @@ export function Docs({
       <main className="docs-main">
         <article className="docs-article">
           <h1 className="docs-title">{current.title}</h1>
-          {current.description && <p className="docs-description">{current.description}</p>}
+          <p className="docs-description">{current.description}</p>
           <Actions page={current} />
           <DocsMarkdown key={current.slug} source={current.body} onNavigate={go} />
           <div className="docs-foot">
-            <LastUpdated date={current.lastModified} />
+            <DocsUpdated date={current.lastModified} />
             <Feedback key={current.slug} path={current.path} />
           </div>
-          <div className="docs-pager" data-both={Boolean(previous && next)}>
-            {previous && <PagerCard page={previous} side="previous" go={go} />}
-            {next && <PagerCard page={next} side="next" go={go} />}
-          </div>
+          <DocsPager {...(previous && { previous })} {...(next && { next })} onNavigate={go} />
         </article>
       </main>
       <Contents key={current.slug} page={current} />
@@ -734,7 +735,7 @@ function SearchDialog({ go, onClose }: { go: (href: string) => void; onClose: ()
 function Actions({ page }: { page: DocsPage }) {
   const [copied, setCopied] = useState(false);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
-  const url = `https://hearthscale.com${page.path}`;
+  const url = `${ORIGIN}${page.path}`;
   const prompt = encodeURIComponent(PROMPT(url));
   return (
     <div className="docs-actions">
@@ -742,9 +743,7 @@ function Actions({ page }: { page: DocsPage }) {
         type="button"
         className="docs-action"
         onClick={() => {
-          void navigator.clipboard.writeText(
-            `# ${page.title}\n\n${page.description ? `${page.description}\n\n` : ''}${page.body}`,
-          );
+          void navigator.clipboard.writeText(markdownTwin(page, ORIGIN));
           setCopied(true);
           setTimeout(() => setCopied(false), 1500);
         }}
@@ -796,16 +795,6 @@ function Actions({ page }: { page: DocsPage }) {
       )}
     </div>
   );
-}
-
-/** When the page was last committed, in the reader's own locale — set
- *  after mount, so the built page and the browser never disagree. */
-function LastUpdated({ date }: { date: string }) {
-  const [text, setText] = useState('');
-  useEffect(() => {
-    setText(new Date(date).toLocaleDateString(undefined, { dateStyle: 'long' }));
-  }, [date]);
-  return <p className="docs-updated">Last updated on {text}</p>;
 }
 
 /**
@@ -906,36 +895,6 @@ function Feedback({ path }: { path: string }) {
         </form>
       )}
     </div>
-  );
-}
-
-function PagerCard({
-  page,
-  side,
-  go,
-}: {
-  page: DocsPage;
-  side: 'previous' | 'next';
-  go: (href: string) => void;
-}) {
-  return (
-    <a
-      href={page.path}
-      className="docs-pager-card"
-      data-side={side}
-      onClick={(e) => {
-        e.preventDefault();
-        go(page.path);
-      }}
-    >
-      <span className="docs-pager-name">
-        <DocsIcon name={side === 'previous' ? 'arrow-left-line' : 'arrow-right-line'} size={15} />
-        {page.title}
-      </span>
-      <span className="docs-pager-description">
-        {page.description || (side === 'previous' ? 'Previous page' : 'Next page')}
-      </span>
-    </a>
   );
 }
 
@@ -1052,18 +1011,14 @@ function useActiveHeadings(ids: string[]): Set<string> {
         current.size === next.size && [...next].every((id) => current.has(id)) ? current : next,
       );
     };
-    measure();
-    const frame = requestAnimationFrame(measure);
-    window.addEventListener('scroll', measure, { passive: true });
-    window.addEventListener('resize', measure);
-    const article = document.querySelector('.docs-article');
+    // Observing the article measures once at once, and again whenever
+    // its layout changes.
     const resized = new ResizeObserver(measure);
-    if (article) resized.observe(article);
+    resized.observe(document.querySelector('.docs-article')!);
+    window.addEventListener('scroll', measure, { passive: true });
     return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', measure);
-      window.removeEventListener('resize', measure);
       resized.disconnect();
+      window.removeEventListener('scroll', measure);
     };
   }, [key]);
   return active;
