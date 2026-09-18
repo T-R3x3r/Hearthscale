@@ -4,7 +4,6 @@ import {
   Button,
   CheckGlyph,
   ChevronDownGlyph,
-  CopyGlyph,
   IconButton,
   Lockup,
   Mark,
@@ -13,7 +12,6 @@ import {
   MoonGlyph,
   PersonGlyph,
   SunGlyph,
-  TerminalGlyph,
   ThemeRoot,
   type Brand,
 } from '@hearthscale/ui';
@@ -586,62 +584,40 @@ function Pricing() {
   );
 }
 
-/** One line that installs on a machine with no desktop. Each address is
- *  served by the site. */
+/** The one-line installs for a machine with no desktop, by daemon. The
+ *  site serves none of these addresses yet, and the page says so. */
 const INSTALL: { name: string; lines: { os: Os[]; label: string; command: string }[] }[] = [
   {
-    name: 'Hearthscale, without the app',
+    name: 'hearthp, the platform daemon',
     lines: [
       {
         os: ['macOS', 'Linux'],
         label: 'macOS and Linux',
-        command: 'curl -fsSL https://hearthscale.com/install.sh | sh',
+        command: 'curl -fsSL https://hearthscale.com/install-hearthp.sh | sh',
       },
       {
         os: ['Windows'],
         label: 'Windows',
-        command: 'irm https://hearthscale.com/install.ps1 | iex',
+        command: 'irm https://hearthscale.com/install-hearthp.ps1 | iex',
       },
     ],
   },
   {
-    name: 'Hearthscale Server',
+    name: 'hearthd, the server',
     lines: [
       {
         os: ['macOS', 'Linux'],
         label: 'macOS and Linux',
-        command: 'curl -fsSL https://hearthscale.com/install-server.sh | sh',
+        command: 'curl -fsSL https://hearthscale.com/install-hearthd.sh | sh',
       },
       {
         os: ['Windows'],
         label: 'Windows',
-        command: 'irm https://hearthscale.com/install-server.ps1 | iex',
+        command: 'irm https://hearthscale.com/install-hearthd.ps1 | iex',
       },
     ],
   },
 ];
-
-/** Puts the text on the clipboard, and shows a check for a moment. */
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1500);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  return (
-    <IconButton
-      size="sm"
-      aria-label="Copy the command"
-      onClick={() => {
-        void navigator.clipboard.writeText(text);
-        setCopied(true);
-      }}
-    >
-      {copied ? <CheckGlyph size={14} /> : <CopyGlyph size={14} />}
-    </IconButton>
-  );
-}
 
 function Command({ os, label, command }: { os: Os[]; label: string; command: string }) {
   return (
@@ -656,9 +632,39 @@ function Command({ os, label, command }: { os: Os[]; label: string; command: str
       </p>
       <div className="site-cmd-line">
         <pre>{command}</pre>
-        <CopyButton text={command} />
+        <small>Coming soon</small>
       </div>
     </div>
+  );
+}
+
+/**
+ * The tile a download is known by, alive under the pointer: the tile grows
+ * a little, a soft light follows the pointer across it, the glow beneath
+ * the mark warms, and the bars catch a reflection of their own. The
+ * pointer's place is written to the tile as two lengths in its own
+ * coordinates, scale and all.
+ */
+function Tile({ kind }: { kind: 'app' | 'server' }) {
+  return (
+    <span
+      className="site-tier-icon"
+      data-kind={kind}
+      onPointerMove={(event) => {
+        const tile = event.currentTarget;
+        const box = tile.getBoundingClientRect();
+        const scale = box.width / tile.offsetWidth;
+        tile.style.setProperty('--mx', `${(event.clientX - box.left) / scale}px`);
+        tile.style.setProperty('--my', `${(event.clientY - box.top) / scale}px`);
+      }}
+    >
+      <span className="site-tier-mark">
+        <Mark width={100} height={78} mono={kind === 'server'} />
+      </span>
+      <span className="site-tier-sheen" aria-hidden="true">
+        <Mark width={100} height={78} mono />
+      </span>
+    </span>
   );
 }
 
@@ -670,16 +676,21 @@ function Stack({ name, links }: { name: string; links: Partial<Record<Os, string
     <div className="site-stack">
       {platforms.map((os) => {
         const href = links[os];
-        const label = `${name} for ${os}`;
+        const row = (
+          <>
+            <span className="site-stack-mark">
+              <PlatformMark os={os} />
+            </span>
+            {name} for {os}
+          </>
+        );
         return href ? (
           <a key={os} href={href} className="site-glass-link">
-            <PlatformMark os={os} />
-            {label}
+            {row}
           </a>
         ) : (
           <span key={os} className="site-glass-link site-soon">
-            <PlatformMark os={os} />
-            {label}
+            {row}
             <small>Coming soon</small>
           </span>
         );
@@ -692,9 +703,9 @@ function Download() {
   return (
     <div className="site-download">
       <section className="site-tier site-reveal">
-        <span className="site-tier-icon site-reveal-item" data-kind="app">
-          <Mark width={88} height={69} />
-        </span>
+        <div className="site-reveal-item">
+          <Tile kind="app" />
+        </div>
         <h1
           className="site-tier-title site-reveal-item"
           style={{ '--delay': '0.05s' } as React.CSSProperties}
@@ -705,7 +716,8 @@ function Download() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          The desktop app. Free.
+          The free desktop app, with Hearthscale Server bundled in. One install, and local AI models
+          run on this device.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
           <Stack name="Hearthscale" links={DOWNLOAD} />
@@ -718,9 +730,9 @@ function Download() {
         </p>
       </section>
       <section className="site-tier site-reveal">
-        <span className="site-tier-icon site-reveal-item" data-kind="server">
-          <Mark width={88} height={69} mono />
-        </span>
+        <div className="site-reveal-item">
+          <Tile kind="server" />
+        </div>
         <h2
           className="site-tier-title site-reveal-item"
           style={{ '--delay': '0.05s' } as React.CSSProperties}
@@ -731,33 +743,27 @@ function Download() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          The engine and its dashboard, without the app, for the machine that runs your models.
+          Hearthscale Server on its own. It turns any device into a server that serves AI models to
+          Hearthscale clients. Not needed to run Hearthscale.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
           <Stack name="Server" links={SERVER_DOWNLOAD} />
         </div>
       </section>
       <section className="site-tier site-reveal">
-        <span className="site-tier-icon site-reveal-item" data-kind="cli">
-          <TerminalGlyph size={56} />
-        </span>
-        <h2
-          className="site-tier-title site-reveal-item"
-          style={{ '--delay': '0.05s' } as React.CSSProperties}
-        >
-          Install from the command line
-        </h2>
+        <h2 className="site-tier-title site-reveal-item">Install from the command line</h2>
         <p
           className="site-tier-lead site-reveal-item"
-          style={{ '--delay': '0.1s' } as React.CSSProperties}
+          style={{ '--delay': '0.05s' } as React.CSSProperties}
         >
-          For machines with no desktop: servers, cloud instances and CI.
+          For advanced users: headless installs of the server and of the client's backend, for
+          servers and cloud instances.
         </p>
         {INSTALL.map(({ name, lines }, index) => (
           <div
             key={name}
             className="site-cmd-group site-reveal-item"
-            style={{ '--delay': `${0.15 + index * 0.05}s` } as React.CSSProperties}
+            style={{ '--delay': `${0.1 + index * 0.05}s` } as React.CSSProperties}
           >
             <h3>{name}</h3>
             {lines.map((line) => (

@@ -883,15 +883,89 @@
 }
 
 /* The tile each download is known by: the app's white tile with the gold
-   mark, the Server's dark tile with the white mark, and a glass tile for
-   the command line. */
+   mark, the Server's dark tile with the white mark. Under the pointer the
+   tile grows a little; a light follows the pointer across it; the glow
+   beneath the mark warms; and the bars catch a reflection. */
 .site-tier-icon {
+  --mx: 50%;
+  --my: 50%;
+  position: relative;
   display: grid;
   place-items: center;
-  width: 128px;
-  height: 128px;
+  width: 136px;
+  height: 136px;
   margin-bottom: 14px;
-  border-radius: 29px;
+  border-radius: 31px;
+  overflow: hidden;
+  transition:
+    transform 1s var(--ease),
+    box-shadow 0.75s var(--ease);
+}
+
+.site-tier-icon:hover {
+  transform: scale(1.08);
+}
+
+.site-tier-icon > * {
+  grid-area: 1 / 1;
+}
+
+.site-tier-mark {
+  position: relative;
+  z-index: 2;
+  display: block;
+}
+
+/* The light under the pointer. */
+.site-tier-icon::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.5s var(--ease);
+  pointer-events: none;
+}
+
+.site-tier-icon:hover::before {
+  opacity: 1;
+}
+
+/* The glow beneath the mark: a shadow at rest, warm under the pointer. */
+.site-tier-icon::after {
+  content: '';
+  position: absolute;
+  bottom: 12%;
+  left: 27%;
+  width: 46%;
+  height: 30%;
+  z-index: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  transition: all 1.25s var(--ease);
+}
+
+.site-tier-icon:hover::after {
+  bottom: 8%;
+  left: 22%;
+  width: 56%;
+  height: 40%;
+}
+
+/* The reflection: a white mark over the gold one, seen only around the
+   pointer; over the white mark it is gold. */
+.site-tier-sheen {
+  position: relative;
+  z-index: 3;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.5s var(--ease);
+  pointer-events: none;
+  mask-image: radial-gradient(70px circle at var(--mx) var(--my), #000, transparent 70%);
+}
+
+.site-tier-icon:hover .site-tier-sheen {
+  opacity: 1;
 }
 
 .site-tier-icon[data-kind='app'] {
@@ -899,6 +973,39 @@
   box-shadow:
     inset 0 0 0 1px rgba(0, 0, 0, 0.06),
     0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.site-tier-icon[data-kind='app']:hover {
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.06),
+    0 20px 40px rgba(0, 0, 0, 0.28);
+}
+
+.site-tier-icon[data-kind='app']::before {
+  background: radial-gradient(
+    150px circle at var(--mx) var(--my),
+    rgba(255, 157, 46, 0.16),
+    rgba(255, 157, 46, 0) 70%
+  );
+}
+
+.site-tier-icon[data-kind='app']::after {
+  background: rgba(255, 157, 46, 0);
+  box-shadow: 0 0 40px 14px rgba(255, 157, 46, 0);
+}
+
+.site-tier-icon[data-kind='app']:hover::after {
+  background: rgba(255, 157, 46, 0.18);
+  box-shadow: 0 0 60px 40px rgba(255, 157, 46, 0.16);
+}
+
+.site-tier-icon[data-kind='app'] .site-tier-sheen {
+  color: #fff;
+  opacity: 0;
+}
+
+.site-tier-icon[data-kind='app']:hover .site-tier-sheen {
+  opacity: 0.6;
 }
 
 .site-tier-icon[data-kind='server'] {
@@ -909,11 +1016,36 @@
     0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
-.site-tier-icon[data-kind='cli'] {
-  color: var(--text);
-  background: var(--hov);
-  border: var(--bw) solid var(--tipline);
-  box-shadow: inset 0 1px 0 var(--glossline);
+.site-tier-icon[data-kind='server']:hover {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 20px 40px rgba(0, 0, 0, 0.35);
+}
+
+.site-tier-icon[data-kind='server']::before {
+  background: radial-gradient(
+    150px circle at var(--mx) var(--my),
+    rgba(255, 255, 255, 0.14),
+    rgba(255, 255, 255, 0) 70%
+  );
+}
+
+.site-tier-icon[data-kind='server']::after {
+  background: rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 50px 15px rgba(0, 0, 0, 0.5);
+}
+
+.site-tier-icon[data-kind='server']:hover::after {
+  background: rgba(255, 157, 46, 0.22);
+  box-shadow: 0 0 60px 44px rgba(255, 157, 46, 0.14);
+}
+
+.site-tier-icon[data-kind='server'] .site-tier-sheen {
+  color: #ffd074;
+}
+
+.site-tier-icon[data-kind='server']:hover .site-tier-sheen {
+  opacity: 0.7;
 }
 
 .site-tier-title {
@@ -953,6 +1085,14 @@
   white-space: nowrap;
 }
 
+/* Every mark stands in the same box, so every label starts on one line. */
+.site-stack-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+
 /* A platform with no build yet: the same row, dimmed, and not a link. */
 .site-soon,
 .site-soon:hover {
@@ -975,8 +1115,8 @@
   color: var(--dim);
 }
 
-/* One install command: which platforms it is for, then the line and its
-   copy button on a glass row. The command itself reads from the left. */
+/* One install command: which platforms it is for, then the line on a
+   glass row that hugs it, greyed until the site serves the script. */
 .site-cmd-group {
   display: flex;
   flex-direction: column;
@@ -995,8 +1135,9 @@
 .site-cmd {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 6px;
-  width: 100%;
+  max-width: 100%;
 }
 
 .site-cmd-label {
@@ -1029,18 +1170,19 @@
 .site-cmd-line {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 18px;
   box-sizing: border-box;
-  width: 100%;
-  padding: 6px 6px 6px 16px;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 7px 14px 7px 16px;
   border-radius: var(--r-row);
   border: var(--bw) solid var(--tipline);
   background: var(--hov);
   box-shadow: inset 0 1px 0 var(--glossline);
+  opacity: 0.45;
 }
 
 .site-cmd-line pre {
-  flex: 1;
   margin: 0;
   overflow-x: auto;
   text-align: left;
@@ -1048,6 +1190,12 @@
   font-size: 13px;
   line-height: 1.7;
   color: var(--text);
+}
+
+.site-cmd-line small {
+  font-size: 12px;
+  color: var(--mut);
+  white-space: nowrap;
 }
 
 /* ── The missing page ──────────────────────────────────────────────────── */
