@@ -399,7 +399,7 @@ const FAQ: { question: string; answer: string }[] = [
   {
     question: 'What does the Supporter plan get me?',
     answer:
-      'It keeps Hearthscale independent. Supporters get early access to new releases and a supporter badge. The plan is optional, and you can cancel any time.',
+      'It keeps Hearthscale independent. Supporters get early access to new releases. The plan is optional, and you can cancel any time.',
   },
   {
     question: 'Are the apps in the Marketplace free?',
@@ -492,7 +492,6 @@ function Pricing() {
             points={[
               'Funds independent development',
               'Early access to new releases',
-              'A supporter badge',
               'Cancel any time',
             ]}
             delay="0.2s"
