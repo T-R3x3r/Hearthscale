@@ -867,8 +867,8 @@
 
 /* The tile each download is known by: the app's white tile with the gold
    mark, the Server's dark tile with the white mark. Both are the same
-   glass in either scheme: a sheen over the top half, a bright line along
-   the top edge, a rim, and the same shadow beneath. Under the pointer a
+   glass in either scheme: a soft light from the top edge, a bright line
+   along it, a rim, and the same shadow beneath. Under the pointer a
    tile grows a little. */
 .site-tier-icon {
   position: relative;
@@ -892,12 +892,7 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.32),
-    rgba(255, 255, 255, 0.1) 48%,
-    rgba(255, 255, 255, 0) 52%
-  );
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 62%);
   pointer-events: none;
 }
 
