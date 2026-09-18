@@ -8,7 +8,7 @@
  * that fails is forgotten, so the next try reads again.
  */
 
-export const DOCS_ORIGIN = 'http://localhost:3002';
+export const DOCS_ORIGIN = 'https://hearthscale.com';
 
 export type DocsNode =
   | { kind: 'page'; slug: string; title: string; icon: string | null }
