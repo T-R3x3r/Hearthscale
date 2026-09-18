@@ -91,6 +91,33 @@ progress through completion, a real sign-in and a real sandbox set-up through
 this sequence still need a fresh-profile walkthrough. Existing platform and
 packaged-build gaps below remain.
 
+## The Marketplace, plan 13 - 2026-09-19
+
+**2026-09-19.** Slices 13-1 to 13-7 and 13-9 to 13-13 are built and verified on
+this machine against the local api and a scratch daemon: the contract's shape,
+install-means-enabled and self-applying updates (a scratch app at three
+versions on real GitHub releases), the catalogue and its `ETag` from Postgres,
+the submission with the ownership check against GitHub, the scan (an
+undisclosed host and `eval` withheld with the file and line, a minified build
+listed, a replaced asset refused until GitHub's download host serves it), the
+dashboard, the store components, the site's live pages with hydration and no
+console error, the desktop mode with the `hearthscale://install` handoff
+through a second instance, a theme installed, updated and removed, and the
+documentation with its link check. What this section carries:
+
+| What                                               | Slice         | Why                                                                                                                                                                          | What resolves it                                                             |
+| -------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Verified source through GitHub's runners           | 13 · slice 8  | Blocked: no Hearthscale GitHub App and no `hearthscale/verify` repository; the docs say so in a callout and the dashboard offers no link                                     | Simon registers the App and creates the repository                           |
+| The GitHub sign-in round trip on the site          | 13 · slice 5  | The submission and the ownership check ran with a seeded session whose `account` row names the real GitHub id; no GitHub OAuth client is registered for the apex             | Simon registers the OAuth client, its id and secret in the api's environment |
+| Ash and Artifacts in the live catalogue            | 13 · slice 6  | Their repositories carry no release with `categories`, `payment` and `license` in the manifest and an icon, README and LICENSE at the tag, so a submission would be withheld | A release of each from its own repository, then one submission each          |
+| The seed's two package rows are hand-written       | 13 · slice 3  | `scripts/seed-registry.mjs` reproduces the connector row from the live catalogue; the Ash and Artifacts rows keep the fields written by hand until the two are listed        | The row above, then `node scripts/seed-registry.mjs github ash artifacts`    |
+| The live api's environment                         | 13 · slice 6  | The release watch runs under GitHub's sixty-an-hour limit until `GITHUB_TOKEN` is set; the deploy that carries migration `0014_market` has not been dispatched               | Simon sets the token and dispatches the deploy                               |
+| A replaced release asset lists late                | 13 · slice 6  | GitHub's download host serves the old bytes for minutes after an asset is replaced; the scan refuses the mismatch and the listing keeps the bytes a machine would get        | Nothing; the next poll lists it once the host serves it                      |
+| Mail on a withheld release                         | 13 · slice 6  | The api sends no mail on this machine (no Resend key), so the message was not seen                                                                                           | The live api, which has the key                                              |
+| The six-hour theme check at the six-hour mark      | 13 · slice 12 | The check at start ran; the repeat was not waited for                                                                                                                        | Nothing; it is the same call on a timer                                      |
+| The `hearthscale://` handoff on an installed build | 13 · slice 11 | Verified through a second dev instance; the registered scheme on an installed build was not exercised                                                                        | Simon on an installed build                                                  |
+| The design pass                                    | 13 · slice 14 | Simon's own, after the technical build                                                                                                                                       | Simon                                                                        |
+
 ## 1. Blocked slices, never built
 
 | Item                                                            | Plan / slice                                                  | Why                                                                                                                                                                                                                                                                                                                                        | What fixing it takes                                                                                                                                                                                                                                 |

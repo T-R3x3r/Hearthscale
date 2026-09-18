@@ -1296,20 +1296,20 @@ review queue are restated in plan 13's own Deferred table, which wins.
 
 ### 13 — the marketplace
 
-| Item                                                         | Trigger                                                     |
-| ------------------------------------------------------------ | ----------------------------------------------------------- |
-| Hearthscale gating a paid app's run; any price on a listing  | Pricing decided                                             |
-| A webhook in place of the five-minute poll                   | The poll's cadence binding                                  |
-| An upload endpoint for a publisher with no GitHub repository | A publisher who asks                                        |
-| Sorting by GitHub's download count                           | The catalogue outgrowing name order                         |
-| Ratings and reviews                                          | **Never** at this scale                                     |
-| A reviewed badge, a review queue, a turnaround               | A person to staff it                                        |
-| An OSV check of a verified-source entry's lockfile           | The first verified-source entry                             |
-| A per-entry version history                                  | A supported major older than the current one                |
-| Transfer of an entry; contributors on a listing              | The first request                                           |
-| A remote kill switch                                         | A policy incident the "No longer listed" line cannot answer |
-| Namespacing an id by its publisher                           | A squatted id that matters                                  |
-| Editorial collections beyond `featured`                      | The catalogue holding more than one screen                  |
+| Item                                                         | Trigger                                                               |
+| ------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Hearthscale gating a paid app's run; any price on a listing  | Pricing decided                                                       |
+| A webhook in place of the five-minute poll                   | The poll's cadence binding                                            |
+| An upload endpoint for a publisher with no GitHub repository | A publisher who asks                                                  |
+| Sorting by GitHub's download count                           | The catalogue outgrowing name order; GitHub's asset carries the count |
+| Ratings and reviews                                          | **Never** at this scale                                               |
+| A reviewed badge, a review queue, a turnaround               | A person to staff it                                                  |
+| An OSV check of a verified-source entry's lockfile           | The first verified-source entry                                       |
+| A per-entry version history                                  | A supported major older than the current one                          |
+| Transfer of an entry; contributors on a listing              | The first request                                                     |
+| A remote kill switch                                         | A policy incident the "No longer listed" line cannot answer           |
+| Namespacing an id by its publisher                           | A squatted id that matters                                            |
+| Editorial collections beyond `featured`                      | The catalogue holding more than one screen                            |
 
 ### 08 — settings and polish
 

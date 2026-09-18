@@ -335,9 +335,9 @@ token in the api's environment (`GITHUB_TOKEN`); GitHub documents that a
 that differs from the listed `version` starts the scan of that release. The
 dashboard's "Check for new releases" runs the same read at once. No webhook
 receiver is built: a poll of one request per repository fails safe, and the
-button covers the impatient case. The same loop records GitHub's own
-`download_count` on the scanned asset, which is the only count this store
-will ever hold; it is not shown at launch (Deferred).
+button covers the impatient case. GitHub's own `download_count` on the
+asset is the only count this store could ever show, and it is not read at
+launch (Deferred).
 
 ### D6. The scan reads the built code, and the facts are the measure
 
@@ -729,7 +729,7 @@ the tag.
 | Slice 7: the Marketplace as a settings page                                                                                           | Slice 11: a shell mode, the settings page deleted                                                                            |
 | Slices 8, 12, 13                                                                                                                      | Slices 4 to 8 and 13                                                                                                         |
 | Deferred: "A code scan and an OSV check on submissions"                                                                               | D6 builds the scan; the OSV check stays deferred                                                                             |
-| Deferred: "Download counts … GitHub's own `download_count` may be summed"                                                             | D5 records it; showing it stays deferred                                                                                     |
+| Deferred: "Download counts … GitHub's own `download_count` may be summed"                                                             | Deferred here too; the asset carries it                                                                                      |
 
 ## Deferred
 
@@ -738,7 +738,7 @@ the tag.
 | Hearthscale gating a paid app's run; any price on a listing               | Pricing decided (`../SOMEDAY.md`, **Paid apps on a store that hosts nothing**)          |
 | A webhook from the GitHub App in place of the five-minute poll            | The poll's cadence binding, which at one `304` per repository it does not               |
 | An upload endpoint, for a publisher with no GitHub repository             | A publisher who asks; the entry's `url` may already be any `https:` address with a hash |
-| Sorting by GitHub's download count, "popular"                             | The catalogue outgrowing name order; the count is already recorded                      |
+| Sorting by GitHub's download count, "popular"                             | The catalogue outgrowing name order; GitHub's asset carries the count                   |
 | Ratings and reviews                                                       | Never at this scale                                                                     |
 | A reviewed badge, a review queue, a turnaround                            | A person to staff it                                                                    |
 | An OSV check of a verified-source entry's lockfile                        | The first verified-source entry                                                         |
