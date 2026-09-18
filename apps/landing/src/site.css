@@ -1302,13 +1302,15 @@
   margin-top: 6px;
 }
 
-/* The card stands as tall as the column beside it, its message box taking
-   whatever height is left, so its bottom meets the licence link's. */
+/* The card stands as tall as the column beside it and its own bottom
+   padding more, its message box taking whatever height is left, so the
+   send button's bottom edge meets the licence link's. */
 .site-request {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 26px 26px 28px;
+  margin-bottom: -28px;
 }
 
 .site-request .site-signin-form {
