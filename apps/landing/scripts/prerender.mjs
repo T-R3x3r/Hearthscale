@@ -58,6 +58,13 @@ const PAGES = [
     description:
       'The terms for using Hearthscale, Hearthscale Server, the Marketplace and an account: the free licence, acceptable use, third-party models, paid plans, and liability.',
   },
+  {
+    page: 'enterprise',
+    file: 'enterprise',
+    path: '/enterprise',
+    description:
+      'Hearthscale for organisations: local AI on every desk, the Enterprise licence at 20 USD per user a month or 200 USD a year, and a form for what your organisation needs.',
+  },
 ];
 
 const { render, structuredData, title } = await import(

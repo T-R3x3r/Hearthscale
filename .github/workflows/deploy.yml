@@ -111,6 +111,7 @@ jobs:
           HUGGINGFACE_CLIENT_ID: ${{ secrets.HUGGINGFACE_CLIENT_ID }}
           HUGGINGFACE_CLIENT_SECRET: ${{ secrets.HUGGINGFACE_CLIENT_SECRET }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
           # Comma-separated addresses the api treats as administrators whatever
           # their `user.role` says, so the first administrator does not need a
           # psql session against production.
@@ -132,6 +133,7 @@ jobs:
             --arg huggingface_client_id "$HUGGINGFACE_CLIENT_ID" \
             --arg huggingface_client_secret "$HUGGINGFACE_CLIENT_SECRET" \
             --arg resend_api_key "$RESEND_API_KEY" \
+            --arg mail_to "$MAIL_TO" \
             --arg admin_emails "$ADMIN_EMAILS" \
             --arg tunnel_token "$CLOUDFLARE_TUNNEL_TOKEN" \
             '{
@@ -158,6 +160,7 @@ jobs:
                   HUGGINGFACE_CLIENT_SECRET: $huggingface_client_secret,
                   RESEND_API_KEY: $resend_api_key,
                   MAIL_FROM: "Hearthscale <no-reply@hearthscale.com>",
+                  MAIL_TO: $mail_to,
                   ADMIN_EMAILS: $admin_emails
                 }
               },

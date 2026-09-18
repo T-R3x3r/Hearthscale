@@ -17,6 +17,7 @@ const PAGES = [
   { path: '/account', file: 'account' },
   { path: '/legal/privacy', file: 'legal-privacy' },
   { path: '/legal/terms', file: 'legal-terms' },
+  { path: '/enterprise', file: 'enterprise' },
 ];
 
 /** Whether the Accept header ranks Markdown ahead of HTML. */

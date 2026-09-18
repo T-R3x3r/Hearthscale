@@ -43,11 +43,14 @@ export const config = {
       clientSecret: (process.env.HUGGINGFACE_CLIENT_SECRET ?? '').trim(),
     },
   },
-  /** Resend, for the mail the api sends: a password reset link. Both unset
-   *  means the api sends no mail, and offers no reset. */
+  /** Resend, for the mail the api sends: a password reset link, and an
+   *  organisation's request to the inbox. Key and sender unset means the api
+   *  sends no mail and offers no reset; the inbox unset means it takes no
+   *  requests. */
   mail: {
     resendApiKey: (process.env.RESEND_API_KEY ?? '').trim(),
     from: (process.env.MAIL_FROM ?? '').trim(),
+    to: (process.env.MAIL_TO ?? '').trim(),
   },
 
   /**
@@ -76,6 +79,9 @@ export const hasDatabase = (): boolean => config.databaseUrl !== '';
 
 /** Whether the api can send mail, and so offer a password reset. */
 export const hasMail = (): boolean => config.mail.resendApiKey !== '' && config.mail.from !== '';
+
+/** Whether the api can pass a request on to the inbox. */
+export const hasInbox = (): boolean => hasMail() && config.mail.to !== '';
 
 /** Better Auth needs the database and a secret; without them the api serves
  *  no sign-in at all. Email and password always work once it runs. */

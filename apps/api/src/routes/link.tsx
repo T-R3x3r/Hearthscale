@@ -19,6 +19,7 @@ import {
 import { linkedDevice, type LinkedDeviceKind } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import { resolveUserId } from '../auth/session.js';
+import { perMinute } from '../throttle.js';
 
 /**
  * Device linking (`docs/archive/PLATFORM.md` §11): binds an iroh device key
@@ -53,19 +54,8 @@ function sweep(): void {
   }
 }
 
-/** Per-IP throttle for `start`: it is the only unauthenticated write. */
-const starts = new Map<string, { count: number; windowStart: number }>();
-
-function throttled(ip: string): boolean {
-  const now = Date.now();
-  const entry = starts.get(ip);
-  if (!entry || now - entry.windowStart > 60_000) {
-    starts.set(ip, { count: 1, windowStart: now });
-    return false;
-  }
-  entry.count += 1;
-  return entry.count > 10;
-}
+/** `start` is an unauthenticated write, so it is throttled. */
+const throttled = perMinute();
 
 function verifyDeviceSignature(endpointId: string, message: string, signatureB64: string): boolean {
   try {
@@ -87,8 +77,7 @@ linkRouter.post('/link/start', (req, res) => {
     return res.status(429).json({ ok: false, error: 'Too many attempts; wait a minute' });
   }
   const body = req.body as
-    | { endpointId?: unknown; kind?: unknown; name?: unknown; codeChallenge?: unknown }
-    | undefined;
+    { endpointId?: unknown; kind?: unknown; name?: unknown; codeChallenge?: unknown } | undefined;
   const endpointId = typeof body?.endpointId === 'string' ? body.endpointId.toLowerCase() : '';
   const kind = KINDS.find((candidate) => candidate === body?.kind);
   const name = typeof body?.name === 'string' ? body.name.trim().slice(0, 64) : '';

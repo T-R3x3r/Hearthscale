@@ -4433,3 +4433,13 @@ and the governing law is that of the jurisdiction where the developers are
 located, as Atomic Chat words it.
 `/legal/security` from Q30 is not written. Google's consent screen is pointed
 at the two addresses once the site is deployed.
+
+## The enterprise page — 2026-09-18
+
+`/enterprise` offers Hearthscale to organisations in the shape of LM Studio's
+page with Obsidian's supporting-organisations block: the offer on the left,
+the Enterprise licence with its two prices and the way to the pricing page,
+and on the right a form — name, work email, organisation, message — that the
+api passes on to the inbox by mail with the writer as reply-to. There are no
+supporting organisations to list yet, so none are. The form stands only while
+the api can send mail to an inbox; until then the page points at X / Twitter.

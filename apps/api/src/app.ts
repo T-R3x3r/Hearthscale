@@ -14,6 +14,7 @@ import { adminRouter } from './routes/admin.js';
 import { linkRouter } from './routes/link.js';
 import { directoryRouter } from './routes/directory.js';
 import { signInRouter } from './routes/sign-in.js';
+import { enterpriseRouter } from './routes/enterprise.js';
 import { siteRouter } from './routes/site.js';
 
 export function createApp(): Express {
@@ -44,6 +45,7 @@ export function createApp(): Express {
   app.use('/api', linkRouter);
   app.use('/api', directoryRouter);
   app.use('/api', signInRouter);
+  app.use('/api', enterpriseRouter);
   // …more routers mount here as the API grows…
 
   // Unknown /api routes → JSON 404.

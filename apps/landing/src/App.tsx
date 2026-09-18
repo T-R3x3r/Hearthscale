@@ -216,7 +216,9 @@ function Nav({ page }: { page: Page }) {
           </a>
           <a href="#">Marketplace</a>
           <a href="#">Resources</a>
-          <a href="#">Enterprise</a>
+          <a href="/enterprise" data-current={page === 'enterprise'}>
+            Enterprise
+          </a>
         </nav>
         <div className="site-nav-actions">
           <a href="/account" data-current={page === 'account'}>
@@ -373,7 +375,7 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
         <div className="site-footer-col">
           <strong>Company</strong>
           <a href="#">About</a>
-          <a href="#">Enterprise</a>
+          <a href="/enterprise">Enterprise</a>
           <a href="#">Contact</a>
         </div>
         <div className="site-footer-col">
@@ -1218,6 +1220,152 @@ function Legal({ text }: { text: LegalText }) {
   );
 }
 
+/**
+ * Hearthscale for organisations: what it offers them, the licence with the
+ * way to it, and a form whose message goes to the inbox by mail. The form
+ * stands only while the api takes requests, which it says on load.
+ */
+function Enterprise() {
+  const [enabled, setEnabled] = useState(true);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [organisation, setOrganisation] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void api('/enterprise/request').then(({ ok, data }) =>
+      setEnabled(ok && data?.enabled === true),
+    );
+  }, []);
+
+  const send = async () => {
+    setBusy(true);
+    setError(null);
+    const { ok, data } = await api('/enterprise/request', { name, email, organisation, message });
+    if (ok) {
+      setSent(true);
+    } else {
+      setError(typeof data?.error === 'string' ? data.error : 'The request was not sent.');
+    }
+    setBusy(false);
+  };
+
+  return (
+    <section className="site-wrap site-enterprise site-reveal">
+      <div className="site-enterprise-copy">
+        <h1 className="site-h2 site-reveal-item">Local AI, on every desk.</h1>
+        <p
+          className="site-tier-lead site-reveal-item"
+          style={{ '--delay': '0.1s' } as React.CSSProperties}
+        >
+          Models run on your own machines, nothing about the work leaves them, and every app asks
+          before it acts. Hearthscale Server gives one machine's models to the whole team.
+        </p>
+        <div
+          className="site-enterprise-block site-reveal-item"
+          style={{ '--delay': '0.2s' } as React.CSSProperties}
+        >
+          <h2 className="site-plan-name">Supporting organisations</h2>
+          <p className="site-note">
+            Organisations keep Hearthscale 100% user-supported. Trying it at work is free; using it
+            for the long term needs an Enterprise licence: 20 USD per user a month, or 200 USD per
+            user a year.
+          </p>
+          <ul className="site-list">
+            {[
+              'Required for commercial use',
+              'Become a featured organisation',
+              'Priority support',
+              'Invoiced billing',
+            ].map((point) => (
+              <li key={point}>
+                <span className="site-list-mark">
+                  <CheckGlyph size={14} />
+                </span>
+                <span>{point}</span>
+              </li>
+            ))}
+          </ul>
+          <a href="/pricing" className="site-glass-link">
+            See the licence
+          </a>
+        </div>
+      </div>
+      <div
+        className="site-request site-glass site-reveal-item"
+        style={{ '--delay': '0.25s' } as React.CSSProperties}
+      >
+        <h2 className="site-plan-name">Tell us what you need.</h2>
+        <p className="site-note">
+          A feature, a deployment, a question about the licence: write to us, and we answer by
+          email.
+        </p>
+        {!enabled ? (
+          <p className="site-note">
+            Requests are not taken here yet. Find us on <a href={CONTACT_URL}>{CONTACT_NAME}</a>.
+          </p>
+        ) : sent ? (
+          <p className="site-note">Thank you. We reply to {email}.</p>
+        ) : (
+          <form
+            className="site-signin-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send();
+            }}
+          >
+            <TextField
+              label="Name"
+              placeholder="Name"
+              autoComplete="name"
+              required
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+            <TextField
+              label="Work email"
+              placeholder="Work email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+            <TextField
+              label="Organisation"
+              placeholder="Organisation"
+              autoComplete="organization"
+              required
+              value={organisation}
+              onChange={(event) => setOrganisation(event.target.value)}
+            />
+            <label className="site-request-message">
+              <span>Message</span>
+              <textarea
+                className="hs-field-input"
+                placeholder="What does your organisation need?"
+                required
+                rows={5}
+                maxLength={4000}
+                value={message}
+                onChange={(event) => setMessage(event.target.value)}
+              />
+            </label>
+            {error && <p className="site-form-error">{error}</p>}
+            <MethodButton type="submit" disabled={busy}>
+              <MailGlyph size={16} />
+              Send
+            </MethodButton>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function NotFound() {
   return (
     <section className="site-wrap site-missing">
@@ -1232,7 +1380,8 @@ function NotFound() {
 
 /** The pages the site has, and the one a missing address gets under a 404
  *  status. */
-export type Page = 'home' | 'pricing' | 'download' | 'account' | 'privacy' | 'terms' | 'not-found';
+export type Page =
+  'home' | 'pricing' | 'download' | 'account' | 'privacy' | 'terms' | 'enterprise' | 'not-found';
 
 /** Each page's title, shown on the tab and written into the built page. */
 export const PAGE_TITLE: Record<Page, string> = {
@@ -1242,6 +1391,7 @@ export const PAGE_TITLE: Record<Page, string> = {
   account: 'Account - Hearthscale',
   privacy: 'Privacy Policy - Hearthscale',
   terms: 'Terms of Service - Hearthscale',
+  enterprise: 'Enterprise - Hearthscale',
   'not-found': 'Page not found - Hearthscale',
 };
 
@@ -1251,6 +1401,7 @@ const PAGE_AT: Record<string, Page> = {
   '/account': 'account',
   '/legal/privacy': 'privacy',
   '/legal/terms': 'terms',
+  '/enterprise': 'enterprise',
 };
 
 /** The page at a path, for the dev server, which serves every path the
@@ -1298,6 +1449,7 @@ function App({
         {page === 'pricing' && <Pricing />}
         {page === 'download' && <Download />}
         {page === 'account' && <Account />}
+        {page === 'enterprise' && <Enterprise />}
         {page === 'privacy' && <Legal text={PRIVACY} />}
         {page === 'terms' && <Legal text={TERMS} />}
         {page === 'not-found' && <NotFound />}
