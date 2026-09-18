@@ -639,29 +639,21 @@ function Command({ os, label, command }: { os: Os[]; label: string; command: str
 }
 
 /**
- * The tile a download is known by, alive under the pointer: the tile grows
- * a little, a soft light follows the pointer across it, the glow beneath
- * the mark warms, and the bars catch a reflection of their own. The
- * pointer's place is written to the tile as two lengths in its own
- * coordinates, scale and all.
+ * The tile a download is known by. Under the pointer it grows a little and
+ * the bars turn to glass: a gloss settles on their upper halves and one
+ * glimmer sweeps across them. Both are the mark again, in the light's
+ * colour, cut to shape by a mask.
  */
 function Tile({ kind }: { kind: 'app' | 'server' }) {
   return (
-    <span
-      className="site-tier-icon"
-      data-kind={kind}
-      onPointerMove={(event) => {
-        const tile = event.currentTarget;
-        const box = tile.getBoundingClientRect();
-        const scale = box.width / tile.offsetWidth;
-        tile.style.setProperty('--mx', `${(event.clientX - box.left) / scale}px`);
-        tile.style.setProperty('--my', `${(event.clientY - box.top) / scale}px`);
-      }}
-    >
+    <span className="site-tier-icon" data-kind={kind}>
       <span className="site-tier-mark">
         <Mark width={100} height={78} mono={kind === 'server'} />
       </span>
-      <span className="site-tier-sheen" aria-hidden="true">
+      <span className="site-tier-gloss" aria-hidden="true">
+        <Mark width={100} height={78} mono />
+      </span>
+      <span className="site-tier-glimmer" aria-hidden="true">
         <Mark width={100} height={78} mono />
       </span>
     </span>
@@ -716,8 +708,7 @@ function Download() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          The free desktop app, with Hearthscale Server bundled in. One install, and local AI models
-          run on this device.
+          The one-click install for everything. Free.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
           <Stack name="Hearthscale" links={DOWNLOAD} />
@@ -743,8 +734,8 @@ function Download() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          Hearthscale Server on its own. It turns any device into a server that serves AI models to
-          Hearthscale clients. Not needed to run Hearthscale.
+          The standalone Hearthscale Server install. It turns any device into a Hearthscale server
+          that serves AI models to Hearthscale clients. Not required to run Hearthscale.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
           <Stack name="Server" links={SERVER_DOWNLOAD} />
@@ -756,8 +747,8 @@ function Download() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.05s' } as React.CSSProperties}
         >
-          For advanced users: headless installs of the server and of the client's backend, for
-          servers and cloud instances.
+          For advanced technical users: headless server and client backend installs, for servers and
+          cloud instance deployment.
         </p>
         {INSTALL.map(({ name, lines }, index) => (
           <div
