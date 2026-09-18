@@ -2374,27 +2374,6 @@
   text-align: right;
 }
 
-.hs-market-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 18px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.hs-market-mark {
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-row);
-  background: var(--hov);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--ring);
-  color: var(--mut);
-  flex: none;
-}
-
 .hs-key-record {
   padding: 3px 9px;
   border-radius: var(--r-ctl);
@@ -4313,4 +4292,57 @@ a.hs-docs-card:hover {
 
 .hs-market-get:hover {
   color: var(--mut);
+}
+
+/* The desktop's Marketplace mode: the content column, the install control
+   and the lit foot button. */
+
+.hs-market-content {
+  --hov: color-mix(in srgb, var(--card) 65%, var(--win));
+  width: 100%;
+  min-width: 0;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 6px 0 24px;
+}
+
+.hs-market-install {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.hs-market-installed {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-md);
+  color: var(--good);
+}
+
+.hs-market-recommends {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: var(--mut);
+}
+
+.hs-market-recommend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+}
+
+.hs-market-recommend[data-off] {
+  opacity: 0.5;
+}
+
+.hs-sidebar-market[data-on],
+.hs-sidebar-rail-market[data-on] {
+  background: var(--hov);
+  color: var(--accent);
 }

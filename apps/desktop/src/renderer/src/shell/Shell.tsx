@@ -115,7 +115,8 @@ import { TitleBar } from './TitleBar.tsx';
 import { DocsNav } from './docs/DocsNav.tsx';
 import { DocsView } from './docs/DocsView.tsx';
 import { fetchManifest, type DocsManifest } from './docs/manifest.ts';
-import { helpTarget, type DocsTarget } from './docs/targets.ts';
+import { helpTarget, marketHelp, type DocsTarget } from './docs/targets.ts';
+import { MarketView } from './market/MarketView.tsx';
 import {
   bindingOf,
   comboFromEvent,
@@ -300,6 +301,8 @@ export function Shell() {
   /** The documentation on screen, over whatever was there. */
   const [docs, setDocs] = useState<DocsTarget | null>(null);
   const [docsQuery, setDocsQuery] = useState('');
+  /** The Marketplace mode: the browse screen, or one entry's page. */
+  const [market, setMarket] = useState<{ id: string | null } | null>(null);
   const [manifest, setManifest] = useState<DocsManifest | 'failed' | null>(null);
   /** The walkthrough on screen, and nothing else while one is: the
    *  client's own first run until this install has finished it, an app's
@@ -652,6 +655,14 @@ export function Shell() {
     setCollapsed(false);
   };
   const closeDocs = () => setDocs(null);
+  // The Marketplace is a mode of the window like the documentation, with
+  // the ordinary sidebar standing: its foot button is lit while it is open.
+  const openMarket = (id: string | null = null) => {
+    setDocs(null);
+    setSettings(null);
+    setMarket({ id });
+  };
+  const closeMarket = () => setMarket(null);
   const readManifest = () => {
     setManifest(null);
     fetchManifest().then(setManifest, () => setManifest('failed'));
@@ -1248,6 +1259,7 @@ export function Shell() {
     if (!app) return;
     setDocs(null);
     setSettings(null);
+    setMarket(null);
     newSession(app);
     setMemory((m) => ({ ...m, [`new:${app}`]: { ...(m[`new:${app}`] ?? {}), draft: text } }));
   };
@@ -1263,6 +1275,8 @@ export function Shell() {
         const text = url.searchParams.get('text');
         if (url.protocol === 'hearthscale:' && url.host === 'prompt' && text)
           openPrompt.current(text);
+        const id = url.searchParams.get('id');
+        if (url.protocol === 'hearthscale:' && url.host === 'install' && id) openMarket(id);
       }),
     [],
   );
@@ -1333,10 +1347,11 @@ export function Shell() {
 
         <TitleBar
           onAccount={() => void openAccount()}
-          onHelp={() => openDocs(helpTarget(settings?.page ?? null, apps))}
+          onHelp={() => openDocs(market ? marketHelp() : helpTarget(settings?.page ?? null, apps))}
           settingsOpen={settings !== null}
           onSettings={() => {
             setDocs(null);
+            setMarket(null);
             if (settings) closeSettings();
             else openSettings();
           }}
@@ -1424,7 +1439,8 @@ export function Shell() {
                   );
                 }}
                 onCreateProjectCancel={() => setCreatingProject(null)}
-                onMarketplace={() => openSettings('market')}
+                onMarketplace={() => (market ? closeMarket() : openMarket())}
+                marketOpen={market !== null}
                 menuApp={menuApp}
                 menuSession={menuSession}
                 onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
@@ -1457,6 +1473,19 @@ export function Shell() {
                   onAsk={(text) => openPrompt.current(text)}
                   onClose={closeDocs}
                 />
+              ) : market ? (
+                <PlatformEvents.Provider value={subscribeTurn}>
+                  <MarketView
+                    apps={apps}
+                    connectors={connectors}
+                    openId={market.id}
+                    onOpen={(id) => setMarket({ id })}
+                    collapsed={collapsed}
+                    onToggleCollapsed={() => setCollapsed((c) => !c)}
+                    onExternal={(url) => void window.hearthscale.openExternal(url)}
+                    onClose={closeMarket}
+                  />
+                </PlatformEvents.Provider>
               ) : settings ? (
                 <PlatformEvents.Provider value={subscribeTurn}>
                   <SettingsView
@@ -1472,6 +1501,7 @@ export function Shell() {
                     onPage={setSettingsPage}
                     onQuery={setSettingsQuery}
                     onClose={closeSettings}
+                    onMarket={(id) => openMarket(id)}
                     onAppsChanged={() => void listApps().then(setApps)}
                     onConnectorsChanged={refreshConnectors}
                     onWalkthrough={(app) => setWalk({ app })}

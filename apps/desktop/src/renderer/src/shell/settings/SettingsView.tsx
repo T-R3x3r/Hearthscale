@@ -18,7 +18,6 @@ import { AppearancePage } from './pages/Appearance.tsx';
 import { ConnectorsPage } from './pages/Connectors.tsx';
 import { GeneralPage } from './pages/General.tsx';
 import { KeybindingsPage } from './pages/Keybindings.tsx';
-import { MarketplacePage } from './pages/Marketplace.tsx';
 import { PermissionsPage } from './pages/Permissions.tsx';
 import { ProvidersPage } from './pages/Providers.tsx';
 import { SkillsPage } from './pages/Skills.tsx';
@@ -43,6 +42,8 @@ export function SettingsView(props: {
   /** Opens a walkthrough: the client's own first run for null, and an
    *  app's introduction for its id. */
   onWalkthrough: (app: string | null) => void;
+  /** Opens the Marketplace mode on one entry. */
+  onMarket: (id: string) => void;
   /** Opens a page of the documentation over the settings. */
   onDocs: (target: DocsTarget) => void;
 }) {
@@ -156,13 +157,6 @@ export function SettingsView(props: {
     />
   ) : props.page === 'permissions' ? (
     <PermissionsPage reveal={flash} onDocs={props.onDocs} />
-  ) : root === 'market' ? (
-    <MarketplacePage
-      apps={props.apps}
-      connectors={props.connectors}
-      openId={detail ?? null}
-      onOpen={(id) => props.onPage(id ? `market/${id}` : 'market')}
-    />
   ) : app ? (
     <AppPage
       key={app.manifest.id}
@@ -171,7 +165,7 @@ export function SettingsView(props: {
       connectors={props.connectors}
       onAppsChanged={props.onAppsChanged}
       onConnectorsChanged={props.onConnectorsChanged}
-      onOpenMarket={(id) => props.onPage(`market/${id}`)}
+      onOpenMarket={props.onMarket}
       onShowIntroduction={() => props.onWalkthrough(app.manifest.id)}
       onRemoved={(id) => {
         // The app's own page cannot outlive the app: what is left of it

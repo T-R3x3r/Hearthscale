@@ -37,6 +37,11 @@ export function docsTarget(page: string, row?: string): DocsTarget {
   return targetOf(PAGES, page, row);
 }
 
+/** What the Help button opens over the Marketplace mode. */
+export function marketHelp(): DocsTarget {
+  return targetOf(CONCEPTS, 'marketplace');
+}
+
 /**
  * What the Help button opens over what is on screen: the index with the
  * settings mode closed, a settings page's own documentation otherwise. An

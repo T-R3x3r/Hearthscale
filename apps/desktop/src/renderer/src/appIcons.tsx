@@ -1,12 +1,12 @@
 /**
  * An app's own mark: the `icon.svg` or `icon.png` its manifest names,
  * fetched once per app from the platform with the bearer token and drawn
- * in the text colour at the size of the role mark it stands in for. A
+ * in full colour as an image, at the size of the role mark it stands in
+ * for, so an app looks the same here as on its Marketplace card. A
  * manifest that names no icon draws that role mark instead.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AppManifest } from '@hearthscale/contract';
-import { MaskedGlyph } from '@hearthscale/ui';
 import { request } from './api.ts';
 
 const cache = new Map<string, Promise<string | null>>();
@@ -59,5 +59,15 @@ export function AppIcon({
       live = false;
     };
   }, [id, icon]);
-  return icon && src ? <MaskedGlyph svg={src} size={size} /> : <>{mark}</>;
+  return icon && src ? (
+    <img
+      src={src}
+      alt=""
+      width={size}
+      height={size}
+      style={{ display: 'block', borderRadius: '22%', objectFit: 'cover' }}
+    />
+  ) : (
+    <>{mark}</>
+  );
 }

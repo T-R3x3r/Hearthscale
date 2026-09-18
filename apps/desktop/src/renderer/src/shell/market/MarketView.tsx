@@ -1,0 +1,345 @@
+/**
+ * The inner window in Marketplace mode: "Marketplace" in the header slot
+ * the chat header uses, then the browse screen or one entry's page drawn
+ * with the store components the site draws too. Opening the mode asks the
+ * daemon for a fresh catalogue with one conditional GET, and a machine with
+ * no network browses the copy it has. Install on an app or a plugin runs
+ * through the daemon, which enables what it installed; the phases reach
+ * the page through the event stream. Escape leaves the mode.
+ */
+import { useContext, useEffect, useRef, useState } from 'react';
+import type { AppCatalogEntry, ConnectorInfo, MarketEntry } from '@hearthscale/contract';
+import {
+  CheckGlyph,
+  CloseGlyph,
+  DownloadGlyph,
+  MarketBrowse,
+  MarketDetail,
+  MarketGlyph,
+  MarketMark,
+  SettingsButton,
+  SideNarrowGlyph,
+  SideWideGlyph,
+  Tip,
+  recommendsOf,
+  type MarketFilters,
+} from '@hearthscale/ui';
+import { getHello, getMarket, installMarketEntry, refreshMarket } from '../../api.ts';
+import { PlatformEvents } from '../../events.ts';
+import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
+import { OFFLINE_LINE, unreachable } from './offline.ts';
+
+/** The four phases of `market/install`, in the words the page shows. */
+const PHASE_WORDS: Record<string, string> = {
+  downloading: 'Downloading…',
+  verifying: 'Checking…',
+  unpacking: 'Unpacking…',
+  installed: 'Installed',
+};
+
+/** READMEs read this run, by address. */
+const readmes = new Map<string, Promise<string>>();
+const readReadme = (url: string) => {
+  let held = readmes.get(url);
+  if (!held) {
+    held = fetch(url).then((r) => (r.ok ? r.text() : ''));
+    held.catch(() => readmes.delete(url));
+    readmes.set(url, held);
+  }
+  return held;
+};
+
+export function MarketView(props: {
+  apps: AppCatalogEntry[];
+  connectors: ConnectorInfo[];
+  /** The entry whose page shows; null for the browse screen. */
+  openId: string | null;
+  onOpen: (id: string | null) => void;
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
+  onExternal: (url: string) => void;
+  onClose: () => void;
+}) {
+  const keyOverrides = useKeybindingOverrides();
+  const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
+  const latest = useRef(props);
+  latest.current = props;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') latest.current.onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const [entries, setEntries] = useState<MarketEntry[]>([]);
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [hostApi, setHostApi] = useState<number | null>(null);
+  const [filters, setFilters] = useState<MarketFilters>({
+    kind: 'all',
+    category: null,
+    query: '',
+    sort: 'name',
+  });
+  const load = () =>
+    void getMarket()
+      .then((listing) => {
+        setEntries(listing.entries);
+        setFetchedAt(listing.fetchedAt);
+      })
+      .catch(() => {});
+  useEffect(() => {
+    void getHello().then((hello) => setHostApi(hello.api));
+    load();
+    void refreshMarket()
+      .then(load)
+      .catch(() => {});
+  }, []);
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [props.openId]);
+
+  const installedApp = (id: string) => props.apps.some((a) => a.manifest.id === id);
+  const installed = (entry: MarketEntry) =>
+    entry.kind === 'connector'
+      ? props.connectors.some((c) => c.config.id === entry.id)
+      : entry.kind === 'theme'
+        ? false
+        : installedApp(entry.id);
+
+  const open = entries.find((e) => e.id === props.openId) ?? null;
+  const trail = open ? [open.name] : [];
+
+  return (
+    <>
+      <div className="hs-toolbar">
+        <span className="hs-tipwrap hs-hovmut hs-toolbar-button" onClick={props.onToggleCollapsed}>
+          {props.collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
+          <Tip
+            style={{ top: 34, left: 0 }}
+            title="Toggle sidebar"
+            chip={sidebarCombo ? displayCombo(sidebarCombo) : undefined}
+          />
+        </span>
+        <span className="hs-hovbox hs-settings-home" onClick={() => props.onOpen(null)}>
+          <span className="hs-settings-home-mark">
+            <MarketGlyph size={17} />
+          </span>
+          <span className="hs-toolbar-label">Marketplace</span>
+        </span>
+        {trail.map((crumb) => (
+          <span key={crumb} style={{ display: 'contents' }}>
+            <span className="hs-breadcrumb-separator">/</span>
+            <span className="hs-settings-crumb" style={{ color: 'var(--text)' }}>
+              {crumb}
+            </span>
+          </span>
+        ))}
+      </div>
+      <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
+        <div className="hs-market-content">
+          {props.openId && !open ? (
+            entries.length > 0 && (
+              <span className="hs-search-summary">The catalogue lists no {props.openId}.</span>
+            )
+          ) : open ? (
+            <Entry
+              entry={open}
+              entries={entries}
+              apps={props.apps}
+              hostApi={hostApi}
+              fetchedAt={fetchedAt}
+              installed={installed}
+              onOpen={props.onOpen}
+              onExternal={props.onExternal}
+            />
+          ) : (
+            <MarketBrowse
+              entries={entries}
+              filters={filters}
+              onFilters={setFilters}
+              onOpen={props.onOpen}
+              status={(e) => (installed(e) ? 'Installed' : null)}
+            />
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** One entry's page with the daemon's install control in its header. */
+function Entry({
+  entry,
+  entries,
+  apps,
+  hostApi,
+  fetchedAt,
+  installed,
+  onOpen,
+  onExternal,
+}: {
+  entry: MarketEntry;
+  entries: MarketEntry[];
+  apps: AppCatalogEntry[];
+  hostApi: number | null;
+  fetchedAt: string | null;
+  installed: (entry: MarketEntry) => boolean;
+  onOpen: (id: string | null) => void;
+  onExternal: (url: string) => void;
+}) {
+  const [readme, setReadme] = useState<string | null>(null);
+  useEffect(() => {
+    setReadme(null);
+    if (!('readme' in entry)) return;
+    let live = true;
+    readReadme(entry.readme).then((text) => live && setReadme(text));
+    return () => {
+      live = false;
+    };
+  }, [entry]);
+  const others = entries.filter(
+    (e) => e.id !== entry.id && e.source.publisher === entry.source.publisher,
+  );
+  return (
+    <MarketDetail
+      entry={entry}
+      install={
+        <Install
+          entry={entry}
+          entries={entries}
+          apps={apps}
+          hostApi={hostApi}
+          fetchedAt={fetchedAt}
+          installed={installed}
+        />
+      }
+      readme={readme}
+      others={others}
+      onOpen={onOpen}
+      onExternal={onExternal}
+    />
+  );
+}
+
+/** The daemon's install control: Install, the phases as words, a failure
+ *  as its reason, "Installed" once done, an update where the catalogue
+ *  lists another version, and the two lines for a build this host cannot
+ *  run. A package's recommended companions install first unless cleared. */
+function Install({
+  entry,
+  entries,
+  apps,
+  hostApi,
+  fetchedAt,
+  installed,
+}: {
+  entry: MarketEntry;
+  entries: MarketEntry[];
+  apps: AppCatalogEntry[];
+  hostApi: number | null;
+  fetchedAt: string | null;
+  installed: (entry: MarketEntry) => boolean;
+}) {
+  const subscribe = useContext(PlatformEvents);
+  const [phases, setPhases] = useState<Record<string, string>>({});
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [cleared, setCleared] = useState<string[]>([]);
+  useEffect(() => {
+    return subscribe((event) => {
+      if (event.type !== 'market/install') return;
+      setPhases((current) => ({
+        ...current,
+        [event.id]: event.phase === 'failed' ? '' : (PHASE_WORDS[event.phase] ?? event.phase),
+      }));
+    });
+  }, [subscribe]);
+
+  if (entry.kind === 'theme') return null;
+
+  const apiLine =
+    'api' in entry && hostApi !== null && entry.api !== hostApi
+      ? entry.api > hostApi
+        ? 'Needs a newer Hearthscale'
+        : 'Built for an older Hearthscale'
+      : null;
+  const version =
+    'api' in entry
+      ? (apps.find((a) => a.manifest.id === entry.id)?.manifest.version ?? null)
+      : null;
+  const update = 'api' in entry && version !== null && version !== entry.version;
+  const recommended = recommendsOf(entry)
+    .map((id) => entries.find((e) => e.id === id))
+    .filter((e): e is MarketEntry => e !== undefined && !installed(e));
+  const kept = recommended.filter((e) => !cleared.includes(e.id));
+
+  const install = async () => {
+    setFailure(null);
+    setPhases({});
+    setBusy(true);
+    for (const target of [...kept, entry]) {
+      try {
+        await installMarketEntry(target.id);
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e);
+        setFailure(fetchedAt === null && unreachable(message) ? OFFLINE_LINE : message);
+        break;
+      }
+    }
+    setBusy(false);
+  };
+
+  const done = installed(entry) && !update;
+  return (
+    <div className="hs-market-install">
+      {apiLine ? (
+        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--warn)' }}>{apiLine}</span>
+      ) : done ? (
+        <span className="hs-market-installed">
+          <CheckGlyph size={12} />
+          Installed
+        </span>
+      ) : (
+        <SettingsButton
+          strong
+          icon={<DownloadGlyph size={13} />}
+          label={
+            busy
+              ? (phases[entry.id] ?? 'Installing…')
+              : update && 'version' in entry
+                ? `Update to ${entry.version}`
+                : 'Install'
+          }
+          onClick={() => {
+            if (!busy) void install();
+          }}
+        />
+      )}
+      {failure && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{failure}</span>}
+      {!done && recommended.length > 0 && (
+        <div className="hs-market-recommends">
+          <span>{entry.name} recommends these; they install first.</span>
+          {recommended.map((rec) => {
+            const off = cleared.includes(rec.id);
+            return (
+              <span key={rec.id} className="hs-market-recommend" data-off={off || undefined}>
+                <MarketMark entry={rec} size={22} />
+                <span>{phases[rec.id] || rec.name}</span>
+                <SettingsButton
+                  icon={off ? <CheckGlyph size={11} /> : <CloseGlyph size={11} />}
+                  label={off ? 'Keep' : 'Clear'}
+                  onClick={() =>
+                    setCleared((ids) => (off ? ids.filter((i) => i !== rec.id) : [...ids, rec.id]))
+                  }
+                />
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

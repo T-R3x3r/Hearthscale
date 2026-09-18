@@ -100,8 +100,9 @@ export interface SidebarProps {
   renamingProject: string | null;
   onRenameProject: (id: string, name: string) => void;
   onRenameProjectCancel: () => void;
-  /** Opens the Marketplace, the settings page the catalogue is browsed on. */
+  /** Opens the Marketplace mode, or closes it while it is open. */
   onMarketplace: () => void;
+  marketOpen: boolean;
   /** The app a new project is being named for. */
   creatingProject: string | null;
   onCreateProject: (appId: string, name: string) => void;
@@ -608,8 +609,9 @@ export function Sidebar(props: SidebarProps) {
           })}
         </div>
         <span
-          title="Plugin Marketplace"
+          title="Marketplace"
           className="hs-glassbtn hs-sidebar-rail-market"
+          data-on={props.marketOpen || undefined}
           onClick={props.onMarketplace}
         >
           <MarketGlyph size={18} />
@@ -956,11 +958,15 @@ export function Sidebar(props: SidebarProps) {
         })}
       </div>
       <div className="hs-sidebar-footer">
-        <div className="hs-glassbtn hs-sidebar-market" onClick={props.onMarketplace}>
+        <div
+          className="hs-glassbtn hs-sidebar-market"
+          data-on={props.marketOpen || undefined}
+          onClick={props.onMarketplace}
+        >
           <span className="hs-sidebar-market-mark">
             <MarketGlyph size={18} />
           </span>
-          Plugin Marketplace
+          Marketplace
         </div>
       </div>
       {appDrag && <div ref={plateRef} className="hs-sidebar-lift" />}

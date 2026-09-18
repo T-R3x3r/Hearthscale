@@ -46,7 +46,7 @@ import { fetchAppAsset } from '../../appIcons.tsx';
 import { PlatformEvents } from '../../events.ts';
 import { sandboxEnforced } from '../../levels.ts';
 import { formatGigabytes } from '../settings/format.ts';
-import { OFFLINE_LINE } from '../settings/pages/Marketplace.tsx';
+import { OFFLINE_LINE } from '../market/offline.ts';
 
 /** Whether a refusal says the host it needed could not be reached. The
  *  platform's own fetch and the engine's client each have their words for

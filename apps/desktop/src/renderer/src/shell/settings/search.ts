@@ -6,12 +6,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { AppCatalogEntry, ConnectorInfo, Grant } from '@hearthscale/contract';
-import {
-  listAllSkills,
-  listConnectors,
-  listGrants,
-  type SkillRow,
-} from '../../api.ts';
+import { listAllSkills, listConnectors, listGrants, type SkillRow } from '../../api.ts';
 import { CORE_PAGES } from './corePages.tsx';
 import { COMMANDS, displayCombo } from '../keybindings.ts';
 
