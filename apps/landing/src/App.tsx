@@ -1116,28 +1116,28 @@ function Account() {
             />
           )}
           {emailField}
-          {view === 'in' && passwordReset && (
-            <div className="site-signin-forgot">
-              <button type="button" className="site-more" onClick={() => show('forgot')}>
-                Forgot your password?
-              </button>
-            </div>
-          )}
           {passwordField(view === 'up')}
           {error && <p className="site-form-error">{error}</p>}
           <MethodButton type="submit" disabled={busy} last={view === 'in' && lastUsed === 'email'}>
             <MailGlyph size={16} />
             {view === 'in' ? 'Continue with email' : 'Create account'}
           </MethodButton>
-          <button
-            type="button"
-            className="site-more"
-            onClick={() => show(view === 'in' ? 'up' : 'in')}
-          >
-            {view === 'in'
-              ? 'New to Hearthscale? Create an account'
-              : 'Already have an account? Log in'}
-          </button>
+          <div className="site-signin-links">
+            <button
+              type="button"
+              className="site-more"
+              onClick={() => show(view === 'in' ? 'up' : 'in')}
+            >
+              {view === 'in'
+                ? 'New to Hearthscale? Create an account'
+                : 'Already have an account? Log in'}
+            </button>
+            {view === 'in' && passwordReset && (
+              <button type="button" className="site-more" onClick={() => show('forgot')}>
+                Forgot your password?
+              </button>
+            )}
+          </div>
         </form>
         <p className="site-tier-note">
           By creating an account, you agree to the <a href="#">Terms of Service</a> and the{' '}

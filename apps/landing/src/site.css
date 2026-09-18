@@ -1128,8 +1128,8 @@
 }
 
 /* A sign-in method, or a step of one, is a button drawn as the glass row,
-   its label centred, and "Last used" at its right edge where that method
-   was the last one. */
+   its label centred; where that method was the last one used, a small
+   gold pill sits on its top-right corner, half over the edge. */
 .site-signin .site-glass-link {
   position: relative;
   box-sizing: border-box;
@@ -1146,15 +1146,31 @@
   opacity: 0.6;
 }
 
-.site-signin small {
-  font-size: 12px;
-  color: var(--mut);
-  white-space: nowrap;
-}
-
 .site-signin .site-glass-link small {
   position: absolute;
-  right: 14px;
+  top: -10px;
+  right: 12px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34),
+      rgba(255, 255, 255, 0.12) 48%,
+      rgba(255, 255, 255, 0) 52%
+    ),
+    var(--accent-grad);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 4px 12px rgba(240, 138, 18, 0.3);
+  font-size: 11px;
+  font-weight: var(--fw-semi);
+  line-height: 1.2;
+  color: var(--accent-ink);
+  white-space: nowrap;
 }
 
 .site-or {
@@ -1194,15 +1210,11 @@
   white-space: nowrap;
 }
 
-/* "Forgot your password?" stands at the right, just above the password. */
-.site-signin-forgot {
+.site-signin-links {
   display: flex;
-  justify-content: flex-end;
-  margin: -4px 0 -6px;
-}
-
-.site-signin-forgot .site-more {
-  font-size: 13px;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
 .site-signin-form .site-tier-note {
@@ -1228,6 +1240,11 @@
 
 .site-signin .site-tier-note {
   margin: 0;
+}
+
+/* The terms stand a little apart from the form. */
+.site-signin-body > .site-tier-note:last-child {
+  margin-top: 10px;
 }
 
 .site-signin .site-tier-note a {
