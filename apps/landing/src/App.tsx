@@ -765,6 +765,7 @@ function Download() {
 /** The social sign-ins the page can offer, in the order they stand. */
 const SOCIAL = [
   { id: 'google', name: 'Google', brand: 'google' },
+  { id: 'microsoft', name: 'Microsoft', brand: 'microsoft' },
   { id: 'huggingface', name: 'Hugging Face', brand: 'huggingface' },
   { id: 'github', name: 'GitHub', brand: 'github' },
 ] as const;
