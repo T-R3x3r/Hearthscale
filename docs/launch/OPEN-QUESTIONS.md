@@ -4420,3 +4420,15 @@ page offers "Forgot your password?" only where the api can send mail; a
 magic link is not offered, because a password needs no mail on the day and
 a reset does. Set by Simon; plan 03's "no separate account site" stands for
 everything but this page.
+
+## The legal pages — 2026-09-18
+
+`/legal/privacy` and `/legal/terms` exist on the site, in the shape of Atomic
+Chat's pages and in Hearthscale's words: local by design, an optional account
+and exactly what it stores, the sign-in providers, the reset mail, the
+Marketplace, the paid plans, and the limits of liability. They stand without
+the navigation bar and with the footer, like the sign-in page. Three facts
+are the operator's and stand in square brackets until Simon fills them: the
+operator's name and address, the contact address, and the governing law.
+`/legal/security` from Q30 is not written. Google's consent screen is pointed
+at the two addresses once the site is deployed.

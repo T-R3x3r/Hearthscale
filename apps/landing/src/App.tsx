@@ -18,6 +18,7 @@ import {
   ThemeRoot,
   type Brand,
 } from '@hearthscale/ui';
+import { LEGAL_UPDATED, PRIVACY, TERMS, type LegalText } from './legal.tsx';
 
 /**
  * The page renders twice: once at build time to HTML, so a fetch without
@@ -369,8 +370,8 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
         </div>
         <div className="site-footer-col">
           <strong>Legal</strong>
-          <a href="#">Privacy</a>
-          <a href="#">Terms</a>
+          <a href="/legal/privacy">Privacy</a>
+          <a href="/legal/terms">Terms</a>
         </div>
       </div>
       <div className="site-wrap site-footer-note">
@@ -1146,8 +1147,8 @@ function Account() {
           </div>
         </form>
         <p className="site-tier-note">
-          By creating an account, you agree to the <a href="#">Terms of Service</a> and the{' '}
-          <a href="#">Privacy Policy</a>.
+          By creating an account, you agree to the <a href="/legal/terms">Terms of Service</a> and
+          the <a href="/legal/privacy">Privacy Policy</a>.
         </p>
       </>
     );
@@ -1174,6 +1175,34 @@ function Account() {
   );
 }
 
+/** A legal page: the title, the date it was last changed, a lead, and its
+ *  sections, in one reading column. */
+function Legal({ text }: { text: LegalText }) {
+  return (
+    <article className="site-wrap site-legal">
+      <h1 className="site-tier-title">{text.title}</h1>
+      <p className="site-legal-date">Last updated {LEGAL_UPDATED}</p>
+      <p className="site-legal-lead">{text.lead}</p>
+      {text.sections.map(({ heading, body }) => (
+        <section key={heading}>
+          <h2>{heading}</h2>
+          {body.map((part, index) =>
+            typeof part === 'string' ? (
+              <p key={index}>{part}</p>
+            ) : (
+              <ul key={index}>
+                {part.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            ),
+          )}
+        </section>
+      ))}
+    </article>
+  );
+}
+
 function NotFound() {
   return (
     <section className="site-wrap site-missing">
@@ -1188,7 +1217,7 @@ function NotFound() {
 
 /** The pages the site has, and the one a missing address gets under a 404
  *  status. */
-export type Page = 'home' | 'pricing' | 'download' | 'account' | 'not-found';
+export type Page = 'home' | 'pricing' | 'download' | 'account' | 'privacy' | 'terms' | 'not-found';
 
 /** Each page's title, shown on the tab and written into the built page. */
 export const PAGE_TITLE: Record<Page, string> = {
@@ -1196,6 +1225,8 @@ export const PAGE_TITLE: Record<Page, string> = {
   pricing: 'Pricing - Hearthscale',
   download: 'Download - Hearthscale',
   account: 'Account - Hearthscale',
+  privacy: 'Privacy Policy - Hearthscale',
+  terms: 'Terms of Service - Hearthscale',
   'not-found': 'Page not found - Hearthscale',
 };
 
@@ -1203,6 +1234,8 @@ const PAGE_AT: Record<string, Page> = {
   '/pricing': 'pricing',
   '/download': 'download',
   '/account': 'account',
+  '/legal/privacy': 'privacy',
+  '/legal/terms': 'terms',
 };
 
 /** The page at a path, for the dev server, which serves every path the
@@ -1231,7 +1264,7 @@ function App({
         <div className="site-tint" />
       </div>
       <div className="site-grain" aria-hidden="true" />
-      {page === 'account' ? (
+      {page === 'account' || page === 'privacy' || page === 'terms' ? (
         <a href="/" className="site-signin-brand" aria-label="Hearthscale">
           <Lockup />
         </a>
@@ -1250,6 +1283,8 @@ function App({
         {page === 'pricing' && <Pricing />}
         {page === 'download' && <Download />}
         {page === 'account' && <Account />}
+        {page === 'privacy' && <Legal text={PRIVACY} />}
+        {page === 'terms' && <Legal text={TERMS} />}
         {page === 'not-found' && <NotFound />}
       </main>
       {page !== 'account' && <Footer scheme={scheme} onScheme={onScheme} />}

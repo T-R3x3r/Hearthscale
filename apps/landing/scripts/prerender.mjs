@@ -44,6 +44,20 @@ const PAGES = [
     description: 'Log in to Hearthscale, or create an account.',
     index: false,
   },
+  {
+    page: 'privacy',
+    file: 'legal-privacy',
+    path: '/legal/privacy',
+    description:
+      'What Hearthscale processes and what it never sees: the app runs on your computer, an account is optional, and this page names every third party involved.',
+  },
+  {
+    page: 'terms',
+    file: 'legal-terms',
+    path: '/legal/terms',
+    description:
+      'The terms for using Hearthscale, Hearthscale Server, the Marketplace and an account: the free licence, acceptable use, third-party models, paid plans, and liability.',
+  },
 ];
 
 const { render, structuredData, title } = await import(
