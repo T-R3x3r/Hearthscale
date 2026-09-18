@@ -217,6 +217,13 @@ Larry Ewing, from https://commons.wikimedia.org/wiki/File:Tux.svg.
 > Permission to use and/or modify this image is granted provided you
 > acknowledge me lewing@isc.tamu.edu and The GIMP if someone asks.
 
+### Windows tile
+
+`packages/ui/brand/windows-tile.svg`, the Windows mark in `brand-svg.ts`, is
+the four Microsoft squares from `@lobehub/icons-static-svg`'s
+`microsoft-color.svg` (MIT, noticed above under LobeHub Icons), set on a white
+square two units clear on every side.
+
 ### Paper Shaders
 
 `@paper-design/shaders-react` and `@paper-design/shaders` 0.0.80 are used under

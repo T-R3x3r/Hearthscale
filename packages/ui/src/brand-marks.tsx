@@ -63,6 +63,7 @@ export const BRAND_NAMES = {
   sentry: 'Sentry',
   apple: 'Apple',
   linux: 'Linux',
+  windows: 'Windows',
 } as const;
 
 /** A brand's logo, square, at `size`. @category Icons */

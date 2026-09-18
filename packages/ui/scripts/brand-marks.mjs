@@ -86,6 +86,7 @@ const SOURCES = {
   sentry: 'simple:sentry',
   apple: 'simple:apple',
   linux: 'file:linux-tux',
+  windows: 'file:windows-tile',
 };
 
 const entries = Object.entries(SOURCES).map(([brand, source]) => {

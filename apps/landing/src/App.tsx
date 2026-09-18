@@ -68,7 +68,7 @@ function visitorOs(): Os | null {
   return 'Windows';
 }
 
-const OS_MARK: Record<Os, Brand> = { macOS: 'apple', Windows: 'microsoft', Linux: 'linux' };
+const OS_MARK: Record<Os, Brand> = { macOS: 'apple', Windows: 'windows', Linux: 'linux' };
 
 const FEED = 'https://github.com/T-R3x3r/hearthscale-releases/releases/latest/download';
 
@@ -84,16 +84,11 @@ const SERVER_DOWNLOAD: Partial<Record<Os, string>> = {
   Linux: `${FEED}/Hearthscale-Server-x86_64.AppImage`,
 };
 
-/** One platform's mark. The Microsoft squares are coloured, so they stand on
- *  a white tile; the Apple and Linux marks are drawn in the surrounding ink. */
-function PlatformMark({ os }: { os: Os }) {
-  return os === 'Windows' ? (
-    <span className="site-os-tile">
-      <BrandMark brand="microsoft" size={24} />
-    </span>
-  ) : (
-    <BrandMark brand={OS_MARK[os]} size={18} />
-  );
+/** One platform's mark. The Windows tile carries its own white square, so
+ *  it is drawn larger than the bare Apple and Linux marks. */
+function PlatformMark({ os, small = false }: { os: Os; small?: boolean }) {
+  const size = os === 'Windows' ? 22 : 18;
+  return <BrandMark brand={OS_MARK[os]} size={small ? size - 4 : size} />;
 }
 
 /** A platform's mark inside the download button, shown only when the button
@@ -588,22 +583,7 @@ function Pricing() {
  *  site serves none of these addresses yet, and the page says so. */
 const INSTALL: { name: string; lines: { os: Os[]; label: string; command: string }[] }[] = [
   {
-    name: 'hearthp, the platform daemon',
-    lines: [
-      {
-        os: ['macOS', 'Linux'],
-        label: 'macOS and Linux',
-        command: 'curl -fsSL https://hearthscale.com/install-hearthp.sh | sh',
-      },
-      {
-        os: ['Windows'],
-        label: 'Windows',
-        command: 'irm https://hearthscale.com/install-hearthp.ps1 | iex',
-      },
-    ],
-  },
-  {
-    name: 'hearthd, the server',
+    name: 'Headless server (hearthd)',
     lines: [
       {
         os: ['macOS', 'Linux'],
@@ -617,6 +597,21 @@ const INSTALL: { name: string; lines: { os: Os[]; label: string; command: string
       },
     ],
   },
+  {
+    name: 'Headless client backend (hearthp)',
+    lines: [
+      {
+        os: ['macOS', 'Linux'],
+        label: 'macOS and Linux',
+        command: 'curl -fsSL https://hearthscale.com/install-hearthp.sh | sh',
+      },
+      {
+        os: ['Windows'],
+        label: 'Windows',
+        command: 'irm https://hearthscale.com/install-hearthp.ps1 | iex',
+      },
+    ],
+  },
 ];
 
 function Command({ os, label, command }: { os: Os[]; label: string; command: string }) {
@@ -625,7 +620,7 @@ function Command({ os, label, command }: { os: Os[]; label: string; command: str
       <p className="site-cmd-label">
         {os.map((platform) => (
           <span key={platform} className="site-cmd-mark">
-            <PlatformMark os={platform} />
+            <PlatformMark os={platform} small />
           </span>
         ))}
         {label}
@@ -638,24 +633,11 @@ function Command({ os, label, command }: { os: Os[]; label: string; command: str
   );
 }
 
-/**
- * The tile a download is known by. Under the pointer it grows a little and
- * the bars turn to glass: a gloss settles on their upper halves and one
- * glimmer sweeps across them. Both are the mark again, in the light's
- * colour, cut to shape by a mask.
- */
+/** The tile a download is known by. Under the pointer it grows a little. */
 function Tile({ kind }: { kind: 'app' | 'server' }) {
   return (
     <span className="site-tier-icon" data-kind={kind}>
-      <span className="site-tier-mark">
-        <Mark width={100} height={78} mono={kind === 'server'} />
-      </span>
-      <span className="site-tier-gloss" aria-hidden="true">
-        <Mark width={100} height={78} mono />
-      </span>
-      <span className="site-tier-glimmer" aria-hidden="true">
-        <Mark width={100} height={78} mono />
-      </span>
+      <Mark width={100} height={78} mono={kind === 'server'} />
     </span>
   );
 }
@@ -708,7 +690,7 @@ function Download() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          The one-click install for everything. Free.
+          Everything in one install. Free.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
           <Stack name="Hearthscale" links={DOWNLOAD} />
@@ -734,12 +716,18 @@ function Download() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          The standalone Hearthscale Server install. It turns any device into a Hearthscale server
-          that serves AI models to Hearthscale clients. Not required to run Hearthscale.
+          The standalone Hearthscale Server install.* It turns any device into a Hearthscale server
+          that serves AI models to Hearthscale clients.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
           <Stack name="Server" links={SERVER_DOWNLOAD} />
         </div>
+        <p
+          className="site-tier-note site-reveal-item"
+          style={{ '--delay': '0.2s' } as React.CSSProperties}
+        >
+          * Not required to run Hearthscale.
+        </p>
       </section>
       <section className="site-tier site-reveal">
         <h2 className="site-tier-title site-reveal-item">Install from the command line</h2>
@@ -747,8 +735,8 @@ function Download() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.05s' } as React.CSSProperties}
         >
-          For advanced technical users: headless server and client backend installs, for servers and
-          cloud instance deployment.
+          For technical users: headless installs of the server (hearthd) and the client backend
+          (hearthp), for servers and cloud instance deployment.
         </p>
         {INSTALL.map(({ name, lines }, index) => (
           <div
