@@ -3379,9 +3379,6 @@
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
 }
-.hs-shell .hs-docs-prose a:hover {
-  text-decoration-color: var(--text);
-}
 .hs-docs-prose strong {
   font-weight: var(--fw-semi);
 }

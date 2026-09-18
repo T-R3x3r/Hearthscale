@@ -1011,53 +1011,44 @@ function Contents({ page }: { page: DocsPage }) {
 }
 
 /**
- * Which headings the reader is at: every one the window shows; when it
- * shows none, the last one above the top edge, whose section is being
- * read; and at the very bottom of the page the ones below the fold as
- * well, since the page cannot scroll them any higher. Measured afresh
- * on every scroll and every change of the page's layout, never kept
- * from an earlier look.
+ * The ids of the headings the reader is at: every heading the window
+ * shows in full; when it shows none, the last heading above its top
+ * edge, whose section is being read; and above the first heading, that
+ * first heading. Nothing is remembered between
+ * looks: each scroll, resize and change of the page's layout measures
+ * the headings as they stand in the document at that moment.
  */
 function useActiveHeadings(ids: string[]): Set<string> {
-  const [active, setActive] = useState<Set<string>>(() => new Set(ids.slice(0, 1)));
+  const [active, setActive] = useState<Set<string>>(() => new Set());
   const key = ids.join('|');
   useEffect(() => {
-    const elements = ids
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null);
-    if (elements.length === 0) return;
-    const settle = () => {
+    const measure = () => {
       const height = window.innerHeight;
-      const rects = elements.map((el) => [el.id, el.getBoundingClientRect()] as const);
-      const atBottom = height + window.scrollY >= document.documentElement.scrollHeight - 4;
-      const below = atBottom ? rects.filter(([, r]) => r.top > 0) : [];
-      const shown = rects.filter(([, r]) => r.top >= 0 && r.bottom <= height);
-      const above = rects.filter(([, r]) => r.top < 0);
-      const chosen =
-        below.length > 0
-          ? below
-          : shown.length > 0
-            ? shown
-            : above.length > 0
-              ? [above[above.length - 1]!]
-              : rects.slice(0, 1);
-      setActive((current) => {
-        const next = new Set(chosen.map(([id]) => id));
-        return next.size === current.size && [...next].every((id) => current.has(id))
-          ? current
-          : next;
+      const placed = ids.flatMap((id) => {
+        const rect = document.getElementById(id)?.getBoundingClientRect();
+        return rect && rect.height > 0 ? [{ id, top: rect.top, bottom: rect.bottom }] : [];
       });
+      const shown = placed.filter((h) => h.top >= 0 && h.bottom <= height);
+      const above = placed.filter((h) => h.top < 0);
+      const chosen =
+        shown.length > 0 ? shown : above.length > 0 ? above.slice(-1) : placed.slice(0, 1);
+      const next = new Set(chosen.map((h) => h.id));
+      setActive((current) =>
+        current.size === next.size && [...next].every((id) => current.has(id)) ? current : next,
+      );
     };
-    settle();
-    const observer = new IntersectionObserver(settle, { threshold: [0, 0.5, 1] });
-    elements.forEach((el) => observer.observe(el));
-    const resized = new ResizeObserver(settle);
-    resized.observe(document.documentElement);
-    window.addEventListener('scroll', settle, { passive: true });
+    measure();
+    const frame = requestAnimationFrame(measure);
+    window.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('resize', measure);
+    const article = document.querySelector('.docs-article');
+    const resized = new ResizeObserver(measure);
+    if (article) resized.observe(article);
     return () => {
-      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', measure);
+      window.removeEventListener('resize', measure);
       resized.disconnect();
-      window.removeEventListener('scroll', settle);
     };
   }, [key]);
   return active;
