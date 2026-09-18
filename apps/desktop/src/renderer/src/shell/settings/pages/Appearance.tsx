@@ -27,7 +27,13 @@ import {
   themeColor,
   themeValue,
 } from '../../../../../shared/palette.ts';
-import { applyAppearance, previewAppearance, useAppearance } from '../../../appearance.tsx';
+import { getMarket } from '../../../api.ts';
+import {
+  applyAppearance,
+  previewAppearance,
+  themePick,
+  useAppearance,
+} from '../../../appearance.tsx';
 
 type Palette = (typeof BUILT_IN)['dark'];
 
@@ -356,11 +362,14 @@ function EmptyOrb({ scheme, onPick }: { scheme: 'light' | 'dark'; onPick: () => 
 /** A colourway: its name over two orbs, each picked on its own. */
 function ColourwayTile({
   label,
+  sub,
   children,
   corner,
   tileRef,
 }: {
   label: string;
+  /** A line under the name: where the folder came from. */
+  sub?: string;
   children: ReactNode;
   corner?: ReactNode;
   tileRef?: (el: HTMLDivElement | null) => void;
@@ -369,6 +378,7 @@ function ColourwayTile({
     <div ref={tileRef} className="hs-waytile hs-colourway-tile">
       <div className="hs-colourway-orbs">{children}</div>
       <span className="hs-colourway-name">{label}</span>
+      {sub && <span className="hs-theme-author">{sub}</span>}
       {corner}
     </div>
   );
@@ -498,18 +508,6 @@ function Stepper({
 
 type Scheme = 'light' | 'dark';
 
-/** What picking a theme writes: its own folder on every axis one of its
- *  files supplies. The axes it brings nothing for are left alone. */
-function themePick(t: ThemeData) {
-  return {
-    theme: t.folder,
-    ...(t.light !== null && { light: t.folder }),
-    ...(t.dark !== null && { dark: t.folder }),
-    ...(t.icons && { icons: t.folder }),
-    ...(t.font && { font: t.folder }),
-  };
-}
-
 /** The same draft as a look, for the shell to wear while a tile is hovered
  *  or focused. */
 function themeDraft(t: ThemeData) {
@@ -552,6 +550,15 @@ export function AppearancePage() {
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [made, setMade] = useState(0);
   const mine = new Set(window.hearthscale.userThemes());
+  /** The theme ids the catalogue lists, so a tile can say where it came from. */
+  const [listed, setListed] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    void getMarket()
+      .then((listing) =>
+        setListed(new Set(listing.entries.filter((e) => e.kind === 'theme').map((e) => e.id))),
+      )
+      .catch(() => {});
+  }, []);
   const themes = ((): ThemeData[] => {
     void made;
     return window.hearthscale.listThemes();
@@ -739,7 +746,13 @@ export function AppearancePage() {
             <Tile
               key={t.folder}
               label={t.name}
-              sub={failed ? undefined : [themeAxes(t), t.author].filter(Boolean).join(' · ')}
+              sub={
+                failed
+                  ? undefined
+                  : [themeAxes(t), t.author, listed.has(t.folder) && 'From the Marketplace']
+                      .filter(Boolean)
+                      .join(' · ')
+              }
               selected={prefs.theme === t.folder}
               onClick={failed ? undefined : () => pick(themePick(t))}
               onPreview={
@@ -787,7 +800,12 @@ export function AppearancePage() {
           />
         </ColourwayTile>
         {colourways.map((c) => (
-          <ColourwayTile key={c.folder} label={c.name} corner={removeCorner(c)}>
+          <ColourwayTile
+            key={c.folder}
+            label={c.name}
+            {...(listed.has(c.folder) && { sub: 'From the Marketplace' })}
+            corner={removeCorner(c)}
+          >
             {c.problems.length > 0 ? (
               <span className="hs-theme-problem">{c.problems[0]}</span>
             ) : (

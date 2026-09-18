@@ -25,6 +25,7 @@ import {
   type MarketFilters,
 } from '@hearthscale/ui';
 import { getHello, getMarket, installMarketEntry, refreshMarket } from '../../api.ts';
+import { applyAppearance, themePick, useAppearance } from '../../appearance.tsx';
 import { PlatformEvents } from '../../events.ts';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { OFFLINE_LINE, unreachable } from './offline.ts';
@@ -101,12 +102,15 @@ export function MarketView(props: {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [props.openId]);
 
+  // Reading the live appearance re-renders this screen when a theme folder
+  // arrives or goes, so a theme's "Installed" follows the folder.
+  useAppearance();
   const installedApp = (id: string) => props.apps.some((a) => a.manifest.id === id);
   const installed = (entry: MarketEntry) =>
     entry.kind === 'connector'
       ? props.connectors.some((c) => c.config.id === entry.id)
       : entry.kind === 'theme'
-        ? false
+        ? window.hearthscale.userThemes().includes(entry.id)
         : installedApp(entry.id);
 
   const open = entries.find((e) => e.id === props.openId) ?? null;
@@ -258,7 +262,7 @@ function Install({
     });
   }, [subscribe]);
 
-  if (entry.kind === 'theme') return null;
+  if (entry.kind === 'theme') return <ThemeInstall entry={entry} />;
 
   const apiLine =
     'api' in entry && hostApi !== null && entry.api !== hostApi
@@ -340,6 +344,57 @@ function Install({
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/** The client's own install control for a theme: Install puts the folder
+ *  under the user's themes, Update replaces it where the catalogue lists
+ *  another version, and Apply wears it on the axes it supplies. */
+function ThemeInstall({ entry }: { entry: Extract<MarketEntry, { kind: 'theme' }> }) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  useAppearance();
+  const held = window.hearthscale.readTheme(entry.id);
+  const mine = held !== null && window.hearthscale.userThemes().includes(entry.id);
+  const update = mine && held.manifest.version !== entry.version;
+  const install = async () => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await window.hearthscale.installTheme({
+        id: entry.id,
+        version: entry.version,
+        url: entry.url,
+        sha256: entry.sha256,
+        bytes: entry.bytes,
+      });
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : String(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <div className="hs-market-install">
+      {mine && !update ? (
+        <span className="hs-market-installed">
+          <CheckGlyph size={12} />
+          Installed
+        </span>
+      ) : (
+        <SettingsButton
+          strong
+          icon={<DownloadGlyph size={13} />}
+          label={busy ? 'Installing…' : update ? `Update to ${entry.version}` : 'Install'}
+          onClick={() => {
+            if (!busy) void install();
+          }}
+        />
+      )}
+      {mine && held.problems.length === 0 && (
+        <SettingsButton label="Apply" onClick={() => applyAppearance(themePick(held))} />
+      )}
+      {failure && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{failure}</span>}
     </div>
   );
 }

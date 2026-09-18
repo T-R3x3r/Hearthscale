@@ -11,6 +11,7 @@ import { useSyncExternalStore } from 'react';
 
 type Prefs = Window['hearthscale']['appearance'];
 type Worn = ReturnType<Window['hearthscale']['theme']>;
+type ThemeData = NonNullable<ReturnType<Window['hearthscale']['readTheme']>>;
 
 export interface LiveAppearance extends Worn {
   prefs: Prefs;
@@ -41,6 +42,18 @@ export function useAppearance(): LiveAppearance {
 export function previewAppearance(draft: Partial<Worn>): void {
   current = { prefs: current.prefs, ...window.hearthscale.theme(current.prefs), ...draft };
   announce();
+}
+
+/** What wearing a theme writes: its own folder on every axis one of its
+ *  files supplies. The axes it brings nothing for are left alone. */
+export function themePick(t: ThemeData): Partial<Prefs> {
+  return {
+    ...(t.css !== null && { theme: t.folder }),
+    ...(t.light !== null && { light: t.folder }),
+    ...(t.dark !== null && { dark: t.folder }),
+    ...(t.icons && { icons: t.folder }),
+    ...(t.font && { font: t.folder }),
+  };
 }
 
 /** Persists the changed fields and applies them in place. A null folder is

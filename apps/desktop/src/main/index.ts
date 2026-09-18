@@ -28,6 +28,7 @@ import { isImagePath } from '../shared/imageKinds.ts';
 import { BUILT_IN, GLASS, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import { readTheme } from '../shared/theme.ts';
+import { installTheme, type ThemeInstall } from './theme-install.ts';
 import { readWornAppearance } from '../shared/worn-appearance.ts';
 import { PLATFORM_API, type PlatformHello } from '@hearthscale/contract';
 import {
@@ -332,6 +333,11 @@ async function start(): Promise<void> {
   // The Files view's "open with the system app" action. shell.openPath
   // resolves to an empty string on success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
+  // A theme from the Marketplace lands in the user's own themes folder,
+  // which the watcher below then lists.
+  ipcMain.handle('hs:theme-install', (_event, entry: ThemeInstall) =>
+    installTheme(themesDir, entry),
+  );
 
   // The composer's pickers: files to ride with a message, or one folder to
   // offer the app as a root. An empty list is a cancelled dialog.

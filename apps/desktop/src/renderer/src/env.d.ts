@@ -96,6 +96,13 @@ interface Window {
     listThemes(): ThemeData[];
     userThemes(): string[];
     deleteTheme(folder: string): void;
+    installTheme(entry: {
+      id: string;
+      version: string;
+      url: string;
+      sha256: string;
+      bytes: number;
+    }): Promise<void>;
     onThemesChanged(fn: () => void): () => void;
     onOpenUrl(fn: (url: string) => void): () => void;
     themesDir: string;

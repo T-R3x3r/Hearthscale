@@ -79,6 +79,7 @@ import {
   getHarness,
   getHello,
   getInferenceModels,
+  getMarket,
   getSession,
   listApps,
   listConnectors,
@@ -87,8 +88,8 @@ import {
   listSessions,
   patchProject,
   patchSession,
-  setConnectorDisabled,
   revokeApp,
+  setConnectorDisabled,
   startAccountLink,
   subscribeEvents,
 } from '../api.ts';
@@ -663,6 +664,32 @@ export function Shell() {
     setMarket({ id });
   };
   const closeMarket = () => setMarket(null);
+  // A theme installed from the catalogue follows the version the catalogue
+  // lists, at start and every six hours: a theme has no facts to consent
+  // to, so a differing version is put in place silently.
+  useEffect(() => {
+    const check = () =>
+      void getMarket()
+        .then(async (listing) => {
+          const mine = window.hearthscale.userThemes();
+          for (const entry of listing.entries) {
+            if (entry.kind !== 'theme' || !mine.includes(entry.id)) continue;
+            const held = window.hearthscale.readTheme(entry.id);
+            if (!held || held.manifest.version === entry.version) continue;
+            await window.hearthscale.installTheme({
+              id: entry.id,
+              version: entry.version,
+              url: entry.url,
+              sha256: entry.sha256,
+              bytes: entry.bytes,
+            });
+          }
+        })
+        .catch(() => {});
+    check();
+    const timer = setInterval(check, 6 * 60 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, []);
   const readManifest = () => {
     setManifest(null);
     fetchManifest().then(setManifest, () => setManifest('failed'));

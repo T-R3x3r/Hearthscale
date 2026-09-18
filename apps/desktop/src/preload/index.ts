@@ -220,6 +220,16 @@ contextBridge.exposeInMainWorld('hearthscale', {
   deleteTheme: (folder: string): void => {
     rmSync(join(themesDir, folder), { recursive: true, force: true });
   },
+  /** Installs a theme the Marketplace lists into the user's themes folder,
+   *  checked against the catalogue's hash and the theme lint; a folder of
+   *  that id already there is replaced. */
+  installTheme: (entry: {
+    id: string;
+    version: string;
+    url: string;
+    sha256: string;
+    bytes: number;
+  }): Promise<void> => ipcRenderer.invoke('hs:theme-install', entry),
   /** Every change under the themes folder or inside the worn theme: the
    *  main process watches, the renderer re-reads. Returns the way to stop
    *  listening. */
