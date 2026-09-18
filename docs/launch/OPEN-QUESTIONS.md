@@ -4414,6 +4414,9 @@ and nothing more, and it never signs anyone in by itself. Signed in, the same
 page offers Log out and Delete your account, and nothing else: there is no
 account page, because nothing about the person is stored beyond the row the
 account is. Deletion asks the password where there is one, and needs a
-session under a day old where there is none. A magic link is not offered:
-it needs email sending, which costs, and a password does not. Set by Simon;
-plan 03's "no separate account site" stands for everything but this page.
+session under a day old where there is none. A forgotten password is reset
+through Better Auth's standard link, sent by mail through Resend, and the
+page offers "Forgot your password?" only where the api can send mail; a
+magic link is not offered, because a password needs no mail on the day and
+a reset does. Set by Simon; plan 03's "no separate account site" stands for
+everything but this page.

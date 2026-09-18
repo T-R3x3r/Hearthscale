@@ -1114,21 +1114,34 @@
   margin-bottom: 8px;
 }
 
-.site-signin .site-stack {
+.site-signin-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  margin-top: 8px;
 }
 
-/* A sign-in method is a button drawn as the glass row, its label centred,
-   and "Last used" at its right edge where that method was the last one. */
-.site-signin .site-stack > .site-glass-link {
+.site-signin .site-stack {
+  width: 100%;
+  margin-top: 0;
+}
+
+/* A sign-in method, or a step of one, is a button drawn as the glass row,
+   its label centred, and "Last used" at its right edge where that method
+   was the last one. */
+.site-signin .site-glass-link {
   position: relative;
+  box-sizing: border-box;
+  width: 100%;
   justify-content: center;
+  gap: 10px;
+  padding: 10px 16px;
   font-family: inherit;
   cursor: pointer;
 }
 
-.site-signin .site-stack > .site-glass-link:disabled {
+.site-signin .site-glass-link:disabled {
   cursor: default;
   opacity: 0.6;
 }
@@ -1139,15 +1152,9 @@
   white-space: nowrap;
 }
 
-.site-signin .site-stack > .site-glass-link small {
+.site-signin .site-glass-link small {
   position: absolute;
   right: 14px;
-}
-
-.site-signin .hs-button small {
-  margin-left: 8px;
-  color: var(--accent-ink);
-  opacity: 0.75;
 }
 
 .site-or {
@@ -1155,7 +1162,6 @@
   align-items: center;
   gap: 12px;
   width: 100%;
-  margin: 2px 0;
   font-size: 13px;
   color: var(--dim);
 }
@@ -1172,12 +1178,23 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
   text-align: left;
 }
 
+/* The fields sit close: a short gap under each label, and the button one
+   step below the last field. */
+.site-signin .hs-text-field label {
+  margin-bottom: 4px;
+}
+
+.site-signin-form .site-glass-link {
+  margin-top: 4px;
+}
+
 .site-signin-form .site-tier-note {
+  margin: 0 0 4px;
   text-align: center;
 }
 
@@ -1188,6 +1205,14 @@
   color: var(--bad);
 }
 
+.site-signin-links {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
 .site-signin .site-more {
   align-self: center;
   padding: 0;
@@ -1195,6 +1220,10 @@
   background: none;
   font-family: inherit;
   cursor: pointer;
+}
+
+.site-signin .site-tier-note {
+  margin: 0;
 }
 
 .site-signin .site-tier-note a {

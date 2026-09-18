@@ -43,6 +43,13 @@ export const config = {
       clientSecret: (process.env.HUGGINGFACE_CLIENT_SECRET ?? '').trim(),
     },
   },
+  /** Resend, for the mail the api sends: a password reset link. Both unset
+   *  means the api sends no mail, and offers no reset. */
+  mail: {
+    resendApiKey: (process.env.RESEND_API_KEY ?? '').trim(),
+    from: (process.env.MAIL_FROM ?? '').trim(),
+  },
+
   /**
    * Bootstrap for `/admin`. The `user.role` column is the real source of
    * truth; this exists because the first admin cannot be granted through the
@@ -66,6 +73,9 @@ export const config = {
 } as const;
 
 export const hasDatabase = (): boolean => config.databaseUrl !== '';
+
+/** Whether the api can send mail, and so offer a password reset. */
+export const hasMail = (): boolean => config.mail.resendApiKey !== '' && config.mail.from !== '';
 
 /** Better Auth needs the database and a secret; without them the api serves
  *  no sign-in at all. Email and password always work once it runs. */

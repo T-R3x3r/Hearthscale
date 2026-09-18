@@ -2,15 +2,17 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { account, session, user, verification } from '@hearthscale/db';
 import { betterAuth } from 'better-auth';
 import { lastLoginMethod } from 'better-auth/plugins';
-import { config, hasAuth, socialProviders } from '../config.js';
+import { config, hasAuth, hasMail, socialProviders } from '../config.js';
 import { getDb } from '../db/client.js';
+import { sendMail } from '../mail.js';
 
 /**
  * The Better Auth instance: email and password, and every social provider
  * whose credentials are set. Passwords are hashed by Better Auth itself
  * (scrypt) and never stored in the clear. A person may delete their own
  * account; the deletion needs their password, or a session under a day old
- * when they have none.
+ * when they have none. A forgotten password is reset through a link sent
+ * by mail, so the reset exists only where the api can send mail.
  *
  * Fail-soft by design: the API and marketing site still boot when the
  * secret or the database is absent, but no auth routes are mounted and
@@ -28,7 +30,18 @@ function buildAuth() {
       provider: 'pg',
       schema: { user, session, account, verification },
     }),
-    emailAndPassword: { enabled: true },
+    emailAndPassword: {
+      enabled: true,
+      ...(hasMail() && {
+        sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
+          await sendMail(
+            user.email,
+            'Reset your Hearthscale password',
+            `Someone asked to reset the password of the Hearthscale account for ${user.email}. If that was you, open this link within the hour:\n\n${url}\n\nIf it was not you, ignore this message; nothing changes.`,
+          );
+        },
+      }),
+    },
     socialProviders: Object.fromEntries(
       socialProviders().map((provider) => [provider, config.auth[provider]]),
     ),

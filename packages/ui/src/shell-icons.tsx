@@ -42,7 +42,11 @@ export function iconStore() {
       for (const listener of listeners) listener();
     },
     use(): IconSvgs | null {
-      return useSyncExternalStore(subscribe, () => active, () => active);
+      return useSyncExternalStore(
+        subscribe,
+        () => active,
+        () => active,
+      );
     },
   };
 }
@@ -295,6 +299,8 @@ export const SkillsGlyph = remix('skills', 'receipt-fill');
 export const UpdateGlyph = remix('update', 'download-2-fill');
 /** Take a catalogue entry onto this machine. @category Icons */
 export const DownloadGlyph = remix('download', 'download-2-line');
+/** An email address, or a message sent to one. @category Icons */
+export const MailGlyph = remix('mail', 'mail-line');
 const PROGRESS = [
   remix('progress-1', 'progress-1-fill'),
   remix('progress-2', 'progress-2-fill'),

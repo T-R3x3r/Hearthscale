@@ -7,6 +7,7 @@ import {
   DownloadGlyph,
   IconButton,
   Lockup,
+  MailGlyph,
   Mark,
   MarketGlyph,
   ModeChip,
@@ -804,17 +805,35 @@ function lastUsedMethod(): string | null {
   return entry ? decodeURIComponent(entry.slice(entry.indexOf('=') + 1)) : null;
 }
 
+/** A sign-in method, or a step of one, drawn as the glass row. */
+function MethodButton({
+  children,
+  last = false,
+  ...rest
+}: { children: ReactNode; last?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button {...rest} className="site-glass-link">
+      {children}
+      {last && <small>Last used</small>}
+    </button>
+  );
+}
+
 /**
- * Log in or sign up, and, signed in, log out or delete the account. The
- * session and the methods on offer are read from the api once the page is
- * in the browser; until then the page stands as built, signed out, with
- * every method.
+ * Log in or sign up, reset a forgotten password, and, signed in, log out
+ * or delete the account. The session and the methods on offer are read
+ * from the api once the page is in the browser; until then the page stands
+ * as built, signed out, with every method. A reset link lands here with a
+ * token in the address, which the page takes and clears.
  */
 function Account() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [social, setSocial] = useState<SocialId[]>(SOCIAL.map(({ id }) => id));
+  const [passwordReset, setPasswordReset] = useState(false);
   const [lastUsed, setLastUsed] = useState<string | null>(null);
-  const [mode, setMode] = useState<'in' | 'up'>('in');
+  const [view, setView] = useState<'in' | 'up' | 'forgot' | 'reset'>('in');
+  const [resetToken, setResetToken] = useState('');
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -828,15 +847,33 @@ function Account() {
       api('/sign-in/methods'),
     ]);
     setSession(current.ok && current.data ? (current.data as Session) : null);
-    if (methods.ok) setSocial(methods.data.social);
+    if (methods.ok) {
+      setSocial(methods.data.social);
+      setPasswordReset(methods.data.passwordReset === true);
+    }
     setLastUsed(lastUsedMethod());
   };
   useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    const token = query.get('token');
+    if (token) {
+      setResetToken(token);
+      setView('reset');
+    } else if (query.get('error') === 'INVALID_TOKEN') {
+      setError('That reset link is no longer valid. Ask for a new one.');
+    }
+    if (token || query.has('error')) history.replaceState(null, '', location.pathname);
     void refresh();
   }, []);
 
   const failed = (data: any, fallback: string) =>
     setError(typeof data?.message === 'string' ? data.message : fallback);
+
+  const show = (next: 'in' | 'up' | 'forgot') => {
+    setView(next);
+    setError(null);
+    setNotice(null);
+  };
 
   const continueWith = async (provider: SocialId) => {
     setBusy(true);
@@ -854,17 +891,51 @@ function Account() {
     setBusy(true);
     setError(null);
     const { ok, data } =
-      mode === 'in'
+      view === 'in'
         ? await api('/auth/sign-in/email', { email, password })
-        : await api('/auth/sign-up/email', { email, password, name: email.split('@')[0] });
+        : await api('/auth/sign-up/email', { email, password, name });
     if (ok) {
       setPassword('');
       await refresh();
     } else {
       failed(
         data,
-        mode === 'in' ? 'That email and password do not match.' : 'The account was not created.',
+        view === 'in' ? 'That email and password do not match.' : 'The account was not created.',
       );
+    }
+    setBusy(false);
+  };
+
+  const requestReset = async () => {
+    setBusy(true);
+    setError(null);
+    const { ok, data } = await api('/auth/request-password-reset', {
+      email,
+      redirectTo: '/account',
+    });
+    if (ok) {
+      setView('in');
+      setNotice('If that email has an account, a reset link is on its way.');
+    } else {
+      failed(data, 'The reset link was not sent.');
+    }
+    setBusy(false);
+  };
+
+  const resetPassword = async () => {
+    setBusy(true);
+    setError(null);
+    const { ok, data } = await api('/auth/reset-password', {
+      newPassword: password,
+      token: resetToken,
+    });
+    if (ok) {
+      setPassword('');
+      setResetToken('');
+      setView('in');
+      setNotice('Your password is set. Log in with it.');
+    } else {
+      failed(data, 'The password was not set. Ask for a new link.');
     }
     setBusy(false);
   };
@@ -874,7 +945,7 @@ function Account() {
     await api('/auth/sign-out', {});
     setDeleting(null);
     setNotice(null);
-    setMode('in');
+    setView('in');
     await refresh();
     setBusy(false);
   };
@@ -895,10 +966,11 @@ function Account() {
       deleting?.needsPassword ? { password } : {},
     );
     if (ok) {
+      setName('');
       setEmail('');
       setPassword('');
       setDeleting(null);
-      setMode('in');
+      setView('in');
       setNotice('Your account is deleted.');
       await refresh();
     } else if (data?.code === 'SESSION_EXPIRED') {
@@ -909,160 +981,181 @@ function Account() {
     setBusy(false);
   };
 
-  const badge = (method: string) => lastUsed === method && <small>Last used</small>;
+  const submit = (action: () => Promise<void>) => (event: React.FormEvent) => {
+    event.preventDefault();
+    void action();
+  };
+
+  const emailField = (
+    <TextField
+      label="Email"
+      type="email"
+      autoComplete="email"
+      required
+      value={email}
+      onChange={(event) => setEmail(event.target.value)}
+    />
+  );
+  const passwordField = (fresh: boolean) => (
+    <TextField
+      label={fresh && view === 'reset' ? 'New password' : 'Password'}
+      type="password"
+      autoComplete={fresh ? 'new-password' : 'current-password'}
+      minLength={fresh ? 8 : undefined}
+      required
+      hint={fresh ? 'At least 8 characters.' : undefined}
+      value={password}
+      onChange={(event) => setPassword(event.target.value)}
+    />
+  );
+
+  let title: string;
+  let body: ReactNode;
+  if (session) {
+    title = 'Your account';
+    body = (
+      <>
+        <p className="site-tier-lead">Logged in as {session.user.email}.</p>
+        <div className="site-stack">
+          <MethodButton type="button" disabled={busy} onClick={logOut}>
+            Log out
+          </MethodButton>
+          {!deleting && (
+            <MethodButton type="button" disabled={busy} onClick={startDeleting}>
+              Delete your account
+            </MethodButton>
+          )}
+        </div>
+        {deleting && (
+          <form className="site-signin-form" onSubmit={submit(deleteAccount)}>
+            <p className="site-tier-note">
+              This deletes your account and its list of computers. It cannot be undone.
+            </p>
+            {deleting.needsPassword && passwordField(false)}
+            {error && <p className="site-form-error">{error}</p>}
+            <MethodButton type="submit" disabled={busy}>
+              Delete my account
+            </MethodButton>
+            <button type="button" className="site-more" onClick={() => setDeleting(null)}>
+              Keep my account
+            </button>
+          </form>
+        )}
+      </>
+    );
+  } else if (view === 'forgot') {
+    title = 'Reset your password';
+    body = (
+      <form className="site-signin-form" onSubmit={submit(requestReset)}>
+        <p className="site-tier-note">A link to set a new password goes to your email.</p>
+        {emailField}
+        {error && <p className="site-form-error">{error}</p>}
+        <MethodButton type="submit" disabled={busy}>
+          <MailGlyph size={16} />
+          Send a reset link
+        </MethodButton>
+        <button type="button" className="site-more" onClick={() => show('in')}>
+          Back to log in
+        </button>
+      </form>
+    );
+  } else if (view === 'reset') {
+    title = 'Set a new password';
+    body = (
+      <form className="site-signin-form" onSubmit={submit(resetPassword)}>
+        {passwordField(true)}
+        {error && <p className="site-form-error">{error}</p>}
+        <MethodButton type="submit" disabled={busy}>
+          Set new password
+        </MethodButton>
+      </form>
+    );
+  } else {
+    title = 'Log in or sign up';
+    body = (
+      <>
+        {notice && <p className="site-tier-note">{notice}</p>}
+        {social.length > 0 && (
+          <div className="site-stack">
+            {SOCIAL.filter(({ id }) => social.includes(id)).map(({ id, name: label, brand }) => (
+              <MethodButton
+                key={id}
+                type="button"
+                disabled={busy}
+                last={lastUsed === id}
+                onClick={() => continueWith(id)}
+              >
+                <BrandMark brand={brand} size={18} />
+                Continue with {label}
+              </MethodButton>
+            ))}
+          </div>
+        )}
+        {social.length > 0 && (
+          <div className="site-or">
+            <span>or</span>
+          </div>
+        )}
+        <form className="site-signin-form" onSubmit={submit(continueWithEmail)}>
+          {view === 'up' && (
+            <TextField
+              label="Name"
+              type="text"
+              autoComplete="name"
+              required
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          )}
+          {emailField}
+          {passwordField(view === 'up')}
+          {error && <p className="site-form-error">{error}</p>}
+          <MethodButton type="submit" disabled={busy} last={view === 'in' && lastUsed === 'email'}>
+            <MailGlyph size={16} />
+            {view === 'in' ? 'Continue with email' : 'Create account'}
+          </MethodButton>
+          <div className="site-signin-links">
+            <button
+              type="button"
+              className="site-more"
+              onClick={() => show(view === 'in' ? 'up' : 'in')}
+            >
+              {view === 'in'
+                ? 'New to Hearthscale? Create an account'
+                : 'Already have an account? Log in'}
+            </button>
+            {view === 'in' && passwordReset && (
+              <button type="button" className="site-more" onClick={() => show('forgot')}>
+                Forgot your password?
+              </button>
+            )}
+          </div>
+        </form>
+        <p className="site-tier-note">
+          By creating an account, you agree to the <a href="#">Terms of Service</a> and the{' '}
+          <a href="#">Privacy Policy</a>.
+        </p>
+      </>
+    );
+  }
 
   return (
     <section className="site-wrap site-signin site-reveal">
       <div className="site-reveal-item">
         <Mark width={72} height={56} />
       </div>
-      {session ? (
-        <>
-          <h1
-            className="site-tier-title site-reveal-item"
-            style={{ '--delay': '0.05s' } as React.CSSProperties}
-          >
-            Your account
-          </h1>
-          <p
-            className="site-tier-lead site-reveal-item"
-            style={{ '--delay': '0.1s' } as React.CSSProperties}
-          >
-            Logged in as {session.user.email}.
-          </p>
-          <div
-            className="site-stack site-reveal-item"
-            style={{ '--delay': '0.15s' } as React.CSSProperties}
-          >
-            <button type="button" className="site-glass-link" disabled={busy} onClick={logOut}>
-              Log out
-            </button>
-            {!deleting && (
-              <button
-                type="button"
-                className="site-glass-link"
-                disabled={busy}
-                onClick={startDeleting}
-              >
-                Delete your account
-              </button>
-            )}
-          </div>
-          {deleting && (
-            <form
-              className="site-signin-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void deleteAccount();
-              }}
-            >
-              <p className="site-tier-note">
-                This deletes your account and its list of computers. It cannot be undone.
-              </p>
-              {deleting.needsPassword && (
-                <TextField
-                  label="Password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-              )}
-              {error && <p className="site-form-error">{error}</p>}
-              <Button size="md" fullWidth type="submit" disabled={busy}>
-                Delete my account
-              </Button>
-              <button type="button" className="site-more" onClick={() => setDeleting(null)}>
-                Keep my account
-              </button>
-            </form>
-          )}
-        </>
-      ) : (
-        <>
-          <h1
-            className="site-tier-title site-reveal-item"
-            style={{ '--delay': '0.05s' } as React.CSSProperties}
-          >
-            Log in or sign up
-          </h1>
-          {notice && <p className="site-tier-note">{notice}</p>}
-          {social.length > 0 && (
-            <div className="site-stack">
-              {SOCIAL.filter(({ id }) => social.includes(id)).map(({ id, name, brand }) => (
-                <button
-                  key={id}
-                  type="button"
-                  className="site-glass-link"
-                  disabled={busy}
-                  onClick={() => continueWith(id)}
-                >
-                  <BrandMark brand={brand} size={18} />
-                  Continue with {name}
-                  {badge(id)}
-                </button>
-              ))}
-            </div>
-          )}
-          {social.length > 0 && (
-            <div className="site-or">
-              <span>or</span>
-            </div>
-          )}
-          <form
-            className="site-signin-form site-reveal-item"
-            style={{ '--delay': '0.15s' } as React.CSSProperties}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void continueWithEmail();
-            }}
-          >
-            <TextField
-              label="Email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-            <TextField
-              label="Password"
-              type="password"
-              autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
-              minLength={8}
-              required
-              hint={mode === 'up' ? 'At least 8 characters.' : undefined}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-            {error && <p className="site-form-error">{error}</p>}
-            <Button variant="gold" size="md" fullWidth type="submit" disabled={busy}>
-              {mode === 'in' ? 'Continue with email' : 'Create account'}
-              {mode === 'in' && badge('email')}
-            </Button>
-            <button
-              type="button"
-              className="site-more"
-              onClick={() => {
-                setMode(mode === 'in' ? 'up' : 'in');
-                setError(null);
-              }}
-            >
-              {mode === 'in'
-                ? 'New to Hearthscale? Create an account'
-                : 'Already have an account? Log in'}
-            </button>
-          </form>
-          <p
-            className="site-tier-note site-reveal-item"
-            style={{ '--delay': '0.2s' } as React.CSSProperties}
-          >
-            By creating an account, you agree to the <a href="#">Terms of Service</a> and the{' '}
-            <a href="#">Privacy Policy</a>.
-          </p>
-        </>
-      )}
+      <h1
+        className="site-tier-title site-reveal-item"
+        style={{ '--delay': '0.05s' } as React.CSSProperties}
+      >
+        {title}
+      </h1>
+      <div
+        className="site-signin-body site-reveal-item"
+        style={{ '--delay': '0.1s' } as React.CSSProperties}
+      >
+        {body}
+      </div>
     </section>
   );
 }
