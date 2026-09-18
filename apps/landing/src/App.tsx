@@ -164,10 +164,19 @@ function MorePlatforms() {
  * the stylesheet lifts its items in from below, each on its own delay. What
  * is already on screen at load reveals on the first frame, except a
  * `site-reveal-late` element, which then waits a beat so what came before
- * it lands first.
+ * it lands first. A page opened at an anchor shows everything at once: the
+ * reader was sent to one place on it, and nothing should move on arrival.
  */
 function useReveal() {
   useEffect(() => {
+    if (location.hash) {
+      document.documentElement.classList.add('site-still');
+      document.querySelectorAll<HTMLElement>('.site-reveal').forEach((el) => {
+        el.dataset.revealed = 'true';
+      });
+      document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      return;
+    }
     const opened = performance.now();
     const observer = new IntersectionObserver(
       (entries) => {
@@ -538,7 +547,7 @@ function Pricing() {
           Browse the Marketplace
         </a>
       </section>
-      <section className="site-wrap site-plans site-reveal site-reveal-late">
+      <section id="plans" className="site-wrap site-plans site-reveal site-reveal-late">
         <h2 className="site-section-title site-reveal-item">100% user-supported.</h2>
         <p
           className="site-note site-reveal-item"
@@ -1225,7 +1234,14 @@ function Legal({ text }: { text: LegalText }) {
  * way to it, and a form whose message goes to the inbox by mail. The form
  * stands only while the api takes requests, which it says on load.
  */
-const TEAM_SIZES = ['1 to 10', '11 to 50', '51 to 200', '201 to 1,000', 'More than 1,000'];
+const TEAM_SIZES = [
+  '1 to 10',
+  '11 to 50',
+  '51 to 200',
+  '201 to 1,000',
+  'More than 1,000',
+  'Not sure yet',
+];
 
 function Enterprise() {
   const [enabled, setEnabled] = useState(true);
@@ -1285,8 +1301,9 @@ function Enterprise() {
           <h2 className="site-plan-name">Supporting organisations</h2>
           <p className="site-note">
             Organisations keep Hearthscale 100% user-supported. Trying it at work is free; using it
-            for the long term needs an Enterprise licence: 20 USD per user a month, or 200 USD per
-            user a year.
+            for the long term needs an Enterprise licence.
+            <br />
+            20 USD per user a month, or 200 USD per user a year.
           </p>
           <ul className="site-list">
             {[
@@ -1303,7 +1320,7 @@ function Enterprise() {
               </li>
             ))}
           </ul>
-          <a href="/pricing" className="site-glass-link">
+          <a href="/pricing#plans" className="site-glass-link">
             See the licence
           </a>
         </div>

@@ -18,7 +18,14 @@ const field = (value: unknown, max: number): string =>
   typeof value === 'string' ? value.trim().slice(0, max) : '';
 
 /** The sizes the page offers, as it words them. */
-const TEAM_SIZES = ['1 to 10', '11 to 50', '51 to 200', '201 to 1,000', 'More than 1,000'];
+const TEAM_SIZES = [
+  '1 to 10',
+  '11 to 50',
+  '51 to 200',
+  '201 to 1,000',
+  'More than 1,000',
+  'Not sure yet',
+];
 
 enterpriseRouter.get('/enterprise/request', (_req, res) => {
   res.json({ ok: true, enabled: hasInbox() });

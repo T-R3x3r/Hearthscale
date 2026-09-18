@@ -668,6 +668,7 @@
 
 .site-plans {
   padding: 140px 0 0;
+  scroll-margin-top: 40px;
 }
 
 /* ── FAQ: questions that open in place, hairlines between them ─────────── */
@@ -1294,7 +1295,7 @@
 }
 
 .site-enterprise-block .site-note {
-  max-width: 52ch;
+  max-width: none;
 }
 
 .site-enterprise-block .site-glass-link {
@@ -1571,6 +1572,10 @@
   }
   .js .site-reveal[data-revealed='true'] .site-reveal-text {
     line-height: 0.98;
+  }
+  /* A page opened at an anchor shows everything in place at once. */
+  .js.site-still .site-reveal .site-reveal-item {
+    transition: none;
   }
 }
 
