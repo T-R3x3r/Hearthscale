@@ -404,8 +404,7 @@
 }
 
 .site-hero-copy .hs-button[data-size='lg'],
-.site-close .hs-button[data-size='lg'],
-.site-tier .hs-button[data-size='lg'] {
+.site-close .hs-button[data-size='lg'] {
   margin-top: 10px;
   padding: 15px 24px;
   font-size: 16px;
@@ -855,8 +854,8 @@
   stroke-linejoin: round;
 }
 
-/* ── Download: three tiers down one column, each under its own icon: the
-      app, Hearthscale Server, then the command line ──────────────────── */
+/* ── Download: three tiers down one centred column, each under its own
+      icon: the app, Hearthscale Server, then the command line ─────────── */
 
 .site-download {
   width: min(860px, calc(100% - 48px));
@@ -867,7 +866,8 @@
 .site-tier {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  text-align: center;
   gap: 14px;
   padding: 72px 0;
   border-top: var(--bw) solid var(--tipline);
@@ -933,31 +933,12 @@
   text-wrap: pretty;
 }
 
-.site-tier .site-get {
-  align-items: flex-start;
-  gap: 14px;
-  margin-top: 12px;
-}
-
-.site-tier .hs-button[data-size='lg'] {
-  margin-top: 0;
-}
-
 .site-platforms {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 10px;
   margin-top: 12px;
-}
-
-.site-tier .site-get .site-platforms {
-  margin-top: 0;
-}
-
-/* The platform the button already names is not offered a second time. */
-.site-get[data-os='Windows'] .site-platforms a[data-os='Windows'],
-.site-get[data-os='Linux'] .site-platforms a[data-os='Linux'] {
-  display: none;
 }
 
 .site-tier-note {
@@ -969,10 +950,11 @@
 }
 
 /* One install command: which platforms it is for, then the line and its
-   copy button on a glass row. */
+   copy button on a glass row. The command itself reads from the left. */
 .site-cmd-group {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 10px;
   width: 100%;
   margin-top: 14px;
@@ -995,6 +977,7 @@
   margin: 0;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   font-size: 13px;
   color: var(--mut);
@@ -1034,6 +1017,7 @@
   flex: 1;
   margin: 0;
   overflow-x: auto;
+  text-align: left;
   font-family: var(--font-mono);
   font-size: 13px;
   line-height: 1.7;
@@ -1044,6 +1028,7 @@
   box-sizing: border-box;
   width: 100%;
   margin: 4px 0 0;
+  text-align: left;
   padding: 18px 20px;
   border-radius: var(--r-card);
   border: var(--bw) solid var(--tipline);

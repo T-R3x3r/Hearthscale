@@ -662,7 +662,7 @@ function Command({ os, label, command }: { os: Os[]; label: string; command: str
   );
 }
 
-function Download({ os }: { os: Os | null }) {
+function Download() {
   return (
     <div className="site-download">
       <section className="site-tier site-reveal">
@@ -681,19 +681,18 @@ function Download({ os }: { os: Os | null }) {
         >
           The app, Ash and the engine, in one install. Free.
         </p>
-        <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
-          <GetButton os={os}>
-            <div className="site-platforms">
-              <a href={DOWNLOAD.Windows} className="site-glass-link" data-os="Windows">
-                <PlatformMark os="Windows" />
-                Windows
-              </a>
-              <a href={DOWNLOAD.Linux} className="site-glass-link" data-os="Linux">
-                <PlatformMark os="Linux" />
-                Linux
-              </a>
-            </div>
-          </GetButton>
+        <div
+          className="site-platforms site-reveal-item"
+          style={{ '--delay': '0.15s' } as React.CSSProperties}
+        >
+          <a href={DOWNLOAD.Windows} className="site-glass-link">
+            <PlatformMark os="Windows" />
+            Hearthscale for Windows
+          </a>
+          <a href={DOWNLOAD.Linux} className="site-glass-link">
+            <PlatformMark os="Linux" />
+            Hearthscale for Linux
+          </a>
         </div>
         <p
           className="site-tier-note site-reveal-item"
@@ -859,7 +858,7 @@ function App({
           </>
         )}
         {page === 'pricing' && <Pricing />}
-        {page === 'download' && <Download os={os} />}
+        {page === 'download' && <Download />}
         {page === 'not-found' && <NotFound />}
       </main>
       <Footer scheme={scheme} onScheme={onScheme} />
