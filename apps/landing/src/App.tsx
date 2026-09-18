@@ -401,7 +401,7 @@ const FAQ: { question: string; answer: string }[] = [
   {
     question: 'Do I have to pay for commercial use?',
     answer:
-      'Personal use is free, and so is trying Hearthscale out at work. Using it at work for the long term needs an Enterprise licence, per user, billed monthly or yearly.',
+      'Personal use is free, and so is trying Hearthscale out at work. Using it at work for the long term needs an Enterprise licence: 20 USD per user a month, or 200 USD per user a year.',
   },
   {
     question: 'What does the Supporter plan get me?',
