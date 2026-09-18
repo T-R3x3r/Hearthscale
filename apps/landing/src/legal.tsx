@@ -23,119 +23,116 @@ export interface LegalText {
 
 export const PRIVACY: LegalText = {
   title: 'Privacy Policy',
-  lead: 'Hearthscale runs on your computer. Your sessions, your prompts, the answers you get, and the files you work with stay on your machine. There is no service receiving them, because none was built. This page says what little we do process, when, and why.',
+  lead: 'Local-first by design. Hearthscale runs entirely on your device. Your conversations, prompts, files and AI outputs never leave your machine. This page explains what data is and is not collected.',
   sections: [
     {
-      heading: '1. Our principles',
+      heading: '1. Our Principles',
       body: [
-        'Local by design. Models run on your computer, or on a computer of yours that runs Hearthscale Server. Nothing about your work is sent to us.',
-        'No account needed. Downloading and using Hearthscale needs no account, no sign-in and no network connection once the models are on your machine. An account is optional and does one thing: it lets your computers find each other, and it is where a Supporter plan or a licence will be kept.',
-        'No telemetry. The app sends no usage statistics, no crash reports and no error logs. The website carries no analytics and no advertising.',
-        'Honest about the rest. Where a third party is involved, such as a model host or a sign-in provider, this page names it.',
+        'Local-first privacy. All AI inference happens on your machine, or on a machine you own running Hearthscale Server. No conversation data is ever transmitted to us.',
+        'No account required. An account is optional. It lets your computers find each other and holds a Supporter plan or a licence.',
+        'No telemetry. No usage statistics, crash reports or error logs. No analytics and no advertising on the website.',
       ],
     },
     {
-      heading: '2. The app',
+      heading: '2. The Application — No Data Collected',
       body: [
-        'Hearthscale, Hearthscale Server, and the apps you install from the Marketplace run on your computer. We do not collect, log, store or transmit:',
+        'We do not collect, log, store or transmit:',
         [
-          'Your sessions, prompts or the outputs of a model',
-          'The files you open, name or create',
-          'Your name, email address or any contact detail',
+          'Your conversations, prompts or AI outputs',
+          'Files you open or create',
+          'Your name, email address or any contact information',
           'Device identifiers or IP addresses from within the app',
-          'Usage statistics, telemetry, crash reports or error logs',
+          'Usage analytics, telemetry, crash reports or error logs',
         ],
-        'The app checks for its own updates: a request from your computer to the release feed, which is hosted on GitHub. GitHub may log the standard request information, such as your IP address, under its own privacy policy. The request carries nothing about you.',
+        'The application works offline after models are downloaded. It checks for updates against the release feed on GitHub; GitHub may log the request according to its own privacy policy.',
       ],
     },
     {
-      heading: '3. Model downloads',
+      heading: '3. Model Downloads',
       body: [
-        'When you download a model, the request goes from your computer directly to the model host, such as Hugging Face. The host may log the standard request information, such as your IP address and user agent, under its own privacy policy. We do not see these requests.',
-        'If you connect a cloud model provider with your own key, the prompts you send to it go to that provider under its terms. Hearthscale never connects to a cloud provider on its own.',
+        'Model downloads go directly from your device to the model host, such as Hugging Face, which may log the request according to its own privacy policy. We do not see these requests.',
+        'If you connect a cloud model provider with your own API key, the prompts you send to it are subject to that provider’s privacy policy.',
       ],
     },
     {
-      heading: '4. The website',
+      heading: '4. Website Visits',
       body: [
-        'When you visit hearthscale.com, the servers that host it record the standard request log: your IP address, your browser and operating system, the time, and the page requested. We use it to keep the site running and to prevent abuse, and for nothing else. The site is reached through Cloudflare, which processes the same request information as our provider.',
-        'The site sets no cookies unless you sign in.',
+        'Our servers may log your IP address, browser and OS information, and the pages visited, for troubleshooting and abuse prevention. The website is served through Cloudflare, which processes the same information. The website sets no cookies unless you sign in.',
       ],
     },
     {
-      heading: '5. Your account, if you create one',
+      heading: '5. Accounts',
       body: [
-        'An account is optional. If you create one, we store:',
+        'If you create an account, we store:',
         [
           'Your name and email address',
-          'How you sign in: with Google, GitHub or Hugging Face, or with a password, which is stored only as a hash',
-          'Your sessions: when each began, and the IP address and browser it came from',
-          'The computers you link: the name you gave each, the kind it is, and its public key, so your computers can find each other',
+          'Your sign-in method: Google, GitHub, Hugging Face, or a hashed password',
+          'Your sessions, with the time, IP address and browser they came from',
+          'The computers you link: their names, types and public keys',
         ],
-        'When you sign in with Google, GitHub or Hugging Face, that provider tells us your name, your email address and its identifier for you. We never see your password with that provider, and our request to it is governed by its own privacy policy.',
-        'Signing in sets a session cookie and a cookie that remembers which sign-in method you used last, so the sign-in page can mark it. Neither is used for anything else.',
-        'The account database runs on servers we rent from Amazon Web Services.',
-        'You can delete your account at any time on the account page. Deletion is immediate and removes everything above.',
+        'Signing in with Google, GitHub or Hugging Face shares your name, email address and account identifier with us. We never receive your password for that provider.',
+        'Signing in sets a session cookie and a cookie that remembers your last sign-in method. Account data is stored on servers rented from Amazon Web Services.',
+        'You can delete your account at any time from the account page. Deletion is immediate and removes everything listed above.',
       ],
     },
     {
       heading: '6. Email',
       body: [
-        'We send you email for one reason: a link to reset a forgotten password, when you ask for it. The mail is sent through Resend, our email provider, which processes your address for that delivery. We send no newsletters and no marketing.',
+        'We send email for one purpose: a password reset link, when you request one, delivered through Resend. No newsletters, no marketing. We do not share your email address with anyone.',
       ],
     },
     {
       heading: '7. Purchases',
       body: [
-        'If you support Hearthscale or buy a licence, a payment provider handles the payment. We never see your card number. We keep a record of what you bought, when, and for which account, because that is what makes the plan or the licence yours.',
+        'Payments for a Supporter plan or a licence are processed by a payment provider. We never see your card details. We keep a record of what was purchased, when, and for which account.',
       ],
     },
     {
-      heading: '8. Apps from the Marketplace',
+      heading: '8. Marketplace Apps',
       body: [
-        'Apps in the Marketplace are made by their developers. Each runs in a sandbox on your computer and asks before it acts, at the level you set. What an app does online, if anything, is governed by that app and its developer. Installing an app tells the Marketplace which app you installed, and nothing about how you use it.',
+        'Marketplace apps are created by third-party developers. Each runs in a sandbox and asks for permission before it acts. Any data an app sends over the network is governed by that app and its developer, not by this policy.',
       ],
     },
     {
-      heading: '9. No tracking, no advertising',
+      heading: '9. No Tracking or Advertising',
       body: [
-        'Hearthscale is free of advertising. We do not share any data with third parties for advertising or tracking, and we do not build profiles of anyone.',
+        'Hearthscale is ad-free. We do not share data with third parties for advertising or tracking, and we do not build user profiles.',
       ],
     },
     {
-      heading: '10. Data protection',
+      heading: '10. Data Protection',
       body: [
-        'For the little we do process, we apply appropriate technical and organisational measures: TLS for data in transit, hashed passwords, access limited to the people who run the service, and no copies beyond what the service needs.',
+        'For the limited data we process, we use TLS encryption in transit, hashed passwords, secure storage and strict access controls. Access is restricted to the people who operate the service.',
       ],
     },
     {
-      heading: '11. Legal requests',
+      heading: '11. Legal Requests',
       body: [
-        'If we receive a request from a court or an authority to hand over information, we review its validity first and comply only where we are legally obliged to. We take part in no voluntary surveillance programme of any kind. We disclose no data to a private third party without a valid court order from the applicable jurisdiction.',
+        'If judicial authorities request information, we review the validity of the request and comply only if legally obligated. We do not cooperate with voluntary surveillance programs of any kind, and we do not disclose user data to private third parties without a valid court order.',
       ],
     },
     {
-      heading: '12. Your rights',
+      heading: '12. Your Rights',
       body: [
-        'You may ask what we hold about you, have it corrected, receive a copy of it, or have it deleted. Deletion you can do yourself on the account page. For anything else, write to us at the address below, and we answer within a month.',
+        'You may access, correct, export or delete the personal data we hold about you. Deletion is available from the account page; for anything else, contact us. We respond within one month.',
       ],
     },
     {
-      heading: '13. Children',
+      heading: "13. Children's Privacy",
       body: [
-        'Hearthscale is not directed at children under 16, and we do not knowingly hold personal information about them.',
+        'Hearthscale is not directed at children under 16. We do not knowingly collect personal information from children.',
       ],
     },
     {
-      heading: '14. Changes',
+      heading: '14. Changes to This Policy',
       body: [
-        'We may change this policy. A change is posted on this page with a new date at the top. If a change affects your privacy in a way that matters, we say so more prominently.',
+        'We may update this policy. Changes are posted on this page with an updated "Last updated" date. Continued use after updates constitutes acceptance of the revised policy.',
       ],
     },
     {
       heading: '15. Contact',
       body: [
-        `Hearthscale is operated by ${OPERATOR}. Questions and requests about this policy: ${CONTACT}.`,
+        `Hearthscale is operated by ${OPERATOR}. Questions about this policy? Contact us at ${CONTACT}.`,
       ],
     },
   ],
@@ -143,119 +140,121 @@ export const PRIVACY: LegalText = {
 
 export const TERMS: LegalText = {
   title: 'Terms of Service',
-  lead: 'Hearthscale is made to keep you in control of your AI: it runs on your own computer, needs no account, and sends nothing about your work anywhere. These terms say what you and we agree to when you use it. Please read them.',
+  lead: 'Hearthscale runs on your own device, requires no account, and collects no data about your work. Please read these Terms carefully. By downloading or using Hearthscale, you agree to be bound by them.',
   sections: [
     {
-      heading: 'Our agreement',
+      heading: 'Our Agreement',
       body: [
-        'By downloading, installing or using Hearthscale, Hearthscale Server, or an account at hearthscale.com (together, "Hearthscale"), you agree to these terms. If you do not agree, do not use Hearthscale.',
+        'By downloading, installing or using Hearthscale, Hearthscale Server, or an account at hearthscale.com (the "Application"), you enter into a legally binding agreement with Hearthscale and agree to these Terms of Service.',
       ],
     },
     {
-      heading: 'What Hearthscale is',
+      heading: 'What Hearthscale Is',
       body: [
-        'Hearthscale is a desktop app that runs AI models on your computer, and the platform for the apps that use them. Hearthscale Server runs models on one computer for the others you own. The Marketplace offers apps made by their developers. An account is optional.',
+        'Hearthscale is a local AI platform: a desktop application that runs AI models on your device, and the platform for the apps that use them. Hearthscale Server runs models on one of your computers for the others. The Marketplace offers apps created by third-party developers.',
       ],
     },
     {
-      heading: 'Your licence to use it',
+      heading: 'License',
       body: [
-        'Hearthscale is free for personal use, on as many of your own computers as you like. Trying it out at work is free too. Using it in an organisation for the long term needs an Enterprise licence, as the pricing page states. The source of Hearthscale is not open; you may not sell Hearthscale, pass it off as your own, or remove its name from it.',
+        'Hearthscale is free for personal use on any number of your own devices, and free to try at work. Long-term use within an organization requires an Enterprise license, as described on the pricing page. Hearthscale is proprietary software: you may not sell, sublicense or redistribute it, or present it as your own.',
       ],
     },
     {
-      heading: 'Your account',
+      heading: 'Accounts',
       body: [
-        'You need no account to use Hearthscale. If you create one, you are responsible for what happens under it and for keeping your password and your sign-in providers safe. You can delete your account at any time on the account page, and everything held under it goes with it.',
+        'No account is required. If you create one, you are responsible for all activity under it and for keeping your credentials secure. You can delete your account at any time from the account page.',
       ],
     },
     {
-      heading: 'Acceptable use',
+      heading: 'Terms of Use',
       body: [
-        'You may use Hearthscale for any lawful purpose, personal or commercial, within your licence. You agree not to use it to:',
+        'You agree not to use the Application to:',
         [
-          'Produce content that is illegal where you are',
-          'Harass, threaten, defame or harm any person or group',
-          'Make or spread malware, phishing material or other malicious software',
-          'Infringe the intellectual property of others',
-          'Circumvent a law or a regulation that applies to you',
+          'Generate content that is illegal in your jurisdiction',
+          'Harass, threaten, defame or harm any individual or group',
+          'Create or distribute malware, phishing material or other malicious software',
+          'Violate the intellectual property rights of others',
+          'Circumvent any applicable laws or regulations',
         ],
-        'Hearthscale runs on your computer, under your control. You alone are responsible for how you use it and for what it produces.',
+        'Since the Application runs locally on your device, you are solely responsible for how you use it and for the outputs it generates.',
       ],
     },
     {
-      heading: 'Third-party models',
+      heading: 'Third-Party AI Models',
       body: [
-        'Hearthscale lets you download and run models made by others, such as Qwen, Llama, Mistral and Gemma. Each model comes under its own licence and terms. By downloading and running one, you agree to them. We are not affiliated with any model maker and make no promise about the accuracy, safety or suitability of any model for any purpose.',
+        'Hearthscale lets you download and run AI models created by third parties, such as Alibaba (Qwen), Meta (Llama), Mistral AI and Google (Gemma). Each model is subject to its own license. By downloading and running a model, you agree to comply with it. Hearthscale is not affiliated with any model provider and makes no representations about any model’s accuracy, safety or suitability.',
       ],
     },
     {
-      heading: 'What a model produces',
+      heading: 'AI-Generated Content',
       body: [
-        'A model can produce output that is wrong, misleading, biased or inappropriate. You acknowledge this and agree to check what a model produces before relying on it for anything that matters. We do not warrant the accuracy, completeness or fitness of any output for any purpose.',
+        'AI models can produce inaccurate, misleading, biased or inappropriate outputs. You agree to review AI-generated content before relying on it for any important decision. Hearthscale does not warrant the accuracy, completeness or fitness of any AI output.',
       ],
     },
     {
-      heading: 'Apps from the Marketplace',
+      heading: 'Marketplace Apps',
       body: [
-        'Apps in the Marketplace are made and priced by their developers; a purchase pays the developer, and Hearthscale keeps a share. We review apps before listing them, and each one runs in a sandbox that asks before it acts, at the level you set. Even so, an app is its developer’s work under its developer’s terms, and we make no promise about it. An app that breaks these terms or harms people is removed.',
+        'Marketplace apps are created and priced by third-party developers. A purchase pays the developer, and Hearthscale retains a share. Apps are reviewed before listing and run in a sandbox that asks for permission before acting, but each app remains its developer’s work under its developer’s terms. We make no representations about any third-party app.',
       ],
     },
     {
-      heading: 'Paid plans and licences',
+      heading: 'Paid Plans and Licenses',
       body: [
-        'The Supporter plan and the Enterprise licence are billed as the pricing page states, monthly or yearly, and you may cancel at any time; a cancelled plan runs to the end of its paid period. The Supporter plan is optional and unlocks nothing that free Hearthscale lacks. If something went wrong with a purchase, write to us.',
+        'The Supporter plan and the Enterprise license are billed monthly or yearly as described on the pricing page. You may cancel at any time; a cancelled plan remains active until the end of the paid period.',
       ],
     },
     {
-      heading: 'Updates and availability',
+      heading: 'Updates and Availability',
       body: [
-        'Hearthscale updates itself when a new version is released. We make no promise of continued availability of the app, the release feed, the Marketplace or the account service, of compatibility between versions, or of uninterrupted operation.',
+        'Hearthscale installs updates automatically. We make no guarantee of continued availability, backward compatibility or uninterrupted functionality of the Application, the release feed, the Marketplace or the account service. Use of the Application is at your own risk.',
       ],
     },
     {
-      heading: 'No warranty',
+      heading: 'Exclusion of Warranties',
       body: [
-        'Hearthscale is provided as it is, without warranty of any kind, express or implied, including merchantability, fitness for a particular purpose and non-infringement. We do not warrant that it is free of errors, interruptions or harmful components.',
+        'THE APPLICATION IS PROVIDED "AS IS" WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.',
       ],
     },
     {
-      heading: 'Limitation of liability',
+      heading: 'Limitation of Liability',
       body: [
-        'To the fullest extent the law allows, we are not liable for indirect, incidental, special, consequential or punitive damages arising from your use of Hearthscale or your inability to use it, including loss of data, loss of profit or interruption of business. You use Hearthscale at your own risk; if you are dissatisfied with it, your remedy is to stop using it. Nothing here limits liability that cannot be limited by law.',
+        'TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, HEARTHSCALE SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES ARISING FROM YOUR USE OF OR INABILITY TO USE THE APPLICATION, INCLUDING LOSS OF DATA, LOSS OF PROFITS, OR BUSINESS INTERRUPTION. YOUR SOLE REMEDY FOR DISSATISFACTION WITH THE APPLICATION IS TO STOP USING IT.',
       ],
     },
     {
-      heading: 'Intellectual property',
+      heading: 'Intellectual Property',
       body: [
-        'The Hearthscale name, mark and code are ours. What you make with Hearthscale, including your prompts, your sessions and their outputs, is yours; we claim no rights in it.',
+        'All rights to the Hearthscale name, branding and code remain with Hearthscale. Your prompts, conversations and AI outputs are yours entirely.',
       ],
     },
     {
-      heading: 'Compliance with authorities',
+      heading: 'Compliance with Authorities',
       body: [
-        'Using Hearthscale does not place you above the law. If a court of a competent jurisdiction orders us to provide information, we assess the order first and comply only where we must. We take part in no voluntary surveillance programme of any kind.',
+        'If we are required by a valid court order from a competent jurisdiction to provide information, we will assess the legal validity of the request before complying. We will not cooperate with voluntary surveillance programs of any kind.',
       ],
     },
     {
       heading: 'Termination',
       body: [
-        'You may stop using Hearthscale at any time by uninstalling it; everything it kept on your computer goes with it. You may delete your account at any time. We may close an account that breaks these terms.',
+        'You may stop using Hearthscale at any time by deleting it from your device, and delete your account from the account page. We may terminate an account that violates these Terms.',
       ],
     },
     {
-      heading: 'Governing law',
-      body: [`These terms are governed by ${GOVERNING_LAW}.`],
+      heading: 'Governing Law',
+      body: [`These Terms are governed by ${GOVERNING_LAW}.`],
     },
     {
-      heading: 'Changes',
+      heading: 'Changes to These Terms',
       body: [
-        'We may change these terms. A change is posted on this page with a new date at the top. Using Hearthscale after a change means you accept it.',
+        'We may update these Terms. When we do, we update the "Last updated" date at the top of this page. Continued use of the Application after changes constitutes acceptance of the updated Terms.',
       ],
     },
     {
       heading: 'Contact',
-      body: [`Hearthscale is operated by ${OPERATOR}. Questions about these terms: ${CONTACT}.`],
+      body: [
+        `Hearthscale is operated by ${OPERATOR}. Questions about these Terms? Contact us at ${CONTACT}.`,
+      ],
     },
   ],
 };
