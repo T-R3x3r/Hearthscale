@@ -394,6 +394,8 @@ export interface MarketListing {
   entries: MarketEntry[];
   fetchedAt: string | null;
   stale: boolean;
+  /** The ids this machine took from the catalogue. */
+  installed: string[];
 }
 
 export const getMarket = () => api<MarketListing>('/market');

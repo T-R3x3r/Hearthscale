@@ -547,6 +547,18 @@ export class AppSupervisor {
     return this.records.get(id) ?? null;
   }
 
+  /** Reads a folder an install just put in place, without waiting for the
+   *  watch to settle, and enables the app where nothing needs a review: a
+   *  first install is `found` and becomes enabled; an update keeps the
+   *  consent it had, or parks for the additions. */
+  async adopt(id: string): Promise<void> {
+    await this.scanOne(id);
+    const record = this.records.get(id);
+    if (!record) return;
+    if (!record.enabled && !record.error && !record.review) await this.enable(id);
+    this.options.emit({ type: 'app/changed', app: id });
+  }
+
   appDir(id: string): string | null {
     return this.records.get(id)?.dir ?? null;
   }

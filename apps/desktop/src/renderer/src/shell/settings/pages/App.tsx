@@ -12,7 +12,6 @@ import type {
   ConnectorInfo,
   Grant,
   InferenceCatalog,
-  MarketEntry,
   SessionSummary,
 } from '@hearthscale/contract';
 import {
@@ -39,8 +38,8 @@ import {
   disableApp,
   enableApp,
   getMarket,
-  installMarketEntry,
   listApps,
+  type MarketListing,
   listGrants,
   listSessions,
   pullModel,
@@ -87,7 +86,8 @@ export function AppPage({
   const id = app.manifest.id;
   const plugin = isPlugin(app.manifest);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [entries, setEntries] = useState<MarketEntry[]>([]);
+  const [market, setMarket] = useState<MarketListing | null>(null);
+  const entries = market?.entries ?? [];
   const [apps, setApps] = useState<AppCatalogEntry[]>([]);
   const [placements, setPlacements] = useState<Grant[]>([]);
   const [doomed, setDoomed] = useState(false);
@@ -105,17 +105,14 @@ export function AppPage({
   useEffect(refresh, [id]);
   useEffect(() => {
     void getMarket()
-      .then((listing) => setEntries(listing.entries))
+      .then(setMarket)
       .catch(() => {});
   }, []);
 
-  /** The version the catalogue offers, while it is not the one installed.
-   *  Two versions are compared for equality and never ordered. */
-  const offered = entries.find((e) => e.id === id);
-  const update =
-    offered && offered.kind !== 'connector' && offered.version !== app.manifest.version
-      ? offered.version
-      : null;
+  /** Whether this app came from the catalogue and the catalogue no longer
+   *  lists it: the copy keeps working, and the page says so. */
+  const delisted =
+    market !== null && market.installed.includes(id) && !entries.some((e) => e.id === id);
 
   /** The connectors attached to this app, and the ones that could be. */
   const attached = connectors.filter((c) => c.bindings.some((b) => b.app === id));
@@ -256,29 +253,12 @@ export function AppPage({
         app={app}
         {...(app.state === 'found' && { anchor: consent })}
         onEnabled={onAppsChanged}
-        update={
-          update && (
+        listing={
+          delisted && (
             <FactRow
-              label="Update"
+              label="Marketplace"
               value={
-                <span style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                  <span>
-                    The Marketplace offers {update}; this machine runs {app.manifest.version}.
-                  </span>
-                  <SettingsButton
-                    strong
-                    icon={<DownloadGlyph size={13} />}
-                    label={`Update to ${update}`}
-                    onClick={() => {
-                      setNotice(null);
-                      void installMarketEntry(id)
-                        .then(onAppsChanged)
-                        .catch((e: unknown) =>
-                          setNotice(e instanceof Error ? e.message : String(e)),
-                        );
-                    }}
-                  />
-                </span>
+                <span style={{ color: 'var(--warn)' }}>No longer listed in the Marketplace.</span>
               }
             />
           )

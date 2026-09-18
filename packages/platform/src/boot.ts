@@ -354,6 +354,8 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       log: (m) => void localLog.write('market', 'info', m),
       emit: (event) => bus.emit(event),
       upsertConnector: (config) => connectors.upsert(config),
+      installedVersion: (id) => apps.record(id)?.manifest.version ?? null,
+      adopt: (id) => apps.adopt(id),
     });
     await market.init();
 

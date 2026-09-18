@@ -19,13 +19,13 @@ const STATE: Record<AppCatalogEntry['state'], [string, string]> = {
 
 export function EnableCard({
   app,
-  update,
+  listing,
   anchor,
   onEnabled,
 }: {
   app: AppCatalogEntry;
-  /** The version the Marketplace offers, on the surface that draws one. */
-  update?: ReactNode;
+  /** What the Marketplace says of the app, on the surface that draws it. */
+  listing?: ReactNode;
   /** The card's heading, for a page that scrolls the reader to it. */
   anchor?: RefObject<HTMLDivElement>;
   onEnabled: () => void;
@@ -39,7 +39,7 @@ export function EnableCard({
       {app.manifest.description && <FactRow label="Description" value={app.manifest.description} />}
       <FactRow label="Kind" value={isPlugin(app.manifest) ? 'Plugin' : 'App'} />
       <FactRow label="Version" value={app.manifest.version} />
-      {update}
+      {listing}
       <FactRow label="State" value={<span style={{ color: stateColor }}>{stateLabel}</span>} />
       <FactRow
         label="Sandbox"

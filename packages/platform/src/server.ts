@@ -1578,9 +1578,25 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
   });
 
+  /** Installs a package entry, ending the app's running turns with a
+   *  reason of their own before its host goes, exactly as disabling does. */
+  const installPackage = async (id: string): Promise<void> => {
+    await options.market.installArtifact(id, async () => {
+      for (const summary of store.list({ app: id })) {
+        const turn = active.get(summary.id);
+        if (!turn) continue;
+        turn.stopAs = 'app-update';
+        turn.controller.abort();
+      }
+      await apps.stopHost(id, 'app-update');
+    });
+    bumpCatalog();
+  };
+  options.market.attachUpdater(installPackage);
+
   // The one install path, taken by the browse card and by the re-install a
   // changed connector entry offers. A `connector` entry is written into the
-  // registry as it stands; an artifact is fetched.
+  // registry as it stands; an artifact is fetched and enabled.
   app.post('/market/install/:id', async (c) => {
     const id = c.req.param('id');
     const entry = options.market.entry(id);
@@ -1599,24 +1615,15 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       case 'app':
       case 'plugin': {
         try {
-          await options.market.installArtifact(id, async () => {
-            // An update ends the app's running turns with a reason of
-            // their own before its host goes, exactly as disabling does.
-            for (const summary of store.list({ app: id })) {
-              const turn = active.get(summary.id);
-              if (!turn) continue;
-              turn.stopAs = 'app-update';
-              turn.controller.abort();
-            }
-            await apps.stopHost(id, 'app-update');
-          });
+          await installPackage(id);
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);
           return c.json({ error: message }, message === 'market.busy' ? 409 : 400);
         }
-        bumpCatalog();
         return c.json({ installed: true });
       }
+      case 'theme':
+        return c.json({ error: `${id} is a theme, which the client installs` }, 400);
     }
   });
 

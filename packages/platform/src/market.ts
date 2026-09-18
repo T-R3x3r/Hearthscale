@@ -7,6 +7,13 @@
  * A listing is not an install, so a machine with no network browses the seed.
  * The periodic fetch runs only while something here came from the catalogue,
  * so a machine that installs nothing never contacts the host at all.
+ *
+ * An install enables what it installed, since the store page showed every
+ * consent fact before the press and the installer refused an entry whose
+ * facts disagree with the manifest. A fetched catalogue that lists a
+ * different version of something installed from it installs that version
+ * the same way; where its facts widened, the supervisor parks the app for
+ * review as it does for any changed manifest.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -23,8 +30,9 @@ import {
 } from '@hearthscale/contract';
 import { safeFetch } from './oauth.ts';
 
-/** The published catalogue this build reads. */
-const REGISTRY_URL = 'https://t-r3x3r.github.io/hearthscale-scratch-registry/registry.json';
+/** The published catalogue this build reads; `HEARTHSCALE_MARKET_URL`
+ *  points a scratch daemon at another. */
+const REGISTRY_URL = process.env.HEARTHSCALE_MARKET_URL ?? 'https://hearthscale.com/api/market';
 
 /** How long a fetched catalogue stands before it reads as stale, and how
  *  often the repeat fetches. */
@@ -70,6 +78,12 @@ export interface MarketOptions {
   /** Installing a `connector` entry is the connector registry's own
    *  `upsert` of the entry's template. */
   upsertConnector: (config: ConnectorConfig) => Promise<void>;
+  /** The version of the app folder an id names, or null while there is
+   *  none. */
+  installedVersion: (id: string) => string | null;
+  /** Reads the folder an install put in place and enables the app when
+   *  nothing on it needs a review. */
+  adopt: (id: string) => Promise<void>;
 }
 
 /** What `GET /market` answers. */
@@ -77,6 +91,8 @@ export interface MarketListing {
   entries: MarketEntry[];
   fetchedAt: string | null;
   stale: boolean;
+  /** The ids this machine took from the catalogue. */
+  installed: string[];
 }
 
 /** What `POST /market/refresh` answers: `status` is what the conditional
@@ -93,6 +109,9 @@ export class Market {
   /** The ids being installed right now; a second call for one of them is
    *  refused rather than raced. */
   private readonly installing = new Set<string>();
+  /** The install path with the turn-stopping an update needs, handed over
+   *  by the server once it holds the running turns. */
+  private update: ((id: string) => Promise<void>) | null = null;
 
   constructor(private readonly options: MarketOptions) {
     this.file = join(options.dataRoot, 'market.json');
@@ -181,9 +200,34 @@ export class Market {
     } finally {
       this.installing.delete(id);
     }
-    this.options.emit({ type: 'market/install', id, phase: 'installed' });
     await this.markInstalled(id);
     this.options.log(`installed ${id} ${entry.version} from the catalogue`);
+    await this.options.adopt(id);
+    this.options.emit({ type: 'market/install', id, phase: 'installed' });
+  }
+
+  /** Hands over the install path an update runs through. */
+  attachUpdater(update: (id: string) => Promise<void>): void {
+    this.update = update;
+  }
+
+  /** Installs every catalogue version that differs from the folder this
+   *  machine took, one after another; a failure is a log line and the
+   *  next one still runs. */
+  private async applyUpdates(): Promise<void> {
+    if (!this.update) return;
+    for (const id of this.cache.installed) {
+      const entry = this.entry(id);
+      if (!entry || (entry.kind !== 'app' && entry.kind !== 'plugin')) continue;
+      const installed = this.options.installedVersion(id);
+      if (installed === null || installed === entry.version || this.installing.has(id)) continue;
+      this.options.log(`${id} ${installed} is installed and the catalogue lists ${entry.version}`);
+      try {
+        await this.update(id);
+      } catch (e) {
+        this.options.log(`updating ${id} failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
   }
 
   /** The whole of one artifact install, from the first byte to the folder
@@ -421,11 +465,13 @@ export class Market {
       entries: this.cache.entries,
       fetchedAt: this.cache.fetchedAt,
       stale: this.stale(),
+      installed: this.cache.installed,
     };
   }
 
-  /** One conditional GET. A 200 replaces the entries; a 304 leaves them
-   *  and records that the registry confirmed them. */
+  /** One conditional GET. A 200 replaces the entries and starts the
+   *  updates it calls for; a 304 leaves them and records that the
+   *  registry confirmed them. */
   async refresh(): Promise<MarketRefresh> {
     const response = await fetch(REGISTRY_URL, {
       headers: this.cache.etag ? { 'If-None-Match': this.cache.etag } : {},
@@ -445,6 +491,7 @@ export class Market {
     this.cache.fetchedAt = fetchedAt;
     await this.save();
     this.options.log(`the catalogue holds ${body.entries.length} entries (200)`);
+    void this.applyUpdates();
     return { status: 200, fetchedAt };
   }
 
