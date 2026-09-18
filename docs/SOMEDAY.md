@@ -157,6 +157,19 @@ submissions. Publishing the SDK is a separate, deliberate act. North star, not
 roadmap: revenue share on paid apps and a "Hearthscale One" bundle
 subscription. _Trigger:_ the platform ambition leaving the internal list.
 
+**Paid apps on a store that hosts nothing.** Every artefact is a public file on
+the developer's own GitHub release, so a purchase can never gate the download.
+It gates the run instead: the listing carries a payment kind (free, optional
+payment, paid) as a disclosure; a paid app's manifest names it; the daemon asks
+the account service whether the signed-in account holds the app and keeps the
+signed answer locally, so the check works offline; the platform refuses to
+enable a paid app with no entitlement, and the app may verify the same signed
+answer itself against the platform's public key. The developer's own key or
+account inside the app is the other path and needs nothing from us, which is
+Obsidian's model. Pricing, the share, payment processing and the legal terms
+are the open area and decide which path exists. No listing shows a price until
+then. _Trigger:_ pricing decided.
+
 **A native phone client.** A remote surface for the platform over iroh, with
 the same authority as any paired surface. Native Swift is the preferred
 direction, React Native the fallback. A native client cannot run app UI bundles
