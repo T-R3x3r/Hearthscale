@@ -4,7 +4,7 @@ import {
   Button,
   CheckGlyph,
   ChevronDownGlyph,
-  DownloadGlyph,
+  DownloadLineGlyph,
   IconButton,
   Lockup,
   Mark,
@@ -663,7 +663,7 @@ function Stack({ name, links }: { name: string; links: Partial<Record<Os, string
           <a key={os} href={href} className="site-glass-link">
             {row}
             <span className="site-stack-get">
-              <DownloadGlyph size={15} />
+              <DownloadLineGlyph size={15} />
             </span>
           </a>
         ) : (
