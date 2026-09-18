@@ -268,7 +268,7 @@ interface MarketArtifactEntry {
   }; // D7
   facts: string[]; // apps and plugins; a theme's are []
   publishedAt: string;
-  updatedAt: string; // this version's release, the first listing
+  updatedAt: string; // the first listing, this version's release
   featured?: true; // D10, written by an admin
   theme?: { shape: boolean; light: boolean; dark: boolean; icons: boolean; font: boolean }; // themes only
 }
