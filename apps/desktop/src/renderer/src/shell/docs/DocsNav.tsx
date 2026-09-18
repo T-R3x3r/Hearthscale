@@ -223,7 +223,7 @@ function RootPicker({
         <DocsIcon name="expand-up-down-line" size={13} />
       </div>
       {menu && (
-        <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)} minWidth={220}>
+        <MenuSurface anchor={menu} align="left" fit onDismiss={() => setMenu(null)}>
           {roots.map((root) => (
             <MItem
               key={root.slug}

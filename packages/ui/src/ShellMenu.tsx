@@ -39,6 +39,7 @@ export function MenuSurface({
   minWidth = 180,
   maxWidth,
   maxHeight,
+  fit = false,
   onDismiss,
   children,
 }: {
@@ -46,6 +47,9 @@ export function MenuSurface({
   align?: 'auto' | 'left' | 'right';
   dir?: 'down' | 'up' | 'right';
   minWidth?: number;
+  /** The menu takes its anchor's width and corners exactly, as a picker
+   *  that opens beneath its own field does. */
+  fit?: boolean;
   /** Caps a menu whose rows carry prose, which would otherwise stretch to
    *  the width of the longest sentence. */
   maxWidth?: number;
@@ -84,11 +88,13 @@ export function MenuSurface({
           shift({ padding: 8 }),
           size({
             padding: 8,
-            apply({ availableWidth, availableHeight, elements }) {
+            apply({ availableWidth, availableHeight, elements, rects }) {
               const surface = elements.floating.firstElementChild as HTMLElement;
-              surface.style.minWidth = `${Math.max(0, Math.min(minWidth, availableWidth))}px`;
-              surface.style.maxWidth = `${Math.max(0, Math.min(maxWidth ?? Infinity, availableWidth))}px`;
+              const wanted = fit ? rects.reference.width : minWidth;
+              surface.style.minWidth = `${Math.max(0, Math.min(wanted, availableWidth))}px`;
+              surface.style.maxWidth = `${Math.max(0, Math.min(fit ? wanted : (maxWidth ?? Infinity), availableWidth))}px`;
               surface.style.maxHeight = `${Math.max(0, Math.min(maxHeight ?? Infinity, availableHeight))}px`;
+              if (fit) surface.style.borderRadius = getComputedStyle(anchor.element).borderRadius;
             },
           }),
         ],
@@ -101,7 +107,7 @@ export function MenuSurface({
       live = false;
       cleanup();
     };
-  }, [anchor.element, align, dir, minWidth, maxWidth, maxHeight]);
+  }, [anchor.element, align, dir, minWidth, maxWidth, maxHeight, fit]);
   return (
     <div
       ref={menu}
