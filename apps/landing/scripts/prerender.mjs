@@ -110,5 +110,6 @@ function markdown(html, path) {
     lines.push(mark + body.replace(/\n/g, tag === 'p' ? '\n' : ' '));
     if (!inList) lines.push('');
   }
+  if (inList) lines.push('');
   return lines.join('\n');
 }
