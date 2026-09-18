@@ -662,12 +662,38 @@ function Command({ os, label, command }: { os: Os[]; label: string; command: str
   );
 }
 
+/** A download for each platform, stacked, the same width; a platform with
+ *  no build is shown greyed, as coming. */
+function Stack({ name, links }: { name: string; links: Partial<Record<Os, string>> }) {
+  const platforms: Os[] = ['Windows', 'macOS', 'Linux'];
+  return (
+    <div className="site-stack">
+      {platforms.map((os) => {
+        const href = links[os];
+        const label = `${name} for ${os}`;
+        return href ? (
+          <a key={os} href={href} className="site-glass-link">
+            <PlatformMark os={os} />
+            {label}
+          </a>
+        ) : (
+          <span key={os} className="site-glass-link site-soon">
+            <PlatformMark os={os} />
+            {label}
+            <small>Coming soon</small>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function Download() {
   return (
     <div className="site-download">
       <section className="site-tier site-reveal">
         <span className="site-tier-icon site-reveal-item" data-kind="app">
-          <Mark width={31} height={24} />
+          <Mark width={88} height={69} />
         </span>
         <h1
           className="site-tier-title site-reveal-item"
@@ -679,32 +705,21 @@ function Download() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          The app, Ash and the engine, in one install. Free.
+          The desktop app. Free.
         </p>
-        <div
-          className="site-platforms site-reveal-item"
-          style={{ '--delay': '0.15s' } as React.CSSProperties}
-        >
-          <a href={DOWNLOAD.Windows} className="site-glass-link">
-            <PlatformMark os="Windows" />
-            Hearthscale for Windows
-          </a>
-          <a href={DOWNLOAD.Linux} className="site-glass-link">
-            <PlatformMark os="Linux" />
-            Hearthscale for Linux
-          </a>
+        <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
+          <Stack name="Hearthscale" links={DOWNLOAD} />
         </div>
         <p
           className="site-tier-note site-reveal-item"
           style={{ '--delay': '0.2s' } as React.CSSProperties}
         >
-          Windows 10 or 11, 64-bit. Linux 64-bit, as an AppImage. The macOS build is not released
-          yet. Every install updates itself.
+          Windows 10 or 11, and Linux, 64-bit. macOS is coming. Updates itself.
         </p>
       </section>
       <section className="site-tier site-reveal">
         <span className="site-tier-icon site-reveal-item" data-kind="server">
-          <Mark width={31} height={24} mono />
+          <Mark width={88} height={69} mono />
         </span>
         <h2
           className="site-tier-title site-reveal-item"
@@ -716,26 +731,15 @@ function Download() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          The engine and its dashboard, without the app. Run models on one machine and use them from
-          every computer you own.
+          The engine and its dashboard, without the app, for the machine that runs your models.
         </p>
-        <div
-          className="site-platforms site-reveal-item"
-          style={{ '--delay': '0.15s' } as React.CSSProperties}
-        >
-          <a href={SERVER_DOWNLOAD.Windows} className="site-glass-link">
-            <PlatformMark os="Windows" />
-            Server for Windows
-          </a>
-          <a href={SERVER_DOWNLOAD.Linux} className="site-glass-link">
-            <PlatformMark os="Linux" />
-            Server for Linux
-          </a>
+        <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
+          <Stack name="Server" links={SERVER_DOWNLOAD} />
         </div>
       </section>
       <section className="site-tier site-reveal">
         <span className="site-tier-icon site-reveal-item" data-kind="cli">
-          <TerminalGlyph size={26} />
+          <TerminalGlyph size={56} />
         </span>
         <h2
           className="site-tier-title site-reveal-item"
@@ -747,8 +751,7 @@ function Download() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          For servers, cloud machines and CI, with no desktop. One line installs the platform
-          without the app, or Hearthscale Server on its own.
+          For machines with no desktop: servers, cloud instances and CI.
         </p>
         {INSTALL.map(({ name, lines }, index) => (
           <div
@@ -762,34 +765,6 @@ function Download() {
             ))}
           </div>
         ))}
-      </section>
-      <section className="site-tier site-reveal">
-        <h2
-          className="site-tier-title site-reveal-item"
-          style={{ '--delay': '0.05s' } as React.CSSProperties}
-        >
-          First run on Linux
-        </h2>
-        <p
-          className="site-tier-lead site-reveal-item"
-          style={{ '--delay': '0.1s' } as React.CSSProperties}
-        >
-          The AppImage is the whole program: make it executable and run it, and keep it where it is,
-          because updates replace that file. On Ubuntu 24.04 and later, a program needs an AppArmor
-          profile before it may open a sandbox, and the command sandbox needs bubblewrap, socat and
-          ripgrep. Before Ubuntu 24.04 the FUSE package is named libfuse2.
-        </p>
-        <pre
-          className="site-code site-reveal-item"
-          style={{ '--delay': '0.15s' } as React.CSSProperties}
-        >
-          {`sudo apt install libfuse2t64 bubblewrap socat ripgrep
-curl -LO ${FEED}/hearthscale.apparmor
-sudo install -m 644 hearthscale.apparmor /etc/apparmor.d/hearthscale
-sudo apparmor_parser -r /etc/apparmor.d/hearthscale
-chmod +x Hearthscale-x86_64.AppImage
-./Hearthscale-x86_64.AppImage`}
-        </pre>
       </section>
     </div>
   );
