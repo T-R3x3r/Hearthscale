@@ -47,7 +47,7 @@ export default tseslint.config(
   },
   {
     // Node developer scripts in the pnpm workspace (e.g. `pnpm dev:session`).
-    files: ['apps/*/scripts/**/*.mjs', 'packages/*/scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'apps/*/scripts/**/*.mjs', 'packages/*/scripts/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
