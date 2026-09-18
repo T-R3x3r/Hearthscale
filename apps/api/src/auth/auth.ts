@@ -1,14 +1,20 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { account, session, user, verification } from '@hearthscale/db';
 import { betterAuth } from 'better-auth';
-import { config, hasAuth } from '../config.js';
+import { lastLoginMethod } from 'better-auth/plugins';
+import { config, hasAuth, socialProviders } from '../config.js';
 import { getDb } from '../db/client.js';
 
 /**
- * Google-only Better Auth instance.
+ * The Better Auth instance: email and password, and every social provider
+ * whose credentials are set. Passwords are hashed by Better Auth itself
+ * (scrypt) and never stored in the clear. A person may delete their own
+ * account; the deletion needs their password, or a session under a day old
+ * when they have none.
  *
- * Fail-soft by design: the API and marketing site still boot when credentials
- * are absent, but no auth routes are mounted and product requests answer 401.
+ * Fail-soft by design: the API and marketing site still boot when the
+ * secret or the database is absent, but no auth routes are mounted and
+ * product requests answer 401.
  */
 function buildAuth() {
   const db = getDb();
@@ -22,12 +28,14 @@ function buildAuth() {
       provider: 'pg',
       schema: { user, session, account, verification },
     }),
-    socialProviders: {
-      google: {
-        clientId: config.auth.googleClientId,
-        clientSecret: config.auth.googleClientSecret,
-      },
-    },
+    emailAndPassword: { enabled: true },
+    socialProviders: Object.fromEntries(
+      socialProviders().map((provider) => [provider, config.auth[provider]]),
+    ),
+    user: { deleteUser: { enabled: true } },
+    // The method a sign-in used, in a cookie the browser may read, so the
+    // sign-in page can mark it "last used".
+    plugins: [lastLoginMethod()],
     trustedOrigins: config.trustedOrigins,
     advanced: {
       ...(config.siteDomain

@@ -4401,3 +4401,19 @@ user-supported: an optional Supporter plan at 5 USD a month for individuals,
 and a licence for organisations at 20 USD per user a month or 200 USD per
 user a year. Cloud models and every other paid service stay undecided. Set
 by Simon for the site's pricing page; it will evolve, and the page follows.
+
+## The sign-in page — 2026-09-18
+
+The nav's Account link opens `/account` on the site: "Log in or sign up",
+with Continue with Google, Continue with Hugging Face and Continue with
+GitHub, then email and password, all through Better Auth, which hashes the
+passwords itself. Each social provider is offered only when its credentials
+are set. The method a browser last signed in with is marked "Last used", from
+the cookie Better Auth's last-login-method plugin leaves; it names a method
+and nothing more, and it never signs anyone in by itself. Signed in, the same
+page offers Log out and Delete your account, and nothing else: there is no
+account page, because nothing about the person is stored beyond the row the
+account is. Deletion asks the password where there is one, and needs a
+session under a day old where there is none. A magic link is not offered:
+it needs email sending, which costs, and a password does not. Set by Simon;
+plan 03's "no separate account site" stands for everything but this page.

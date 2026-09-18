@@ -13,6 +13,7 @@ import {
   MoonGlyph,
   PersonGlyph,
   SunGlyph,
+  TextField,
   ThemeRoot,
   type Brand,
 } from '@hearthscale/ui';
@@ -208,7 +209,7 @@ function Nav({ page }: { page: Page }) {
           <a href="#">Enterprise</a>
         </nav>
         <div className="site-nav-actions">
-          <a href="#">
+          <a href="/account" data-current={page === 'account'}>
             <PersonGlyph size={15} />
             Account
           </a>
@@ -760,6 +761,319 @@ function Download() {
   );
 }
 
+/** The social sign-ins the page can offer, in the order they stand. */
+const SOCIAL = [
+  { id: 'google', name: 'Google', brand: 'google' },
+  { id: 'huggingface', name: 'Hugging Face', brand: 'huggingface' },
+  { id: 'github', name: 'GitHub', brand: 'github' },
+] as const;
+
+type SocialId = (typeof SOCIAL)[number]['id'];
+
+interface Session {
+  user: { email: string; name: string };
+}
+
+/** One call to the api on this origin; the body, when there is one, is
+ *  JSON, and so is the answer. */
+async function api(path: string, body?: unknown): Promise<{ ok: boolean; data: any }> {
+  const response = await fetch(`/api${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      accept: 'application/json',
+      ...(body !== undefined && { 'content-type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  let data: any = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  return { ok: response.ok, data };
+}
+
+/** The method the last sign-in in this browser used, from the cookie the
+ *  api leaves for the purpose. It names a method, and nothing more. */
+function lastUsedMethod(): string | null {
+  const entry = document.cookie
+    .split('; ')
+    .find((cookie) => cookie.startsWith('better-auth.last_used_login_method='));
+  return entry ? decodeURIComponent(entry.slice(entry.indexOf('=') + 1)) : null;
+}
+
+/**
+ * Log in or sign up, and, signed in, log out or delete the account. The
+ * session and the methods on offer are read from the api once the page is
+ * in the browser; until then the page stands as built, signed out, with
+ * the email form alone.
+ */
+function Account() {
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [social, setSocial] = useState<SocialId[]>([]);
+  const [lastUsed, setLastUsed] = useState<string | null>(null);
+  const [mode, setMode] = useState<'in' | 'up'>('in');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ needsPassword: boolean } | null>(null);
+
+  const refresh = async () => {
+    const [current, methods] = await Promise.all([
+      api('/auth/get-session'),
+      api('/sign-in/methods'),
+    ]);
+    setSession(current.ok && current.data ? (current.data as Session) : null);
+    setSocial(methods.ok ? methods.data.social : []);
+    setLastUsed(lastUsedMethod());
+  };
+  useEffect(() => {
+    void refresh();
+  }, []);
+
+  const failed = (data: any, fallback: string) =>
+    setError(typeof data?.message === 'string' ? data.message : fallback);
+
+  const continueWith = async (provider: SocialId) => {
+    setBusy(true);
+    setError(null);
+    const { ok, data } = await api('/auth/sign-in/social', { provider, callbackURL: '/account' });
+    if (ok && typeof data?.url === 'string') {
+      location.href = data.url;
+      return;
+    }
+    failed(data, 'Sign-in with this provider did not start.');
+    setBusy(false);
+  };
+
+  const continueWithEmail = async () => {
+    setBusy(true);
+    setError(null);
+    const { ok, data } =
+      mode === 'in'
+        ? await api('/auth/sign-in/email', { email, password })
+        : await api('/auth/sign-up/email', { email, password, name: email.split('@')[0] });
+    if (ok) {
+      setPassword('');
+      await refresh();
+    } else {
+      failed(
+        data,
+        mode === 'in' ? 'That email and password do not match.' : 'The account was not created.',
+      );
+    }
+    setBusy(false);
+  };
+
+  const logOut = async () => {
+    setBusy(true);
+    await api('/auth/sign-out', {});
+    setDeleting(null);
+    setNotice(null);
+    setMode('in');
+    await refresh();
+    setBusy(false);
+  };
+
+  const startDeleting = async () => {
+    setError(null);
+    const { ok, data } = await api('/auth/list-accounts');
+    const needsPassword =
+      ok && Array.isArray(data) && data.some((entry) => entry?.providerId === 'credential');
+    setDeleting({ needsPassword });
+  };
+
+  const deleteAccount = async () => {
+    setBusy(true);
+    setError(null);
+    const { ok, data } = await api(
+      '/auth/delete-user',
+      deleting?.needsPassword ? { password } : {},
+    );
+    if (ok) {
+      setEmail('');
+      setPassword('');
+      setDeleting(null);
+      setMode('in');
+      setNotice('Your account is deleted.');
+      await refresh();
+    } else if (data?.code === 'SESSION_EXPIRED') {
+      setError('Log out, log in again, and then delete your account.');
+    } else {
+      failed(data, 'The account was not deleted.');
+    }
+    setBusy(false);
+  };
+
+  const badge = (method: string) => lastUsed === method && <small>Last used</small>;
+
+  return (
+    <section className="site-wrap site-signin site-reveal">
+      <div className="site-reveal-item">
+        <Mark width={54} height={42} />
+      </div>
+      {session ? (
+        <>
+          <h1
+            className="site-tier-title site-reveal-item"
+            style={{ '--delay': '0.05s' } as React.CSSProperties}
+          >
+            Your account
+          </h1>
+          <p
+            className="site-tier-lead site-reveal-item"
+            style={{ '--delay': '0.1s' } as React.CSSProperties}
+          >
+            Logged in as {session.user.email}.
+          </p>
+          <div
+            className="site-stack site-reveal-item"
+            style={{ '--delay': '0.15s' } as React.CSSProperties}
+          >
+            <button type="button" className="site-glass-link" disabled={busy} onClick={logOut}>
+              Log out
+            </button>
+            {!deleting && (
+              <button
+                type="button"
+                className="site-glass-link"
+                disabled={busy}
+                onClick={startDeleting}
+              >
+                Delete your account
+              </button>
+            )}
+          </div>
+          {deleting && (
+            <form
+              className="site-signin-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void deleteAccount();
+              }}
+            >
+              <p className="site-tier-note">
+                This deletes your account and its list of computers. It cannot be undone.
+              </p>
+              {deleting.needsPassword && (
+                <TextField
+                  label="Password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              )}
+              {error && <p className="site-form-error">{error}</p>}
+              <Button size="md" fullWidth type="submit" disabled={busy}>
+                Delete my account
+              </Button>
+              <button type="button" className="site-more" onClick={() => setDeleting(null)}>
+                Keep my account
+              </button>
+            </form>
+          )}
+        </>
+      ) : (
+        <>
+          <h1
+            className="site-tier-title site-reveal-item"
+            style={{ '--delay': '0.05s' } as React.CSSProperties}
+          >
+            Log in or sign up
+          </h1>
+          <p
+            className="site-tier-lead site-reveal-item"
+            style={{ '--delay': '0.1s' } as React.CSSProperties}
+          >
+            Link your computers, support Hearthscale, or buy a licence. Nothing on your computer
+            needs an account.
+          </p>
+          {notice && <p className="site-tier-note">{notice}</p>}
+          {social.length > 0 && (
+            <div className="site-stack">
+              {SOCIAL.filter(({ id }) => social.includes(id)).map(({ id, name, brand }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="site-glass-link"
+                  disabled={busy}
+                  onClick={() => continueWith(id)}
+                >
+                  <BrandMark brand={brand} size={18} />
+                  Continue with {name}
+                  {badge(id)}
+                </button>
+              ))}
+            </div>
+          )}
+          {social.length > 0 && (
+            <div className="site-or">
+              <span>or</span>
+            </div>
+          )}
+          <form
+            className="site-signin-form site-reveal-item"
+            style={{ '--delay': '0.15s' } as React.CSSProperties}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void continueWithEmail();
+            }}
+          >
+            <TextField
+              label="Email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+            <TextField
+              label="Password"
+              type="password"
+              autoComplete={mode === 'in' ? 'current-password' : 'new-password'}
+              minLength={8}
+              required
+              hint={mode === 'up' ? 'At least 8 characters.' : undefined}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            {error && <p className="site-form-error">{error}</p>}
+            <Button variant="gold" size="md" fullWidth type="submit" disabled={busy}>
+              {mode === 'in' ? 'Continue with email' : 'Create account'}
+              {mode === 'in' && badge('email')}
+            </Button>
+            <button
+              type="button"
+              className="site-more"
+              onClick={() => {
+                setMode(mode === 'in' ? 'up' : 'in');
+                setError(null);
+              }}
+            >
+              {mode === 'in'
+                ? 'New to Hearthscale? Create an account'
+                : 'Already have an account? Log in'}
+            </button>
+          </form>
+          <p
+            className="site-tier-note site-reveal-item"
+            style={{ '--delay': '0.2s' } as React.CSSProperties}
+          >
+            By creating an account, you agree to the <a href="#">Terms of Service</a> and the{' '}
+            <a href="#">Privacy Policy</a>.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 function NotFound() {
   return (
     <section className="site-wrap site-missing">
@@ -774,17 +1088,22 @@ function NotFound() {
 
 /** The pages the site has, and the one a missing address gets under a 404
  *  status. */
-export type Page = 'home' | 'pricing' | 'download' | 'not-found';
+export type Page = 'home' | 'pricing' | 'download' | 'account' | 'not-found';
 
 /** Each page's title, shown on the tab and written into the built page. */
 export const PAGE_TITLE: Record<Page, string> = {
   home: 'Hearthscale - Own your intelligence',
   pricing: 'Pricing - Hearthscale',
   download: 'Download - Hearthscale',
+  account: 'Account - Hearthscale',
   'not-found': 'Page not found - Hearthscale',
 };
 
-const PAGE_AT: Record<string, Page> = { '/pricing': 'pricing', '/download': 'download' };
+const PAGE_AT: Record<string, Page> = {
+  '/pricing': 'pricing',
+  '/download': 'download',
+  '/account': 'account',
+};
 
 /** The page at a path, for the dev server, which serves every path the
  *  same shell. */
@@ -824,6 +1143,7 @@ function App({
         )}
         {page === 'pricing' && <Pricing />}
         {page === 'download' && <Download />}
+        {page === 'account' && <Account />}
         {page === 'not-found' && <NotFound />}
       </main>
       <Footer scheme={scheme} onScheme={onScheme} />

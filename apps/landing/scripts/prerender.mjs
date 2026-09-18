@@ -18,7 +18,8 @@ const dist = new URL('../dist/', import.meta.url);
 
 /** The pages with an address, with the description each one carries. The
  *  front page's head is the one written in `index.html`; the others rewrite
- *  it, with the title the page names for itself. */
+ *  it, with the title the page names for itself. A page marked `index:
+ *  false` asks not to be indexed and is left out of the sitemap. */
 const PAGES = [
   { page: 'home', file: 'index', path: '/' },
   {
@@ -35,6 +36,13 @@ const PAGES = [
     description:
       'Hearthscale for Windows and Linux, Hearthscale Server, and one-line installs for machines with no desktop. Free. The macOS build is not released yet.',
   },
+  {
+    page: 'account',
+    file: 'account',
+    path: '/account',
+    description: 'Log in to Hearthscale, or create an account.',
+    index: false,
+  },
 ];
 
 const { render, structuredData, title } = await import(
@@ -44,7 +52,7 @@ const shell = readFileSync(new URL('index.html', dist), 'utf8');
 const mount = '<div id="root"></div>';
 if (!shell.includes(mount)) throw new Error('index.html has no empty root to fill');
 
-for (const { page, file, path, description } of PAGES) {
+for (const { page, file, path, description, index = true } of PAGES) {
   const html = render(page);
   const root = page === 'home' ? '<div id="root">' : `<div id="root" data-page="${page}">`;
   let doc = shell.replace(mount, `${root}${html}</div>`);
@@ -66,6 +74,12 @@ for (const { page, file, path, description } of PAGES) {
         const data = structuredData(page);
         return data ? `<script type="application/ld+json">${data}</script>` : '';
       });
+  }
+  if (!index) {
+    doc = doc.replace(
+      '<meta name="viewport"',
+      '<meta name="robots" content="noindex" />\n    <meta name="viewport"',
+    );
   }
   writeFileSync(new URL(`${file}.html`, dist), doc);
   writeFileSync(new URL(`${file}.md`, dist), markdown(html, path));
@@ -89,7 +103,12 @@ writeFileSync(
   new URL('sitemap.xml', dist),
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${PAGES.map(({ path }) => `  <url>\n    <loc>${ORIGIN}${path}</loc>\n    <lastmod>${today}</lastmod>\n  </url>`).join('\n')}
+${PAGES.filter(({ index = true }) => index)
+  .map(
+    ({ path }) =>
+      `  <url>\n    <loc>${ORIGIN}${path}</loc>\n    <lastmod>${today}</lastmod>\n  </url>`,
+  )
+  .join('\n')}
 </urlset>
 `,
 );

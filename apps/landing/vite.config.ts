@@ -16,6 +16,9 @@ import { defineConfig } from 'vite';
 export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react()],
   cacheDir: join(tmpdir(), 'hearthscale-landing-vite'),
+  // The dev server hands `/api` to a local api, so the sign-in page works
+  // on one origin, as it does in production behind the api.
+  server: { proxy: { '/api': 'http://localhost:3001' } },
   ...(isSsrBuild && {
     ssr: { noExternal: true },
     resolve: {

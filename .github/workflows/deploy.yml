@@ -106,6 +106,10 @@ jobs:
           BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GITHUB_CLIENT_ID: ${{ secrets.GH_OAUTH_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.GH_OAUTH_CLIENT_SECRET }}
+          HUGGINGFACE_CLIENT_ID: ${{ secrets.HUGGINGFACE_CLIENT_ID }}
+          HUGGINGFACE_CLIENT_SECRET: ${{ secrets.HUGGINGFACE_CLIENT_SECRET }}
           # Comma-separated addresses the api treats as administrators whatever
           # their `user.role` says, so the first administrator does not need a
           # psql session against production.
@@ -122,6 +126,10 @@ jobs:
             --arg auth_secret "$BETTER_AUTH_SECRET" \
             --arg google_client_id "$GOOGLE_CLIENT_ID" \
             --arg google_client_secret "$GOOGLE_CLIENT_SECRET" \
+            --arg github_client_id "$GITHUB_CLIENT_ID" \
+            --arg github_client_secret "$GITHUB_CLIENT_SECRET" \
+            --arg huggingface_client_id "$HUGGINGFACE_CLIENT_ID" \
+            --arg huggingface_client_secret "$HUGGINGFACE_CLIENT_SECRET" \
             --arg admin_emails "$ADMIN_EMAILS" \
             --arg tunnel_token "$CLOUDFLARE_TUNNEL_TOKEN" \
             '{
@@ -142,6 +150,10 @@ jobs:
                   BETTER_AUTH_SECRET: $auth_secret,
                   GOOGLE_CLIENT_ID: $google_client_id,
                   GOOGLE_CLIENT_SECRET: $google_client_secret,
+                  GITHUB_CLIENT_ID: $github_client_id,
+                  GITHUB_CLIENT_SECRET: $github_client_secret,
+                  HUGGINGFACE_CLIENT_ID: $huggingface_client_id,
+                  HUGGINGFACE_CLIENT_SECRET: $huggingface_client_secret,
                   ADMIN_EMAILS: $admin_emails
                 }
               },

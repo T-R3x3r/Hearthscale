@@ -24,13 +24,24 @@ export const config = {
   publicUrl,
   /** Apex domain the session cookie is scoped to. */
   siteDomain,
-  // Trimmed: these three are pasted by hand into secret stores, and a stray
-  // leading space in GOOGLE_CLIENT_ID reaches Google as a different client
-  // ("invalid_client"), which is expensive to diagnose from the outside.
+  // Trimmed: these are pasted by hand into secret stores, and a stray
+  // leading space in a client id reaches the provider as a different client
+  // ("invalid_client"), which is expensive to diagnose from the outside. A
+  // provider whose pair is empty is not offered.
   auth: {
     secret: (process.env.BETTER_AUTH_SECRET ?? '').trim(),
-    googleClientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim(),
-    googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
+    google: {
+      clientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim(),
+      clientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
+    },
+    github: {
+      clientId: (process.env.GITHUB_CLIENT_ID ?? '').trim(),
+      clientSecret: (process.env.GITHUB_CLIENT_SECRET ?? '').trim(),
+    },
+    huggingface: {
+      clientId: (process.env.HUGGINGFACE_CLIENT_ID ?? '').trim(),
+      clientSecret: (process.env.HUGGINGFACE_CLIENT_SECRET ?? '').trim(),
+    },
   },
   /**
    * Bootstrap for `/admin`. The `user.role` column is the real source of
@@ -56,9 +67,15 @@ export const config = {
 
 export const hasDatabase = (): boolean => config.databaseUrl !== '';
 
-/** Better Auth is all-or-nothing; without it the api serves no sign-in. */
-export const hasAuth = (): boolean =>
-  hasDatabase() &&
-  config.auth.secret.length >= 32 &&
-  config.auth.googleClientId !== '' &&
-  config.auth.googleClientSecret !== '';
+/** Better Auth needs the database and a secret; without them the api serves
+ *  no sign-in at all. Email and password always work once it runs. */
+export const hasAuth = (): boolean => hasDatabase() && config.auth.secret.length >= 32;
+
+export type SocialProvider = 'google' | 'github' | 'huggingface';
+
+/** The social providers with both halves of their credentials set. */
+export const socialProviders = (): SocialProvider[] =>
+  (['google', 'github', 'huggingface'] as const).filter(
+    (provider) =>
+      config.auth[provider].clientId !== '' && config.auth[provider].clientSecret !== '',
+  );
