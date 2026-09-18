@@ -17,6 +17,7 @@ import { signInRouter } from './routes/sign-in.js';
 import { docsFeedbackRouter } from './routes/docs-feedback.js';
 import { enterpriseRouter } from './routes/enterprise.js';
 import { marketRouter } from './routes/market.js';
+import { marketSiteRouter } from './routes/market-site.js';
 import { siteRouter } from './routes/site.js';
 
 export function createApp(): Express {
@@ -63,9 +64,13 @@ export function createApp(): Express {
     express.static(path.dirname(createRequire(import.meta.url).resolve('@hearthscale/ui/ui.css'))),
   );
 
-  // The site takes every path the api does not: its pages, its files, and
-  // its own 404.
-  if (config.frontendDist) app.use(siteRouter(config.frontendDist));
+  // The Marketplace's pages are the site's frames filled from the live
+  // catalogue on every request; then the site takes every path the api does
+  // not: its pages, its files, and its own 404.
+  if (config.frontendDist) {
+    app.use(marketSiteRouter(config.frontendDist));
+    app.use(siteRouter(config.frontendDist));
+  }
 
   // Error handler LAST.
   app.use(

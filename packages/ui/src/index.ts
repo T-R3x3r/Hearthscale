@@ -227,4 +227,6 @@ export {
 } from './market/MarketBrowse.js';
 export { MarketDetail } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
+export { MarketOpenInClient } from './market/MarketOpenInClient.js';
+export { KIND_SEGMENTS, browsePath, entryHref, filtersAt } from './market/address.js';
 export { absoluteReadme, factLabel, factValue, recommendsOf } from './market/facts.js';

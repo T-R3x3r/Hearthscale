@@ -2623,3 +2623,22 @@
 .site-publishing-findings li[data-level='warning'] .site-publishing-level {
   color: var(--warn);
 }
+
+/* ---------- The Marketplace ---------- */
+
+.site-store {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  padding-top: 120px;
+  padding-bottom: 80px;
+}
+
+.site-store .site-tier-lead {
+  max-width: 62ch;
+}
+
+.site-store #market-slot {
+  width: 100%;
+}

@@ -4292,3 +4292,25 @@ a.hs-docs-card:hover {
   gap: 12px;
   padding-top: 8px;
 }
+
+.hs-market-open {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 16px;
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.hs-market-get {
+  font-size: var(--fs-sm);
+  color: var(--dim);
+  text-decoration: none;
+}
+
+.hs-market-get:hover {
+  color: var(--mut);
+}

@@ -29,6 +29,8 @@ import {
 } from './legal.tsx';
 import { Docs } from './docs/Docs.tsx';
 import { Publishing } from './Publishing.tsx';
+import { Marketplace, MarketplaceEntry } from './Marketplace.tsx';
+import { KIND_SEGMENTS } from '@hearthscale/ui';
 
 /**
  * The page renders twice: once at build time to HTML, so a fetch without
@@ -225,7 +227,12 @@ function Nav({ page }: { page: Page }) {
           <a href="/pricing" data-current={page === 'pricing'}>
             Pricing
           </a>
-          <a href="#">Marketplace</a>
+          <a
+            href="/marketplace"
+            data-current={page === 'marketplace' || page === 'marketplace-entry'}
+          >
+            Marketplace
+          </a>
           <a href="/docs">Resources</a>
           <a href="/enterprise" data-current={page === 'enterprise'}>
             Enterprise
@@ -541,7 +548,7 @@ function Pricing() {
           Marketplace. Pricing is up to the developer, and purchases support third-party developers.
         </p>
         <a
-          href="#"
+          href="/marketplace"
           className="site-glass-link site-reveal-item"
           style={{ '--delay': '0.2s' } as React.CSSProperties}
         >
@@ -1464,6 +1471,8 @@ export type Page =
   | 'download'
   | 'account'
   | 'publishing'
+  | 'marketplace'
+  | 'marketplace-entry'
   | 'privacy'
   | 'terms'
   | 'enterprise'
@@ -1477,6 +1486,8 @@ export const PAGE_TITLE: Record<Page, string> = {
   download: 'Download - Hearthscale',
   account: 'Account - Hearthscale',
   publishing: 'Publishing - Hearthscale',
+  marketplace: 'Marketplace - Hearthscale',
+  'marketplace-entry': 'Marketplace - Hearthscale',
   privacy: 'Privacy Policy - Hearthscale',
   terms: 'Terms of Service - Hearthscale',
   enterprise: 'Enterprise - Hearthscale',
@@ -1499,6 +1510,12 @@ const PAGE_AT: Record<string, Page> = {
 export function pageAt(pathname: string): Page {
   const clean = pathname.replace(/\/+$/, '');
   if (clean === '/docs' || clean.startsWith('/docs/')) return 'docs';
+  if (clean === '/marketplace') return 'marketplace';
+  if (clean.startsWith('/marketplace/')) {
+    return KIND_SEGMENTS.includes(clean.slice('/marketplace/'.length))
+      ? 'marketplace'
+      : 'marketplace-entry';
+  }
   return PAGE_AT[clean] ?? 'home';
 }
 
@@ -1552,6 +1569,8 @@ function App({
         {page === 'download' && <Download />}
         {page === 'account' && <Account />}
         {page === 'publishing' && <Publishing />}
+        {page === 'marketplace' && <Marketplace path={path} />}
+        {page === 'marketplace-entry' && <MarketplaceEntry path={path} />}
         {page === 'enterprise' && <Enterprise />}
         {page === 'privacy' && <Legal text={PRIVACY} />}
         {page === 'terms' && <Legal text={TERMS} />}

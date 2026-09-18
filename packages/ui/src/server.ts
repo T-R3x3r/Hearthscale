@@ -10,10 +10,15 @@
  * brought its own would hold a second copy and every hook would fail.
  */
 
-export { renderToStaticMarkup } from 'react-dom/server';
+export { renderToStaticMarkup, renderToString } from 'react-dom/server';
 
 export { ThemeRoot, type ThemePreference, type ThemeRootProps } from './ThemeRoot.js';
 export { Mark, type MarkProps } from './Logo.js';
 export { Button, type ButtonProps } from './Button.js';
 export { Card, type CardProps } from './Card.js';
 export { PageTitle, type PageTitleProps } from './Typography.js';
+
+export { MarketBrowse, type MarketFilters } from './market/MarketBrowse.js';
+export { MarketDetail } from './market/MarketDetail.js';
+export { MarketOpenInClient } from './market/MarketOpenInClient.js';
+export { KIND_SEGMENTS, entryHref, filtersAt } from './market/address.js';

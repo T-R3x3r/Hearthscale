@@ -53,6 +53,22 @@ const PAGES = [
     description: 'List an app, a plugin or a theme on the Hearthscale Marketplace.',
     index: false,
   },
+  // The two frames the api fills on every request from the live catalogue:
+  // their head and their slot are written then, so neither is dated here.
+  {
+    page: 'marketplace',
+    file: 'marketplace',
+    path: '/marketplace',
+    description: 'Apps, plugins, connectors and themes for Hearthscale.',
+    frame: true,
+  },
+  {
+    page: 'marketplace-entry',
+    file: 'marketplace-entry',
+    path: '/marketplace',
+    description: 'One entry of the Hearthscale Marketplace.',
+    frame: true,
+  },
   {
     page: 'privacy',
     file: 'legal-privacy',
@@ -83,7 +99,7 @@ const shell = readFileSync(new URL('index.html', dist), 'utf8');
 const mount = '<div id="root"></div>';
 if (!shell.includes(mount)) throw new Error('index.html has no empty root to fill');
 
-for (const { page, file, path, description, index = true } of PAGES) {
+for (const { page, file, path, description, index = true, frame = false } of PAGES) {
   const html = render(page, path);
   const root = page === 'home' ? '<div id="root">' : `<div id="root" data-page="${page}">`;
   let doc = shell.replace(mount, `${root}${html}</div>`);
@@ -120,7 +136,7 @@ for (const { page, file, path, description, index = true } of PAGES) {
       );
   }
   writeFileSync(new URL(`${file}.html`, dist), doc);
-  writeFileSync(new URL(`${file}.md`, dist), markdown(html, path));
+  if (!frame) writeFileSync(new URL(`${file}.md`, dist), markdown(html, path));
 }
 
 // The documentation: a page per file under `docs/`, with its Markdown
@@ -206,7 +222,10 @@ writeFileSync(
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${[
-  ...PAGES.filter(({ index = true }) => index).map(({ path }) => [path, today]),
+  ...PAGES.filter(({ index = true, frame = false }) => index && !frame).map(({ path }) => [
+    path,
+    today,
+  ]),
   ...docsPages.map((page) => [page.path, page.lastModified.slice(0, 10)]),
 ]
   .map(
@@ -230,7 +249,7 @@ Hearthscale is a desktop app for Windows, macOS and Linux that runs AI models on
 
 ## Pages
 
-${PAGES.filter(({ index = true }) => index)
+${PAGES.filter(({ index = true, frame = false }) => index && !frame)
   .map(
     ({ path, description }) =>
       `- [${title(pageOf(path), path)}](${ORIGIN}${path}): ${description ?? 'what Hearthscale is, and the download'}`,
