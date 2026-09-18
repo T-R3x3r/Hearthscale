@@ -262,22 +262,29 @@ export function generateColourway(
   lightAccent: string,
   darkAccent: string,
 ): GeneratedColourway {
+  const manifest = {
+    id: colourwayFolder(name),
+    name,
+    version: '1.0.0',
+    description: `A colourway generated from ${lightAccent} and ${darkAccent}.`,
+  };
   return {
-    manifest: `${JSON.stringify({ name }, null, 0)}\n`,
+    manifest: `${JSON.stringify(manifest, null, 0)}\n`,
     light: sheet(parseHex(lightAccent), 'light', name),
     dark: sheet(parseHex(darkAccent), 'dark', name),
   };
 }
 
-/** A colourway name is its folder name, so it must be one both Windows and
- *  POSIX accept. */
+/** The folder a colourway's name becomes: its lowercase letters and digits
+ *  with every run of anything else as one hyphen, which is a theme id. */
+export function colourwayFolder(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** A colourway name must become a non-empty folder name. */
 export function validColourwayName(name: string): boolean {
-  return (
-    name === name.trim() &&
-    name.length > 0 &&
-    name.length <= 40 &&
-    !name.endsWith('.') &&
-    /^[^<>:"/\\|?*]+$/.test(name) &&
-    ![...name].some((c) => c.charCodeAt(0) < 32)
-  );
+  return name === name.trim() && name.length <= 40 && colourwayFolder(name).length > 0;
 }

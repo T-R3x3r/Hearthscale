@@ -696,55 +696,6 @@ export type TerminalFrame =
   | { type: 'output'; data: string }
   | { type: 'exited'; exitCode: number };
 
-// ---------- Marketplace (docs/launch/07 D1) ----------
-
-/** An app or a plugin: one release artifact, and every consent fact the
- *  enable card will ask for. `kind` is computed from the manifest, and
- *  `facts` is `consentedFacts` of it, so the browse card cannot promise
- *  less than the enable card asks. */
-interface MarketArtifactEntry {
-  kind: 'app' | 'plugin';
-  id: string;
-  name: string;
-  version: string;
-  api: number;
-  description: string;
-  author: string;
-  homepage: string;
-  license: string;
-  url: string;
-  sha256: string;
-  bytes: number;
-  /** An `https:` URL, or a `data:image/svg+xml` or `data:image/png` one.
-   *  Absent when the manifest names no icon, and the kind's role mark
-   *  stands instead. */
-  icon?: string;
-  /** Who published it and where the bytes came from. `repo` is written only
-   *  for a public repository, and its absence is what the provenance line
-   *  prints as "source not public". */
-  source: { repo?: string; publisher: string; firstPublished: string };
-  facts: string[];
-}
-
-/** A connector: no artifact and no repository behind it, so it carries a
- *  `ConnectorConfig` template instead. `enabled` is not on it — the
- *  Install click is the consent, and nothing is written into
- *  `connectors.json` until then. */
-interface MarketConnectorEntry {
-  kind: 'connector';
-  id: string;
-  name: string;
-  description: string;
-  homepage: string;
-  config: Omit<ConnectorConfig, 'id' | 'enabled'>;
-  /** Hearthscale's own editorial row: there is no repository behind it and
-   *  no release to date. */
-  source: { publisher: string };
-}
-
-/** One row of the catalogue. Ids are global across the three kinds. */
-export type MarketEntry = MarketArtifactEntry | MarketConnectorEntry;
-
 /** What `GET /hello` answers. Before authentication only `api` and
  *  `instanceId` — enough to detect a stale discovery file, naming nothing
  *  else about the install. */

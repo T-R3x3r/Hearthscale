@@ -5,7 +5,7 @@
  * when none runs.
  *
  *   hearthscale dev [dir]              dev-link an app folder, rebuild and re-link on change
- *   hearthscale pack [dir]             the release zip, its tag and the facts the listing publishes
+ *   hearthscale pack [dir]             the release zip of an app or a theme, its tag and the facts the listing publishes
  *   hearthscale doctor                 the catalog: states, majors, capabilities, budgets
  *   hearthscale logs [app]             tail the daemon's local log, optionally one app's lines
  *   hearthscale pair [label]           open a pairing ticket and confirm the dialing fingerprint
@@ -33,8 +33,12 @@ import {
   FixedSecretStore,
 } from '@hearthscale/platform';
 import {
+  THEME_FOLDERS,
+  THEME_SHEETS,
   consentedFacts,
+  lintThemeSheet,
   parseAppManifest,
+  parseThemeManifest,
   type AccountDirectory,
   type AccountState,
   type HealthStatus,
@@ -223,27 +227,70 @@ async function answerDevAsk(daemon: Daemon, path: string): Promise<void> {
   }
 }
 
-/** The release artifact: one `<id>-<version>.zip` holding the built
- *  folder's contents at the archive root, which is the only shape the
- *  installer reads. The tag and the facts are printed because they are
- *  what publishing the release asserts: the tag must be the manifest's
- *  version, and every fact becomes public on the browse card. */
-async function pack(): Promise<void> {
-  const source = resolve(args[0] ?? '.');
-  const key = createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 8);
-  const built = join(tmpdir(), `hearthscale-pack-${key}`);
-  await buildApp(source, built);
-  const manifest = parseAppManifest(JSON.parse(await readFile(join(built, 'app.json'), 'utf8')));
+/** Every file under a folder, keyed by its path inside it. */
+async function filesUnder(dir: string): Promise<Record<string, Uint8Array>> {
   const files: Record<string, Uint8Array> = {};
-  const walk = async (dir: string, prefix: string): Promise<void> => {
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      const path = join(dir, entry.name);
+  const walk = async (at: string, prefix: string): Promise<void> => {
+    for (const entry of await readdir(at, { withFileTypes: true })) {
+      const path = join(at, entry.name);
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) await walk(path, rel);
       else files[rel] = new Uint8Array(await readFile(path));
     }
   };
-  await walk(built, '');
+  await walk(dir, '');
+  return files;
+}
+
+/** The release artifact of a theme folder: the manifest, the sheets it
+ *  holds and its `icons/` and `fonts/`, at the archive root, after every
+ *  sheet passes the lint the client applies. */
+async function packTheme(source: string): Promise<void> {
+  const manifest = parseThemeManifest(
+    JSON.parse(await readFile(join(source, 'manifest.json'), 'utf8')),
+  );
+  const files: Record<string, Uint8Array> = {
+    'manifest.json': new Uint8Array(await readFile(join(source, 'manifest.json'))),
+  };
+  const problems: string[] = [];
+  for (const sheet of THEME_SHEETS) {
+    if (!existsSync(join(source, sheet))) continue;
+    const css = await readFile(join(source, sheet), 'utf8');
+    problems.push(...lintThemeSheet(sheet, css));
+    files[sheet] = new Uint8Array(Buffer.from(css, 'utf8'));
+  }
+  if (problems.length > 0) {
+    throw new Error(`the theme does not pass the lint:\n  ${problems.join('\n  ')}`);
+  }
+  for (const folder of THEME_FOLDERS) {
+    if (!existsSync(join(source, folder))) continue;
+    for (const [rel, bytes] of Object.entries(await filesUnder(join(source, folder)))) {
+      files[`${folder}/${rel}`] = bytes;
+    }
+  }
+  const zip = join(source, '..', `${manifest.id}-${manifest.version}.zip`);
+  await writeFile(zip, zipSync(files, { level: 9 }));
+  console.log(`packed ${Object.keys(files).length} files into ${zip}`);
+  console.log(`release tag: ${manifest.version}`);
+}
+
+/** The release artifact: one `<id>-<version>.zip` holding the built
+ *  folder's contents at the archive root, which is the only shape the
+ *  installer reads. The tag and the facts are printed because they are
+ *  what publishing the release asserts: the tag must be the manifest's
+ *  version, and every fact becomes public on the browse card. A folder
+ *  holding a theme manifest and no `app.json` packs as a theme. */
+async function pack(): Promise<void> {
+  const source = resolve(args[0] ?? '.');
+  if (!existsSync(join(source, 'app.json')) && existsSync(join(source, 'manifest.json'))) {
+    await packTheme(source);
+    return;
+  }
+  const key = createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 8);
+  const built = join(tmpdir(), `hearthscale-pack-${key}`);
+  await buildApp(source, built);
+  const manifest = parseAppManifest(JSON.parse(await readFile(join(built, 'app.json'), 'utf8')));
+  const files = await filesUnder(built);
   const zip = join(source, '..', `${manifest.id}-${manifest.version}.zip`);
   await writeFile(zip, zipSync(files, { level: 9 }));
   await rm(built, { recursive: true, force: true });

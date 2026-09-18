@@ -28,6 +28,8 @@
       "version": "0.3.0",
       "api": 1,
       "description": "Knowledge work over your own computer, in one chat.",
+      "categories": ["chat"],
+      "payment": "free",
       "author": "T-R3x3r",
       "homepage": "https://github.com/T-R3x3r/ash",
       "license": "MIT",
@@ -35,6 +37,8 @@
       "sha256": "005e17d4da130f0c88cded55dfc1f8317d0b13e6110e69005384c9a122933539",
       "bytes": 2876,
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmOWQyZSIgZD0iTTEyIDIzQzcuODU3ODYgMjMgNC41IDE5LjY0MjEgNC41IDE1LjVDNC41IDEzLjM0NjIgNS40MDc4NiAxMS40MDQ1IDYuODYxNzkgMTAuMDM2NkM4LjIwNDAzIDguNzczNzUgMTEuNSA2LjQ5OTUxIDExIDEuNUMxNyA1LjUgMjAgOS41IDE0IDE1LjVDMTUgMTUuNSAxNi41IDE1LjUgMTkgMTMuMDI5NkMxOS4yNjk3IDEzLjgwMzIgMTkuNSAxNC42MzQ1IDE5LjUgMTUuNUMxOS41IDE5LjY0MjEgMTYuMTQyMSAyMyAxMiAyM1oiLz48L3N2Zz4K",
+      "screenshots": [],
+      "readme": "https://raw.githubusercontent.com/T-R3x3r/ash/0.3.0/README.md",
       "source": {
         "repo": "T-R3x3r/ash",
         "publisher": "T-R3x3r",
@@ -54,7 +58,9 @@
         "uses:sessions.spawn",
         "uses:tools.file",
         "uses:tools.image"
-      ]
+      ],
+      "publishedAt": "2026-09-07T18:36:12Z",
+      "updatedAt": "2026-09-07T18:36:12Z"
     },
     {
       "kind": "plugin",
@@ -62,7 +68,9 @@
       "name": "Artifacts",
       "version": "0.1.0",
       "api": 1,
-      "description": "An artifact that runs. Attach it to any app and its agent can raise a single .html page — a calculator, a form, a little tool — in the Artifact panel, where the page's own script answers clicks. The page is served under a policy computed from its own scripts, it reaches no network, and it never reaches the model.",
+      "description": "An artifact that runs. Attach it to any app and its agent can raise a single .html page \u2014 a calculator, a form, a little tool \u2014 in the Artifact panel, where the page's own script answers clicks. The page is served under a policy computed from its own scripts, it reaches no network, and it never reaches the model.",
+      "categories": ["coding", "utilities"],
+      "payment": "free",
       "author": "T-R3x3r",
       "homepage": "https://github.com/T-R3x3r/hearthscale-artifacts",
       "license": "MIT",
@@ -70,12 +78,16 @@
       "sha256": "60a94778bd25eb0ab19b66f229da3c19baa7f16a78f171f0088d6298dad6a66a",
       "bytes": 2751,
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmOWQyZSIgZD0iTTEuMTgxNjQgMTJDMi4xMjIxNSA2Ljg3OTc2IDYuNjA4MTIgMyAxMi4wMDAzIDNDMTcuMzkyNCAzIDIxLjg3ODQgNi44Nzk3NiAyMi44MTg5IDEyQzIxLjg3ODQgMTcuMTIwMiAxNy4zOTI0IDIxIDEyLjAwMDMgMjFDNi42MDgxMiAyMSAyLjEyMjE1IDE3LjEyMDIgMS4xODE2NCAxMlpNMTIuMDAwMyAxN0MxNC43NjE3IDE3IDE3LjAwMDMgMTQuNzYxNCAxNy4wMDAzIDEyQzE3LjAwMDMgOS4yMzg1OCAxNC43NjE3IDcgMTIuMDAwMyA3QzkuMjM4ODQgNyA3LjAwMDI2IDkuMjM4NTggNy4wMDAyNiAxMkM3LjAwMDI2IDE0Ljc2MTQgOS4yMzg4NCAxNyAxMi4wMDAzIDE3Wk0xMi4wMDAzIDE1QzEwLjM0MzQgMTUgOS4wMDAyNiAxMy42NTY5IDkuMDAwMjYgMTJDOS4wMDAyNiAxMC4zNDMxIDEwLjM0MzQgOSAxMi4wMDAzIDlDMTMuNjU3MSA5IDE1LjAwMDMgMTAuMzQzMSAxNS4wMDAzIDEyQzE1LjAwMDMgMTMuNjU2OSAxMy42NTcxIDE1IDEyLjAwMDMgMTVaIi8+PC9zdmc+Cg==",
+      "screenshots": [],
+      "readme": "https://raw.githubusercontent.com/T-R3x3r/hearthscale-artifacts/0.1.0/README.md",
       "source": {
         "repo": "T-R3x3r/hearthscale-artifacts",
         "publisher": "T-R3x3r",
         "firstPublished": "2026-09-07T23:42:59Z"
       },
-      "facts": ["publishes:artifacts", "tool:artifact_show:::"]
+      "facts": ["publishes:artifacts", "tool:artifact_show:::"],
+      "publishedAt": "2026-09-07T23:42:59Z",
+      "updatedAt": "2026-09-07T23:42:59Z"
     }
   ]
 }

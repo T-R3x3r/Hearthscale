@@ -100,12 +100,12 @@ export function MarketplacePage({
       ? null
       : (apps.find((a) => a.manifest.id === entry.id)?.manifest.version ?? null);
 
-  /** Whether the host runs the major an artifact entry was built for; a
-   *  connector carries no artifact and no `api`. */
+  /** Whether the host runs the major a package entry was built for; a
+   *  connector and a theme carry no `api`. */
   const runnable = (entry: MarketEntry) =>
-    entry.kind === 'connector' || hostApi === null || entry.api === hostApi;
+    !('api' in entry) || hostApi === null || entry.api === hostApi;
   const apiLine = (entry: MarketEntry) =>
-    entry.kind === 'connector' || hostApi === null || entry.api === hostApi
+    !('api' in entry) || hostApi === null || entry.api === hostApi
       ? null
       : entry.api > hostApi
         ? 'Needs a newer Hearthscale'
@@ -161,10 +161,10 @@ export function MarketplacePage({
         <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)', padding: '4px 0 2px' }}>
           {provenance(open)}
         </span>
-        {artifact && apiLine(open) && (
+        {'api' in open && apiLine(open) && (
           <span style={{ fontSize: 'var(--fs-body)', color: 'var(--warn)', padding: '6px 0' }}>
-            {apiLine(open)} — {artifact.name} is built for api {artifact.api}, and this machine runs
-            api {hostApi}.
+            {apiLine(open)} — {open.name} is built for api {open.api}, and this machine runs api{' '}
+            {hostApi}.
           </span>
         )}
         {failure && (
@@ -177,7 +177,7 @@ export function MarketplacePage({
         {open.kind === 'connector' ? (
           <ConnectorFacts entry={open} />
         ) : (
-          open.facts.map((fact) => (
+          ('facts' in open ? open.facts : []).map((fact) => (
             <FactRow key={fact} label={factLabel(fact)} value={factValue(fact)} />
           ))
         )}
@@ -426,7 +426,7 @@ function provenance(entry: MarketEntry): string {
 
 /** The ids an entry recommends, read out of the facts the listing carries. */
 function recommendsOf(entry: MarketEntry): string[] {
-  if (entry.kind === 'connector') return [];
+  if (!('facts' in entry)) return [];
   return entry.facts
     .filter((fact) => fact.startsWith('recommends:'))
     .map((fact) => fact.slice('recommends:'.length));

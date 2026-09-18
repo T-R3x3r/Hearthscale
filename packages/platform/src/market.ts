@@ -157,6 +157,7 @@ export class Market {
   async installArtifact(id: string, stopForUpdate: () => Promise<void>): Promise<void> {
     const entry = this.entry(id);
     if (!entry || entry.kind === 'connector') throw new Error(`${id} is not an artifact entry`);
+    if (entry.kind === 'theme') throw new Error(`${id} is a theme, which the client installs`);
     if (await this.reserved(id)) throw new Error(`${id} is already installed by Hearthscale`);
     if (this.installing.has(id)) throw new Error('market.busy');
     if (!entry.url.startsWith('https:')) {

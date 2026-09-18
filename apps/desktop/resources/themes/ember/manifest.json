@@ -1,1 +1,6 @@
-{"name":"Ember"}
+{
+  "id": "ember",
+  "name": "Ember",
+  "version": "1.0.0",
+  "description": "Warm oranges over a dark hearth, the colourway Hearthscale ships in."
+}

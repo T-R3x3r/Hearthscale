@@ -1,1 +1,6 @@
-{"name":"Moss"}
+{
+  "id": "moss",
+  "name": "Moss",
+  "version": "1.0.0",
+  "description": "Greens over stone, a colourway that ships with Hearthscale."
+}

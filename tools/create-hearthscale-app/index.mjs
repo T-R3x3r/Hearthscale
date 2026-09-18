@@ -30,6 +30,8 @@ const manifest = {
   version: '0.1.0',
   api: 1,
   description: `The ${id} app.`,
+  categories: ['utilities'],
+  payment: 'free',
   disclosures: { network: [], pathsOutsideDataRoot: [] },
   agent: { name: id, model: { kind: 'chat', tools: true, vision: false } },
   sessions: 'many',

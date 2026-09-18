@@ -50,6 +50,39 @@
     "homepage": { "type": "string" },
     "icon": { "type": "string" },
     "license": { "type": "string" },
+    "categories": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "chat",
+          "writing",
+          "coding",
+          "research",
+          "notes",
+          "productivity",
+          "communication",
+          "data",
+          "finance",
+          "design",
+          "audio",
+          "video",
+          "games",
+          "education",
+          "health",
+          "lifestyle",
+          "automation",
+          "utilities"
+        ]
+      },
+      "description": "What the app is for, one to three names; a Marketplace listing requires it."
+    },
+    "payment": {
+      "enum": ["free", "optional", "paid"],
+      "description": "What the listing discloses about money, never a price; a Marketplace listing requires it."
+    },
     "disclosures": {
       "type": "object",
       "required": ["network", "pathsOutsideDataRoot"],

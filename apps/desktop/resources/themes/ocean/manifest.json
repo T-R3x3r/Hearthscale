@@ -1,1 +1,6 @@
-{"name":"Ocean"}
+{
+  "id": "ocean",
+  "name": "Ocean",
+  "version": "1.0.0",
+  "description": "Blues over slate, a colourway that ships with Hearthscale."
+}

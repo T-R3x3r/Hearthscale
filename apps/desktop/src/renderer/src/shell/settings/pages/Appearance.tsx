@@ -859,7 +859,7 @@ export function AppearancePage() {
             <span className="hs-colourway-error">
               {[
                 !validColourwayName(draft.name) &&
-                  "A name is needed, and it becomes the folder's name.",
+                  "A name is needed; its lowercase form becomes the folder's name.",
                 !complete &&
                   `Pick the ${draft.light ? 'dark' : 'light'} orb too, so both schemes have a colour.`,
               ]

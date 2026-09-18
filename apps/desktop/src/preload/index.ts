@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type { ServerAppStatus } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
-import { generateColourway } from '../shared/colourway.ts';
+import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
 import { listSets, readFontSet, readIconSet } from '../shared/interface.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 import type { Appearance } from '../shared/palette.ts';
@@ -254,9 +254,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** Writes a colourway folder from one accent per scheme — the same three
    *  files a hand-authored one holds. Returns the folder name. */
   saveColourway: (name: string, lightAccent: string, darkAccent: string): string => {
-    const folder = name.trim();
+    const folder = colourwayFolder(name.trim());
     const dir = join(themesDir, folder);
-    const made = generateColourway(folder, lightAccent, darkAccent);
+    const made = generateColourway(name.trim(), lightAccent, darkAccent);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'manifest.json'), made.manifest);
     writeFileSync(join(dir, 'light.css'), made.light);

@@ -14,6 +14,7 @@
  */
 
 import type { ModelCard, ModelKind } from './control.ts';
+import { checkListingFields, type Category, type PaymentKind } from './market.ts';
 import type { PermissionLevel } from './platform.ts';
 
 /** Core tool names an app tool may never take. */
@@ -221,6 +222,11 @@ export interface AppManifest {
   homepage?: string;
   icon?: string;
   license?: string;
+  /** What the app is for, one to three names from `CATEGORIES`; a listing
+   *  requires it. */
+  categories?: Category[];
+  /** What the listing discloses about money; a listing requires it. */
+  payment?: PaymentKind;
   disclosures: AppDisclosures;
   /** One app, one agent; present when the app runs sessions. */
   agent?: AppAgent;
@@ -318,6 +324,7 @@ export function parseAppManifest(value: unknown): AppManifest {
   if (typeof m.api !== 'number' || !Number.isInteger(m.api)) {
     throw new Error('"api" must be an integer');
   }
+  checkListingFields(m);
   for (const brought of ['models', 'providers'] as const) {
     if (m[brought] !== undefined) {
       throw new Error(
