@@ -378,7 +378,7 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
           <a href="/docs/">Docs</a>
           <a href="#">Build an app</a>
           <a href="#">Publish</a>
-          <a href="#">GitHub</a>
+          <a href="https://github.com/T-R3x3r/hearthscale-releases">GitHub</a>
           <a href="/llms.txt">llms.txt</a>
         </div>
         <div className="site-footer-col">
