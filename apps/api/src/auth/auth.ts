@@ -4,7 +4,7 @@ import { betterAuth } from 'better-auth';
 import { lastLoginMethod } from 'better-auth/plugins';
 import { config, hasAuth, hasMail, socialProviders } from '../config.js';
 import { getDb } from '../db/client.js';
-import { sendMail } from '../mail.js';
+import { resetPasswordMail, sendMail } from '../mail.js';
 
 /**
  * The Better Auth instance: email and password, and every social provider
@@ -34,11 +34,7 @@ function buildAuth() {
       enabled: true,
       ...(hasMail() && {
         sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
-          await sendMail(
-            user.email,
-            'Reset your Hearthscale password',
-            `Someone asked to reset the password of the Hearthscale account for ${user.email}. If that was you, open this link within the hour:\n\n${url}\n\nIf it was not you, ignore this message; nothing changes.`,
-          );
+          await sendMail(user.email, resetPasswordMail(user.email, url));
         },
       }),
     },
