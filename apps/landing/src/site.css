@@ -445,9 +445,9 @@
   margin: -1px;
 }
 
-/* 2: the gold call to action as glass: a sheen over the top half, a bright
+/* The gold call to action as glass: a sheen over the top half, a bright
    rim, a glimmer line, and the accent's own glow beneath. */
-.site-get .hs-button[data-variant='gold'] {
+.site .hs-button[data-variant='gold'] {
   position: relative;
   overflow: hidden;
   background:
@@ -466,7 +466,7 @@
     0 12px 32px rgba(240, 138, 18, 0.3);
 }
 
-.site-get .hs-button[data-variant='gold']::before {
+.site .hs-button[data-variant='gold']::before {
   content: '';
   position: absolute;
   top: 0;
@@ -478,8 +478,10 @@
 }
 
 /* A link drawn as the navigation's glass row, resting on its plate so it
-   reads as a button where it stands alone. */
-.site-glass-link {
+   reads as a button where it stands alone; a plan's plain button wears the
+   same glass. */
+.site-glass-link,
+.site-plan .hs-button[data-variant='outline'] {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -495,7 +497,8 @@
   transition: background-color var(--dur-fast) var(--ease);
 }
 
-.site-glass-link:hover {
+.site-glass-link:hover,
+.site-plan .hs-button[data-variant='outline']:hover {
   background: var(--act);
 }
 
@@ -653,36 +656,45 @@
   margin: 0;
   font-size: clamp(18px, calc(1.6vw / var(--z)), 22px);
   line-height: 1.4;
-  font-weight: var(--fw-med);
+  color: var(--mut);
 }
 
 .site-pricing-note {
   margin: 0;
-  font-size: 16px;
-  line-height: 1.55;
+  max-width: 62ch;
+  font-size: 15px;
+  line-height: 1.6;
   color: var(--mut);
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 
-.site-pricing-hero .site-pricing-note {
-  margin-top: 10px;
-}
-
+.site-market,
 .site-plans {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   gap: 14px;
+}
+
+.site-market {
+  padding: 200px 0 0;
+}
+
+.site-market .site-glass-link {
+  margin-top: 10px;
+}
+
+.site-plans {
   padding: 140px 0 160px;
 }
 
 .site-pricing-h2 {
   margin: 0;
-  font-size: clamp(30px, calc(2.8vw / var(--z)), 38px);
-  line-height: 1.05;
+  font-size: clamp(26px, calc(2.3vw / var(--z)), 32px);
+  line-height: 1.1;
   font-weight: var(--fw-semi);
-  letter-spacing: -0.025em;
+  letter-spacing: -0.02em;
 }
 
 .site-plan-grid {
@@ -730,7 +742,7 @@
   margin: 6px 0 0;
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: 3px;
 }
 
 .site-plan-amount {
@@ -741,7 +753,7 @@
 }
 
 .site-plan-currency {
-  font-size: 13px;
+  font-size: 17px;
   color: var(--mut);
 }
 
@@ -776,6 +788,12 @@
   place-items: center;
   height: 20px;
   color: var(--accent);
+}
+
+.site-list-mark svg {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
 }
 
 /* ── The missing page ──────────────────────────────────────────────────── */
@@ -934,6 +952,9 @@
     grid-template-columns: 1fr;
   }
   .site-pricing-hero {
+    padding-top: 120px;
+  }
+  .site-market {
     padding-top: 120px;
   }
   .site-plans {

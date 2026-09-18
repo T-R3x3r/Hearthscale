@@ -395,21 +395,34 @@ function Pricing() {
   return (
     <>
       <section className="site-wrap site-pricing-hero site-reveal">
-        <h1 className="site-pricing-title site-reveal-item">Free, for everyone.</h1>
+        <h1 className="site-pricing-title site-reveal-item">
+          <span className="hs-gold-text">Free</span>, without strings attached.
+        </h1>
         <p
           className="site-pricing-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          No account. Nothing to unlock.
+          No account needed.
         </p>
+      </section>
+      <section className="site-wrap site-market site-reveal">
+        <h2 className="site-pricing-h2 site-reveal-item">Apps set their own price.</h2>
         <p
           className="site-pricing-note site-reveal-item"
+          style={{ '--delay': '0.1s' } as React.CSSProperties}
+        >
+          Ash, the assistant Hearthscale ships with, is free. The other apps in the Marketplace are
+          priced by the people who build them, and buying one pays them for their work. Hearthscale
+          keeps a share of each sale to review apps for safety and quality, and to fund its own
+          development.
+        </p>
+        <a
+          href="#"
+          className="site-glass-link site-reveal-item"
           style={{ '--delay': '0.2s' } as React.CSSProperties}
         >
-          Hearthscale and Ash, its assistant, are free.
-          <br />
-          Apps in the Marketplace set their own price.
-        </p>
+          Browse the Marketplace
+        </a>
       </section>
       <section className="site-wrap site-plans site-reveal">
         <h2 className="site-pricing-h2 site-reveal-item">100% user-supported.</h2>
@@ -425,7 +438,12 @@ function Pricing() {
             price="5"
             unit="Per month"
             action="Support Hearthscale"
-            points={['Funds independent development', 'Cancel any time']}
+            points={[
+              'Funds independent development',
+              'Early access to new releases',
+              'A supporter badge',
+              'Cancel any time',
+            ]}
             primary
             delay="0.2s"
           />
@@ -434,7 +452,12 @@ function Pricing() {
             price={billing === 'yearly' ? '200' : '20'}
             unit={billing === 'yearly' ? 'Per user, per year' : 'Per user, per month'}
             action="Get a licence"
-            points={['Required for commercial use', 'Funds independent development']}
+            points={[
+              'Required for commercial use',
+              'Become a featured organisation',
+              'Priority support',
+              'Invoiced billing',
+            ]}
             delay="0.3s"
             control={
               <div className="site-billing" role="group" aria-label="Billing period">
