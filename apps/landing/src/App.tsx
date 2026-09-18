@@ -407,13 +407,14 @@ function Pricing() {
         </p>
       </section>
       <section className="site-wrap site-market site-reveal">
-        <h2 className="site-pricing-h2 site-reveal-item">Apps from the Marketplace.</h2>
+        <h2 className="site-pricing-h2 site-reveal-item">App Marketplace</h2>
         <p
           className="site-pricing-note site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          Ash comes free with Hearthscale. Other apps are priced by their makers: a purchase pays
-          the developer, and a share funds app review and Hearthscale itself.
+          Hearthscale ships with Ash, a free and powerful general-purpose agent, built for
+          Hearthscale and local models. Other apps can be downloaded or purchased from the App
+          Marketplace. Pricing is up to the developer, and purchases support third-party developers.
         </p>
         <a
           href="#"
