@@ -935,6 +935,21 @@
   white-space: nowrap;
 }
 
+/* The download glyph at the row's end, all but hidden until the row is
+   under the pointer. */
+.site-stack-get {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  color: var(--text);
+  opacity: 0.18;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.site-stack > .site-glass-link:hover .site-stack-get {
+  opacity: 0.8;
+}
+
 /* Every mark stands in the same box, so every label starts on one line. */
 .site-stack-mark {
   display: grid;
