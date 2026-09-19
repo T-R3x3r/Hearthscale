@@ -18,8 +18,9 @@ export default defineConfig(({ isSsrBuild }) => ({
   plugins: [react(), docsPlugin()],
   cacheDir: join(tmpdir(), 'hearthscale-landing-vite'),
   // The dev server hands `/api` to a local api, so the sign-in page works
-  // on one origin, as it does in production behind the api.
-  server: { proxy: { '/api': 'http://localhost:3001' } },
+  // on one origin, as it does in production behind the api. `API_ORIGIN`
+  // names an api on another port.
+  server: { proxy: { '/api': process.env.API_ORIGIN ?? 'http://localhost:3001' } },
   ...(isSsrBuild && {
     ssr: { noExternal: true },
     resolve: {
