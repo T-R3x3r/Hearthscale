@@ -74,7 +74,13 @@ export function Marketplace({
   );
 }
 
-export function MarketplaceEntry({ path }: { path: string }) {
+export function MarketplaceEntry({
+  path,
+  onStuck,
+}: {
+  path: string;
+  onStuck: (stuck: boolean) => void;
+}) {
   const id = path.replace(/^\/marketplace\//, '').replace(/\/+$/, '');
   const [data, setData] = useState<MarketData | null>(injected);
   useEffect(() => {
@@ -93,19 +99,17 @@ export function MarketplaceEntry({ path }: { path: string }) {
     });
   }, [data, id]);
   return (
-    <section className="site-wrap site-store">
-      <a href="/marketplace" className="site-more">
-        Marketplace
-      </a>
+    <section className="site-wrap site-store site-store-entry">
       <div id="market-slot">
         {data?.entry && (
           <MarketDetail
             entry={data.entry}
+            entries={data.entries}
             install={<MarketOpenInClient id={data.entry.id} />}
             readme={data.readme}
-            others={data.entries.filter(
-              (e) => e.id !== data.entry.id && e.source.publisher === data.entry.source.publisher,
-            )}
+            bar="sticky"
+            onFilters={(next) => location.assign(browsePath(next))}
+            onStuck={onStuck}
             hrefOf={entryHref}
           />
         )}

@@ -1,8 +1,8 @@
 import { MarketDetail } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
 
-// One entry's page as both hosts draw it: the header with the host's
-// install control, the README, the facts and the provenance.
+// One entry's page as both hosts draw it: the banner with the host's
+// install control, the facts, the README and the information table.
 
 const notes: MarketEntry = {
   kind: 'app',
@@ -45,9 +45,10 @@ export function Detail() {
     <div className="hs-shell" style={stage}>
       <MarketDetail
         entry={notes}
+        entries={[notes]}
         install={<span className="hs-glassbtn">Install</span>}
         readme={'# Notes\n\nKeeps a daily note and answers questions about it.'}
-        others={[]}
+        bar="host"
         onOpen={() => {}}
       />
     </div>

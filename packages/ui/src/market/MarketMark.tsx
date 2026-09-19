@@ -1,5 +1,5 @@
 import { perScheme, type MarketEntry, type Schemed } from '@hearthscale/contract';
-import { BrandMark, brandOfService } from '../brand-marks.js';
+import { BrandMark, brandOfService, type Brand } from '../brand-marks.js';
 import { SchemedImage } from '../SchemedImage.js';
 import { UiIcon, type UiIconName } from '../ui-icons.js';
 
@@ -18,14 +18,7 @@ export function MarketMark({ entry, size }: { entry: MarketEntry; size: number }
         : entry.kind === 'theme'
           ? 'appearance'
           : 'app';
-  const brand =
-    entry.kind === 'connector'
-      ? brandOfService(
-          entry.id,
-          entry.config.transport.kind === 'http' ? entry.config.transport.url : undefined,
-        )
-      : null;
-  const icon = entry.kind === 'connector' ? null : drawable(entry.icon);
+  const { brand, icon } = pictureOf(entry);
   return (
     <span className="hs-market-logo" style={{ width: size, height: size }}>
       {brand ? (
@@ -37,6 +30,27 @@ export function MarketMark({ entry, size }: { entry: MarketEntry; size: number }
       )}
     </span>
   );
+}
+
+/** Whether the entry has a picture of its own to draw large: a listing
+ *  icon a card draws, or a connector's service mark. */
+export function hasPicture(entry: MarketEntry): boolean {
+  const { brand, icon } = pictureOf(entry);
+  return brand !== null || icon !== null;
+}
+
+/** The service mark a connector wears, and the listing icon any other
+ *  entry does; null where there is none. */
+function pictureOf(entry: MarketEntry): { brand: Brand | null; icon: Schemed | null } {
+  const brand =
+    entry.kind === 'connector'
+      ? brandOfService(
+          entry.id,
+          entry.config.transport.kind === 'http' ? entry.config.transport.url : undefined,
+        )
+      : null;
+  const icon = entry.kind === 'connector' ? null : drawable(entry.icon);
+  return { brand, icon };
 }
 
 /** The icon where every picture of it is one of the three sources a card

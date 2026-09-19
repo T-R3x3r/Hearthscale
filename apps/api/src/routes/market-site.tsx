@@ -163,15 +163,13 @@ export function marketSiteRouter(dist: string): Router {
         listedEntries(),
         'readme' in entry ? readme(entry.readme) : Promise.resolve(''),
       ]);
-      const others = entries.filter(
-        (e) => e.id !== entry.id && e.source.publisher === entry.source.publisher,
-      );
       const slot = renderToString(
         <MarketDetail
           entry={entry}
+          entries={entries}
           install={<MarketOpenInClient id={entry.id} />}
           readme={text}
-          others={others}
+          bar="sticky"
           hrefOf={entryHref}
         />,
       );

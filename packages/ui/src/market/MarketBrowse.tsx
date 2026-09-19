@@ -94,7 +94,7 @@ function search(entries: MarketEntry[], query: string): MarketEntry[] {
 }
 
 /** A hue of a name's own, for a plate. */
-function hueOf(name: string): number {
+export function hueOf(name: string): number {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return h;
@@ -110,12 +110,16 @@ export function MarketControls({
   entries,
   filters,
   onFilters,
+  page = 'browse',
   hrefOf,
   onOpen,
 }: {
   entries: MarketEntry[];
   filters: MarketFilters;
   onFilters: (filters: MarketFilters) => void;
+  /** On an entry's page no kind is the current one, and the category and
+   *  sort menus, which narrow a list, are absent. */
+  page?: 'browse' | 'entry';
 } & MarketLinking) {
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [query, setQuery] = useState('');
@@ -125,7 +129,8 @@ export function MarketControls({
   const opened = (key: string) => (menu?.key === key ? 'true' : undefined);
   const found = search(entries, query);
   const offered = offering && query.trim() !== '';
-  const categorised = filters.kind !== 'connector' && filters.kind !== 'theme';
+  const browsing = page === 'browse';
+  const categorised = browsing && filters.kind !== 'connector' && filters.kind !== 'theme';
   // A wheel over the field while its offer is open moves nothing, as one
   // over the offer moves the offer alone.
   useEffect(() => {
@@ -156,7 +161,7 @@ export function MarketControls({
           <ModeChip
             key={k.id}
             label={k.label}
-            selected={filters.kind === k.id}
+            selected={browsing && filters.kind === k.id}
             onClick={() => set({ kind: k.id, category: null })}
           />
         ))}
@@ -167,7 +172,7 @@ export function MarketControls({
         data-open={opened('kind')}
         onClick={(e) => setMenu(anchorFrom('kind', e))}
       >
-        {MARKET_KINDS.find((k) => k.id === filters.kind)!.label}
+        {browsing ? MARKET_KINDS.find((k) => k.id === filters.kind)!.label : 'Browse'}
         <ChevronDownGlyph size={12} />
       </button>
       <div
@@ -200,16 +205,18 @@ export function MarketControls({
             <ChevronDownGlyph size={12} />
           </button>
         </span>
-        <button
-          type="button"
-          className="hs-market-menu-button"
-          data-open={opened('sort')}
-          onClick={(e) => setMenu(anchorFrom('sort', e))}
-        >
-          <span>Sort by</span>
-          {MARKET_SORTS.find((s) => s.id === filters.sort)!.label}
-          <ChevronDownGlyph size={12} />
-        </button>
+        {browsing && (
+          <button
+            type="button"
+            className="hs-market-menu-button"
+            data-open={opened('sort')}
+            onClick={(e) => setMenu(anchorFrom('sort', e))}
+          >
+            <span>Sort by</span>
+            {MARKET_SORTS.find((s) => s.id === filters.sort)!.label}
+            <ChevronDownGlyph size={12} />
+          </button>
+        )}
       </div>
       {menu?.key === 'kind' && (
         <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)}>
@@ -217,7 +224,7 @@ export function MarketControls({
             <MItem
               key={k.id}
               label={k.label}
-              checked={filters.kind === k.id}
+              checked={browsing && filters.kind === k.id}
               onClick={() => {
                 setMenu(null);
                 set({ kind: k.id, category: null });
@@ -290,6 +297,21 @@ export function MarketControls({
   );
 }
 
+/** Writes the bar's height on the shell root as `--market-bar-height`,
+ *  which a host's own bar reads to cover it, for as long as the returned
+ *  function is not called. */
+export function measureBar(element: HTMLElement): () => void {
+  const shell = element.closest<HTMLElement>('.hs-shell')!;
+  const sizes = new ResizeObserver(() =>
+    shell.style.setProperty('--market-bar-height', `${element.offsetHeight}px`),
+  );
+  sizes.observe(element);
+  return () => {
+    sizes.disconnect();
+    shell.style.removeProperty('--market-bar-height');
+  };
+}
+
 /** The scroll container an element scrolls in, and the top of its
  *  scrollport on screen; the document scrolls at the viewport's top. */
 function scrollportTop(element: HTMLElement): number {
@@ -332,13 +354,7 @@ export function MarketBrowse({
   useEffect(() => {
     const element = barRef.current;
     if (!element) return;
-    // The host's own bar covers this one where they meet, so it reads the
-    // height to cover from the shell root.
-    const shell = element.closest<HTMLElement>('.hs-shell')!;
-    const sizes = new ResizeObserver(() =>
-      shell.style.setProperty('--market-bar-height', `${element.offsetHeight}px`),
-    );
-    sizes.observe(element);
+    const stop = measureBar(element);
     let was = false;
     // Where the bar sticks, on screen: its `top` is a layout length, and
     // the box on screen tells the zoom the host draws it at.
@@ -355,8 +371,7 @@ export function MarketBrowse({
     read();
     document.addEventListener('scroll', read, { capture: true, passive: true });
     return () => {
-      sizes.disconnect();
-      shell.style.removeProperty('--market-bar-height');
+      stop();
       document.removeEventListener('scroll', read, { capture: true });
     };
   }, [onStuck]);
@@ -410,18 +425,7 @@ export function MarketBrowse({
     </div>
   );
   const rows = (list: MarketEntry[]) => (
-    <div className="hs-market-rows">
-      {list.map((e) => (
-        <Link key={e.id} id={e.id} className="hs-market-row" {...linking}>
-          <MarketMark entry={e} size={44} />
-          <span className="hs-market-row-text">
-            <strong>{e.name}</strong>
-            <span>{e.description}</span>
-          </span>
-          <span className="hs-market-view hs-glassbtn">{word(e)}</span>
-        </Link>
-      ))}
-    </div>
+    <MarketRows list={list} {...(status && { status })} {...linking} />
   );
   const section = (of: (typeof MARKET_KINDS)[number]) => {
     const list = shown.filter((e) => e.kind === of.id);
@@ -495,6 +499,31 @@ export function MarketBrowse({
           rows(shown)
         )}
       </div>
+    </div>
+  );
+}
+
+/** The compact rows: the mark, the name and the line, and the action. */
+export function MarketRows({
+  list,
+  status,
+  ...linking
+}: {
+  list: MarketEntry[];
+  status?: (entry: MarketEntry) => ReactNode;
+} & MarketLinking) {
+  return (
+    <div className="hs-market-rows">
+      {list.map((e) => (
+        <Link key={e.id} id={e.id} className="hs-market-row" {...linking}>
+          <MarketMark entry={e} size={44} />
+          <span className="hs-market-row-text">
+            <strong>{e.name}</strong>
+            <span>{e.description}</span>
+          </span>
+          <span className="hs-market-view hs-glassbtn">{status?.(e) ?? 'View'}</span>
+        </Link>
+      ))}
     </div>
   );
 }

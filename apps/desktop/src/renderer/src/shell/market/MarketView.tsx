@@ -109,7 +109,8 @@ export function MarketView(props: {
   }, [props.openId]);
   // A new kind or category has a banner of its own, read from the top.
   const changeFilters = (next: MarketFilters) => {
-    if (next.kind !== filters.kind || next.category !== filters.category) {
+    if (props.openId) props.onOpen(null);
+    else if (next.kind !== filters.kind || next.category !== filters.category) {
       scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     }
     setFilters(next);
@@ -154,14 +155,13 @@ export function MarketView(props: {
             </span>
           </span>
         ))}
-        {!props.openId && (
-          <MarketControls
-            entries={entries}
-            filters={filters}
-            onFilters={changeFilters}
-            onOpen={props.onOpen}
-          />
-        )}
+        <MarketControls
+          entries={entries}
+          filters={filters}
+          onFilters={changeFilters}
+          page={props.openId ? 'entry' : 'browse'}
+          onOpen={props.onOpen}
+        />
       </div>
       <div ref={scrollRef} className="hs-scroll hs-market-scroll">
         <div className="hs-market-content">
@@ -226,12 +226,10 @@ function Entry({
       live = false;
     };
   }, [entry]);
-  const others = entries.filter(
-    (e) => e.id !== entry.id && e.source.publisher === entry.source.publisher,
-  );
   return (
     <MarketDetail
       entry={entry}
+      entries={entries}
       install={
         <Install
           entry={entry}
@@ -243,7 +241,8 @@ function Entry({
         />
       }
       readme={readme}
-      others={others}
+      status={(e) => (installed(e) ? 'Installed' : null)}
+      bar="host"
       onOpen={onOpen}
       onExternal={onExternal}
     />
