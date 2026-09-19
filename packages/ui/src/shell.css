@@ -3930,10 +3930,10 @@ a.hs-docs-card:hover {
 
 .hs-market-hero:not([data-plate])::before {
   background:
-    radial-gradient(50% 70% at 22% 28%, oklch(0.8 0.1 245 / 0.6), transparent 70%),
-    radial-gradient(45% 65% at 78% 18%, oklch(0.84 0.08 185 / 0.52), transparent 70%),
-    radial-gradient(40% 55% at 62% 55%, oklch(0.86 0.12 80 / 0.56), transparent 70%),
-    radial-gradient(50% 60% at 38% 60%, oklch(0.8 0.1 300 / 0.64), transparent 70%),
+    radial-gradient(50% 70% at 22% 28%, oklch(0.8 0.11 245 / 0.68), transparent 70%),
+    radial-gradient(45% 65% at 78% 18%, oklch(0.84 0.09 185 / 0.58), transparent 70%),
+    radial-gradient(40% 55% at 62% 55%, oklch(0.86 0.13 80 / 0.63), transparent 70%),
+    radial-gradient(50% 60% at 38% 60%, oklch(0.8 0.11 300 / 0.72), transparent 70%),
     linear-gradient(180deg, oklch(0.94 0.02 240), oklch(0.95 0.015 200));
 }
 
