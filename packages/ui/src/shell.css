@@ -4201,6 +4201,16 @@ a.hs-docs-card:hover {
   .hs-market-toolbar .hs-market-search {
     width: 150px;
   }
+
+  /* The short field has no room to centre its placeholder beside the
+     glyph, so the placeholder sits where it goes on focus and clips. */
+  .hs-market-toolbar .hs-urlph {
+    left: 29px;
+    max-width: calc(100% - 40px);
+    transform: translateY(-50%);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 @container market (width < 900px) {
