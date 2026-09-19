@@ -1,12 +1,13 @@
-import { CATEGORY_NAMES, type Category } from '@hearthscale/contract';
+import { CATEGORY_NAMES, type Category, type MarketEntry } from '@hearthscale/contract';
 import type { MarketFilters } from './MarketBrowse.js';
 
 /**
  * The store's addresses on the site: the browse screen at `/marketplace`,
  * a kind at `/marketplace/apps`, `/plugins`, `/connectors` or `/themes`,
- * the category and the sort in the query, and one entry at
- * `/marketplace/<id>`. The api renders a page from an address and the site
- * hydrates it from the same address, through these two functions.
+ * the category and the sort in the query, and one entry under its kind
+ * at `/marketplace/app/<id>`, `/plugin/<id>`, `/connector/<id>` or
+ * `/theme/<id>`. The api renders a page from an address and the site
+ * hydrates it from the same address, through these functions.
  */
 
 const KIND_PATHS: Record<string, MarketFilters['kind']> = {
@@ -20,7 +21,14 @@ const KIND_PATHS: Record<string, MarketFilters['kind']> = {
 export const KIND_SEGMENTS = Object.keys(KIND_PATHS);
 
 /** The address of one entry's page. */
-export const entryHref = (id: string) => `/marketplace/${id}`;
+export const entryHref = (entry: MarketEntry) => `/marketplace/${entry.kind}/${entry.id}`;
+
+/** The kind and the id an entry's address names, or null for any other
+ *  address. */
+export function entryAt(path: string): { kind: MarketEntry['kind']; id: string } | null {
+  const match = /^\/marketplace\/(app|plugin|connector|theme)\/([^/]+)\/?$/.exec(path);
+  return match ? { kind: match[1] as MarketEntry['kind'], id: match[2]! } : null;
+}
 
 /** The browse filters a browse address names. */
 export function filtersAt(path: string, search: string): MarketFilters {

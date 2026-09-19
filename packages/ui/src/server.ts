@@ -22,4 +22,4 @@ export { SignInEmail, type SignInEmailProps } from './SignInEmail.js';
 export { MARKET_KINDS, MarketBrowse } from './market/MarketBrowse.js';
 export { MarketDetail } from './market/MarketDetail.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
-export { KIND_SEGMENTS, entryHref, filtersAt } from './market/address.js';
+export { KIND_SEGMENTS, entryAt, entryHref, filtersAt } from './market/address.js';

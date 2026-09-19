@@ -4,6 +4,7 @@ import {
   MarketDetail,
   MarketOpenInClient,
   browsePath,
+  entryAt,
   entryHref,
   filtersAt,
   type MarketFilters,
@@ -81,7 +82,7 @@ export function MarketplaceEntry({
   path: string;
   onStuck: (stuck: boolean) => void;
 }) {
-  const id = path.replace(/^\/marketplace\//, '').replace(/\/+$/, '');
+  const at = entryAt(path)!;
   const [data, setData] = useState<MarketData | null>(injected);
   useEffect(() => {
     if (data) return;
@@ -89,15 +90,16 @@ export function MarketplaceEntry({
       fetch('/api/market').then((r) =>
         r.ok ? (r.json() as Promise<{ entries: MarketEntry[] }>) : { entries: [] },
       ),
-      fetch(`/api/market/${id}`).then((r) => (r.ok ? (r.json() as Promise<MarketEntry>) : null)),
-    ]).then(async ([listing, entry]) => {
+      fetch(`/api/market/${at.id}`).then((r) => (r.ok ? (r.json() as Promise<MarketEntry>) : null)),
+    ]).then(async ([listing, found]) => {
+      const entry = found && found.kind === at.kind ? found : null;
       const readme =
         entry && 'readme' in entry
           ? await fetch(entry.readme).then((r) => (r.ok ? r.text() : ''))
           : '';
       setData(entry ? { entries: listing.entries, entry, readme } : { entries: listing.entries });
     });
-  }, [data, id]);
+  }, [data, at.kind, at.id]);
   return (
     <section className="site-wrap site-store site-store-entry">
       <div id="market-slot">
@@ -113,7 +115,11 @@ export function MarketplaceEntry({
             hrefOf={entryHref}
           />
         )}
-        {data && !data.entry && <p className="site-tier-lead">There is no entry named {id}.</p>}
+        {data && !data.entry && (
+          <p className="site-tier-lead">
+            There is no {at.kind} named {at.id}.
+          </p>
+        )}
       </div>
     </section>
   );

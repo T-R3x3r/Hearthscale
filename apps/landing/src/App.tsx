@@ -35,7 +35,7 @@ import {
 import { Docs } from './docs/Docs.tsx';
 import { Publishing } from './Publishing.tsx';
 import { Marketplace, MarketplaceEntry } from './Marketplace.tsx';
-import { KIND_SEGMENTS } from '@hearthscale/ui';
+import { KIND_SEGMENTS, entryAt } from '@hearthscale/ui';
 
 /**
  * The page renders twice: once at build time to HTML, so a fetch without
@@ -1110,11 +1110,8 @@ export function pageAt(pathname: string): Page {
   const clean = pathname.replace(/\/+$/, '');
   if (clean === '/docs' || clean.startsWith('/docs/')) return 'docs';
   if (clean === '/marketplace') return 'marketplace';
-  if (clean.startsWith('/marketplace/')) {
-    return KIND_SEGMENTS.includes(clean.slice('/marketplace/'.length))
-      ? 'marketplace'
-      : 'marketplace-entry';
-  }
+  if (KIND_SEGMENTS.some((k) => clean === `/marketplace/${k}`)) return 'marketplace';
+  if (entryAt(clean)) return 'marketplace-entry';
   return PAGE_AT[clean] ?? 'home';
 }
 

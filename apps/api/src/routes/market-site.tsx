@@ -7,6 +7,7 @@ import {
   MarketBrowse,
   MarketDetail,
   MarketOpenInClient,
+  entryAt,
   entryHref,
   filtersAt,
   renderToString,
@@ -154,11 +155,12 @@ export function marketSiteRouter(dist: string): Router {
   router.get('/marketplace/', (_req, res) => res.redirect(301, '/marketplace'));
   router.get('/marketplace.html', (_req, res) => res.redirect(301, '/marketplace'));
 
-  router.get('/marketplace/:id', (req, res, next) => {
+  router.get('/marketplace/:kind/:id', (req, res, next) => {
     void (async () => {
-      const id = String(req.params.id);
-      const entry = await listedEntry(id);
-      if (!entry) return next();
+      const at = entryAt(req.path);
+      if (!at) return next();
+      const entry = await listedEntry(at.id);
+      if (!entry || entry.kind !== at.kind) return next();
       const [entries, text] = await Promise.all([
         listedEntries(),
         'readme' in entry ? readme(entry.readme) : Promise.resolve(''),
@@ -181,7 +183,7 @@ export function marketSiteRouter(dist: string): Router {
           {
             title: `${entry.name} - Hearthscale Marketplace`,
             description: entry.description,
-            path: entryHref(entry.id),
+            path: entryHref(entry),
             ...('screenshots' in entry && entry.screenshots[0] && { image: entry.screenshots[0] }),
           },
           slot,
@@ -201,7 +203,7 @@ export function marketSiteRouter(dist: string): Router {
         ...KIND_SEGMENTS.map((k) => `<url><loc>${ORIGIN}/marketplace/${k}</loc></url>`),
         ...entries.map(
           (e) =>
-            `<url><loc>${ORIGIN}${entryHref(e.id)}</loc>${
+            `<url><loc>${ORIGIN}${entryHref(e)}</loc>${
               'updatedAt' in e ? `<lastmod>${e.updatedAt.slice(0, 10)}</lastmod>` : ''
             }</url>`,
         ),
@@ -223,7 +225,7 @@ function structured(entry: MarketEntry): unknown {
     '@type': 'SoftwareApplication',
     name: entry.name,
     description: entry.description,
-    url: `${ORIGIN}${entryHref(entry.id)}`,
+    url: `${ORIGIN}${entryHref(entry)}`,
     softwareVersion: entry.version,
     applicationCategory: 'UtilitiesApplication',
     operatingSystem: 'Windows, macOS, Linux',

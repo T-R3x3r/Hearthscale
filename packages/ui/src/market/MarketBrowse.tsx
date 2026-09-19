@@ -51,7 +51,7 @@ export interface MarketFilters {
 /** How a host reaches an entry's page: the address of it, for a host that
  *  navigates by address, or a press, for one that navigates in memory. */
 export type MarketLinking =
-  | { hrefOf: (id: string) => string; onOpen?: undefined }
+  | { hrefOf: (entry: MarketEntry) => string; onOpen?: undefined }
   | { onOpen: (id: string) => void; hrefOf?: undefined };
 
 /** The entries a filter set leaves, in its order. */
@@ -140,10 +140,10 @@ export function MarketControls({
     element.addEventListener('wheel', still, { passive: false });
     return () => element.removeEventListener('wheel', still);
   }, [offered]);
-  const open = (id: string) => {
+  const open = (entry: MarketEntry) => {
     setQuery('');
-    if (hrefOf) location.assign(hrefOf(id));
-    else onOpen(id);
+    if (hrefOf) location.assign(hrefOf(entry));
+    else onOpen(entry.id);
   };
   // Escape clears the field and goes no further: in the client it would
   // otherwise close the store.
@@ -152,7 +152,7 @@ export function MarketControls({
       e.stopPropagation();
       setQuery('');
     }
-    if (e.key === 'Enter' && found[0]) open(found[0].id);
+    if (e.key === 'Enter' && found[0]) open(found[0]);
   };
   return (
     <>
@@ -287,7 +287,7 @@ export function MarketControls({
                 icon={<MarketMark entry={e} size={20} />}
                 label={e.name}
                 sub={`${kindLabel(e.kind)} by ${e.source.publisher}`}
-                onClick={() => open(e.id)}
+                onClick={() => open(e)}
               />
             ))
           )}
@@ -395,7 +395,7 @@ export function MarketBrowse({
       {list.map((e, i) => {
         const shot = 'screenshots' in e ? e.screenshots[0] : undefined;
         return (
-          <Link key={e.id} id={e.id} className="hs-market-tile" {...linking}>
+          <Link key={e.id} entry={e} className="hs-market-tile" {...linking}>
             {shot ? (
               <img className="hs-market-tile-shot" src={shot} alt="" loading="lazy" />
             ) : (
@@ -515,7 +515,7 @@ export function MarketRows({
   return (
     <div className="hs-market-rows">
       {list.map((e) => (
-        <Link key={e.id} id={e.id} className="hs-market-row" {...linking}>
+        <Link key={e.id} entry={e} className="hs-market-row" {...linking}>
           <MarketMark entry={e} size={44} />
           <span className="hs-market-row-text">
             <strong>{e.name}</strong>
@@ -542,20 +542,20 @@ export function kindLabel(kind: MarketEntry['kind']): string {
 /** A card or a tile: an anchor where the host gives addresses, and a
  *  button where it gives a handler. */
 export function Link({
-  id,
+  entry,
   className,
   children,
   ...linking
-}: { id: string; className: string; children: ReactNode } & MarketLinking) {
+}: { entry: MarketEntry; className: string; children: ReactNode } & MarketLinking) {
   if (linking.hrefOf) {
     return (
-      <a href={linking.hrefOf(id)} className={className}>
+      <a href={linking.hrefOf(entry)} className={className}>
         {children}
       </a>
     );
   }
   return (
-    <button type="button" className={className} onClick={() => linking.onOpen(id)}>
+    <button type="button" className={className} onClick={() => linking.onOpen(entry.id)}>
       {children}
     </button>
   );
