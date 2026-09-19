@@ -49,8 +49,6 @@ Nothing on a listing is edited here. The icon, the screenshots, the README, the 
 
 ## Verified source {#verified}
 
-By default a listing says **Nobody has read the source**, and that is true: the scan reads the build. A publisher who wants more may install the Hearthscale GitHub App on the source repository, public or private, and link it from the dashboard. For every release from then on, a workflow on GitHub's own runner checks out the tag, runs `hearthscale pack`, and compares the hash with the release's asset. A match earns the listing the line **Build verified from** that repository; a mismatch is a warning that withholds nothing. The source runs on GitHub's runner and never on Hearthscale's servers, and nobody at Hearthscale reads it.
+By default a listing says **Nobody has read the source**, and that is true: the scan reads the build. A publisher who wants more installs the [Hearthscale App](https://github.com/apps/hearthscale) on the repository that holds the package's source, public or private, and names that repository under **Verified source** on the entry's dashboard. For every release from then on, a workflow on GitHub's own runner checks the tag out with a token the App mints, builds the package the way `hearthscale pack` does, and compares every file with the release's asset. A match earns the listing the line **Build verified from** that repository, or **from a private repository** where it is not public; a mismatch is a warning on the scan that withholds nothing. The source is read on GitHub's runner and never on Hearthscale's servers, and nobody at Hearthscale reads it.
 
-:::callout{type="info" title="Not yet available"}
-The Hearthscale GitHub App is not registered yet, so the dashboard does not offer this link. The scan of the built code applies to every listing today.
-:::
+The build on the runner installs the package's dependencies from its lockfile with no lifecycle script, then bundles with the same esbuild release the `hearthscale` command uses. A package built with another release of the command may differ by a byte and read as unverified; publish it again with the current command.

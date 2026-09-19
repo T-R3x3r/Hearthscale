@@ -183,6 +183,9 @@ export const marketEntry = hs.table(
     /** `owner/name` of the source repository the Hearthscale GitHub App
      *  reads for build verification, once the publisher linked one. */
     sourceRepo: text('source_repo'),
+    /** The release tag a verify run was started for and whose outcome has
+     *  not been read yet; null while nothing is in flight. */
+    verifyTag: text('verify_tag'),
     state: text('state').notNull().$type<MarketState>(),
     /** The published entry, as `GET /api/market` answers it; null while no
      *  version has passed. */
@@ -210,7 +213,8 @@ export type ScanLevel = 'error' | 'warning' | 'pass';
 
 /** One finding of a scan, in one of its sections. */
 export interface ScanFinding {
-  section: 'archive' | 'manifest' | 'imports' | 'code' | 'network' | 'pictures' | 'theme';
+  section:
+    'archive' | 'manifest' | 'imports' | 'code' | 'network' | 'pictures' | 'theme' | 'source';
   level: ScanLevel;
   message: string;
   /** The file and line the finding names, where there is one. */

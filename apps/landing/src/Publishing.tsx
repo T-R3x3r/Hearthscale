@@ -24,6 +24,8 @@ interface Owned {
   kind: string;
   repo: string | null;
   sourceRepo: string | null;
+  /** The version a verify run is in flight for, null while none is. */
+  verifying: string | null;
   state: 'listed' | 'withheld' | 'archived' | 'removed';
   entry: MarketEntry | null;
   createdAt: string;
@@ -47,6 +49,7 @@ const SECTION: Record<string, string> = {
   network: 'The network',
   pictures: 'The pictures and the text',
   theme: 'The theme',
+  source: 'The source',
 };
 
 const when = (iso: string) =>
@@ -55,6 +58,10 @@ const when = (iso: string) =>
 export function Publishing() {
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [login, setLogin] = useState<string | null>(null);
+  /** Where a publisher installs the App on a source repository; null
+   *  where this api offers no verification. */
+  const [appInstall, setAppInstall] = useState<string | null>(null);
+  const [source, setSource] = useState('');
   const [entries, setEntries] = useState<Owned[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [repo, setRepo] = useState('');
@@ -71,10 +78,11 @@ export function Publishing() {
       setSignedIn(false);
       return;
     }
-    const mine = data as { login: string | null; entries: Owned[] };
+    const mine = data as { login: string | null; entries: Owned[]; appInstall?: string };
     setSignedIn(true);
     setLogin(mine.login);
     setEntries(mine.entries);
+    setAppInstall(mine.appInstall ?? null);
   };
   useEffect(() => {
     void refresh();
@@ -193,6 +201,73 @@ export function Publishing() {
           )}
         </div>
         {error && <p className="site-form-error">{error}</p>}
+        {appInstall && current.repo && (
+          <div className="site-publishing-source">
+            <h2 className="site-plan-name">Verified source</h2>
+            {current.sourceRepo ? (
+              <>
+                <p className="site-note">
+                  Every release is built from{' '}
+                  <a href={`https://github.com/${current.sourceRepo}`}>{current.sourceRepo}</a> on
+                  GitHub's runner and compared with the asset.
+                  {current.verifying && ` A run for ${current.verifying} is in flight.`}
+                  {!current.verifying &&
+                    listed &&
+                    'verified' in listed.source &&
+                    listed.source.verified &&
+                    ` Verified on ${when(listed.source.verified.at)}.`}
+                </p>
+                <div className="site-publishing-actions">
+                  {current.verifying && (
+                    <button
+                      type="button"
+                      className="site-glass-link"
+                      disabled={busy}
+                      onClick={() => void act(`/market/${current.id}/verified`)}
+                    >
+                      Read the outcome
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="site-glass-link"
+                    disabled={busy}
+                    onClick={() => void act(`/market/${current.id}/source`, { repo: '' })}
+                  >
+                    Unlink
+                  </button>
+                </div>
+              </>
+            ) : (
+              <form
+                className="site-signin-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void act(`/market/${current.id}/source`, { repo: source }).then(({ ok }) => {
+                    if (ok) setSource('');
+                  });
+                }}
+              >
+                <p className="site-note">
+                  Install the <a href={appInstall}>Hearthscale App</a> on the repository that holds
+                  this package's source, public or private, then name it here. Every release is then
+                  built from it on GitHub's runner and compared with the asset; a match puts "Build
+                  verified" on the listing.
+                </p>
+                <TextField
+                  label="Source repository"
+                  placeholder="owner/name"
+                  required
+                  value={source}
+                  onChange={(event) => setSource(event.target.value)}
+                />
+                <button type="submit" className="site-glass-link" disabled={busy}>
+                  Link it
+                </button>
+              </form>
+            )}
+          </div>
+        )}
         {current.scan ? (
           <div className="site-publishing-scan">
             <h2 className="site-plan-name">

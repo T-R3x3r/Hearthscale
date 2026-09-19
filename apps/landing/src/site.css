@@ -2642,3 +2642,28 @@
 .site-store #market-slot {
   width: 100%;
 }
+
+.site-publishing-source {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.site-publishing-source .site-note {
+  max-width: none;
+}
+
+.site-publishing-source .site-glass-link {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.site-publishing-source .site-glass-link:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.site-publishing-source .site-signin-form .site-glass-link {
+  justify-content: center;
+}

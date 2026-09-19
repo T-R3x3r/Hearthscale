@@ -17,6 +17,7 @@ import {
   type GitHubRepo,
 } from './github.js';
 import { scanAsset } from './scan.js';
+import { dispatchVerify, readVerifications } from './verify.js';
 
 /**
  * The registry (`docs/launch/13-marketplace.md` D3, D5): a publisher's
@@ -242,6 +243,7 @@ async function scanAndRecord(
       .update(marketEntry)
       .set({ entry, state: row.state === 'withheld' ? 'listed' : row.state, updatedAt: new Date() })
       .where(eq(marketEntry.id, row.id));
+    await dispatchVerify({ ...row, entry, verifyTag: null });
   } else if (row.ownerUserId) {
     await tell(row.ownerUserId, row.id, release.tag_name, scan.findings);
   }
@@ -368,10 +370,12 @@ export async function rescan(row: EntryRow): Promise<boolean> {
   return true;
 }
 
-/** Every repository with a listed or withheld row, checked in turn. */
+/** Every repository with a listed or withheld row, checked in turn, then
+ *  the outcome of every verify run in flight. */
 export async function pollAll(): Promise<void> {
   const db = getDb();
   if (!db) return;
+  await readVerifications().catch((e: unknown) => console.error('[market] verifications:', e));
   const rows = await db
     .select()
     .from(marketEntry)

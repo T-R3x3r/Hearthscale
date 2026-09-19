@@ -392,19 +392,25 @@ verified from <repo> on <date>."
 
 ### D7. Verified source is an optional mark, built on GitHub's runners
 
-**Decision.** A developer may add a source repository, public or private, by
-installing the **Hearthscale GitHub App** on it from the dashboard's "Add a
-source repository". For every release from then on the api dispatches a
-workflow in a Hearthscale-owned repository, `hearthscale/verify`, with the
-source repository, the tag and the installation id; the workflow checks the
-tag out with an installation token, runs `pnpm install --frozen-lockfile`
-and `hearthscale pack`, hashes the zip and posts the hash to
-`POST /api/market/:id/verify` with a token from the repository's secrets.
-A matching hash writes `source.verified` and the listing's mark; a
-differing one writes a warning, "The build could not be verified", and
-withholds nothing. The developer's code runs on GitHub's runner and never on
-the Lightsail box; the api reads the source of nobody. Losing the App's
-access shows on the dashboard until it is restored, as at Obsidian.
+**Decision.** A developer may add a source repository, public or private,
+by installing the **Hearthscale GitHub App** on it and naming it under
+**Verified source** on the entry's dashboard. For the listed version, and
+for every release from then on, the api starts a run in the Hearthscale
+repository `hearthscale-verify` with a repository dispatch carrying the
+id, the tag, the source and the asset's address; the run mints a read
+token from the App, checks the tag out, installs the package's
+dependencies from its lockfile with no lifecycle script, builds the
+package the way `hearthscale pack` does with the same esbuild release, and
+compares every file with the release's asset. It writes the outcome as a
+file in the verify repository, `results/<id>-<tag>.json`, which the api
+reads on its poll and on the dashboard's press. A match writes
+`source.verified` and the listing's mark, naming the source where it is
+public; a mismatch, or an App not installed, writes a warning on the
+version's scan and withholds nothing. The developer's code runs on
+GitHub's runner and never on the Lightsail box; the api holds no App key,
+only a token with contents read and write on the verify repository, which
+is how it starts a run and reads what it left. Losing the App's access
+reads as an outcome, since the run cannot mint its token.
 
 ### D8. Install means enabled, and an update applies itself
 

@@ -7,6 +7,8 @@ import { getDb } from '../db/client.js';
 import { requireAdmin } from '../auth/admin.js';
 import { resolveUserId } from '../auth/session.js';
 import { checkRelease, latestScan, publisherLogin, rescan, submit } from '../market/registry.js';
+import { appInstallUrl, canVerify, dispatchVerify, readVerifications } from '../market/verify.js';
+import { repoName } from '../market/github.js';
 
 /**
  * The catalogue (`docs/launch/13-marketplace.md` D2): every listed entry,
@@ -87,6 +89,7 @@ marketRouter.get('/market/mine', async (req, res) => {
       kind: row.kind,
       repo: row.repo,
       sourceRepo: row.sourceRepo,
+      verifying: row.verifyTag,
       state: row.state,
       entry: row.entry,
       createdAt: row.createdAt,
@@ -100,7 +103,14 @@ marketRouter.get('/market/mine', async (req, res) => {
       },
     });
   }
-  return res.json({ ok: true, login: await publisherLogin(userId), entries });
+  return res.json({
+    ok: true,
+    login: await publisherLogin(userId),
+    entries,
+    /** Where a publisher installs the App on a source repository; absent
+     *  where this api cannot start a run. */
+    ...(canVerify() && { appInstall: appInstallUrl() }),
+  });
 });
 
 /** A repository, listed once; every release after it is a version. */
@@ -140,6 +150,34 @@ marketRouter.post('/market/:id/rescan', async (req, res) => {
   const { status, error, row } = await ownRow(req, String(req.params.id));
   if (!row) return res.status(status).json({ ok: false, error });
   return res.json({ ok: true, scanned: await rescan(row) });
+});
+
+/** Links a source repository, on which the publisher installed the App,
+ *  and starts a run for the listed version; an empty name unlinks it. */
+marketRouter.post('/market/:id/source', async (req, res) => {
+  const { status, error, row } = await ownRow(req, String(req.params.id));
+  if (!row) return res.status(status).json({ ok: false, error });
+  if (!canVerify())
+    return res.status(503).json({ ok: false, error: 'Verification is not offered' });
+  const given = (req.body as { repo?: unknown })?.repo;
+  const source = typeof given === 'string' && given.trim() ? repoName(given) : null;
+  if (typeof given === 'string' && given.trim() && !source) {
+    return res.status(400).json({ ok: false, error: 'That is not a GitHub repository address' });
+  }
+  await getDb()!
+    .update(marketEntry)
+    .set({ sourceRepo: source, verifyTag: null, updatedAt: new Date() })
+    .where(eq(marketEntry.id, row.id));
+  if (source) await dispatchVerify({ ...row, sourceRepo: source, verifyTag: null });
+  return res.json({ ok: true, source });
+});
+
+/** Reads the outcome of the run in flight now, without waiting for the poll. */
+marketRouter.post('/market/:id/verified', async (req, res) => {
+  const { status, error, row } = await ownRow(req, String(req.params.id));
+  if (!row) return res.status(status).json({ ok: false, error });
+  await readVerifications();
+  return res.json({ ok: true });
 });
 
 /** Takes the entry out of the catalogue, or puts it back. */

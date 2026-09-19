@@ -1,0 +1,1 @@
+ALTER TABLE "hearthscale"."market_entry" ADD COLUMN "verify_tag" text;
