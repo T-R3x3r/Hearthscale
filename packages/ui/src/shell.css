@@ -4571,15 +4571,6 @@ a.hs-docs-card:hover {
   color: var(--mut);
 }
 
-.hs-market-card-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin-top: 2px;
-  font-size: var(--fs-cap);
-  color: var(--dim);
-}
-
 .hs-market-logo {
   display: grid;
   flex: none;
@@ -4658,7 +4649,7 @@ a.hs-docs-card:hover {
   height: 26px;
   padding: 0 11px;
   border: var(--bw) solid var(--accent);
-  border-radius: 999px;
+  border-radius: var(--r-row);
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   font-size: var(--fs-sm);
   color: var(--text);

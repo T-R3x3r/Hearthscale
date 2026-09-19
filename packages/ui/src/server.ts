@@ -19,7 +19,7 @@ export { Card, type CardProps } from './Card.js';
 export { PageTitle, type PageTitleProps } from './Typography.js';
 export { SignInEmail, type SignInEmailProps } from './SignInEmail.js';
 
-export { MarketBrowse } from './market/MarketBrowse.js';
+export { MARKET_KINDS, MarketBrowse } from './market/MarketBrowse.js';
 export { MarketDetail } from './market/MarketDetail.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { KIND_SEGMENTS, entryHref, filtersAt } from './market/address.js';

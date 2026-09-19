@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { MarketBrowse, type MarketFilters } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
 
-// The store's browse screen as both hosts draw it: the filter row, a
-// featured card and the grid, over three entries of three kinds.
+// The store's front as both hosts draw it: the banner, the bar, a
+// featured tile and the rows per kind, over three entries of three kinds.
 
 const notes: MarketEntry = {
   kind: 'app',
@@ -82,12 +82,17 @@ export function Browse() {
   const [filters, setFilters] = useState<MarketFilters>({
     kind: 'all',
     category: null,
-    query: '',
     sort: 'name',
   });
   return (
     <div className="hs-shell" style={stage}>
-      <MarketBrowse entries={ENTRIES} filters={filters} onFilters={setFilters} onOpen={() => {}} />
+      <MarketBrowse
+        entries={ENTRIES}
+        filters={filters}
+        onFilters={setFilters}
+        onOpen={() => {}}
+        bar="sticky"
+      />
     </div>
   );
 }

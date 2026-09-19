@@ -18,7 +18,7 @@ type MarketSort = 'name' | 'newest' | 'updated';
 
 /** The kinds as the switch names them, each with the line its banner
  *  carries and the hue its banner wears. */
-const MARKET_KINDS: { id: MarketKindFilter; label: string; lead: string; hue: number }[] = [
+export const MARKET_KINDS: { id: MarketKindFilter; label: string; lead: string; hue: number }[] = [
   { id: 'all', label: 'All', lead: '', hue: 0 },
   { id: 'app', label: 'Apps', lead: 'Agents that work on your own computer.', hue: 30 },
   { id: 'plugin', label: 'Plugins', lead: 'What an app can carry along.', hue: 215 },

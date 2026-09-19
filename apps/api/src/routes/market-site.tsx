@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { Router, type Request, type Response } from 'express';
 import {
   KIND_SEGMENTS,
+  MARKET_KINDS,
   MarketBrowse,
   MarketDetail,
   MarketOpenInClient,
@@ -22,14 +23,6 @@ import { listedEntries, listedEntry } from './market.js';
  */
 
 const ORIGIN = 'https://hearthscale.com';
-
-/** A kind's page title on the site. */
-const KIND_TITLES: Record<string, string> = {
-  app: 'Apps',
-  plugin: 'Plugins',
-  connector: 'Connectors',
-  theme: 'Themes',
-};
 const SLOT = '<div id="market-slot"></div>';
 
 /** A README, kept for ten minutes so a page paints without a read per
@@ -134,12 +127,15 @@ export function marketSiteRouter(dist: string): Router {
     );
     res.setHeader('Cache-Control', 'no-cache');
     res.type('html');
-    const kind = KIND_TITLES[filters.kind];
+    const kind = MARKET_KINDS.find((k) => k.id === filters.kind)!;
     res.send(
       fill(
         frames.browse,
         {
-          title: kind ? `${kind} - Hearthscale Marketplace` : 'Marketplace - Hearthscale',
+          title:
+            kind.id === 'all'
+              ? 'Marketplace - Hearthscale'
+              : `${kind.label} - Hearthscale Marketplace`,
           description:
             'Apps, plugins, connectors and themes for Hearthscale, each from its publisher’s own repository.',
           path: req.path,
@@ -206,6 +202,7 @@ export function marketSiteRouter(dist: string): Router {
       const entries = await listedEntries();
       const urls = [
         `<url><loc>${ORIGIN}/marketplace</loc></url>`,
+        ...KIND_SEGMENTS.map((k) => `<url><loc>${ORIGIN}/marketplace/${k}</loc></url>`),
         ...entries.map(
           (e) =>
             `<url><loc>${ORIGIN}${entryHref(e.id)}</loc>${

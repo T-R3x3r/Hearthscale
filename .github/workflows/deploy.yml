@@ -141,7 +141,9 @@ jobs:
             --arg google_client_id "$GOOGLE_CLIENT_ID" \
             --arg google_client_secret "$GOOGLE_CLIENT_SECRET" \
             --arg github_client_id "$GITHUB_CLIENT_ID" \
-            --arg github_client_secret "$GITHUB_CLIENT_SECRET"             --arg github_token "$GITHUB_TOKEN"             --arg github_verify_token "$GITHUB_VERIFY_TOKEN" \
+            --arg github_client_secret "$GITHUB_CLIENT_SECRET" \
+            --arg github_token "$GITHUB_TOKEN" \
+            --arg github_verify_token "$GITHUB_VERIFY_TOKEN" \
             --arg huggingface_client_id "$HUGGINGFACE_CLIENT_ID" \
             --arg huggingface_client_secret "$HUGGINGFACE_CLIENT_SECRET" \
             --arg resend_api_key "$RESEND_API_KEY" \
