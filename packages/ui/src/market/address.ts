@@ -4,7 +4,7 @@ import type { MarketFilters } from './MarketBrowse.js';
 /**
  * The store's addresses on the site: the browse screen at `/marketplace`,
  * a kind at `/marketplace/apps`, `/plugins`, `/connectors` or `/themes`,
- * the category, the search and the sort in the query, and one entry at
+ * the category and the sort in the query, and one entry at
  * `/marketplace/<id>`. The api renders a page from an address and the site
  * hydrates it from the same address, through these two functions.
  */
@@ -31,7 +31,6 @@ export function filtersAt(path: string, search: string): MarketFilters {
   return {
     kind: KIND_PATHS[segment] ?? 'all',
     category: CATEGORY_NAMES.includes(category as Category) ? (category as Category) : null,
-    query: query.get('q') ?? '',
     sort: sort === 'newest' || sort === 'updated' ? sort : 'name',
   };
 }
@@ -41,7 +40,6 @@ export function browsePath(filters: MarketFilters): string {
   const segment = Object.entries(KIND_PATHS).find(([, kind]) => kind === filters.kind)?.[0];
   const query = new URLSearchParams();
   if (filters.category) query.set('category', filters.category);
-  if (filters.query.trim()) query.set('q', filters.query.trim());
   if (filters.sort !== 'name') query.set('sort', filters.sort);
   const search = query.toString();
   return `/marketplace${segment ? `/${segment}` : ''}${search ? `?${search}` : ''}`;

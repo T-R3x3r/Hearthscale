@@ -49,8 +49,8 @@ export function Marketplace({
   useEffect(() => {
     if (data) return;
     void fetch('/api/market')
-      .then((r) => r.json())
-      .then((listing: { entries: MarketEntry[] }) => setData({ entries: listing.entries }));
+      .then((r) => (r.ok ? (r.json() as Promise<{ entries: MarketEntry[] }>) : null))
+      .then((listing) => listing && setData({ entries: listing.entries }));
   }, [data]);
   const change = (next: MarketFilters) => {
     // A view or a kind change starts at the top.
@@ -82,7 +82,9 @@ export function MarketplaceEntry({ path }: { path: string }) {
   useEffect(() => {
     if (data) return;
     void Promise.all([
-      fetch('/api/market').then((r) => r.json() as Promise<{ entries: MarketEntry[] }>),
+      fetch('/api/market').then((r) =>
+        r.ok ? (r.json() as Promise<{ entries: MarketEntry[] }>) : { entries: [] },
+      ),
       fetch(`/api/market/${id}`).then((r) => (r.ok ? (r.json() as Promise<MarketEntry>) : null)),
     ]).then(async ([listing, entry]) => {
       const readme =

@@ -90,7 +90,6 @@ export function MarketView(props: {
   const [filters, setFilters] = useState<MarketFilters>({
     kind: 'all',
     category: null,
-    query: '',
     sort: 'name',
   });
   const load = () =>
@@ -159,7 +158,14 @@ export function MarketView(props: {
             </span>
           </span>
         ))}
-        {!props.openId && <MarketControls filters={filters} onFilters={changeFilters} />}
+        {!props.openId && (
+          <MarketControls
+            entries={entries}
+            filters={filters}
+            onFilters={changeFilters}
+            onOpen={props.onOpen}
+          />
+        )}
       </div>
       <div ref={scrollRef} className="hs-scroll hs-market-scroll">
         <div className="hs-market-content">
