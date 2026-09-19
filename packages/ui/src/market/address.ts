@@ -4,9 +4,8 @@ import type { MarketFilters } from './MarketBrowse.js';
 /**
  * The store's addresses on the site: the browse screen at `/marketplace`,
  * a kind at `/marketplace/apps`, `/plugins`, `/connectors` or `/themes`,
- * the category and the sort in the query, and one entry under its kind
- * at `/marketplace/app/<id>`, `/plugin/<id>`, `/connector/<id>` or
- * `/theme/<id>`. The api renders a page from an address and the site
+ * the category and the sort in the query, and one entry under its kind's
+ * list at `/marketplace/apps/<id>`. The api renders a page from an address and the site
  * hydrates it from the same address, through these functions.
  */
 
@@ -17,17 +16,19 @@ const KIND_PATHS: Record<string, MarketFilters['kind']> = {
   themes: 'theme',
 };
 
-/** The segments after `/marketplace/` that name a kind, not an entry. */
+/** The segments after `/marketplace/` that name a kind. */
 export const KIND_SEGMENTS = Object.keys(KIND_PATHS);
 
 /** The address of one entry's page. */
-export const entryHref = (entry: MarketEntry) => `/marketplace/${entry.kind}/${entry.id}`;
+export const entryHref = (entry: MarketEntry) =>
+  `/marketplace/${KIND_SEGMENTS.find((k) => KIND_PATHS[k] === entry.kind)}/${entry.id}`;
 
 /** The kind and the id an entry's address names, or null for any other
  *  address. */
 export function entryAt(path: string): { kind: MarketEntry['kind']; id: string } | null {
-  const match = /^\/marketplace\/(app|plugin|connector|theme)\/([^/]+)\/?$/.exec(path);
-  return match ? { kind: match[1] as MarketEntry['kind'], id: match[2]! } : null;
+  const match = /^\/marketplace\/([a-z]+)\/([^/]+)\/?$/.exec(path);
+  const kind = match && KIND_PATHS[match[1]!];
+  return kind && kind !== 'all' ? { kind, id: match[2]! } : null;
 }
 
 /** The browse filters a browse address names. */
