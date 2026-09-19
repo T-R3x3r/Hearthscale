@@ -22,8 +22,10 @@ export function MarketShots({ shots }: { shots: string[] }) {
       });
     read();
     element.addEventListener('scroll', read, { passive: true });
+    // The pictures take their width as they load, so each is watched.
     const sizes = new ResizeObserver(read);
     sizes.observe(element);
+    for (const child of element.children) sizes.observe(child);
     return () => {
       element.removeEventListener('scroll', read);
       sizes.disconnect();

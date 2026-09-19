@@ -2739,3 +2739,9 @@ button.site-glass-link:disabled {
 .site-store .hs-market-banner-art {
   inset: calc(-1 * var(--market-bar-top)) calc(50% - 50vw) 0;
 }
+
+/* The page is zoomed, and a viewport length inside it is zoomed with it. */
+.site-store .hs-market-lightbox img {
+  max-width: calc(min(92vw, 1600px) / var(--z));
+  max-height: calc(88vh / var(--z));
+}
