@@ -20,11 +20,12 @@ import type { ScanFinding } from '@hearthscale/db';
 import { folderAt, rawAddress, type GitHubRelease, type GitHubRepo } from './github.js';
 
 /**
- * The scan (`docs/launch/13-marketplace.md` D6): one release's zip, read
- * as the built code the machine will run, against the archive rules, the
- * manifest, the imports it may take, the code it may not run, the hosts
- * it discloses, concealment, and the pictures and text beside it in the
- * repository at the tag. An error withholds the version; a warning is
+ * The scan (`docs/launch/13-marketplace.md` D6): one zip of a release,
+ * read as the built code the machine will run, against the archive rules,
+ * the manifest, the imports it may take, the code it may not run, the
+ * hosts it discloses, concealment, and the pictures and text beside it in
+ * the repository at the tag — in the package's own folder where the
+ * repository holds several. An error withholds the version; a warning is
  * shown and lets it through. Nothing a publisher wrote is executed.
  */
 
@@ -41,6 +42,11 @@ const NOT_NETWORK = new Set(['www.w3.org', 'localhost', '127.0.0.1', '0.0.0.0'])
 export interface ScanInput {
   repo: GitHubRepo;
   release: GitHubRelease;
+  /** The one zip of the release this scan reads. */
+  asset: GitHubRelease['assets'][number];
+  /** The package's folder in the repository, `` for the root, where the
+   *  icon, the screenshots and the README are read. */
+  folder: string;
   /** When the entry was first listed; the row's own date. */
   firstPublished: string;
   verified?: { repo?: string; at: string } | undefined;
@@ -86,18 +92,12 @@ class Findings {
 /** The 1-based line a character index falls on. */
 const lineAt = (text: string, index: number) => text.slice(0, index).split('\n').length;
 
-export async function scanRelease(input: ScanInput): Promise<ScanResult> {
+export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   const f = new Findings();
-  const { repo, release } = input;
+  const { repo, release, asset, folder } = input;
   const tag = release.tag_name;
 
   // ---- The archive ------------------------------------------------------
-  const zips = release.assets.filter((a) => a.name.endsWith('.zip'));
-  if (zips.length !== 1) {
-    f.error('archive', `the release carries ${zips.length} zip assets; it must carry exactly one`);
-    return { findings: f.list, passed: false, id: null, entry: null };
-  }
-  const asset = zips[0]!;
   if (asset.size > MAX_ASSET_BYTES) {
     f.error('archive', `${asset.name} weighs ${asset.size} bytes, over ${MAX_ASSET_BYTES}`);
     return { findings: f.list, passed: false, id: null, entry: null };
@@ -186,7 +186,7 @@ export async function scanRelease(input: ScanInput): Promise<ScanResult> {
         .map(([k]) => k)
         .join(', ')}`,
     );
-    const pictures = await readPictures(f, repo, tag, null);
+    const pictures = await readPictures(f, repo, tag, folder, null);
     if (f.failed) return { findings: f.list, passed: false, id: manifest.id, entry: null };
     return {
       findings: f.list,
@@ -232,7 +232,7 @@ export async function scanRelease(input: ScanInput): Promise<ScanResult> {
       manifest.icon,
     );
   }
-  const pictures = await readPictures(f, repo, tag, manifest.icon ?? null);
+  const pictures = await readPictures(f, repo, tag, folder, manifest.icon ?? null);
 
   if (f.failed) return { findings: f.list, passed: false, id: manifest.id, entry: null };
   const facts = consentedFacts(manifest);
@@ -428,9 +428,11 @@ async function readPictures(
   f: Findings,
   repo: GitHubRepo,
   tag: string,
+  folder: string,
   iconName: string | null,
 ): Promise<{ icon: string; screenshots: string[]; readme: string }> {
-  const at = (path: string) => rawAddress(repo.full_name, tag, path);
+  const within = (path: string) => (folder ? `${folder}/${path}` : path);
+  const at = (path: string) => rawAddress(repo.full_name, tag, within(path));
   let icon = '';
   const candidates = iconName ? [iconName] : ['icon.svg', 'icon.png'];
   for (const name of candidates) {
@@ -444,16 +446,18 @@ async function readPictures(
       break;
     }
   }
-  if (!icon) f.error('pictures', `the repository holds no ${candidates.join(' or ')} at ${tag}`);
+  if (!icon) {
+    f.error('pictures', `the repository holds no ${within(candidates.join(' or '))} at ${tag}`);
+  }
 
   const readme = at('README.md');
   const head = await fetch(readme, { method: 'HEAD' });
   if (!head.ok) f.error('pictures', `the repository holds no README.md at ${tag}`);
 
   const screenshots: string[] = [];
-  const folder = await folderAt(repo.full_name, 'screenshots', tag);
-  if (folder.status === 200 && Array.isArray(folder.body)) {
-    const pictures = folder.body
+  const shots = await folderAt(repo.full_name, within('screenshots'), tag);
+  if (shots.status === 200 && Array.isArray(shots.body)) {
+    const pictures = shots.body
       .filter((file) => file.type === 'file' && SCREENSHOT_TYPES.test(file.name))
       .sort((a, b) => a.name.localeCompare(b.name));
     if (pictures.length > MAX_SCREENSHOTS) {

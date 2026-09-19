@@ -5,7 +5,7 @@
  * when none runs.
  *
  *   hearthscale dev [dir]              dev-link an app folder, rebuild and re-link on change
- *   hearthscale pack [dir]             the release zip of an app or a theme, its tag and the facts the listing publishes
+ *   hearthscale pack [dir]             the release zips of an app, a theme or a folder of them, the tag and the facts each listing publishes
  *   hearthscale doctor                 the catalog: states, majors, capabilities, budgets
  *   hearthscale logs [app]             tail the daemon's local log, optionally one app's lines
  *   hearthscale pair [label]           open a pairing ticket and confirm the dialing fingerprint
@@ -274,18 +274,64 @@ async function packTheme(source: string): Promise<void> {
   console.log(`release tag: ${manifest.version}`);
 }
 
-/** The release artifact: one `<id>-<version>.zip` holding the built
- *  folder's contents at the archive root, which is the only shape the
- *  installer reads. The tag and the facts are printed because they are
- *  what publishing the release asserts: the tag must be the manifest's
- *  version, and every fact becomes public on the browse card. A folder
- *  holding a theme manifest and no `app.json` packs as a theme. */
+/** The release artifact: one `<id>-<version>.zip` per package, holding
+ *  the built folder's contents at the archive root, which is the only
+ *  shape the installer reads. The tag and the facts are printed because
+ *  they are what publishing the release asserts: the tag must be the
+ *  manifest's version, and every fact becomes public on the browse card.
+ *  A folder holding a theme manifest and no `app.json` packs as a theme;
+ *  a folder holding neither packs every package folder inside it. */
 async function pack(): Promise<void> {
   const source = resolve(args[0] ?? '.');
   if (!existsSync(join(source, 'app.json')) && existsSync(join(source, 'manifest.json'))) {
     await packTheme(source);
     return;
   }
+  if (!existsSync(join(source, 'app.json'))) {
+    await packAll(source);
+    return;
+  }
+  await packApp(source);
+}
+
+/** Every package folder under a folder that is not one itself: each
+ *  direct child, and each child of `plugins/`, that holds a manifest. The
+ *  release those zips ride must carry one tag, so every package's
+ *  version has to agree. */
+async function packAll(source: string): Promise<void> {
+  const candidates: string[] = [];
+  for (const parent of [source, join(source, 'plugins')]) {
+    if (!existsSync(parent)) continue;
+    for (const entry of await readdir(parent, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name === 'plugins' || entry.name.startsWith('.')) continue;
+      const dir = join(parent, entry.name);
+      if (existsSync(join(dir, 'app.json')) || existsSync(join(dir, 'manifest.json'))) {
+        candidates.push(dir);
+      }
+    }
+  }
+  if (candidates.length === 0) {
+    throw new Error(`${source} holds no app.json, no manifest.json, and no folder with one`);
+  }
+  const versions = new Set<string>();
+  for (const dir of candidates) {
+    const file = existsSync(join(dir, 'app.json')) ? 'app.json' : 'manifest.json';
+    const manifest = JSON.parse(await readFile(join(dir, file), 'utf8')) as { version?: unknown };
+    versions.add(String(manifest.version));
+  }
+  if (versions.size > 1) {
+    throw new Error(
+      `the packages carry different versions (${[...versions].join(', ')}); one release has one tag`,
+    );
+  }
+  for (const dir of candidates) {
+    if (existsSync(join(dir, 'app.json'))) await packApp(dir);
+    else await packTheme(dir);
+  }
+}
+
+/** The release artifact of one app folder. */
+async function packApp(source: string): Promise<void> {
   const key = createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 8);
   const built = join(tmpdir(), `hearthscale-pack-${key}`);
   await buildApp(source, built);

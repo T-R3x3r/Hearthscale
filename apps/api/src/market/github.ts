@@ -84,6 +84,39 @@ export async function publicMember(org: string, login: string): Promise<boolean>
   return answer.status === 204;
 }
 
+interface GitHubTree {
+  tree: { path: string; type: 'blob' | 'tree' }[];
+  truncated: boolean;
+}
+
+/** The folder each package of a repository stands in at a tag, by the id
+ *  its manifest names: every `app.json` and theme `manifest.json` in the
+ *  tree, `node_modules` and hidden folders passed over, each read for its
+ *  id. The root's own package is folder ``. */
+export async function packageFolders(repo: string, ref: string): Promise<Map<string, string>> {
+  const answer = await call<GitHubTree>(
+    `/repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`,
+  );
+  const folders = new Map<string, string>();
+  if (answer.status !== 200 || !answer.body) return folders;
+  const manifests = answer.body.tree
+    .filter(
+      (node) =>
+        node.type === 'blob' &&
+        /(^|\/)(app\.json|manifest\.json)$/.test(node.path) &&
+        !/(^|\/)(node_modules|\.[^/]+)\//.test(node.path),
+    )
+    .slice(0, 20);
+  for (const node of manifests) {
+    const response = await fetch(rawAddress(repo, ref, node.path));
+    if (!response.ok) continue;
+    const manifest = (await response.json().catch(() => null)) as { id?: unknown } | null;
+    if (typeof manifest?.id !== 'string') continue;
+    folders.set(manifest.id, node.path.slice(0, Math.max(0, node.path.lastIndexOf('/'))));
+  }
+  return folders;
+}
+
 /** The address of a file in a repository at a tag, as the browser and the
  *  client fetch it. */
 export const rawAddress = (repo: string, tag: string, path: string) =>

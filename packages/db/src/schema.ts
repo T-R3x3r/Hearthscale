@@ -177,7 +177,8 @@ export const marketEntry = hs.table(
     id: text('id').primaryKey(),
     kind: text('kind').notNull().$type<MarketKind>(),
     ownerUserId: text('owner_user_id').references(() => user.id, { onDelete: 'cascade' }),
-    /** `owner/name` of the public repository whose releases are read. */
+    /** `owner/name` of the public repository whose releases are read; a
+     *  repository that releases several packages holds one row each. */
     repo: text('repo'),
     /** `owner/name` of the source repository the Hearthscale GitHub App
      *  reads for build verification, once the publisher linked one. */
@@ -199,7 +200,7 @@ export const marketEntry = hs.table(
       'market_entry_state_valid',
       sql`${table.state} in ('listed', 'withheld', 'archived', 'removed')`,
     ),
-    uniqueIndex('market_entry_repo_idx').on(table.repo),
+    index('market_entry_repo_idx').on(table.repo),
     index('market_entry_owner_idx').on(table.ownerUserId),
     index('market_entry_state_idx').on(table.state),
   ],

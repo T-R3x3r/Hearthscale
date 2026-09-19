@@ -61,7 +61,9 @@ export function Publishing() {
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [findings, setFindings] = useState<Finding[] | null>(null);
+  /** What the scan found on each zip of a submitted release, by the id
+   *  its name leads with. */
+  const [findings, setFindings] = useState<Record<string, Finding[]> | null>(null);
 
   const refresh = async () => {
     const { ok, data } = await api('/market/mine');
@@ -91,11 +93,11 @@ export function Publishing() {
   const list = async () => {
     setFindings(null);
     const { ok, data } = await act('/market/submit', { repo });
-    const outcome = data as { id?: string; findings?: Finding[] } | null;
+    const outcome = data as { ids?: string[]; findings?: Record<string, Finding[]> } | null;
     if (outcome?.findings) setFindings(outcome.findings);
-    if (ok && outcome?.id) {
+    if (ok && outcome?.ids?.length) {
       setRepo('');
-      setOpen(outcome.id);
+      if (outcome.ids.length === 1) setOpen(outcome.ids[0]!);
     }
   };
 
@@ -259,12 +261,13 @@ export function Publishing() {
           <button type="submit" className="site-glass-link" disabled={busy || !agreed}>
             List it
           </button>
-          {findings && (
-            <div className="site-publishing-section">
-              <h3>What the scan found</h3>
-              <FindingList findings={findings} />
-            </div>
-          )}
+          {findings &&
+            Object.entries(findings).map(([id, list]) => (
+              <div key={id} className="site-publishing-section">
+                <h3>What the scan found in {id}</h3>
+                <FindingList findings={list} />
+              </div>
+            ))}
         </form>
       )}
       {entries.length > 0 && (

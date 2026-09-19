@@ -12,7 +12,7 @@ Publishing is open to everyone and nobody reads a queue: a repository you own be
 **Put the repository on GitHub, public.** It holds the source or only the build, a `README.md`, a `LICENSE` file GitHub recognises, `icon.svg` or `icon.png` at the root, and optionally a `screenshots/` folder. A private source repository is fine — see [verified source](#verified) — but the repository the release lives in must be public, because the client downloads the release's own asset.
 :::
 :::step
-**Publish a release.** Run `hearthscale pack` in the app or theme folder; it writes one `<id>-<version>.zip` and prints the release tag. Create a GitHub release whose **tag is the manifest's version**, with that one zip attached. See [packaging](/docs/marketplace/packaging).
+**Publish a release.** Run `hearthscale pack` in the app or theme folder; it writes one `<id>-<version>.zip` and prints the release tag. Create a GitHub release whose **tag is the manifest's version**, with that zip attached — or one zip per package where the repository holds [several](/docs/marketplace/packaging#several). See [packaging](/docs/marketplace/packaging).
 :::
 :::step
 **List it once.** Log in at [hearthscale.com/account](/account), connect GitHub under **Publishing**, and submit the repository's address. Hearthscale checks that the account owns the repository — as its owner, or as a public member of the organisation that does — reads the latest release, scans it, and lists it when the scan passes.
@@ -27,7 +27,7 @@ Every release is read as the built code the machine will run. Nothing you wrote 
 
 | Section      | What is checked                                                                                                                                                                                     |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The archive  | Exactly one zip on the release; under 64 MB unpacked and 2000 entries; no path that reaches outside; `app.json` or `manifest.json` at the root.                                                     |
+| The archive  | One zip per package on the release; under 64 MB unpacked and 2000 entries; no path that reaches outside; `app.json` or `manifest.json` at the root.                                                 |
 | The manifest | Parsed by the same validator the client runs; `version` equal to the tag; `description`, `categories`, `payment` and `license` present; a LICENSE file GitHub recognises in the repository.         |
 | The imports  | `backend.js` requires only `@hearthscale/app` and Node's own modules; `ui.js` imports nothing outside the archive.                                                                                  |
 | The code     | No `eval`, no `new Function`, no `vm`, no computed `require` or `import`; no text assembled from character codes or hidden behind escapes; no decoded text run. Minified is fine, concealed is not. |

@@ -35,6 +35,16 @@ Two manifest fields a listing needs beyond what a dev-linked app needs:
 
 The scan compares every host the code names with `disclosures.network`, so name each one there. `*.example.com` covers a host and its subdomains.
 
+## Several packages in one repository {#several}
+
+An app that ships plugins keeps them in the same repository: the app at the root or in a folder, each plugin in a folder of its own, under `plugins/` or beside the app. Run the command at the repository root and it packs every folder holding a manifest, one zip each:
+
+```sh
+hearthscale pack .
+```
+
+Attach every zip to the one release. Its tag is the version every package carries, so the packages of one repository share a version and the command refuses folders that disagree. Each package becomes its own listing, installed and updated on its own, and the app names the plugins it wants beside it in `recommends`. Each folder holds its own icon, README and `screenshots/`; the repository's LICENSE covers them all.
+
 ## A theme {#theme}
 
 ```sh

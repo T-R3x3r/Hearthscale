@@ -300,6 +300,17 @@ equals the manifest's `version`, one zip named `<id>-<version>.zip` from
 by the first repository that lists it; a later repository with the same id
 is refused with that reason on its dashboard.
 
+**A repository may hold several packages** (2026-09-19): an app and the
+plugins it ships, each in a folder of its own. `hearthscale pack` at the
+root packs every folder holding a manifest, one zip each, and refuses
+folders whose versions disagree, because one release has one tag. The
+release carries every zip; the scan reads each, finds the folder each
+package stands in from the manifests in the tree, reads the icon, the
+screenshots and the README there, and writes one row per package under the
+same repository and publisher. A zip whose id has no row yet, on a later
+release, becomes a new row. The app names the plugins it wants beside it in
+`recommends`, and each installs and updates on its own.
+
 The dashboard per entry, after Obsidian's: the listed version, the dates,
 the release count, the scan of the latest release with every finding, "Check
 for new releases", "Request review" (a re-scan of the current release),
