@@ -744,9 +744,10 @@ reasons.
    and a LICENSE at the tag; then submit each once under **Publishing**, and
    run `node scripts/seed-registry.mjs github ash artifacts` to write the seed
    from the live rows.
-5. **For slice 8**, register the Hearthscale GitHub App (`Contents: read`,
-   installable by anyone) and create the `hearthscale/verify` repository with
-   the App's private key and the api's verify secret.
+5. **For slice 8**, done 2026-09-19: the Hearthscale GitHub App exists as
+   `github.com/apps/hearthscale`, the `T-R3x3r/hearthscale-verify` repository
+   holds the workflow and the App's key, and `GH_VERIFY_TOKEN` joins the
+   production secrets with the deploy.
 6. **The design pass** over the store on the site and in the client, slice 14.
 
 ## Open questions for Simon
