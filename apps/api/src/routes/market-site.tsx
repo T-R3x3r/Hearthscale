@@ -116,7 +116,13 @@ export function marketSiteRouter(dist: string): Router {
       req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '',
     );
     const slot = renderToString(
-      <MarketBrowse entries={entries} filters={filters} onFilters={() => {}} hrefOf={entryHref} />,
+      <MarketBrowse
+        entries={entries}
+        filters={filters}
+        onFilters={() => {}}
+        hrefOf={entryHref}
+        bar="sticky"
+      />,
     );
     res.setHeader('Cache-Control', 'no-cache');
     res.type('html');

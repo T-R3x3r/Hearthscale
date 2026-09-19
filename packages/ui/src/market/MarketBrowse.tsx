@@ -30,6 +30,10 @@ const SECTION_ROWS = 12;
 /** How many entries a strip of large tiles holds. */
 const TILES = 3;
 
+/** How far above its sticking place the bar already counts as stuck, so
+ *  a host's glass reaches down for it before it arrives. */
+const JOIN_AHEAD = 28;
+
 export interface MarketFilters {
   kind: MarketKindFilter;
   category: Category | null;
@@ -73,15 +77,121 @@ function hueOf(id: string): number {
 }
 
 /**
+ * The store's controls: the kind switch, the search, the category menu
+ * and the sort menu. The site draws them in the bar under the hero, the
+ * client in its toolbar.
+ * @category Market
+ */
+export function MarketControls({
+  filters,
+  onFilters,
+}: {
+  filters: MarketFilters;
+  onFilters: (filters: MarketFilters) => void;
+}) {
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  const set = (patch: Partial<MarketFilters>) => onFilters({ ...filters, ...patch });
+  return (
+    <>
+      <div className="hs-market-kinds" role="tablist">
+        {MARKET_KINDS.map((k) => (
+          <ModeChip
+            key={k.id}
+            label={k.label}
+            selected={filters.kind === k.id}
+            onClick={() => set({ kind: k.id, category: null })}
+          />
+        ))}
+      </div>
+      <SettingsSearch
+        value={filters.query}
+        placeholder="Search the Marketplace"
+        onChange={(query) => set({ query })}
+      />
+      <div className="hs-market-menus">
+        {filters.kind !== 'connector' && filters.kind !== 'theme' && (
+          <button
+            type="button"
+            className="hs-market-menu-button"
+            data-on={filters.category !== null || undefined}
+            onClick={(e) => setMenu(anchorFrom('category', e))}
+          >
+            {filters.category ? CATEGORIES[filters.category] : 'All categories'}
+            <ChevronDownGlyph size={12} />
+          </button>
+        )}
+        <button
+          type="button"
+          className="hs-market-menu-button"
+          onClick={(e) => setMenu(anchorFrom('sort', e))}
+        >
+          <span>Sort by</span>
+          {MARKET_SORTS.find((s) => s.id === filters.sort)!.label}
+          <ChevronDownGlyph size={12} />
+        </button>
+      </div>
+      {menu?.key === 'category' && (
+        <MenuSurface anchor={menu} align="right" maxHeight={420} onDismiss={() => setMenu(null)}>
+          <MItem
+            label="All categories"
+            checked={filters.category === null}
+            onClick={() => {
+              setMenu(null);
+              set({ category: null });
+            }}
+          />
+          {CATEGORY_NAMES.map((c) => (
+            <MItem
+              key={c}
+              label={CATEGORIES[c]}
+              checked={filters.category === c}
+              onClick={() => {
+                setMenu(null);
+                set({ category: c });
+              }}
+            />
+          ))}
+        </MenuSurface>
+      )}
+      {menu?.key === 'sort' && (
+        <MenuSurface anchor={menu} align="right" onDismiss={() => setMenu(null)}>
+          {MARKET_SORTS.map((s) => (
+            <MItem
+              key={s.id}
+              label={s.label}
+              checked={filters.sort === s.id}
+              onClick={() => {
+                setMenu(null);
+                set({ sort: s.id });
+              }}
+            />
+          ))}
+        </MenuSurface>
+      )}
+    </>
+  );
+}
+
+/** The scroll container an element scrolls in, and the top of its
+ *  scrollport on screen; the document scrolls at the viewport's top. */
+function scrollportTop(element: HTMLElement): number {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const overflow = getComputedStyle(node).overflowY;
+    if (overflow === 'auto' || overflow === 'scroll') return node.getBoundingClientRect().top;
+  }
+  return 0;
+}
+
+/**
  * The store's browse screen. The hero: a banner that fades into the page,
- * with the store's line over it. The bar: the kind switch, the search,
- * the category menu and the sort menu; it sticks to the top of the scroll
- * and wears glass there. Then the featured entries as large tiles, a row
- * of compact entries per kind, and the recently updated entries as
- * tiles again; a filter narrows everything to one list. Every filter is
- * the host's state, so the site can keep it in the address and the
- * client in memory. An entry is a link where the host gives one an
- * address, and a press where it gives a handler.
+ * with the store's line over it. Then, where the host asks for the bar,
+ * the controls in a row that sticks to the top of the scroll and wears
+ * glass there. Then the featured entries as large tiles, a row of
+ * compact entries per kind, and the recently updated entries as tiles
+ * again; a filter narrows everything to one list. Every filter is the
+ * host's state, so the site can keep it in the address and the client in
+ * memory. An entry is a link where the host gives one an address, and a
+ * press where it gives a handler.
  * @category Market
  */
 export function MarketBrowse({
@@ -91,6 +201,7 @@ export function MarketBrowse({
   hrefOf,
   onOpen,
   status,
+  bar,
   onStuck,
 }: {
   entries: MarketEntry[];
@@ -98,21 +209,27 @@ export function MarketBrowse({
   onFilters: (filters: MarketFilters) => void;
   /** A word beside an entry: "Installed", or nothing. */
   status?: (entry: MarketEntry) => ReactNode;
+  /** Whether the screen draws the controls in its sticky bar, or the
+   *  host draws them in a bar of its own. */
+  bar: 'sticky' | 'host';
   /** Told when the bar takes to the top of the scroll and when it leaves
    *  it, for a host whose own bar sits there. */
   onStuck?: (stuck: boolean) => void;
 } & MarketLinking) {
-  const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [stuck, setStuck] = useState(false);
-  const sentinel = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const element = barRef.current;
+    if (!element) return;
     let was = false;
-    // Until it sticks, the bar sits one row gap under the sentinel. Offsets
-    // are layout lengths, so a zoomed host measures the same as a plain one.
+    // Where the bar sticks, on screen: its `top` is a layout length, and
+    // the box on screen tells the zoom the host draws it at.
     const read = () => {
-      const rest = parseFloat(getComputedStyle(bar.current!.parentElement!).rowGap) || 0;
-      const now = bar.current!.offsetTop - sentinel.current!.offsetTop > rest + 1;
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const zoom = rect.height / parseFloat(style.height);
+      const place = scrollportTop(element) + parseFloat(style.top) * zoom;
+      const now = rect.top - place < JOIN_AHEAD * zoom;
       if (now === was) return;
       was = now;
       setStuck(now);
@@ -210,84 +327,11 @@ export function MarketBrowse({
           Make Hearthscale yours with apps, plugins, connectors and themes.
         </p>
       </div>
-      <div ref={sentinel} />
-      <div ref={bar} className="hs-market-bar" data-stuck={stuck || undefined}>
-        <div className="hs-market-kinds" role="tablist">
-          {MARKET_KINDS.map((k) => (
-            <ModeChip
-              key={k.id}
-              label={k.label}
-              selected={filters.kind === k.id}
-              onClick={() => set({ kind: k.id, category: null })}
-            />
-          ))}
+      {bar === 'sticky' && (
+        <div ref={barRef} className="hs-market-bar" data-stuck={stuck || undefined}>
+          <MarketControls filters={filters} onFilters={onFilters} />
         </div>
-        <SettingsSearch
-          value={filters.query}
-          placeholder="Search the Marketplace"
-          onChange={(query) => set({ query })}
-        />
-        <div className="hs-market-menus">
-          {filters.kind !== 'connector' && filters.kind !== 'theme' && (
-            <button
-              type="button"
-              className="hs-market-menu-button hs-glassbtn"
-              data-on={filters.category !== null || undefined}
-              onClick={(e) => setMenu(anchorFrom('category', e))}
-            >
-              {filters.category ? CATEGORIES[filters.category] : 'All categories'}
-              <ChevronDownGlyph size={12} />
-            </button>
-          )}
-          <button
-            type="button"
-            className="hs-market-menu-button hs-glassbtn"
-            onClick={(e) => setMenu(anchorFrom('sort', e))}
-          >
-            <span>Sort by</span>
-            {MARKET_SORTS.find((s) => s.id === filters.sort)!.label}
-            <ChevronDownGlyph size={12} />
-          </button>
-        </div>
-        {menu?.key === 'category' && (
-          <MenuSurface anchor={menu} align="right" maxHeight={420} onDismiss={() => setMenu(null)}>
-            <MItem
-              label="All categories"
-              checked={filters.category === null}
-              onClick={() => {
-                setMenu(null);
-                set({ category: null });
-              }}
-            />
-            {CATEGORY_NAMES.map((c) => (
-              <MItem
-                key={c}
-                label={CATEGORIES[c]}
-                checked={filters.category === c}
-                onClick={() => {
-                  setMenu(null);
-                  set({ category: c });
-                }}
-              />
-            ))}
-          </MenuSurface>
-        )}
-        {menu?.key === 'sort' && (
-          <MenuSurface anchor={menu} align="right" onDismiss={() => setMenu(null)}>
-            {MARKET_SORTS.map((s) => (
-              <MItem
-                key={s.id}
-                label={s.label}
-                checked={filters.sort === s.id}
-                onClick={() => {
-                  setMenu(null);
-                  set({ sort: s.id });
-                }}
-              />
-            ))}
-          </MenuSurface>
-        )}
-      </div>
+      )}
       {shown.length === 0 ? (
         <p className="hs-market-empty">
           {entries.length === 0 ? 'The catalogue is empty.' : 'Nothing matches.'}

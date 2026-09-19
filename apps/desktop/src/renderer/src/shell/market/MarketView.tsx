@@ -1,7 +1,7 @@
 /**
- * The inner window in Marketplace mode: "Marketplace" in the header slot
- * the chat header uses, then the browse screen or one entry's page drawn
- * with the store components the site draws too. Opening the mode asks the
+ * The inner window in Marketplace mode: "Marketplace" and the store's
+ * controls in the toolbar the chat header uses, then the browse screen or
+ * one entry's page drawn with the store components the site draws too. Opening the mode asks the
  * daemon for a fresh catalogue with one conditional GET, and a machine with
  * no network browses the copy it has. Install on an app or a plugin runs
  * through the daemon, which enables what it installed; the phases reach
@@ -19,6 +19,7 @@ import {
   CloseGlyph,
   DownloadGlyph,
   MarketBrowse,
+  MarketControls,
   MarketDetail,
   MarketGlyph,
   MarketMark,
@@ -127,7 +128,7 @@ export function MarketView(props: {
 
   return (
     <>
-      <div className="hs-toolbar">
+      <div className="hs-toolbar hs-market-toolbar">
         <span className="hs-tipwrap hs-hovmut hs-toolbar-button" onClick={props.onToggleCollapsed}>
           {props.collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
           <Tip
@@ -150,8 +151,9 @@ export function MarketView(props: {
             </span>
           </span>
         ))}
+        {!props.openId && <MarketControls filters={filters} onFilters={setFilters} />}
       </div>
-      <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
+      <div ref={scrollRef} className="hs-scroll hs-market-scroll">
         <div className="hs-market-content">
           {props.openId && !open ? (
             entries.length > 0 && (
@@ -175,6 +177,7 @@ export function MarketView(props: {
               onFilters={setFilters}
               onOpen={props.onOpen}
               status={(e) => (installed(e) ? 'Installed' : null)}
+              bar="host"
             />
           )}
         </div>

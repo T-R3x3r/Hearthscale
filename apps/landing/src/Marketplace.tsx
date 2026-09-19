@@ -64,6 +64,7 @@ export function Marketplace({
             filters={filters}
             onFilters={change}
             hrefOf={entryHref}
+            bar="sticky"
             onStuck={onStuck}
           />
         )}
