@@ -442,7 +442,7 @@ export function MarketBrowse({
   const hero = front
     ? {
         title: 'Discover what local AI can do.',
-        lead: 'Get more out of the machine you already own with apps, plugins, connectors and themes.',
+        lead: 'Get more out of Hearthscale with apps, plugins, connectors and themes.',
       }
     : filters.category
       ? {
