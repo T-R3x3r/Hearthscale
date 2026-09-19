@@ -1,50 +1,36 @@
 {
   "entries": [
     {
-      "kind": "connector",
       "id": "github",
+      "kind": "connector",
       "name": "GitHub",
-      "description": "Repositories, issues, pull requests and the rest of what the GitHub MCP server serves.",
-      "homepage": "https://github.com/github/github-mcp-server",
       "config": {
+        "scope": "read:user read:org repo",
+        "clientId": "<the Hearthscale GitHub App client id>",
         "transport": {
-          "kind": "http",
           "url": "https://api.githubcopilot.com/mcp/x/all",
+          "kind": "http",
           "headers": {
             "X-MCP-Lockdown": "true"
           }
-        },
-        "clientId": "<the Hearthscale GitHub App client id>",
-        "scope": "read:user read:org repo"
+        }
       },
       "source": {
         "publisher": "hearthscale"
-      }
+      },
+      "homepage": "https://github.com/github/github-mcp-server",
+      "description": "Repositories, issues, pull requests and the rest of what the GitHub MCP server serves."
     },
     {
-      "kind": "app",
       "id": "ash",
-      "name": "Ash",
-      "version": "0.3.0",
       "api": 1,
-      "description": "Knowledge work over your own computer, in one chat.",
-      "categories": ["chat"],
-      "payment": "free",
-      "author": "T-R3x3r",
-      "homepage": "https://github.com/T-R3x3r/ash",
-      "license": "MIT",
-      "url": "https://github.com/T-R3x3r/ash/releases/download/0.3.0/ash-0.3.0.zip",
-      "sha256": "005e17d4da130f0c88cded55dfc1f8317d0b13e6110e69005384c9a122933539",
-      "bytes": 2876,
+      "url": "https://github.com/T-R3x3r/ash/releases/download/0.3.1/ash-0.3.1.zip",
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmOWQyZSIgZD0iTTEyIDIzQzcuODU3ODYgMjMgNC41IDE5LjY0MjEgNC41IDE1LjVDNC41IDEzLjM0NjIgNS40MDc4NiAxMS40MDQ1IDYuODYxNzkgMTAuMDM2NkM4LjIwNDAzIDguNzczNzUgMTEuNSA2LjQ5OTUxIDExIDEuNUMxNyA1LjUgMjAgOS41IDE0IDE1LjVDMTUgMTUuNSAxNi41IDE1LjUgMTkgMTMuMDI5NkMxOS4yNjk3IDEzLjgwMzIgMTkuNSAxNC42MzQ1IDE5LjUgMTUuNUMxOS41IDE5LjY0MjEgMTYuMTQyMSAyMyAxMiAyM1oiLz48L3N2Zz4K",
-      "screenshots": [],
-      "readme": "https://raw.githubusercontent.com/T-R3x3r/ash/0.3.0/README.md",
-      "source": {
-        "repo": "T-R3x3r/ash",
-        "publisher": "T-R3x3r",
-        "firstPublished": "2026-09-07T18:36:12Z"
-      },
+      "kind": "app",
+      "name": "Ash",
+      "bytes": 3070,
       "facts": [
+        "extends:schedules",
         "model:chat:tools:images",
         "path:~",
         "path:~/Hearthscale/Ash",
@@ -59,8 +45,23 @@
         "uses:tools.file",
         "uses:tools.image"
       ],
-      "publishedAt": "2026-09-07T18:36:12Z",
-      "updatedAt": "2026-09-07T18:36:12Z"
+      "author": "T-R3x3r",
+      "readme": "https://raw.githubusercontent.com/T-R3x3r/ash/0.3.1/README.md",
+      "sha256": "2125205d40e07933e09a2e8e32d2bad694773951b01e62e34f82d54259fa4596",
+      "source": {
+        "repo": "T-R3x3r/ash",
+        "publisher": "T-R3x3r",
+        "firstPublished": "2026-09-19T00:37:48.036Z"
+      },
+      "license": "MIT",
+      "payment": "free",
+      "version": "0.3.1",
+      "homepage": "https://github.com/T-R3x3r/ash",
+      "updatedAt": "2026-09-19T00:37:41Z",
+      "categories": ["chat", "productivity"],
+      "description": "Knowledge work over your own computer, in one chat.",
+      "publishedAt": "2026-09-19T00:37:48.036Z",
+      "screenshots": []
     },
     {
       "id": "artifacts",
@@ -85,7 +86,7 @@
       "homepage": "https://github.com/T-R3x3r/hearthscale-artifacts",
       "updatedAt": "2026-09-19T00:11:50Z",
       "categories": ["coding", "utilities"],
-      "description": "An artifact that runs. Attach it to any app and its agent can raise a single .html page \u2014 a calculator, a form, a little tool \u2014 in the Artifact panel, where the page's own script answers clicks. The page is served under a policy computed from its own scripts, it reaches no network, and it never reaches the model.",
+      "description": "An artifact that runs. Attach it to any app and its agent can raise a single .html page — a calculator, a form, a little tool — in the Artifact panel, where the page's own script answers clicks. The page is served under a policy computed from its own scripts, it reaches no network, and it never reaches the model.",
       "publishedAt": "2026-09-19T00:12:06.015Z",
       "screenshots": []
     }
