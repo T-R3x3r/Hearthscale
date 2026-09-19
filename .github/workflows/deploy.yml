@@ -114,6 +114,9 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GITHUB_CLIENT_ID: ${{ secrets.GH_OAUTH_CLIENT_ID }}
           GITHUB_CLIENT_SECRET: ${{ secrets.GH_OAUTH_CLIENT_SECRET }}
+          # The token the Marketplace's registry reads GitHub with: a
+          # fine-grained token with public read access and nothing else.
+          GITHUB_TOKEN: ${{ secrets.GH_API_TOKEN }}
           HUGGINGFACE_CLIENT_ID: ${{ secrets.HUGGINGFACE_CLIENT_ID }}
           HUGGINGFACE_CLIENT_SECRET: ${{ secrets.HUGGINGFACE_CLIENT_SECRET }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
@@ -135,7 +138,7 @@ jobs:
             --arg google_client_id "$GOOGLE_CLIENT_ID" \
             --arg google_client_secret "$GOOGLE_CLIENT_SECRET" \
             --arg github_client_id "$GITHUB_CLIENT_ID" \
-            --arg github_client_secret "$GITHUB_CLIENT_SECRET" \
+            --arg github_client_secret "$GITHUB_CLIENT_SECRET"             --arg github_token "$GITHUB_TOKEN" \
             --arg huggingface_client_id "$HUGGINGFACE_CLIENT_ID" \
             --arg huggingface_client_secret "$HUGGINGFACE_CLIENT_SECRET" \
             --arg resend_api_key "$RESEND_API_KEY" \
@@ -162,6 +165,7 @@ jobs:
                   GOOGLE_CLIENT_SECRET: $google_client_secret,
                   GITHUB_CLIENT_ID: $github_client_id,
                   GITHUB_CLIENT_SECRET: $github_client_secret,
+                  GITHUB_TOKEN: $github_token,
                   HUGGINGFACE_CLIENT_ID: $huggingface_client_id,
                   HUGGINGFACE_CLIENT_SECRET: $huggingface_client_secret,
                   RESEND_API_KEY: $resend_api_key,
