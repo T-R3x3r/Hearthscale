@@ -63,31 +63,31 @@
       "updatedAt": "2026-09-07T18:36:12Z"
     },
     {
-      "kind": "plugin",
       "id": "artifacts",
-      "name": "Artifacts",
-      "version": "0.1.0",
       "api": 1,
-      "description": "An artifact that runs. Attach it to any app and its agent can raise a single .html page \u2014 a calculator, a form, a little tool \u2014 in the Artifact panel, where the page's own script answers clicks. The page is served under a policy computed from its own scripts, it reaches no network, and it never reaches the model.",
-      "categories": ["coding", "utilities"],
-      "payment": "free",
+      "url": "https://github.com/T-R3x3r/hearthscale-artifacts/releases/download/0.1.1/artifacts-0.1.1.zip",
+      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iY3VycmVudENvbG9yIiBkPSJNMS4xODE2NCAxMkMyLjEyMjE1IDYuODc5NzYgNi42MDgxMiAzIDEyLjAwMDMgM0MxNy4zOTI0IDMgMjEuODc4NCA2Ljg3OTc2IDIyLjgxODkgMTJDMjEuODc4NCAxNy4xMjAyIDE3LjM5MjQgMjEgMTIuMDAwMyAyMUM2LjYwODEyIDIxIDIuMTIyMTUgMTcuMTIwMiAxLjE4MTY0IDEyWk0xMi4wMDAzIDE3QzE0Ljc2MTcgMTcgMTcuMDAwMyAxNC43NjE0IDE3LjAwMDMgMTJDMTcuMDAwMyA5LjIzODU4IDE0Ljc2MTcgNyAxMi4wMDAzIDdDOS4yMzg4NCA3IDcuMDAwMjYgOS4yMzg1OCA3LjAwMDI2IDEyQzcuMDAwMjYgMTQuNzYxNCA5LjIzODg0IDE3IDEyLjAwMDMgMTdaTTEyLjAwMDMgMTVDMTAuMzQzNCAxNSA5LjAwMDI2IDEzLjY1NjkgOS4wMDAyNiAxMkM5LjAwMDI2IDEwLjM0MzEgMTAuMzQzNCA5IDEyLjAwMDMgOUMxMy42NTcxIDkgMTUuMDAwMyAxMC4zNDMxIDE1LjAwMDMgMTJDMTUuMDAwMyAxMy42NTY5IDEzLjY1NzEgMTUgMTIuMDAwMyAxNVoiLz48L3N2Zz4K",
+      "kind": "plugin",
+      "name": "Artifacts",
+      "bytes": 2808,
+      "facts": ["publishes:artifacts", "tool:artifact_show:::"],
       "author": "T-R3x3r",
-      "homepage": "https://github.com/T-R3x3r/hearthscale-artifacts",
-      "license": "MIT",
-      "url": "https://github.com/T-R3x3r/hearthscale-artifacts/releases/download/0.1.0/artifacts-0.1.0.zip",
-      "sha256": "60a94778bd25eb0ab19b66f229da3c19baa7f16a78f171f0088d6298dad6a66a",
-      "bytes": 2751,
-      "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmOWQyZSIgZD0iTTEuMTgxNjQgMTJDMi4xMjIxNSA2Ljg3OTc2IDYuNjA4MTIgMyAxMi4wMDAzIDNDMTcuMzkyNCAzIDIxLjg3ODQgNi44Nzk3NiAyMi44MTg5IDEyQzIxLjg3ODQgMTcuMTIwMiAxNy4zOTI0IDIxIDEyLjAwMDMgMjFDNi42MDgxMiAyMSAyLjEyMjE1IDE3LjEyMDIgMS4xODE2NCAxMlpNMTIuMDAwMyAxN0MxNC43NjE3IDE3IDE3LjAwMDMgMTQuNzYxNCAxNy4wMDAzIDEyQzE3LjAwMDMgOS4yMzg1OCAxNC43NjE3IDcgMTIuMDAwMyA3QzkuMjM4ODQgNyA3LjAwMDI2IDkuMjM4NTggNy4wMDAyNiAxMkM3LjAwMDI2IDE0Ljc2MTQgOS4yMzg4NCAxNyAxMi4wMDAzIDE3Wk0xMi4wMDAzIDE1QzEwLjM0MzQgMTUgOS4wMDAyNiAxMy42NTY5IDkuMDAwMjYgMTJDOS4wMDAyNiAxMC4zNDMxIDEwLjM0MzQgOSAxMi4wMDAzIDlDMTMuNjU3MSA5IDE1LjAwMDMgMTAuMzQzMSAxNS4wMDAzIDEyQzE1LjAwMDMgMTMuNjU2OSAxMy42NTcxIDE1IDEyLjAwMDMgMTVaIi8+PC9zdmc+Cg==",
-      "screenshots": [],
-      "readme": "https://raw.githubusercontent.com/T-R3x3r/hearthscale-artifacts/0.1.0/README.md",
+      "readme": "https://raw.githubusercontent.com/T-R3x3r/hearthscale-artifacts/0.1.1/README.md",
+      "sha256": "ac0e0be2aa7aa9f535774d754852cd4d10d6a3364b020e085acf48e5ff29a118",
       "source": {
         "repo": "T-R3x3r/hearthscale-artifacts",
         "publisher": "T-R3x3r",
-        "firstPublished": "2026-09-07T23:42:59Z"
+        "firstPublished": "2026-09-19T00:12:06.015Z"
       },
-      "facts": ["publishes:artifacts", "tool:artifact_show:::"],
-      "publishedAt": "2026-09-07T23:42:59Z",
-      "updatedAt": "2026-09-07T23:42:59Z"
+      "license": "MIT",
+      "payment": "free",
+      "version": "0.1.1",
+      "homepage": "https://github.com/T-R3x3r/hearthscale-artifacts",
+      "updatedAt": "2026-09-19T00:11:50Z",
+      "categories": ["coding", "utilities"],
+      "description": "An artifact that runs. Attach it to any app and its agent can raise a single .html page \u2014 a calculator, a form, a little tool \u2014 in the Artifact panel, where the page's own script answers clicks. The page is served under a policy computed from its own scripts, it reaches no network, and it never reaches the model.",
+      "publishedAt": "2026-09-19T00:12:06.015Z",
+      "screenshots": []
     }
   ]
 }

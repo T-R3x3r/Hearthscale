@@ -657,7 +657,8 @@ export function Shell() {
   };
   const closeDocs = () => setDocs(null);
   // The Marketplace is a mode of the window like the documentation, with
-  // the ordinary sidebar standing: its foot button is lit while it is open.
+  // the ordinary sidebar standing and nothing in it marked: what was open
+  // stays remembered, and picking any app or session there ends the mode.
   const openMarket = (id: string | null = null) => {
     setDocs(null);
     setSettings(null);
@@ -1095,6 +1096,7 @@ export function Shell() {
 
   const openSession = (id: string) => {
     const s = sessions.find((x) => x.id === id);
+    setMarket(null);
     setSelSession(id);
     setUnread((set) => dropFrom(set, id));
     if (s) setSelAppId(s.app);
@@ -1259,6 +1261,7 @@ export function Shell() {
     : null;
 
   const openApp = (appId: string) => {
+    setMarket(null);
     setSelAppId(appId);
     const list = sessions.filter((s) => s.app === appId);
     setSelSession(list.length ? list[0].id : null);
@@ -1268,6 +1271,7 @@ export function Shell() {
   // Starting a session is an intent, not a record: nothing is written
   // until the first message, so an abandoned one leaves no trace.
   const newSession = (appId: string, project: string | null = null) => {
+    setMarket(null);
     setSelAppId(appId);
     setSelSession(null);
     setPendingProject(project);
@@ -1414,8 +1418,8 @@ export function Shell() {
                 apps={shellApps}
                 sessions={sessions}
                 markOf={markOf}
-                selectedSession={selSession}
-                selected={selected}
+                selectedSession={market ? null : selSession}
+                selected={market ? new Set<string>() : selected}
                 onSessionClick={clickSession}
                 onSelectRow={selectOnly}
                 onDragging={setSdrag}
@@ -1436,7 +1440,7 @@ export function Shell() {
                 }}
                 onRenameCancel={() => setRenaming(null)}
                 onPin={(id, pinned) => void patchSession(id, { pinned })}
-                selectedApp={selAppId}
+                selectedApp={market ? null : selAppId}
                 openLists={openLists}
                 projects={projects}
                 openProjects={openProjects}
@@ -1466,8 +1470,7 @@ export function Shell() {
                   );
                 }}
                 onCreateProjectCancel={() => setCreatingProject(null)}
-                onMarketplace={() => (market ? closeMarket() : openMarket())}
-                marketOpen={market !== null}
+                onMarketplace={() => openMarket()}
                 menuApp={menuApp}
                 menuSession={menuSession}
                 onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}

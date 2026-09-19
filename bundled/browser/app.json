@@ -1,7 +1,7 @@
 {
   "id": "browser",
   "name": "Browser",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "api": 1,
   "icon": "icon.svg",
   "description": "The shell's own Chromium as tools: the agent sees the page as numbered interactive elements, acts on them by number in front of the user, signed in as the user, and hands the tab over at a login wall.",

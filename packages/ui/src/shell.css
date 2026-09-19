@@ -4294,8 +4294,8 @@ a.hs-docs-card:hover {
   color: var(--mut);
 }
 
-/* The desktop's Marketplace mode: the content column, the install control
-   and the lit foot button. */
+/* The desktop's Marketplace mode: the content column and the install
+   control. */
 
 .hs-market-content {
   --hov: color-mix(in srgb, var(--card) 65%, var(--win));
@@ -4339,10 +4339,4 @@ a.hs-docs-card:hover {
 
 .hs-market-recommend[data-off] {
   opacity: 0.5;
-}
-
-.hs-sidebar-market[data-on],
-.hs-sidebar-rail-market[data-on] {
-  background: var(--hov);
-  color: var(--accent);
 }
