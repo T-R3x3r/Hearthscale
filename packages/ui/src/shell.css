@@ -1447,6 +1447,9 @@
 }
 .hs-confirm-action {
   font-size: var(--fs-body);
+  color: var(--text);
+}
+.hs-confirm-action[data-danger='true'] {
   color: var(--bad);
 }
 .hs-session-slot {
@@ -2094,7 +2097,7 @@
   align-self: center;
 }
 
-.hs-confirm-button[data-danger='true'],
+.hs-confirm-button[data-strong='true'],
 .hs-sheet-button[data-strong='true'] {
   font-weight: var(--fw-semi);
 }
@@ -2899,6 +2902,38 @@
 .hs-icon-button[data-variant='gold'] {
   background: var(--accent-grad);
   color: var(--accent-ink);
+}
+
+/* The gold call to action as glass: a sheen over the top half, a bright
+   rim, a glimmer line, and the accent's own glow beneath. */
+.hs-button[data-variant='gold'] {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.34),
+      rgba(255, 255, 255, 0.12) 48%,
+      rgba(255, 255, 255, 0) 52%
+    ),
+    var(--accent-grad);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 12px 32px rgba(240, 138, 18, 0.3);
+}
+
+.hs-button[data-variant='gold']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.95) 50%, transparent);
+  pointer-events: none;
 }
 .hs-button[data-variant='outline'] {
   border-color: var(--cardb);
@@ -4530,7 +4565,7 @@ a.hs-docs-card:hover {
   pointer-events: none;
 }
 
-.hs-market-logo:hover {
+.hs-market-banner-body > .hs-market-logo:hover {
   transform: scale(1.04);
 }
 
@@ -4555,12 +4590,23 @@ a.hs-docs-card:hover {
 }
 
 /* One entry's page. The banner's art is a wash in the hues of the entry's
-   own picture, `--h1` to `--h3`, fading into the page; it appears once
-   the picture has been read. */
+   own picture, `--h1` to `--h3`: three blobs gathered about the content
+   column and reaching down it, running across the whole width but fading
+   to almost nothing at the edges. It appears once the picture has been
+   read. */
 
 .hs-market-banner {
   position: relative;
   isolation: isolate;
+  --wash-1: oklch(0.82 0.09 var(--h1));
+  --wash-2: oklch(0.84 0.08 var(--h2));
+  --wash-3: oklch(0.86 0.08 var(--h3));
+}
+
+.hs-shell[data-theme='dark'] .hs-market-banner {
+  --wash-1: oklch(0.42 0.08 var(--h1));
+  --wash-2: oklch(0.42 0.07 var(--h2));
+  --wash-3: oklch(0.4 0.07 var(--h3));
 }
 
 .hs-market-banner-art {
@@ -4569,20 +4615,31 @@ a.hs-docs-card:hover {
   z-index: -1;
   opacity: 0;
   background:
-    radial-gradient(60% 90% at 18% 20%, oklch(0.82 0.09 var(--h1) / 0.75), transparent 70%),
-    radial-gradient(55% 80% at 78% 10%, oklch(0.84 0.08 var(--h2) / 0.65), transparent 70%),
-    radial-gradient(50% 70% at 50% 70%, oklch(0.86 0.08 var(--h3) / 0.6), transparent 70%);
-  mask-image: linear-gradient(to bottom, #000 35%, transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent);
+    radial-gradient(
+      680px 420px at calc(50% - 340px) 18%,
+      color-mix(in oklch, var(--wash-1) 78%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      640px 400px at calc(50% + 320px) 8%,
+      color-mix(in oklch, var(--wash-2) 66%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      760px 380px at 50% 82%,
+      color-mix(in oklch, var(--wash-3) 60%, transparent),
+      transparent 70%
+    );
+  mask-image:
+    linear-gradient(to right, rgb(0 0 0 / 0.08), #000 28%, #000 72%, rgb(0 0 0 / 0.08)),
+    linear-gradient(to bottom, #000 55%, transparent);
+  -webkit-mask-image:
+    linear-gradient(to right, rgb(0 0 0 / 0.08), #000 28%, #000 72%, rgb(0 0 0 / 0.08)),
+    linear-gradient(to bottom, #000 55%, transparent);
+  mask-composite: intersect;
+  -webkit-mask-composite: source-in;
   transition: opacity 0.6s var(--ease);
   pointer-events: none;
-}
-
-.hs-shell[data-theme='dark'] .hs-market-banner-art {
-  background:
-    radial-gradient(60% 90% at 18% 20%, oklch(0.42 0.08 var(--h1) / 0.7), transparent 70%),
-    radial-gradient(55% 80% at 78% 10%, oklch(0.42 0.07 var(--h2) / 0.6), transparent 70%),
-    radial-gradient(50% 70% at 50% 70%, oklch(0.4 0.07 var(--h3) / 0.55), transparent 70%);
 }
 
 .hs-market-banner-art[data-shown] {
@@ -4591,7 +4648,7 @@ a.hs-docs-card:hover {
 
 .hs-market-banner-body {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 28px;
   padding: 40px 0 32px;
 }
@@ -4612,7 +4669,12 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-banner-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 64ch;
   margin: 0;
+  overflow: hidden;
   font-size: 18px;
   line-height: 1.4;
   color: var(--text);
@@ -4645,19 +4707,54 @@ a.hs-docs-card:hover {
 }
 
 /* The strip of facts under the banner: a value over its label, hairlines
-   between. */
-.hs-market-strip {
-  display: flex;
+   between. It never scrolls under the pointer; where the tiles outgrow
+   the width, an arrow at the end shifts the hidden ones into view. */
+.hs-market-strip-wrap {
+  position: relative;
   margin-bottom: 28px;
-  padding: 4px 0;
-  overflow-x: auto;
-  border-top: var(--bw) solid var(--tipline);
-  border-bottom: var(--bw) solid var(--tipline);
-  scrollbar-width: none;
 }
 
-.hs-market-strip::-webkit-scrollbar {
-  display: none;
+.hs-market-strip {
+  display: flex;
+  padding: 4px 0;
+  overflow: hidden;
+  border-top: var(--bw) solid var(--tipline);
+  border-bottom: var(--bw) solid var(--tipline);
+}
+
+.hs-shell .hs-market-strip-arrow {
+  position: absolute;
+  top: var(--bw);
+  bottom: var(--bw);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 0;
+  border: 0;
+  color: var(--mut);
+  cursor: pointer;
+}
+
+.hs-market-strip-arrow[data-side='start'] {
+  left: 0;
+  background: linear-gradient(to right, var(--bg) 55%, transparent);
+}
+
+.hs-market-strip-arrow[data-side='start'] svg {
+  rotate: 90deg;
+}
+
+.hs-market-strip-arrow[data-side='end'] {
+  right: 0;
+  background: linear-gradient(to left, var(--bg) 55%, transparent);
+}
+
+.hs-market-strip-arrow[data-side='end'] svg {
+  rotate: -90deg;
+}
+
+.hs-market-strip-arrow:hover {
+  color: var(--text);
 }
 
 .hs-market-strip-item {
@@ -5015,6 +5112,7 @@ a.hs-docs-card:hover {
 .hs-shell .hs-market-open {
   display: inline-flex;
   align-items: center;
+  gap: 8px;
   height: 36px;
   padding: 0 16px;
   font-size: var(--fs-md);
@@ -5085,17 +5183,24 @@ a.hs-docs-card:hover {
 .hs-market-recommends {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: var(--fs-sm);
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: var(--fs-body);
   color: var(--mut);
 }
 
 .hs-market-recommend {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: 8px;
+  font-size: var(--fs-md);
   color: var(--text);
+}
+
+.hs-market-recommend > .hs-settings-button,
+.hs-market-recommend > button {
+  margin-left: auto;
 }
 
 .hs-market-recommend[data-off] {

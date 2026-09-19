@@ -1,11 +1,12 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { CATEGORIES, PAYMENT_LABELS, type MarketEntry } from '@hearthscale/contract';
 import { DocsMarkdown } from '../docs/DocsMarkdown.js';
 import { HelpTip } from '../settings.js';
-import { ScanGlyph, VerifiedGlyph } from '../shell-icons.js';
+import { ChevronDownGlyph, ScanGlyph, VerifiedGlyph } from '../shell-icons.js';
 import { MARKET_KINDS, MarketRows, Link, kindLabel, type MarketLinking } from './MarketBrowse.js';
 import { MarketMark } from './MarketMark.js';
 import { MarketShots } from './MarketShots.js';
+import { useEdges } from './edges.js';
 import { absoluteReadme, factLabel, factValue, recommendsOf } from './facts.js';
 import { usePalette } from './palette.js';
 
@@ -91,18 +92,7 @@ export function MarketDetail({
         </div>
       </div>
 
-      <div className="hs-market-strip">
-        {facts.map((f) => (
-          <div key={f.label} className="hs-market-strip-item">
-            <strong>
-              {f.icon}
-              {f.value}
-              {f.hint && <HelpTip text={f.hint} />}
-            </strong>
-            <span>{f.label}</span>
-          </div>
-        ))}
-      </div>
+      <Strip facts={facts} />
 
       {'screenshots' in entry && entry.screenshots.length > 0 && (
         <MarketShots shots={entry.screenshots} />
@@ -210,6 +200,56 @@ export function MarketDetail({
           <h2>You might also like</h2>
           <MarketRows list={alike} {...(status && { status })} {...linking} />
         </section>
+      )}
+    </div>
+  );
+}
+
+/** The strip of facts under the banner. It never scrolls under the
+ *  pointer: where the tiles outgrow the width, an arrow at the end shifts
+ *  the hidden ones into view, and one at the start shifts them back. */
+function Strip({ facts }: { facts: StripFact[] }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const edges = useEdges(strip, facts.length);
+  const shift = (direction: -1 | 1) => {
+    const element = strip.current!;
+    element.scrollBy({ left: direction * element.clientWidth * 0.8, behavior: 'smooth' });
+  };
+  return (
+    <div className="hs-market-strip-wrap">
+      <div ref={strip} className="hs-market-strip">
+        {facts.map((f) => (
+          <div key={f.label} className="hs-market-strip-item">
+            <strong>
+              {f.icon}
+              {f.value}
+              {f.hint && <HelpTip text={f.hint} />}
+            </strong>
+            <span>{f.label}</span>
+          </div>
+        ))}
+      </div>
+      {!edges.start && (
+        <button
+          type="button"
+          className="hs-market-strip-arrow"
+          data-side="start"
+          aria-label="Earlier facts"
+          onClick={() => shift(-1)}
+        >
+          <ChevronDownGlyph size={16} />
+        </button>
+      )}
+      {!edges.end && (
+        <button
+          type="button"
+          className="hs-market-strip-arrow"
+          data-side="end"
+          aria-label="More facts"
+          onClick={() => shift(1)}
+        >
+          <ChevronDownGlyph size={16} />
+        </button>
       )}
     </div>
   );

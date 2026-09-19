@@ -3,9 +3,18 @@
  * the settings sidebar, and the title, toggle, info and chip rows of a
  * settings page. Presentation lives in the design system stylesheet.
  */
-import { useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
-import { HelpGlyph, ChevronDownGlyph, SearchGlyph } from './shell-icons.js';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { createPortal } from 'react-dom';
+import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
+import { HelpGlyph, ChevronDownGlyph, SearchGlyph } from './shell-icons.js';
 import { anchorFrom, MenuSurface, MItem, Tip, type MenuAnchor } from './ShellMenu.js';
 import { Toggle } from './Toggle.js';
 
@@ -104,21 +113,68 @@ export function SettingsSection({
  *  mark a button that takes the reader to the depth behind the tip; the
  *  package never opens a URL itself. @category Settings */
 export function HelpTip({ text, onOpen }: { text: string; onOpen?: () => void }) {
-  const mark = (
+  const mark = useRef<HTMLElement>(null);
+  const [shown, setShown] = useState(false);
+  const inner = (
     <>
       <HelpGlyph size={13} />
-      <Tip
-        style={{ top: 20, left: -8, whiteSpace: 'normal', width: 'max-content', maxWidth: 340 }}
-        title={text}
-      />
+      {shown && mark.current && <FloatingTip anchor={mark.current} text={text} />}
     </>
   );
+  const hover = { onMouseEnter: () => setShown(true), onMouseLeave: () => setShown(false) };
   return onOpen ? (
-    <button type="button" className="hs-tipwrap hs-help-button" onClick={onOpen}>
-      {mark}
+    <button
+      ref={mark as RefObject<HTMLButtonElement>}
+      type="button"
+      className="hs-help-button"
+      onClick={onOpen}
+      {...hover}
+    >
+      {inner}
     </button>
   ) : (
-    <span className="hs-tipwrap hs-help-mark">{mark}</span>
+    <span ref={mark as RefObject<HTMLSpanElement>} className="hs-help-mark" {...hover}>
+      {inner}
+    </span>
+  );
+}
+
+/** The explanation, floated over the shell from the mark: under it and
+ *  from its left edge where there is room, else above or from its right
+ *  edge, and never cut by the box the mark sits in. */
+function FloatingTip({ anchor, text }: { anchor: HTMLElement; text: string }) {
+  const floating = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
+  useLayoutEffect(() => {
+    let live = true;
+    const update = () => {
+      void computePosition(anchor, floating.current!, {
+        placement: 'bottom-start',
+        middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
+      }).then(({ x, y }) => {
+        if (live) setPos({ left: x, top: y, visibility: 'visible' });
+      });
+    };
+    const cleanup = autoUpdate(anchor, floating.current!, update);
+    return () => {
+      live = false;
+      cleanup();
+    };
+  }, [anchor]);
+  return createPortal(
+    <div ref={floating} className="hs-menu-position" style={pos}>
+      <Tip
+        style={{
+          position: 'static',
+          opacity: 1,
+          whiteSpace: 'normal',
+          width: 'max-content',
+          maxWidth: 340,
+        }}
+        title={text}
+      />
+    </div>,
+    anchor.closest('.hs-shell')!,
   );
 }
 

@@ -5,6 +5,7 @@
  * through the event stream. Escape leaves the mode.
  */
 import { useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type {
   AppCatalogEntry,
   ConnectorInfo,
@@ -22,6 +23,7 @@ import {
   MarketGlyph,
   MarketMark,
   SettingsButton,
+  ShellConfirm,
   SideNarrowGlyph,
   SideWideGlyph,
   Tip,
@@ -271,6 +273,7 @@ function Install({
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [cleared, setCleared] = useState<string[]>([]);
+  const [asking, setAsking] = useState(false);
   useEffect(() => {
     return subscribe((event) => {
       if (event.type !== 'market/install') return;
@@ -331,7 +334,9 @@ function Install({
           size="sm"
           icon={<DownloadGlyph size={13} />}
           onClick={() => {
-            if (!busy) void install();
+            if (busy) return;
+            if (recommended.length > 0) setAsking(true);
+            else void install();
           }}
         >
           {busy
@@ -342,27 +347,57 @@ function Install({
         </Button>
       )}
       {failure && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{failure}</span>}
-      {!done && recommended.length > 0 && (
-        <div className="hs-market-recommends">
-          <span>{entry.name} recommends these; they install first.</span>
-          {recommended.map((rec) => {
-            const off = cleared.includes(rec.id);
-            return (
-              <span key={rec.id} className="hs-market-recommend" data-off={off || undefined}>
+      {busy &&
+        kept.map(
+          (rec) =>
+            phases[rec.id] && (
+              <span key={rec.id} className="hs-market-recommend">
                 <MarketMark entry={rec} size={22} />
-                <span>{phases[rec.id] || rec.name}</span>
-                <SettingsButton
-                  icon={off ? <CheckGlyph size={11} /> : <CloseGlyph size={11} />}
-                  label={off ? 'Keep' : 'Clear'}
-                  onClick={() =>
-                    setCleared((ids) => (off ? ids.filter((i) => i !== rec.id) : [...ids, rec.id]))
-                  }
-                />
+                <span>
+                  {rec.name}: {phases[rec.id]}
+                </span>
               </span>
-            );
-          })}
-        </div>
-      )}
+            ),
+        )}
+      {asking &&
+        createPortal(
+          <ShellConfirm
+            title={`Install ${entry.name}`}
+            body={
+              <span className="hs-market-recommends">
+                <span>
+                  {entry.name} recommends these. They install first, unless you clear them.
+                </span>
+                {recommended.map((rec) => {
+                  const off = cleared.includes(rec.id);
+                  return (
+                    <span key={rec.id} className="hs-market-recommend" data-off={off || undefined}>
+                      <MarketMark entry={rec} size={22} />
+                      <span>{rec.name}</span>
+                      <SettingsButton
+                        icon={off ? <CheckGlyph size={11} /> : <CloseGlyph size={11} />}
+                        label={off ? 'Keep' : 'Clear'}
+                        onClick={() =>
+                          setCleared((ids) =>
+                            off ? ids.filter((i) => i !== rec.id) : [...ids, rec.id],
+                          )
+                        }
+                      />
+                    </span>
+                  );
+                })}
+              </span>
+            }
+            action={kept.length > 0 ? `Install ${kept.length + 1}` : 'Install'}
+            danger={false}
+            onConfirm={() => {
+              setAsking(false);
+              void install();
+            }}
+            onCancel={() => setAsking(false)}
+          />,
+          document.querySelector('.hs-shell')!,
+        )}
     </div>
   );
 }

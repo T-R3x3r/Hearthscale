@@ -229,7 +229,7 @@ export const GoGlyph = remix('go', 'arrow-right-up-line');
 /** A build GitHub's runner reproduced. @category Icons */
 export const VerifiedGlyph = remix('verified', 'verified-badge-fill');
 /** A release the registry scanned. @category Icons */
-export const ScanGlyph = remix('scan', 'scan-line');
+export const ScanGlyph = remix('scan', 'verified-badge-line');
 /** Composer send. @category Icons */
 export const SendGlyph = remix('send', 'arrow-up-line');
 /** Regenerate a turn. @category Icons */

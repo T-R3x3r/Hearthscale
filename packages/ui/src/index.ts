@@ -220,6 +220,7 @@ export { DocsIcon } from './docs/icons.js';
 export { MarketBrowse, MarketControls, type MarketFilters } from './market/MarketBrowse.js';
 export { MarketDetail } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
+export { useAdaptiveGlass } from './adaptive.js';
 export { SchemedImage } from './SchemedImage.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { KIND_SEGMENTS, browsePath, entryAt, entryHref, filtersAt } from './market/address.js';

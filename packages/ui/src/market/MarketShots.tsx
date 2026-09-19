@@ -1,36 +1,36 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DependencyList,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
+import { useAdaptiveGlass } from '../adaptive.js';
 import { ChevronDownGlyph, CloseGlyph } from '../shell-icons.js';
+import { useEdges } from './edges.js';
 
 /**
  * An entry's screenshots: a strip that scrolls sideways a picture at a
  * time, with an arrow at each end that has more to show, and a click on a
  * picture that opens it large over the page, where the arrow keys step and
- * Escape closes.
+ * Escape closes. Every control over a picture wears the glass for the
+ * ground under it.
  * @category Market
  */
 export function MarketShots({ shots }: { shots: string[] }) {
   const strip = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ start: true, end: true });
+  const edges = useEdges(strip, shots);
   const [open, setOpen] = useState<number | null>(null);
-
+  // Where the strip stands, so an arrow reads the picture that has
+  // scrolled under it.
+  const [scrolled, setScrolled] = useState(0);
   useEffect(() => {
     const element = strip.current!;
-    const read = () =>
-      setEdges({
-        start: element.scrollLeft < 2,
-        end: element.scrollLeft + element.clientWidth > element.scrollWidth - 2,
-      });
-    read();
+    const read = () => setScrolled(Math.round(element.scrollLeft));
     element.addEventListener('scroll', read, { passive: true });
-    // The pictures take their width as they load, so each is watched.
-    const sizes = new ResizeObserver(read);
-    sizes.observe(element);
-    for (const child of element.children) sizes.observe(child);
-    return () => {
-      element.removeEventListener('scroll', read);
-      sizes.disconnect();
-    };
-  }, [shots]);
+    return () => element.removeEventListener('scroll', read);
+  }, []);
 
   // The picture on screen holds the keys: the host under it listens on the
   // same window, and must not act on them.
@@ -61,76 +61,114 @@ export function MarketShots({ shots }: { shots: string[] }) {
       <div ref={strip} className="hs-market-shots">
         {shots.map((src, i) => (
           <button key={src} type="button" onClick={() => setOpen(i)}>
-            <img src={src} alt="" loading="lazy" />
+            <img src={src} alt="" loading="lazy" crossOrigin="anonymous" />
           </button>
         ))}
       </div>
       {!edges.start && (
-        <button
-          type="button"
-          className="hs-market-shots-arrow hs-glassbtn"
-          data-side="start"
-          aria-label="Earlier screenshots"
+        <GlassControl
+          className="hs-market-shots-arrow"
+          side="start"
+          label="Earlier screenshots"
+          deps={[scrolled]}
           onClick={() => step(-1)}
         >
           <ChevronDownGlyph size={16} />
-        </button>
+        </GlassControl>
       )}
       {!edges.end && (
-        <button
-          type="button"
-          className="hs-market-shots-arrow hs-glassbtn"
-          data-side="end"
-          aria-label="Later screenshots"
+        <GlassControl
+          className="hs-market-shots-arrow"
+          side="end"
+          label="Later screenshots"
+          deps={[scrolled]}
           onClick={() => step(1)}
         >
           <ChevronDownGlyph size={16} />
-        </button>
+        </GlassControl>
       )}
       {open !== null && (
         <div className="hs-market-lightbox" onClick={() => setOpen(null)}>
-          <img src={shots[open]} alt="" onClick={(e) => e.stopPropagation()} />
+          <img
+            src={shots[open]}
+            alt=""
+            crossOrigin="anonymous"
+            onClick={(e) => e.stopPropagation()}
+          />
           {open > 0 && (
-            <button
-              type="button"
-              className="hs-market-lightbox-arrow hs-glassbtn"
-              data-side="start"
-              aria-label="Previous screenshot"
+            <GlassControl
+              className="hs-market-lightbox-arrow"
+              side="start"
+              label="Previous screenshot"
+              deps={[open]}
               onClick={(e) => {
                 e.stopPropagation();
                 setOpen(open - 1);
               }}
             >
               <ChevronDownGlyph size={18} />
-            </button>
+            </GlassControl>
           )}
           {open < shots.length - 1 && (
-            <button
-              type="button"
-              className="hs-market-lightbox-arrow hs-glassbtn"
-              data-side="end"
-              aria-label="Next screenshot"
+            <GlassControl
+              className="hs-market-lightbox-arrow"
+              side="end"
+              label="Next screenshot"
+              deps={[open]}
               onClick={(e) => {
                 e.stopPropagation();
                 setOpen(open + 1);
               }}
             >
               <ChevronDownGlyph size={18} />
-            </button>
+            </GlassControl>
           )}
-          <button
-            type="button"
-            className="hs-market-lightbox-close hs-glassbtn"
-            aria-label="Close"
+          <GlassControl
+            className="hs-market-lightbox-close"
+            label="Close"
+            deps={[open]}
             onClick={() => setOpen(null)}
           >
             <CloseGlyph size={14} />
-          </button>
+          </GlassControl>
           <span className="hs-market-lightbox-count">
             {open + 1} of {shots.length}
           </span>
         </div>
       )}
     </div>
+  );
+}
+
+/** A round glass button over a picture, in the glass of the ground under
+ *  it, read again whenever `deps` change. */
+function GlassControl({
+  className,
+  side,
+  label,
+  deps,
+  onClick,
+  children,
+}: {
+  className: string;
+  side?: 'start' | 'end';
+  label: string;
+  deps: DependencyList;
+  onClick: (e: ReactMouseEvent<HTMLButtonElement>) => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useAdaptiveGlass(ref, deps);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={`${className} hs-glassbtn`}
+      data-side={side}
+      aria-label={label}
+      onClick={onClick}
+    >
+      {children}
+    </button>
   );
 }
