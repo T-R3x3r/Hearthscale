@@ -10,7 +10,7 @@ import {
   filtersAt,
   renderToString,
 } from '@hearthscale/ui/server';
-import type { MarketEntry } from '@hearthscale/contract';
+import { perScheme, type MarketEntry } from '@hearthscale/contract';
 import { listedEntries, listedEntry } from './market.js';
 
 /**
@@ -209,6 +209,7 @@ export function marketSiteRouter(dist: string): Router {
 /** One entry as schema.org sees it. */
 function structured(entry: MarketEntry): unknown {
   if (entry.kind === 'connector') return null;
+  const icon = perScheme(entry.icon).light;
   return {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
@@ -218,7 +219,7 @@ function structured(entry: MarketEntry): unknown {
     softwareVersion: entry.version,
     applicationCategory: 'UtilitiesApplication',
     operatingSystem: 'Windows, macOS, Linux',
-    image: entry.icon.startsWith('https:') ? entry.icon : undefined,
+    image: icon.startsWith('https:') ? icon : undefined,
     screenshot: entry.screenshots,
     datePublished: entry.publishedAt,
     dateModified: entry.updatedAt,

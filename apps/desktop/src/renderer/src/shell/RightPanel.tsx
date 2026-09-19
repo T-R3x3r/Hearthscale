@@ -54,7 +54,7 @@ import {
   type GlyphProps,
   type TerminalHandle,
 } from '@hearthscale/ui';
-import type { AppContributes } from '@hearthscale/contract';
+import type { AppContributes, Schemed } from '@hearthscale/contract';
 import {
   closeTerminal,
   getDiff,
@@ -147,12 +147,13 @@ export const newTabId = () => crypto.randomUUID().slice(0, 8);
 export type CorePanel = NonNullable<AppContributes['corePanels']>[number];
 
 /** A panel an app contributes: `icon` is a drawing in the app's own
- *  folder, which the platform serves beside its `ui.js`. */
+ *  folder, or one per colour scheme, which the platform serves beside its
+ *  `ui.js`. */
 export interface AppPanel {
   app: string;
   id: string;
   title: string;
-  icon?: string;
+  icon?: Schemed<string>;
   /** Whether the panel opens once, or once per key its page names. */
   instances: 'one' | 'many';
 }

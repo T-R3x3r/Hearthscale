@@ -2888,6 +2888,12 @@
   background: currentColor;
 }
 
+/* One of a pair of pictures, worn in one colour scheme only. */
+.hs-shell[data-theme='dark'] .hs-light-only,
+.hs-shell[data-theme='light'] .hs-dark-only {
+  display: none;
+}
+
 .hs-button[data-variant='gold'],
 .hs-icon-button[data-variant='gold'] {
   background: var(--accent-grad);
@@ -4117,6 +4123,13 @@ a.hs-docs-card:hover {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: cover;
+}
+
+/* An app's own icon drawn where a role mark stands. */
+.hs-app-icon {
+  display: block;
+  border-radius: 22%;
   object-fit: cover;
 }
 

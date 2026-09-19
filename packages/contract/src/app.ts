@@ -3,7 +3,7 @@
  * folder under `<data>/apps/<id>/` with fixed file names — `app.json`
  * (this schema), an optional CommonJS `backend.js`, an optional ES-module
  * `ui.js` with `ui.css`, `skills/`, `prompt/`, `assets/`, and the
- * `icon.svg` or `icon.png` the manifest's `icon` names.
+ * `icon.svg`, `icon.png` or `assets/` pictures the manifest's `icon` names.
  * The presence of a file declares the half; there are no configurable
  * entry points.
  *
@@ -209,6 +209,16 @@ export interface AppOnboarding {
   cards: AppOnboardingCard[];
 }
 
+/** One value for both colour schemes, or one per scheme. */
+export type Schemed<T> = T | { light: T; dark: T };
+
+/** The value each scheme wears. */
+export function perScheme<T>(value: Schemed<T>): { light: T; dark: T } {
+  return typeof value === 'object' && value !== null && 'light' in value
+    ? value
+    : { light: value as T, dark: value as T };
+}
+
 export interface AppManifest {
   /** Immutable; equals the folder name; namespaces every contributed id. */
   id: string;
@@ -220,7 +230,10 @@ export interface AppManifest {
   description?: string;
   author?: string;
   homepage?: string;
-  icon?: string;
+  /** The app's mark, a picture inside its own folder: `icon.svg`,
+   *  `icon.png`, or a path under `assets/`. A pair names the picture each
+   *  colour scheme wears. */
+  icon?: Schemed<string>;
   license?: string;
   /** What the app is for, one to three names from `CATEGORIES`; a listing
    *  requires it. */
@@ -312,6 +325,16 @@ export function isPlugin(manifest: AppManifest): boolean {
 
 /** Parses and validates a manifest object; throws with a human-readable
  *  reason on the first violation. */
+/** Whether a name is one the platform lets out of the app's folder beside
+ *  its page: `icon.svg`, `icon.png` or a path under `assets/`. */
+function served(name: unknown): name is string {
+  return (
+    typeof name === 'string' &&
+    (name === 'icon.svg' || name === 'icon.png' || name.startsWith('assets/')) &&
+    !name.includes('..')
+  );
+}
+
 export function parseAppManifest(value: unknown): AppManifest {
   const m = value as Record<string, unknown>;
   if (typeof m !== 'object' || m === null) throw new Error('app.json is not an object');
@@ -325,6 +348,15 @@ export function parseAppManifest(value: unknown): AppManifest {
     throw new Error('"api" must be an integer');
   }
   checkListingFields(m);
+  if (m.icon !== undefined) {
+    const icon = m.icon as string | { light?: unknown; dark?: unknown };
+    const names = typeof icon === 'string' ? [icon] : [icon?.light, icon?.dark];
+    if (!names.every(served)) {
+      throw new Error(
+        '"icon" names a picture outside the app\'s served files: an icon is "icon.svg", "icon.png" or a path under "assets/", one for both colour schemes or {"light", "dark"} for one each',
+      );
+    }
+  }
   for (const brought of ['models', 'providers'] as const) {
     if (m[brought] !== undefined) {
       throw new Error(
@@ -401,18 +433,10 @@ export function parseAppManifest(value: unknown): AppManifest {
       if (typeof card.title !== 'string' || !card.title) {
         throw new Error('every "onboarding" card must carry a "title"');
       }
-      // The picture leaves the folder through the route that serves the
-      // manifest's icon, which lets out those names and nothing else.
-      if (card.image !== undefined) {
-        const served =
-          card.image === 'icon.svg' ||
-          card.image === 'icon.png' ||
-          card.image.startsWith('assets/');
-        if (!served || card.image.includes('..')) {
-          throw new Error(
-            `onboarding card "${card.title}" names an image outside the app's served files: an image is "icon.svg", "icon.png" or a path under "assets/"`,
-          );
-        }
+      if (card.image !== undefined && !served(card.image)) {
+        throw new Error(
+          `onboarding card "${card.title}" names an image outside the app's served files: an image is "icon.svg", "icon.png" or a path under "assets/"`,
+        );
       }
       for (const row of card.rows ?? []) {
         if (!CHAT_ICON_NAMES.includes(row.icon)) {

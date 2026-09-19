@@ -1,5 +1,6 @@
-import type { MarketEntry } from '@hearthscale/contract';
+import { perScheme, type MarketEntry, type Schemed } from '@hearthscale/contract';
 import { BrandMark, brandOfService } from '../brand-marks.js';
+import { SchemedImage } from '../SchemedImage.js';
 import { UiIcon, type UiIconName } from '../ui-icons.js';
 
 /**
@@ -30,7 +31,7 @@ export function MarketMark({ entry, size }: { entry: MarketEntry; size: number }
       {brand ? (
         <BrandMark brand={brand} size={Math.round(size * 0.55)} />
       ) : icon ? (
-        <img src={icon} alt="" width={size} height={size} loading="lazy" />
+        <SchemedImage src={icon} alt="" width={size} height={size} loading="lazy" />
       ) : (
         <UiIcon name={role} size={Math.round(size * 0.5)} />
       )}
@@ -38,12 +39,16 @@ export function MarketMark({ entry, size }: { entry: MarketEntry; size: number }
   );
 }
 
-/** The icon where it is one of the three sources a card draws, and null
- *  for every other scheme and for an entry that names none. */
-function drawable(icon: string): string | null {
-  return icon.startsWith('https:') ||
-    icon.startsWith('data:image/svg+xml') ||
-    icon.startsWith('data:image/png')
+/** The icon where every picture of it is one of the three sources a card
+ *  draws, and null for any other address and for an entry that names none. */
+function drawable(icon: Schemed<string>): Schemed<string> | null {
+  const { light, dark } = perScheme(icon);
+  return [light, dark].every(
+    (address) =>
+      address.startsWith('https:') ||
+      address.startsWith('data:image/svg+xml') ||
+      address.startsWith('data:image/png'),
+  )
     ? icon
     : null;
 }

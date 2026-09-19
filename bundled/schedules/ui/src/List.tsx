@@ -22,6 +22,7 @@ import {
   PlayGlyph,
   PlusGlyph,
   RunGlyph,
+  SchemedImage,
   StopGlyph,
   SettingsButton,
   SettingsCard,
@@ -63,6 +64,13 @@ function StateMark({ live }: { live: boolean }) {
   );
 }
 
+/** An app's icon, or its pair, as the addresses the platform serves them
+ *  at beside the app's page. */
+function servedIcon(id: string, icon: NonNullable<AppFacts['icon']>) {
+  const at = (name: string) => `/app/${id}/ui/${name}`;
+  return typeof icon === 'string' ? at(icon) : { light: at(icon.light), dark: at(icon.dark) };
+}
+
 /** The mark of the app a schedule fires in: its own icon, served by the
  *  platform beside its page, on a plate; the app role's mark where the
  *  manifest names none. */
@@ -70,7 +78,7 @@ function AppMark({ app }: { app: AppFacts | undefined }) {
   return (
     <span className="hs-schedule-app">
       {app?.icon ? (
-        <img src={`/app/${app.id}/ui/${app.icon}`} alt="" width={22} height={22} />
+        <SchemedImage src={servedIcon(app.id, app.icon)} alt="" width={22} height={22} />
       ) : (
         <UiIcon name="app" size={20} />
       )}

@@ -257,7 +257,7 @@ interface MarketArtifactEntry {
   url;
   sha256;
   bytes; // the asset on the developer's release
-  icon: string; // https: (raw.githubusercontent.com at the tag) or data:
+  icon: string | { light: string; dark: string }; // https: (raw.githubusercontent.com at the tag) or data:; a pair is one picture per colour scheme (2026-09-19)
   screenshots: string[]; // https: at the tag, at most five
   readme: string; // https: at the tag
   source: {
@@ -310,6 +310,16 @@ screenshots and the README there, and writes one row per package under the
 same repository and publisher. A zip whose id has no row yet, on a later
 release, becomes a new row. The app names the plugins it wants beside it in
 `recommends`, and each installs and updates on its own.
+
+**An icon per colour scheme** (2026-09-19): a manifest's `icon` is one
+picture for both schemes, or `{ "light", "dark" }` naming the picture each
+scheme wears — `icon.svg`, `icon.png` or a path under `assets/`. A single
+picture stands for both. The scan checks each named file in the archive and
+at the tag and lists the pair; the store, the dashboard and the client draw
+both pictures and the root's `data-theme` shows the one the scheme wears,
+so a scheme change swaps them with no script. Connectors carry no icon of
+their own — the ui's brand marks stand for them. The bundled Schedules app
+wears a dark glyph on light and a white one on dark.
 
 The dashboard per entry, after Obsidian's: the listed version, the dates,
 the release count, the scan of the latest release with every finding, "Check

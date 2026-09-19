@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { CheckGlyph, CloseGlyph, DocsIcon, TextField } from '@hearthscale/ui';
+import { CheckGlyph, CloseGlyph, DocsIcon, SchemedImage, TextField } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
 import { api, field } from './App.tsx';
 
@@ -361,7 +361,7 @@ export function Publishing() {
                 }}
               >
                 {listed && 'icon' in listed && (
-                  <img src={listed.icon} alt="" width={36} height={36} />
+                  <SchemedImage src={listed.icon} alt="" width={36} height={36} />
                 )}
                 <span className="site-publishing-row-text">
                   <strong>{listed?.name ?? e.id}</strong>

@@ -30,7 +30,13 @@ async function inline(address) {
 const seed = [];
 for (const id of args) {
   const entry = entries.find((e) => e.id === id);
-  seed.push(entry.kind === 'connector' ? entry : { ...entry, icon: await inline(entry.icon) });
+  const icon =
+    entry.kind === 'connector'
+      ? undefined
+      : typeof entry.icon === 'string'
+        ? await inline(entry.icon)
+        : { light: await inline(entry.icon.light), dark: await inline(entry.icon.dark) };
+  seed.push(icon ? { ...entry, icon } : entry);
 }
 const file = fileURLToPath(new URL('../bundled/registry.json', import.meta.url));
 writeFileSync(file, `${JSON.stringify({ entries: seed }, null, 2)}\n`);

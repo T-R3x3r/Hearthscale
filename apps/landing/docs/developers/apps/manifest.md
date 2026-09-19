@@ -16,7 +16,15 @@ Use **packages/app-sdk/app.schema.json** in the source checkout as the complete 
 | version     | The extension's semantic version.                                    |
 | api         | The platform API major the app targets; these guides use **1**.      |
 | description | A short explanation of the app.                                      |
-| icon        | An icon file within the app folder.                                  |
+| icon        | The app's icon: see below.                                           |
+
+The icon is **icon.svg**, **icon.png** or a file under **assets/** in the app folder. Give one file and it is shown in both colour schemes. Give one file per scheme and the client and the Marketplace switch between them when the person changes scheme:
+
+```json
+"icon": { "light": "assets/icon-light.svg", "dark": "assets/icon-dark.svg" }
+```
+
+The **light** file is shown on the light scheme and the **dark** file on the dark scheme, so a dark glyph goes in **light** and a white one in **dark**.
 
 Use optional author, homepage and license fields to identify the publisher and terms for the extension. A Marketplace listing requires an icon, description, licence, one to three **categories** and a **payment** kind. See [packaging](/docs/developers/publish/packaging#app) for the accepted values.
 

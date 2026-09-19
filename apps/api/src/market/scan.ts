@@ -8,9 +8,11 @@ import {
   isPlugin,
   parseAppManifest,
   parseThemeManifest,
+  perScheme,
   type AppManifest,
   type MarketPackageEntry,
   type MarketThemeEntry,
+  type Schemed,
   type ThemeManifest,
 } from '@hearthscale/contract';
 import type { ScanFinding } from '@hearthscale/db';
@@ -213,15 +215,16 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   }
 
   if (manifest.icon === undefined) {
-    f.error('pictures', 'the manifest names no icon; a listing needs icon.svg or icon.png');
-  } else if (!files[manifest.icon]) {
-    f.error('pictures', `the archive holds no ${manifest.icon}`, manifest.icon);
-  } else if (files[manifest.icon]!.length > MAX_ICON_BYTES) {
-    f.error(
-      'pictures',
-      `${manifest.icon} weighs more than ${MAX_ICON_BYTES / 1024} KB`,
-      manifest.icon,
-    );
+    f.error('pictures', 'the manifest names no icon; a listing needs one');
+  } else {
+    const { light, dark } = perScheme(manifest.icon);
+    for (const name of new Set([light, dark])) {
+      if (!files[name]) {
+        f.error('pictures', `the archive holds no ${name}`, name);
+      } else if (files[name]!.length > MAX_ICON_BYTES) {
+        f.error('pictures', `${name} weighs more than ${MAX_ICON_BYTES / 1024} KB`, name);
+      }
+    }
   }
   const pictures = await readPictures(f, repo, tag, folder, manifest.icon ?? null);
 
@@ -402,26 +405,29 @@ async function readPictures(
   repo: GitHubRepo,
   tag: string,
   folder: string,
-  iconName: string | null,
-): Promise<{ icon: string; screenshots: string[]; readme: string }> {
+  iconName: Schemed<string> | null,
+): Promise<{ icon: Schemed<string>; screenshots: string[]; readme: string }> {
   const within = (path: string) => (folder ? `${folder}/${path}` : path);
   const at = (path: string) => rawAddress(repo.full_name, tag, within(path));
-  let icon = '';
-  const candidates = iconName ? [iconName] : ['icon.svg', 'icon.png'];
-  for (const name of candidates) {
-    const head = await fetch(at(name), { method: 'HEAD' });
-    if (head.ok) {
-      const length = Number(head.headers.get('content-length') ?? 0);
-      if (length > MAX_ICON_BYTES) {
-        f.error('pictures', `${name} weighs more than ${MAX_ICON_BYTES / 1024} KB`, name);
+  // The first of the names that is a file at the tag, as its address.
+  const picture = async (candidates: string[]): Promise<string> => {
+    for (const name of candidates) {
+      const head = await fetch(at(name), { method: 'HEAD' });
+      if (head.ok) {
+        const length = Number(head.headers.get('content-length') ?? 0);
+        if (length > MAX_ICON_BYTES) {
+          f.error('pictures', `${name} weighs more than ${MAX_ICON_BYTES / 1024} KB`, name);
+        }
+        return at(name);
       }
-      icon = at(name);
-      break;
     }
-  }
-  if (!icon) {
     f.error('pictures', `the repository holds no ${within(candidates.join(' or '))} at ${tag}`);
-  }
+    return '';
+  };
+  let icon: Schemed<string>;
+  if (iconName === null) icon = await picture(['icon.svg', 'icon.png']);
+  else if (typeof iconName === 'string') icon = await picture([iconName]);
+  else icon = { light: await picture([iconName.light]), dark: await picture([iconName.dark]) };
 
   const readme = at('README.md');
   const head = await fetch(readme, { method: 'HEAD' });

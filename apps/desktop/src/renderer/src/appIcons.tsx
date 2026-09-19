@@ -1,12 +1,14 @@
 /**
- * An app's own mark: the `icon.svg` or `icon.png` its manifest names,
- * fetched once per app from the platform with the bearer token and drawn
- * in full colour as an image, at the size of the role mark it stands in
- * for, so an app looks the same here as on its Marketplace card. A
- * manifest that names no icon draws that role mark instead.
+ * An app's own mark: the picture its manifest names, or the one per
+ * colour scheme, fetched once per file from the platform with the bearer
+ * token and drawn in full colour as an image, at the size of the role
+ * mark it stands in for, so an app looks the same here as on its
+ * Marketplace card. A manifest that names no icon draws that role mark
+ * instead.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import type { AppManifest } from '@hearthscale/contract';
+import { perScheme, type AppManifest, type Schemed } from '@hearthscale/contract';
+import { SchemedImage } from '@hearthscale/ui';
 import { request } from './api.ts';
 
 const cache = new Map<string, Promise<string | null>>();
@@ -44,29 +46,26 @@ export function AppIcon({
   /** The role mark drawn where the manifest names no icon. */
   mark: ReactNode;
 }) {
-  const [src, setSrc] = useState<string | null>(null);
+  const [src, setSrc] = useState<Schemed<string> | null>(null);
   const { id, icon } = manifest;
   useEffect(() => {
     if (!icon) {
       setSrc(null);
       return;
     }
+    const names = perScheme(icon);
     let live = true;
-    void fetchAppAsset(id, icon).then((answer) => {
-      if (live) setSrc(answer);
-    });
+    void Promise.all([fetchAppAsset(id, names.light), fetchAppAsset(id, names.dark)]).then(
+      ([light, dark]) => {
+        if (live) setSrc(light && dark ? { light, dark } : null);
+      },
+    );
     return () => {
       live = false;
     };
   }, [id, icon]);
-  return icon && src ? (
-    <img
-      src={src}
-      alt=""
-      width={size}
-      height={size}
-      style={{ display: 'block', borderRadius: '22%', objectFit: 'cover' }}
-    />
+  return src ? (
+    <SchemedImage src={src} className="hs-app-icon" alt="" width={size} height={size} />
   ) : (
     <>{mark}</>
   );

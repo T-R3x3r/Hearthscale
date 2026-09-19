@@ -136,7 +136,8 @@ export interface ScheduleRun {
 export interface AppFacts {
   id: string;
   name: string;
-  icon?: string;
+  /** The picture served beside the app's page, or one per colour scheme. */
+  icon?: string | { light: string; dark: string };
   sessions: 'many' | 'one' | null;
   projects: boolean;
   /** True where the app runs sessions, so something can fire in it. */
