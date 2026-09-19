@@ -2600,7 +2600,6 @@ button.site-glass-link:disabled {
   align-items: flex-start;
   gap: 18px;
   padding-bottom: 80px;
-  overflow-x: clip;
 }
 
 .site-store #market-slot {

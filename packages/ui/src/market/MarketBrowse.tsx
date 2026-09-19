@@ -108,11 +108,12 @@ export function MarketBrowse({
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let was = false;
+    // The bar sits a fixed distance under the sentinel until it sticks.
+    const gap = () =>
+      bar.current!.getBoundingClientRect().top - sentinel.current!.getBoundingClientRect().bottom;
+    const rest = gap();
     const read = () => {
-      const now =
-        bar.current!.getBoundingClientRect().top -
-          sentinel.current!.getBoundingClientRect().bottom >
-        1;
+      const now = gap() > rest + 1;
       if (now === was) return;
       was = now;
       setStuck(now);
