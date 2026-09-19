@@ -30,10 +30,6 @@ const SECTION_ROWS = 12;
 /** How many entries a strip of large tiles holds. */
 const TILES = 3;
 
-/** How far above its sticking place the bar already counts as stuck, so
- *  a host's glass reaches down for it before it arrives. */
-const JOIN_AHEAD = 28;
-
 export interface MarketFilters {
   kind: MarketKindFilter;
   category: Category | null;
@@ -46,6 +42,19 @@ export interface MarketFilters {
 export type MarketLinking =
   | { hrefOf: (id: string) => string; onOpen?: undefined }
   | { onOpen: (id: string) => void; hrefOf?: undefined };
+
+/** Whether a filter set shows the store's front — every kind, no search,
+ *  no category — or a list. */
+export function isFront(filters: MarketFilters): boolean {
+  return filters.kind === 'all' && filters.query.trim() === '' && filters.category === null;
+}
+
+/** What a list is of, as its title. */
+function listTitle(filters: MarketFilters): string {
+  if (filters.kind !== 'all') return MARKET_KINDS.find((k) => k.id === filters.kind)!.label;
+  if (filters.category) return CATEGORIES[filters.category];
+  return 'Marketplace';
+}
 
 /** The entries a filter set leaves, in its order. */
 function browse(entries: MarketEntry[], filters: MarketFilters): MarketEntry[] {
@@ -91,6 +100,7 @@ export function MarketControls({
 }) {
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const set = (patch: Partial<MarketFilters>) => onFilters({ ...filters, ...patch });
+  const opened = (key: string) => (menu?.key === key ? 'true' : undefined);
   return (
     <>
       <div className="hs-market-kinds" role="tablist">
@@ -114,6 +124,7 @@ export function MarketControls({
             type="button"
             className="hs-market-menu-button"
             data-on={filters.category !== null || undefined}
+            data-open={opened('category')}
             onClick={(e) => setMenu(anchorFrom('category', e))}
           >
             {filters.category ? CATEGORIES[filters.category] : 'All categories'}
@@ -123,6 +134,7 @@ export function MarketControls({
         <button
           type="button"
           className="hs-market-menu-button"
+          data-open={opened('sort')}
           onClick={(e) => setMenu(anchorFrom('sort', e))}
         >
           <span>Sort by</span>
@@ -183,15 +195,16 @@ function scrollportTop(element: HTMLElement): number {
 }
 
 /**
- * The store's browse screen. The hero: a banner that fades into the page,
- * with the store's line over it. Then, where the host asks for the bar,
- * the controls in a row that sticks to the top of the scroll and wears
- * glass there. Then the featured entries as large tiles, a row of
- * compact entries per kind, and the recently updated entries as tiles
- * again; a filter narrows everything to one list. Every filter is the
- * host's state, so the site can keep it in the address and the client in
- * memory. An entry is a link where the host gives one an address, and a
- * press where it gives a handler.
+ * The store's browse screen, in one of two views. The front: a banner
+ * that fades into the page with the store's line over it, then the
+ * featured entries as large tiles, a row of compact entries per kind,
+ * and the recently updated entries as tiles again. A list, once a kind,
+ * a search or a category narrows the front: its title, then the rows.
+ * Where the host asks for the bar, the controls sit in a row under the
+ * hero or the title that sticks to the top of the scroll and wears glass
+ * there. Every filter is the host's state, so the site can keep it in
+ * the address and the client in memory. An entry is a link where the
+ * host gives one an address, and a press where it gives a handler.
  * @category Market
  */
 export function MarketBrowse({
@@ -229,7 +242,7 @@ export function MarketBrowse({
       const style = getComputedStyle(element);
       const zoom = rect.height / parseFloat(style.height);
       const place = scrollportTop(element) + parseFloat(style.top) * zoom;
-      const now = rect.top - place < JOIN_AHEAD * zoom;
+      const now = rect.top - place < zoom;
       if (now === was) return;
       was = now;
       setStuck(now);
@@ -241,8 +254,7 @@ export function MarketBrowse({
   }, [onStuck]);
 
   const shown = browse(entries, filters);
-  const narrowed = filters.query.trim() !== '' || filters.category !== null;
-  const curated = filters.kind === 'all' && !narrowed;
+  const curated = isFront(filters);
   const featured = curated ? shown.filter((e) => e.featured).slice(0, TILES) : [];
   const updated = curated
     ? [...shown]
@@ -320,13 +332,17 @@ export function MarketBrowse({
   const [apps, plugins, connectors, themes] = MARKET_KINDS.slice(1);
 
   return (
-    <div className="hs-market">
-      <div className="hs-market-hero">
-        <h1 className="hs-market-title">Discover what local AI can do.</h1>
-        <p className="hs-market-lead">
-          Make Hearthscale yours with apps, plugins, connectors and themes.
-        </p>
-      </div>
+    <div className="hs-market" data-view={curated ? 'front' : 'list'}>
+      {curated ? (
+        <div className="hs-market-hero">
+          <h1 className="hs-market-title">Discover what local AI can do.</h1>
+          <p className="hs-market-lead">
+            Make Hearthscale yours with apps, plugins, connectors and themes.
+          </p>
+        </div>
+      ) : (
+        <h1 className="hs-market-list-title">{listTitle(filters)}</h1>
+      )}
       {bar === 'sticky' && (
         <div ref={barRef} className="hs-market-bar" data-stuck={stuck || undefined}>
           <MarketControls filters={filters} onFilters={onFilters} />

@@ -6,6 +6,7 @@ import {
   browsePath,
   entryHref,
   filtersAt,
+  isFront,
   type MarketFilters,
 } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
@@ -52,6 +53,8 @@ export function Marketplace({
       .then((listing: { entries: MarketEntry[] }) => setData({ entries: listing.entries }));
   }, [data]);
   const change = (next: MarketFilters) => {
+    // A view or a kind change starts at the top.
+    if (isFront(next) !== isFront(filters) || next.kind !== filters.kind) scrollTo({ top: 0 });
     setFilters(next);
     history.replaceState(null, '', browsePath(next));
   };

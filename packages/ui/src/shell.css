@@ -3934,11 +3934,11 @@ a.hs-docs-card:hover {
 
 .hs-shell[data-theme='dark'] .hs-market-hero::before {
   background:
-    radial-gradient(50% 70% at 22% 28%, oklch(0.34 0.06 245 / 0.7), transparent 70%),
-    radial-gradient(45% 65% at 78% 18%, oklch(0.35 0.05 185 / 0.6), transparent 70%),
-    radial-gradient(40% 55% at 62% 55%, oklch(0.42 0.09 70 / 0.7), transparent 70%),
-    radial-gradient(50% 60% at 38% 60%, oklch(0.33 0.07 300 / 0.8), transparent 70%),
-    linear-gradient(180deg, oklch(0.19 0.02 250), oklch(0.16 0.015 220));
+    radial-gradient(50% 70% at 22% 28%, oklch(0.4 0.09 245 / 0.75), transparent 70%),
+    radial-gradient(45% 65% at 78% 18%, oklch(0.4 0.08 185 / 0.65), transparent 70%),
+    radial-gradient(40% 55% at 62% 55%, oklch(0.6 0.12 84 / 0.7), transparent 70%),
+    radial-gradient(50% 60% at 38% 60%, oklch(0.38 0.09 300 / 0.8), transparent 70%),
+    linear-gradient(180deg, oklch(0.18 0.02 250), oklch(0.15 0.015 220));
 }
 
 .hs-market-title {
@@ -3956,6 +3956,14 @@ a.hs-docs-card:hover {
   line-height: 1.4;
   color: var(--mut);
   white-space: nowrap;
+}
+
+.hs-market-list-title {
+  margin: 12px 0 0;
+  font-size: 28px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
 }
 
 /* The bar: the kind switch, the search and the two menus. Stuck to the
@@ -4058,6 +4066,10 @@ a.hs-docs-card:hover {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
+.hs-market-bar .hs-market-menu-button[data-open] {
+  background: var(--btnhov);
+}
+
 /* In the client's toolbar the controls are the toolbar's own rows. */
 .hs-market-toolbar {
   container-type: inline-size;
@@ -4068,8 +4080,12 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-toolbar .hs-chip {
-  padding: 3px 9px;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 9px;
   border-radius: var(--r-ctl);
+  box-sizing: border-box;
 }
 
 .hs-market-toolbar .hs-settings-search {
@@ -4079,7 +4095,7 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-toolbar .hs-market-menu-button {
-  height: 26px;
+  height: 30px;
   padding: 0 6px 0 8px;
   border-radius: var(--r-ctl);
   font-size: var(--fs-sm);
@@ -4087,6 +4103,12 @@ a.hs-docs-card:hover {
 
 .hs-market-toolbar .hs-market-menu-button:hover {
   background: var(--hov);
+}
+
+.hs-market-toolbar .hs-market-menu-button[data-open] {
+  border-color: var(--tipline);
+  background: var(--hov);
+  box-shadow: inset 0 1px 0 var(--glossline);
 }
 
 .hs-market-toolbar .hs-market-menu-button[data-on] {

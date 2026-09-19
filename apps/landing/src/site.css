@@ -2614,6 +2614,15 @@ button.site-glass-link:disabled {
   padding-top: 72px;
 }
 
+/* A list starts under the bare nav with its title. */
+.site-store .hs-market[data-view='list'] {
+  padding-top: 112px;
+}
+
+.site-store .hs-market-list-title {
+  font-size: clamp(34px, calc(3.4vw / var(--z)), 48px);
+}
+
 .site-store .hs-market-title {
   font-size: clamp(40px, calc(5.6vw / var(--z)), 108px);
 }
@@ -2645,4 +2654,5 @@ button.site-glass-link:disabled {
   height: calc(56px + (50px + 2 * var(--bw)) * var(--z) / 1.2);
   border-bottom-width: calc((50px + 2 * var(--bw)) * var(--z) / 1.2);
   border-bottom-color: transparent;
+  transition-duration: 0.25s;
 }

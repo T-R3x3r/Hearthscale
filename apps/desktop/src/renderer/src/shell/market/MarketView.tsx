@@ -24,6 +24,7 @@ import {
   MarketGlyph,
   MarketMark,
   SettingsButton,
+  isFront,
   SideNarrowGlyph,
   SideWideGlyph,
   Tip,
@@ -111,6 +112,13 @@ export function MarketView(props: {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [props.openId]);
+  // A view or a kind change starts at the top.
+  const changeFilters = (next: MarketFilters) => {
+    if (isFront(next) !== isFront(filters) || next.kind !== filters.kind) {
+      scrollRef.current?.scrollTo({ top: 0 });
+    }
+    setFilters(next);
+  };
 
   // Reading the live appearance re-renders this screen when a theme folder
   // arrives or goes, so a theme's "Installed" follows the folder.
@@ -151,7 +159,7 @@ export function MarketView(props: {
             </span>
           </span>
         ))}
-        {!props.openId && <MarketControls filters={filters} onFilters={setFilters} />}
+        {!props.openId && <MarketControls filters={filters} onFilters={changeFilters} />}
       </div>
       <div ref={scrollRef} className="hs-scroll hs-market-scroll">
         <div className="hs-market-content">
@@ -174,7 +182,7 @@ export function MarketView(props: {
             <MarketBrowse
               entries={entries}
               filters={filters}
-              onFilters={setFilters}
+              onFilters={changeFilters}
               onOpen={props.onOpen}
               status={(e) => (installed(e) ? 'Installed' : null)}
               bar="host"

@@ -22,6 +22,14 @@ import { listedEntries, listedEntry } from './market.js';
  */
 
 const ORIGIN = 'https://hearthscale.com';
+
+/** A kind's page title on the site. */
+const KIND_TITLES: Record<string, string> = {
+  app: 'Apps',
+  plugin: 'Plugins',
+  connector: 'Connectors',
+  theme: 'Themes',
+};
 const SLOT = '<div id="market-slot"></div>';
 
 /** A README, kept for ten minutes so a page paints without a read per
@@ -126,11 +134,12 @@ export function marketSiteRouter(dist: string): Router {
     );
     res.setHeader('Cache-Control', 'no-cache');
     res.type('html');
+    const kind = KIND_TITLES[filters.kind];
     res.send(
       fill(
         frames.browse,
         {
-          title: 'Marketplace - Hearthscale',
+          title: kind ? `${kind} - Hearthscale Marketplace` : 'Marketplace - Hearthscale',
           description:
             'Apps, plugins, connectors and themes for Hearthscale, each from its publisher’s own repository.',
           path: req.path,
