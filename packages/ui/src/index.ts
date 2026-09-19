@@ -131,6 +131,7 @@ export {
   ProjectGlyph,
   CopyGlyph,
   CloseGlyph,
+  MenuGlyph,
   CompactGlyph,
   GlobeGlyph,
   LevelManualGlyph,

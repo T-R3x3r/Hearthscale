@@ -9,7 +9,9 @@ import {
   ChevronDownGlyph,
   DownloadGlyph,
   IconButton,
+  CloseGlyph,
   Lockup,
+  MenuGlyph,
   MailGlyph,
   Mark,
   MarketGlyph,
@@ -209,43 +211,83 @@ function useReveal() {
   }, []);
 }
 
+/**
+ * The nav: the brand, the links across the middle and the account at
+ * the right on a wide screen. On a narrow one the links and the account
+ * sit in a sheet under the brand that a menu button at the right opens,
+ * the bar's glass growing down over it; Escape or a press outside closes
+ * it.
+ */
 function Nav({ page, joined }: { page: Page; joined: boolean }) {
   const [scrolled, setScrolled] = useState(false);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     const read = () => setScrolled(window.scrollY > 40);
     read();
     window.addEventListener('scroll', read, { passive: true });
     return () => window.removeEventListener('scroll', read);
   }, []);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('click', close);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
   return (
-    <header className="site-nav" data-scrolled={scrolled} data-joined={joined}>
+    <header
+      className="site-nav"
+      data-scrolled={scrolled || open}
+      data-joined={joined}
+      data-open={open}
+      onClick={(e) => e.stopPropagation()}
+    >
       <div className="site-nav-bar">
         <a href="/" className="site-nav-brand" aria-label="Hearthscale">
           <Lockup />
         </a>
-        <nav className="site-nav-links" aria-label="Site">
-          <a href="/download" data-current={page === 'download'}>
-            Download
-          </a>
-          <a href="/pricing" data-current={page === 'pricing'}>
-            Pricing
-          </a>
-          <a
-            href="/marketplace"
-            data-current={page === 'marketplace' || page === 'marketplace-entry'}
-          >
-            Marketplace
-          </a>
-          <a href="/docs">Resources</a>
-          <a href="/enterprise" data-current={page === 'enterprise'}>
-            Enterprise
-          </a>
-        </nav>
-        <div className="site-nav-actions">
-          <a href="/account" data-current={page === 'account'}>
-            <PersonGlyph size={15} />
-            Account
-          </a>
+        <button
+          type="button"
+          className="site-nav-menu"
+          aria-label={open ? 'Close the menu' : 'Open the menu'}
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          {open ? <CloseGlyph size={16} /> : <MenuGlyph size={18} />}
+        </button>
+        <div className="site-nav-sheet">
+          <div className="site-nav-sheet-box">
+            <nav className="site-nav-links" aria-label="Site">
+              <a href="/download" data-current={page === 'download'}>
+                Download
+              </a>
+              <a href="/pricing" data-current={page === 'pricing'}>
+                Pricing
+              </a>
+              <a
+                href="/marketplace"
+                data-current={page === 'marketplace' || page === 'marketplace-entry'}
+              >
+                Marketplace
+              </a>
+              <a href="/docs">Resources</a>
+              <a href="/enterprise" data-current={page === 'enterprise'}>
+                Enterprise
+              </a>
+            </nav>
+            <div className="site-nav-actions">
+              <a href="/account" data-current={page === 'account'}>
+                <PersonGlyph size={15} />
+                Account
+              </a>
+            </div>
+          </div>
         </div>
       </div>
     </header>

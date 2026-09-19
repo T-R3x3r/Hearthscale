@@ -102,11 +102,13 @@ function hueOf(name: string): number {
 
 /**
  * The store's controls: the kind switch, the search, the category menu
- * and the sort menu. The search reaches the whole catalogue whatever the
- * filters are, and offers what it finds under the field; a pick opens
- * the entry. The category menu leaves with a kind that has none, and
- * the search slides into its place. The site draws the controls in the
- * bar under the hero, the client in its toolbar.
+ * and the sort menu. The kind switch is a row of chips where the bar is
+ * wide and a menu where it is narrow. The search reaches the whole
+ * catalogue whatever the filters are, and offers what it finds under
+ * the field; a pick opens the entry. The category menu leaves with a
+ * kind that has none, and the search slides into its place. The site
+ * draws the controls in the bar under the hero, the client in its
+ * toolbar.
  * @category Market
  */
 export function MarketControls({
@@ -164,6 +166,15 @@ export function MarketControls({
           />
         ))}
       </div>
+      <button
+        type="button"
+        className="hs-market-menu-button hs-market-kind-menu"
+        data-open={opened('kind')}
+        onClick={(e) => setMenu(anchorFrom('kind', e))}
+      >
+        {MARKET_KINDS.find((k) => k.id === filters.kind)!.label}
+        <ChevronDownGlyph size={12} />
+      </button>
       <div
         ref={field}
         className="hs-market-search"
@@ -205,6 +216,21 @@ export function MarketControls({
           <ChevronDownGlyph size={12} />
         </button>
       </div>
+      {menu?.key === 'kind' && (
+        <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)}>
+          {MARKET_KINDS.map((k) => (
+            <MItem
+              key={k.id}
+              label={k.label}
+              checked={filters.kind === k.id}
+              onClick={() => {
+                setMenu(null);
+                set({ kind: k.id, category: null });
+              }}
+            />
+          ))}
+        </MenuSurface>
+      )}
       {menu?.key === 'category' && (
         <MenuSurface anchor={menu} align="right" maxHeight={420} onDismiss={() => setMenu(null)}>
           <MItem
@@ -318,6 +344,13 @@ export function MarketBrowse({
   useEffect(() => {
     const element = barRef.current;
     if (!element) return;
+    // The host's own bar covers this one where they meet, so it reads the
+    // height to cover from the shell root.
+    const shell = element.closest<HTMLElement>('.hs-shell')!;
+    const sizes = new ResizeObserver(() =>
+      shell.style.setProperty('--market-bar-height', `${element.offsetHeight}px`),
+    );
+    sizes.observe(element);
     let was = false;
     // Where the bar sticks, on screen: its `top` is a layout length, and
     // the box on screen tells the zoom the host draws it at.
@@ -333,7 +366,11 @@ export function MarketBrowse({
     };
     read();
     document.addEventListener('scroll', read, { capture: true, passive: true });
-    return () => document.removeEventListener('scroll', read, { capture: true });
+    return () => {
+      sizes.disconnect();
+      shell.style.removeProperty('--market-bar-height');
+      document.removeEventListener('scroll', read, { capture: true });
+    };
   }, [onStuck]);
 
   const shown = browse(entries, filters);

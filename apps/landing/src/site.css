@@ -256,6 +256,7 @@
       the page scrolls ─────────────────────────────────────────────────── */
 
 .site-nav {
+  --nav-h: 72px;
   position: fixed;
   top: 0;
   left: 0;
@@ -265,11 +266,16 @@
   transition: padding 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Open over the store's bar, the sheet stands above that bar. */
+.site-nav[data-open='true'] {
+  z-index: 70;
+}
+
 .site-nav-bar {
   position: relative;
   display: flex;
   align-items: center;
-  height: 72px;
+  height: var(--nav-h);
   max-width: 100%;
   margin: 0 auto;
   padding: 0 28px 0 18px;
@@ -299,11 +305,11 @@
 }
 
 .site-nav[data-scrolled='true'] {
+  --nav-h: 56px;
   padding: 12px 12px;
 }
 
 .site-nav[data-scrolled='true'] .site-nav-bar {
-  height: 56px;
   max-width: 1264px;
   padding: 0 14px 0 4px;
 }
@@ -326,15 +332,26 @@
   background: rgb(var(--tiprgb) / 0.7);
 }
 
-/* The store's bar stands 50px tall at the page's zoom; the nav has its
-   own. */
-.site-nav[data-joined='true'] .site-nav-bar::before {
-  bottom: calc(-1 * var(--bw) - (50px + 2 * var(--bw)) * var(--z) / 1.2);
+/* The store's bar stands `--market-bar-height` tall at the page's zoom;
+   the nav has its own. */
+.site-nav[data-joined='true']:not([data-open='true']) .site-nav-bar::before {
+  bottom: calc(-1 * var(--bw) - var(--market-bar-height) * var(--z) / 1.2);
 }
 
 .site-nav-brand {
   color: inherit;
   text-decoration: none;
+}
+
+/* The menu button and the sheet exist for a narrow screen; on a wide
+   one the sheet is no box, and the links and the account lie in the bar. */
+.site-nav-menu {
+  display: none;
+}
+
+.site-nav-sheet,
+.site-nav-sheet-box {
+  display: contents;
 }
 
 .site-nav-links {
@@ -2388,8 +2405,63 @@ button.site-glass-link:disabled {
 }
 
 @media (max-width: 960px) {
+  .site-nav-bar {
+    flex-wrap: wrap;
+    height: auto;
+    padding-right: 12px;
+  }
+  .site-nav-brand,
+  .site-nav-menu {
+    display: inline-flex;
+    align-items: center;
+    height: var(--nav-h);
+    transition: height 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .site-nav-menu {
+    justify-content: center;
+    width: 44px;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .site-nav-sheet {
+    display: grid;
+    grid-template-rows: 0fr;
+    width: 100%;
+    transition: grid-template-rows 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .site-nav[data-open='true'] .site-nav-sheet {
+    grid-template-rows: 1fr;
+  }
+  .site-nav-sheet-box {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
   .site-nav-links {
-    display: none;
+    position: static;
+    transform: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+    padding: 2px 0 6px;
+  }
+  .site-nav-actions {
+    margin: 0;
+    padding: 6px 0 10px;
+    border-top: var(--bw) solid var(--tipline);
+  }
+  .site-nav-links a,
+  .site-nav-actions a {
+    padding: 11px 12px;
+    font-size: 16px;
+  }
+  .site-nav-actions a {
+    display: flex;
   }
   .site-hero {
     padding-top: 120px;
@@ -2633,6 +2705,14 @@ button.site-glass-link:disabled {
 .site-store .hs-market-hero {
   height: 56vh;
   padding-top: 72px;
+}
+
+@media (max-width: 960px) {
+  .site-store .hs-market-hero {
+    height: auto;
+    min-height: 44vh;
+    padding-top: 110px;
+  }
 }
 
 .site-store .hs-market-hero::before {
