@@ -4076,7 +4076,7 @@ a.hs-docs-card:hover {
 .hs-market-card-title em {
   font-style: normal;
   font-size: var(--fs-sm);
-  color: var(--accent);
+  color: var(--mut);
 }
 
 .hs-market-card-description {
