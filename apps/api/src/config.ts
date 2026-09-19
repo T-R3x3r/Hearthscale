@@ -75,9 +75,13 @@ export const config = {
    * Better Auth validates the browser's Origin and the `callbackURL` against
    * this list; the OAuth redirect URI itself comes from `baseURL`.
    */
-  trustedOrigins: [publicUrl, ...(siteDomain ? [`https://${siteDomain}`] : [])].filter(
-    (origin, index, all) => all.indexOf(origin) === index,
-  ),
+  trustedOrigins: [
+    publicUrl,
+    ...(siteDomain ? [`https://${siteDomain}`] : []),
+    // In development the site is also served by its own dev server and by
+    // the api on its default port, and a sign-in may start from either.
+    ...(nodeEnv === 'production' ? [] : ['http://localhost:5175', 'http://localhost:3001']),
+  ].filter((origin, index, all) => all.indexOf(origin) === index),
 } as const;
 
 export const hasDatabase = (): boolean => config.databaseUrl !== '';
