@@ -20,15 +20,10 @@ import { scanAsset } from './scan.js';
 import { dispatchVerify, readVerifications } from './verify.js';
 
 /**
- * The registry (`docs/launch/13-marketplace.md` D3, D5): a publisher's
- * repository becomes one entry per package it releases, every release of
- * it becomes a version of each, or a finding, and a five-minute
- * conditional poll is what notices a release. A repository holds one
- * package at its root or several in folders; a release carries one zip
- * per package, and a zip whose id no row holds yet becomes a new row of
- * the same publisher. A scan that fails withholds that version and leaves
- * the listed one standing; a publisher learns of it on the dashboard and,
- * where the api sends mail, by mail.
+ * The registry (`docs/launch/13-marketplace.md` D3, D5): a repository
+ * becomes one entry per package it releases, a five-minute conditional
+ * poll notices a release, and a scan that fails withholds that version
+ * and leaves the listed one standing.
  */
 
 const POLL_MS = 5 * 60 * 1000;
@@ -86,8 +81,7 @@ type Submission =
   | { ok: true; ids: string[]; findings: Record<string, ScanFinding[]> }
   | { ok: false; error: string; findings?: Record<string, ScanFinding[]> };
 
-/** A repository, submitted once: the ownership check, the latest release,
- *  one scan per zip, the id claims, and the rows. */
+/** A repository, submitted once. */
 export async function submit(userId: string, repoInput: string): Promise<Submission> {
   const db = getDb()!;
   const name = repoName(repoInput);

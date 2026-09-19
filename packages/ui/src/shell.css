@@ -3901,10 +3901,8 @@ a.hs-docs-card:hover {
   color: var(--text);
 }
 
-/* The hero: a banner fading into the page with the line over it. The
-   front's banner is the shell's colours as soft blobs; a kind's or a
-   category's is a plate in a hue of its own. A host that has the room
-   lets the banner run past the column. */
+/* The hero's banner fades into the page: the front's is soft blobs, a
+   kind's a plate in its own hue. */
 .hs-market-hero {
   position: relative;
   display: flex;
@@ -3963,7 +3961,6 @@ a.hs-docs-card:hover {
   color: #fff;
 }
 
-/* The shelf under the bar: a change of what it holds settles in. */
 .hs-market-shelf {
   display: flex;
   flex-direction: column;
@@ -4007,10 +4004,9 @@ a.hs-docs-card:hover {
   }
 }
 
-/* The bar: the kind switch, the search in the middle and the two menus,
-   stuck to the top of the scroll. The host's own glass covers it there.
-   The bar and the client's toolbar are the `market` container the
-   controls lay themselves out by. */
+/* The bar sticks to the top of the scroll; the host's own glass covers
+   it there. The bar and the client's toolbar are the `market` container
+   the controls lay themselves out by. */
 .hs-market-bar {
   position: sticky;
   top: var(--market-bar-top, 0px);
@@ -4044,8 +4040,8 @@ a.hs-docs-card:hover {
   border-radius: var(--r-row);
 }
 
-/* The category menu's slot closes to nothing with a kind that has no
-   categories, and the search slides into its place. */
+/* The category menu's slot closes to nothing on a kind without
+   categories. */
 .hs-market-menu-slot {
   display: grid;
   grid-template-columns: 0fr;
@@ -4103,7 +4099,6 @@ a.hs-docs-card:hover {
   color: var(--mut);
 }
 
-/* In the sticky bar the controls are glass. */
 .hs-market-bar .hs-chip {
   padding: 5px 11px;
   border-radius: var(--r-row);
@@ -4141,8 +4136,6 @@ a.hs-docs-card:hover {
   background: var(--btnhov);
 }
 
-/* In the client's toolbar the controls are the toolbar's own rows: the
-   kinds after the name, the search and the menus at the right end. */
 .hs-market-toolbar .hs-market-kinds {
   margin-left: 6px;
   margin-right: auto;
@@ -4186,9 +4179,7 @@ a.hs-docs-card:hover {
   color: var(--accent);
 }
 
-/* A narrow container: the kinds as one menu; the client's toolbar
-   loses its name and shortens its search. These stand after every rule
-   they outweigh. */
+/* The narrow forms, after every rule they outweigh. */
 .hs-market-kind-menu {
   display: none;
 }
@@ -4202,8 +4193,7 @@ a.hs-docs-card:hover {
     width: 150px;
   }
 
-  /* The short field has no room to centre its placeholder beside the
-     glyph, so the placeholder sits where it goes on focus and clips. */
+  /* No room to centre the placeholder beside the glyph. */
   .hs-market-toolbar .hs-urlph {
     left: 29px;
     max-width: calc(100% - 40px);
@@ -4223,9 +4213,7 @@ a.hs-docs-card:hover {
   }
 }
 
-/* A narrower bar: the search on a row of its own, the menus under it.
-   The bar is the container, so its own columns come from the shell
-   width instead. */
+/* The bar cannot query itself, so its own columns follow the viewport. */
 @media (width < 640px) {
   .hs-market-bar {
     grid-template-columns: auto 1fr;
@@ -4242,7 +4230,6 @@ a.hs-docs-card:hover {
   }
 }
 
-/* A strip of large tiles: the first over two rows, the rest beside it. */
 .hs-market-tiles {
   display: grid;
   grid-template-columns: 2fr 1fr;
@@ -4417,7 +4404,6 @@ a.hs-docs-card:hover {
   color: var(--text);
 }
 
-/* The compact rows: three columns of mark, name, line and the action. */
 .hs-market-rows {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -4478,7 +4464,6 @@ a.hs-docs-card:hover {
   white-space: nowrap;
 }
 
-/* A kind's section on the unfiltered screen. */
 .hs-market-section {
   display: flex;
   flex-direction: column;
@@ -4642,7 +4627,6 @@ a.hs-docs-card:hover {
   color: var(--text);
 }
 
-/* A category on an entry's page: the small chip's look, with nothing to press. */
 .hs-market-tag {
   display: inline-flex;
   align-items: center;
@@ -4787,9 +4771,8 @@ a.hs-docs-card:hover {
   color: var(--mut);
 }
 
-/* The desktop's Marketplace mode: the scroll pane, the content column and
-   the install control. The pane is a size container, so the hero can run
-   from its edge to its edge past the column. */
+/* The desktop's Marketplace mode. The pane is a size container, so the
+   hero can run past the column to its edges. */
 
 .hs-market-scroll {
   flex: 1;

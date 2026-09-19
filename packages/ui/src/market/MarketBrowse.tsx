@@ -101,14 +101,9 @@ function hueOf(name: string): number {
 }
 
 /**
- * The store's controls: the kind switch, the search, the category menu
- * and the sort menu. The kind switch is a row of chips where the bar is
- * wide and a menu where it is narrow. The search reaches the whole
- * catalogue whatever the filters are, and offers what it finds under
- * the field; a pick opens the entry. The category menu leaves with a
- * kind that has none, and the search slides into its place. The site
- * draws the controls in the bar under the hero, the client in its
- * toolbar.
+ * The store's controls. The search reaches the whole catalogue whatever
+ * the filters are and offers what it finds under the field; a pick opens
+ * the entry.
  * @category Market
  */
 export function MarketControls({
@@ -306,16 +301,9 @@ function scrollportTop(element: HTMLElement): number {
 }
 
 /**
- * The store's browse screen. The hero: a banner with the store's line
- * over it on the front, and a kind's or a category's banner with its
- * name and line once one narrows the store. Where the host asks for the
- * bar, the controls sit in a row under the hero that sticks to the top
- * of the scroll. Then the front's featured entries as large tiles, a row
- * of compact entries per kind, and the recently updated entries as tiles
- * again; a narrowed store lists its rows. Every filter is the host's
- * state, so the site can keep it in the address and the client in
- * memory. An entry is a link where the host gives one an address, and a
- * press where it gives a handler.
+ * The store's browse screen: the front, or the rows a kind or a category
+ * leaves. Every filter is the host's state, so the site can keep it in
+ * the address and the client in memory.
  * @category Market
  */
 export function MarketBrowse({

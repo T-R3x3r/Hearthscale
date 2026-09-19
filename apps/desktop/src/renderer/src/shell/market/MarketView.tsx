@@ -1,11 +1,8 @@
 /**
- * The inner window in Marketplace mode: "Marketplace" and the store's
- * controls in the toolbar the chat header uses, then the browse screen or
- * one entry's page drawn with the store components the site draws too. Opening the mode asks the
- * daemon for a fresh catalogue with one conditional GET, and a machine with
- * no network browses the copy it has. Install on an app or a plugin runs
- * through the daemon, which enables what it installed; the phases reach
- * the page through the event stream. Escape leaves the mode.
+ * The inner window in Marketplace mode. Opening it asks the daemon for a
+ * fresh catalogue once, and a machine with no network browses the copy it
+ * has. An install runs through the daemon, and its phases reach the page
+ * through the event stream. Escape leaves the mode.
  */
 import { useContext, useEffect, useRef, useState } from 'react';
 import type {
@@ -253,10 +250,8 @@ function Entry({
   );
 }
 
-/** The daemon's install control: Install, the phases as words, a failure
- *  as its reason, "Installed" once done, an update where the catalogue
- *  lists another version, and the two lines for a build this host cannot
- *  run. A package's recommended companions install first unless cleared. */
+/** The daemon's install control. A package's recommended companions
+ *  install first unless cleared. */
 function Install({
   entry,
   entries,
@@ -373,9 +368,7 @@ function Install({
   );
 }
 
-/** The client's own install control for a theme: Install puts the folder
- *  under the user's themes, Update replaces it where the catalogue lists
- *  another version, and Apply wears it on the axes it supplies. */
+/** The client's own install control for a theme. */
 function ThemeInstall({ entry }: { entry: Extract<MarketEntry, { kind: 'theme' }> }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);

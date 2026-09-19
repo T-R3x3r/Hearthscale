@@ -211,13 +211,8 @@ function useReveal() {
   }, []);
 }
 
-/**
- * The nav: the brand, the links across the middle and the account at
- * the right on a wide screen. On a narrow one the links and the account
- * sit in a sheet under the brand that a menu button at the right opens,
- * the bar's glass growing down over it; Escape or a press outside closes
- * it.
- */
+/** The nav. On a narrow screen the links and the account sit in a sheet
+ *  a menu button opens; Escape or a press outside closes it. */
 function Nav({ page, joined }: { page: Page; joined: boolean }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
@@ -871,11 +866,8 @@ function Legal({ text }: { text: LegalText }) {
   );
 }
 
-/**
- * Hearthscale for organisations: what it offers them, the licence with the
- * way to it, and a form whose message goes to the inbox by mail. The form
- * stands only while the api takes requests, which it says on load.
- */
+/** Hearthscale for organisations, and the request form that mails the
+ *  inbox. */
 const TEAM_SIZES = [
   '1 to 10',
   '11 to 50',

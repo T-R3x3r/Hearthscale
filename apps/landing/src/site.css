@@ -266,7 +266,6 @@
   transition: padding 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Open over the store's bar, the sheet stands above that bar. */
 .site-nav[data-open='true'] {
   z-index: 70;
 }
@@ -286,9 +285,8 @@
     padding 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* The bar's glass is a plate under it. Where the store's bar meets the
-   nav, the plate reaches down over that bar too, at once, so the two read
-   as one box that does not move. */
+/* The bar's glass is a plate under it, which reaches down over the
+   store's bar where the two meet. */
 .site-nav-bar::before {
   content: '';
   position: absolute;
@@ -332,8 +330,7 @@
   background: rgb(var(--tiprgb) / 0.7);
 }
 
-/* The store's bar stands `--market-bar-height` tall at the page's zoom;
-   the nav has its own. */
+/* The store's bar is measured at the page's zoom; the nav has its own. */
 .site-nav[data-joined='true']:not([data-open='true']) .site-nav-bar::before {
   bottom: calc(-1 * var(--bw) - var(--market-bar-height) * var(--z) / 1.2);
 }
@@ -343,8 +340,7 @@
   text-decoration: none;
 }
 
-/* The menu button and the sheet exist for a narrow screen; on a wide
-   one the sheet is no box, and the links and the account lie in the bar. */
+/* On a wide screen the sheet is no box; the links lie in the bar. */
 .site-nav-menu {
   display: none;
 }

@@ -3,13 +3,9 @@ import { CheckGlyph, CloseGlyph, DocsIcon, SchemedImage, TextField } from '@hear
 import type { MarketEntry } from '@hearthscale/contract';
 import { api, field } from './api';
 
-/**
- * Publishing, under the account: the repositories the signed-in publisher
- * listed, one entry's dashboard — the listed version, the dates, the
- * latest scan with every finding, "Check for new releases", "Request
- * review" and Archive — and the form that lists a repository once. Every
- * fact on a listing lives in the repository, so nothing here edits one.
- */
+/** Publishing, under the account: the publisher's entries, one entry's
+ *  dashboard, and the form that lists a repository once. Every fact on a
+ *  listing lives in the repository, so nothing here edits one. */
 
 interface Finding {
   section: keyof typeof SECTION;

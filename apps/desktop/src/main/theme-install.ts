@@ -1,12 +1,9 @@
 /**
- * Installing a theme from the Marketplace, on this machine alone: the
- * entry's asset is downloaded, weighed and hashed against the catalogue,
- * unpacked under the archive rules into a staging folder beside the
- * themes folder, checked as the theme the entry names — the manifest, the
- * known files, every sheet through the lint — and renamed into
- * `<shared>/themes/<id>`, where the themes watcher lists it. A copy already
- * there is renamed aside first and deleted only once the new one stands.
- * Nothing here touches what is worn.
+ * Installing a theme from the Marketplace: the asset checked against the
+ * catalogue's hash and the theme lint, unpacked into a staging folder and
+ * renamed into `<shared>/themes/<id>`. A copy already there is renamed
+ * aside first and deleted only once the new one stands. Nothing here
+ * touches what is worn.
  */
 import { createHash } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';

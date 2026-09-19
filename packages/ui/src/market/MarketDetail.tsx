@@ -6,11 +6,8 @@ import { MarketMark } from './MarketMark.js';
 import { absoluteReadme, factLabel, factValue } from './facts.js';
 
 /**
- * One entry's page: the header block with the logo, the name, the
- * publisher, the version, the categories, the payment kind and the install
- * control the host fills; the screenshot strip; the README; what it asks
- * for; the provenance line and the safety line; and the publisher's other
- * entries. The README is read by the host, which alone knows how to fetch.
+ * One entry's page, with the install control the host fills. The README
+ * is read by the host, which alone knows how to fetch.
  * @category Market
  */
 export function MarketDetail({

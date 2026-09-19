@@ -1,10 +1,7 @@
 /**
- * An app's own mark: the picture its manifest names, or the one per
- * colour scheme, fetched once per file from the platform with the bearer
- * token and drawn in full colour as an image, at the size of the role
- * mark it stands in for, so an app looks the same here as on its
- * Marketplace card. A manifest that names no icon draws that role mark
- * instead.
+ * An app's own mark, fetched once per file from the platform with the
+ * bearer token and drawn as an image in full colour. A manifest that
+ * names no icon draws the role mark instead.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { perScheme, type AppManifest, type Schemed } from '@hearthscale/contract';

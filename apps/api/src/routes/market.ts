@@ -11,13 +11,10 @@ import { appInstallUrl, canVerify, dispatchVerify, readVerifications } from '../
 import { repoName } from '../market/github.js';
 
 /**
- * The catalogue (`docs/launch/13-marketplace.md` D2): every listed entry,
- * live from Postgres, for the daemon's conditional GET and the site's
- * pages; one entry by id; the publisher's own rows under the session — a
- * submission, the scan, the two buttons and Archive; and the admin's
- * rows — a connector, which has no repository behind it, and the
- * `featured` flag. The catalogue is public and every origin may read it,
- * since the desktop's renderer reads it too.
+ * The catalogue (`docs/launch/13-marketplace.md` D2): the listed entries,
+ * the publisher's own rows under the session, and the admin's rows. The
+ * catalogue is public and every origin may read it, since the desktop's
+ * renderer reads it too.
  */
 export const marketRouter: Router = Router();
 

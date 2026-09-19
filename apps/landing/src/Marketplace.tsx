@@ -11,12 +11,9 @@ import {
 import type { MarketEntry } from '@hearthscale/contract';
 
 /**
- * The Marketplace on the site: the browse screen at `/marketplace` and one
- * entry's page at `/marketplace/<id>`, drawn with the store components both
- * hosts share. The built page is a frame the api fills on every request
- * with the same components rendered from the live catalogue, and hands the
- * rows over in a data script this file reads to hydrate; the dev server,
- * which has no api behind the page, reads the catalogue itself.
+ * The Marketplace on the site. The api fills the built frame on every
+ * request and hands the rows over in a data script this file hydrates
+ * from; the dev server has no such script and reads the catalogue itself.
  */
 
 /** What the api writes into the frame for the page to hydrate from: the
