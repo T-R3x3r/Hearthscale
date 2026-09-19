@@ -2594,7 +2594,7 @@ button.site-glass-link:disabled {
 /* ---------- The Marketplace ---------- */
 
 .site-store {
-  --market-bar-top: 67px;
+  --market-bar-top: 68px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2609,12 +2609,21 @@ button.site-glass-link:disabled {
 /* The banner takes the top of the page, under the bare nav, and runs
    from edge to edge. */
 .site-store .hs-market-hero {
-  min-height: 52vh;
-  padding-bottom: 44px;
+  min-height: 56vh;
+  padding-top: 72px;
+}
+
+.site-store .hs-market-title {
+  font-size: clamp(54px, calc(8vw / var(--z)), 108px);
+}
+
+.site-store .hs-market-lead {
+  font-size: clamp(18px, calc(2.1vw / var(--z)), 28px);
 }
 
 .site-store .hs-market-hero::before {
   inset: 0 calc(50% - 50vw);
+  border-radius: 0;
 }
 
 /* Stuck under the floating nav, the bar joins it into one glass. */

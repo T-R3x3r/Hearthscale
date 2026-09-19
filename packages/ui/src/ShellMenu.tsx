@@ -61,10 +61,14 @@ export function MenuSurface({
   const menu = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
   // A long list opens on the row that is selected, once the menu has its
-  // place and so its height.
+  // place and so its height. The list alone scrolls; the page under the
+  // menu stays where it is.
   useLayoutEffect(() => {
     if (pos.visibility !== 'visible') return;
-    menu.current?.querySelector('[data-sel="true"]')?.scrollIntoView({ block: 'center' });
+    const surface = menu.current?.firstElementChild as HTMLElement | undefined;
+    const row = surface?.querySelector<HTMLElement>('[data-sel="true"]');
+    if (!surface || !row) return;
+    surface.scrollTop = row.offsetTop - (surface.clientHeight - row.offsetHeight) / 2;
   }, [pos.visibility]);
   useLayoutEffect(() => {
     const floating = menu.current!;

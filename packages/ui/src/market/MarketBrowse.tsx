@@ -108,12 +108,11 @@ export function MarketBrowse({
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let was = false;
-    // The bar sits a fixed distance under the sentinel until it sticks.
-    const gap = () =>
-      bar.current!.getBoundingClientRect().top - sentinel.current!.getBoundingClientRect().bottom;
-    const rest = gap();
+    // Until it sticks, the bar sits one row gap under the sentinel. Offsets
+    // are layout lengths, so a zoomed host measures the same as a plain one.
     const read = () => {
-      const now = gap() > rest + 1;
+      const rest = parseFloat(getComputedStyle(bar.current!.parentElement!).rowGap) || 0;
+      const now = bar.current!.offsetTop - sentinel.current!.offsetTop > rest + 1;
       if (now === was) return;
       was = now;
       setStuck(now);
@@ -206,8 +205,10 @@ export function MarketBrowse({
   return (
     <div className="hs-market">
       <div className="hs-market-hero">
-        <h1 className="hs-market-title">Make Hearthscale yours.</h1>
-        <p className="hs-market-lead">Discover what local AI can do.</p>
+        <h1 className="hs-market-title">Discover what local AI can do.</h1>
+        <p className="hs-market-lead">
+          Make Hearthscale yours with apps, plugins, connectors and themes.
+        </p>
       </div>
       <div ref={sentinel} />
       <div ref={bar} className="hs-market-bar" data-stuck={stuck || undefined}>
@@ -225,28 +226,29 @@ export function MarketBrowse({
           value={filters.query}
           placeholder="Search the Marketplace"
           onChange={(query) => set({ query })}
-          style={{ flex: 1, minWidth: 180 }}
         />
-        {filters.kind !== 'connector' && filters.kind !== 'theme' && (
+        <div className="hs-market-menus">
+          {filters.kind !== 'connector' && filters.kind !== 'theme' && (
+            <button
+              type="button"
+              className="hs-market-menu-button hs-glassbtn"
+              data-on={filters.category !== null || undefined}
+              onClick={(e) => setMenu(anchorFrom('category', e))}
+            >
+              {filters.category ? CATEGORIES[filters.category] : 'All categories'}
+              <ChevronDownGlyph size={12} />
+            </button>
+          )}
           <button
             type="button"
             className="hs-market-menu-button hs-glassbtn"
-            data-on={filters.category !== null || undefined}
-            onClick={(e) => setMenu(anchorFrom('category', e))}
+            onClick={(e) => setMenu(anchorFrom('sort', e))}
           >
-            {filters.category ? CATEGORIES[filters.category] : 'All categories'}
+            <span>Sort by</span>
+            {MARKET_SORTS.find((s) => s.id === filters.sort)!.label}
             <ChevronDownGlyph size={12} />
           </button>
-        )}
-        <button
-          type="button"
-          className="hs-market-menu-button hs-glassbtn"
-          onClick={(e) => setMenu(anchorFrom('sort', e))}
-        >
-          <span>Sort by</span>
-          {MARKET_SORTS.find((s) => s.id === filters.sort)!.label}
-          <ChevronDownGlyph size={12} />
-        </button>
+        </div>
         {menu?.key === 'category' && (
           <MenuSurface anchor={menu} align="right" maxHeight={420} onDismiss={() => setMenu(null)}>
             <MItem
