@@ -744,7 +744,7 @@ publishing without a person, and themes.
 | 5   | Sign in with GitHub, the submission and the ownership check | agent       | A repository the publisher owns becomes an entry                             |
 | 6   | The release watch and the scan                              | agent       | A release becomes a version, or a finding                                    |
 | 7   | The publisher dashboard                                     | agent       | A publisher reads every finding and presses two buttons                      |
-| 8   | Verified source through GitHub's runners                    | blocked     | A build that matches its source carries the mark                             |
+| 8   | Verified source through GitHub's runners                    | agent       | A build that matches its source carries the mark                             |
 | 9   | The store components                                        | agent       | Browse and detail, host-free, in `packages/ui`                               |
 | 10  | The site's marketplace, rendered live by the api            | agent       | Every listing is a page, indexed, with no deploy                             |
 | 11  | The desktop's store mode                                    | agent       | The foot button opens the same store; the settings page is gone              |
