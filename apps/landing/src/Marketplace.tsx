@@ -34,7 +34,13 @@ function injected(): MarketData | null {
   return script?.textContent ? (JSON.parse(script.textContent) as MarketData) : null;
 }
 
-export function Marketplace({ path }: { path: string }) {
+export function Marketplace({
+  path,
+  onStuck,
+}: {
+  path: string;
+  onStuck: (stuck: boolean) => void;
+}) {
   const [data, setData] = useState<MarketData | null>(injected);
   const [filters, setFilters] = useState<MarketFilters>(() =>
     filtersAt(path, typeof location === 'undefined' ? '' : location.search),
@@ -58,6 +64,7 @@ export function Marketplace({ path }: { path: string }) {
             filters={filters}
             onFilters={change}
             hrefOf={entryHref}
+            onStuck={onStuck}
           />
         )}
       </div>

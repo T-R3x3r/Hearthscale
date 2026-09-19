@@ -209,7 +209,7 @@ function useReveal() {
   }, []);
 }
 
-function Nav({ page }: { page: Page }) {
+function Nav({ page, joined }: { page: Page; joined: boolean }) {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const read = () => setScrolled(window.scrollY > 40);
@@ -218,7 +218,7 @@ function Nav({ page }: { page: Page }) {
     return () => window.removeEventListener('scroll', read);
   }, []);
   return (
-    <header className="site-nav" data-scrolled={scrolled}>
+    <header className="site-nav" data-scrolled={scrolled} data-joined={joined}>
       <div className="site-nav-bar">
         <a href="/" className="site-nav-brand" aria-label="Hearthscale">
           <Lockup />
@@ -1096,6 +1096,8 @@ function App({
   onScheme: (scheme: Scheme) => void;
 }) {
   const [os] = useState<Os | null>(visitorOs);
+  // The Marketplace's bar, stuck under the floating nav, joins it.
+  const [joined, setJoined] = useState(false);
   useReveal();
   useEffect(() => {
     if (page !== 'docs') document.title = PAGE_TITLE[page];
@@ -1119,7 +1121,7 @@ function App({
           <Lockup />
         </a>
       ) : (
-        <Nav page={page} />
+        <Nav page={page} joined={joined} />
       )}
       <main>
         {page === 'home' && (
@@ -1134,7 +1136,7 @@ function App({
         {page === 'download' && <Download />}
         {page === 'account' && <Account />}
         {page === 'publishing' && <Publishing />}
-        {page === 'marketplace' && <Marketplace path={path} />}
+        {page === 'marketplace' && <Marketplace path={path} onStuck={setJoined} />}
         {page === 'marketplace-entry' && <MarketplaceEntry path={path} />}
         {page === 'enterprise' && <Enterprise />}
         {page === 'privacy' && <Legal text={PRIVACY} />}
