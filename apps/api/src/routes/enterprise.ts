@@ -7,8 +7,7 @@ import { perMinute } from '../throttle.js';
  * An organisation's request from the enterprise page: the writer's name,
  * work email and organisation, how many people would use Hearthscale, and
  * a message, passed on to the inbox as one mail with the writer as its
- * reply-to. The page asks first whether the api takes requests at all,
- * which needs mail and an inbox.
+ * reply-to.
  */
 export const enterpriseRouter: Router = Router();
 
@@ -26,10 +25,6 @@ const TEAM_SIZES = [
   'More than 1,000',
   'Not sure yet',
 ];
-
-enterpriseRouter.get('/enterprise/request', (_req, res) => {
-  res.json({ ok: true, enabled: hasInbox() });
-});
 
 enterpriseRouter.post('/enterprise/request', async (req, res) => {
   if (!hasInbox()) return res.status(503).json({ ok: false, error: 'Requests are not taken' });

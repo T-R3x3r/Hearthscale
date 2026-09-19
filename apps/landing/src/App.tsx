@@ -844,7 +844,6 @@ const TEAM_SIZES = [
 ];
 
 function Enterprise() {
-  const [enabled, setEnabled] = useState(true);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -854,12 +853,6 @@ function Enterprise() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    void api('/enterprise/request').then(({ ok, data }) =>
-      setEnabled(ok && (data as { enabled?: boolean } | null)?.enabled === true),
-    );
-  }, []);
 
   const send = async () => {
     setBusy(true);
@@ -933,11 +926,7 @@ function Enterprise() {
         <p className="site-note">
           A feature, a deployment, a question about the licence: write to us.
         </p>
-        {!enabled ? (
-          <p className="site-note">
-            Requests are not taken here yet. Find us on <a href={CONTACT_URL}>{CONTACT_NAME}</a>.
-          </p>
-        ) : sent ? (
+        {sent ? (
           <p className="site-note">Thank you. We reply to {email}.</p>
         ) : (
           <form
