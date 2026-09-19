@@ -3,7 +3,7 @@ title: Build an MCP connector
 description: Expose an independent tool server and connect it to Hearthscale.
 ---
 
-Use MCP when your tools should run as an independent server, potentially usable by other MCP clients too. Use a [Hearthscale plugin](/docs/developers/plugins) when the tools should live in Hearthscale's app lifecycle and use its SDK.
+Use MCP when your tools should run as an independent server, potentially usable by other MCP clients too. Use a [Hearthscale plugin](/docs/developers/extensions/plugins) when the tools should live in Hearthscale's app lifecycle and use its SDK.
 
 Hearthscale connects to local **stdio** servers and remote **Streamable HTTP** servers.
 

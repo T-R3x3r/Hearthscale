@@ -3,20 +3,5 @@
   "description": "Build apps, plugins and connectors",
   "icon": "code-s-slash-line",
   "root": true,
-  "pages": [
-    "first-app",
-    "---Apps---",
-    "manifest",
-    "tools",
-    "permissions",
-    "storage",
-    "ui",
-    "---Extensions---",
-    "plugins",
-    "connectors",
-    "skills",
-    "[Theme authoring](/docs/app/extend/themes)",
-    "---Marketplace---",
-    "publish"
-  ]
+  "pages": ["first-app", "apps", "extensions", "publish"]
 }

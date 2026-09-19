@@ -9,6 +9,20 @@ first, and those dated 2026-09-06 the second.
 
 ## The ask
 
+### Folder-only documentation sidebars — 2026-09-19
+
+Documentation sidebars group pages in collapsible folders. They contain no
+separator headings. Icons identify documentation roots and linked pages;
+ordinary pages and folders have no decorative icons. Developers groups its
+reference pages under Apps, Extensions and Publish to the Marketplace, with
+the first-app walkthrough directly below the root page.
+
+Publishing and Marketplace guides use the same short introductions, numbered
+steps and direct instructions as the desktop and Server guides. Preserve the
+implemented publishing behavior from plan 13 while correcting inaccurate
+instructions against the packer, scanner and registry. Do not change the
+shared renderer or navigation merely to repair content metadata.
+
 ### Task-led desktop, Server and developer guides — 2026-09-18
 
 The public documentation is rewritten around workflows in the implemented

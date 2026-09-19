@@ -4526,3 +4526,10 @@ one component set in `packages/ui` drawn by both hosts, with the filters in one
 horizontal row and no sidebar; the desktop's settings page for it is deleted.
 Paid gating waits on pricing (`docs/SOMEDAY.md`). The look is Simon's design
 pass after the technical build.
+
+### Folder-only documentation sidebars — 2026-09-19
+
+Answered: use collapsible folders, no separator headings, and icons only for
+documentation roots and linked pages. Align Marketplace and publishing prose
+with the desktop guides and check it against the implemented publishing flow.
+Plan 11 records the decision; plan 13 remains the publishing contract.

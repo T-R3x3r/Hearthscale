@@ -5,12 +5,14 @@ description: Create a local theme with CSS, colours and optional assets.
 
 A theme is a folder containing a **manifest.json** and CSS files. Start with a small change, then check it in both light and dark mode.
 
-To install an existing theme, pick it in the [Marketplace](/docs/marketplace) — it lands in your themes folder and follows the version the catalogue lists — or use **Settings → Appearance → Themes folder** and put its extracted folder there.
+Install a theme from the [Marketplace](/docs/marketplace), then choose **Apply**. Marketplace themes receive automatic updates.
+
+To install a local theme, open **Settings → Appearance → Themes folder** and put its extracted folder there.
 
 ## Create the folder {#folder}
 
 ```text
-my-theme/
+soft-corners/
   manifest.json
   theme.css
   light.css

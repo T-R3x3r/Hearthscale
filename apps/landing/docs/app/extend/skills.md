@@ -37,4 +37,4 @@ Mark missing owners and dates as unspecified.
 Finish with questions that still need an answer.
 ```
 
-Restart Hearthscale’s platform after adding the folder, then check Settings → Skills and the skill menu. For supporting files and app-bundled skills, see [Build a skill](/docs/developers/skills).
+Restart Hearthscale’s platform after adding the folder, then check Settings → Skills and the skill menu. For supporting files and app-bundled skills, see [Build a skill](/docs/developers/extensions/skills).

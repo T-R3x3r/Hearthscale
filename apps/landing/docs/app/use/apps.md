@@ -9,7 +9,9 @@ A plugin publishes tools for other apps through a connector. It does not need a 
 
 ## Enable an app {#enable}
 
-An app installed from the [Marketplace](/docs/marketplace) is enabled at once: its page showed every network destination, file access and capability it asks for before you pressed Install. An app that arrives another way — a folder you put in place, or one linked with `hearthscale dev` — waits on its settings page with an enable switch, and the same information to review before you turn it on.
+Review the requested access on an app's [Marketplace](/docs/marketplace) page before choosing **Install**. Marketplace installation enables the app.
+
+For an app added as a local folder or linked during development, open its settings page and use the enable switch. Review its network destinations, file access and capabilities before enabling it.
 
 If the app needs a model, Hearthscale checks its model requirements. Connect a suitable provider if it cannot find one.
 
@@ -31,4 +33,4 @@ Use **Archive** on the app's settings page to restore or delete archived convers
 
 ## Build your own
 
-Start with [Build your first app](/docs/developers/first-app) for a complete local example. See [Plugins](/docs/developers/plugins) if you want to contribute tools to existing apps.
+Start with [Build your first app](/docs/developers/first-app) for a complete local example. See [Plugins](/docs/developers/extensions/plugins) if you want to contribute tools to existing apps.

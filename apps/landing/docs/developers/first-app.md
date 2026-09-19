@@ -123,4 +123,4 @@ Use **Ctrl+C** in the development terminal to stop watching. Disable the app in 
 
 Check the terminal for a manifest or activation error. Confirm that the command linked to the platform used by the desktop. If the app appears but has no model, check **Settings → Providers** for an available tool-capable chat model.
 
-Next: [manifest fields](/docs/developers/manifest), [tool design](/docs/developers/tools), or [turn this into a plugin](/docs/developers/plugins).
+Next: [manifest fields](/docs/developers/apps/manifest), [tool design](/docs/developers/apps/tools), or [turn this into a plugin](/docs/developers/extensions/plugins).

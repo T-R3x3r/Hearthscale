@@ -12,6 +12,12 @@ git history before rendering; a checkout needs its history.
 
 ## Authoring
 
+Group sidebar pages in folders with `meta.json`. Do not use separator headings
+such as `---Apps---`. Icons belong to documentation roots and linked-page
+indicators; ordinary pages and folders have no decorative icons. Keep prose
+task-focused: short introductions, descriptive headings and one action or idea
+per paragraph. Use the same numbered-step layout as the desktop guides.
+
 Use the supported directives listed in packages/ui/src/docs/DocsMarkdown.tsx.
 Nested containers need more colons than their children. A figure wraps an
 ordinary Markdown image and requires a caption; images open at full size.
@@ -35,5 +41,5 @@ and tried through the real product; there is no documentation test runner.
 
 The server/models documentation folder is explicitly unignored: the generic
 models/ rule otherwise hides its sources from git. Never place model weights
-in that folder. CLI and Marketplace contain availability pages until their
-public workflows are ready.
+in that folder. The CLI root covers availability; development and packaging
+commands are documented with their workflows under Developers.

@@ -1,65 +1,57 @@
 ---
 title: Marketplace
-description: What the Marketplace lists, how an install works in one press, how updates arrive, and what the store does and does not assert about a listing.
+description: Find extensions, review their access and keep them up to date.
 ---
 
-The Marketplace is where apps, plugins, connectors and themes come from. It is the same store on [hearthscale.com/marketplace](/marketplace) and behind the **Marketplace** button at the foot of the desktop client's sidebar; the site hands an install to the client, and the client installs.
+Open **Marketplace** at the bottom of Hearthscale's sidebar, or browse the [Marketplace website](/marketplace). Both show the same catalogue. The website opens a listing in the desktop app when you want to install it.
 
-## What it lists {#catalogue}
+## Find an extension {#catalogue}
 
-Four kinds, switched at the top of the store:
+Choose a kind at the top of the store:
 
-| Kind      | What it is                                                                                 |
-| --------- | ------------------------------------------------------------------------------------------ |
-| App       | A workspace with an assistant, a main view, panels or tools, such as Ash.                  |
-| Plugin    | An app that publishes tools for other apps through a connector and has no view of its own. |
-| Connector | A remote service the client signs in to, listed by Hearthscale itself.                     |
-| Theme     | A folder of stylesheets, colourways, icons or fonts for the client's Appearance settings.  |
+| Kind      | Use it for                                            |
+| --------- | ----------------------------------------------------- |
+| App       | An assistant, workspace, main view or panels.         |
+| Plugin    | Tools that other apps can attach through a connector. |
+| Connector | A service integration listed by Hearthscale.          |
+| Theme     | Styles, colourways, icons or fonts.                   |
 
-Apps and plugins carry one to three categories, which the chips under the kind switch filter by. The search field reads names and descriptions, and the sort orders by name, by newest listing, or by most recent release.
+Filter apps and plugins by category, or search names and descriptions. Sort by name, newest listing or most recent release.
 
-Every listing comes from its publisher's own GitHub repository: the icon, the screenshots and the README are the files there at the release, and the download is the release's own asset. The catalogue holds text and a hash, and no copies.
+## Review a listing {#listing}
 
-## A listing's page {#listing}
+A listing shows its publisher, version, screenshots and README. **Free**, **Optional payment** or **Paid** describes its payment requirements; check the README for details.
 
-An entry's page shows the logo, the publisher, the version, the categories and the payment kind — **Free**, **Optional payment** or **Paid**, a disclosure and never a price — then the screenshots, the README, and for an app or a plugin **What it asks for**: one row per consent fact drawn from the manifest, before anything is downloaded. The installer re-derives the same facts from the archive and refuses one that disagrees, so the page and the machine cannot differ.
+For an app or plugin, read **What it asks for** before installing. These permissions come from the manifest. Hearthscale checks that the downloaded package declares the same access.
 
-Under those stands the provenance line, made only of what the entry carries:
+The listing also identifies its repository and licence. Apps, plugins and themes download from their publisher's GitHub releases.
 
-```
-Published by jane · github.com/jane/hearthscale-notes · MIT · 1.2.0 · since 2026-08-20
-```
+## Install an extension {#install}
 
-and the safety line: the date the release was scanned and the words **Nobody has read the source**, or, where the publisher linked their source repository and the build on GitHub's runner matched the release, **Build verified from** that repository.
+Choose **Install** in Hearthscale. On the website, choose **Open in Hearthscale** first.
 
-## Installing {#install}
+Hearthscale downloads and checks the package before installing it. A Marketplace app is enabled as part of installation. Apps with a main view appear in the sidebar; plugins provide tools without adding a main view.
 
-Press **Install** in the client, or **Open in Hearthscale** on the site, which opens the same page in the client. Hearthscale downloads the asset, checks its size and hash against the catalogue, unpacks it aside, reads the manifest again, and puts the folder in place. **An app installed this way is enabled at once** and appears in the sidebar: the page showed every consent fact before the press, so no second card asks again. The four steps are shown as words, **Downloading…**, **Checking…**, **Unpacking…**, **Installed**.
+A connector may need you to sign in before it can be used. For a theme, choose **Apply** to use the appearance settings it provides. Installed themes also appear in **Settings → Appearance**.
 
-A connector is switched on by Install and stays unauthorised until you sign in. A theme lands in your own themes folder; **Apply** on its page wears it on the axes it supplies, and the Appearance page lists it with **From the Marketplace** under its name.
+Recommended extensions appear below the install control. Use **Keep** or **Clear** to choose which ones to include. Kept recommendations install first.
 
-Where an entry recommends others, they are listed under Install with **Clear** and **Keep** on each, and the kept ones install first.
+An internet connection is required to install. You can browse the bundled catalogue on a first run without a connection.
 
-A first run with no network browses the catalogue that ships inside Hearthscale and installs nothing from it: "Hearthscale needs a connection to install this".
+## Get updates {#updates}
 
-## Updates {#updates}
+Opening Marketplace refreshes the catalogue. Hearthscale also checks every six hours while you have extensions installed from it.
 
-Opening the Marketplace fetches a fresh catalogue. After that, Hearthscale re-checks every six hours while something you installed came from it, and never contacts the catalogue otherwise. A listed version that differs from the one on this computer is installed by itself. Where the new version asks for more than you agreed to, the app stops and its settings page shows the difference before it runs again; a theme has nothing to agree to and is replaced silently.
+Available updates install automatically. If an app update asks for more access, the app stops and its settings page shows what changed. Review and accept that access before enabling it again. Theme updates apply without an access request.
 
-An entry its publisher archived or Hearthscale removed leaves the catalogue. What you installed keeps working, and the app's settings page says **No longer listed in the Marketplace**.
+If a publisher archives a listing or Hearthscale removes it, your installed copy keeps working. Its settings page shows **No longer listed in the Marketplace**.
 
-## What the store asserts {#asserts}
+## Understand the scan {#asserts}
 
-Two things, both checkable, and neither a promise of safety: the asset's hash matches what was scanned, and the asset came from a release in the repository the entry names, published by an account that owns it. What carries safety is what you can see: the facts on the page, re-derived by the installer; the sandbox every app runs in; and the scan of the built code every release goes through before it is listed, described under [publishing](/docs/developers/publish#scan). There is no reviewed badge, no rating and no review queue.
+Each published package is scanned before it is listed. The installer checks that its download matches the scanned package's hash.
 
-::::cards{cols="3"}
-:::card{title="Publish to the Marketplace" href="/docs/developers/publish" icon="download-2-line"}
-A repository once, then a release per version.
-:::
-:::card{title="Packaging" href="/docs/developers/publish/packaging" icon="terminal-line"}
-What `hearthscale pack` writes, and the files beside it.
-:::
-:::card{title="Developer policies" href="/docs/developers/publish/policies" icon="shield-check-line"}
-What a listing may and may not do.
-:::
-::::
+**Nobody has read the source** means the automated scan checked the built package. **Build verified from** means a separate build from the linked source matched the release. Neither label is a security endorsement.
+
+Read the requested access and the publisher's information before installing. See [the publishing guide](/docs/developers/publish#scan) for what the scan checks.
+
+Building an extension? Follow [Publish to the Marketplace](/docs/developers/publish).

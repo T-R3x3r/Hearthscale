@@ -18,7 +18,7 @@ Use **packages/app-sdk/app.schema.json** in the source checkout as the complete 
 | description | A short explanation of the app.                                      |
 | icon        | An icon file within the app folder.                                  |
 
-Use optional author, homepage and license fields to identify the publisher and terms for the extension. A Marketplace listing also needs **categories**, one to three from the store's list, and **payment**, one of `free`, `optional` or `paid`; see [packaging](/docs/developers/publish/packaging#app).
+Use optional author, homepage and license fields to identify the publisher and terms for the extension. A Marketplace listing requires an icon, description, licence, one to three **categories** and a **payment** kind. See [packaging](/docs/developers/publish/packaging#app) for the accepted values.
 
 ## Fixed entry points
 
@@ -45,7 +45,7 @@ For a host-drawn transcript, declare **contributes.main.kind: "core-session"**. 
 
 **disclosures.network** lists network destinations. **disclosures.pathsOutsideDataRoot** describes outside paths the app may request. A disclosure is not a filesystem grant: users still decide which resources to grant.
 
-See [permissions for extensions](/docs/developers/permissions).
+See [permissions for extensions](/docs/developers/apps/permissions).
 
 ## Tools and connectors
 

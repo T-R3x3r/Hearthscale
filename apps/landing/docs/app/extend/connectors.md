@@ -51,4 +51,4 @@ A plugin has its own enable switch in Settings. Disabling the publisher makes it
 
 **Disconnect** stops a connector. **Reconnect** retries a failed connection. **Remove** removes its configuration. To take access away from one app, remove that app's attachment or revoke its grant in [Permissions](/docs/app/settings/permissions#access).
 
-Building a connector? Start with [developer documentation](/docs/developers/connectors).
+Building a connector? Start with [developer documentation](/docs/developers/extensions/connectors).
