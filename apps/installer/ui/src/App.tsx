@@ -1,16 +1,10 @@
 /**
- * The installer's window: the walkthrough every host of this flow draws,
- * as the whole of the window under the grab bar — the window is the card.
- * The first card takes the install folder, and its forward press starts
- * the run. The crate runs it and emits a `step` for every stage it enters:
- * the package's stages on the second card, the offer the survey earns on
- * the third, whose answer is the window's, and the downloads agreed to on
- * the fourth. The last step it can emit is a failure the card of its stage
- * names. The run is the crate's, so a window that opens — or reopens,
- * after WebView2 has reclaimed it — reads the step it has reached and
- * follows from there. The product's name, the folder it offers and the
- * cards after the last come from the crate too: one renderer serves both
- * downloads.
+ * The installer's window: the walkthrough as the whole of the window
+ * under the grab bar. The crate runs the install and emits a `step` for
+ * every stage; the window reads the step reached and follows from there,
+ * so one that reopens after WebView2 reclaimed it lands where the run is.
+ * The product's name, the folder offered and the cards after the last
+ * come from the crate too: one renderer serves both downloads.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { listen } from '@tauri-apps/api/event';

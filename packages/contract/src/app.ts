@@ -1,5 +1,5 @@
 /**
- * The app contract's shared shapes (`docs/PLATFORM.md` §7). An app is a
+ * The app contract's shared shapes. An app is a
  * folder under `<data>/apps/<id>/` with fixed file names — `app.json`
  * (this schema), an optional CommonJS `backend.js`, an optional ES-module
  * `ui.js` with `ui.css`, `skills/`, `prompt/`, `assets/`, and the
@@ -9,8 +9,8 @@
  *
  * The manifest declares every id a client must draw; code only binds an
  * implementation to a declared id. `mutating` and `outbound` on a tool are
- * consented facts: the user saw them on the enable card, they are believed
- * (rule 7), and registration cannot lower them.
+ * consented facts: the user saw them on the enable card, they are believed,
+ * and registration cannot lower them.
  */
 
 import type { ModelCard, ModelKind } from './control.ts';
@@ -255,7 +255,7 @@ export interface AppManifest {
   recommends?: string[];
   /** File-format readers the app contributes behind the core `read`. */
   formats?: { id: string; title: string; extensions?: string[]; magic?: string }[];
-  /** An app-backed connector this app publishes (§7.11): its declared
+  /** An app-backed connector this app publishes: its declared
    *  `tools` become the connector's tool list, other apps attach it like any
    *  connector, and its lifecycle is the app's enablement. */
   publishes?: { connector: string };

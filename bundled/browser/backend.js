@@ -1,24 +1,15 @@
 'use strict';
 /* global window, document */
 /**
- * The browser plugin's backend half (§7.11): the browser-use action set
- * over the shell's own Chromium. The backend never touches a page itself —
- * each tool emits one command on the event stream, the client that owns
- * the session's tab executes it in the visible (or headless) webview, and
- * the result comes back over the app call pipe. That seam is why the tab
- * and the tools may sit on different machines.
- *
- * The page reaches the model as an indexed state: every visible
- * interactive element near the viewport carries a number, and the actions
- * take that number. The functions under "page scripts" run inside the
- * page, serialized through the surface's evaluate command; they reach
- * only `window` and `document`, never this file's scope, and they answer
- * with JSON the surface carries back.
- *
+ * The browser plugin's backend half: the browser-use action set over the
+ * shell's own Chromium. The backend never touches a page itself — each
+ * tool emits one command on the event stream, the client that owns the
+ * session's tab executes it, and the result comes back over the app call
+ * pipe, so the tab and the tools may sit on different machines. The page
+ * reaches the model as an indexed state, and the functions under "page
+ * scripts" run inside the page, reaching only `window` and `document`.
  * A bot check is never defeated: a challenge page raises the handoff ask,
- * the human takes the tab, and the command runs again. Page content
- * carries a gate the core holds against the calling app's per-origin
- * grant.
+ * the human takes the tab, and the command runs again.
  */
 const { defineApp, p } = require('@hearthscale/app');
 
@@ -845,7 +836,7 @@ module.exports = defineApp({
           });
       });
 
-    // The handoff (§7.11): a challenge goes to the human with the visible
+    // The handoff: a challenge goes to the human with the visible
     // tab; on "done" the same command runs once more.
     const guarded = async (sessionId, op, args) => {
       let out = await send(sessionId, op, args);

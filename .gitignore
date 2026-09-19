@@ -27,9 +27,8 @@ coverage/
 playwright-report/
 test-results/
 
-# Rust / Cargo / Tauri (client/*)
+# Rust / Cargo / Tauri
 target/
-client/app/gen/
 
 # Model weights & inference binaries (never commit these)
 *.gguf
@@ -37,18 +36,13 @@ models/
 !apps/landing/docs/server/models/
 sidecar-bin/
 
-# design-sync (Claude Design system sync) — staged scripts, build output and
-# machine-local verification state. The durable inputs under .design-sync/
-# (config.json, NOTES.md, conventions.md, previews/) ARE committed.
+# design-sync: staged scripts and machine-local state. The inputs under
+# .design-sync/ (config.json, NOTES.md, conventions.md, previews/) are
+# committed.
 .ds-sync/
-ds-bundle/
 .design-sync/.cache/
 .design-sync/learnings/
 .design-sync/node_modules
-
-# Design handoffs live beside the repo while an implementation is read from
-# them; they are references, not source, and are not ours to ship.
-Hearthscale Agent Interface Design/
 
 # Electron build output
 apps/desktop/out/

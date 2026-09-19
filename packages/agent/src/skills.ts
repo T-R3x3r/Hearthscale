@@ -1,5 +1,5 @@
 /**
- * Agent Skills (`docs/PLATFORM.md` §7.3): progressive-disclosure folders of
+ * Agent Skills: progressive-disclosure folders of
  * `<name>/SKILL.md` in the published format. Only name and description
  * enter the prompt; the body arrives as a tool result when the model reads
  * the skill's handle. Unknown frontmatter keys are accepted and ignored,

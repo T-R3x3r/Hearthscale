@@ -39,13 +39,13 @@ export interface ConsentBrokerOptions {
   grants: GrantStore;
   levels: LevelStore;
   authority: AuthorityLog;
-  /** The deny-read set (§4.4): reading inside always asks. */
+  /** The deny-read set: reading inside always asks. */
   denyRead: string[];
   /** Paths no tool may write into, whatever the level says: the platform
    *  data root and the plugins folder. */
   denyWrite: string[];
   emit: (event: PlatformEvent) => void;
-  /** Whether the machine's sandbox holds writes and network (§9); the
+  /** Whether the machine's sandbox holds writes and network; the
    *  ladder's step 4 and the "unsandboxed" label both read it. */
   sandboxEnforced: () => boolean;
   /** Apps under their own sandbox: their reads ask like their mutations,
@@ -250,7 +250,7 @@ export class ConsentBroker {
       if (!denyRead) {
         // 5. A tool that changes nothing and sends nothing runs silently,
         // unless the app authored its own sandbox, whose every tool is
-        // ask-tier (§9). An app tool’s flags are its manifest’s consented
+        // ask-tier. An app tool’s flags are its manifest’s consented
         // facts, and the silence they buy is recorded as the manifest’s
         // doing.
         if (!own && !tool.mutating && !tool.outbound) {
@@ -264,7 +264,7 @@ export class ConsentBroker {
           return this.gateConnector(appId, tool.connector, tool.definition.name, sessionId, signal);
         }
         // 7. Under an enforced quiet sandbox, the shell runs silently: a
-        // process that cannot write or connect is a read (§9). The tool
+        // process that cannot write or connect is a read. The tool
         // itself raises the violation card when the fence pushes back.
         if (command !== null && this.options.sandboxEnforced()) {
           return { run: true, by: 'sandbox' };

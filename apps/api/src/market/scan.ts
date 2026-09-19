@@ -19,7 +19,7 @@ import type { ScanFinding } from '@hearthscale/db';
 import { folderAt, rawAddress, type GitHubRelease, type GitHubRepo } from './github.js';
 
 /**
- * The scan (`docs/launch/13-marketplace.md` D6): one zip of a release,
+ * The scan: one zip of a release,
  * read as the built code the machine will run, against the archive rules,
  * the manifest, the imports it may take, the code it may not run, the
  * hosts it discloses, concealment, and the pictures and text beside it in

@@ -1,5 +1,5 @@
 /**
- * The app realm's one bridge (`docs/PLATFORM.md` §7.4): exactly `call`,
+ * The app realm's one bridge: exactly `call`,
  * `events`, `session`, `storage`, `roots`, `open` and `panels`, each
  * already scoped to this app in the main process. The token never enters
  * this world; the main process stamps every app-originated request with

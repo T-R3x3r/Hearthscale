@@ -49,7 +49,7 @@ import { MODEL_TABLE } from './model-table.ts';
 import { inferenceDataRoot } from './paths.ts';
 import type { SecretStore } from './secrets.ts';
 
-/** No chunk for this long aborts a model stream (§10): a provider that
+/** No chunk for this long aborts a model stream: a provider that
  *  slept on another machine ends the turn instead of hanging it. */
 const IDLE_DEADLINE_MS = 60_000;
 
@@ -1617,7 +1617,7 @@ export class HttpProvider implements InferenceProvider, ImageProvider {
    *  token counts arrive on a chunk of their own after the reply has
    *  finished.
    *
-   *  An idle deadline (§10) covers a provider that went to sleep on
+   *  An idle deadline covers a provider that went to sleep on
    *  another machine: with no chunk for `IDLE_DEADLINE_MS` the request
    *  aborts and the turn ends with a named error, instead of hanging
    *  forever on a stream that will never produce a token. */

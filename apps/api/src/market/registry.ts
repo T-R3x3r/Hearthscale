@@ -20,7 +20,7 @@ import { scanAsset } from './scan.js';
 import { dispatchVerify, readVerifications } from './verify.js';
 
 /**
- * The registry (`docs/launch/13-marketplace.md` D3, D5): a repository
+ * The registry: a repository
  * becomes one entry per package it releases, a five-minute conditional
  * poll notices a release, and a scan that fails withholds that version
  * and leaves the listed one standing.

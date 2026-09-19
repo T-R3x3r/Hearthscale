@@ -1,10 +1,7 @@
 /**
- * The panel: one schedule to read and change, or a new one to make.
- * Remove above an existing one, the title and the prompt, then Details
- * and Frequency as rows with pickers, Save where a field changed, and the
- * runs the schedule had. A declared schedule's fields read and change
- * nothing, since they are its manifest's; pausing is the list's, from a
- * row's menu.
+ * The panel: one schedule to read and change, or a new one to make. A
+ * declared schedule's fields read and change nothing, since they are its
+ * manifest's.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AppClient } from '@hearthscale/app';

@@ -1,17 +1,9 @@
 /**
  * The sidebar: the enabled apps, each opening its projects and sessions
- * behind the app row. A project is a folder that holds sessions; loose
- * sessions follow the projects. Wide 236px ↔ rail 60px; the shell root's
- * data-collapsed drives the width transition. App rows never navigate —
- * sessions do; rail icons navigate directly.
- *
- * Rows select: a plain click opens one, Shift extends, Ctrl toggles. A
- * selection drags — hand-rolled on mouse events, so a row that leaves the
- * rendered window mid-drag changes nothing — onto a project, the app row,
- * or between two rows. An app row drags too, to re-rank the app: every
- * session block closes for the while, the dragged row keeps its place and
- * the others gather around it, then slide aside as it passes; on release
- * it settles into its slot and the blocks reopen.
+ * behind the app row. Rows select and drag onto a project, the app row,
+ * or between two rows; an app row drags to re-rank the app. The drag is
+ * hand-rolled on mouse events, so a row that leaves the rendered window
+ * mid-drag changes nothing.
  */
 import {
   useEffect,

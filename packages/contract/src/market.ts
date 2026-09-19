@@ -1,5 +1,5 @@
 /**
- * The marketplace (`docs/launch/13-marketplace.md`): one catalogue of four
+ * The marketplace: one catalogue of four
  * kinds — an app, a plugin, a connector and a theme — the categories a
  * listing may name, the payment kinds it discloses, and the theme
  * manifest with the lint every theme sheet must pass. The api writes the

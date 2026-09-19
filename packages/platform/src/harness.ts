@@ -1,5 +1,5 @@
 /**
- * The tool-definition budget (§8), measured against the card the turn runs
+ * The tool-definition budget, measured against the card the turn runs
  * on. Every definition rides every request, so the whole set must fit a
  * fixed fraction of that model's window: the mandatory block — the core
  * tools plus the app's own — clears the floor by itself, and what remains

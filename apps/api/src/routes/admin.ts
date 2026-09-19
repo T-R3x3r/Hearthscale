@@ -9,7 +9,7 @@ export const adminRouter: Router = Router();
 /**
  * The operator surface behind `/admin`: accounts and roles, nothing else.
  * Whether a zero-knowledge product should have an operator console at all is
- * an open decision (`docs/PLATFORM.md` §14); until it is made, this reports
+ * an open decision; until it is made, this reports
  * on accounts, never on activity or content.
  *
  * **Every route is gated server-side.** `requireAdmin` is the control, and it

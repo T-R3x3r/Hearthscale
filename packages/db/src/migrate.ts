@@ -11,15 +11,14 @@ export const MIGRATIONS_DIR = fileURLToPath(new URL('../drizzle', import.meta.ur
 const MIGRATION_LOCK_KEY = 'hearthscale.migrations';
 
 /**
- * Apply every outstanding migration. Idempotent, so it is safe to call on every
- * container start — which is how it runs in production.
+ * Apply every outstanding migration. Idempotent, so the api calls it on
+ * every start.
  *
- * Both the API and the broker call this at boot, and a deploy starts them at
- * the same time. Drizzle's migrator takes no lock of its own: two processes
- * can read the journal concurrently, both see the same pending migration, and
- * both try to apply it — the slower one then dies at boot on "already
- * exists". The advisory lock serialises them; the second holder re-reads a
- * journal the first has already advanced and applies nothing.
+ * Drizzle's migrator takes no lock of its own: two api processes starting
+ * together would both read the same pending migration and both try to
+ * apply it, and the slower one would die on "already exists". The advisory
+ * lock serialises them; the second holder re-reads a journal the first has
+ * already advanced and applies nothing.
  *
  * The lock is taken on a dedicated connection held for the whole run, because
  * advisory locks are per-session — a pooled query could lock on one

@@ -7,7 +7,7 @@ import { repository } from './github.js';
 import type { EntryRow } from './registry.js';
 
 /**
- * Build verification (`docs/launch/13-marketplace.md` D7): a publisher
+ * Build verification: a publisher
  * links a source repository, public or private, on which they installed
  * the Hearthscale GitHub App. For every listed version from then on the
  * api starts a run in the verify repository, where GitHub's own runner

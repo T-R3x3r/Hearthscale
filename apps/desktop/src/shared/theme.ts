@@ -1,20 +1,11 @@
 /**
- * The theme folder: what one holds, how a named folder is found, and the
- * checks every sheet in it must pass.
- *
- * A theme is a folder holding `manifest.json` — the contract's theme
- * manifest, whose `id` equals the folder name — and any of `theme.css`
- * (the shape), `light.css` and `dark.css` (the colours of one scheme
- * each), `icons/` and `fonts/`. The files present decide which pickers
- * offer the folder; nothing is declared. Folders are looked up in each
- * directory given, in order, and **the first directory is the user's
- * own** — a folder found there carries `user`, so it can be removed from
- * its tile.
- *
- * A sheet that fails the contract's lint, or a scheme sheet whose frame
- * tokens the window cannot read, leaves its reasons in `problems`, naming
- * the file and the line: the folder is still listed, so the reason can be
- * read, and nothing that carries a problem is worn.
+ * The theme folder: a folder holding `manifest.json`, whose `id` equals
+ * the folder name, and any of `theme.css`, `light.css`, `dark.css`,
+ * `icons/` and `fonts/`. The files present decide which pickers offer
+ * the folder. Folders are looked up in each directory given, in order,
+ * and the first directory is the user's own, so a folder found there can
+ * be removed from its tile. A sheet that fails the lint leaves its
+ * reasons in `problems`; the folder is still listed and never worn.
  */
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,16 +1,10 @@
 /**
- * The agent-driven browser (§7.11): executes the browser app's commands
- * as they arrive on the event stream, against the session's tab, and
- * answers over the app call pipe. The commands are only what needs the
- * webview or the shell — the tab lifecycle, navigation, waiting for the
- * page to settle, running a script, and capturing the page; every piece
- * of page logic is a script the app sends. The agent browses quietly in a
- * hidden window on the one profile until the user asks to see the page;
- * a shown tab in the session on screen drives the right panel's own
- * webview in front of the user, and a session not on screen keeps to the
- * hidden window, so nothing steals focus. Every result carries the landed
- * URL and whether the profile holds an `httpOnly` cookie for its origin —
- * the measurement the core's per-app browser-profile grant holds against.
+ * The agent-driven browser: executes the browser app's commands as they
+ * arrive on the event stream, against the session's tab, and answers over
+ * the app call pipe. Only what needs the webview or the shell is a
+ * command; every piece of page logic is a script the app sends. A session
+ * not on screen, or a headless open, drives a hidden window on the same
+ * profile, so nothing steals focus.
  */
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { PlatformEvent } from '@hearthscale/contract';
@@ -41,7 +35,7 @@ export interface Drivable {
 export type DrivenWebview = HTMLElement & Drivable;
 
 /** A session not on screen, or a `headless` open, drives a hidden window
- *  in the main process on the persistent profile (§7.11) — reliable where
+ *  in the main process on the persistent profile — reliable where
  *  an offscreen guest is not. This proxy makes that window look like a
  *  webview to the command logic; url and title are cached from each op. */
 class HeadlessProxy implements Drivable {
@@ -253,7 +247,7 @@ export function useBrowserDriver(bridge: DriverBridge): ReactNode {
         driven.current.set(sessionId, binding);
       } else if (!binding) {
         // The user's own open tab is theirs to hand over: asking about a
-        // page adopts the tab in front of them (§7.11).
+        // page adopts the tab in front of them.
         const panel = b().getPanel(sessionId);
         const adopted =
           panel.tabs.find((t) => t.id === panel.active && t.kind === 'browser' && t.url) ??
@@ -351,7 +345,7 @@ export function useBrowserDriver(bridge: DriverBridge): ReactNode {
     });
   }, []);
 
-  // The offscreen drive lives in the main process now, so the driver
-  // renders nothing; the panel owns every on-screen webview.
+  // The offscreen drive lives in the main process, so the driver renders
+  // nothing; the panel owns every on-screen webview.
   return null;
 }

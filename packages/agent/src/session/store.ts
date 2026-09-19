@@ -105,21 +105,13 @@ export class SessionLogStore {
   }
 
   /**
-   * Boot: move a pre-log store aside, sweep interrupted deletes, then
-   * reconcile the index against the files — `stat` every session, re-read
-   * only the ones whose size differs. Service is not blocked; the
-   * reconcile runs chunked and reports progress.
+   * Boot: sweep interrupted deletes, then reconcile the index against the
+   * files — `stat` every session, re-read only the ones whose size
+   * differs. Service is not blocked; the reconcile runs chunked and
+   * reports progress.
    */
   async init(): Promise<void> {
     await mkdir(this.root, { recursive: true });
-
-    // A directory of whole-session JSON files is the pre-log store. It is
-    // read by no code path — there is no import — and left for the user.
-    const names = await readdir(this.root, { withFileTypes: true });
-    if (names.some((n) => n.isFile() && n.name.endsWith('.json'))) {
-      await rename(this.root, `${this.root}.pre-log`);
-      await mkdir(this.root, { recursive: true });
-    }
 
     // An interrupted delete resumes: the folder was renamed before removal.
     for (const n of await readdir(this.root, { withFileTypes: true })) {

@@ -107,7 +107,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
   /** Whether the persistent profile holds an `httpOnly` cookie for an
-   *  origin, so a read of it travels as the profile (§7.11). */
+   *  origin, so a read of it travels as the profile. */
   browserAuthenticated: (origin: string): Promise<boolean> =>
     ipcRenderer.invoke('hs:browser-authenticated', origin),
   /** A driven tab's screenshot as base64 PNG, captured in the main
@@ -115,8 +115,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
   browserCapture: (webContentsId: number): Promise<string | null> =>
     ipcRenderer.invoke('hs:browser-capture', webContentsId),
   /** The headless browser: navigate and run script in a hidden window on
-   *  the persistent profile, for a `headless` open or an unviewed session
-   *  (§7.11). Returns the landed url, title and webContents id. */
+   *  the persistent profile, for a `headless` open or an unviewed
+   *  session. Returns the landed url, title and webContents id. */
   hbNavigate: (
     sessionId: string,
     url: string,

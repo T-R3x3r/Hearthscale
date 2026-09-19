@@ -74,9 +74,9 @@ const BRIDGE_CALL_SEC = 900;
 
 /** The vendor's own features that let its process act on this machine —
  *  its shells, the image it reads off disk, and the commands its
- *  configuration hooks run. Each is off for every thread: §2 rule 1 says
- *  the process holding the model executes nothing, and the tools the
- *  bridge serves are the turn's only way to act. A name the installed CLI
+ *  configuration hooks run. Each is off for every thread: the process
+ *  holding the model executes nothing, and the tools the bridge serves
+ *  are the turn's only way to act. A name the installed CLI
  *  does not know is ignored by it. */
 const DISABLED_FEATURES = [
   'shell_tool',
@@ -491,7 +491,7 @@ export class CodexProvider implements InferenceProvider {
     for (const watcher of [...this.watchers]) watcher(message);
   }
 
-  /** §2 rule 1: the process holding the model executes nothing. Each of
+  /** The process holding the model executes nothing. Each of
    *  the agent's approval requests is refused in the shape that request
    *  takes, and a request with no refusal shape is refused as an error.
    *  The one thing that is not refused is a call on the turn's own tool

@@ -1,5 +1,5 @@
 /**
- * Prompt composition (`docs/PLATFORM.md` §7.3): a fixed, core-owned
+ * Prompt composition: a fixed, core-owned
  * segment order, most-stable first, so the shared prefix stays
  * byte-identical across turns and activation costs no re-prefill. There
  * is no user-editable base prompt; document content is data, never

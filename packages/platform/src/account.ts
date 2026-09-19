@@ -1,5 +1,5 @@
 /**
- * The account link client (`docs/launch/03-account-and-pairing.md` §C):
+ * The account link client:
  * this platform's half of a device link. The linked identity is the
  * machine's iroh key, and the endpoint id the row names is derived from
  * the same 32 bytes with `node:crypto` — so linking binds no listener.

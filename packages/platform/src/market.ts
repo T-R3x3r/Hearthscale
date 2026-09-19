@@ -1,19 +1,13 @@
 /**
- * The catalogue (`docs/launch/07-plugins-connectors-marketplace.md` D1, D2):
- * the seed the build ships, the conditional GET that replaces it wholesale,
- * and `<data>/market.json`, which holds the copy in force, its `ETag`, when
- * it was fetched and the ids this machine took from it.
- *
- * A listing is not an install, so a machine with no network browses the seed.
- * The periodic fetch runs only while something here came from the catalogue,
- * so a machine that installs nothing never contacts the host at all.
- *
- * An install enables what it installed, since the store page showed every
- * consent fact before the press and the installer refused an entry whose
- * facts disagree with the manifest. A fetched catalogue that lists a
- * different version of something installed from it installs that version
- * the same way; where its facts widened, the supervisor parks the app for
- * review as it does for any changed manifest.
+ * The catalogue: the seed the build ships, the conditional GET that
+ * replaces it wholesale, and `<data>/market.json`, which holds the copy
+ * in force. A machine with no network browses the seed, and the periodic
+ * fetch runs only while something here came from the catalogue. An
+ * install enables what it installed: the store page showed every consent
+ * fact before the press, and the installer refuses an entry whose facts
+ * disagree with the manifest. A fetched catalogue that lists another
+ * version of something installed from it installs that version the same
+ * way.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';

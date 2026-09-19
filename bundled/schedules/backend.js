@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The Schedules app's backend (§7.9, §7.11): the authoring surface for a
+ * The Schedules app's backend: the authoring surface for a
  * timer the core keeps. Its four tools serve agents — the core resolves
  * the subject from the running call, so a trigger created through a tool
  * belongs to the app whose turn called it, fires in that app's agent, and

@@ -1,8 +1,7 @@
 /**
- * The image specialist as a tool: the router shape in v0, where the chat
- * model's tool call IS the specialist dispatch (the contract carries
- * specialist calls as tool-call output). Generation is local and writes
- * only into the session's own artifacts — a silent read-class action.
+ * The image specialist as a tool: the chat model's tool call is the
+ * dispatch. Generation writes only into the session's own artifacts, so
+ * it is a silent read-class action.
  */
 import { imageMarker } from '@hearthscale/contract';
 import type { ImageProvider, Tool } from '../types.ts';

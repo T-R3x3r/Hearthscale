@@ -1,5 +1,5 @@
 /**
- * The pairing broker (`docs/PLATFORM.md` §4.2): a ticket the platform
+ * The pairing broker: a ticket the platform
  * shows, a dial the surface makes over the ungated pairing ALPN, and a
  * fingerprint the person at the platform machine confirms by hand. A
  * photographed QR pairs nobody; the confirm is the trust act.

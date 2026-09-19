@@ -1,5 +1,5 @@
 /**
- * The `hearthscale` CLI (`docs/PLATFORM.md` §7.6): the developer loop and
+ * The `hearthscale` CLI: the developer loop and
  * the person-run checks. It finds the running daemon through the
  * discovery file and the keychain token; `dev` starts a scratch daemon
  * when none runs.

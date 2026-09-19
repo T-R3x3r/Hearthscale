@@ -1,5 +1,5 @@
 /**
- * What an app's `ui.js` receives (`docs/PLATFORM.md` §7.4): the object the
+ * What an app's `ui.js` receives: the object the
  * realm's boot script hands to its default export. A realm draws one slot
  * at a time — the main view, or one panel with the instance key of a
  * many-instance panel — and the page registers a renderer per slot. The

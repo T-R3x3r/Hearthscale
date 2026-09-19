@@ -1,25 +1,13 @@
 /**
- * The scheduler and heartbeat (`docs/PLATFORM.md` §7.9): the core owns
- * the timer and the durable record, so a lazily-started app's trigger
- * fires without the app running first. An app declares triggers in its
- * manifest and may create, retime and remove its own at runtime under one
- * grant; every trigger carries a time zone, and `catchUp` decides once
- * after a long sleep and never replays a backlog.
- *
- * A fire drives one turn in a fresh or named session under the app's
- * principal; the entry's origin is `scheduler` or `heartbeat`, and the
- * app's skip applies to it like any of its turns. One fire of a trigger
- * runs at a time, and a surface can stop it. Every fire is recorded as a
- * run, the newest fifty per trigger, so a surface can read what a
- * schedule did and where.
- *
- * A declared trigger's rhythm and words are its manifest's, re-derived at
- * every load; its pause, its removal and its last fire are the record's,
- * kept by id beside the created triggers.
- *
- * The timers suspend as one when no enabled app holds `scheduler.all`,
- * which is the capability the app that lists and authors every schedule
- * holds, and resume with the usual catch-up when one does again.
+ * The scheduler and heartbeat: the core owns the timer and the durable
+ * record, so a lazily-started app's trigger fires without the app
+ * running first. Every trigger carries a time zone, and `catchUp` decides
+ * once after a long sleep and never replays a backlog. A fire drives one
+ * turn under the app's principal; one fire of a trigger runs at a time.
+ * A declared trigger's rhythm and words are its manifest's, re-derived
+ * at every load; its pause, its removal and its last fire are the
+ * record's. The timers suspend as one while no enabled app holds
+ * `scheduler.all`.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { Cron } from 'croner';

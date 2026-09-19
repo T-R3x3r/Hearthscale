@@ -1,5 +1,5 @@
 /**
- * The app supervisor (`docs/PLATFORM.md` §7): finds app folders, holds the
+ * The app supervisor: finds app folders, holds the
  * catalog, forks one host per running app behind the Node permission
  * fence, believes each manifest's consented facts, and answers the
  * runtime capabilities an app's `ctx` reaches over the fork channel.
@@ -123,7 +123,7 @@ interface HostHandle {
     found: SkillIndexEntry[];
     collisions: SkillCollision[];
   };
-  /** Format ids the app's backend registered a live reader for (§7.10). */
+  /** Format ids the app's backend registered a live reader for. */
   readers: Set<string>;
 }
 
@@ -211,7 +211,7 @@ export class AppSupervisor {
   private readonly skillHandles = new Map<string, string>();
   /** Transient handles minted for a reader invocation: the reader's
    *  backend pulls the bytes back through `files.bytes` without ever
-   *  touching a path (§7.10). */
+   *  touching a path. */
   private readonly readerHandles = new Map<string, string>();
   /** The session of the turn currently driving each app, so an ask raised
    *  as the app activates carries it and renders inline. */
@@ -1048,7 +1048,7 @@ export class AppSupervisor {
     return { path: doc.path, provider: doc.provider };
   }
 
-  /** Every tool of an app under its own sandbox is ask-tier (§9). */
+  /** Every tool of an app under its own sandbox is ask-tier. */
   ownSandbox(id: string): boolean {
     return this.records.get(id)?.manifest.sandbox === 'own';
   }
@@ -1231,7 +1231,7 @@ export class AppSupervisor {
       return { name: 'bash' };
     });
 
-    // The §7.3 sandbox surface: exec runs one command under this app's
+    // The sandbox surface: exec runs one command under this app's
     // quiet policy; a provider registration is diagnostics the settings
     // page shows, never authority.
     on('sandbox.exec', (params: { argv?: string[]; cwd?: string }) => {
@@ -1520,7 +1520,7 @@ export class AppSupervisor {
     });
 
     // A reader's backend pulls the bytes of the file it is reading, by the
-    // transient handle the core minted for the invocation (§7.10). Skill
+    // transient handle the core minted for the invocation. Skill
     // and attachment handles resolve here too, so a reader may read any
     // file the core already hands it.
     on('files.bytes', async (params: { handle: string; offset?: number; length?: number }) => {
@@ -1537,7 +1537,7 @@ export class AppSupervisor {
       return slice.toString('base64');
     });
 
-    // A reader registration (§7.10): the backend implemented a declared
+    // A reader registration: the backend implemented a declared
     // format id. It serves the app's own reads at once; serving every
     // app's reads needs a promotion the user grants in settings.
     on('readers.register', (params: { id: string }) => {
@@ -1602,7 +1602,7 @@ export class AppSupervisor {
         throw new Error('"notify" must be "all", "failures" or "none"');
     };
 
-    // The scheduler (§7.9). The subject of a `schedule.*` call is the app
+    // The scheduler. The subject of a `schedule.*` call is the app
     // whose turn reached this host: a published tool schedules for its
     // caller, so the trigger runs in an agent that exists and the card and
     // the grant name that caller. It is read from the running call and
@@ -1877,7 +1877,7 @@ export class AppSupervisor {
     return outcome.value;
   }
 
-  // ---- Readers (§7.10) --------------------------------------------------
+  // ---- Readers ----------------------------------------------------------
 
   /** An app's reader claims, each extension to the format id that serves
    *  it. A core reader's extension (`.pdf`) is never an app's to claim. */
@@ -2027,7 +2027,7 @@ export class AppSupervisor {
     this.options.emit({ type: 'grant/changed' });
   }
 
-  // ---- Published connectors (§7.11) --------------------------------------
+  // ---- Published connectors ----------------------------------------------
 
   /** The tool list of an app-backed connector: the manifest's declared
    *  tools (the consented names, descriptions and flags) with the
@@ -2051,7 +2051,7 @@ export class AppSupervisor {
   /** Runs one published tool in the providing app's backend for another
    *  app's agent. The result may carry an origin gate the client measured:
    *  a read of a signed-in origin waits on the caller's per-origin
-   *  `origin.read` grant, asked once and durable (§7.11). */
+   *  `origin.read` grant, asked once and durable. */
   async executePublished(
     app: string,
     name: string,

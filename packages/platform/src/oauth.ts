@@ -1,5 +1,5 @@
 /**
- * The validated OAuth relay for HTTP connectors (`docs/PLATFORM.md` §8).
+ * The validated OAuth relay for HTTP connectors.
  * The surface owns the loopback listener and the browser; the daemon owns
  * discovery, client identity, PKCE and the redemption, so the verifier
  * never leaves it. One single-use `loginId` binds `redirectUri`, `state`,

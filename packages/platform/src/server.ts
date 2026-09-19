@@ -1,73 +1,12 @@
 /**
- * The session API: one Hono app on a loopback listener. Every surface —
- * the desktop renderer, a paired remote surface later — is a client of
- * this one API, and every request carries a principal resolved from the
- * channel it arrived on: today the keychain token names the local surface.
+ * The session API: one Hono app on a loopback listener. Every surface is
+ * a client of this one API, and every request carries a principal
+ * resolved from the channel it arrived on.
  *
  * The durable log and the event stream are the same object: each appended
  * entry gets a global `seq` and rides the stream as an `entry` frame, and
  * `GET /event?after=<seq>` replays from the index. Everything else on the
  * stream is transient; a reconnecting client refetches state instead.
- *
- * Routes (all under the bearer token except the pre-auth GETs `/hello`,
- * `/realm/:id`, `/artifact/:id`, `/app/:id/ui/*` and `/ui/*` — the last
- * four load into an app's WebContentsView, which sends no header):
- *   GET  /hello                    { api, instanceId }; the full payload with auth
- *   GET  /app                      the app catalog; enable, disable, revoke, dev-link
- *   DELETE /app/:id                remove the folder; what the app learned survives
- *   POST /session                  { app? } — create a session
- *   GET  /session?app&updatedAfter summaries from the index, newest first
- *   GET  /session/:id              one summary
- *   GET  /session/:id/entries      NDJSON; ?after=<seq>, ?path=leaf
- *   POST /session/:id/message      { text, attach?, model?, expectedLeaf? } — start or steer a turn
- *   POST /session/:id/abort        cancel the running turn
- *   POST /session/:id/leaf         { leaf, expectedLeaf? } — rewind
- *   POST /session/:id/fork         a new session from the current path
- *   POST /session/:id/compact      fold history now
- *   GET  /session/:id/harness      the card, the tool budget and what fit
- *   PATCH /session/:id             { title }
- *   DELETE /session/:id            abort any turn and remove the session
- *   DELETE /session?app=           every session of one app
- *   GET  /session/:id/file/:name   one artifact from the session's files/
- *   GET  /ask · POST /ask/:id      open asks; first answer wins
- *   GET/POST /grant · POST /grant/revoke · GET/PUT /level · GET /surface
- *   GET  /account                  { linked, linking } — local state, no api call
- *   POST /account/link             starts the link; answers the approval URL
- *   POST /account/unlink           revokes the row, then forgets the token
- *   GET  /account/directory        the account name and this account's computers
- *   GET  /schedule                 declared and created triggers (§7.9)
- *   PATCH /schedule/:id { enabled } · DELETE /schedule/:id   a created trigger's switch and removal
- *   GET  /market                   the catalogue in force, and how old it is
- *   POST /market/refresh           one conditional GET against the registry
- *   POST /market/install/:id       install one entry, or re-install a changed one
- *   GET  /reader · POST /reader/:ext/promote · DELETE /reader/:ext   reader claims (§7.10)
- *   GET  /skill?session=           the skills a turn carries, or the whole index
- *   GET/POST /connector · DELETE /connector/:id · POST /connector/:id/{login,reconnect,disconnect,logout}
- *   POST /connector/login/:loginId/callback   the surface posts the browser's return
- *   PATCH /connector/:id/tool/:name   { on } — one tool's switch on the connector page
- *   GET  /event?after=             SSE: replay, then live
- *   GET  /app/:id/ui/*             an app's client half, hash-tagged
- *   GET  /artifact/:id             one `.html` artifact, under its own hashes
- *   POST /app/:id/call             the typed pipe to an app's backend
- *   GET  /fs/list · /fs/read       the panel's file browser; deny-read asks
- *   GET  /vcs/repo?path=           { root, branch }, or that the folder is not one
- *   GET  /vcs/refs?root=           the branches a diff can be taken against
- *   GET  /vcs/diff?root=&scope=&base=&paths=   one scope's patch, and whether it was cut
- *   POST /terminal                 { id, app, cwd, cols, rows } — open or re-attach a shell
- *   GET  /terminal/:id/stream      SSE: one snapshot frame, then output and exited
- *   POST /terminal/:id/write · /terminal/:id/resize   keystrokes; a new grid
- *   DELETE /terminal/:id           kill the tree and forget the history
- *   GET  /provider                 every provider record, without its models
- *   POST /provider                 { kind, label, baseUrl?, key?, … } — a record the user brings
- *   PATCH /provider/:id            { label?, baseUrl?, key?, contextTokens?, tools?, vision?, binPath? }
- *   DELETE /provider/:id           removes a record the user created; refused for a derived one
- *   POST /provider/:id/check       re-probes now
- *   GET  /inference/models         the merged catalogue: providers, cards, roles, apps
- *   GET  /inference/device         this computer's engine library: every row, downloaded or not
- *   POST /inference/models/pull    { model } — starts a download on this machine
- *   PUT  /inference/role/:role     { model } — a role default; null clears `chat`
- *   PUT  /inference/app/:appId/model  { model } — one app's own card; null is automatic
- *   GET  /v1/models · POST /v1/chat/completions   the OpenAI-compatible relay
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -258,7 +197,7 @@ export interface ServerOptions {
 export interface PlatformServer {
   port: number;
   /** The bound HTTP server, so the iroh listener can inject a connection
-   *  per accepted bi-stream (§6.5). */
+   *  per accepted bi-stream. */
   http: ServerType;
   /** Drives one scheduled/heartbeat turn, which the signal stops; the
    *  scheduler's fire callback. */
@@ -299,9 +238,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const { store, bus, broker } = options;
 
   const active = new Map<string, ActiveTurn>();
-  // The shells this process is the parent of. They die with it: a terminal
-  // that survives a platform restart is deferred until the platform is a
-  // program of its own.
+  // The shells this process is the parent of; they die with it.
   const terminals = new Terminals();
   /** Trigger id → the connectors it last deferred on, so a deferral says
    *  so once and repeats only when that set changes. */
@@ -439,7 +376,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.use('/session/:id', validId);
   app.use('/session/:id/*', validId);
 
-  // The relay to this device's engine (§6.3, §10): a paired surface
+  // The relay to this device's engine: a paired surface
   // reaches the machine's models through the one authenticated boundary,
   // so a remote client never opens a second connection to `hearthd`.
   // `/v1/*` is the OpenAI-compatible endpoint any program can speak — it
@@ -1121,7 +1058,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   app.get('/surface', (c) => c.json(options.surfaces.list()));
 
-  // ---- Pairing (§4.2): a ticket, a dial, a fingerprint confirmed ------
+  // ---- Pairing: a ticket, a dial, a fingerprint confirmed --------------
 
   // The pending dials waiting on a fingerprint confirm from this machine.
   app.get('/surface/pair', (c) => c.json(options.pairing.list()));
@@ -1161,7 +1098,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     return c.json({ unpaired: true });
   });
 
-  // ---- The account (docs/launch/03 §C) --------------------------------
+  // ---- The account ----------------------------------------------------
 
   // Ordinary authenticated routes: no route is scoped to the local
   // surface, so a paired remote surface links the platform it drives
@@ -1192,7 +1129,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     return c.json({ error: 'the account service did not answer' }, 503);
   });
 
-  // ---- Connectors (§8): the registry, the states, the login relay ------
+  // ---- Connectors: the registry, the states, the login relay -----------
 
   app.get('/connector', (c) =>
     c.json(
@@ -1443,7 +1380,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   // A folder handed to an app from the composer: a larger authority than
   // one named file, so the app's root card asks and the answer records the
-  // grant (§4.3).
+  // grant.
   app.post('/app/:id/root', async (c) => {
     const id = c.req.param('id');
     if (!apps.record(id)) return c.json({ error: `no app "${id}"` }, 400);
@@ -1531,7 +1468,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
   });
 
-  // Remove (07 D8): the folder goes and nothing else does. The grants, the
+  // Remove: the folder goes and nothing else does. The grants, the
   // attachments, the app-data, the level and the sessions survive as a
   // leftover, and `DELETE /app/leftover/:id` is the one call that clears
   // them, so an accidental removal throws away no work.
@@ -1566,7 +1503,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
   });
 
-  // ---- The catalogue (07 D2): what is on offer, never what is configured -
+  // ---- The catalogue: what is on offer, never what is configured --------
 
   app.get('/market', (c) => c.json(options.market.list()));
 
@@ -1627,7 +1564,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
   });
 
-  // The reader settings list and its promotion control (§7.10): which app
+  // The reader settings list and its promotion control: which app
   // serves which extension install-wide, revocable here.
   app.get('/reader', (c) => c.json(apps.readerClaims()));
 
@@ -2019,8 +1956,8 @@ ${styles}
     });
   });
 
-  // The panel preview resolves against a root set, never an ambient path
-  // (§6.3): a folder granted to any app, or a file the user already
+  // The panel preview resolves against a root set, never an ambient path:
+  // a folder granted to any app, or a file the user already
   // approved this session. A path outside it is refused with a `root` ask,
   // and a deny-read path is refused even inside the set.
   const readInRootSet = (path: string): boolean =>
@@ -2895,7 +2832,7 @@ ${styles}
     }
   }
 
-  /** Drives one scheduled or heartbeat turn (§7.9): a fresh or named
+  /** Drives one scheduled or heartbeat turn: a fresh or named
    *  session under the app's principal, filed and set as the trigger
    *  says, the entry's origin naming what fired it, and — since nobody is
    *  watching — a notification when the assistant lands, as `notify`

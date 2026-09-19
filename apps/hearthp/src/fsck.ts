@@ -1,5 +1,5 @@
 /**
- * fsck for the session log (`docs/PLATFORM.md` §5.8): parses every line of
+ * fsck for the session log: parses every line of
  * every log, checks `seq` monotonicity and uniqueness, that every
  * `parentId` resolves, that every `assistant.toolCalls` id has a
  * `tool_result`, that every named artifact exists, and compares each index

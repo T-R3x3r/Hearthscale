@@ -356,10 +356,9 @@ export function Shell() {
 
   // One subscription for the window's lifetime; the chat view listens
   // through the fan-out. Session rows update from the stream's own
-  // events — the refetch-everything-after-every-turn loop is gone, and a
-  // reconnect refetches once, then resumes at the last durable seq.
-  // Asks with no session — the files panel confirming a protected read —
-  // float over the shell instead of a transcript.
+  // events; a reconnect refetches once, then resumes at the last durable
+  // seq. Asks with no session — the files panel confirming a protected
+  // read — float over the shell instead of a transcript.
   useEffect(() => {
     return subscribeEvents({
       onEvent: (event) => {
@@ -427,7 +426,7 @@ export function Shell() {
           setGlobalAsk((current) => (current && current.id === event.askId ? null : current));
         }
         // A scheduled or heartbeat turn landed while nobody watched: the OS
-        // notification carries the click that opens its session (§7.9).
+        // notification carries the click that opens its session.
         if (event.type === 'notify') {
           const os = new Notification(event.title, { body: event.body });
           const sessionId = event.sessionId;
@@ -466,7 +465,7 @@ export function Shell() {
 
   const { levels, set: setAppLevel } = useLevels(subscribeTurn);
 
-  // The agent-driven browser (§7.11): commands from the browser app run
+  // The agent-driven browser: commands from the browser app run
   // against the selected session's visible tab, or an offscreen one on
   // the same profile when headless or off screen.
   const memoryRef = useRef(memory);

@@ -1,13 +1,8 @@
 /**
- * The main view: every app's schedules in one list, a filter over their
- * state, a search, the Create button, the suggestions other apps offer,
- * and, under Completed, the runs that happened. A row opens its schedule
- * in the panel; its overflow mark, shown on hover, holds Run now or, while
- * a run is going, Stop, then Pause or Resume and Delete — a declared
- * schedule takes its rhythm from its manifest and the rest from here;
- * Create opens a fresh instance. While a panel stands open
- * beside the view the column is narrow, so the heading goes and the
- * filters take the top line with Create, the search under them.
+ * The main view: every app's schedules in one list, with a filter, a
+ * search, Create and the suggestions other apps offer. A row opens its
+ * schedule in the panel. Beside an open panel the column is narrow, so
+ * the heading goes and the filters take the top line.
  */
 import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import type { AppClient } from '@hearthscale/app';

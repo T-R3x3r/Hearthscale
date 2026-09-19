@@ -46,7 +46,7 @@ async function resolveTarget(
 
 /** A registered reader for one file extension: the core does the I/O and
  *  hands the bytes' path; the reader returns extracted text, or names why
- *  it could not (§7.10). */
+ *  it could not. */
 export type ReaderResolver = (
   ext: string,
   path: string,
@@ -78,7 +78,7 @@ export function fileTools(
   ];
 }
 
-/** Extracts PDF text page by page with the read caps (§7.10): dispatch on
+/** Extracts PDF text page by page with the read caps: dispatch on
  *  the magic bytes, walk pages, stop at the cap, reinterpret offset/limit
  *  as first page and page count. No reading-order sort; a scan with no
  *  text layer returns a named message, never an empty string. */
@@ -95,8 +95,8 @@ async function readPdf(bytes: Buffer, offset?: number, limit?: number): Promise<
     scanned++;
     const p = await pdf.getPage(page);
     const content = (await p.getTextContent()) as { items: { str?: string }[] };
-    // Content-stream order, no geometric sort (§7.10): three engines
-    // agreed on token order and every sort welded columns or tables.
+    // Content-stream order, no geometric sort: a sort welds columns and
+    // tables.
     const pageText = content.items.map((i) => i.str ?? '').join(' ');
     const next = out ? `${out}\n\n${pageText}` : pageText;
     if (Buffer.byteLength(next) > MAX_BYTES && out) break;
@@ -113,7 +113,7 @@ async function readPdf(bytes: Buffer, offset?: number, limit?: number): Promise<
   return out;
 }
 
-/** Atomic replace (§7.10): write a sibling temp file, then rename over
+/** Atomic replace: write a sibling temp file, then rename over
  *  the target, so a crash mid-write never leaves a half-written file. */
 async function atomicWrite(target: string, data: string | Buffer): Promise<void> {
   const temp = join(dirname(target), `.${basename(target)}.${randomBytes(4).toString('hex')}.tmp`);
@@ -153,7 +153,7 @@ function readTool(
       const target = await resolveTarget(root, path, run, roots, reach);
       const bytes = await readFile(target);
       // A registered reader for the extension answers before the text/PDF
-      // path; a core reader (PDF) always wins its extension (§7.10).
+      // path; a core reader (PDF) always wins its extension.
       const ext = extname(target).toLowerCase();
       if (ext !== '.pdf' && readers) {
         const custom = await readers(ext, target, run).catch((e) => ({

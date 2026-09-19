@@ -5,14 +5,9 @@ pnpm-lock.yaml
 packages/db/drizzle/meta/
 
 # design-sync: `.ds-sync/` is the converter staged from the skill bundle,
-# `.design-sync/` its inputs, `ds-bundle/` its output.
+# `.design-sync/` its inputs.
 .ds-sync/
 .design-sync/
-ds-bundle/
-
-# Design handoffs: prototypes authored in HTML, kept as the reference an
-# implementation was read from. Not source, and not ours to format.
-*design_handoff_*/
 
 # The bundled colourways, written by `colourway.ts` from one accent per
 # scheme. Formatting them would fork them from the generator's output.

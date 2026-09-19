@@ -15,11 +15,9 @@ import { perScheme, type MarketEntry } from '@hearthscale/contract';
 import { listedEntries, listedEntry } from './market.js';
 
 /**
- * The Marketplace's pages on the site (`docs/launch/13-marketplace.md`
- * D10): the browse screen and one entry's page, rendered on every request
- * from the live catalogue into the frame the site build wrote, with the
- * head written for the page, the rows handed over for hydration, and one
- * `SoftwareApplication` per entry. The sitemap gains every entry.
+ * The Marketplace's pages on the site, rendered on every request from the
+ * live catalogue into the frame the site build wrote: the head, the rows
+ * handed over for hydration, and one `SoftwareApplication` per entry.
  */
 
 const ORIGIN = 'https://hearthscale.com';

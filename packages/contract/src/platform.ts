@@ -23,8 +23,8 @@ export const PLATFORM_API = 1;
 export type Principal =
   { kind: 'surface'; id: string } | { kind: 'app'; id: string } | { kind: 'core' };
 
-/** One capability a durable grant can carry (§4.3). The union grows as
- *  capabilities land; a reader ignores values it does not know. */
+/** One capability a durable grant can carry; a reader ignores values it
+ *  does not know. */
 export type GrantCapability =
   | 'fs.read'
   | 'fs.write'
@@ -164,11 +164,9 @@ export function imageMarker(name: string): string {
   return `[image:${name}]`;
 }
 
-// ---------- The session log (docs/PLATFORM.md §5) ----------
+// ---------- The session log ----------
 
-/** One piece of a message. `parts` is reserved wider than what is
- *  implemented — image, audio and citation come later — so new content
- *  never forces a format flag day. A reader skips kinds it does not know. */
+/** One piece of a message. A reader skips kinds it does not know. */
 export type EntryPart =
   | { kind: 'text'; text: string }
   | {
@@ -559,7 +557,7 @@ export type PlatformEvent =
    *  resume from the last durable seq. */
   | { type: 'resync' };
 
-// ---------- Sandbox (docs/PLATFORM.md §9) ----------
+// ---------- Sandbox ----------
 
 /** What one fenced run may touch. The host computes this from the app,
  *  the grants and the session; a provider only enforces it, and an app
@@ -577,7 +575,7 @@ export interface SandboxPolicy {
 }
 
 /** What a provider can actually hold, reported honestly: a weaker mode
- *  that looks like a boundary is the fallback rule 10 forbids. */
+ *  is never reported as a boundary. */
 export interface SandboxCapabilities {
   fsRead: 'enforced' | 'none';
   fsWrite: 'enforced' | 'none';
@@ -587,7 +585,7 @@ export interface SandboxCapabilities {
   status: string;
 }
 
-// ---------- Connectors (docs/PLATFORM.md §8) ----------
+// ---------- Connectors ----------
 
 export type ConnectorState =
   'disabled' | 'connecting' | 'connected' | 'needs_auth' | 'needs_client_registration' | 'failed';
@@ -597,7 +595,7 @@ export type ConnectorState =
  *  rename is a new connector. Secret values are never in the file. */
 export interface ConnectorConfig {
   id: string;
-  /** `app` is an app-backed connector (§7.11): the providing app's
+  /** `app` is an app-backed connector: the providing app's
    *  enablement is its lifecycle, its manifest tools are the tool list,
    *  and calls ride the app-host channel — no MCP process. */
   transport:
@@ -667,7 +665,7 @@ export interface ConnectorBinding {
   disabled?: boolean;
 }
 
-// ---------- Terminals (docs/launch/06, "The terminal") ----------
+// ---------- Terminals ----------
 
 /** One terminal as `POST /terminal` answers it and as the stream's first
  *  frame carries it. The id is the client's own: a panel re-attaches by
@@ -712,14 +710,14 @@ export interface PlatformHello {
   catalogSeq?: number;
   /** The disposable index's state while it rebuilds. */
   index?: { state: 'ready' | 'rebuilding'; done: number; total: number };
-  /** What the machine's sandbox provider can hold (§9). */
+  /** What the machine's sandbox provider can hold. */
   sandbox?: SandboxCapabilities;
   /** The sessions with a turn running right now, so a surface that opens
    *  or reconnects mid-turn draws the right state at once. */
   running?: string[];
 }
 
-// ---------- The account (docs/launch/03 §C) ----------
+// ---------- The account ----------
 
 /** What `GET /account` answers: the local state and nothing else. The
  *  account name is never device state, so it is not here. */

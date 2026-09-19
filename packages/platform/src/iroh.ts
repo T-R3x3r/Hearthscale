@@ -1,5 +1,5 @@
 /**
- * The iroh listener (`docs/PLATFORM.md` §6.5), the mirror of `hearthd`'s
+ * The iroh listener, the mirror of `hearthd`'s
  * `iroh_srv.rs`. The endpoint runs in a worker; this side gates each
  * dialing peer key against the paired surfaces, then wraps every accepted
  * bi-stream as one HTTP connection injected into the same `http.Server`
@@ -227,7 +227,7 @@ export interface IrohDialerOptions {
 }
 
 /**
- * The loopback proxy (§6.5): dials a remote platform or a remote engine
+ * The loopback proxy: dials a remote platform or a remote engine
  * over iroh and pipes each socket of a local TCP listener through one
  * outbound bi-stream. The HTTP client on this side needs no change — its
  * base URL becomes `http://127.0.0.1:<port>` and every request rides

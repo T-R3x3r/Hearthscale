@@ -1,6 +1,6 @@
 /**
- * `@hearthscale/app` — the app contract's published surface
- * (`docs/PLATFORM.md` §7). The one package with a stability promise; the
+ * `@hearthscale/app` — the app contract's published surface.
+ * The one package with a stability promise; the
  * running implementation lives inside the app host, which serves this
  * import so an app bundles nothing of the platform. Everything here is
  * wire-shaped: every method is asynchronous, every value is JSON, handles
@@ -148,7 +148,7 @@ export interface ToolDecl {
   name: string;
   title: string;
   description: string;
-  /** Consented facts (`docs/PLATFORM.md` §4.4): the manifest's values are
+  /** Consented facts: the manifest's values are
    *  believed and registration cannot lower them. */
   mutating: boolean;
   outbound: boolean;

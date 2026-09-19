@@ -1,5 +1,5 @@
 /**
- * The connector supervisor (`docs/PLATFORM.md` §8): install once,
+ * The connector supervisor: install once,
  * authorize per app. Each connector is one configured MCP server the
  * daemon owns for the whole install — `<data>/connectors.json` holds the
  * registry, `<data>/connector-grants.json` the attachments and the
@@ -109,7 +109,7 @@ export interface ConnectorSupervisorOptions {
   log: LocalLog;
   emit: (event: PlatformEvent) => void;
   sandbox: CoreSandbox;
-  /** The app-backed transport (§7.11): the providing app's registered
+  /** The app-backed transport: the providing app's registered
    *  tools and their invocation, late-bound because the app supervisor is
    *  constructed after this one. */
   appBacked: {
@@ -415,7 +415,7 @@ export class ConnectorSupervisor {
       }
       // Third-party server code is the least trusted component in the
       // design: where the platform can fence a spawned process it runs
-      // sealed to its own folder and its declared endpoints (§8). On
+      // sealed to its own folder and its declared endpoints. On
       // Windows the sandbox account cannot execute the server's command
       // binary (a `node`/`npx` server never starts), so a connector runs
       // as an ordinary child process there, isolated by process and the

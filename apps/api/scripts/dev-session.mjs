@@ -1,18 +1,10 @@
 /**
- * Seed a local development session — the way in when Google sign-in is not
- * available on this machine.
+ * Seeds a local development session: the `user` + `session` rows Better
+ * Auth writes after a real OAuth round trip, then prints the signed cookie
+ * value. Nothing is bypassed: the api still verifies the cookie through
+ * Better Auth and checks expiry and revocation in Postgres.
  *
- * It writes the same `user` + `session` rows Better Auth writes after a real
- * OAuth round trip, then prints the signed cookie value. Nothing is bypassed:
- * the API still verifies that cookie through Better Auth, still checks expiry
- * and revocation in Postgres, and product routes still answer 401 without it.
- * It is a development script a human runs, and it adds no code to the
- * production path.
- *
- * The one thing it cannot fake is Google's external callback and token
- * exchange; that is checked by hand against the deployed api.
- *
- *   pnpm dev:session                 # seed a session, print the cookie
+ *   pnpm dev:session
  *
  * Refuses to run against a non-local database.
  */

@@ -1,6 +1,5 @@
 //! CLI client side: dial a device over iroh (or loopback) and speak the
-//! contract. Exists so a paired-device setup can be proven and driven
-//! before any other surface exists.
+//! contract.
 
 use std::str::FromStr;
 

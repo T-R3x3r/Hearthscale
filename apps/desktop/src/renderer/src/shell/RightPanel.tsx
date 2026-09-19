@@ -89,7 +89,7 @@ export interface PanelTab {
    *  what the strip draws its icon from. Anything that opens a file into
    *  the panel — the tree, a turn's output, an app — sets this. */
   path?: string;
-  /** The tab is agent-driven (§7.11): the strip marks it, so navigation
+  /** The tab is agent-driven: the strip marks it, so navigation
    *  the user did not do is never anonymous. */
   driven?: boolean;
   /** The repository and the scope a `diff` tab reads its patch from. */

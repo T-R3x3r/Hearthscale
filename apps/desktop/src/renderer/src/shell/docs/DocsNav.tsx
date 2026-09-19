@@ -1,11 +1,7 @@
 /**
  * The sidebar in documentation mode: a search field, the picker between
- * the roots the site publishes, the chapters of the root on screen —
- * folders that open and close, their pages on a line beneath them,
- * separators — and Back at the foot. With a query, the rows are the pages
- * and headings of every root whose words match it. The rail keeps only
- * Back: a chapter has no icon to stand for it. Wide 236px ↔ rail 60px,
- * the same two widths as the session sidebar it stands in for.
+ * the roots, the chapters of the root on screen, and Back at the foot.
+ * The rail keeps only Back: a chapter has no icon to stand for it.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {

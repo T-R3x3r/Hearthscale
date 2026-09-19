@@ -1,9 +1,8 @@
 /**
- * The platform's start sequence (`docs/PLATFORM.md` §3.2): read the paths,
- * take the data-root lock, load the stores, pair the local surface at
- * first start, bind the loopback listener and — past the §4.6 threat
- * model — the iroh listener, optionally dial a remote engine, then write
- * the discovery file.
+ * The platform's start sequence: read the paths, take the data-root lock,
+ * load the stores, pair the local surface at first start, bind the two
+ * listeners, optionally dial a remote engine, then write the discovery
+ * file.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -68,7 +67,7 @@ export interface PlatformOptions {
   dataRoot?: string;
   /** Defaults to an ephemeral port. */
   port?: number;
-  /** Binds the iroh listener for remote surfaces (§6.5); default on. */
+  /** Binds the iroh listener for remote surfaces; default on. */
   iroh?: boolean;
   /** The iroh worker entry (`packages/platform/host/iroh-endpoint.cjs`),
    *  resolved by the embedder because bundlers move it. */
@@ -156,7 +155,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     await Promise.all([surfaces.load(), grants.load(), levels.load(), projects.load()]);
 
     // The desktop that supervises the daemon pairs itself at first start;
-    // every later surface pairs with a ticket (Slice 6).
+    // every later surface pairs with a ticket.
     if (!surfaces.has('local')) {
       await surfaces.add({
         id: 'local',
@@ -191,7 +190,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     const bus = new EventBus();
 
     // Every provider the machine can reach, merged into one catalogue.
-    // A paired engine (§10) is dialled over iroh by its endpoint id
+    // A paired engine is dialled over iroh by its endpoint id
     // alone — no relay URL, no address, and none stored — and reached
     // through a loopback proxy, so its adapter is a plain HTTP client
     // like this machine's own.
@@ -444,9 +443,8 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       void apps.publish(event.app);
     });
 
-    // The iroh listener: the machine's remote surface (§6.5), gated by
-    // the paired peer keys. It binds after a written threat model (§4.6,
-    // rule 14). The endpoint key is the machine's stable identity, minted
+    // The iroh listener: the machine's remote surface, gated by the paired
+    // peer keys. The endpoint key is the machine's stable identity, minted
     // once and kept in the keychain beside the token.
     let iroh: IrohListener | null = null;
     if (options.iroh !== false) {

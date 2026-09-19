@@ -1,6 +1,5 @@
 //! Standing grants: the endpoint ids allowed to dial this device over
-//! iroh. Managed by CLI for now; the shell UI takes over later. Loopback
-//! needs no grant — same machine, same user.
+//! iroh. Loopback needs no grant — same machine, same user.
 
 use std::str::FromStr;
 

@@ -1,5 +1,5 @@
 /**
- * The sandbox (`docs/PLATFORM.md` §9): the host computes the policy, the
+ * The sandbox: the host computes the policy, the
  * bundled provider (`@anthropic-ai/sandbox-runtime`) only enforces it,
  * and an app never authors one.
  *
@@ -70,10 +70,8 @@ const APPLY_SECCOMP =
  * ACL grant runs — the vendored copy inside the user profile is not.
  * ProgramData is readable by every local user and outside every write
  * grant, which the library's own guidance asks for, so the binary lives
- * there. The bundled source (`vendor/srt-win/...` inside the package) is
- * present when the platform runs from source; a packaged desktop build
- * that has not yet bundled the vendor tree still works off the copy an
- * earlier setup placed there.
+ * there. The vendored copy is written there when it is present and differs;
+ * a build without one runs off the copy already there.
  */
 async function srtWinHome(): Promise<string> {
   const dir = join(process.env.ProgramData ?? 'C:\\ProgramData', 'hearthscale');
@@ -353,7 +351,7 @@ export class CoreSandbox {
     };
   }
 
-  /** The quiet tier's per-run narrowing on Windows (§9): the working
+  /** The quiet tier's per-run narrowing on Windows: the working
    *  tree and the other apps' data are denied for this one exec, so a
    *  quiet run writes only session temp, the app's own data and what a
    *  card already widened the session to. `srt-win exec` stamps each
@@ -416,7 +414,7 @@ export class CoreSandbox {
     return { argv, env: { ...process.env, ...env }, commandId };
   }
 
-  /** Wraps a connector's server process under the core policy (§8):
+  /** Wraps a connector's server process under the core policy:
    *  writes only inside its own folder, reads the folder and its command's
    *  own directory, network only to its declared endpoints. The network
    *  allowlist is session-level (see the class note), so a connector's
@@ -503,7 +501,7 @@ export class CoreSandbox {
     return { paths: [...paths], hosts: [...hosts] };
   }
 
-  /** The two-tier bash of §9: quiet first and silent, the card on a
+  /** The two-tier bash: quiet first and silent, the card on a
    *  violation or on the wall deadline, then the consented run. */
   bashTool(
     cwd: string,
@@ -625,7 +623,7 @@ function looksLikeDir(p: string): boolean {
   }
 }
 
-/** The one elevated step (§9): provisions the sandbox account and the
+/** The one elevated step: provisions the sandbox account and the
  *  network fence, behind a single UAC prompt. `cancelled` is a choice,
  *  not an error. */
 export async function setupWindowsSandbox(): Promise<{ cancelled: boolean; status: string }> {

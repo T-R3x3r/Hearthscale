@@ -125,8 +125,8 @@ export const signInMail = hs.table('sign_in_mail', {
 export type LinkedDeviceKind = 'platform' | 'inference';
 
 /**
- * The directory service: one row per iroh device linked to an account
- * (`docs/archive/PLATFORM.md` §11). Discovery only — a listing here grants
+ * The directory service: one row per iroh device linked to an account.
+ * Discovery only — a listing here grants
  * nothing; the device-side grant check and consent card still gate every
  * connection. No `last_seen_at`: a timestamp that leaves the machine is
  * telemetry.
@@ -180,7 +180,7 @@ export const docsFeedback = hs.table(
   ],
 );
 
-// ---------- The marketplace (docs/launch/13 D2) ----------
+// ---------- The marketplace ----------
 
 export type MarketKind = 'app' | 'plugin' | 'connector' | 'theme';
 

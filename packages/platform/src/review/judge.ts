@@ -1,21 +1,15 @@
 /**
- * Stage one of the Auto review: a deterministic, free judge. The command
- * is parsed to a bash syntax tree and each simple command in it is matched
- * against the table below; a command every rule-matched part of which is
- * covered runs with no card and no model call. The judge holds no denylist
- * and never rejects — everything it does not cover it abstains on, and the
- * reviewer decides.
+ * Stage one of the Auto review: a deterministic judge. The command is
+ * parsed to a bash syntax tree and each simple command in it is matched
+ * against the table below; a command every part of which is covered runs
+ * with no card and no model call. The judge never rejects: everything it
+ * does not cover it abstains on, and the reviewer decides. A node outside
+ * the grammar, an environment assignment, a value the text does not
+ * resolve, and a flag a rule names as one that runs a program or reaches
+ * a place of its own choosing all abstain.
  *
- * Four shapes abstain on their own, because each is a way to run something
- * other than what is written: a node outside the grammar the table covers
- * (a redirection, a substitution, a subshell, a loop, a function, a
- * background job), an environment assignment, a value the text does not
- * resolve (an expansion or an unquoted glob), and a flag a rule names as
- * one that runs a program or reaches a place of its own choosing.
- *
- * Every rule carries commands it must accept and commands it must not, and
- * `checkJudgeTable` runs them at boot: a rule that fails its own examples
- * refuses to start the platform.
+ * Every rule carries commands it must accept and commands it must not,
+ * and `checkJudgeTable` runs them at boot.
  */
 import { createRequire } from 'node:module';
 import { Language, Parser, type Node } from 'web-tree-sitter';

@@ -112,9 +112,8 @@ async function connectPlatform(): Promise<PlatformConnection> {
     bundledDir: join(RESOURCES, 'bundled'),
     uiDir: join(RESOURCES, 'ui'),
     dev: Boolean(process.env.ELECTRON_RENDERER_URL),
-    // The remote listener binds once the client half — pair-by-ticket and
-    // the loopback proxy — lands; a bound listener with no surface to
-    // drive it only adds a relay handshake to every launch.
+    // No surface dials this client's platform, and a bound listener adds a
+    // relay handshake to every launch.
     iroh: false,
   });
   return {
@@ -324,9 +323,8 @@ async function start(): Promise<void> {
     };
   });
 
-  // The default application menu was invisible under the hidden title bar
-  // but still alive — accelerators registered, structures resident. The
-  // shell owns every shortcut, so no menu exists at all.
+  // The shell owns every shortcut, so no application menu exists: one
+  // would register accelerators under the hidden title bar.
   Menu.setApplicationMenu(null);
   win.setMenuBarVisibility(false);
 
@@ -348,27 +346,16 @@ async function start(): Promise<void> {
     return result.canceled ? [] : result.filePaths;
   });
 
-  // The icon the machine itself shows for a thing, so a PDF or an archive
-  // in this app looks like the one in the file manager.
+  // The icon the machine itself shows for a thing. For a file the
+  // association answers from the extension alone; a folder has none, so
+  // only the shell's own image answers for one, and it honours the marks
+  // a desktop puts on its special folders. A thumbnail is the shell's
+  // image of the picture at 512 px, which Windows and macOS alone
+  // provide; where it answers nothing, the association stands.
   //
-  // Three answers, because they answer different questions. For a file the
-  // association is what matters, and getFileIcon reads it from the
-  // extension alone without touching the disk. It cannot answer for a
-  // folder at all — a folder has no extension, and what comes back is
-  // whatever that empty lookup lands on. The shell's own image for the
-  // item does answer, and honours the marks a desktop puts on its special
-  // folders. A picture asked for as a thumbnail is drawn as itself, the
-  // shell's own image of the file at 512 px — the size the transcript
-  // reads it at, and the one every smaller place scales down from: only
-  // Windows and macOS have that service, and where it answers nothing —
-  // an empty or unreadable file, a format with no provider — the
-  // association stands.
-  //
-  // The shell answers for a folder only when it has an image for that one
-  // in hand, and comes back empty for plenty of ordinary folders, so a
-  // listing asks separately for the face those wear. It is the app's own
-  // data folder's: nothing marks that one, so what comes back for it is
-  // what the machine draws for a folder with nothing to say about itself.
+  // The shell comes back empty for plenty of ordinary folders, so a
+  // listing asks separately for the face those wear: the app's own data
+  // folder's, which nothing marks.
   const folderImage = async (path: string) => {
     const image = await nativeImage
       .createThumbnailFromPath(path, { width: 32, height: 32 })
@@ -401,7 +388,7 @@ async function start(): Promise<void> {
     return shell.openExternal(url);
   });
 
-  // The origin gate's measurement (§7.11): whether the one persistent
+  // The origin gate's measurement: whether the one persistent
   // profile carries an `httpOnly` cookie for the origin. A page's own
   // script cannot set one, so the cookie came from the server and the read
   // travels with whatever the profile is to that site. Consent banners,
@@ -421,7 +408,7 @@ async function start(): Promise<void> {
     return image.toPNG().toString('base64');
   });
 
-  // The headless half of the driven browser (§7.11): a hidden window per
+  // The headless half of the driven browser: a hidden window per
   // session on the one persistent profile, for a `headless` open or a
   // session the user is not viewing. A hidden `BrowserWindow` loads and
   // runs script reliably where an offscreen `<webview>` guest does not,
@@ -498,7 +485,7 @@ async function start(): Promise<void> {
   });
   ipcMain.handle('hs:hb:close', (_event, sessionId: string) => destroyHeadless(String(sessionId)));
 
-  // The one elevated step (§9): provisions the sandbox account and the
+  // The one elevated step: provisions the sandbox account and the
   // network fence behind a single UAC prompt. Dismissal is a choice the
   // settings page reports, not an error.
   ipcMain.handle('hs:sandbox-setup', async () => {
@@ -510,7 +497,7 @@ async function start(): Promise<void> {
     }
   });
 
-  // The surface's half of the connector OAuth relay (§8): this process
+  // The surface's half of the connector OAuth relay: this process
   // owns the loopback listener and the browser; the daemon owns
   // discovery, the verifier and the redemption.
   ipcMain.handle('hs:connector-login', async (_event, id: string) => {

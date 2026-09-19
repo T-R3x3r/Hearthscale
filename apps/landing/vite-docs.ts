@@ -1,22 +1,9 @@
 /**
  * The documentation as a module: `virtual:hearthscale-docs` holds every
- * root under `docs/` with its pages — front matter, body, headings, search
- * sections, last commit date — and the sidebar tree its `meta.json` files
- * lay out. Read again whenever a file under `docs/` changes, so an edit
- * shows at once.
- *
- * The layout follows Fumadocs' content conventions. A Markdown file is a
- * page and a folder is a group. The top `meta.json` names the roots in
- * order; a root is a folder whose `meta.json` sets `root: true` with a
- * `title`, a `description` and an `icon`, and the sidebar's picker moves
- * between roots. A folder's `meta.json` names its `title`, an `icon`,
- * `defaultOpen`, and the order of its `pages`, where an entry may be a page
- * or folder name, `---Label---` for a separator, `...` for every page not
- * named, sorted by title, `[Text](url)` for a link, or `!name` to leave one
- * out. A folder's `index.md` is the folder's own page. A page's front
- * matter names its `title` and `description`, and may name an `icon`.
- * Dates come from
- * `docs/last-updated.json`, which `scripts/docs-dates.mjs` writes.
+ * root under `docs/` with its pages and the sidebar tree its `meta.json`
+ * files lay out, in Fumadocs' content conventions. Read again whenever a
+ * file under `docs/` changes. Dates come from `docs/last-updated.json`,
+ * which `scripts/docs-dates.mjs` writes.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';

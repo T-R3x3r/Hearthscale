@@ -1,20 +1,10 @@
 /**
- * What a hosted endpoint does not report about the models it serves.
- * `GET /v1/models` answers a list of ids and nothing else, and a
- * subscription's model list answers no capability either, so the two
- * facts a card needs and neither call carries are written down here: the
- * parameter count the vendor itself publishes, and whether the model
- * takes image content parts.
- *
- * A key is exactly the model id the endpoint reports, which is the model
- * half of a card id. An entry states only what its vendor states: an
- * entry with no `params` is a model whose vendor publishes no count, and
- * the card then carries none, because an absent count is unknown rather
- * than zero. The table adds no judgement of its own — no mark for
- * "strong enough", which would be an opinion dressed as a fact and stale
- * the day a vendor changes a model behind an unchanged id.
- *
- * It is maintained here and refreshed at a release. Nothing fetches it.
+ * What a hosted endpoint does not report about the models it serves: the
+ * parameter count the vendor publishes, and whether the model takes image
+ * content parts. A key is the model id the endpoint reports. An entry
+ * with no `params` is a model whose vendor publishes no count, and the
+ * card then carries none: absent is unknown, never zero. The table adds
+ * no judgement of its own, and nothing fetches it.
  */
 
 export interface ModelTableEntry {

@@ -1,7 +1,6 @@
-//! Account linking against the directory service
-//! (`docs/PLATFORM.md` §11). Optional by design: nothing local ever
-//! requires it. The device proves key possession by signing the link nonce;
-//! the resulting token is directory-scoped and lives beside the device key.
+//! Account linking against the directory service; nothing local requires
+//! it. The device proves key possession by signing the link nonce; the
+//! resulting token is directory-scoped and lives beside the device key.
 
 use anyhow::{bail, Context, Result};
 use rand::RngCore;

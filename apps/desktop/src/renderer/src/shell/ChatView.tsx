@@ -2357,7 +2357,7 @@ function SpawnCard({
 }
 
 /** The ask kinds that park a card below this session's transcript: the
- *  tool and sandbox gates, the browser-profile gate (§7.11), the connector
+ *  tool and sandbox gates, the browser-profile gate, the connector
  *  gate, and any app-declared kind (`app:<id>/<kind>`) such as the browser
  *  handoff. */
 function sessionCardKind(kind: string): boolean {

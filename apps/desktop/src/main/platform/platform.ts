@@ -1,11 +1,4 @@
-/**
- * The one seam between the desktop app and the operating system. Every
- * OS-specific behaviour is reached through this interface; nothing outside
- * `src/main/platform/` may branch on `process.platform`.
- *
- * Stub: methods accrete as capabilities land (tray, autostart, protocol
- * handlers, per-OS file dialogs).
- */
+/** The client's per-OS paths, one implementation per operating system. */
 export interface Platform {
   /** The client's data root (appearance, window state), inside the OS's
    *  per-user app-data location under `Hearthscale/desktop`. */
