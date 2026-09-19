@@ -24,7 +24,6 @@ import {
   MarketGlyph,
   MarketMark,
   SettingsButton,
-  isFront,
   SideNarrowGlyph,
   SideWideGlyph,
   Tip,
@@ -111,10 +110,10 @@ export function MarketView(props: {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [props.openId]);
-  // A view or a kind change starts at the top.
+  // A new kind or category has a banner of its own, read from the top.
   const changeFilters = (next: MarketFilters) => {
-    if (isFront(next) !== isFront(filters) || next.kind !== filters.kind) {
-      scrollRef.current?.scrollTo({ top: 0 });
+    if (next.kind !== filters.kind || next.category !== filters.category) {
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     }
     setFilters(next);
   };

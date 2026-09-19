@@ -3900,61 +3900,67 @@ a.hs-docs-card:hover {
   color: var(--text);
 }
 
-/* The hero: the banner fading into the page, the line over it. A host
-   that has the room lets the banner run past the column. On a list the
-   hero folds away, and the bar under it rises to the top. */
+/* The hero: a banner fading into the page with the line over it. The
+   front's banner is the shell's colours as soft blobs; a kind's or a
+   category's is a plate in a hue of its own. A host that has the room
+   lets the banner run past the column. */
 .hs-market-hero {
-  --market-hero-height: 340px;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 18px;
-  height: var(--market-hero-height);
-  min-height: 0;
+  height: 340px;
   margin-bottom: 18px;
   padding: 40px 0;
   text-align: center;
   isolation: isolate;
-  transition:
-    height 0.45s var(--ease),
-    padding 0.45s var(--ease),
-    margin 0.45s var(--ease),
-    opacity 0.3s var(--ease),
-    visibility 0s linear 0.45s;
 }
 
-.hs-market[data-view='list'] .hs-market-hero {
-  height: 0;
-  margin-bottom: 0;
-  padding: 0;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    height 0.45s var(--ease),
-    padding 0.45s var(--ease),
-    margin 0.45s var(--ease),
-    opacity 0.3s var(--ease),
-    visibility 0s linear 0.45s;
-}
-
-/* The banner keeps the hero's open height while the hero folds, so the
-   mesh is never resized frame by frame; the fold's opacity takes it
-   along. */
-.hs-market-banner {
+.hs-market-hero::before {
+  content: '';
   position: absolute;
-  inset: 0 0 auto;
+  inset: 0;
   z-index: -1;
-  height: var(--market-hero-height);
-  overflow: hidden;
+  border-radius: var(--r-card);
+  background:
+    radial-gradient(50% 70% at 22% 28%, oklch(0.84 0.06 245 / 0.6), transparent 70%),
+    radial-gradient(45% 65% at 78% 18%, oklch(0.88 0.05 185 / 0.55), transparent 70%),
+    radial-gradient(40% 55% at 62% 55%, oklch(0.89 0.08 75 / 0.65), transparent 70%),
+    radial-gradient(50% 60% at 38% 60%, oklch(0.84 0.07 300 / 0.6), transparent 70%),
+    linear-gradient(180deg, oklch(0.94 0.02 240), oklch(0.95 0.015 200));
   mask-image: linear-gradient(to bottom, #000 25%, transparent);
   -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent);
   pointer-events: none;
 }
 
-/* A view's content settles in. */
-.hs-market-view {
+.hs-shell[data-theme='dark'] .hs-market-hero::before {
+  background:
+    radial-gradient(50% 70% at 22% 28%, oklch(0.4 0.09 245 / 0.75), transparent 70%),
+    radial-gradient(45% 65% at 78% 18%, oklch(0.4 0.08 185 / 0.65), transparent 70%),
+    radial-gradient(40% 55% at 62% 55%, oklch(0.6 0.12 84 / 0.7), transparent 70%),
+    radial-gradient(50% 60% at 38% 60%, oklch(0.38 0.09 300 / 0.8), transparent 70%),
+    linear-gradient(180deg, oklch(0.18 0.02 250), oklch(0.15 0.015 220));
+}
+
+.hs-market-hero[data-plate]::before {
+  background:
+    radial-gradient(
+      120% 90% at 80% 10%,
+      oklch(0.85 0.12 calc(var(--hue) + 60) / 0.9),
+      transparent 60%
+    ),
+    linear-gradient(160deg, oklch(0.72 0.13 var(--hue)), oklch(0.5 0.15 calc(var(--hue) + 40)));
+}
+
+.hs-market-hero[data-plate] .hs-market-title,
+.hs-market-hero[data-plate] .hs-market-lead {
+  color: #fff;
+}
+
+/* The shelf under the bar: a change of what it holds settles in. */
+.hs-market-shelf {
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -4031,12 +4037,47 @@ a.hs-docs-card:hover {
 .hs-market-menus {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
 }
 
 .hs-market-search {
   position: relative;
   min-width: 0;
+  border-radius: var(--r-row);
+}
+
+/* The category menu's slot closes to nothing with a kind that has no
+   categories, and the search slides into its place. */
+.hs-market-menu-slot {
+  display: grid;
+  grid-template-columns: 0fr;
+  margin-right: 0;
+  opacity: 0;
+  transition:
+    grid-template-columns var(--dur) var(--ease),
+    margin var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+
+.hs-market-menu-slot[data-shown] {
+  grid-template-columns: 1fr;
+  margin-right: 8px;
+  opacity: 1;
+}
+
+.hs-market-menu-slot > .hs-market-menu-button {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    padding var(--dur) var(--ease),
+    border-width var(--dur) var(--ease),
+    background-color var(--dur-fast) var(--ease);
+}
+
+.hs-market-menu-slot:not([data-shown]) > .hs-market-menu-button {
+  padding: 0;
+  border-width: 0;
+  pointer-events: none;
 }
 
 .hs-market-search .hs-settings-search {
@@ -4217,7 +4258,7 @@ a.hs-docs-card:hover {
 
 .hs-market-tile-plate .hs-market-logo {
   translate: 0 -12px;
-  box-shadow: 0 30px 60px -20px rgb(0 0 0 / 0.55);
+  box-shadow: 0 16px 28px -14px rgb(0 0 0 / 0.5);
 }
 
 /* Beside the first tile there is room for the mark or the words, not both. */
@@ -4235,9 +4276,8 @@ a.hs-docs-card:hover {
   flex-direction: column;
   gap: 4px;
   padding: 18px 20px 28px;
-  background: linear-gradient(to bottom, rgb(0 0 0 / 0.28), transparent);
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.32), transparent);
   color: #fff;
-  text-shadow: 0 1px 12px rgb(0 0 0 / 0.35);
 }
 
 .hs-market-tile-kind {
@@ -4693,8 +4733,8 @@ a.hs-docs-card:hover {
   margin: 0 calc(50% - 50cqi) 24px;
 }
 
-.hs-market-content .hs-market[data-view='list'] .hs-market-hero {
-  margin-bottom: 0;
+.hs-market-content .hs-market-hero::before {
+  border-radius: 0;
 }
 
 .hs-market-install {

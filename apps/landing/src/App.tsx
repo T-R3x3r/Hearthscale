@@ -218,7 +218,7 @@ function Nav({ page, joined }: { page: Page; joined: boolean }) {
     return () => window.removeEventListener('scroll', read);
   }, []);
   return (
-    <header className="site-nav" data-scrolled={scrolled || joined} data-joined={joined}>
+    <header className="site-nav" data-scrolled={scrolled} data-joined={joined}>
       <div className="site-nav-bar">
         <a href="/" className="site-nav-brand" aria-label="Hearthscale">
           <Lockup />

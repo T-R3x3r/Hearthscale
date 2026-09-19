@@ -10,19 +10,20 @@ import { CATEGORIES, CATEGORY_NAMES, type Category, type MarketEntry } from '@he
 import { ChevronDownGlyph } from '../shell-icons.js';
 import { ModeChip, SettingsSearch } from '../settings.js';
 import { MenuSurface, MItem, anchorFrom, type MenuAnchor } from '../ShellMenu.js';
-import { MarketBanner } from './MarketBanner.js';
 import { MarketMark } from './MarketMark.js';
 import { datesOf } from './facts.js';
 
 type MarketKindFilter = 'all' | 'app' | 'plugin' | 'connector' | 'theme';
 type MarketSort = 'name' | 'newest' | 'updated';
 
-const MARKET_KINDS: { id: MarketKindFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'app', label: 'Apps' },
-  { id: 'plugin', label: 'Plugins' },
-  { id: 'connector', label: 'Connectors' },
-  { id: 'theme', label: 'Themes' },
+/** The kinds as the switch names them, each with the line its banner
+ *  carries and the hue its banner wears. */
+const MARKET_KINDS: { id: MarketKindFilter; label: string; lead: string; hue: number }[] = [
+  { id: 'all', label: 'All', lead: '', hue: 0 },
+  { id: 'app', label: 'Apps', lead: 'Agents that work on your own computer.', hue: 30 },
+  { id: 'plugin', label: 'Plugins', lead: 'What an app can carry along.', hue: 215 },
+  { id: 'connector', label: 'Connectors', lead: 'The services an app can reach.', hue: 165 },
+  { id: 'theme', label: 'Themes', lead: 'Colours and shapes for the shell.', hue: 290 },
 ];
 
 const MARKET_SORTS: { id: MarketSort; label: string }[] = [
@@ -52,18 +53,6 @@ export interface MarketFilters {
 export type MarketLinking =
   | { hrefOf: (id: string) => string; onOpen?: undefined }
   | { onOpen: (id: string) => void; hrefOf?: undefined };
-
-/** Whether a filter set shows the store's front — every kind, no
- *  category — or a list. */
-export function isFront(filters: MarketFilters): boolean {
-  return filters.kind === 'all' && filters.category === null;
-}
-
-/** What a list is of, as its title. */
-function listTitle(filters: MarketFilters): string {
-  if (filters.kind !== 'all') return MARKET_KINDS.find((k) => k.id === filters.kind)!.label;
-  return CATEGORIES[filters.category!];
-}
 
 /** The entries a filter set leaves, in its order. */
 function browse(entries: MarketEntry[], filters: MarketFilters): MarketEntry[] {
@@ -104,11 +93,10 @@ function search(entries: MarketEntry[], query: string): MarketEntry[] {
     .map(({ e }) => e);
 }
 
-/** A hue of the entry's own, for the plate a tile wears when it has no
- *  screenshot. */
-function hueOf(id: string): number {
+/** A hue of a name's own, for a plate. */
+function hueOf(name: string): number {
   let h = 0;
-  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return h;
 }
 
@@ -116,8 +104,9 @@ function hueOf(id: string): number {
  * The store's controls: the kind switch, the search, the category menu
  * and the sort menu. The search reaches the whole catalogue whatever the
  * filters are, and offers what it finds under the field; a pick opens
- * the entry. The site draws the controls in the bar under the hero, the
- * client in its toolbar.
+ * the entry. The category menu leaves with a kind that has none, and
+ * the search slides into its place. The site draws the controls in the
+ * bar under the hero, the client in its toolbar.
  * @category Market
  */
 export function MarketControls({
@@ -138,6 +127,7 @@ export function MarketControls({
   const set = (patch: Partial<MarketFilters>) => onFilters({ ...filters, ...patch });
   const opened = (key: string) => (menu?.key === key ? 'true' : undefined);
   const found = search(entries, query);
+  const categorised = filters.kind !== 'connector' && filters.kind !== 'theme';
   const open = (id: string) => {
     setQuery('');
     if (hrefOf) location.assign(hrefOf(id));
@@ -180,10 +170,11 @@ export function MarketControls({
         />
       </div>
       <div className="hs-market-menus">
-        {filters.kind !== 'connector' && filters.kind !== 'theme' && (
+        <span className="hs-market-menu-slot" data-shown={categorised || undefined}>
           <button
             type="button"
             className="hs-market-menu-button"
+            tabIndex={categorised ? undefined : -1}
             data-on={filters.category !== null || undefined}
             data-open={opened('category')}
             onClick={(e) => setMenu(anchorFrom('category', e))}
@@ -191,7 +182,7 @@ export function MarketControls({
             {filters.category ? CATEGORIES[filters.category] : 'All categories'}
             <ChevronDownGlyph size={12} />
           </button>
-        )}
+        </span>
         <button
           type="button"
           className="hs-market-menu-button"
@@ -245,7 +236,7 @@ export function MarketControls({
         <MenuSurface
           anchor={{ key: 'search', element: field.current, closing: false }}
           align="left"
-          fit
+          minWidth={field.current.offsetWidth}
           onDismiss={() => setOffering(false)}
         >
           {found.length === 0 ? (
@@ -278,16 +269,16 @@ function scrollportTop(element: HTMLElement): number {
 }
 
 /**
- * The store's browse screen, in one of two views. The front: the banner
- * with the store's line over it, then the featured entries as large
- * tiles, a row of compact entries per kind, and the recently updated
- * entries as tiles again. A list, once a kind or a category narrows the
- * front: the banner folded away, the rows under their title. Where the
- * host asks for the bar, the controls sit in a row under the banner that
- * sticks to the top of the scroll; on a list it sits there from the
- * start. Every filter is the host's state, so the site can keep it in
- * the address and the client in memory. An entry is a link where the
- * host gives one an address, and a press where it gives a handler.
+ * The store's browse screen. The hero: a banner with the store's line
+ * over it on the front, and a kind's or a category's banner with its
+ * name and line once one narrows the store. Where the host asks for the
+ * bar, the controls sit in a row under the hero that sticks to the top
+ * of the scroll. Then the front's featured entries as large tiles, a row
+ * of compact entries per kind, and the recently updated entries as tiles
+ * again; a narrowed store lists its rows. Every filter is the host's
+ * state, so the site can keep it in the address and the client in
+ * memory. An entry is a link where the host gives one an address, and a
+ * press where it gives a handler.
  * @category Market
  */
 export function MarketBrowse({
@@ -314,14 +305,12 @@ export function MarketBrowse({
 } & MarketLinking) {
   const [stuck, setStuck] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
-  const heroRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = barRef.current;
     if (!element) return;
     let was = false;
     // Where the bar sticks, on screen: its `top` is a layout length, and
-    // the box on screen tells the zoom the host draws it at. The banner
-    // folding above the bar moves it as a scroll would.
+    // the box on screen tells the zoom the host draws it at.
     const read = () => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
@@ -334,19 +323,15 @@ export function MarketBrowse({
       onStuck?.(now);
     };
     read();
-    const sizes = new ResizeObserver(read);
-    sizes.observe(heroRef.current!);
     document.addEventListener('scroll', read, { capture: true, passive: true });
-    return () => {
-      sizes.disconnect();
-      document.removeEventListener('scroll', read, { capture: true });
-    };
+    return () => document.removeEventListener('scroll', read, { capture: true });
   }, [onStuck]);
 
   const shown = browse(entries, filters);
-  const curated = isFront(filters);
-  const featured = curated ? shown.filter((e) => e.featured).slice(0, TILES) : [];
-  const updated = curated
+  const kind = MARKET_KINDS.find((k) => k.id === filters.kind)!;
+  const front = filters.kind === 'all' && filters.category === null;
+  const featured = front ? shown.filter((e) => e.featured).slice(0, TILES) : [];
+  const updated = front
     ? [...shown]
         .filter((e) => !e.featured && datesOf(e))
         .sort((a, b) => datesOf(b)!.updated.localeCompare(datesOf(a)!.updated))
@@ -404,14 +389,14 @@ export function MarketBrowse({
       ))}
     </div>
   );
-  const section = (kind: (typeof MARKET_KINDS)[number]) => {
-    const list = shown.filter((e) => e.kind === kind.id);
+  const section = (of: (typeof MARKET_KINDS)[number]) => {
+    const list = shown.filter((e) => e.kind === of.id);
     if (list.length === 0) return null;
     return (
-      <section key={kind.id} className="hs-market-section">
+      <section key={of.id} className="hs-market-section">
         <h2 className="hs-market-section-title">
-          <button type="button" onClick={() => set({ kind: kind.id, category: null })}>
-            {kind.label}
+          <button type="button" onClick={() => set({ kind: of.id, category: null })}>
+            {of.label}
             <ChevronDownGlyph size={13} />
           </button>
         </h2>
@@ -420,28 +405,40 @@ export function MarketBrowse({
     );
   };
   const [apps, plugins, connectors, themes] = MARKET_KINDS.slice(1);
-  const view = curated ? 'front' : 'list';
+  const hero = front
+    ? {
+        title: 'Discover what local AI can do.',
+        lead: 'Make Hearthscale yours with apps, plugins, connectors and themes.',
+      }
+    : filters.category
+      ? {
+          title: CATEGORIES[filters.category],
+          lead: 'Apps and plugins for it.',
+          hue: hueOf(filters.category),
+        }
+      : { title: kind.label, lead: kind.lead, hue: kind.hue };
 
   return (
-    <div className="hs-market" data-view={view}>
-      <div ref={heroRef} className="hs-market-hero">
-        <MarketBanner />
-        <h1 className="hs-market-title">Discover what local AI can do.</h1>
-        <p className="hs-market-lead">
-          Make Hearthscale yours with apps, plugins, connectors and themes.
-        </p>
+    <div className="hs-market">
+      <div
+        className="hs-market-hero"
+        data-plate={hero.hue === undefined ? undefined : 'true'}
+        style={hero.hue === undefined ? undefined : ({ '--hue': hero.hue } as CSSProperties)}
+      >
+        <h1 className="hs-market-title">{hero.title}</h1>
+        <p className="hs-market-lead">{hero.lead}</p>
       </div>
       {bar === 'sticky' && (
         <div ref={barRef} className="hs-market-bar" data-stuck={stuck || undefined}>
           <MarketControls entries={entries} filters={filters} onFilters={onFilters} {...linking} />
         </div>
       )}
-      <div key={view} className="hs-market-view">
+      <div key={`${filters.kind}/${filters.category ?? ''}`} className="hs-market-shelf">
         {shown.length === 0 ? (
           <p className="hs-market-empty">
             {entries.length === 0 ? 'The catalogue is empty.' : 'Nothing here yet.'}
           </p>
-        ) : curated ? (
+        ) : front ? (
           <>
             {featured.length > 0 && tiles(featured)}
             {section(apps!)}
@@ -461,10 +458,7 @@ export function MarketBrowse({
             {section(themes!)}
           </>
         ) : (
-          <section className="hs-market-section">
-            <h1 className="hs-market-section-title">{listTitle(filters)}</h1>
-            {rows(shown)}
-          </section>
+          rows(shown)
         )}
       </div>
     </div>

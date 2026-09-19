@@ -2629,24 +2629,15 @@ button.site-glass-link:disabled {
 }
 
 /* The banner takes the top of the page, under the bare nav, and runs
-   from edge to edge. A list starts where the bar sticks, so the bar sits
-   in the nav from the first pixel. */
-.site-store .hs-market {
-  transition: padding-top 0.45s var(--ease);
-}
-
+   from edge to edge. */
 .site-store .hs-market-hero {
-  --market-hero-height: 56vh;
+  height: 56vh;
   padding-top: 72px;
 }
 
-.site-store .hs-market[data-view='list'] {
-  padding-top: var(--market-bar-top);
-}
-
-.site-store .hs-market[data-view='list'] .hs-market-hero {
-  height: 0;
-  padding-top: 0;
+.site-store .hs-market-hero::before {
+  inset: 0 calc(50% - 50vw);
+  border-radius: 0;
 }
 
 .site-store .hs-market-title {
@@ -2657,18 +2648,14 @@ button.site-glass-link:disabled {
   font-size: clamp(18px, calc(2.1vw / var(--z)), 28px);
 }
 
-.site-store .hs-market-banner {
-  inset: 0 calc(50% - 50vw);
-}
-
 /* The bar wears no glass of its own on the site: the nav's plate covers
    it where they meet. It stands above the nav so its controls take the
-   pointer, and its box is the nav's width from the start, so nothing
-   moves at the meeting. */
+   pointer, and keeps the column's width, so nothing moves at the
+   meeting. */
 .site-store .hs-market-bar {
   z-index: 60;
-  margin: 0 -12px 18px;
-  padding: 8px 12px;
+  margin: 0 0 18px;
+  padding: 8px 0;
   border-color: transparent;
   background: transparent;
   backdrop-filter: none;
