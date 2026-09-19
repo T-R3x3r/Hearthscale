@@ -705,6 +705,33 @@ _Changes:_ Simon's own pass over slices 9 to 11 on the running site and
 client, as with onboarding; what he changes is recorded here as dated
 decisions.
 
+## What waits on Simon — 2026-09-19
+
+The build of 2026-09-19 left these, and nothing else, for Simon; the
+register in [`NOT-BUILT.md`](NOT-BUILT.md) carries the same list with its
+reasons.
+
+1. **Register a GitHub OAuth client** for `https://hearthscale.com` (callback
+   `/api/auth/callback/github`) and set `GITHUB_CLIENT_ID` and
+   `GITHUB_CLIENT_SECRET` in the api's environment, so a publisher can connect
+   GitHub under **Publishing**.
+2. **Set `GITHUB_TOKEN`** in the api's environment — a fine-grained token with
+   public read access — so the release watch runs under the five-thousand-an-hour
+   limit.
+3. **Dispatch the deploy.** It carries migration `0014_market`, the two
+   marketplace frames, the live pages and the documentation. Until it runs the
+   client's catalogue at `hearthscale.com/api/market` is empty and the seed
+   stands.
+4. **Release Ash and Artifacts from their own repositories** with
+   `categories`, `payment` and `license` in `app.json`, and an icon, a README
+   and a LICENSE at the tag; then submit each once under **Publishing**, and
+   run `node scripts/seed-registry.mjs github ash artifacts` to write the seed
+   from the live rows.
+5. **For slice 8**, register the Hearthscale GitHub App (`Contents: read`,
+   installable by anyone) and create the `hearthscale/verify` repository with
+   the App's private key and the api's verify secret.
+6. **The design pass** over the store on the site and in the client, slice 14.
+
 ## Open questions for Simon
 
 **None.** The eight this plan carried are decided (2026-09-18 and
