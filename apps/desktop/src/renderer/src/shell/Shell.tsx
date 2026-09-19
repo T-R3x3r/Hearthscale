@@ -659,6 +659,7 @@ export function Shell() {
   // The Marketplace is a mode of the window like the documentation, with
   // the ordinary sidebar standing and nothing in it marked: what was open
   // stays remembered, and picking any app or session there ends the mode.
+  // The foot button opens the browse screen, from anywhere in the mode too.
   const openMarket = (id: string | null = null) => {
     setDocs(null);
     setSettings(null);
