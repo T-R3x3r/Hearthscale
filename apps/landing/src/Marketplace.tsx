@@ -51,11 +51,6 @@ export function Marketplace({ path }: { path: string }) {
   };
   return (
     <section className="site-wrap site-store">
-      <h1 className="site-h2">Marketplace</h1>
-      <p className="site-tier-lead">
-        Apps, plugins, connectors and themes for Hearthscale, each from its publisher's own
-        repository. Install from here, or from the client.
-      </p>
       <div id="market-slot">
         {data && (
           <MarketBrowse

@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { CATEGORIES, CATEGORY_NAMES, type Category, type MarketEntry } from '@hearthscale/contract';
-import { SearchGlyph } from '../shell-icons.js';
+import { ChevronDownGlyph, SearchGlyph } from '../shell-icons.js';
+import { MenuSurface, MItem, anchorFrom, type MenuAnchor } from '../ShellMenu.js';
 import { MarketMark } from './MarketMark.js';
 import { datesOf } from './facts.js';
 
@@ -20,6 +21,9 @@ const MARKET_SORTS: { id: MarketSort; label: string }[] = [
   { id: 'newest', label: 'Newest' },
   { id: 'updated', label: 'Recently updated' },
 ];
+
+/** The tiles of the hero's mosaic: a row of five over a row of four. */
+const MOSAIC_TILES = 9;
 
 export interface MarketFilters {
   kind: MarketKindFilter;
@@ -55,13 +59,22 @@ function browse(entries: MarketEntry[], filters: MarketFilters): MarketEntry[] {
   });
 }
 
+/** A hue of the entry's own, for the plate a feature tile wears when it
+ *  has no screenshot. */
+function hueOf(id: string): number {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
+}
+
 /**
- * The store's browse screen: one horizontal row holding the kind switch,
- * the categories, the search field and the sort; the featured entries
- * large above the grid; then the grid of cards. Every filter is the
- * host's state, so the site can keep it in the address and the client in
- * memory. A card is a link where the host gives one an address, and a
- * press where it gives a handler.
+ * The store's browse screen. The hero: the catalogue's marks as a mosaic,
+ * the store's line, and the search. Then the bar: the kind switch, the
+ * category menu and the sort menu. Then the featured entries as large
+ * tiles, and the entries in a row per kind, or in one grid where a filter
+ * narrows them. Every filter is the host's state, so the site can keep it
+ * in the address and the client in memory. A card is a link where the
+ * host gives one an address, and a press where it gives a handler.
  * @category Market
  */
 export function MarketBrowse({
@@ -78,16 +91,77 @@ export function MarketBrowse({
   /** A word beside an entry on its card: "Installed", or nothing. */
   status?: (entry: MarketEntry) => ReactNode;
 } & MarketLinking) {
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const shown = browse(entries, filters);
-  const featured =
-    filters.query.trim() === '' && filters.category === null
-      ? shown.filter((e) => e.featured).slice(0, 3)
-      : [];
-  const categories = filters.kind === 'connector' || filters.kind === 'theme' ? [] : CATEGORY_NAMES;
+  const narrowed = filters.query.trim() !== '' || filters.category !== null;
+  const featured = narrowed ? [] : shown.filter((e) => e.featured).slice(0, 3);
+  const mosaic = [...entries.filter((e) => e.featured), ...entries.filter((e) => !e.featured)];
   const set = (patch: Partial<MarketFilters>) => onFilters({ ...filters, ...patch });
   const linking = (hrefOf ? { hrefOf } : { onOpen }) as MarketLinking;
+  const sections =
+    filters.kind === 'all' && !narrowed
+      ? MARKET_KINDS.slice(1)
+          .map((k) => ({ ...k, entries: shown.filter((e) => e.kind === k.id) }))
+          .filter((k) => k.entries.length > 0)
+      : [{ id: 'all', label: '', entries: shown }];
+  const cards = (list: MarketEntry[]) => (
+    <div className="hs-market-grid">
+      {list.map((e) => {
+        const word = status?.(e);
+        return (
+          <Link key={e.id} id={e.id} className="hs-market-card" {...linking}>
+            <MarketMark entry={e} size={48} />
+            <span className="hs-market-card-text">
+              <span className="hs-market-card-title">
+                <strong>{e.name}</strong>
+                {word && <em>{word}</em>}
+              </span>
+              <span className="hs-market-card-description">{e.description}</span>
+              <span className="hs-market-card-meta">
+                <span>{e.source.publisher}</span>
+                {'categories' in e ? (
+                  e.categories.map((c) => <span key={c}>{CATEGORIES[c]}</span>)
+                ) : (
+                  <span>{kindLabel(e.kind)}</span>
+                )}
+              </span>
+            </span>
+          </Link>
+        );
+      })}
+    </div>
+  );
   return (
     <div className="hs-market">
+      <div className="hs-market-hero">
+        <div className="hs-market-mosaic" aria-hidden="true">
+          {Array.from({ length: MOSAIC_TILES }, (_, i) => {
+            const e = mosaic[i];
+            return e ? (
+              <span key={e.id} className="hs-market-mosaic-tile">
+                <MarketMark entry={e} size={64} />
+              </span>
+            ) : (
+              <span key={i} className="hs-market-mosaic-tile hs-market-mosaic-blank" />
+            );
+          })}
+        </div>
+        <h1 className="hs-market-title">Make Hearthscale yours.</h1>
+        <p className="hs-market-lead">
+          Apps, plugins, connectors and themes from independent publishers, each from its own
+          repository. Discover what local AI can do.
+        </p>
+        <label className="hs-market-search">
+          <SearchGlyph size={15} />
+          <input
+            type="search"
+            placeholder="Search the Marketplace"
+            aria-label="Search the Marketplace"
+            value={filters.query}
+            onChange={(e) => set({ query: e.target.value })}
+          />
+        </label>
+      </div>
       <div className="hs-market-bar">
         <div className="hs-market-kinds" role="tablist">
           {MARKET_KINDS.map((k) => (
@@ -104,66 +178,97 @@ export function MarketBrowse({
             </button>
           ))}
         </div>
-        <label className="hs-market-search">
-          <SearchGlyph size={13} />
-          <input
-            type="search"
-            placeholder="Search"
-            aria-label="Search the Marketplace"
-            value={filters.query}
-            onChange={(e) => set({ query: e.target.value })}
-          />
-        </label>
-        <label className="hs-market-sort">
-          <span>Sort</span>
-          <select
-            value={filters.sort}
-            onChange={(e) => set({ sort: e.target.value as MarketSort })}
+        {filters.kind !== 'connector' && filters.kind !== 'theme' && (
+          <button
+            type="button"
+            className="hs-market-menu-button"
+            data-on={filters.category !== null || undefined}
+            onClick={(e) => setMenu(anchorFrom('category', e))}
           >
-            {MARKET_SORTS.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
+            {filters.category ? CATEGORIES[filters.category] : 'All categories'}
+            <ChevronDownGlyph size={12} />
+          </button>
+        )}
+        <button
+          type="button"
+          className="hs-market-menu-button hs-market-sort"
+          onClick={(e) => setMenu(anchorFrom('sort', e))}
+        >
+          <span>Sort by</span>
+          {MARKET_SORTS.find((s) => s.id === filters.sort)!.label}
+          <ChevronDownGlyph size={12} />
+        </button>
+        {menu?.key === 'category' && (
+          <MenuSurface anchor={menu} align="left" maxHeight={420} onDismiss={() => setMenu(null)}>
+            <MItem
+              label="All categories"
+              checked={filters.category === null}
+              onClick={() => {
+                setMenu(null);
+                set({ category: null });
+              }}
+            />
+            {CATEGORY_NAMES.map((c) => (
+              <MItem
+                key={c}
+                label={CATEGORIES[c]}
+                checked={filters.category === c}
+                onClick={() => {
+                  setMenu(null);
+                  set({ category: c });
+                }}
+              />
             ))}
-          </select>
-        </label>
+          </MenuSurface>
+        )}
+        {menu?.key === 'sort' && (
+          <MenuSurface anchor={menu} align="right" onDismiss={() => setMenu(null)}>
+            {MARKET_SORTS.map((s) => (
+              <MItem
+                key={s.id}
+                label={s.label}
+                checked={filters.sort === s.id}
+                onClick={() => {
+                  setMenu(null);
+                  set({ sort: s.id });
+                }}
+              />
+            ))}
+          </MenuSurface>
+        )}
       </div>
-      {categories.length > 0 && (
-        <div className="hs-market-categories">
-          {categories.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className="hs-market-chip hs-market-chip-small"
-              data-on={filters.category === c || undefined}
-              onClick={() => set({ category: filters.category === c ? null : c })}
-            >
-              {CATEGORIES[c]}
-            </button>
-          ))}
-        </div>
-      )}
       {featured.length > 0 && (
         <div className="hs-market-featured">
-          {featured.map((e) => (
-            <Link key={e.id} id={e.id} className="hs-market-feature" {...linking}>
-              {'screenshots' in e && e.screenshots[0] && (
-                <img
-                  className="hs-market-feature-shot"
-                  src={e.screenshots[0]}
-                  alt=""
-                  loading="lazy"
-                />
-              )}
-              <span className="hs-market-feature-text">
-                <MarketMark entry={e} size={44} />
-                <span>
+          {featured.map((e, i) => {
+            const shot = 'screenshots' in e ? e.screenshots[0] : undefined;
+            return (
+              <Link key={e.id} id={e.id} className="hs-market-feature" {...linking}>
+                {shot ? (
+                  <img className="hs-market-feature-shot" src={shot} alt="" loading="lazy" />
+                ) : (
+                  <span
+                    className="hs-market-feature-plate"
+                    style={{ '--hue': hueOf(e.id) } as CSSProperties}
+                  >
+                    <MarketMark entry={e} size={i === 0 ? 128 : 72} />
+                  </span>
+                )}
+                <span className="hs-market-feature-copy">
+                  <span className="hs-market-feature-kind">{kindLabel(e.kind)}</span>
                   <strong>{e.name}</strong>
                   <span>{e.description}</span>
                 </span>
-              </span>
-            </Link>
-          ))}
+                <span className="hs-market-feature-foot">
+                  <MarketMark entry={e} size={36} />
+                  <span className="hs-market-feature-who">
+                    <strong>{e.name}</strong>
+                    <span>{e.source.publisher}</span>
+                  </span>
+                  <span className="hs-market-feature-view">{status?.(e) ?? 'View'}</span>
+                </span>
+              </Link>
+            );
+          })}
         </div>
       )}
       {shown.length === 0 ? (
@@ -171,31 +276,22 @@ export function MarketBrowse({
           {entries.length === 0 ? 'The catalogue is empty.' : 'Nothing matches.'}
         </p>
       ) : (
-        <div className="hs-market-grid">
-          {shown.map((e) => {
-            const word = status?.(e);
-            return (
-              <Link key={e.id} id={e.id} className="hs-market-card" {...linking}>
-                <MarketMark entry={e} size={48} />
-                <span className="hs-market-card-text">
-                  <span className="hs-market-card-title">
-                    <strong>{e.name}</strong>
-                    {word && <em>{word}</em>}
-                  </span>
-                  <span className="hs-market-card-description">{e.description}</span>
-                  <span className="hs-market-card-meta">
-                    <span>{e.source.publisher}</span>
-                    {'categories' in e ? (
-                      e.categories.map((c) => <span key={c}>{CATEGORIES[c]}</span>)
-                    ) : (
-                      <span>{kindLabel(e.kind)}</span>
-                    )}
-                  </span>
-                </span>
-              </Link>
-            );
-          })}
-        </div>
+        sections.map((s) => (
+          <section key={s.id} className="hs-market-section">
+            {s.label && (
+              <h2 className="hs-market-section-title">
+                <button
+                  type="button"
+                  onClick={() => set({ kind: s.id as MarketKindFilter, category: null })}
+                >
+                  {s.label}
+                  <ChevronDownGlyph size={13} />
+                </button>
+              </h2>
+            )}
+            {cards(s.entries)}
+          </section>
+        ))
       )}
     </div>
   );
