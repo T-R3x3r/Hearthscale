@@ -27,6 +27,7 @@ export const DOCS_ICONS = new Set([
   docsIcon('check-line'),
   docsIcon('checkbox-circle-line'),
   docsIcon('close-circle-line'),
+  docsIcon('code-s-slash-line'),
   docsIcon('download-2-line'),
   docsIcon('expand-up-down-line'),
   docsIcon('external-link-line'),

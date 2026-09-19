@@ -505,8 +505,8 @@ technical build stands.
 
 ### D11. Policies, and what the store asserts
 
-**Decision.** The developer policies are published on `/docs/marketplace`
-and accepted on the submission form: a LICENSE file, any licence; no
+**Decision.** The developer policies are published on
+`/docs/developers/publish/policies` and accepted on the submission form: a LICENSE file, any licence; no
 obfuscation that conceals purpose; no client-side telemetry; no dynamic ads;
 no self-updating code; network use disclosed in the manifest, which the scan
 enforces; closed source allowed, and said so on the listing; removal on
@@ -706,12 +706,15 @@ a bumped release updates the folder silently at the check; the trash
 removes it; a zip with a sheet that fails the lint is refused by name.
 
 **13. The documentation and the policies. [agent]**
-_Goal:_ the docs root `marketplace` says what the store does.
-_Changes:_ `apps/landing/docs/marketplace/`: browsing and installing (D8's
-one press, updates, themes), publishing in three steps, packaging (`pack`
-for an app and for a theme, the pictures folder, the manifest's fields), the
-scan's sections and what an error is, verified source, the developer
-policies of D11, what the store asserts; the privacy page's line names
+_Goal:_ the docs root `marketplace` says what the store does; the
+developer docs say how to publish to it.
+_Changes:_ `apps/landing/docs/marketplace/index.md`: browsing and
+installing (D8's one press, updates, themes), what the store asserts.
+`apps/landing/docs/developers/publish/`, a folder under the Developers root:
+publishing in three steps, the scan's sections and what an error is, the
+dashboard, packaging (`pack` for an app, for several packages in one
+repository and for a theme, the pictures folder, the manifest's fields),
+verified source, the developer policies of D11; the privacy page's line names
 GitHub's host; plan 07's wording leaves; `?` targets updated.
 _Verified:_ the link check passes; every route and control named exists;
 no page states a price or a fee.

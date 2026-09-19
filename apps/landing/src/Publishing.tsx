@@ -327,7 +327,7 @@ export function Publishing() {
           <label className="site-publishing-agree">
             <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
             <span>
-              I have read the <a href="/docs/marketplace#policies">developer policies</a>: a LICENSE
+              I have read the <a href="/docs/developers/publish/policies">developer policies</a>: a LICENSE
               file, no concealed code, no client-side telemetry, no dynamic ads, no self-updating
               code, and every network host disclosed in the manifest.
             </span>

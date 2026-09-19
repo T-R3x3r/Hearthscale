@@ -36,7 +36,7 @@ Package a workflow as instructions.
 
 These guides describe the implemented **API 1** app contract and the development workflow in a Hearthscale source checkout. The SDK packages are workspace packages; these instructions do not assume a public npm release.
 
-Use the checkout's package versions. Start with a running desktop app and an available model, then link your extension locally. Publishing to the Marketplace is [three steps](/docs/marketplace/publishing).
+Use the checkout's package versions. Start with a running desktop app and an available model, then link your extension locally. Publishing to the Marketplace is [three steps](/docs/developers/publish).
 
 ## How an app runs
 

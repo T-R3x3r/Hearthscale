@@ -50,16 +50,16 @@ An entry its publisher archived or Hearthscale removed leaves the catalogue. Wha
 
 ## What the store asserts {#asserts}
 
-Two things, both checkable, and neither a promise of safety: the asset's hash matches what was scanned, and the asset came from a release in the repository the entry names, published by an account that owns it. What carries safety is what you can see: the facts on the page, re-derived by the installer; the sandbox every app runs in; and the scan of the built code every release goes through before it is listed, described under [publishing](/docs/marketplace/publishing#scan). There is no reviewed badge, no rating and no review queue.
+Two things, both checkable, and neither a promise of safety: the asset's hash matches what was scanned, and the asset came from a release in the repository the entry names, published by an account that owns it. What carries safety is what you can see: the facts on the page, re-derived by the installer; the sandbox every app runs in; and the scan of the built code every release goes through before it is listed, described under [publishing](/docs/developers/publish#scan). There is no reviewed badge, no rating and no review queue.
 
 ::::cards{cols="3"}
-:::card{title="Publishing" href="/docs/marketplace/publishing" icon="download-2-line"}
+:::card{title="Publish to the Marketplace" href="/docs/developers/publish" icon="download-2-line"}
 A repository once, then a release per version.
 :::
-:::card{title="Packaging" href="/docs/marketplace/packaging" icon="terminal-line"}
+:::card{title="Packaging" href="/docs/developers/publish/packaging" icon="terminal-line"}
 What `hearthscale pack` writes, and the files beside it.
 :::
-:::card{title="Policies" href="/docs/marketplace/policies" icon="shield-check-line"}
+:::card{title="Developer policies" href="/docs/developers/publish/policies" icon="shield-check-line"}
 What a listing may and may not do.
 :::
 ::::

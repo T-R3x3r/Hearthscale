@@ -18,7 +18,7 @@ Use **packages/app-sdk/app.schema.json** in the source checkout as the complete 
 | description | A short explanation of the app.                                      |
 | icon        | An icon file within the app folder.                                  |
 
-Use optional author, homepage and license fields to identify the publisher and terms for the extension. A Marketplace listing also needs **categories**, one to three from the store's list, and **payment**, one of `free`, `optional` or `paid`; see [packaging](/docs/marketplace/packaging#app).
+Use optional author, homepage and license fields to identify the publisher and terms for the extension. A Marketplace listing also needs **categories**, one to three from the store's list, and **payment**, one of `free`, `optional` or `paid`; see [packaging](/docs/developers/publish/packaging#app).
 
 ## Fixed entry points
 

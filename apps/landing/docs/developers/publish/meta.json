@@ -1,0 +1,6 @@
+{
+  "title": "Publish to the Marketplace",
+  "icon": "download-2-line",
+  "defaultOpen": true,
+  "pages": ["packaging", "verified-source", "policies"]
+}

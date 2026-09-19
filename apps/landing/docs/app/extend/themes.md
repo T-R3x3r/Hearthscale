@@ -29,7 +29,7 @@ Only the manifest is required, and its **id** is the folder's name. Include the 
 }
 ```
 
-To list the theme in the Marketplace, add a **payment** kind and see [packaging](/docs/marketplace/packaging#theme).
+To list the theme in the Marketplace, add a **payment** kind and see [packaging](/docs/developers/publish/packaging#theme).
 
 ## Change the shape {#tokens}
 
