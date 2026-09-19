@@ -436,7 +436,7 @@ export function MarketBrowse({
           <MarketControls entries={entries} filters={filters} onFilters={onFilters} {...linking} />
         </div>
       )}
-      <div key={view} className="hs-market-body">
+      <div key={view} className="hs-market-view">
         {shown.length === 0 ? (
           <p className="hs-market-empty">
             {entries.length === 0 ? 'The catalogue is empty.' : 'Nothing here yet.'}

@@ -3954,7 +3954,7 @@ a.hs-docs-card:hover {
 }
 
 /* A view's content settles in. */
-.hs-market-body {
+.hs-market-view {
   display: flex;
   flex-direction: column;
   gap: 18px;
