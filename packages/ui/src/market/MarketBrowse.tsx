@@ -303,7 +303,6 @@ export function MarketBrowse({
    *  it, for a host whose own bar sits there. */
   onStuck?: (stuck: boolean) => void;
 } & MarketLinking) {
-  const [stuck, setStuck] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = barRef.current;
@@ -319,7 +318,6 @@ export function MarketBrowse({
       const now = rect.top - place < zoom;
       if (now === was) return;
       was = now;
-      setStuck(now);
       onStuck?.(now);
     };
     read();
@@ -429,7 +427,7 @@ export function MarketBrowse({
         <p className="hs-market-lead">{hero.lead}</p>
       </div>
       {bar === 'sticky' && (
-        <div ref={barRef} className="hs-market-bar" data-stuck={stuck || undefined}>
+        <div ref={barRef} className="hs-market-bar">
           <MarketControls entries={entries} filters={filters} onFilters={onFilters} {...linking} />
         </div>
       )}

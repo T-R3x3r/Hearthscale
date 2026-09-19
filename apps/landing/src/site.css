@@ -2648,18 +2648,8 @@ button.site-glass-link:disabled {
   font-size: clamp(18px, calc(2.1vw / var(--z)), 28px);
 }
 
-/* The bar wears no glass of its own on the site: the nav's plate covers
-   it where they meet. It stands above the nav so its controls take the
-   pointer, and keeps the column's width, so nothing moves at the
-   meeting. */
+/* The bar stands above the nav, so its controls take the pointer where
+   the nav's plate covers it. */
 .site-store .hs-market-bar {
   z-index: 60;
-  margin: 0 0 18px;
-  padding: 8px 0;
-  border-color: transparent;
-  background: transparent;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: none;
-  transition: none;
 }
