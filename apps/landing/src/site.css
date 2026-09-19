@@ -491,6 +491,17 @@
   background: var(--btnhov);
 }
 
+/* A button wearing the link's glass. */
+button.site-glass-link {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+button.site-glass-link:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .site-more {
   color: var(--dim);
   text-decoration: none;
@@ -1146,13 +1157,6 @@
   justify-content: center;
   gap: 10px;
   padding: 10px 16px;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.site-signin .site-glass-link:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 
 .site-signin .site-glass-link small {
@@ -1377,13 +1381,6 @@
   justify-content: center;
   gap: 10px;
   padding: 10px 16px;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.site-request .site-glass-link:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 
 .site-request .site-signin-form {
@@ -2474,13 +2471,6 @@
 
 .site-publishing-form .site-glass-link {
   justify-content: center;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.site-publishing-form .site-glass-link:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 
 .site-publishing-agree {
@@ -2558,14 +2548,19 @@
   gap: 10px;
 }
 
-.site-publishing-actions .site-glass-link {
-  font-family: inherit;
-  cursor: pointer;
+.site-publishing-source {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
 }
 
-.site-publishing-actions .site-glass-link:disabled {
-  cursor: default;
-  opacity: 0.6;
+.site-publishing-source .site-note {
+  max-width: none;
+}
+
+.site-publishing-source .site-signin-form .site-glass-link {
+  justify-content: center;
 }
 
 .site-publishing-scan {
@@ -2641,29 +2636,4 @@
 
 .site-store #market-slot {
   width: 100%;
-}
-
-.site-publishing-source {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-}
-
-.site-publishing-source .site-note {
-  max-width: none;
-}
-
-.site-publishing-source .site-glass-link {
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.site-publishing-source .site-glass-link:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.site-publishing-source .site-signin-form .site-glass-link {
-  justify-content: center;
 }

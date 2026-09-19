@@ -1,3 +1,4 @@
+import { CATEGORY_NAMES, type Category } from '@hearthscale/contract';
 import type { MarketFilters } from './MarketBrowse.js';
 
 /**
@@ -26,9 +27,10 @@ export function filtersAt(path: string, search: string): MarketFilters {
   const segment = path.replace(/^\/marketplace\/?/, '').replace(/\/+$/, '');
   const query = new URLSearchParams(search);
   const sort = query.get('sort');
+  const category = query.get('category');
   return {
     kind: KIND_PATHS[segment] ?? 'all',
-    category: (query.get('category') as MarketFilters['category']) ?? null,
+    category: CATEGORY_NAMES.includes(category as Category) ? (category as Category) : null,
     query: query.get('q') ?? '',
     sort: sort === 'newest' || sort === 'updated' ? sort : 'name',
   };

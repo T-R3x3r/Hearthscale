@@ -8,7 +8,12 @@
  * the page through the event stream. Escape leaves the mode.
  */
 import { useContext, useEffect, useRef, useState } from 'react';
-import type { AppCatalogEntry, ConnectorInfo, MarketEntry } from '@hearthscale/contract';
+import type {
+  AppCatalogEntry,
+  ConnectorInfo,
+  MarketEntry,
+  PlatformEvent,
+} from '@hearthscale/contract';
 import {
   CheckGlyph,
   CloseGlyph,
@@ -30,8 +35,10 @@ import { PlatformEvents } from '../../events.ts';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { OFFLINE_LINE, unreachable } from './offline.ts';
 
+type InstallPhase = Extract<PlatformEvent, { type: 'market/install' }>['phase'];
+
 /** The four phases of `market/install`, in the words the page shows. */
-const PHASE_WORDS: Record<string, string> = {
+const PHASE_WORDS: Record<Exclude<InstallPhase, 'failed'>, string> = {
   downloading: 'Downloading…',
   verifying: 'Checking…',
   unpacking: 'Unpacking…',
@@ -43,8 +50,10 @@ const readmes = new Map<string, Promise<string>>();
 const readReadme = (url: string) => {
   let held = readmes.get(url);
   if (!held) {
-    held = fetch(url).then((r) => (r.ok ? r.text() : ''));
-    held.catch(() => readmes.delete(url));
+    held = fetch(url).then(
+      (r) => (r.ok ? r.text() : ''),
+      () => '',
+    );
     readmes.set(url, held);
   }
   return held;
@@ -257,7 +266,7 @@ function Install({
       if (event.type !== 'market/install') return;
       setPhases((current) => ({
         ...current,
-        [event.id]: event.phase === 'failed' ? '' : (PHASE_WORDS[event.phase] ?? event.phase),
+        [event.id]: event.phase === 'failed' ? '' : PHASE_WORDS[event.phase],
       }));
     });
   }, [subscribe]);

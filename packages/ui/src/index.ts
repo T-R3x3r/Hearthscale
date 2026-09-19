@@ -215,18 +215,9 @@ export {
 export { DocsMarkdown } from './docs/DocsMarkdown.js';
 export { DocsPager, DocsUpdated, type DocsNeighbour } from './docs/DocsFoot.js';
 export { DocsIcon } from './docs/icons.js';
-export {
-  MarketBrowse,
-  MARKET_KINDS,
-  MARKET_SORTS,
-  browse,
-  kindLabel,
-  type MarketFilters,
-  type MarketKindFilter,
-  type MarketSort,
-} from './market/MarketBrowse.js';
+export { MarketBrowse, type MarketFilters } from './market/MarketBrowse.js';
 export { MarketDetail } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { KIND_SEGMENTS, browsePath, entryHref, filtersAt } from './market/address.js';
-export { absoluteReadme, factLabel, factValue, recommendsOf } from './market/facts.js';
+export { recommendsOf } from './market/facts.js';

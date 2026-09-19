@@ -3985,7 +3985,8 @@ a.hs-docs-card:hover {
   border: var(--bw) solid var(--tipline);
   border-radius: var(--r-card);
   background: var(--card);
-  color: var(--text);
+  font: inherit;
+  text-align: left;
   text-decoration: none;
 }
 
@@ -4040,14 +4041,17 @@ a.hs-docs-card:hover {
   border: var(--bw) solid var(--tipline);
   border-radius: var(--r-card);
   background: var(--card);
-  color: var(--text);
+  font: inherit;
+  text-align: left;
   text-decoration: none;
   transition: background-color var(--dur-fast) var(--ease);
 }
 
+/* Written under `.hs-shell` to outweigh the shell's own `a` colour. */
 .hs-shell .hs-market-card,
 .hs-shell .hs-market-feature {
   color: var(--text);
+  cursor: pointer;
 }
 
 .hs-market-card:hover,
@@ -4094,7 +4098,7 @@ a.hs-docs-card:hover {
   flex-wrap: wrap;
   gap: 4px 10px;
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: var(--fs-cap);
   color: var(--dim);
 }
 
@@ -4159,6 +4163,19 @@ a.hs-docs-card:hover {
   margin: 2px 0 0;
   font-size: 15px;
   line-height: 1.5;
+  color: var(--text);
+}
+
+/* A category on an entry's page: the small chip's look, with nothing to press. */
+.hs-market-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 11px;
+  border: var(--bw) solid var(--accent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-size: var(--fs-sm);
   color: var(--text);
 }
 
@@ -4272,7 +4289,7 @@ a.hs-docs-card:hover {
   padding-top: 8px;
 }
 
-.hs-market-open {
+.hs-shell .hs-market-open {
   display: inline-flex;
   align-items: center;
   height: 36px;
@@ -4284,13 +4301,13 @@ a.hs-docs-card:hover {
   cursor: pointer;
 }
 
-.hs-market-get {
+.hs-shell .hs-market-get {
   font-size: var(--fs-sm);
   color: var(--dim);
   text-decoration: none;
 }
 
-.hs-market-get:hover {
+.hs-shell .hs-market-get:hover {
   color: var(--mut);
 }
 

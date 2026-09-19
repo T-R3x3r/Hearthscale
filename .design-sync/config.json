@@ -87,6 +87,7 @@
     "MarketDetail": "src/market/MarketDetail.tsx",
     "MarketGlyph": "src/shell-icons.tsx",
     "MarketMark": "src/market/MarketMark.tsx",
+    "MarketOpenInClient": "src/market/MarketOpenInClient.tsx",
     "MaskedGlyph": "src/shell-icons.tsx",
     "MemoryGlyph": "src/shell-icons.tsx",
     "MenuSurface": "src/ShellMenu.tsx",

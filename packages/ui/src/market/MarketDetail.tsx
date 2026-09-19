@@ -34,6 +34,7 @@ export function MarketDetail({
 } & MarketLinking) {
   const packaged = 'facts' in entry;
   const dated = 'publishedAt' in entry;
+  const linking = (hrefOf ? { hrefOf } : { onOpen }) as MarketLinking;
   return (
     <div className="hs-market hs-market-detail">
       <div className="hs-market-head">
@@ -50,7 +51,7 @@ export function MarketDetail({
           {'categories' in entry && entry.categories.length > 0 && (
             <p className="hs-market-head-categories">
               {entry.categories.map((c) => (
-                <span key={c} className="hs-market-chip hs-market-chip-small" data-on>
+                <span key={c} className="hs-market-tag">
                   {CATEGORIES[c]}
                 </span>
               ))}
@@ -176,7 +177,7 @@ export function MarketDetail({
           <h2>Also from {entry.source.publisher}</h2>
           <div className="hs-market-grid">
             {others.map((e) => (
-              <Link key={e.id} id={e.id} className="hs-market-card" hrefOf={hrefOf} onOpen={onOpen}>
+              <Link key={e.id} id={e.id} className="hs-market-card" {...linking}>
                 <MarketMark entry={e} size={48} />
                 <span className="hs-market-card-text">
                   <span className="hs-market-card-title">

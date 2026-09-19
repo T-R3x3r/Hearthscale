@@ -18,7 +18,7 @@ export { Button, type ButtonProps } from './Button.js';
 export { Card, type CardProps } from './Card.js';
 export { PageTitle, type PageTitleProps } from './Typography.js';
 
-export { MarketBrowse, type MarketFilters } from './market/MarketBrowse.js';
+export { MarketBrowse } from './market/MarketBrowse.js';
 export { MarketDetail } from './market/MarketDetail.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { KIND_SEGMENTS, entryHref, filtersAt } from './market/address.js';

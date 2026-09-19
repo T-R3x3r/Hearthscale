@@ -46,14 +46,7 @@ import { fetchAppAsset } from '../../appIcons.tsx';
 import { PlatformEvents } from '../../events.ts';
 import { sandboxEnforced } from '../../levels.ts';
 import { formatGigabytes } from '../settings/format.ts';
-import { OFFLINE_LINE } from '../market/offline.ts';
-
-/** Whether a refusal says the host it needed could not be reached. The
- *  platform's own fetch and the engine's client each have their words for
- *  it, and a first run with no connection meets both. */
-function unreachable(message: string): boolean {
-  return /did not resolve|fetch failed|error sending request|dns error|connect/i.test(message);
-}
+import { OFFLINE_LINE, unreachable } from '../market/offline.ts';
 
 /** Why the library could not be read. The platform answers 503 for an
  *  engine it cannot reach, which is a computer still starting up rather

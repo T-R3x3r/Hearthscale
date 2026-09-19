@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { marketEntry, marketScan, type MarketState } from '@hearthscale/db';
 import type { MarketConnectorEntry, MarketEntry } from '@hearthscale/contract';
@@ -53,16 +53,22 @@ export async function listedEntry(id: string): Promise<MarketEntry | null> {
   return (row?.entry as MarketEntry | undefined) ?? null;
 }
 
-marketRouter.get('/market', async (req, res) => {
+marketRouter.get('/market', async (_req, res) => {
   const body = JSON.stringify({ entries: await listedEntries() });
   const etag = `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"`;
   res.setHeader('ETag', etag);
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Vary', 'Accept-Encoding');
-  if (req.get('if-none-match') === etag) return res.status(304).end();
   res.type('application/json');
   return res.send(body);
 });
+
+/** Runs a publisher's action; what GitHub or a scan throws is the answer. */
+function attempt(res: Response, run: () => Promise<unknown>): void {
+  run().catch((e: unknown) =>
+    res.status(502).json({ ok: false, error: e instanceof Error ? e.message : String(e) }),
+  );
+}
 
 // ---- The publisher's rows ---------------------------------------------
 
@@ -114,18 +120,20 @@ marketRouter.get('/market/mine', async (req, res) => {
 });
 
 /** A repository, listed once; every release after it is a version. */
-marketRouter.post('/market/submit', async (req, res) => {
-  const db = getDb();
-  if (!db) return res.status(503).json({ ok: false, error: 'Database not configured' });
-  const userId = await resolveUserId(req);
-  if (!userId) return res.status(401).json({ ok: false, error: 'Not signed in' });
-  const repo = (req.body as { repo?: unknown })?.repo;
-  if (typeof repo !== 'string' || !repo.trim()) {
-    return res.status(400).json({ ok: false, error: 'Name a repository' });
-  }
-  const outcome = await submit(userId, repo);
-  return res.status(outcome.ok ? 200 : 400).json(outcome);
-});
+marketRouter.post('/market/submit', (req, res) =>
+  attempt(res, async () => {
+    const db = getDb();
+    if (!db) return res.status(503).json({ ok: false, error: 'Database not configured' });
+    const userId = await resolveUserId(req);
+    if (!userId) return res.status(401).json({ ok: false, error: 'Not signed in' });
+    const repo = (req.body as { repo?: unknown })?.repo;
+    if (typeof repo !== 'string' || !repo.trim()) {
+      return res.status(400).json({ ok: false, error: 'Name a repository' });
+    }
+    const outcome = await submit(userId, repo);
+    return res.status(outcome.ok ? 200 : 400).json(outcome);
+  }),
+);
 
 /** The signed-in publisher's own row, or the refusal. */
 async function ownRow(req: Parameters<typeof resolveUserId>[0], id: string) {
@@ -139,18 +147,22 @@ async function ownRow(req: Parameters<typeof resolveUserId>[0], id: string) {
 }
 
 /** Reads the repository's latest release now, without waiting for the poll. */
-marketRouter.post('/market/:id/check', async (req, res) => {
-  const { status, error, row } = await ownRow(req, String(req.params.id));
-  if (!row) return res.status(status).json({ ok: false, error });
-  return res.json({ ok: true, outcome: await checkRelease(row) });
-});
+marketRouter.post('/market/:id/check', (req, res) =>
+  attempt(res, async () => {
+    const { status, error, row } = await ownRow(req, String(req.params.id));
+    if (!row) return res.status(status).json({ ok: false, error });
+    return res.json({ ok: true, outcome: await checkRelease(row) });
+  }),
+);
 
 /** Scans the current release again. */
-marketRouter.post('/market/:id/rescan', async (req, res) => {
-  const { status, error, row } = await ownRow(req, String(req.params.id));
-  if (!row) return res.status(status).json({ ok: false, error });
-  return res.json({ ok: true, scanned: await rescan(row) });
-});
+marketRouter.post('/market/:id/rescan', (req, res) =>
+  attempt(res, async () => {
+    const { status, error, row } = await ownRow(req, String(req.params.id));
+    if (!row) return res.status(status).json({ ok: false, error });
+    return res.json({ ok: true, scanned: await rescan(row) });
+  }),
+);
 
 /** Links a source repository, on which the publisher installed the App,
  *  and starts a run for the listed version; an empty name unlinks it. */
@@ -160,8 +172,9 @@ marketRouter.post('/market/:id/source', async (req, res) => {
   if (!canVerify())
     return res.status(503).json({ ok: false, error: 'Verification is not offered' });
   const given = (req.body as { repo?: unknown })?.repo;
-  const source = typeof given === 'string' && given.trim() ? repoName(given) : null;
-  if (typeof given === 'string' && given.trim() && !source) {
+  const named = typeof given === 'string' ? given.trim() : '';
+  const source = named ? repoName(named) : null;
+  if (named && !source) {
     return res.status(400).json({ ok: false, error: 'That is not a GitHub repository address' });
   }
   await getDb()!
@@ -209,29 +222,41 @@ marketRouter.get('/market/:id', async (req, res) => {
 
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
-/** Writes a connector row as the seed holds one: the whole entry, as given. */
+/** Writes a connector row as the seed holds one, from the named fields of
+ *  the body; the row's own `featured` flag stays. */
 marketRouter.put('/admin/market/connector', requireAdmin, async (req, res) => {
   const db = getDb()!;
-  const entry = req.body as MarketConnectorEntry;
+  const given = req.body as MarketConnectorEntry;
   if (
-    entry?.kind !== 'connector' ||
-    typeof entry.id !== 'string' ||
-    !ID.test(entry.id) ||
-    typeof entry.name !== 'string' ||
-    typeof entry.description !== 'string' ||
-    typeof entry.config?.transport?.kind !== 'string' ||
-    typeof entry.source?.publisher !== 'string'
+    given?.kind !== 'connector' ||
+    typeof given.id !== 'string' ||
+    !ID.test(given.id) ||
+    typeof given.name !== 'string' ||
+    typeof given.description !== 'string' ||
+    typeof given.homepage !== 'string' ||
+    typeof given.config?.transport?.kind !== 'string' ||
+    typeof given.source?.publisher !== 'string'
   ) {
     return res.status(400).json({ ok: false, error: 'Malformed connector entry' });
   }
   const [existing] = await db
-    .select({ kind: marketEntry.kind })
+    .select({ kind: marketEntry.kind, featured: marketEntry.featured })
     .from(marketEntry)
-    .where(eq(marketEntry.id, entry.id))
+    .where(eq(marketEntry.id, given.id))
     .limit(1);
   if (existing && existing.kind !== 'connector') {
-    return res.status(409).json({ ok: false, error: `${entry.id} is a ${existing.kind}` });
+    return res.status(409).json({ ok: false, error: `${given.id} is a ${existing.kind}` });
   }
+  const entry: MarketConnectorEntry = {
+    kind: 'connector',
+    id: given.id,
+    name: given.name,
+    description: given.description,
+    homepage: given.homepage,
+    config: given.config,
+    source: { publisher: given.source.publisher },
+    ...(existing?.featured && { featured: true }),
+  };
   await db
     .insert(marketEntry)
     .values({ id: entry.id, kind: 'connector', state: 'listed', entry })

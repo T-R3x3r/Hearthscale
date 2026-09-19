@@ -10,6 +10,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type { ServerAppStatus } from '../main/server-app.ts';
+import type { ThemeInstall } from '../main/theme-install.ts';
 import type { UpdateState } from '../main/updates.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
 import { listSets, readFontSet, readIconSet } from '../shared/interface.ts';
@@ -223,13 +224,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** Installs a theme the Marketplace lists into the user's themes folder,
    *  checked against the catalogue's hash and the theme lint; a folder of
    *  that id already there is replaced. */
-  installTheme: (entry: {
-    id: string;
-    version: string;
-    url: string;
-    sha256: string;
-    bytes: number;
-  }): Promise<void> => ipcRenderer.invoke('hs:theme-install', entry),
+  installTheme: (entry: ThemeInstall): Promise<void> =>
+    ipcRenderer.invoke('hs:theme-install', entry),
   /** Every change under the themes folder or inside the worn theme: the
    *  main process watches, the renderer re-reads. Returns the way to stop
    *  listening. */

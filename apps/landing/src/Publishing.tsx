@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { CheckGlyph, TextField } from '@hearthscale/ui';
+import { useEffect, useState, type ReactNode } from 'react';
+import { CheckGlyph, CloseGlyph, DocsIcon, TextField } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
 import { api, field } from './App.tsx';
 
@@ -12,7 +12,7 @@ import { api, field } from './App.tsx';
  */
 
 interface Finding {
-  section: string;
+  section: keyof typeof SECTION;
   level: 'error' | 'warning' | 'pass';
   message: string;
   file?: string;
@@ -22,7 +22,7 @@ interface Finding {
 interface Owned {
   id: string;
   kind: string;
-  repo: string | null;
+  repo: string;
   sourceRepo: string | null;
   /** The version a verify run is in flight for, null while none is. */
   verifying: string | null;
@@ -41,7 +41,7 @@ const STATE: Record<Owned['state'], string> = {
   removed: 'Removed',
 };
 
-const SECTION: Record<string, string> = {
+const SECTION = {
   archive: 'The archive',
   manifest: 'The manifest',
   imports: 'The imports',
@@ -140,20 +140,20 @@ export function Publishing() {
   if (current) {
     const listed = current.entry;
     const version = listed && 'version' in listed ? listed.version : null;
-    const grouped = new Map<string, Finding[]>();
+    const grouped = new Map<Finding['section'], Finding[]>();
     for (const f of current.scan?.findings ?? []) {
       grouped.set(f.section, [...(grouped.get(f.section) ?? []), f]);
     }
     return (
       <section className="site-wrap site-publishing">
         <button type="button" className="site-more" onClick={() => setOpen(null)}>
-          ← Your entries
+          Your entries
         </button>
         <h1 className="site-h2">{listed?.name ?? current.id}</h1>
         <p className="site-tier-lead">
           {STATE[current.state]}
           {version && ` · ${version}`} · {current.kind} ·{' '}
-          {current.repo && <a href={`https://github.com/${current.repo}`}>{current.repo}</a>}
+          <a href={`https://github.com/${current.repo}`}>{current.repo}</a>
         </p>
         <div className="site-publishing-facts">
           <Fact label="First listed" value={when(current.createdAt)} />
@@ -201,7 +201,7 @@ export function Publishing() {
           )}
         </div>
         {error && <p className="site-form-error">{error}</p>}
-        {appInstall && current.repo && (
+        {appInstall && (
           <div className="site-publishing-source">
             <h2 className="site-plan-name">Verified source</h2>
             {current.sourceRepo ? (
@@ -276,7 +276,7 @@ export function Publishing() {
             <p className="site-note">Scanned on {when(current.scan.at)}.</p>
             {[...grouped].map(([section, list]) => (
               <div key={section} className="site-publishing-section">
-                <h3>{SECTION[section] ?? section}</h3>
+                <h3>{SECTION[section]}</h3>
                 <FindingList findings={list} />
               </div>
             ))}
@@ -327,9 +327,9 @@ export function Publishing() {
           <label className="site-publishing-agree">
             <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
             <span>
-              I have read the <a href="/docs/developers/publish/policies">developer policies</a>: a LICENSE
-              file, no concealed code, no client-side telemetry, no dynamic ads, no self-updating
-              code, and every network host disclosed in the manifest.
+              I have read the <a href="/docs/developers/publish/policies">developer policies</a>: a
+              LICENSE file, no concealed code, no client-side telemetry, no dynamic ads, no
+              self-updating code, and every network host disclosed in the manifest.
             </span>
           </label>
           {error && <p className="site-form-error">{error}</p>}
@@ -380,7 +380,7 @@ export function Publishing() {
   );
 }
 
-function Fact({ label, value }: { label: string; value: React.ReactNode }) {
+function Fact({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="site-publishing-fact">
       <span>{label}</span>
@@ -395,7 +395,13 @@ function FindingList({ findings }: { findings: Finding[] }) {
       {findings.map((f, i) => (
         <li key={i} data-level={f.level}>
           <span className="site-publishing-level">
-            {f.level === 'pass' ? <CheckGlyph size={13} /> : f.level === 'error' ? '✕' : '!'}
+            {f.level === 'pass' ? (
+              <CheckGlyph size={13} />
+            ) : f.level === 'error' ? (
+              <CloseGlyph size={13} />
+            ) : (
+              <DocsIcon name="alert-line" size={13} />
+            )}
           </span>
           <span>
             {f.file && (

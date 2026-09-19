@@ -4,8 +4,9 @@
  */
 export const OFFLINE_LINE = 'Hearthscale needs a connection to install this';
 
-/** Whether a refusal says the artifact's host could not be reached: a name
- *  that does not resolve, or a connection that never opened. */
+/** Whether a refusal says the host it needed could not be reached. The
+ *  platform's own fetch and the engine's client each have their words for
+ *  it, and a first run with no connection meets both. */
 export function unreachable(message: string): boolean {
-  return message.includes('did not resolve') || message.includes('fetch failed');
+  return /did not resolve|fetch failed|error sending request|dns error|connect/i.test(message);
 }

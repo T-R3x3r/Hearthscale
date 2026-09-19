@@ -1,7 +1,7 @@
 // Writes `bundled/registry.json`, the catalogue a first run browses before
 // it has fetched one, from the live catalogue: the entries named on the
-// command line, with each picture fetched and inlined as a `data:` URL so
-// a machine with no network still draws them.
+// command line, with each icon fetched and inlined as a `data:` URL so a
+// machine with no network still draws the cards.
 //
 //   node scripts/seed-registry.mjs [catalogue url] id [id …]
 import { writeFileSync } from 'node:fs';

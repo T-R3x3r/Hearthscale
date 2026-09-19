@@ -62,9 +62,8 @@ export const setIconSet = shell.set;
 /**
  * A picture in the text colour: the image is the mask, the ink is
  * currentColor, so any monochrome SVG or PNG fits whatever colour its file
- * carries. Drop-in icon sets, app marks and Marketplace entries all draw
- * through it. It carries `hs-mask` so the rules that reach a built-in
- * mark's `svg` reach this one too.
+ * carries; drop-in icon sets draw through it. It carries `hs-mask` so the
+ * rules that reach a built-in mark's `svg` reach this one too.
  * @category Icons
  */
 export function MaskedGlyph({

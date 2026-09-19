@@ -21,9 +21,8 @@ import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/p
 import { dirname, join } from 'node:path';
 import { unzipSync } from 'fflate';
 import {
-  ARCHIVE_LIMITS,
+  archiveFilter,
   consentedFacts,
-  escapingPath,
   isPlugin,
   parseAppManifest,
   type ConnectorConfig,
@@ -162,9 +161,9 @@ export class Market {
   /**
    * Installs an `app` or `plugin` entry: the artifact the entry names is
    * fetched, weighed, hashed and unpacked in staging, and only a whole
-   * folder that matches the listing is moved into `<data>/apps/<id>`,
-   * where the supervisor's watch finds it and the enable card asks for
-   * consent. Where a folder is already there, `stopForUpdate` ends the
+   * folder that matches the listing is moved into `<data>/apps/<id>` and
+   * adopted: read at once, and enabled where nothing needs a review.
+   * Where a folder is already there, `stopForUpdate` ends the
    * app's turns and its host and the old copy is renamed aside, so a swap
    * that fails leaves the copy that was working.
    */
@@ -308,29 +307,12 @@ export class Market {
    *  abandons the pass, so nothing outside the staging folder is ever a
    *  candidate to write. */
   private async unpack(entry: ArtifactEntry, part: string, unpacked: string): Promise<void> {
-    const names = new Set<string>();
-    let total = 0;
-    const files = unzipSync(new Uint8Array(await readFile(part)), {
-      filter: ({ name, originalSize }) => {
-        total += originalSize;
-        if (total > ARCHIVE_LIMITS.bytes) {
-          throw new Error(
-            `market.artifact: ${entry.id} unpacks to more than ${ARCHIVE_LIMITS.bytes / 1024 / 1024} MB`,
-          );
-        }
-        if (names.size >= ARCHIVE_LIMITS.entries) {
-          throw new Error(
-            `market.artifact: ${entry.id} holds more than ${ARCHIVE_LIMITS.entries} entries`,
-          );
-        }
-        if (names.has(name)) throw new Error(`market.artifact: ${entry.id} names "${name}" twice`);
-        names.add(name);
-        if (escapingPath(name)) {
-          throw new Error(`market.artifact: ${entry.id} holds the path "${name}"`);
-        }
-        return true;
-      },
-    });
+    let files: Record<string, Uint8Array>;
+    try {
+      files = unzipSync(new Uint8Array(await readFile(part)), { filter: archiveFilter() });
+    } catch (e) {
+      throw new Error(`market.artifact: ${entry.id}: ${e instanceof Error ? e.message : e}`);
+    }
     if (!files['app.json']) {
       throw new Error(`market.artifact: ${entry.id} carries no app.json at the archive root`);
     }

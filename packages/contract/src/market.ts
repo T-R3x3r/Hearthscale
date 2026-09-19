@@ -39,11 +39,11 @@ export type Category = keyof typeof CATEGORIES;
 export const CATEGORY_NAMES = Object.keys(CATEGORIES) as Category[];
 
 /** How many categories one listing may name. */
-export const MAX_CATEGORIES = 3;
+const MAX_CATEGORIES = 3;
 
 /** What a listing discloses about money, never a price: nothing is paid,
  *  something behind it is, or the whole of it is. */
-export const PAYMENT_KINDS = ['free', 'optional', 'paid'] as const;
+const PAYMENT_KINDS = ['free', 'optional', 'paid'] as const;
 
 export type PaymentKind = (typeof PAYMENT_KINDS)[number];
 
@@ -162,17 +162,38 @@ export type MarketEntry = MarketPackageEntry | MarketThemeEntry | MarketConnecto
 /** What one artifact may unpack to and how many entries it may hold. The
  *  installer and the scanner both read these from inside the unzip filter,
  *  because a matching hash says nothing about what the bytes expand to. */
-export const ARCHIVE_LIMITS = { bytes: 64 * 1024 * 1024, entries: 2000 } as const;
+const ARCHIVE_LIMITS = { bytes: 64 * 1024 * 1024, entries: 2000 } as const;
 
 /** Whether an archive entry's name reaches outside the folder it is
  *  unpacked into: a parent step, an absolute path, or a drive. */
-export function escapingPath(name: string): boolean {
+function escapingPath(name: string): boolean {
   return (
     name.split(/[\\/]/).includes('..') ||
     name.startsWith('/') ||
     name.startsWith('\\') ||
     /^[a-zA-Z]:/.test(name)
   );
+}
+
+/** An unzip filter for one pass over an artifact: it throws on the first
+ *  entry that takes the archive past its limits, names a path twice, or
+ *  reaches outside the folder, so nothing past that point is unpacked. */
+export function archiveFilter(): (file: { name: string; originalSize: number }) => boolean {
+  const names = new Set<string>();
+  let total = 0;
+  return ({ name, originalSize }) => {
+    total += originalSize;
+    if (total > ARCHIVE_LIMITS.bytes) {
+      throw new Error(`the archive unpacks to more than ${ARCHIVE_LIMITS.bytes / 1024 / 1024} MB`);
+    }
+    if (names.size >= ARCHIVE_LIMITS.entries) {
+      throw new Error(`the archive holds more than ${ARCHIVE_LIMITS.entries} entries`);
+    }
+    if (names.has(name)) throw new Error(`the archive names "${name}" twice`);
+    names.add(name);
+    if (escapingPath(name)) throw new Error(`the archive holds the path "${name}"`);
+    return true;
+  };
 }
 
 // ---------- Themes ----------
@@ -272,5 +293,23 @@ export function lintThemeSheet(file: string, css: string): string[] {
   }
   const brace = braceProblem(css);
   if (brace) problems.push(`${file}:${brace}`);
+  return problems;
+}
+
+/** Every problem with an unpacked theme archive, given its file names and
+ *  a reader for one file's text: a file a theme does not hold, and each
+ *  lint finding of its sheets, as `file:line: why`. */
+export function checkThemeFiles(names: string[], text: (name: string) => string): string[] {
+  const problems: string[] = [];
+  const allowed = new Set<string>(['manifest.json', ...THEME_SHEETS]);
+  for (const name of names) {
+    const top = name.split('/')[0] ?? '';
+    if (!allowed.has(name) && !(THEME_FOLDERS as readonly string[]).includes(top)) {
+      problems.push(`${name}: is not a file a theme holds`);
+    }
+  }
+  for (const sheet of THEME_SHEETS) {
+    if (names.includes(sheet)) problems.push(...lintThemeSheet(sheet, text(sheet)));
+  }
   return problems;
 }

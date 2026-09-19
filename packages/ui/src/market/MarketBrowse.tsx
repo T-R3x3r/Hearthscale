@@ -1,23 +1,13 @@
-import type { MouseEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { CATEGORIES, CATEGORY_NAMES, type Category, type MarketEntry } from '@hearthscale/contract';
 import { SearchGlyph } from '../shell-icons.js';
 import { MarketMark } from './MarketMark.js';
 import { datesOf } from './facts.js';
 
-/**
- * The store's browse screen: one horizontal row holding the kind switch,
- * the categories, the search field and the sort; the featured entries
- * large above the grid; then the grid of cards. Every filter is the
- * host's state, so the site can keep it in the address and the client in
- * memory. A card is a link where the host gives one an address, and a
- * press where it gives a handler.
- * @category Market
- */
+type MarketKindFilter = 'all' | 'app' | 'plugin' | 'connector' | 'theme';
+type MarketSort = 'name' | 'newest' | 'updated';
 
-export type MarketKindFilter = 'all' | 'app' | 'plugin' | 'connector' | 'theme';
-export type MarketSort = 'name' | 'newest' | 'updated';
-
-export const MARKET_KINDS: { id: MarketKindFilter; label: string }[] = [
+const MARKET_KINDS: { id: MarketKindFilter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'app', label: 'Apps' },
   { id: 'plugin', label: 'Plugins' },
@@ -25,7 +15,7 @@ export const MARKET_KINDS: { id: MarketKindFilter; label: string }[] = [
   { id: 'theme', label: 'Themes' },
 ];
 
-export const MARKET_SORTS: { id: MarketSort; label: string }[] = [
+const MARKET_SORTS: { id: MarketSort; label: string }[] = [
   { id: 'name', label: 'Name' },
   { id: 'newest', label: 'Newest' },
   { id: 'updated', label: 'Recently updated' },
@@ -38,15 +28,14 @@ export interface MarketFilters {
   sort: MarketSort;
 }
 
-export interface MarketLinking {
-  /** The address of an entry's page, for a host that navigates by address. */
-  hrefOf?: ((id: string) => string) | undefined;
-  /** A press on an entry, for a host that navigates in memory. */
-  onOpen?: ((id: string) => void) | undefined;
-}
+/** How a host reaches an entry's page: the address of it, for a host that
+ *  navigates by address, or a press, for one that navigates in memory. */
+export type MarketLinking =
+  | { hrefOf: (id: string) => string; onOpen?: undefined }
+  | { onOpen: (id: string) => void; hrefOf?: undefined };
 
 /** The entries a filter set leaves, in its order. */
-export function browse(entries: MarketEntry[], filters: MarketFilters): MarketEntry[] {
+function browse(entries: MarketEntry[], filters: MarketFilters): MarketEntry[] {
   const q = filters.query.trim().toLowerCase();
   const kept = entries.filter((e) => {
     if (filters.kind !== 'all' && e.kind !== filters.kind) return false;
@@ -56,17 +45,25 @@ export function browse(entries: MarketEntry[], filters: MarketFilters): MarketEn
     if (q && !`${e.name} ${e.id} ${e.description}`.toLowerCase().includes(q)) return false;
     return true;
   });
-  const by = (e: MarketEntry) => datesOf(e);
   return kept.sort((a, b) => {
     if (filters.sort === 'name') return a.name.localeCompare(b.name);
-    const da = by(a);
-    const db = by(b);
+    const da = datesOf(a);
+    const db = datesOf(b);
     if (!da || !db) return da ? -1 : db ? 1 : a.name.localeCompare(b.name);
     const key = filters.sort === 'newest' ? 'published' : 'updated';
     return db[key].localeCompare(da[key]) || a.name.localeCompare(b.name);
   });
 }
 
+/**
+ * The store's browse screen: one horizontal row holding the kind switch,
+ * the categories, the search field and the sort; the featured entries
+ * large above the grid; then the grid of cards. Every filter is the
+ * host's state, so the site can keep it in the address and the client in
+ * memory. A card is a link where the host gives one an address, and a
+ * press where it gives a handler.
+ * @category Market
+ */
 export function MarketBrowse({
   entries,
   filters,
@@ -88,6 +85,7 @@ export function MarketBrowse({
       : [];
   const categories = filters.kind === 'connector' || filters.kind === 'theme' ? [] : CATEGORY_NAMES;
   const set = (patch: Partial<MarketFilters>) => onFilters({ ...filters, ...patch });
+  const linking = (hrefOf ? { hrefOf } : { onOpen }) as MarketLinking;
   return (
     <div className="hs-market">
       <div className="hs-market-bar">
@@ -148,13 +146,7 @@ export function MarketBrowse({
       {featured.length > 0 && (
         <div className="hs-market-featured">
           {featured.map((e) => (
-            <Link
-              key={e.id}
-              id={e.id}
-              className="hs-market-feature"
-              hrefOf={hrefOf}
-              onOpen={onOpen}
-            >
+            <Link key={e.id} id={e.id} className="hs-market-feature" {...linking}>
               {'screenshots' in e && e.screenshots[0] && (
                 <img
                   className="hs-market-feature-shot"
@@ -180,26 +172,29 @@ export function MarketBrowse({
         </p>
       ) : (
         <div className="hs-market-grid">
-          {shown.map((e) => (
-            <Link key={e.id} id={e.id} className="hs-market-card" hrefOf={hrefOf} onOpen={onOpen}>
-              <MarketMark entry={e} size={48} />
-              <span className="hs-market-card-text">
-                <span className="hs-market-card-title">
-                  <strong>{e.name}</strong>
-                  {status && <em>{status(e)}</em>}
+          {shown.map((e) => {
+            const word = status?.(e);
+            return (
+              <Link key={e.id} id={e.id} className="hs-market-card" {...linking}>
+                <MarketMark entry={e} size={48} />
+                <span className="hs-market-card-text">
+                  <span className="hs-market-card-title">
+                    <strong>{e.name}</strong>
+                    {word && <em>{word}</em>}
+                  </span>
+                  <span className="hs-market-card-description">{e.description}</span>
+                  <span className="hs-market-card-meta">
+                    <span>{e.source.publisher}</span>
+                    {'categories' in e ? (
+                      e.categories.map((c) => <span key={c}>{CATEGORIES[c]}</span>)
+                    ) : (
+                      <span>{kindLabel(e.kind)}</span>
+                    )}
+                  </span>
                 </span>
-                <span className="hs-market-card-description">{e.description}</span>
-                <span className="hs-market-card-meta">
-                  <span>{e.source.publisher}</span>
-                  {'categories' in e ? (
-                    e.categories.map((c) => <span key={c}>{CATEGORIES[c]}</span>)
-                  ) : (
-                    <span>{kindLabel(e.kind)}</span>
-                  )}
-                </span>
-              </span>
-            </Link>
-          ))}
+              </Link>
+            );
+          })}
         </div>
       )}
     </div>
@@ -218,22 +213,23 @@ export function kindLabel(kind: MarketEntry['kind']): string {
 }
 
 /** A card or a feature: an anchor where the host gives addresses, and a
- *  press where it gives a handler. */
+ *  button where it gives a handler. */
 export function Link({
   id,
   className,
-  hrefOf,
-  onOpen,
   children,
+  ...linking
 }: { id: string; className: string; children: ReactNode } & MarketLinking) {
-  const press = (event: MouseEvent) => {
-    if (!onOpen) return;
-    event.preventDefault();
-    onOpen(id);
-  };
+  if (linking.hrefOf) {
+    return (
+      <a href={linking.hrefOf(id)} className={className}>
+        {children}
+      </a>
+    );
+  }
   return (
-    <a href={hrefOf ? hrefOf(id) : `#${id}`} className={className} onClick={press}>
+    <button type="button" className={className} onClick={() => linking.onOpen(id)}>
       {children}
-    </a>
+    </button>
   );
 }

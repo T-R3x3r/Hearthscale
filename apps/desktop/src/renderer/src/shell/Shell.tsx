@@ -88,6 +88,7 @@ import {
   listSessions,
   patchProject,
   patchSession,
+  refreshMarket,
   revokeApp,
   setConnectorDisabled,
   startAccountLink,
@@ -645,6 +646,7 @@ export function Shell() {
   // body its pages. The gear reopens the page last visited.
   const openSettings = (page?: string, reveal: string | null = null) => {
     if (page) lastSettingsPage.current = page;
+    setMarket(null);
     setSettings({ page: lastSettingsPage.current, query: '', reveal });
   };
   const closeSettings = () => setSettings(null);
@@ -668,10 +670,13 @@ export function Shell() {
   const closeMarket = () => setMarket(null);
   // A theme installed from the catalogue follows the version the catalogue
   // lists, at start and every six hours: a theme has no facts to consent
-  // to, so a differing version is put in place silently.
+  // to, so a differing version is put in place silently. The daemon
+  // refreshes the catalogue only for what it installed, so the check reads
+  // it afresh.
   useEffect(() => {
     const check = () =>
-      void getMarket()
+      void refreshMarket()
+        .then(() => getMarket())
         .then(async (listing) => {
           const mine = window.hearthscale.userThemes();
           for (const entry of listing.entries) {
@@ -1112,6 +1117,7 @@ export function Shell() {
   // app's visible order; Ctrl toggles one. Both modifiers stay inside the
   // anchor's app — a row of another app starts a fresh selection.
   const clickSession = (id: string, mods: { shift: boolean; ctrl: boolean }, order: string[]) => {
+    setMarket(null);
     const app = sessions.find((s) => s.id === id)?.app;
     const anchorApp = anchor ? sessions.find((s) => s.id === anchor)?.app : undefined;
     const sameApp = anchorApp !== undefined && anchorApp === app;
@@ -1383,7 +1389,6 @@ export function Shell() {
           settingsOpen={settings !== null}
           onSettings={() => {
             setDocs(null);
-            setMarket(null);
             if (settings) closeSettings();
             else openSettings();
           }}

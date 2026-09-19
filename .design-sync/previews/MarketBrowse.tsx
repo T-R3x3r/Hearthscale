@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { MarketBrowse, MarketDetail, type MarketFilters } from '@hearthscale/ui';
+import { MarketBrowse, type MarketFilters } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
 
-// The Marketplace as both hosts draw it: the browse screen with its filter
-// row, a featured card and the grid, and one entry's page with the install
-// control the host fills.
+// The store's browse screen as both hosts draw it: the filter row, a
+// featured card and the grid, over three entries of three kinds.
 
 const notes: MarketEntry = {
   kind: 'app',
@@ -89,21 +88,6 @@ export function Browse() {
   return (
     <div className="hs-shell" style={stage}>
       <MarketBrowse entries={ENTRIES} filters={filters} onFilters={setFilters} onOpen={() => {}} />
-    </div>
-  );
-}
-
-/** One app's page, with a glass install button standing in for the host's. */
-export function Detail() {
-  return (
-    <div className="hs-shell" style={stage}>
-      <MarketDetail
-        entry={notes}
-        install={<span className="hs-glassbtn">Install</span>}
-        readme={'# Notes\n\nKeeps a daily note and answers questions about it.'}
-        others={[]}
-        onOpen={() => {}}
-      />
     </div>
   );
 }

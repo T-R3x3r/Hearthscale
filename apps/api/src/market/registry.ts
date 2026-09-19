@@ -37,6 +37,20 @@ export type EntryRow = typeof marketEntry.$inferSelect;
 
 type Asset = GitHubRelease['assets'][number];
 
+type Outcome = 'unchanged' | 'scanned' | 'none';
+
+/** One read or scan of a repository at a time: a call waits for the one
+ *  in flight for the same repository, so two polls, or a poll and a
+ *  button, never scan one release twice. */
+const inFlight = new Map<string, Promise<unknown>>();
+function oneAtATime<T>(repo: string, run: () => Promise<T>): Promise<T> {
+  const job = (inFlight.get(repo) ?? Promise.resolve()).then(run, run).finally(() => {
+    if (inFlight.get(repo) === job) inFlight.delete(repo);
+  });
+  inFlight.set(repo, job);
+  return job;
+}
+
 /** The GitHub login behind an account, from the id GitHub gave it at
  *  sign-in. */
 export async function publisherLogin(userId: string): Promise<string | null> {
@@ -54,20 +68,22 @@ export async function publisherLogin(userId: string): Promise<string | null> {
 
 /** Whether a login owns a repository: it is the owner, or a public member
  *  of the organization that is. */
-export async function owns(login: string, repo: GitHubRepo): Promise<boolean> {
+async function owns(login: string, repo: GitHubRepo): Promise<boolean> {
   if (repo.owner.type === 'User') return repo.owner.login.toLowerCase() === login.toLowerCase();
   return publicMember(repo.owner.login, login);
 }
 
-/** The zips a release carries, each with the id its name leads with. */
+/** The zips a release carries, each with the id its name leads with:
+ *  `<id>-<tag>.zip`. */
 function zipsOf(release: GitHubRelease): { asset: Asset; id: string }[] {
+  const suffix = `-${release.tag_name}.zip`;
   return release.assets
-    .filter((a) => a.name.endsWith('.zip'))
-    .map((asset) => ({ asset, id: asset.name.replace(/-\d.*$/, '').replace(/\.zip$/, '') }));
+    .filter((a) => a.name.endsWith(suffix))
+    .map((asset) => ({ asset, id: asset.name.slice(0, -suffix.length) }));
 }
 
-export type Submission =
-  | { ok: true; ids: string[]; listed: string[]; findings: Record<string, ScanFinding[]> }
+type Submission =
+  | { ok: true; ids: string[]; findings: Record<string, ScanFinding[]> }
   | { ok: false; error: string; findings?: Record<string, ScanFinding[]> };
 
 /** A repository, submitted once: the ownership check, the latest release,
@@ -95,69 +111,85 @@ export async function submit(userId: string, repoInput: string): Promise<Submiss
       error: `${login} does not own ${repo.full_name}, and is not a public member of ${repo.owner.login}`,
     };
   }
-  const [taken] = await db
-    .select({ id: marketEntry.id })
-    .from(marketEntry)
-    .where(eq(marketEntry.repo, repo.full_name))
-    .limit(1);
-  if (taken) return { ok: false, error: `${repo.full_name} is already listed` };
-
-  const release = await latestRelease(repo.full_name);
-  if (release.status !== 200 || !release.body) {
-    return { ok: false, error: `${repo.full_name} has no release yet` };
-  }
-  const zips = zipsOf(release.body);
-  if (zips.length === 0) return { ok: false, error: 'The release carries no zip' };
-  const folders = await packageFolders(repo.full_name, release.body.tag_name);
-  const firstPublished = new Date().toISOString();
-  const findings: Record<string, ScanFinding[]> = {};
-  const ids: string[] = [];
-  const listed: string[] = [];
-  for (const { asset, id: named } of zips) {
-    const scan = await scanAsset({
-      repo,
-      release: release.body,
-      asset,
-      folder: folders.get(named) ?? '',
-      firstPublished,
-    });
-    findings[named] = scan.findings;
-    if (!scan.id) continue;
-    const [claimed] = await db
-      .select({ repo: marketEntry.repo, kind: marketEntry.kind })
+  return oneAtATime(repo.full_name, async () => {
+    const [taken] = await db
+      .select({ id: marketEntry.id })
       .from(marketEntry)
-      .where(eq(marketEntry.id, scan.id))
+      .where(eq(marketEntry.repo, repo.full_name))
       .limit(1);
-    if (claimed) {
-      findings[named].push({
-        section: 'manifest',
-        level: 'error',
-        message: claimed.repo
-          ? `the id "${scan.id}" is already claimed by ${claimed.repo}`
-          : `the id "${scan.id}" is a ${claimed.kind} Hearthscale lists itself`,
-      });
-      continue;
+    if (taken) return { ok: false, error: `${repo.full_name} is already listed` };
+    const release = await latestRelease(repo.full_name);
+    if (release.status !== 200 || !release.body) {
+      return { ok: false, error: `${repo.full_name} has no release yet` };
     }
-    const kind =
-      scan.entry?.kind ?? (scan.findings.some((f) => f.section === 'theme') ? 'theme' : 'app');
-    await db.insert(marketEntry).values({
-      id: scan.id,
-      kind,
-      ownerUserId: userId,
-      repo: repo.full_name,
-      state: scan.passed ? 'listed' : 'withheld',
-      entry: scan.entry,
-      releaseEtag: release.etag,
-      createdAt: new Date(firstPublished),
-      updatedAt: new Date(firstPublished),
+    const zips = zipsOf(release.body);
+    if (zips.length === 0) return { ok: false, error: 'The release carries no zip' };
+    const folders = await packageFolders(repo.full_name, release.body.tag_name);
+    const findings: Record<string, ScanFinding[]> = {};
+    const ids: string[] = [];
+    for (const { asset, id: named } of zips) {
+      const listed = await listPackage(
+        userId,
+        repo,
+        release.body,
+        release.etag,
+        asset,
+        folders.get(named) ?? '',
+      );
+      findings[named] = listed.findings;
+      if (listed.id) ids.push(listed.id);
+    }
+    if (ids.length === 0) return { ok: false, error: 'No zip on the release scans', findings };
+    return { ok: true, ids, findings };
+  });
+}
+
+/** Scans one zip no row holds yet and, where its manifest names an id no
+ *  row claims, inserts the row and records the scan; the id of the row
+ *  made, or null. */
+async function listPackage(
+  ownerUserId: string | null,
+  repo: GitHubRepo,
+  release: GitHubRelease,
+  etag: string | null,
+  asset: Asset,
+  folder: string,
+): Promise<{ id: string | null; findings: ScanFinding[] }> {
+  const db = getDb()!;
+  const firstPublished = new Date().toISOString();
+  const scan = await scanAsset({ repo, release, asset, folder, firstPublished });
+  if (!scan.named) return { id: null, findings: scan.findings };
+  const [claimed] = await db
+    .select({ repo: marketEntry.repo, kind: marketEntry.kind })
+    .from(marketEntry)
+    .where(eq(marketEntry.id, scan.named.id))
+    .limit(1);
+  if (claimed) {
+    scan.findings.push({
+      section: 'manifest',
+      level: 'error',
+      message: claimed.repo
+        ? `the id "${scan.named.id}" is already claimed by ${claimed.repo}`
+        : `the id "${scan.named.id}" is a ${claimed.kind} Hearthscale lists itself`,
     });
-    await recordScan(scan.id, release.body.tag_name, scan.findings, scan.passed);
-    ids.push(scan.id);
-    if (scan.passed) listed.push(scan.id);
-    else await tell(userId, scan.id, release.body.tag_name, scan.findings);
+    return { id: null, findings: scan.findings };
   }
-  if (ids.length === 0) return { ok: false, error: 'No zip on the release scans', findings };
-  return { ok: true, ids, listed, findings };
+  await db.insert(marketEntry).values({
+    id: scan.named.id,
+    kind: scan.named.kind,
+    ownerUserId,
+    repo: repo.full_name,
+    state: scan.passed ? 'listed' : 'withheld',
+    entry: scan.entry,
+    releaseEtag: etag,
+    createdAt: new Date(firstPublished),
+    updatedAt: new Date(firstPublished),
+  });
+  await recordScan(scan.named.id, release.tag_name, scan.findings, scan.passed);
+  if (!scan.passed && ownerUserId) {
+    await tell(ownerUserId, scan.named.id, release.tag_name, scan.findings);
+  }
+  return { id: scan.named.id, findings: scan.findings };
 }
 
 /** Writes one scan's findings. */
@@ -226,12 +258,12 @@ async function scanAndRecord(
     firstPublished: row.createdAt.toISOString(),
     verified,
   });
-  const sameId = scan.id === null || scan.id === row.id;
-  if (!sameId) {
+  const sameId = scan.named === null || scan.named.id === row.id;
+  if (scan.named && !sameId) {
     scan.findings.push({
       section: 'manifest',
       level: 'error',
-      message: `the manifest names "${scan.id}", and this entry is "${row.id}"`,
+      message: `the manifest names "${scan.named.id}", and this entry is "${row.id}"`,
       file: 'app.json',
     });
   }
@@ -241,12 +273,23 @@ async function scanAndRecord(
     const entry = row.featured ? { ...scan.entry, featured: true as const } : scan.entry;
     await db
       .update(marketEntry)
-      .set({ entry, state: row.state === 'withheld' ? 'listed' : row.state, updatedAt: new Date() })
+      .set({
+        entry,
+        kind: entry.kind,
+        state: row.state === 'withheld' ? 'listed' : row.state,
+        updatedAt: new Date(),
+      })
       .where(eq(marketEntry.id, row.id));
     await dispatchVerify({ ...row, entry, verifyTag: null });
   } else if (row.ownerUserId) {
     await tell(row.ownerUserId, row.id, release.tag_name, scan.findings);
   }
+}
+
+/** The version a row lists, or null. */
+function listedVersion(row: EntryRow): string | null {
+  const listed = row.entry as MarketEntry | null;
+  return listed && 'version' in listed ? listed.version : null;
 }
 
 /** Whether a row's listed version already is this release's, with the
@@ -262,82 +305,65 @@ function current(row: EntryRow, release: GitHubRelease, asset: Asset | undefined
 /**
  * One conditional read of a repository's latest release for every row it
  * holds; a new tag, or a replaced asset, is scanned per zip, and a zip
- * whose id has no row becomes a new row of the same publisher.
+ * whose id has no row becomes a new row of the same publisher. The
+ * release's `ETag` is kept once every scan ran, so a scan that throws is
+ * read again on the next check.
  */
-export async function checkRepository(rows: EntryRow[]): Promise<'unchanged' | 'scanned' | 'none'> {
-  const db = getDb()!;
+function checkRepository(rows: EntryRow[]): Promise<Outcome> {
   const first = rows[0];
-  if (!first?.repo) return 'none';
-  const repoName = first.repo;
-  const answer = await latestRelease(repoName, first.releaseEtag);
-  if (answer.status === 304) return 'unchanged';
-  if (answer.status !== 200 || !answer.body) return 'none';
-  await db
-    .update(marketEntry)
-    .set({ releaseEtag: answer.etag })
-    .where(eq(marketEntry.repo, repoName));
-  const release = answer.body;
-  if (release.draft || release.prerelease) return 'unchanged';
-  const zips = zipsOf(release);
-  const stale = rows.filter((row) => {
-    if (current(row, release, zips.find((z) => z.id === row.id)?.asset)) return false;
-    return true;
-  });
-  const fresh = zips.filter((z) => !rows.some((row) => row.id === z.id));
-  if (stale.length === 0 && fresh.length === 0) return 'unchanged';
-  const scannedBefore = await Promise.all(stale.map((row) => latestScan(row.id)));
-  const due = stale.filter((row, i) => {
-    const last = scannedBefore[i];
-    if (!last || last.version !== release.tag_name) return true;
-    // The tag was scanned; only a replaced asset makes it due again.
-    const listed = row.entry as MarketEntry | null;
-    const asset = zips.find((z) => z.id === row.id)?.asset;
-    return (
-      listed !== null && 'bytes' in listed && asset !== undefined && asset.size !== listed.bytes
+  if (!first?.repo) return Promise.resolve('none');
+  const name = first.repo;
+  return oneAtATime(name, async () => {
+    const db = getDb()!;
+    const answer = await latestRelease(name, first.releaseEtag);
+    if (answer.status === 304) return 'unchanged';
+    if (answer.status !== 200 || !answer.body) return 'none';
+    const release = answer.body;
+    const keep = async (): Promise<Outcome> => {
+      await db
+        .update(marketEntry)
+        .set({ releaseEtag: answer.etag })
+        .where(eq(marketEntry.repo, name));
+      return 'unchanged';
+    };
+    const zips = zipsOf(release);
+    const stale = rows.filter(
+      (row) => !current(row, release, zips.find((z) => z.id === row.id)?.asset),
     );
-  });
-  if (due.length === 0 && fresh.length === 0) return 'unchanged';
-  const found = await repository(repoName);
-  if (found.status !== 200 || !found.body) return 'none';
-  const repo = found.body;
-  const folders = await packageFolders(repoName, release.tag_name);
-  for (const row of due) {
-    const zip = zips.find((z) => z.id === row.id);
-    if (!zip) continue;
-    await scanAndRecord(row, repo, release, zip.asset, folders.get(row.id) ?? '');
-  }
-  for (const { asset, id: named } of fresh) {
-    const scan = await scanAsset({
-      repo,
-      release,
-      asset,
-      folder: folders.get(named) ?? '',
-      firstPublished: new Date().toISOString(),
+    const fresh = zips.filter((z) => !rows.some((row) => row.id === z.id));
+    if (stale.length === 0 && fresh.length === 0) return keep();
+    const scannedBefore = await Promise.all(stale.map((row) => latestScan(row.id)));
+    // A tag scanned once is read again only while it is the listed one,
+    // which `current` refused for its asset's size; a tag that failed
+    // stays withheld until the next release.
+    const due = stale.filter((row, i) => {
+      const last = scannedBefore[i];
+      if (!last || last.version !== release.tag_name) return true;
+      return listedVersion(row) === release.tag_name;
     });
-    if (!scan.id) continue;
-    const [claimed] = await db
-      .select({ id: marketEntry.id })
-      .from(marketEntry)
-      .where(eq(marketEntry.id, scan.id))
-      .limit(1);
-    if (claimed) continue;
-    const kind =
-      scan.entry?.kind ?? (scan.findings.some((f) => f.section === 'theme') ? 'theme' : 'app');
-    await db.insert(marketEntry).values({
-      id: scan.id,
-      kind,
-      ownerUserId: first.ownerUserId,
-      repo: repoName,
-      state: scan.passed ? 'listed' : 'withheld',
-      entry: scan.entry,
-      releaseEtag: answer.etag,
-    });
-    await recordScan(scan.id, release.tag_name, scan.findings, scan.passed);
-    if (!scan.passed && first.ownerUserId) {
-      await tell(first.ownerUserId, scan.id, release.tag_name, scan.findings);
+    if (due.length === 0 && fresh.length === 0) return keep();
+    const found = await repository(name);
+    if (found.status !== 200 || !found.body) return 'none';
+    const repo = found.body;
+    const folders = await packageFolders(name, release.tag_name);
+    for (const row of due) {
+      const zip = zips.find((z) => z.id === row.id);
+      if (!zip) continue;
+      await scanAndRecord(row, repo, release, zip.asset, folders.get(row.id) ?? '');
     }
-  }
-  return 'scanned';
+    for (const { asset, id: named } of fresh) {
+      await listPackage(
+        first.ownerUserId,
+        repo,
+        release,
+        answer.etag,
+        asset,
+        folders.get(named) ?? '',
+      );
+    }
+    await keep();
+    return 'scanned';
+  });
 }
 
 /** Every listed and withheld row of one repository. */
@@ -349,30 +375,33 @@ async function rowsOf(repoName: string): Promise<EntryRow[]> {
 }
 
 /** The dashboard's read of one row's repository, now. */
-export async function checkRelease(row: EntryRow): Promise<'unchanged' | 'scanned' | 'none'> {
+export async function checkRelease(row: EntryRow): Promise<Outcome> {
   if (!row.repo) return 'none';
   const rows = await rowsOf(row.repo);
   return checkRepository(rows.length > 0 ? rows : [row]);
 }
 
 /** Scans the release the row's latest scan read, again. */
-export async function rescan(row: EntryRow): Promise<boolean> {
-  if (!row.repo) return false;
-  const last = await latestScan(row.id);
-  const answer = last ? await releaseByTag(row.repo, last.version) : await latestRelease(row.repo);
-  if (answer.status !== 200 || !answer.body) return false;
-  const zip = zipsOf(answer.body).find((z) => z.id === row.id);
-  if (!zip) return false;
-  const found = await repository(row.repo);
-  if (found.status !== 200 || !found.body) return false;
-  const folders = await packageFolders(row.repo, answer.body.tag_name);
-  await scanAndRecord(row, found.body, answer.body, zip.asset, folders.get(row.id) ?? '');
-  return true;
+export function rescan(row: EntryRow): Promise<boolean> {
+  const name = row.repo;
+  if (!name) return Promise.resolve(false);
+  return oneAtATime(name, async () => {
+    const last = await latestScan(row.id);
+    const answer = last ? await releaseByTag(name, last.version) : await latestRelease(name);
+    if (answer.status !== 200 || !answer.body) return false;
+    const zip = zipsOf(answer.body).find((z) => z.id === row.id);
+    if (!zip) return false;
+    const found = await repository(name);
+    if (found.status !== 200 || !found.body) return false;
+    const folders = await packageFolders(name, answer.body.tag_name);
+    await scanAndRecord(row, found.body, answer.body, zip.asset, folders.get(row.id) ?? '');
+    return true;
+  });
 }
 
 /** Every repository with a listed or withheld row, checked in turn, then
  *  the outcome of every verify run in flight. */
-export async function pollAll(): Promise<void> {
+async function pollAll(): Promise<void> {
   const db = getDb();
   if (!db) return;
   await readVerifications().catch((e: unknown) => console.error('[market] verifications:', e));
@@ -391,7 +420,14 @@ export async function pollAll(): Promise<void> {
   }
 }
 
-/** The five-minute poll. */
+/** The five-minute poll; a tick that finds the last one still running
+ *  is skipped. */
 export function startWatch(): void {
-  setInterval(() => void pollAll(), POLL_MS).unref();
+  let running: Promise<void> | null = null;
+  setInterval(() => {
+    if (running) return;
+    running = pollAll().finally(() => {
+      running = null;
+    });
+  }, POLL_MS).unref();
 }

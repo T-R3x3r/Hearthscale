@@ -19,7 +19,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, watch } from 'node:fs';
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { zipSync } from 'fflate';
@@ -245,7 +245,7 @@ async function filesUnder(dir: string): Promise<Record<string, Uint8Array>> {
 /** The release artifact of a theme folder: the manifest, the sheets it
  *  holds and its `icons/` and `fonts/`, at the archive root, after every
  *  sheet passes the lint the client applies. */
-async function packTheme(source: string): Promise<void> {
+async function packTheme(source: string, out: string): Promise<void> {
   const manifest = parseThemeManifest(
     JSON.parse(await readFile(join(source, 'manifest.json'), 'utf8')),
   );
@@ -268,7 +268,7 @@ async function packTheme(source: string): Promise<void> {
       files[`${folder}/${rel}`] = bytes;
     }
   }
-  const zip = join(source, '..', `${manifest.id}-${manifest.version}.zip`);
+  const zip = join(out, `${manifest.id}-${manifest.version}.zip`);
   await writeFile(zip, zipSync(files, { level: 9 }));
   console.log(`packed ${Object.keys(files).length} files into ${zip}`);
   console.log(`release tag: ${manifest.version}`);
@@ -284,20 +284,20 @@ async function packTheme(source: string): Promise<void> {
 async function pack(): Promise<void> {
   const source = resolve(args[0] ?? '.');
   if (!existsSync(join(source, 'app.json')) && existsSync(join(source, 'manifest.json'))) {
-    await packTheme(source);
+    await packTheme(source, dirname(source));
     return;
   }
   if (!existsSync(join(source, 'app.json'))) {
     await packAll(source);
     return;
   }
-  await packApp(source);
+  await packApp(source, dirname(source));
 }
 
 /** Every package folder under a folder that is not one itself: each
- *  direct child, and each child of `plugins/`, that holds a manifest. The
- *  release those zips ride must carry one tag, so every package's
- *  version has to agree. */
+ *  direct child, and each child of `plugins/`, that holds a manifest,
+ *  every zip written into that folder. The release those zips ride must
+ *  carry one tag, so every package's version has to agree. */
 async function packAll(source: string): Promise<void> {
   const candidates: string[] = [];
   for (const parent of [source, join(source, 'plugins')]) {
@@ -325,19 +325,19 @@ async function packAll(source: string): Promise<void> {
     );
   }
   for (const dir of candidates) {
-    if (existsSync(join(dir, 'app.json'))) await packApp(dir);
-    else await packTheme(dir);
+    if (existsSync(join(dir, 'app.json'))) await packApp(dir, source);
+    else await packTheme(dir, source);
   }
 }
 
 /** The release artifact of one app folder. */
-async function packApp(source: string): Promise<void> {
+async function packApp(source: string, out: string): Promise<void> {
   const key = createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 8);
   const built = join(tmpdir(), `hearthscale-pack-${key}`);
   await buildApp(source, built);
   const manifest = parseAppManifest(JSON.parse(await readFile(join(built, 'app.json'), 'utf8')));
   const files = await filesUnder(built);
-  const zip = join(source, '..', `${manifest.id}-${manifest.version}.zip`);
+  const zip = join(out, `${manifest.id}-${manifest.version}.zip`);
   await writeFile(zip, zipSync(files, { level: 9 }));
   await rm(built, { recursive: true, force: true });
   const backend = files['backend.js'];

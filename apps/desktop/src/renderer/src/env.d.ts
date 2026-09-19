@@ -19,6 +19,7 @@ type UpdateState = import('../../main/updates.ts').UpdateState;
 
 /** A theme folder as the loader read it, its lint failures included. */
 type ThemeData = import('../../shared/theme.ts').ThemeData;
+type ThemeInstall = import('../../main/theme-install.ts').ThemeInstall;
 type IconSetData = import('../../shared/interface.ts').IconSetData;
 type FontSetData = import('../../shared/interface.ts').FontSetData;
 
@@ -96,13 +97,7 @@ interface Window {
     listThemes(): ThemeData[];
     userThemes(): string[];
     deleteTheme(folder: string): void;
-    installTheme(entry: {
-      id: string;
-      version: string;
-      url: string;
-      sha256: string;
-      bytes: number;
-    }): Promise<void>;
+    installTheme(entry: ThemeInstall): Promise<void>;
     onThemesChanged(fn: () => void): () => void;
     onOpenUrl(fn: (url: string) => void): () => void;
     themesDir: string;

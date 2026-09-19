@@ -19,14 +19,11 @@ import type { MarketEntry } from '@hearthscale/contract';
  * which has no api behind the page, reads the catalogue itself.
  */
 
-/** What the api writes into the frame for the page to hydrate from. */
-export interface MarketData {
-  entries: MarketEntry[];
-  /** The entry the page is about, on an entry's page. */
-  entry?: MarketEntry;
-  /** The entry's README, read by the api. */
-  readme?: string;
-}
+/** What the api writes into the frame for the page to hydrate from: the
+ *  catalogue, and on an entry's page the entry with its README. */
+type MarketData = { entries: MarketEntry[] } & (
+  { entry: MarketEntry; readme: string } | { entry?: undefined; readme?: undefined }
+);
 
 const DATA_ID = 'market-data';
 
@@ -86,28 +83,27 @@ export function MarketplaceEntry({ path }: { path: string }) {
         entry && 'readme' in entry
           ? await fetch(entry.readme).then((r) => (r.ok ? r.text() : ''))
           : '';
-      setData({ entries: listing.entries, ...(entry && { entry, readme }) });
+      setData(entry ? { entries: listing.entries, entry, readme } : { entries: listing.entries });
     });
   }, [data, id]);
-  const entry = data?.entry;
   return (
     <section className="site-wrap site-store">
       <a href="/marketplace" className="site-more">
-        ← Marketplace
+        Marketplace
       </a>
       <div id="market-slot">
-        {entry && (
+        {data?.entry && (
           <MarketDetail
-            entry={entry}
-            install={<MarketOpenInClient id={entry.id} />}
-            readme={data?.readme ?? null}
-            others={(data?.entries ?? []).filter(
-              (e) => e.id !== entry.id && e.source.publisher === entry.source.publisher,
+            entry={data.entry}
+            install={<MarketOpenInClient id={data.entry.id} />}
+            readme={data.readme}
+            others={data.entries.filter(
+              (e) => e.id !== data.entry.id && e.source.publisher === data.entry.source.publisher,
             )}
             hrefOf={entryHref}
           />
         )}
-        {data && !entry && <p className="site-tier-lead">There is no entry named {id}.</p>}
+        {data && !data.entry && <p className="site-tier-lead">There is no entry named {id}.</p>}
       </div>
     </section>
   );

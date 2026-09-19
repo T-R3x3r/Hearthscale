@@ -2,13 +2,10 @@ import { createHash } from 'node:crypto';
 import { builtinModules } from 'node:module';
 import { unzipSync } from 'fflate';
 import {
-  ARCHIVE_LIMITS,
-  THEME_FOLDERS,
-  THEME_SHEETS,
+  archiveFilter,
+  checkThemeFiles,
   consentedFacts,
-  escapingPath,
   isPlugin,
-  lintThemeSheet,
   parseAppManifest,
   parseThemeManifest,
   type AppManifest,
@@ -39,7 +36,7 @@ const SCREENSHOT_TYPES = /\.(png|jpe?g|webp)$/i;
 /** Hosts a bundle names that reach nothing: namespaces, and this machine. */
 const NOT_NETWORK = new Set(['www.w3.org', 'localhost', '127.0.0.1', '0.0.0.0']);
 
-export interface ScanInput {
+interface ScanInput {
   repo: GitHubRepo;
   release: GitHubRelease;
   /** The one zip of the release this scan reads. */
@@ -52,11 +49,11 @@ export interface ScanInput {
   verified?: { repo?: string; at: string } | undefined;
 }
 
-export interface ScanResult {
+interface ScanResult {
   findings: ScanFinding[];
   passed: boolean;
-  /** The id the release names, known once the manifest parsed. */
-  id: string | null;
+  /** The package the archive names, known once its manifest parsed. */
+  named: { id: string; kind: MarketPackageEntry['kind'] | 'theme' } | null;
   /** The entry as the catalogue would list it, when the scan passed. */
   entry: MarketPackageEntry | MarketThemeEntry | null;
 }
@@ -100,32 +97,31 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   // ---- The archive ------------------------------------------------------
   if (asset.size > MAX_ASSET_BYTES) {
     f.error('archive', `${asset.name} weighs ${asset.size} bytes, over ${MAX_ASSET_BYTES}`);
-    return { findings: f.list, passed: false, id: null, entry: null };
+    return { findings: f.list, passed: false, named: null, entry: null };
   }
   const response = await fetch(asset.browser_download_url, {
     headers: { 'user-agent': 'hearthscale-registry' },
   });
   if (!response.ok) {
     f.error('archive', `${asset.name} could not be downloaded: ${response.status}`);
-    return { findings: f.list, passed: false, id: null, entry: null };
+    return { findings: f.list, passed: false, named: null, entry: null };
   }
   const bytes = new Uint8Array(await response.arrayBuffer());
+  // GitHub's download host serves a replaced asset a little after the
+  // release names it; the throw leaves no scan behind, so the next check
+  // reads the release again.
   if (bytes.length !== asset.size) {
-    // GitHub's download host serves a replaced asset a little after the
-    // release names it; the next check reads it again.
-    f.error(
-      'archive',
-      `the download is ${bytes.length} bytes and the release names ${asset.size}; not settled yet`,
+    throw new Error(
+      `the download of ${asset.name} is ${bytes.length} bytes and the release names ${asset.size}; not settled yet`,
     );
-    return { findings: f.list, passed: false, id: null, entry: null };
   }
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   let files: Record<string, Uint8Array>;
   try {
-    files = unpack(bytes);
+    files = unzipSync(bytes, { filter: archiveFilter() });
   } catch (e) {
     f.error('archive', e instanceof Error ? e.message : String(e));
-    return { findings: f.list, passed: false, id: null, entry: null };
+    return { findings: f.list, passed: false, named: null, entry: null };
   }
   for (const name of Object.keys(files)) if (name.endsWith('/')) delete files[name];
   f.pass('archive', `${Object.keys(files).length} files, ${bytes.length} bytes, sha256 ${sha256}`);
@@ -155,20 +151,11 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   // ---- A theme ----------------------------------------------------------
   if (!files['app.json'] && files['manifest.json']) {
     const manifest = readTheme(f, text('manifest.json'), tag);
-    if (!manifest) return { findings: f.list, passed: false, id: null, entry: null };
-    const allowed = new Set<string>(['manifest.json', ...THEME_SHEETS]);
-    for (const name of Object.keys(files)) {
-      const folder = name.split('/')[0] ?? '';
-      if (!allowed.has(name) && !(THEME_FOLDERS as readonly string[]).includes(folder)) {
-        f.error('theme', `"${name}" is not a file a theme holds`, name);
-      }
-    }
-    for (const sheet of THEME_SHEETS) {
-      if (!files[sheet]) continue;
-      for (const problem of lintThemeSheet(sheet, text(sheet))) {
-        const m = /^([^:]+):(\d+): (.*)$/.exec(problem);
-        f.error('theme', m ? m[3]! : problem, sheet, m ? Number(m[2]) : undefined);
-      }
+    if (!manifest) return { findings: f.list, passed: false, named: null, entry: null };
+    const named = { id: manifest.id, kind: 'theme' as const };
+    for (const problem of checkThemeFiles(Object.keys(files), text)) {
+      const m = /^([^:]+):(?:(\d+):)? (.*)$/.exec(problem)!;
+      f.error('theme', m[3]!, m[1]!, m[2] ? Number(m[2]) : undefined);
     }
     const held = (name: string) => Object.keys(files).some((n) => n.startsWith(`${name}/`));
     const axes = {
@@ -187,11 +174,11 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
         .join(', ')}`,
     );
     const pictures = await readPictures(f, repo, tag, folder, null);
-    if (f.failed) return { findings: f.list, passed: false, id: manifest.id, entry: null };
+    if (f.failed) return { findings: f.list, passed: false, named, entry: null };
     return {
       findings: f.list,
       passed: true,
-      id: manifest.id,
+      named,
       entry: {
         kind: 'theme',
         id: manifest.id,
@@ -210,10 +197,14 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   // ---- An app or a plugin -------------------------------------------
   if (!files['app.json']) {
     f.error('manifest', 'no app.json and no manifest.json at the archive root');
-    return { findings: f.list, passed: false, id: null, entry: null };
+    return { findings: f.list, passed: false, named: null, entry: null };
   }
   const manifest = readApp(f, text('app.json'), tag);
-  if (!manifest) return { findings: f.list, passed: false, id: null, entry: null };
+  if (!manifest) return { findings: f.list, passed: false, named: null, entry: null };
+  const named = {
+    id: manifest.id,
+    kind: isPlugin(manifest) ? ('plugin' as const) : ('app' as const),
+  };
 
   if (files['backend.js']) checkBackend(f, text('backend.js'), manifest);
   if (files['ui.js']) checkUi(f, text('ui.js'), manifest);
@@ -234,15 +225,15 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   }
   const pictures = await readPictures(f, repo, tag, folder, manifest.icon ?? null);
 
-  if (f.failed) return { findings: f.list, passed: false, id: manifest.id, entry: null };
+  if (f.failed) return { findings: f.list, passed: false, named, entry: null };
   const facts = consentedFacts(manifest);
   f.pass('manifest', `${facts.length} consent facts`);
   return {
     findings: f.list,
     passed: true,
-    id: manifest.id,
+    named,
     entry: {
-      kind: isPlugin(manifest) ? 'plugin' : 'app',
+      kind: named.kind,
       id: manifest.id,
       name: manifest.name,
       version: manifest.version,
@@ -256,29 +247,6 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
       facts,
     },
   };
-}
-
-/** One `unzipSync` pass, capped from inside the filter. */
-function unpack(bytes: Uint8Array): Record<string, Uint8Array> {
-  const names = new Set<string>();
-  let total = 0;
-  return unzipSync(bytes, {
-    filter: ({ name, originalSize }) => {
-      total += originalSize;
-      if (total > ARCHIVE_LIMITS.bytes) {
-        throw new Error(
-          `the archive unpacks to more than ${ARCHIVE_LIMITS.bytes / 1024 / 1024} MB`,
-        );
-      }
-      if (names.size >= ARCHIVE_LIMITS.entries) {
-        throw new Error(`the archive holds more than ${ARCHIVE_LIMITS.entries} entries`);
-      }
-      if (names.has(name)) throw new Error(`the archive names "${name}" twice`);
-      names.add(name);
-      if (escapingPath(name)) throw new Error(`the archive holds the path "${name}"`);
-      return true;
-    },
-  });
 }
 
 function readApp(f: Findings, json: string, tag: string): AppManifest | null {
@@ -328,9 +296,11 @@ const NODE_MODULES = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 /** What `backend.js` may require: the app SDK and Node's own modules. */
 function checkBackend(f: Findings, code: string, manifest: AppManifest): void {
   const file = 'backend.js';
+  let outside = 0;
   for (const m of code.matchAll(/\brequire\(\s*(['"])([^'"]+)\1\s*\)/g)) {
     const name = m[2]!;
     if (name.startsWith('.') || name === '@hearthscale/app' || NODE_MODULES.has(name)) continue;
+    outside += 1;
     f.error(
       'imports',
       `requires "${name}"; a backend may require @hearthscale/app and Node's own modules`,
@@ -338,18 +308,21 @@ function checkBackend(f: Findings, code: string, manifest: AppManifest): void {
       lineAt(code, m.index),
     );
   }
-  f.pass('imports', 'backend.js requires only @hearthscale/app and Node');
+  if (outside === 0) f.pass('imports', 'backend.js requires only @hearthscale/app and Node');
   checkCode(f, code, file, manifest);
 }
 
 /** What `ui.js` may import: nothing outside the archive. */
 function checkUi(f: Findings, code: string, manifest: AppManifest): void {
   const file = 'ui.js';
-  for (const m of code.matchAll(/\b(?:import|export)\b[^'";]*?\bfrom\s*(['"])([^'"]+)\1/g)) {
-    if (!m[2]!.startsWith('.') && !m[2]!.startsWith('/')) {
+  const imports =
+    /\b(?:import|export)\b[^'";]*?\bfrom\s*(['"])([^'"]+)\1|\bimport\s*(['"])([^'"]+)\3/g;
+  for (const m of code.matchAll(imports)) {
+    const name = m[2] ?? m[4]!;
+    if (!name.startsWith('.') && !name.startsWith('/')) {
       f.error(
         'imports',
-        `imports "${m[2]}"; a page bundles what it uses`,
+        `imports "${name}"; a page bundles what it uses`,
         file,
         lineAt(code, m.index),
       );
@@ -365,7 +338,7 @@ function checkCode(f: Findings, code: string, file: string, manifest: AppManifes
     [/\bnew\s+Function\s*\(/g, 'builds a function from a string'],
     [/\brequire\(\s*(['"])(?:node:)?vm\1\s*\)/g, 'requires the vm module'],
     [/\brequire\(\s*[^'")\s]/g, 'requires a computed name'],
-    [/\bimport\(\s*[^'")\s]/g, 'imports a computed name'],
+    [/\bimport\(/g, 'imports at run time'],
   ];
   for (const [find, what] of dynamic) {
     for (const m of code.matchAll(find)) {

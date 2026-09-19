@@ -10,7 +10,7 @@ import { config } from '../config.js';
 
 const API = 'https://api.github.com';
 
-export interface GitHubAnswer<T> {
+interface GitHubAnswer<T> {
   status: number;
   etag: string | null;
   body: T | null;
@@ -43,13 +43,11 @@ export interface GitHubRepo {
 
 export interface GitHubRelease {
   tag_name: string;
-  draft: boolean;
-  prerelease: boolean;
   published_at: string;
-  assets: { name: string; browser_download_url: string; size: number; download_count: number }[];
+  assets: { name: string; browser_download_url: string; size: number }[];
 }
 
-export interface GitHubFile {
+interface GitHubFile {
   name: string;
   type: 'file' | 'dir' | 'symlink' | 'submodule';
   size: number;
@@ -85,9 +83,11 @@ export async function publicMember(org: string, login: string): Promise<boolean>
 }
 
 interface GitHubTree {
-  tree: { path: string; type: 'blob' | 'tree' }[];
-  truncated: boolean;
+  tree: { path: string; type: 'blob' | 'tree'; size?: number }[];
 }
+
+/** The most a manifest may weigh to be read for its id. */
+const MANIFEST_BYTES = 64 * 1024;
 
 /** The folder each package of a repository stands in at a tag, by the id
  *  its manifest names: every `app.json` and theme `manifest.json` in the
@@ -103,6 +103,7 @@ export async function packageFolders(repo: string, ref: string): Promise<Map<str
     .filter(
       (node) =>
         node.type === 'blob' &&
+        (node.size ?? 0) <= MANIFEST_BYTES &&
         /(^|\/)(app\.json|manifest\.json)$/.test(node.path) &&
         !/(^|\/)(node_modules|\.[^/]+)\//.test(node.path),
     )
@@ -120,4 +121,7 @@ export async function packageFolders(repo: string, ref: string): Promise<Map<str
 /** The address of a file in a repository at a tag, as the browser and the
  *  client fetch it. */
 export const rawAddress = (repo: string, tag: string, path: string) =>
-  `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(tag)}/${path}`;
+  `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(tag)}/${path
+    .split('/')
+    .map(encodeURIComponent)
+    .join('/')}`;
