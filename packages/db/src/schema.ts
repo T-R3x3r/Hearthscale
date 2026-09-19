@@ -80,7 +80,6 @@ export const account = hs.table('account', {
   accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
   refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
   scope: text('scope'),
-  password: text('password'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -92,6 +91,31 @@ export const verification = hs.table('verification', {
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const signInRequest = hs.table(
+  'sign_in_request',
+  {
+    id: text('id').primaryKey(),
+    emailHash: text('email_hash').notNull(),
+    ipHash: text('ip_hash').notNull(),
+    kind: text('kind').notNull().$type<'send' | 'verify'>(),
+    sent: boolean('sent').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('sign_in_request_created_idx').on(table.createdAt),
+    index('sign_in_request_email_idx').on(table.emailHash, table.createdAt),
+    index('sign_in_request_ip_idx').on(table.ipHash, table.createdAt),
+  ],
+);
+
+export const signInMail = hs.table('sign_in_mail', {
+  id: text('id').primaryKey(),
+  emailHash: text('email_hash').notNull().unique(),
+  payload: text('payload').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  attemptAt: timestamp('attempt_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 // ---------- Product ----------

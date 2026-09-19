@@ -18,16 +18,20 @@ import {
 } from '@hearthscale/ui/server';
 import { linkedDevice, type LinkedDeviceKind } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
-import { resolveUserId } from '../auth/session.js';
+import { resolveUser } from '../auth/session.js';
 import { perMinute } from '../throttle.js';
+import { config } from '../config.js';
 
 /**
- * Device linking (`docs/archive/PLATFORM.md` §11): binds an iroh device key
- * to the signed-in account and hands the device a directory token. The link
- * id in the URL proves nothing — completion needs the code verifier and an
- * ed25519 signature by the device key, so a leaked URL binds nothing.
+ * Device approval requires a signed-in account. Completion requires the
+ * initiating device's code verifier and ed25519 signature.
  */
 export const linkRouter: Router = Router();
+
+linkRouter.use('/link', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 
 const LINK_TTL_MS = 10 * 60 * 1000;
 const ENDPOINT_ID = /^[0-9a-f]{64}$/;
@@ -114,17 +118,9 @@ linkRouter.get('/link/:id', async (req, res) => {
         ),
       );
   }
-  const userId = await resolveUserId(req);
-  if (!userId) {
-    return res.send(
-      page(
-        'Sign in to link this computer',
-        'Hearthscale lists your computers so they can find each other. Everything on this computer works without an account.',
-        <Button id="signin" variant="gold" size="lg">
-          Continue with Google
-        </Button>,
-      ),
-    );
+  const user = await resolveUser(req);
+  if (!user || !user.name.trim()) {
+    return res.redirect(`/account?returnTo=${encodeURIComponent(`/api/link/${req.params.id}`)}`);
   }
   const fingerprint = `${link.endpointId.slice(0, 8)}…${link.endpointId.slice(-8)}`;
   return res.send(
@@ -145,14 +141,26 @@ linkRouter.get('/link/:id', async (req, res) => {
 });
 
 linkRouter.post('/link/:id/approve', async (req, res) => {
+  if (!config.trustedOrigins.includes(req.get('origin') ?? '')) {
+    return res.status(403).send(page('Approval refused', 'Open the device link to approve it.'));
+  }
   sweep();
   const link = pending.get(req.params.id);
   if (!link) {
     return res.status(410).send(page('Link expired', 'Start again from the Hearthscale app.'));
   }
-  const userId = await resolveUserId(req);
-  if (!userId) return res.status(401).send(page('Not signed in', 'Sign in and try again.'));
-  link.approvedBy = userId;
+  const user = await resolveUser(req);
+  if (!user) return res.status(401).send(page('Not signed in', 'Sign in and try again.'));
+  if (!user.name.trim()) {
+    return res.redirect(
+      303,
+      `/account?returnTo=${encodeURIComponent(`/api/link/${req.params.id}`)}`,
+    );
+  }
+  if (link.approvedBy) {
+    return res.status(409).send(page('Already approved', 'Return to the Hearthscale app.'));
+  }
+  link.approvedBy = user.id;
   return res.send(
     page('Device linked', 'You can close this tab and return to the Hearthscale app.'),
   );
@@ -218,30 +226,12 @@ linkRouter.post('/link/complete', async (req, res) => {
   return res.json({ ok: true, status: 'linked', deviceToken });
 });
 
-/**
- * The page's only script. It resolves the colour scheme, which a static render
- * cannot, and starts the social sign-in, which has no GET form: Better Auth
- * answers `POST /api/auth/sign-in/social` with the authorization URL as JSON,
- * so a link or a plain form would render that JSON instead of following it.
- */
 const SCRIPT = `
 const root = document.querySelector('.hs-shell');
 const dark = window.matchMedia('(prefers-color-scheme: dark)');
 const scheme = () => { root.dataset.theme = dark.matches ? 'dark' : 'light'; };
 scheme();
 dark.addEventListener('change', scheme);
-const signin = document.getElementById('signin');
-if (signin) {
-  signin.addEventListener('click', async () => {
-    signin.disabled = true;
-    const r = await fetch('/api/auth/sign-in/social', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ provider: 'google', callbackURL: location.pathname }),
-    });
-    location.href = (await r.json()).url;
-  });
-}
 `;
 
 function page(title: string, body: ReactNode, action?: ReactNode): string {

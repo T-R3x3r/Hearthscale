@@ -11,6 +11,60 @@ documents has changed. This is a plan. It contains no implementation code.
 
 ## The ask
 
+### Passwordless email sign-in (2026-09-19)
+
+This decision replaces B1, B4 and the Google-only sign-in surface below.
+`/account` offers one email-and-code flow for both login and signup, alongside
+configured Google, GitHub and Hugging Face providers. No password is requested.
+Better Auth's email OTP plugin creates the account only after verification.
+Passwords, password-reset routes and stored credential accounts are removed.
+
+**Name collection and code entry (2026-09-19).** An email account starts with
+an empty name. After verification, `/account` requires a name before proceeding
+to the account page or device approval. Saving a trimmed, nonempty name of at
+most 80 characters completes this step; subsequent logins skip it. OAuth names
+are kept. Device approval also checks that a name has been provided. A pending
+device return survives the name step and a reload. No additional signup page
+or profile-completion flag is needed: an empty name is the unfinished state.
+The code field has six separate visual boxes with centered digits, backed by
+the MIT `input-otp` component for continuous typing, paste and autofill. Email
+and name fields remain left-aligned. The code screen says only “Code expires
+in 10 minutes.”; the entry screen says “Verifying your email creates your account.”
+
+Codes have six digits, expire in ten minutes, allow three wrong attempts and
+are single-use. Resending replaces the previous code. Verification storage
+uses a keyed hash. The same email includes an encrypted sign-in link carrying
+the same code; its fragment is removed on arrival and a confirmation POST
+consumes it, never a GET. Opening it on a phone signs in that browser; entering
+the code on the desktop signs in the desktop browser.
+
+Persistent limits are one send per minute, five per rolling hour and ten per
+rolling day per email; ten send requests per fifteen minutes per IP; and an
+auth allowance of 90 messages per UTC day and 2,700 per UTC month. Account
+existence never changes the request response. Mail is queued with encrypted
+contents and delivered through Resend with idempotency keys. Expired payloads
+are deleted. A free Resend account still enforces its own shared allowance.
+
+**Authentication review (2026-09-19).** The API trusts only its loopback proxy.
+Caddy takes the client IP from Cloudflare's header only on the local tunnel
+connection and forwards that resolved IP to the API. Device approval requires
+a trusted browser origin and cannot replace an approval already given. Account
+and approval responses are not cached. Queued mail wakes the local worker
+immediately; the worker drains ready messages without a polling delay between
+them, retaining the delivery lease and idempotency key for retries.
+Request limits return an explicit 429 message for every email address,
+independent of whether an account exists; a refused send does not claim success.
+
+Browser sessions last 90 days and renew with activity at most daily. Account
+deletion requires a session created within ten minutes, with inline email
+reauthentication. Device credentials keep their existing revocable, nonexpiring
+lifetime. The profile button and onboarding open `/account`; a validated
+`returnTo` preserves the pending device approval and its verifier/signature.
+Email markup belongs to `packages/ui`: centered brand mark, Inter, light
+Hearthscale background and soft color gradients, a glass-like code card, and
+plain-text alternative. Email clients without web fonts or gradients render
+the readable solid-color version.
+
 > account login, this is when you press the user icon, it should open a browser
 > outside the app and prompt you to log in to auth. this should then auth the
 > local desktop, there is nothing more to it for now. once authed hearthd and

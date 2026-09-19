@@ -4,7 +4,7 @@
  * of paragraphs and lists, closed by the contact section the page draws
  * with its link.
  */
-export const LEGAL_UPDATED = '18 September 2026';
+export const LEGAL_UPDATED = '19 September 2026';
 
 export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
@@ -66,8 +66,8 @@ export const PRIVACY: LegalText = {
       body: [
         'If you create an account, we store:',
         [
-          'Your name and email address',
-          'Your sign-in method: Google, GitHub, Hugging Face, or a hashed password',
+          'Your email address and your name',
+          'Your sign-in method: an email code, Google, GitHub or Hugging Face',
           'Your sessions, with the time, IP address and browser they came from',
           'The computers you link: their names, types and public keys',
         ],
@@ -79,7 +79,7 @@ export const PRIVACY: LegalText = {
     {
       heading: '6. Email',
       body: [
-        'We send email for one purpose: a password reset link, when you request one, delivered through Resend. No newsletters, no marketing. We do not share your email address with anyone.',
+        'When you request an email sign-in, Resend processes your email address and delivers a one-time code and sign-in link. Pending messages are encrypted in our delivery queue and removed after delivery or expiry. We retain keyed hashes of email addresses and IP addresses, request times and delivery reservations for up to 32 days to enforce abuse limits and email allowances. These records are separate from your account and expire even after account deletion. No newsletters or marketing.',
       ],
     },
     {
@@ -103,7 +103,7 @@ export const PRIVACY: LegalText = {
     {
       heading: '10. Data Protection',
       body: [
-        'For the limited data we process, we use TLS encryption in transit, hashed passwords, secure storage and strict access controls. Access is restricted to the people who operate the service.',
+        'For the limited data we process, we use TLS encryption in transit, keyed hashes of one-time sign-in codes, secure storage and strict access controls. Access is restricted to the people who operate the service.',
       ],
     },
     {

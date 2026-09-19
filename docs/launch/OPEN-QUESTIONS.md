@@ -1,5 +1,26 @@
 # Hearthscale — the open questions (2026-09-06)
 
+**2026-09-19 — Authentication review (plan 03).** Per-IP limits use the client
+address resolved by the local trusted proxy. Device approval requires a trusted
+origin and is not replaceable or cacheable. Queued email wakes the worker
+immediately and ready deliveries are spaced by 500 ms. Password-era routes,
+storage and documentation are removed; verification remains through the real UI.
+Sending limits return a visible 429 response equally for new and existing emails.
+
+**2026-09-19 — Name collection and code entry (plan 03).** After email
+verification, accounts without a name must supply one before continuing;
+OAuth names are retained. Six visual code boxes support continuous typing,
+paste and autofill, while the email field stays left-aligned. The sign-in
+copy is shortened. This replaces the email-as-account-label decision.
+
+**2026-09-19 — Passwordless email sign-in (plan 03).** Email and a six-digit
+code replace passwords and separate signup. The email also offers a confirmed,
+single-use link sharing the code. Ten-minute codes, three guesses, persistent
+send limits and free-tier mail budgets; rolling 90-day web sessions, ten-minute
+freshness for deletion, persistent device links. Both app entry points use
+`/account` with the device approval return path. See the decision by title in
+plan 03.
+
 Every question the twelve launch plans could not answer, numbered once across
 the whole set. Questions that two or more plans ask in different words are
 merged, and the merge names the plans that share them. Each entry gives the

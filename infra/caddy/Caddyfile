@@ -2,15 +2,20 @@
 # Cloudflare Tunnel to this Caddy over localhost:80, preserving the real Host header.
 # Caddy holds no certificates of its own (auto_https off). Containers in the same
 # Lightsail service share localhost, so the upstream is localhost:<port>.
-
 {
 	auto_https off
 	admin off
+	servers {
+		trusted_proxies static 127.0.0.1/32 ::1/128
+		client_ip_headers CF-Connecting-IP
+	}
 }
 
 # ── The site, its API, the Lightsail health check and the raw
 #    *.cs.amazonlightsail.com URL (whose Host header isn't a custom domain). ──────
 :80 {
 	encode zstd gzip
-	reverse_proxy {$SITE_UPSTREAM:localhost:3001}
+	reverse_proxy {$SITE_UPSTREAM:localhost:3001} {
+		header_up X-Forwarded-For {client_ip}
+	}
 }

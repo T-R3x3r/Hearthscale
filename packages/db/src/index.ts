@@ -7,6 +7,8 @@ export {
   marketEntry,
   marketScan,
   session,
+  signInMail,
+  signInRequest,
   user,
   verification,
   type DocsOpinion,

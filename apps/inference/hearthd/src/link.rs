@@ -106,7 +106,7 @@ pub async fn link(
         .json()
         .await?;
 
-    let url = format!("{base}/api/link/{}", start.link_id);
+    let url = format!("{base}/account?returnTo=/api/link/{}", start.link_id);
     let _ = open::that(&url);
     on_url(url);
 

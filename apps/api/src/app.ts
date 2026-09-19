@@ -23,7 +23,7 @@ import { siteRouter } from './routes/site.js';
 export function createApp(): Express {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1); // behind Caddy / the tunnel (X-Forwarded-Proto)
+  app.set('trust proxy', 'loopback');
 
   // Minimal security headers on everything.
   app.use((_req, res, next) => {
@@ -36,7 +36,20 @@ export function createApp(): Express {
   // Better Auth reads the raw body. Mounting this after express.json() leaves
   // the client stuck in a permanent pending state.
   if (auth) {
-    app.all('/api/auth/*', toNodeHandler(auth));
+    app.all(
+      '/api/auth/*',
+      (req, res, next) => {
+        res.setHeader('Cache-Control', 'no-store');
+        const route = req.path.slice('/api/auth'.length);
+        const allowed =
+          /^\/(get-session|sign-out|sign-in\/social|link-social|list-accounts|delete-user|callback\/(google|github|huggingface)|error)\/?$/.test(
+            route,
+          );
+        if (!allowed) return res.status(404).json({ ok: false, error: 'Not found' });
+        return next();
+      },
+      toNodeHandler(auth),
+    );
   }
 
   // JSON body parsing for the product routes. Mounted here rather than
@@ -87,7 +100,12 @@ export function createApp(): Express {
       if (status) {
         return res.status(status).json({
           ok: false,
-          error: status === 413 ? 'Request body too large' : 'Invalid request body',
+          error:
+            status === 413
+              ? 'Request body too large'
+              : status === 404
+                ? 'Not found'
+                : 'Invalid request body',
         });
       }
       console.error('[api] unhandled error:', err);

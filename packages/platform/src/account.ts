@@ -121,7 +121,9 @@ export class AccountClient {
       };
     }
 
-    const flow: Flow = { url: `${API}/api/link/${started.linkId}` };
+    const flow: Flow = {
+      url: `${API}/account?returnTo=${encodeURIComponent(`/api/link/${started.linkId}`)}`,
+    };
     this.flow = flow;
     void this.poll(flow, API, secret, verifier, started);
     return { ok: true, linking: flow.url };

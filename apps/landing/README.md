@@ -43,3 +43,17 @@ The server/models documentation folder is explicitly unignored: the generic
 models/ rule otherwise hides its sources from git. Never place model weights
 in that folder. The CLI root covers availability; development and packaging
 commands are documented with their workflows under Developers.
+
+## Accounts
+
+`/account` uses email codes for both signup and login. The optional email link
+lands in a URL fragment, clears it and asks for confirmation before signing
+in. `returnTo` accepts only a pending `/api/link/<id>` device approval.
+Six code slots share one native input for typing, paste and autofill. After
+verification, accounts without a name must add one before continuing. The
+device return path stays in the URL until that step completes.
+Account deletion asks for a fresh email code when the session is too old.
+Serve the built site from the API origin for a full authentication check; the
+Origin must match `PUBLIC_URL`.
+Shared JSON requests live in `src/api.ts`; page components do not import the
+page router for networking. Invalid JSON fails the request visibly.

@@ -1126,6 +1126,15 @@ button.site-glass-link:disabled {
   margin-bottom: 4px;
 }
 
+.site-signin .site-signin-form,
+.site-signin .site-tier-lead {
+  text-align: center;
+}
+
+.site-signin .hs-text-field input {
+  text-align: left;
+}
+
 .site-signin-body {
   display: flex;
   flex-direction: column;
@@ -1134,22 +1143,12 @@ button.site-glass-link:disabled {
   width: 100%;
 }
 
-.site-signin-lead {
-  margin: -6px 0 6px;
-  font-size: 14px;
-  line-height: 1.55;
-  color: var(--mut);
-  text-wrap: pretty;
-}
-
 .site-signin .site-stack {
   width: 100%;
   margin-top: 0;
 }
 
-/* A sign-in method, or a step of one, is a button drawn as the glass row,
-   its label centred; where that method was the last one used, a small
-   gold tag sits on its top-right corner, over the edge. */
+/* Account links share the form controls' width and centered label. */
 .site-signin .site-glass-link {
   position: relative;
   box-sizing: border-box;
@@ -1157,33 +1156,6 @@ button.site-glass-link:disabled {
   justify-content: center;
   gap: 10px;
   padding: 10px 16px;
-}
-
-.site-signin .site-glass-link small {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  padding: 3px 8px;
-  border-radius: var(--r-ctl);
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.34),
-      rgba(255, 255, 255, 0.12) 48%,
-      rgba(255, 255, 255, 0) 52%
-    ),
-    var(--accent-grad);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    0 4px 12px rgba(240, 138, 18, 0.3);
-  font-size: 11px;
-  font-weight: var(--fw-semi);
-  line-height: 1.2;
-  color: var(--accent-ink);
-  white-space: nowrap;
 }
 
 .site-or {

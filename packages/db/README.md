@@ -13,7 +13,7 @@ migrations — without it `drizzle-kit` would offer to drop their tables.
 
 | Table                                        | Owner       | Notes                                                                            |
 | -------------------------------------------- | ----------- | -------------------------------------------------------------------------------- |
-| `user`, `session`, `account`, `verification` | Better Auth | Google-only sign-in                                                              |
+| `user`, `session`, `account`, `verification` | Better Auth | Email OTP and configured social providers                                        |
 | `linked_device`                              | api         | one row per iroh device linked to an account; `token_hash` only, never the token |
 
 ## Migrations
@@ -43,3 +43,8 @@ into the SQL file — don't revert it.
   understand, so they're stripped and TLS is set through the client option.
 - `search_path` is pinned to `hearthscale`, so an unqualified query cannot
   reach outside our schema.
+
+`sign_in_request` holds keyed email/IP hashes and 32 days of rate-limit and
+mail-budget reservations. `sign_in_mail` holds encrypted, expiring delivery
+payloads. Migration `0017` removes credential accounts, password storage and
+existing sessions/verification records; it touches only `hearthscale`.

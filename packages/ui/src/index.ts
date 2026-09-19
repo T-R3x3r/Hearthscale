@@ -25,6 +25,7 @@ export { Card, type CardProps } from './Card.js';
 export { MonoLabel, PageTitle, type MonoLabelProps, type PageTitleProps } from './Typography.js';
 
 export { TextField, type TextFieldProps } from './TextField.js';
+export { CodeInput, type CodeInputProps } from './CodeInput.js';
 export { Toggle, type ToggleProps } from './Toggle.js';
 
 export { Terminal, type TerminalHandle, type TerminalProps } from './Terminal.js';
@@ -222,3 +223,5 @@ export { SchemedImage } from './SchemedImage.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { KIND_SEGMENTS, browsePath, entryHref, filtersAt } from './market/address.js';
 export { recommendsOf } from './market/facts.js';
+
+export { SignInMethod } from './SignInMethod.js';

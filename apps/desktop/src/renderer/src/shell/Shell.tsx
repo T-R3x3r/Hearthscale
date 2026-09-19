@@ -603,7 +603,7 @@ export function Shell() {
    *  platform names no account service. */
   const openAccount = async () => {
     const state = await getAccount();
-    let url = state.linked ? state.origin : state.linking;
+    let url = state.linked && state.origin ? new URL('/account', state.origin).href : state.linking;
     if (!state.linked && !url) {
       const started = await startAccountLink();
       url = 'linking' in started ? started.linking : null;

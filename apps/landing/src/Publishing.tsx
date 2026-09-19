@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { CheckGlyph, CloseGlyph, DocsIcon, SchemedImage, TextField } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
-import { api, field } from './App.tsx';
+import { api, field } from './api';
 
 /**
  * Publishing, under the account: the repositories the signed-in publisher

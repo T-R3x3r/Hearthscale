@@ -17,6 +17,16 @@ import '@hearthscale/ui/ui.css';
 </ThemeRoot>;
 ```
 
+## Sign-in surfaces
+
+`SignInMethod` draws the shared email/social sign-in control. The server entry
+exports `SignInEmail`, an inline-styled email document using the light palette.
+`CodeInput` uses MIT-licensed `input-otp` for six visual digit slots over one
+native input, preserving continuous typing, paste, autofill and accessible editing.
+The build copies `web/brand/mark-1024.png` to `dist/email/mark.png` for inline
+email attachments. Web fonts and CSS gradients depend on the mail client;
+the code and actions remain readable when those styles are stripped.
+
 ## Paper Shaders
 
 Import any Paper shader, preset, or its types from `@hearthscale/ui/shaders`.

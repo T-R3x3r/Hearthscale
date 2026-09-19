@@ -1,0 +1,46 @@
+# Hearthscale account and directory API
+
+Express serves the site, Better Auth, device linking and the marketplace.
+`pnpm --filter @hearthscale/api dev` loads the root `.env`. Authentication
+requires `DATABASE_URL` and `BETTER_AUTH_SECRET`; email sign-in also requires
+`RESEND_API_KEY` and a verified `MAIL_FROM`. `PUBLIC_URL` must be the browser
+origin. Set `FRONTEND_DIST` to the built landing site to serve `/account`.
+
+The public email routes are `/api/sign-in/code`, `/api/sign-in/verify` and
+`/api/sign-in/link` (link inspection only). Better Auth's raw email OTP and
+password routes are not public. Codes expire in ten minutes, allow three
+wrong attempts, and share consumption with the confirmed email link. A
+database advisory lock serializes replacement and verification across API
+processes. Its one-connection pool is separate from the auth adapter pool;
+sharing the pool can deadlock while waiting for an adapter connection.
+
+Email signup creates a verified account with an empty name. The account page
+collects a name through the authenticated `/api/sign-in/name` route, which
+accepts 1–80 trimmed characters. Device approval requires a nonempty name.
+OAuth-provided names already satisfy this step.
+
+Mail is durably queued with encrypted contents and Resend idempotency keys.
+New messages wake the local worker immediately. Ready deliveries are spaced
+by at least 500 ms; an idle worker polls every five seconds. The worker deletes
+delivered or expired payloads and retries every 30 seconds.
+Limits persist through restarts: 60-second email cooldown, 5/hour and 10/day
+per email, 10 send requests and 30 verification attempts per IP per 15 minutes,
+90 auth emails per UTC day and 2,700 per UTC month. Reservations are conservative:
+a failed delivery still uses its allowance. Other Resend senders share the
+provider's free-plan allowance; this service does not change the Resend plan.
+Limited requests return 429 for new and existing email addresses alike. A
+refused resend preserves the current code and displays the limit message.
+
+Web sessions last 90 days, renew daily with activity and need ten-minute
+freshness for account deletion. Linked-device tokens remain in the OS keychain
+until unlinked or revoked; web sign-out does not unlink the device.
+
+The API trusts only loopback proxies. Caddy trusts the local Cloudflare Tunnel
+for `CF-Connecting-IP` and replaces the upstream `X-Forwarded-For` with the
+resolved client address; without this, tunnel users share the proxy's IP limit.
+Device approval checks the browser origin, disables caching, and refuses to
+overwrite an existing approval.
+
+Verify through the real `/account` UI and a real mailbox. Never print codes,
+encrypted links, queue payloads, session cookies or provider credentials in
+logs. The frozen test suites are not extended for this rebuild.

@@ -1,0 +1,406 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { BrandMark, CodeInput, Mark, TextField, MailGlyph, SignInMethod } from '@hearthscale/ui';
+import { api, field } from './api';
+
+const SOCIAL = [
+  { id: 'google', name: 'Google', brand: 'google' },
+  { id: 'huggingface', name: 'Hugging Face', brand: 'huggingface' },
+  { id: 'github', name: 'GitHub', brand: 'github' },
+] as const;
+type SocialId = (typeof SOCIAL)[number]['id'];
+interface Session {
+  user: { email: string; name: string };
+}
+
+function returnPath(value: unknown): string | null {
+  return typeof value === 'string' && /^\/api\/link\/[A-Za-z0-9_-]{22}$/.test(value) ? value : null;
+}
+
+export function Account() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(false);
+  const [social, setSocial] = useState<SocialId[]>([]);
+  const [emailEnabled, setEmailEnabled] = useState(false);
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [view, setView] = useState<'email' | 'code' | 'link'>('email');
+  const [link, setLink] = useState('');
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  const [lastUsed, setLastUsed] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(0);
+  const [deleting, setDeleting] = useState(false);
+  const [reauth, setReauth] = useState(false);
+
+  const refresh = async () => {
+    const current = await api('/auth/get-session');
+    const value = current.ok && current.data ? (current.data as Session) : null;
+    setSession(value);
+    return value;
+  };
+
+  useEffect(() => {
+    const target = returnPath(new URLSearchParams(location.search).get('returnTo'));
+    setReturnTo(target);
+    const token = new URLSearchParams(location.hash.slice(1)).get('login');
+    if (token) {
+      history.replaceState(null, '', location.pathname + location.search);
+      setLink(token);
+      setView('link');
+    }
+    const entry = document.cookie
+      .split('; ')
+      .find((cookie) => cookie.startsWith('better-auth.last_used_login_method='));
+    setLastUsed(entry ? entry.slice(entry.indexOf('=') + 1) : null);
+    void (async () => {
+      try {
+        const [current, methods] = await Promise.all([refresh(), api('/sign-in/methods')]);
+        if (!methods.ok) throw new Error('Sign-in is unavailable. Try again later.');
+        const options = methods.data as { social: SocialId[]; emailOtp: boolean };
+        setSocial(options.social);
+        setEmailEnabled(options.emailOtp);
+        if (token) {
+          const result = await api('/sign-in/link', { link: token });
+          if (!result.ok) {
+            setView('email');
+            setLink('');
+            setError(field(result.data, 'message') ?? 'This link has expired. Request a new code.');
+          } else setEmail(field(result.data, 'email') ?? '');
+        } else if (current?.user.name.trim() && target) location.replace(target);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Sign-in could not load.');
+      } finally {
+        setReady(true);
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!resendAt || view !== 'code') return;
+    const update = () => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= resendAt) clearInterval(timer);
+    };
+    const timer = setInterval(update, 1000);
+    update();
+    return () => clearInterval(timer);
+  }, [resendAt, view]);
+
+  const run = async (action: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not connect. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const submit = (action: () => Promise<void>) => (event: FormEvent) => {
+    event.preventDefault();
+    void run(action);
+  };
+  const requireOk = (result: Awaited<ReturnType<typeof api>>, message: string) => {
+    if (!result.ok) throw new Error(field(result.data, 'message') ?? message);
+  };
+  const send = async (address = email) => {
+    const normalized = address.trim().toLowerCase();
+    const result = await api('/sign-in/code', { email: normalized, returnTo });
+    requireOk(result, 'Could not request a code. Try again.');
+    setEmail(normalized);
+    setCode('');
+    setView('code');
+    setLink('');
+    const requestedAt = Date.now();
+    setNow(requestedAt);
+    setResendAt(requestedAt + 60_000);
+    setNotice(null);
+  };
+  const verify = async () => {
+    const result = await api(
+      '/sign-in/verify',
+      view === 'link' ? { link } : { email, code, returnTo },
+    );
+    requireOk(result, 'This code is invalid or expired. Request a new code.');
+    setLastUsed('email');
+    setCode('');
+    setLink('');
+    setView('email');
+    const target = returnPath(field(result.data, 'returnTo'));
+    setReturnTo(target);
+    history.replaceState(
+      null,
+      '',
+      target ? `/account?returnTo=${encodeURIComponent(target)}` : '/account',
+    );
+    const current = await refresh();
+    if (!current) throw new Error('Could not load your account. Refresh this page to continue.');
+    if (reauth) {
+      setReauth(false);
+      setNotice('Email confirmed. You can now delete your account.');
+    } else if (current.user.name.trim() && target) location.replace(target);
+    else setNotice(null);
+  };
+  const saveName = async () => {
+    const result = await api('/sign-in/name', { name: name.trim() });
+    requireOk(result, 'Could not save your name. Try again.');
+    const current = await refresh();
+    if (!current?.user.name.trim())
+      throw new Error('Could not load your account. Refresh this page to continue.');
+    setName('');
+    if (returnTo) location.replace(returnTo);
+  };
+  const socialSignIn = async (provider: SocialId) => {
+    const callbackURL = returnTo ? `/account?returnTo=${encodeURIComponent(returnTo)}` : '/account';
+    const result = await api('/auth/sign-in/social', { provider, callbackURL });
+    requireOk(result, 'Sign-in with this provider did not start.');
+    const url = field(result.data, 'url');
+    if (!url) throw new Error('Sign-in with this provider did not start.');
+    location.assign(url);
+  };
+  const logOut = async () => {
+    const result = await api('/auth/sign-out', {});
+    requireOk(result, 'Could not log out. Try again.');
+    setSession(null);
+    setDeleting(false);
+    setNotice(null);
+    setReauth(false);
+    setEmail('');
+    setName('');
+    setCode('');
+    setView('email');
+  };
+  const deleteAccount = async () => {
+    const result = await api('/auth/delete-user', {});
+    if (!result.ok && field(result.data, 'code') === 'SESSION_EXPIRED') {
+      if (!emailEnabled) throw new Error('Log out and sign in again before deleting your account.');
+      await send(session!.user.email);
+      setReauth(true);
+      return;
+    }
+    requireOk(result, 'Could not delete your account. Try again.');
+    setSession(null);
+    setDeleting(false);
+    setEmail('');
+    setNotice('Your account is deleted.');
+  };
+  const cancelCode = () => {
+    setView('email');
+    setCode('');
+    setLink('');
+    setError(null);
+    setNotice(null);
+    setReauth(false);
+  };
+
+  let title = 'Log in or sign up';
+  let body: ReactNode;
+  const remaining = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  if (!ready) {
+    body = (
+      <p className="site-tier-note" role="status">
+        Loading sign-in…
+      </p>
+    );
+  } else if (view === 'link') {
+    title = 'Confirm your sign-in';
+    body = (
+      <form className="site-signin-form" onSubmit={submit(verify)}>
+        <p className="site-tier-lead">Continue as {email} in this browser.</p>
+        <SignInMethod type="submit" disabled={busy}>
+          Continue to Hearthscale
+        </SignInMethod>
+        <p className="site-tier-note">
+          To sign in on another device, enter the code from your email there instead.
+        </p>
+        <button type="button" className="site-more" disabled={busy} onClick={cancelCode}>
+          Use a different email
+        </button>
+      </form>
+    );
+  } else if (view === 'code') {
+    title = reauth ? 'Confirm it’s you' : 'Check your email';
+    body = (
+      <form className="site-signin-form" onSubmit={submit(verify)}>
+        <p className="site-tier-lead">Enter the six-digit code sent to {email}.</p>
+        {reauth && (
+          <p className="site-tier-note">Confirm your email before deleting your account.</p>
+        )}
+        <CodeInput label="Sign-in code" autoFocus value={code} disabled={busy} onChange={setCode} />
+        <SignInMethod type="submit" disabled={busy || code.length !== 6}>
+          {busy ? 'Please wait…' : 'Continue'}
+        </SignInMethod>
+        <p className="site-tier-note">Code expires in 10 minutes.</p>
+        <div className="site-signin-links">
+          <button
+            type="button"
+            className="site-more"
+            disabled={busy || remaining > 0}
+            onClick={() => void run(() => send())}
+          >
+            {remaining > 0 ? `Resend in ${remaining}s` : 'Send another code'}
+          </button>
+          <button type="button" className="site-more" disabled={busy} onClick={cancelCode}>
+            {reauth ? 'Cancel' : 'Use a different email'}
+          </button>
+        </div>
+      </form>
+    );
+  } else if (session && !session.user.name.trim()) {
+    title = 'What should we call you?';
+    body = (
+      <form className="site-signin-form" onSubmit={submit(saveName)}>
+        <TextField
+          label="Name"
+          placeholder="Name"
+          autoComplete="name"
+          maxLength={80}
+          required
+          autoFocus
+          value={name}
+          disabled={busy}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <SignInMethod type="submit" disabled={busy || !name.trim()}>
+          Continue
+        </SignInMethod>
+        <button
+          type="button"
+          className="site-more"
+          disabled={busy}
+          onClick={() => void run(logOut)}
+        >
+          Use a different email
+        </button>
+      </form>
+    );
+  } else if (session) {
+    title = 'Your account';
+    body = (
+      <>
+        <p className="site-tier-lead">Logged in as {session.user.email}.</p>
+        <div className="site-stack">
+          <a href="/account/publishing" className="site-glass-link">
+            Publishing
+          </a>
+          <SignInMethod type="button" disabled={busy} onClick={() => void run(logOut)}>
+            Log out
+          </SignInMethod>
+          {!deleting && (
+            <SignInMethod
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setDeleting(true);
+                setNotice(null);
+              }}
+            >
+              Delete your account
+            </SignInMethod>
+          )}
+        </div>
+        {deleting && (
+          <form className="site-signin-form" onSubmit={submit(deleteAccount)}>
+            <p className="site-tier-note">
+              This deletes your account and its list of computers. It cannot be undone.
+            </p>
+            <SignInMethod type="submit" disabled={busy}>
+              Delete my account
+            </SignInMethod>
+            <button
+              type="button"
+              className="site-more"
+              disabled={busy}
+              onClick={() => {
+                setDeleting(false);
+                setNotice(null);
+              }}
+            >
+              Keep my account
+            </button>
+          </form>
+        )}
+      </>
+    );
+  } else {
+    body = (
+      <>
+        {social.length > 0 && (
+          <div className="site-stack">
+            {SOCIAL.filter(({ id }) => social.includes(id)).map(({ id, name, brand }) => (
+              <SignInMethod
+                key={id}
+                type="button"
+                disabled={busy}
+                last={lastUsed === id}
+                onClick={() => void run(() => socialSignIn(id))}
+              >
+                <BrandMark brand={brand} size={18} />
+                Continue with {name}
+              </SignInMethod>
+            ))}
+          </div>
+        )}
+        {social.length > 0 && emailEnabled && (
+          <div className="site-or">
+            <span>or</span>
+          </div>
+        )}
+        {emailEnabled ? (
+          <form className="site-signin-form" onSubmit={submit(() => send())}>
+            <TextField
+              label="Email"
+              placeholder="Email"
+              type="email"
+              autoComplete="email"
+              maxLength={254}
+              required
+              value={email}
+              disabled={busy}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+            <SignInMethod type="submit" disabled={busy} last={lastUsed === 'email'}>
+              <MailGlyph size={16} />
+              {busy ? 'Please wait…' : 'Continue with email'}
+            </SignInMethod>
+            <p className="site-tier-note">Verifying your email creates your account.</p>
+          </form>
+        ) : (
+          <p className="site-tier-note">Email sign-in is currently unavailable.</p>
+        )}
+        <p className="site-tier-note">
+          By creating an account, you agree to the <a href="/legal/terms">Terms of Service</a> and{' '}
+          <a href="/legal/privacy">Privacy Policy</a>.
+        </p>
+      </>
+    );
+  }
+  return (
+    <section className="site-wrap site-signin site-reveal">
+      <div className="site-reveal-item">
+        <Mark width={72} height={56} />
+      </div>
+      <h1 className="site-tier-title site-reveal-item">{title}</h1>
+      <div className="site-signin-body site-reveal-item">
+        {body}
+        {error && (
+          <p className="site-form-error" role="alert">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p className="site-tier-note" role="status">
+            {notice}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -120,6 +120,13 @@
       "when": 1789780113301,
       "tag": "0016_market_verify",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1789786271393,
+      "tag": "0017_email_codes",
+      "breakpoints": true
     }
   ]
 }
