@@ -37,7 +37,7 @@ The scan compares every host the code names with `disclosures.network`, so name 
 
 ## Several packages in one repository {#several}
 
-An app that ships plugins keeps them in the same repository: the app at the root or in a folder, each plugin in a folder of its own, under `plugins/` or beside the app. Run the command at the repository root and it packs every folder holding a manifest, one zip each:
+An app that ships plugins keeps them in the same repository: the app at the root or in a folder, each plugin in a folder of its own, under `plugins/` or beside the app. Run the command at the repository root and it packs every folder holding a manifest, one zip each, all written into that root:
 
 ```sh
 hearthscale pack .
