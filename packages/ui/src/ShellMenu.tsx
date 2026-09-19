@@ -6,6 +6,7 @@
  * Requires an `.hs-shell` token scope.
  */
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -112,6 +113,17 @@ export function MenuSurface({
       cleanup();
     };
   }, [anchor.element, align, dir, minWidth, maxWidth, maxHeight, fit]);
+  // A wheel over the menu scrolls its list where the list is longer than
+  // the menu, and nothing otherwise; the page under it never moves.
+  useEffect(() => {
+    const floating = menu.current!;
+    const wheel = (e: WheelEvent) => {
+      const surface = floating.firstElementChild as HTMLElement;
+      if (surface.scrollHeight <= surface.clientHeight) e.preventDefault();
+    };
+    floating.addEventListener('wheel', wheel, { passive: false });
+    return () => floating.removeEventListener('wheel', wheel);
+  }, []);
   return (
     <div
       ref={menu}

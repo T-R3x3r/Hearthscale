@@ -1595,6 +1595,7 @@
 }
 .hs-menu-position > .hs-menu-surface {
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-sizing: border-box;
 }
 .hs-menu-surface {

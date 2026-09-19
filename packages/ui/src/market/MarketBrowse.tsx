@@ -127,7 +127,17 @@ export function MarketControls({
   const set = (patch: Partial<MarketFilters>) => onFilters({ ...filters, ...patch });
   const opened = (key: string) => (menu?.key === key ? 'true' : undefined);
   const found = search(entries, query);
+  const offered = offering && query.trim() !== '';
   const categorised = filters.kind !== 'connector' && filters.kind !== 'theme';
+  // A wheel over the field while its offer is open moves nothing, as one
+  // over the offer moves the offer alone.
+  useEffect(() => {
+    if (!offered) return;
+    const element = field.current!;
+    const still = (e: WheelEvent) => e.preventDefault();
+    element.addEventListener('wheel', still, { passive: false });
+    return () => element.removeEventListener('wheel', still);
+  }, [offered]);
   const open = (id: string) => {
     setQuery('');
     if (hrefOf) location.assign(hrefOf(id));
@@ -159,6 +169,7 @@ export function MarketControls({
         className="hs-market-search"
         onKeyDown={onKey}
         onFocus={() => setOffering(true)}
+        onMouseEnter={() => setOffering(true)}
       >
         <SettingsSearch
           value={query}
@@ -232,7 +243,7 @@ export function MarketControls({
           ))}
         </MenuSurface>
       )}
-      {offering && query.trim() !== '' && field.current && (
+      {offered && field.current && (
         <MenuSurface
           anchor={{ key: 'search', element: field.current, closing: false }}
           align="left"
