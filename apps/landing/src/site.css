@@ -2697,15 +2697,15 @@ button.site-glass-link:disabled {
 }
 
 /* The banner takes the top of the page, under the bare nav, and runs
-   from edge to edge. */
+   from edge to edge; a short window gives it the height its words need. */
 .site-store .hs-market-hero {
-  height: 56vh;
-  padding-top: 72px;
+  height: auto;
+  min-height: 56vh;
+  padding-top: 88px;
 }
 
 @media (max-width: 960px) {
   .site-store .hs-market-hero {
-    height: auto;
     min-height: 44vh;
     padding-top: 110px;
   }
