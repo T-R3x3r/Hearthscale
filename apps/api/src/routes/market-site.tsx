@@ -171,7 +171,6 @@ export function marketSiteRouter(dist: string): Router {
           entries={entries}
           install={<MarketOpenInClient id={entry.id} />}
           readme={text}
-          bar="sticky"
           hrefOf={entryHref}
         />,
       );

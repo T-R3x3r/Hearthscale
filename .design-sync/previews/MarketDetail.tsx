@@ -48,7 +48,6 @@ export function Detail() {
         entries={[notes]}
         install={<span className="hs-glassbtn">Install</span>}
         readme={'# Notes\n\nKeeps a daily note and answers questions about it.'}
-        bar="host"
         onOpen={() => {}}
       />
     </div>

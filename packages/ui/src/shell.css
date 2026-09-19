@@ -4494,14 +4494,44 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-logo {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
   overflow: hidden;
   border-radius: 22%;
-  background: var(--hov);
-  box-shadow: var(--ring);
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.1),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.22),
+    0 0.3em 0.9em rgba(0, 0, 0, 0.2);
   color: var(--mut);
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hs-shell[data-theme='dark'] .hs-market-logo {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 0.3em 0.9em rgba(0, 0, 0, 0.32);
+}
+
+/* A soft light from the top edge, over whatever the tile holds. */
+.hs-market-logo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 62%);
+  pointer-events: none;
+}
+
+.hs-market-logo:hover {
+  transform: scale(1.04);
 }
 
 .hs-market-logo img {
@@ -4524,9 +4554,9 @@ a.hs-docs-card:hover {
   color: var(--mut);
 }
 
-/* One entry's page. The banner's art is the entry's own picture, drawn
-   large and blurred and fading into the page; an entry with no picture
-   wears a plate in its own hue. The host's bar sits over the top of it. */
+/* One entry's page. The banner's art is a wash in the hues of the entry's
+   own picture, `--h1` to `--h3`, fading into the page; it appears once
+   the picture has been read. */
 
 .hs-market-banner {
   position: relative;
@@ -4537,34 +4567,26 @@ a.hs-docs-card:hover {
   position: absolute;
   inset: 0;
   z-index: -1;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  mask-image: linear-gradient(to bottom, #000 30%, transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent);
+  opacity: 0;
+  background:
+    radial-gradient(60% 90% at 18% 20%, oklch(0.82 0.09 var(--h1) / 0.75), transparent 70%),
+    radial-gradient(55% 80% at 78% 10%, oklch(0.84 0.08 var(--h2) / 0.65), transparent 70%),
+    radial-gradient(50% 70% at 50% 70%, oklch(0.86 0.08 var(--h3) / 0.6), transparent 70%);
+  mask-image: linear-gradient(to bottom, #000 35%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent);
+  transition: opacity 0.6s var(--ease);
   pointer-events: none;
 }
 
-.hs-market-banner-art .hs-market-logo {
-  filter: blur(64px) saturate(1.6);
-  box-shadow: none;
-}
-
-.hs-market-banner-art::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: color-mix(in srgb, var(--bg) 30%, transparent);
-}
-
-.hs-market-banner[data-plate] .hs-market-banner-art {
+.hs-shell[data-theme='dark'] .hs-market-banner-art {
   background:
-    radial-gradient(
-      120% 90% at 80% 10%,
-      oklch(0.85 0.12 calc(var(--hue) + 60) / 0.9),
-      transparent 60%
-    ),
-    linear-gradient(160deg, oklch(0.72 0.13 var(--hue)), oklch(0.5 0.15 calc(var(--hue) + 40)));
+    radial-gradient(60% 90% at 18% 20%, oklch(0.42 0.08 var(--h1) / 0.7), transparent 70%),
+    radial-gradient(55% 80% at 78% 10%, oklch(0.42 0.07 var(--h2) / 0.6), transparent 70%),
+    radial-gradient(50% 70% at 50% 70%, oklch(0.4 0.07 var(--h3) / 0.55), transparent 70%);
+}
+
+.hs-market-banner-art[data-shown] {
+  opacity: 1;
 }
 
 .hs-market-banner-body {
@@ -4572,12 +4594,6 @@ a.hs-docs-card:hover {
   align-items: center;
   gap: 28px;
   padding: 40px 0 32px;
-}
-
-.hs-market-banner-body > .hs-market-logo {
-  box-shadow:
-    0 24px 48px -20px rgb(0 0 0 / 0.55),
-    var(--ring);
 }
 
 .hs-market-banner-text {
@@ -4637,6 +4653,11 @@ a.hs-docs-card:hover {
   overflow-x: auto;
   border-top: var(--bw) solid var(--tipline);
   border-bottom: var(--bw) solid var(--tipline);
+  scrollbar-width: none;
+}
+
+.hs-market-strip::-webkit-scrollbar {
+  display: none;
 }
 
 .hs-market-strip-item {
@@ -4656,9 +4677,21 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-strip-item strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+
+.hs-market-strip-item strong svg {
+  color: var(--mut);
+}
+
+.hs-market-strip-item .hs-help-tip,
+.hs-market-strip-item .hs-help-button {
+  margin-left: 2px;
 }
 
 .hs-market-strip-item span {
@@ -4666,22 +4699,40 @@ a.hs-docs-card:hover {
   color: var(--dim);
 }
 
+.hs-market-shots-wrap {
+  position: relative;
+  margin-bottom: 8px;
+}
+
 .hs-market-shots {
   display: flex;
   gap: 14px;
-  margin-bottom: 8px;
   overflow-x: auto;
   padding-bottom: 8px;
   scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.hs-market-shots::-webkit-scrollbar {
+  display: none;
+}
+
+.hs-market-shots > button {
+  flex: none;
+  max-width: 92%;
+  padding: 0;
+  border: 0;
+  background: none;
+  scroll-snap-align: start;
+  cursor: zoom-in;
 }
 
 .hs-market-shots img {
-  flex: none;
-  height: 380px;
-  max-width: 92%;
+  display: block;
+  height: 400px;
+  max-width: 100%;
   border: var(--bw) solid var(--tipline);
   border-radius: var(--r-card);
-  scroll-snap-align: start;
   object-fit: cover;
 }
 
@@ -4689,6 +4740,101 @@ a.hs-docs-card:hover {
   .hs-market-shots img {
     height: 260px;
   }
+}
+
+.hs-shell .hs-market-shots-arrow {
+  position: absolute;
+  top: calc(50% - 22px);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+
+.hs-market-shots-wrap:hover .hs-market-shots-arrow {
+  opacity: 1;
+}
+
+.hs-market-shots-arrow[data-side='start'] {
+  left: 12px;
+}
+
+.hs-market-shots-arrow[data-side='start'] svg {
+  rotate: 90deg;
+}
+
+.hs-market-shots-arrow[data-side='end'] {
+  right: 12px;
+}
+
+.hs-market-shots-arrow[data-side='end'] svg {
+  rotate: -90deg;
+}
+
+.hs-market-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.82);
+  cursor: zoom-out;
+}
+
+.hs-market-lightbox img {
+  max-width: min(92vw, 1600px);
+  max-height: 88vh;
+  border-radius: var(--r-card);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.6);
+  cursor: default;
+}
+
+.hs-shell .hs-market-lightbox-arrow,
+.hs-shell .hs-market-lightbox-close {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.hs-market-lightbox-arrow {
+  top: calc(50% - 22px);
+}
+
+.hs-market-lightbox-arrow[data-side='start'] {
+  left: 24px;
+}
+
+.hs-market-lightbox-arrow[data-side='start'] svg {
+  rotate: 90deg;
+}
+
+.hs-market-lightbox-arrow[data-side='end'] {
+  right: 24px;
+}
+
+.hs-market-lightbox-arrow[data-side='end'] svg {
+  rotate: -90deg;
+}
+
+.hs-market-lightbox-close {
+  top: 20px;
+  right: 24px;
+}
+
+.hs-market-lightbox-count {
+  position: absolute;
+  bottom: 22px;
+  font-size: var(--fs-md);
+  color: rgb(255 255 255 / 0.75);
 }
 
 .hs-market-part {
@@ -4709,13 +4855,82 @@ a.hs-docs-card:hover {
   font-weight: 600;
 }
 
+.hs-market-about {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 40px;
+  align-items: start;
+}
+
+@media (width < 900px) {
+  .hs-market-about {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .hs-market-readme {
-  max-width: 80ch;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-width: 0;
 }
 
+.hs-market-recommended {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hs-market-recommended h2 {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.hs-market-recommended-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.hs-shell a.hs-market-recommended-row,
+.hs-shell button.hs-market-recommended-row {
+  color: var(--text);
+  cursor: pointer;
+}
+
+.hs-shell a.hs-market-recommended-row:hover,
+.hs-shell button.hs-market-recommended-row:hover {
+  background: var(--hov);
+}
+
+.hs-market-recommended-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hs-market-recommended-text strong {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.hs-market-recommended-text > span {
+  font-size: var(--fs-sm);
+  color: var(--mut);
+}
+
 /* The banner already carries the name, which a README opens with. */
-.hs-market-readme > div > h1:first-child {
+.hs-market-readme > .hs-docs-prose > h1:first-child {
   display: none;
 }
 

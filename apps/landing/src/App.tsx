@@ -1168,7 +1168,7 @@ function App({
         {page === 'account' && <Account />}
         {page === 'publishing' && <Publishing />}
         {page === 'marketplace' && <Marketplace path={path} onStuck={setJoined} />}
-        {page === 'marketplace-entry' && <MarketplaceEntry path={path} onStuck={setJoined} />}
+        {page === 'marketplace-entry' && <MarketplaceEntry path={path} />}
         {page === 'enterprise' && <Enterprise />}
         {page === 'privacy' && <Legal text={PRIVACY} />}
         {page === 'terms' && <Legal text={TERMS} />}

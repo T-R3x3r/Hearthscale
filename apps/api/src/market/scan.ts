@@ -32,7 +32,7 @@ import { folderAt, rawAddress, type GitHubRelease, type GitHubRepo } from './git
 const MAX_ASSET_BYTES = 64 * 1024 * 1024;
 const MAX_ICON_BYTES = 256 * 1024;
 const MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
-const MAX_SCREENSHOTS = 5;
+const MAX_SCREENSHOTS = 10;
 const SCREENSHOT_TYPES = /\.(png|jpe?g|webp)$/i;
 
 /** Hosts a bundle names that reach nothing: namespaces, and this machine. */

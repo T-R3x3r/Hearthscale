@@ -94,7 +94,7 @@ function search(entries: MarketEntry[], query: string): MarketEntry[] {
 }
 
 /** A hue of a name's own, for a plate. */
-export function hueOf(name: string): number {
+function hueOf(name: string): number {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return h;
@@ -297,21 +297,6 @@ export function MarketControls({
   );
 }
 
-/** Writes the bar's height on the shell root as `--market-bar-height`,
- *  which a host's own bar reads to cover it, for as long as the returned
- *  function is not called. */
-export function measureBar(element: HTMLElement): () => void {
-  const shell = element.closest<HTMLElement>('.hs-shell')!;
-  const sizes = new ResizeObserver(() =>
-    shell.style.setProperty('--market-bar-height', `${element.offsetHeight}px`),
-  );
-  sizes.observe(element);
-  return () => {
-    sizes.disconnect();
-    shell.style.removeProperty('--market-bar-height');
-  };
-}
-
 /** The scroll container an element scrolls in, and the top of its
  *  scrollport on screen; the document scrolls at the viewport's top. */
 function scrollportTop(element: HTMLElement): number {
@@ -354,7 +339,13 @@ export function MarketBrowse({
   useEffect(() => {
     const element = barRef.current;
     if (!element) return;
-    const stop = measureBar(element);
+    // The host's own bar covers this one where they meet, so it reads the
+    // height to cover from the shell root.
+    const shell = element.closest<HTMLElement>('.hs-shell')!;
+    const sizes = new ResizeObserver(() =>
+      shell.style.setProperty('--market-bar-height', `${element.offsetHeight}px`),
+    );
+    sizes.observe(element);
     let was = false;
     // Where the bar sticks, on screen: its `top` is a layout length, and
     // the box on screen tells the zoom the host draws it at.
@@ -371,7 +362,8 @@ export function MarketBrowse({
     read();
     document.addEventListener('scroll', read, { capture: true, passive: true });
     return () => {
-      stop();
+      sizes.disconnect();
+      shell.style.removeProperty('--market-bar-height');
       document.removeEventListener('scroll', read, { capture: true });
     };
   }, [onStuck]);

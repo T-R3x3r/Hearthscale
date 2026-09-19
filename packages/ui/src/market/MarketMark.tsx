@@ -32,16 +32,9 @@ export function MarketMark({ entry, size }: { entry: MarketEntry; size: number }
   );
 }
 
-/** Whether the entry has a picture of its own to draw large: a listing
- *  icon a card draws, or a connector's service mark. */
-export function hasPicture(entry: MarketEntry): boolean {
-  const { brand, icon } = pictureOf(entry);
-  return brand !== null || icon !== null;
-}
-
 /** The service mark a connector wears, and the listing icon any other
  *  entry does; null where there is none. */
-function pictureOf(entry: MarketEntry): { brand: Brand | null; icon: Schemed | null } {
+export function pictureOf(entry: MarketEntry): { brand: Brand | null; icon: Schemed | null } {
   const brand =
     entry.kind === 'connector'
       ? brandOfService(

@@ -1,25 +1,21 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { CATEGORIES, PAYMENT_LABELS, type MarketEntry } from '@hearthscale/contract';
 import { DocsMarkdown } from '../docs/DocsMarkdown.js';
-import {
-  MarketControls,
-  MarketRows,
-  hueOf,
-  kindLabel,
-  measureBar,
-  type MarketFilters,
-  type MarketLinking,
-} from './MarketBrowse.js';
-import { MarketMark, hasPicture } from './MarketMark.js';
-import { absoluteReadme, factLabel, factValue } from './facts.js';
+import { HelpTip } from '../settings.js';
+import { ScanGlyph, VerifiedGlyph } from '../shell-icons.js';
+import { MARKET_KINDS, MarketRows, Link, kindLabel, type MarketLinking } from './MarketBrowse.js';
+import { MarketMark } from './MarketMark.js';
+import { MarketShots } from './MarketShots.js';
+import { absoluteReadme, factLabel, factValue, recommendsOf } from './facts.js';
+import { usePalette } from './palette.js';
 
 /**
- * One entry's page: a banner under the store's bar with the entry's own
- * picture blurred large behind its name, a strip of facts, the screenshots,
- * the README, what it asks for, an information table, and the rows of the
- * publisher's other entries and of entries like it. The install control
- * is the host's, and the README is read by the host, which alone knows
- * how to fetch.
+ * One entry's page: a banner in the colours of the entry's own picture
+ * behind its name, a strip of facts, the screenshots, the README beside
+ * what the entry recommends, what it asks for, an information table, and
+ * the rows of the publisher's other entries and of entries like it. The
+ * install control is the host's, and the README is read by the host,
+ * which alone knows how to fetch.
  * @category Market
  */
 export function MarketDetail({
@@ -28,9 +24,6 @@ export function MarketDetail({
   install,
   readme,
   status,
-  bar,
-  onFilters,
-  onStuck,
   hrefOf,
   onOpen,
   onExternal,
@@ -44,33 +37,22 @@ export function MarketDetail({
   readme: string | null;
   /** A word beside an entry in the rows: "Installed", or nothing. */
   status?: (entry: MarketEntry) => ReactNode;
-  /** Whether the page draws the store's controls in a bar at its top, or
-   *  the host draws them in a bar of its own. */
-  bar: 'sticky' | 'host';
-  /** Where the bar's controls lead: the browse screen with these filters. */
-  onFilters?: (filters: MarketFilters) => void;
-  /** Told that the bar stands at the top of the scroll for as long as the
-   *  page is on screen, for a host whose own bar sits there. */
-  onStuck?: (stuck: boolean) => void;
   /** Where a link off the page goes: a host with no tabs hands it out. */
   onExternal?: ((href: string) => void) | undefined;
 } & MarketLinking) {
-  const barRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const element = barRef.current;
-    if (!element) return;
-    onStuck?.(true);
-    const stop = measureBar(element);
-    return () => {
-      stop();
-      onStuck?.(false);
-    };
-  }, [onStuck]);
-
   const linking = (hrefOf ? { hrefOf } : { onOpen }) as MarketLinking;
   const packaged = 'facts' in entry;
   const dated = 'publishedAt' in entry;
-  const pictured = hasPicture(entry);
+  // The banner's hues: the picture's own, or the kind's for a picture
+  // without colour.
+  const palette = usePalette(entry);
+  const hues =
+    palette === null
+      ? null
+      : palette.length > 0
+        ? palette
+        : [MARKET_KINDS.find((k) => k.id === entry.kind)!.hue];
+  const recommended = recommendsOf(entry).map((id) => entries.find((e) => e.id === id) ?? id);
   const others = entries.filter(
     (e) => e.id !== entry.id && e.source.publisher === entry.source.publisher,
   );
@@ -83,26 +65,19 @@ export function MarketDetail({
 
   return (
     <div className="hs-market hs-market-detail">
-      {bar === 'sticky' && (
-        <div ref={barRef} className="hs-market-bar">
-          <MarketControls
-            entries={entries}
-            filters={{ kind: 'all', category: null, sort: 'name' }}
-            onFilters={onFilters ?? (() => {})}
-            page="entry"
-            {...linking}
-          />
-        </div>
-      )}
-
       <div
         className="hs-market-banner"
-        data-plate={pictured ? undefined : 'true'}
-        style={pictured ? undefined : ({ '--hue': hueOf(entry.id) } as CSSProperties)}
+        style={
+          hues === null
+            ? undefined
+            : ({
+                '--h1': hues[0],
+                '--h2': hues[1] ?? hues[0],
+                '--h3': hues[2] ?? hues[1] ?? hues[0],
+              } as CSSProperties)
+        }
       >
-        <div className="hs-market-banner-art" aria-hidden>
-          {pictured && <MarketMark entry={entry} size={960} />}
-        </div>
+        <div className="hs-market-banner-art" data-shown={hues === null ? undefined : 'true'} />
         <div className="hs-market-banner-body">
           <MarketMark entry={entry} size={128} />
           <div className="hs-market-banner-text">
@@ -119,29 +94,55 @@ export function MarketDetail({
       <div className="hs-market-strip">
         {facts.map((f) => (
           <div key={f.label} className="hs-market-strip-item">
-            <strong>{f.value}</strong>
+            <strong>
+              {f.icon}
+              {f.value}
+              {f.hint && <HelpTip text={f.hint} />}
+            </strong>
             <span>{f.label}</span>
           </div>
         ))}
       </div>
 
       {'screenshots' in entry && entry.screenshots.length > 0 && (
-        <div className="hs-market-shots">
-          {entry.screenshots.map((src) => (
-            <img key={src} src={src} alt="" loading="lazy" />
-          ))}
-        </div>
+        <MarketShots shots={entry.screenshots} />
       )}
 
       {readme !== null && 'readme' in entry && readme !== '' && (
-        <section className="hs-market-part">
-          <h2>About</h2>
+        <section className="hs-market-part hs-market-about">
           <div className="hs-market-readme">
+            <h2>About</h2>
             <DocsMarkdown
               source={absoluteReadme(readme, entry.readme)}
               {...(onExternal && { onNavigate: onExternal, onExternal })}
             />
           </div>
+          {recommended.length > 0 && (
+            <aside className="hs-market-recommended">
+              <h2>Recommends</h2>
+              <p className="hs-market-note">Installed first with {entry.name}, unless cleared.</p>
+              {recommended.map((rec) =>
+                typeof rec === 'string' ? (
+                  <span key={rec} className="hs-market-recommended-row">
+                    <span className="hs-market-recommended-text">
+                      <strong>{rec}</strong>
+                      <span>Not in the catalogue</span>
+                    </span>
+                  </span>
+                ) : (
+                  <Link key={rec.id} entry={rec} className="hs-market-recommended-row" {...linking}>
+                    <MarketMark entry={rec} size={36} />
+                    <span className="hs-market-recommended-text">
+                      <strong>{rec.name}</strong>
+                      <span>
+                        {kindLabel(rec.kind)} by {rec.source.publisher}
+                      </span>
+                    </span>
+                  </Link>
+                ),
+              )}
+            </aside>
+          )}
         </section>
       )}
 
@@ -220,12 +221,24 @@ function shared(a: MarketEntry, b: MarketEntry): number {
   return a.categories.filter((c) => b.categories.includes(c)).length;
 }
 
-/** The facts the strip under the banner carries, each a value over its
- *  label. */
-function strip(entry: MarketEntry): { label: string; value: string }[] {
-  const facts: { label: string; value: string }[] = [
-    { label: 'Publisher', value: entry.source.publisher },
-  ];
+/** One tile of the strip under the banner: a value over its label, with
+ *  a mark before the value and an explanation behind a question mark
+ *  where the value alone does not say enough. */
+interface StripFact {
+  label: string;
+  value: string;
+  icon?: ReactNode;
+  hint?: string;
+}
+
+const SCANNED =
+  'The release was unpacked and checked: the manifest against the facts the listing shows, every file against the archive rules, and the hosts the code names against what it discloses. Nobody has read the source.';
+const VERIFIED =
+  "GitHub's own runner checked the source out at this tag, built the package, and produced the same files as the release. The build is the source's.";
+
+/** The facts the strip under the banner carries. */
+function strip(entry: MarketEntry): StripFact[] {
+  const facts: StripFact[] = [{ label: 'Publisher', value: entry.source.publisher }];
   if (entry.kind === 'connector') {
     facts.push({ label: 'Transport', value: entry.config.transport.kind });
     return facts;
@@ -242,8 +255,18 @@ function strip(entry: MarketEntry): { label: string; value: string }[] {
   if (entry.kind === 'theme') facts.push({ label: 'Supplies', value: supplies(entry.theme) });
   facts.push(
     entry.source.verified
-      ? { label: `Build · ${entry.source.verified.at.slice(0, 10)}`, value: 'Verified' }
-      : { label: `Build · ${entry.updatedAt.slice(0, 10)}`, value: 'Scanned' },
+      ? {
+          label: `Build · ${entry.source.verified.at.slice(0, 10)}`,
+          value: 'Verified',
+          icon: <VerifiedGlyph size={16} />,
+          hint: VERIFIED,
+        }
+      : {
+          label: `Build · ${entry.updatedAt.slice(0, 10)}`,
+          value: 'Scanned',
+          icon: <ScanGlyph size={16} />,
+          hint: SCANNED,
+        },
   );
   return facts;
 }

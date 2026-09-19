@@ -75,13 +75,7 @@ export function Marketplace({
   );
 }
 
-export function MarketplaceEntry({
-  path,
-  onStuck,
-}: {
-  path: string;
-  onStuck: (stuck: boolean) => void;
-}) {
+export function MarketplaceEntry({ path }: { path: string }) {
   const at = entryAt(path)!;
   const [data, setData] = useState<MarketData | null>(injected);
   useEffect(() => {
@@ -109,9 +103,6 @@ export function MarketplaceEntry({
             entries={data.entries}
             install={<MarketOpenInClient id={data.entry.id} />}
             readme={data.readme}
-            bar="sticky"
-            onFilters={(next) => location.assign(browsePath(next))}
-            onStuck={onStuck}
             hrefOf={entryHref}
           />
         )}

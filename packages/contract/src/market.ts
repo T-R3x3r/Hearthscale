@@ -99,7 +99,7 @@ interface MarketArtifactBase {
    *  `data:image/png` one on a seed row; a pair is the picture each colour
    *  scheme wears. */
   icon: Schemed;
-  /** `https:` addresses at the release tag, at most five. */
+  /** `https:` addresses at the release tag, at most ten. */
   screenshots: string[];
   /** The README's `https:` address at the release tag. */
   readme: string;

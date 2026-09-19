@@ -12,6 +12,7 @@ import type {
   PlatformEvent,
 } from '@hearthscale/contract';
 import {
+  Button,
   CheckGlyph,
   CloseGlyph,
   DownloadGlyph,
@@ -242,7 +243,6 @@ function Entry({
       }
       readme={readme}
       status={(e) => (installed(e) ? 'Installed' : null)}
-      bar="host"
       onOpen={onOpen}
       onExternal={onExternal}
     />
@@ -326,20 +326,20 @@ function Install({
           Installed
         </span>
       ) : (
-        <SettingsButton
-          strong
+        <Button
+          variant="gold"
+          size="sm"
           icon={<DownloadGlyph size={13} />}
-          label={
-            busy
-              ? (phases[entry.id] ?? 'Installing…')
-              : update && 'version' in entry
-                ? `Update to ${entry.version}`
-                : 'Install'
-          }
           onClick={() => {
             if (!busy) void install();
           }}
-        />
+        >
+          {busy
+            ? (phases[entry.id] ?? 'Installing…')
+            : update && 'version' in entry
+              ? `Update to ${entry.version}`
+              : 'Install'}
+        </Button>
       )}
       {failure && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{failure}</span>}
       {!done && recommended.length > 0 && (

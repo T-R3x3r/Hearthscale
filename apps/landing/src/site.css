@@ -2730,13 +2730,12 @@ button.site-glass-link:disabled {
   z-index: 60;
 }
 
-/* An entry's page opens with the bar under the nav, and its banner's art
-   runs from the top of the page, under both, to the page's edges. */
+/* An entry's page opens under the nav, and its banner's art runs from the
+   top of the page, under the nav, to the page's edges. */
 .site-store-entry {
   padding-top: var(--market-bar-top);
 }
 
 .site-store .hs-market-banner-art {
-  inset: calc(-1 * (var(--market-bar-top) + var(--market-bar-height, 0px) + 18px)) calc(50% - 50vw)
-    0;
+  inset: calc(-1 * var(--market-bar-top)) calc(50% - 50vw) 0;
 }
