@@ -46,7 +46,7 @@ export function AppIcon({
   /** The role mark drawn where the manifest names no icon. */
   mark: ReactNode;
 }) {
-  const [src, setSrc] = useState<Schemed<string> | null>(null);
+  const [src, setSrc] = useState<Schemed | null>(null);
   const { id, icon } = manifest;
   useEffect(() => {
     if (!icon) {

@@ -209,14 +209,12 @@ export interface AppOnboarding {
   cards: AppOnboardingCard[];
 }
 
-/** One value for both colour schemes, or one per scheme. */
-export type Schemed<T> = T | { light: T; dark: T };
+/** One picture for both colour schemes, or one per scheme. */
+export type Schemed = string | { light: string; dark: string };
 
-/** The value each scheme wears. */
-export function perScheme<T>(value: Schemed<T>): { light: T; dark: T } {
-  return typeof value === 'object' && value !== null && 'light' in value
-    ? value
-    : { light: value as T, dark: value as T };
+/** The picture each scheme wears. */
+export function perScheme(icon: Schemed): { light: string; dark: string } {
+  return typeof icon === 'string' ? { light: icon, dark: icon } : icon;
 }
 
 export interface AppManifest {
@@ -233,7 +231,7 @@ export interface AppManifest {
   /** The app's mark, a picture inside its own folder: `icon.svg`,
    *  `icon.png`, or a path under `assets/`. A pair names the picture each
    *  colour scheme wears. */
-  icon?: Schemed<string>;
+  icon?: Schemed;
   license?: string;
   /** What the app is for, one to three names from `CATEGORIES`; a listing
    *  requires it. */
@@ -323,8 +321,6 @@ export function isPlugin(manifest: AppManifest): boolean {
   return Boolean(manifest.publishes) && !manifest.agent && !manifest.contributes?.main;
 }
 
-/** Parses and validates a manifest object; throws with a human-readable
- *  reason on the first violation. */
 /** Whether a name is one the platform lets out of the app's folder beside
  *  its page: `icon.svg`, `icon.png` or a path under `assets/`. */
 function served(name: unknown): name is string {
@@ -335,6 +331,8 @@ function served(name: unknown): name is string {
   );
 }
 
+/** Parses and validates a manifest object; throws with a human-readable
+ *  reason on the first violation. */
 export function parseAppManifest(value: unknown): AppManifest {
   const m = value as Record<string, unknown>;
   if (typeof m !== 'object' || m === null) throw new Error('app.json is not an object');

@@ -41,7 +41,7 @@ export function MarketMark({ entry, size }: { entry: MarketEntry; size: number }
 
 /** The icon where every picture of it is one of the three sources a card
  *  draws, and null for any other address and for an entry that names none. */
-function drawable(icon: Schemed<string>): Schemed<string> | null {
+function drawable(icon: Schemed): Schemed | null {
   const { light, dark } = perScheme(icon);
   return [light, dark].every(
     (address) =>

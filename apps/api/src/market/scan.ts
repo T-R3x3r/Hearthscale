@@ -405,8 +405,8 @@ async function readPictures(
   repo: GitHubRepo,
   tag: string,
   folder: string,
-  iconName: Schemed<string> | null,
-): Promise<{ icon: Schemed<string>; screenshots: string[]; readme: string }> {
+  iconName: Schemed | null,
+): Promise<{ icon: Schemed; screenshots: string[]; readme: string }> {
   const within = (path: string) => (folder ? `${folder}/${path}` : path);
   const at = (path: string) => rawAddress(repo.full_name, tag, within(path));
   // The first of the names that is a file at the tag, as its address.
@@ -424,7 +424,7 @@ async function readPictures(
     f.error('pictures', `the repository holds no ${within(candidates.join(' or '))} at ${tag}`);
     return '';
   };
-  let icon: Schemed<string>;
+  let icon: Schemed;
   if (iconName === null) icon = await picture(['icon.svg', 'icon.png']);
   else if (typeof iconName === 'string') icon = await picture([iconName]);
   else icon = { light: await picture([iconName.light]), dark: await picture([iconName.dark]) };

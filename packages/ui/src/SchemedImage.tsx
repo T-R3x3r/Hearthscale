@@ -12,7 +12,7 @@ export function SchemedImage({
   src,
   className,
   ...rest
-}: { src: Schemed<string> } & Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'>) {
+}: { src: Schemed } & Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'>) {
   const { light, dark } = perScheme(src);
   if (light === dark) return <img src={light} className={className} {...rest} />;
   const worn = (only: string) => (className ? `${className} ${only}` : only);

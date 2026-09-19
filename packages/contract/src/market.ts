@@ -98,7 +98,7 @@ interface MarketArtifactBase {
   /** An `https:` address at the release tag, or a `data:image/svg+xml` or
    *  `data:image/png` one on a seed row; a pair is the picture each colour
    *  scheme wears. */
-  icon: Schemed<string>;
+  icon: Schemed;
   /** `https:` addresses at the release tag, at most five. */
   screenshots: string[];
   /** The README's `https:` address at the release tag. */

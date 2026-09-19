@@ -27,16 +27,17 @@ async function inline(address) {
   return `data:${type};base64,${bytes.toString('base64')}`;
 }
 
+/** An icon, or its pair, inlined. */
+async function inlineIcon(icon) {
+  return typeof icon === 'string'
+    ? inline(icon)
+    : { light: await inline(icon.light), dark: await inline(icon.dark) };
+}
+
 const seed = [];
 for (const id of args) {
   const entry = entries.find((e) => e.id === id);
-  const icon =
-    entry.kind === 'connector'
-      ? undefined
-      : typeof entry.icon === 'string'
-        ? await inline(entry.icon)
-        : { light: await inline(entry.icon.light), dark: await inline(entry.icon.dark) };
-  seed.push(icon ? { ...entry, icon } : entry);
+  seed.push(entry.kind === 'connector' ? entry : { ...entry, icon: await inlineIcon(entry.icon) });
 }
 const file = fileURLToPath(new URL('../bundled/registry.json', import.meta.url));
 writeFileSync(file, `${JSON.stringify({ entries: seed }, null, 2)}\n`);

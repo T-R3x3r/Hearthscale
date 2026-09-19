@@ -153,7 +153,7 @@ export interface AppPanel {
   app: string;
   id: string;
   title: string;
-  icon?: Schemed<string>;
+  icon?: Schemed;
   /** Whether the panel opens once, or once per key its page names. */
   instances: 'one' | 'many';
 }
