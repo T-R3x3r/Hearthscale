@@ -1760,12 +1760,15 @@ function FilesTab({
               <RefusedRead path={preview.path} reason={preview.denied} />
             ) : preview.native ? (
               // Keyed by path so a new file mounts a fresh guest; a changed
-              // src on a live webview restarts navigation mid-load.
+              // src on a live webview restarts navigation mid-load. The
+              // presence of `plugins` enables Chromium's built-in PDF viewer
+              // in the guest; React writes a string attribute and drops a
+              // boolean one, whatever the attribute's declared type.
               <webview
                 className="hs-browser-webview"
                 key={preview.path}
                 src={fileUrl(preview.path)}
-                plugins=""
+                plugins={'' as unknown as boolean}
               />
             ) : preview.binary ? (
               <div className="hs-file-preview-message">

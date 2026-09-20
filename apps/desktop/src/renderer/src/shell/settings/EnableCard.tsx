@@ -27,7 +27,7 @@ export function EnableCard({
   /** What the Marketplace says of the app, on the surface that draws it. */
   listing?: ReactNode;
   /** The card's heading, for a page that scrolls the reader to it. */
-  anchor?: RefObject<HTMLDivElement>;
+  anchor?: RefObject<HTMLDivElement | null>;
   onEnabled: () => void;
 }) {
   const [stateLabel, stateColor] = STATE[app.state];

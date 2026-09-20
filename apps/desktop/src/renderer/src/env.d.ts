@@ -1,19 +1,3 @@
-/** The right panel's browser renders through Electron's <webview>. */
-declare namespace React {
-  namespace JSX {
-    interface IntrinsicElements {
-      webview: React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & {
-        src?: string;
-        allowpopups?: string;
-        partition?: string;
-        /** Presence enables browser plugins in the guest — Chromium's
-         *  built-in PDF viewer rides this. */
-        plugins?: string;
-      };
-    }
-  }
-}
-
 /** The update flow's whole state, as the main process holds it. */
 type UpdateState = import('../../main/updates.ts').UpdateState;
 
