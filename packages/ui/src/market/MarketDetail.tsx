@@ -112,8 +112,8 @@ export function MarketDetail({
             <aside className="hs-market-recommended">
               <h2>Comes with</h2>
               <p className="hs-market-note">
-                Installed with {entry.name}. Each can be left out, but {entry.name} may work less
-                well without it.
+                {entry.name} installs with these {plural(recommended)}. You can choose not to
+                install one, but {entry.name} may work less well without it.
               </p>
               {recommended.map((rec) =>
                 typeof rec === 'string' ? (
@@ -307,9 +307,17 @@ interface StripFact {
 }
 
 const SCANNED =
-  'Hearthscale unpacked this release and checked that it matches its listing and follows the rules. Nobody has read its source code.';
+  'Hearthscale checked this release by machine: what the package holds, what its code imports, that it hides nothing, and that it names every server it talks to. No person has reviewed the code.';
 const VERIFIED =
-  'GitHub built this release from its source code and got the same files. The code you can read is the code you install.';
+  'GitHub rebuilt this release from its source code and got the same files, so the code on GitHub is the code you install. The machine checks passed too.';
+
+/** The word for what an entry installs with: plugins where all of it is,
+ *  extensions otherwise. */
+function plural(companions: (MarketEntry | string)[]): string {
+  return companions.every((c) => typeof c !== 'string' && c.kind === 'plugin')
+    ? 'plugins'
+    : 'extensions';
+}
 
 /** The facts the strip under the banner carries. */
 function strip(entry: MarketEntry): StripFact[] {
