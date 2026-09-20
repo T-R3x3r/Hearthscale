@@ -29,7 +29,8 @@ const KINDS: Record<MarketEntry['kind'], string> = {
 /** What the api writes into the frame for the page to hydrate from: the
  *  catalogue, and on an entry's page the entry with its README. */
 type MarketData = { entries: MarketEntry[] } & (
-  { entry: MarketEntry; readme: string } | { entry?: undefined; readme?: undefined }
+  | { entry: MarketEntry; readme: string; versions: { version: string; at: string }[] }
+  | { entry?: undefined; readme?: undefined; versions?: undefined }
 );
 
 const DATA_ID = 'market-data';
@@ -84,25 +85,36 @@ export function Marketplace({
   );
 }
 
+/** One entry's page. The build renders it once at the store's own address,
+ *  which names no entry: that render is the empty frame the api fills. */
 export function MarketplaceEntry({ path }: { path: string }) {
-  const at = entryAt(path)!;
+  const at = entryAt(path);
   const [data, setData] = useState<MarketData | null>(injected);
   useEffect(() => {
-    if (data) return;
+    if (data || !at) return;
     void Promise.all([
       fetch('/api/market').then((r) =>
         r.ok ? (r.json() as Promise<{ entries: MarketEntry[] }>) : { entries: [] },
       ),
       fetch(`/api/market/${at.id}`).then((r) => (r.ok ? (r.json() as Promise<MarketEntry>) : null)),
-    ]).then(async ([listing, found]) => {
+      fetch(`/api/market/${at.id}/versions`).then((r) =>
+        r.ok
+          ? (r.json() as Promise<{ versions: { version: string; at: string }[] }>)
+          : { versions: [] },
+      ),
+    ]).then(async ([listing, found, history]) => {
       const entry = found && found.kind === at.kind ? found : null;
       const readme =
         entry && 'readme' in entry
           ? await fetch(entry.readme).then((r) => (r.ok ? r.text() : ''))
           : '';
-      setData(entry ? { entries: listing.entries, entry, readme } : { entries: listing.entries });
+      setData(
+        entry
+          ? { entries: listing.entries, entry, readme, versions: history.versions }
+          : { entries: listing.entries },
+      );
     });
-  }, [data, at.kind, at.id]);
+  }, [data, path]);
   return (
     <section className="site-wrap site-store site-store-entry">
       <div id="market-slot">
@@ -112,10 +124,11 @@ export function MarketplaceEntry({ path }: { path: string }) {
             entries={data.entries}
             install={<MarketOpenInClient id={data.entry.id} />}
             readme={data.readme}
+            versions={data.versions}
             hrefOf={entryHref}
           />
         )}
-        {data && !data.entry && (
+        {at && data && !data.entry && (
           <NotFound
             what={`${at.kind} named ${at.id}`}
             back={{

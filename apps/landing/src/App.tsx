@@ -433,9 +433,9 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
         </div>
         <div className="site-footer-col">
           <strong>Company</strong>
-          <a href="#">About</a>
+          <a href="/about">About</a>
           <a href="/enterprise">Enterprise</a>
-          <a href="#">Contact</a>
+          <a href="/contact">Contact</a>
         </div>
         <div className="site-footer-col">
           <strong>Legal</strong>
@@ -832,6 +832,36 @@ function Download() {
   );
 }
 
+/** What Hearthscale is, in one paragraph, under the nav. */
+function About() {
+  return (
+    <article className="site-wrap site-legal site-plain">
+      <h1 className="site-tier-title">About Hearthscale</h1>
+      <p className="site-legal-lead">
+        Hearthscale is a desktop app for Windows, macOS and Linux that runs AI models on your own
+        computer, and the platform for the apps and agents that use them. It is free and needs no
+        account. Apps come from the Marketplace, each runs in a sandbox and asks before it acts, and
+        Hearthscale Server runs a model on one machine so every computer you own can use it.
+        Hearthscale is made by {OPERATOR}.
+      </p>
+    </article>
+  );
+}
+
+/** Where to reach Hearthscale, under the nav. */
+function Contact() {
+  return (
+    <article className="site-wrap site-legal site-plain">
+      <h1 className="site-tier-title">Contact</h1>
+      <p className="site-legal-lead">
+        Hearthscale is operated by {OPERATOR}. Find us on <a href={CONTACT_URL}>{CONTACT_NAME}</a>.
+        Organisations can send their requirements through the <a href="/enterprise">Enterprise</a>{' '}
+        page.
+      </p>
+    </article>
+  );
+}
+
 /** A legal page: the title, the date it was last changed, a lead, and its
  *  sections, in one reading column. */
 function Legal({ text }: { text: LegalText }) {
@@ -1064,6 +1094,8 @@ export type Page =
   | 'privacy'
   | 'terms'
   | 'enterprise'
+  | 'about'
+  | 'contact'
   | 'docs'
   | 'not-found';
 
@@ -1079,6 +1111,8 @@ export const PAGE_TITLE: Record<Page, string> = {
   privacy: 'Privacy Policy - Hearthscale',
   terms: 'Terms of Service - Hearthscale',
   enterprise: 'Enterprise - Hearthscale',
+  about: 'About - Hearthscale',
+  contact: 'Contact - Hearthscale',
   docs: 'Docs - Hearthscale',
   'not-found': 'Page not found - Hearthscale',
 };
@@ -1091,6 +1125,8 @@ const PAGE_AT: Record<string, Page> = {
   '/legal/privacy': 'privacy',
   '/legal/terms': 'terms',
   '/enterprise': 'enterprise',
+  '/about': 'about',
+  '/contact': 'contact',
 };
 
 /** The page at a path, for the dev server, which serves every path the
@@ -1161,6 +1197,8 @@ function App({
         {page === 'enterprise' && <Enterprise />}
         {page === 'privacy' && <Legal text={PRIVACY} />}
         {page === 'terms' && <Legal text={TERMS} />}
+        {page === 'about' && <About />}
+        {page === 'contact' && <Contact />}
         {page === 'not-found' && <NotFound />}
       </main>
       {page !== 'account' && <Footer scheme={scheme} onScheme={onScheme} />}

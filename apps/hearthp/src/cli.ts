@@ -6,6 +6,7 @@
  *
  *   hearthscale dev [dir]              dev-link an app folder, rebuild and re-link on change
  *   hearthscale pack [dir]             the release zips of an app, a theme or a folder of them, the tag and the facts each listing publishes
+ *   hearthscale publish [dir]          pack, tag the commit with the version, push the tag and publish the GitHub release that carries the zips
  *   hearthscale doctor                 the catalog: states, majors, capabilities, budgets
  *   hearthscale logs [app]             tail the daemon's local log, optionally one app's lines
  *   hearthscale pair [label]           open a pairing ticket and confirm the dialing fingerprint
@@ -15,7 +16,9 @@
  *   hearthscale sandbox status|setup   the provider's capabilities; the one elevated step
  *   hearthscale fsck                   check every session log and the index; repairs nothing
  */
+import { execFile as execFileCallback } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { promisify } from 'node:util';
 import { existsSync, watch } from 'node:fs';
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -23,6 +26,8 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { zipSync } from 'fflate';
+
+const execFile = promisify(execFileCallback);
 import {
   KeychainSecretStore,
   inferenceDataRoot,
@@ -245,7 +250,7 @@ async function filesUnder(dir: string): Promise<Record<string, Uint8Array>> {
 /** The release artifact of a theme folder: the manifest, the sheets it
  *  holds and its `icons/` and `fonts/`, at the archive root, after every
  *  sheet passes the lint the client applies. */
-async function packTheme(source: string, out: string): Promise<void> {
+async function packTheme(source: string, out: string): Promise<{ zip: string; tag: string }> {
   const manifest = parseThemeManifest(
     JSON.parse(await readFile(join(source, 'manifest.json'), 'utf8')),
   );
@@ -272,6 +277,7 @@ async function packTheme(source: string, out: string): Promise<void> {
   await writeFile(zip, zipSync(files, { level: 9 }));
   console.log(`packed ${Object.keys(files).length} files into ${zip}`);
   console.log(`release tag: ${manifest.version}`);
+  return { zip, tag: manifest.version };
 }
 
 /** The release artifact: one `<id>-<version>.zip` per package, holding
@@ -282,23 +288,83 @@ async function packTheme(source: string, out: string): Promise<void> {
  *  A folder holding a theme manifest and no `app.json` packs as a theme;
  *  a folder holding neither packs every package folder inside it. */
 async function pack(): Promise<void> {
-  const source = resolve(args[0] ?? '.');
+  await packFolder(resolve(args[0] ?? '.'));
+}
+
+/** Packs whatever the folder holds and answers the zips and the one tag
+ *  the release must carry. */
+async function packFolder(source: string): Promise<{ zips: string[]; tag: string }> {
   if (!existsSync(join(source, 'app.json')) && existsSync(join(source, 'manifest.json'))) {
-    await packTheme(source, dirname(source));
-    return;
+    const one = await packTheme(source, dirname(source));
+    return { zips: [one.zip], tag: one.tag };
   }
-  if (!existsSync(join(source, 'app.json'))) {
-    await packAll(source);
-    return;
+  if (!existsSync(join(source, 'app.json'))) return packAll(source);
+  const one = await packApp(source, dirname(source));
+  return { zips: [one.zip], tag: one.tag };
+}
+
+/** One command in a folder, answering its stdout; a failure carries the
+ *  program's own words. */
+async function runIn(cwd: string, program: string, ...argv: string[]): Promise<string> {
+  try {
+    const { stdout } = await execFile(program, argv, {
+      cwd,
+      windowsHide: true,
+      shell: process.platform === 'win32',
+    });
+    return stdout.trim();
+  } catch (e) {
+    const err = e as { stderr?: string; stdout?: string; message: string };
+    throw new Error(
+      `${program} ${argv[0] ?? ''}: ${(err.stderr || err.stdout || err.message).trim()}`,
+    );
   }
-  await packApp(source, dirname(source));
+}
+
+/** `hearthscale publish`: the release in one step. The folder is packed;
+ *  the repository must be clean, on a commit the remote holds, and carry
+ *  no tag of the version yet; then the commit is tagged with the version,
+ *  the tag pushed, and the GitHub release created with every zip as its
+ *  asset, through the GitHub CLI signed in as the publisher. The registry
+ *  lists the release on its next poll. */
+async function publish(): Promise<void> {
+  const source = resolve(args[0] ?? '.');
+  await runIn(source, 'gh', '--version').catch(() => {
+    throw new Error('publishing needs the GitHub CLI: install gh and run `gh auth login` first');
+  });
+  const root = await runIn(source, 'git', 'rev-parse', '--show-toplevel');
+  const dirty = await runIn(root, 'git', 'status', '--porcelain');
+  if (dirty)
+    throw new Error(`the repository has uncommitted changes; commit them first:\n${dirty}`);
+  const { zips, tag } = await packFolder(source);
+  if (await runIn(root, 'git', 'tag', '--list', tag)) {
+    throw new Error(`the tag ${tag} exists; raise the version in the manifest`);
+  }
+  const branch = await runIn(root, 'git', 'rev-parse', '--abbrev-ref', 'HEAD');
+  await runIn(root, 'git', 'push', 'origin', branch);
+  await runIn(root, 'git', 'tag', '-a', tag, '-m', tag);
+  await runIn(root, 'git', 'push', 'origin', tag);
+  const url = await runIn(
+    root,
+    'gh',
+    'release',
+    'create',
+    tag,
+    ...zips,
+    '--title',
+    tag,
+    '--notes',
+    `Release ${tag}.`,
+  );
+  console.log(`published ${url}`);
+  console.log('the Marketplace reads it within five minutes');
 }
 
 /** Every package folder under a folder that is not one itself: each
  *  direct child, and each child of `plugins/`, that holds a manifest,
  *  every zip written into that folder. The release those zips ride must
  *  carry one tag, so every package's version has to agree. */
-async function packAll(source: string): Promise<void> {
+async function packAll(source: string): Promise<{ zips: string[]; tag: string }> {
   const candidates: string[] = [];
   for (const parent of [source, join(source, 'plugins')]) {
     if (!existsSync(parent)) continue;
@@ -324,14 +390,18 @@ async function packAll(source: string): Promise<void> {
       `the packages carry different versions (${[...versions].join(', ')}); one release has one tag`,
     );
   }
+  const zips: string[] = [];
   for (const dir of candidates) {
-    if (existsSync(join(dir, 'app.json'))) await packApp(dir, source);
-    else await packTheme(dir, source);
+    const one = existsSync(join(dir, 'app.json'))
+      ? await packApp(dir, source)
+      : await packTheme(dir, source);
+    zips.push(one.zip);
   }
+  return { zips, tag: [...versions][0]! };
 }
 
 /** The release artifact of one app folder. */
-async function packApp(source: string, out: string): Promise<void> {
+async function packApp(source: string, out: string): Promise<{ zip: string; tag: string }> {
   const key = createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 8);
   const built = join(tmpdir(), `hearthscale-pack-${key}`);
   await buildApp(source, built);
@@ -355,6 +425,7 @@ async function packApp(source: string, out: string): Promise<void> {
   console.log(`release tag: ${manifest.version}`);
   console.log('facts the listing publishes:');
   for (const fact of consentedFacts(manifest)) console.log(`  ${fact}`);
+  return { zip, tag: manifest.version };
 }
 
 async function doctor(): Promise<void> {
@@ -719,6 +790,9 @@ switch (command) {
   case 'pack':
     await pack();
     break;
+  case 'publish':
+    await publish();
+    break;
   case 'doctor':
     await doctor();
     break;
@@ -784,7 +858,7 @@ switch (command) {
   }
   default:
     console.log(
-      'usage: hearthscale <dev [dir] | pack [dir] | doctor | logs [app] | pair [label] | unpair <id> | account [link|unlink] | connector login <id> | sandbox status|setup | fsck>',
+      'usage: hearthscale <dev [dir] | pack [dir] | publish [dir] | doctor | logs [app] | pair [label] | unpair <id> | account [link|unlink] | connector login <id> | sandbox status|setup | fsck>',
     );
     process.exitCode = command ? 1 : 0;
 }

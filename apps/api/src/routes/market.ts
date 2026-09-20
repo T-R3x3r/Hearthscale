@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Router, type Response } from 'express';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { marketEntry, marketScan, type MarketState } from '@hearthscale/db';
 import type { MarketConnectorEntry, MarketEntry } from '@hearthscale/contract';
 import { getDb } from '../db/client.js';
@@ -48,6 +48,20 @@ export async function listedEntry(id: string): Promise<MarketEntry | null> {
     .where(and(eq(marketEntry.id, id), eq(marketEntry.state, 'listed')))
     .limit(1);
   return (row?.entry as MarketEntry | undefined) ?? null;
+}
+
+/** Every version of an entry a scan passed, newest first, by the day the
+ *  scan passed it. */
+export async function listedVersions(id: string): Promise<{ version: string; at: string }[]> {
+  const rows = await getDb()!
+    .select({ version: marketScan.version, at: marketScan.createdAt })
+    .from(marketScan)
+    .where(and(eq(marketScan.entryId, id), eq(marketScan.passed, true)))
+    .orderBy(desc(marketScan.createdAt));
+  const seen = new Set<string>();
+  return rows
+    .filter((r) => !seen.has(r.version) && seen.add(r.version))
+    .map((r) => ({ version: r.version, at: r.at.toISOString() }));
 }
 
 marketRouter.get('/market', async (_req, res) => {
@@ -213,6 +227,16 @@ marketRouter.get('/market/:id', async (req, res) => {
   if (!entry) return res.status(404).json({ ok: false, error: 'No such entry' });
   res.setHeader('Cache-Control', 'no-cache');
   return res.json(entry);
+});
+
+/** The versions of a listed entry that passed the scan, newest first,
+ *  each with the day it was listed. */
+marketRouter.get('/market/:id/versions', async (req, res) => {
+  const id = String(req.params.id);
+  const entry = await listedEntry(id);
+  if (!entry) return res.status(404).json({ ok: false, error: 'No such entry' });
+  res.setHeader('Cache-Control', 'no-cache');
+  return res.json({ versions: await listedVersions(id) });
 });
 
 // ---- The admin's rows ---------------------------------------------------

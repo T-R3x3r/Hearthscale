@@ -70,6 +70,19 @@ const PAGES = [
     frame: true,
   },
   {
+    page: 'about',
+    file: 'about',
+    path: '/about',
+    description:
+      'What Hearthscale is: a free desktop app that runs AI models on your own computer, and the platform for the apps and agents that use them.',
+  },
+  {
+    page: 'contact',
+    file: 'contact',
+    path: '/contact',
+    description: 'How to reach Hearthscale.',
+  },
+  {
     page: 'privacy',
     file: 'legal-privacy',
     path: '/legal/privacy',

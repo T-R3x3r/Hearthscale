@@ -18,7 +18,7 @@ import {
   renderToString,
 } from '@hearthscale/ui/server';
 import { PAYMENT_LABELS, perScheme, type MarketEntry } from '@hearthscale/contract';
-import { listedEntries, listedEntry } from './market.js';
+import { listedEntries, listedEntry, listedVersions } from './market.js';
 import { markdownLink, prefersMarkdown } from './site.js';
 
 /**
@@ -196,14 +196,15 @@ export function marketSiteRouter(dist: string): Router {
       if (!at) return next();
       const entry = await listedEntry(at.id);
       if (!entry || entry.kind !== at.kind) return next();
-      const [entries, text] = await Promise.all([
+      const [entries, text, versions] = await Promise.all([
         listedEntries(),
         'readme' in entry ? readme(entry.readme) : Promise.resolve(''),
+        listedVersions(entry.id),
       ]);
       res.setHeader('Vary', 'Accept');
       if (wantsMarkdown || prefersMarkdown(req.get('accept'))) {
         res.type('text/markdown');
-        return res.send(entryMarkdown(entry, text, entries));
+        return res.send(entryMarkdown(entry, text, entries, versions));
       }
       const slot = renderToString(
         <MarketDetail
@@ -211,6 +212,7 @@ export function marketSiteRouter(dist: string): Router {
           entries={entries}
           install={<MarketOpenInClient id={entry.id} />}
           readme={text}
+          versions={versions}
           hrefOf={entryHref}
         />,
       );
@@ -227,7 +229,7 @@ export function marketSiteRouter(dist: string): Router {
             ...('screenshots' in entry && entry.screenshots[0] && { image: entry.screenshots[0] }),
           },
           slot,
-          { entries, entry, readme: text },
+          { entries, entry, readme: text, versions },
           [breadcrumbs(entry), structured(entry)].filter(Boolean),
         ),
       );
@@ -335,7 +337,12 @@ function browseMarkdown(
 /** One entry's page as Markdown: the facts, the install links, the README
  *  without the heading the page already carries, what the entry asks
  *  for, its information, and the rows under it. */
-function entryMarkdown(entry: MarketEntry, text: string, entries: MarketEntry[]): string {
+function entryMarkdown(
+  entry: MarketEntry,
+  text: string,
+  entries: MarketEntry[],
+  versions: { version: string; at: string }[],
+): string {
   const out: string[] = [`# ${entry.name}`, '', `> ${entry.description}`, ''];
   out.push(`${kindLabel(entry.kind)} by ${entry.source.publisher}.`, '');
   out.push(
@@ -371,6 +378,14 @@ function entryMarkdown(entry: MarketEntry, text: string, entries: MarketEntry[])
     );
   }
   out.push('');
+  if (versions.length > 0) {
+    out.push(
+      '## Version history',
+      '',
+      ...versions.map((v) => `- ${v.version}: ${v.at.slice(0, 10)}`),
+      '',
+    );
+  }
   const also = recommendsOf(entry).map((id) => entries.find((e) => e.id === id) ?? id);
   if (also.length > 0) {
     out.push('## Also installed', '');

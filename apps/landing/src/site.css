@@ -1385,6 +1385,16 @@ button.site-glass-link:disabled {
   padding: 140px 0 120px;
 }
 
+/* A short page under the nav: the legal column, with less room above
+   because the nav stands there. */
+.site-plain {
+  padding-top: 120px;
+}
+
+.site-plain .site-legal-lead {
+  margin-top: 18px;
+}
+
 .site-legal-date {
   margin: 10px 0 0;
   font-size: 14px;

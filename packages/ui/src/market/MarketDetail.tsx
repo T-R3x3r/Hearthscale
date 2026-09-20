@@ -25,6 +25,7 @@ export function MarketDetail({
   install,
   readme,
   status,
+  versions,
   hrefOf,
   onOpen,
   onExternal,
@@ -38,6 +39,9 @@ export function MarketDetail({
   readme: string | null;
   /** A word beside an entry in the rows: "Installed", or nothing. */
   status?: (entry: MarketEntry) => ReactNode;
+  /** The versions the registry listed, newest first, each with the day;
+   *  absent where the host does not read them. */
+  versions?: { version: string; at: string }[];
   /** Where a link off the page goes: a host with no tabs hands it out. */
   onExternal?: ((href: string) => void) | undefined;
 } & MarketLinking) {
@@ -175,6 +179,20 @@ export function MarketDetail({
           </p>
         )}
       </section>
+
+      {versions && versions.length > 0 && (
+        <section className="hs-market-part">
+          <h2>Version history</h2>
+          <dl className="hs-market-versions">
+            {versions.map((v) => (
+              <div key={v.version}>
+                <dt>{v.version}</dt>
+                <dd>{v.at.slice(0, 10)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
 
       {others.length > 0 && (
         <section className="hs-market-part">
