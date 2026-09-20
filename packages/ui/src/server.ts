@@ -20,6 +20,8 @@ export { PageTitle, type PageTitleProps } from './Typography.js';
 export { SignInEmail, type SignInEmailProps } from './SignInEmail.js';
 
 export { MARKET_KINDS, MarketBrowse } from './market/MarketBrowse.js';
-export { MarketDetail } from './market/MarketDetail.js';
+export { MarketDetail, information as entryInformation } from './market/MarketDetail.js';
+export { factLabel, factValue, recommendsOf } from './market/facts.js';
+export { kindLabel } from './market/MarketBrowse.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { KIND_SEGMENTS, entryAt, entryHref, filtersAt } from './market/address.js';

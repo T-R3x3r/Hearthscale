@@ -363,7 +363,7 @@ function strip(entry: MarketEntry): StripFact[] {
 }
 
 /** The rows of the information table. */
-function information(entry: MarketEntry): { label: string; value: string; href?: string }[] {
+export function information(entry: MarketEntry): { label: string; value: string; href?: string }[] {
   const site = {
     label: 'Website',
     value: entry.homepage.replace(/^https?:\/\//, ''),
