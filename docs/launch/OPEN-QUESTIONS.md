@@ -4451,9 +4451,9 @@ Marketplace, the paid plans, and the limits of liability. They stand without
 the navigation bar and with the footer, like the sign-in page. The operator is
 Simon Ole Wagenfuehrer, the contact is X / Twitter, https://x.com/HearthscaleAI,
 and the governing law is that of the jurisdiction where the developers are
-located, as Atomic Chat words it.
-`/legal/security` from Q30 is not written. Google's consent screen is pointed
-at the two addresses once the site is deployed.
+located, as Atomic Chat words it. These two are the site's legal pages; no
+security page is written or wanted (2026-09-20). Google's consent screen is
+pointed at the two addresses once the site is deployed.
 
 ## The enterprise page — 2026-09-18
 
