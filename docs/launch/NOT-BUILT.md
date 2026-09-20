@@ -71,7 +71,10 @@ takes 12 s, not a 26 GB load. A component that fails to load now reports the
 last line of Diffusers' warning; a worker that dies reports its last stderr
 line. The progress hook counted forward passes of the language-model wrapper,
 which the pipeline never calls (it calls the inner model), so the bar stayed
-at 5 % for nine minutes — the inner model is hooked now.
+at 5 % for nine minutes — the inner model is hooked now. On the rebuilt
+Server an 8 s piece at the pipeline's default 30 steps answered in 17.9
+minutes with sound throughout, tonal and stereo, and the bar climbed from
+5 % to 85 % in even steps before the flow-matching stage.
 
 Not verified: the draft-eagle3, draft-dflash and draft-mtp modes beyond their
 refusals (no such auxiliary weights are installed); GPU split mode `row`
