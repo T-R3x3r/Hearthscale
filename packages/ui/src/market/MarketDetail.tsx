@@ -125,9 +125,9 @@ export function MarketDetail({
 
       {packaged && (
         <section className="hs-market-part">
-          <h2>What it asks for</h2>
+          <h2>Access and requirements</h2>
           {entry.facts.length === 0 ? (
-            <p className="hs-market-note">Nothing beyond its own folder.</p>
+            <p className="hs-market-note">This package uses only its own folder.</p>
           ) : (
             <dl className="hs-market-asks">
               {entry.facts.map((fact) => (

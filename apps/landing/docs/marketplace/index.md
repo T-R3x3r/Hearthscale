@@ -22,7 +22,7 @@ Filter apps and plugins by category, or search names and descriptions. Sort by n
 
 A listing shows its publisher, version, screenshots and README. **Free**, **Optional payment** or **Paid** describes its payment requirements; check the README for details.
 
-For an app or plugin, read **What it asks for** before installing. These permissions come from the manifest. Hearthscale checks that the downloaded package declares the same access.
+For an app or plugin, read **Access and requirements** before installing. These permissions come from the manifest. Hearthscale checks that the downloaded package declares the same access.
 
 The listing also identifies its repository and licence. Apps, plugins and themes download from their publisher's GitHub releases.
 
