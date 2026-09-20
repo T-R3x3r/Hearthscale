@@ -5,8 +5,9 @@ Ideas the product should eventually have, and decisions deferred on purpose.
 lose this"; it never means "build this next". Each entry records what the
 thing is and why it fits this product. Where a trigger is known it is named;
 an entry with no trigger waits on a decision, not on an event. When an entry
-graduates it becomes a dated section in [`PLATFORM.md`](PLATFORM.md) and is
-struck here with a pointer.
+graduates it becomes a dated decision in a plan under [`launch/`](launch/)
+and is struck here with a pointer. References to `PLATFORM.md` are to the
+archived plan, [`archive/PLATFORM.md`](archive/PLATFORM.md).
 
 ## Platform
 
@@ -117,7 +118,8 @@ and app-realm appearance propagation are built under launch plan 09 (updated
 2026-09-10). The remaining ideas are a snippets folder and theme settings declared
 in the manifest and rendered by the shell. _Trigger:_ theme authors encounter
 recurring customisation needs that cannot be expressed by the existing axes.
-Theme marketplace integration is mapped, not built, in launch plan 07.
+Themes list, install, update and remove through the Marketplace since
+2026-09-19 (launch plan 13).
 
 **Avatar presets and colorways** as theme content, spec JSON only; the rig is
 vendored and never patched.
@@ -149,13 +151,12 @@ app-declared providers already exists; this would be ours.
 **Importing non-credential data from other AI apps** — chat exports, memory
 files, MCP configs — is legal and unplanned. Credentials are never imported.
 
-**The store.** A public catalog, submission by pull request, automated checks
-(a code scan, an OSV check on `npx` packages) plus human review, an in-app
-community tab, developer policies (no telemetry, no obfuscation, disclosed
-network use, removal on violation), governance decided against real
-submissions. Publishing the SDK is a separate, deliberate act. North star, not
-roadmap: revenue share on paid apps and a "Hearthscale One" bundle
-subscription. _Trigger:_ the platform ambition leaving the internal list.
+**The store.** Built as the Marketplace of launch plan 13 (2026-09-19): the
+public catalogue, submission by a publisher's own GitHub release, the scan,
+verified builds through GitHub's runners, and the developer policies. What
+stays here: an OSV check on `npx` packages, human review, an in-app community
+tab, governance decided against real submissions. North star, not roadmap:
+revenue share on paid apps and a "Hearthscale One" bundle subscription.
 
 **Paid apps on a store that hosts nothing.** Every artefact is a public file on
 the developer's own GitHub release, so a purchase can never gate the download.
@@ -166,9 +167,9 @@ signed answer locally, so the check works offline; the platform refuses to
 enable a paid app with no entitlement, and the app may verify the same signed
 answer itself against the platform's public key. The developer's own key or
 account inside the app is the other path and needs nothing from us, which is
-Obsidian's model. Pricing, the share, payment processing and the legal terms
-are the open area and decide which path exists. No listing shows a price until
-then. _Trigger:_ pricing decided.
+Obsidian's model. The share, payment processing and the legal terms are the
+open area and decide which path exists; a listing discloses its payment kind
+and shows no price until then. _Trigger:_ the share and the processing decided.
 
 **A native phone client.** A remote surface for the platform over iroh, with
 the same authority as any paired surface. Native Swift is the preferred
@@ -191,8 +192,8 @@ Studio) rather than shipping our own engine.
 
 CI for build, packaging and signing only (not tests); "should this run" and
 "did it pass" are two jobs, never one trigger filter. The family installer's
-design pass. Payload hosting. The signing purchases are in `PLATFORM.md` §14
-under "blocked on a human".
+design pass. Payload hosting. The signing purchases are in
+[`launch/NOT-BUILT.md`](launch/NOT-BUILT.md), section 1.
 
 ## Record
 

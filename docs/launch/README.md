@@ -98,6 +98,9 @@ And, in the same standing:
   stroked `icons.tsx`, which is the marketing site's vocabulary and not the
   shell's. An app **names** a transcript role and never supplies a drawing.
 - **Pricing is an open area and must not be assumed.** No plan invents a price.
+  (2026-09-18: the site states the Supporter plan and the organisation licence,
+  `OPEN-QUESTIONS.md` **Pricing, as the site states it**; cloud models and every
+  other paid service stay open.)
   Legal is not a gate anywhere: nothing waits on a trademark check, a licence
   allow-list, a weight-licence review or a licence review of copied work. A
   licence notice travels beside the artefact it covers, and that is the whole

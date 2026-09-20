@@ -66,6 +66,8 @@ triggers. `docs/archive/` holds `PLATFORM.md` and `DESKTOP.md`, replaced on
 into it. A decision that is in no plan is not decided. Nothing else in `docs/`
 exists.
 
-**Pricing is the open area** and must not be assumed; there are no legal
-gates. Everything a launch plan decides is settled — follow it rather than
-re-deciding.
+**Pricing** is decided as the site states it (`OPEN-QUESTIONS.md`,
+2026-09-18: free, a 5 USD Supporter plan, a 20 USD / 200 USD licence for
+organisations); cloud models and every other paid service stay undecided and
+must not be assumed. There are no legal gates. Everything a launch plan
+decides is settled — follow it rather than re-deciding.

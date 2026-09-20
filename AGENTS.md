@@ -75,8 +75,8 @@ Do not write unit, integration, or browser tests for anything in this rebuild.
 Verification is done by hand, on the real machine, through the real UI. The
 vitest suites still present in `apps/api` and `packages/db` are frozen
 pre-greenfield code — do not extend them, and do not add runners anywhere
-else. Tools a person runs (`hearthscale fsck`, the release script in
-`PLATFORM.md` §13) are not tests.
+else. Tools a person runs (`hearthscale fsck`, the release scripts under
+`tools/release`) are not tests.
 
 ### 5. And the rest
 
@@ -97,17 +97,13 @@ else. Tools a person runs (`hearthscale fsck`, the release script in
 
 ## Layout
 
-What exists today. `PLATFORM.md` §12 is the layout this becomes; §13 says in
-which slice each move happens, and its **Build status** subsection lists which
-slices are built and verified, what is deferred (accounts, remote surfaces),
-and what is declared but not yet implemented (`sessions.spawn`, `/account/*`).
-
 ```
 apps/
   desktop/     The Electron client. It attaches to a running platform through
                the discovery file, otherwise starts it in-process. One realm
                (WebContentsView) per app draws that app's UI.
-  hearthp/     The `hearthscale` CLI: dev, pack, doctor, logs, fsck.
+  hearthp/     The `hearthscale` CLI: dev, pack, publish, doctor, logs, pair,
+               unpair, account, connector login, sandbox, fsck.
   inference/   The Rust inference client — its own Cargo workspace.
     hearthd/     The daemon: engine supervision, models, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the one pnpm member inside.
@@ -115,14 +111,19 @@ apps/
                window a user downloads: it reads the release manifest,
                downloads the package behind it, runs it silently and hands
                over to what it installed. `ui` is the one pnpm member inside.
-  api/         Express — the §11 accounts and device-directory cloud service.
-               It deploys from `main` (Lightsail); this branch reaches it by merging once the launch plan is built, so the
-               platform's `/account/*` routes and the Account card are unbuilt
-               and it has never run against this rebuild (PLATFORM.md §13).
+  api/         Express — the cloud service: sign-in and the account (Better
+               Auth, email codes, the social providers), the device directory
+               and the link approval page, the Marketplace's registry, scan,
+               verified builds and catalogue, the enterprise and feedback
+               inboxes, and the site itself from `FRONTEND_DIST` with the
+               store's pages rendered live. Deployed to Lightsail by
+               `deploy.yml` when it is dispatched.
   landing/     hearthscale.com — the site: one React page on the design
                system, rendered to HTML at build time with its Markdown
                mirror, sitemap, robots and llms files beside it, and served
-               by the api from `FRONTEND_DIST`. The documentation is the
+               by the api from `FRONTEND_DIST`; the Marketplace's pages are
+               the api's, rendered on request from the catalogue. The
+               documentation is the
                Markdown under `landing/docs/`: a root folder per
                documentation (`meta.json` with `root: true`), a file a page,
                a folder a group, `meta.json` the order (Fumadocs'
@@ -137,19 +138,19 @@ packages/
                platform serves its build into every app realm at GET /ui/*.
   contract/    The shared contracts: inference (generation, control), the
                session-API vocabulary (PLATFORM_API, principals, grants, asks,
-               events), and the app manifest (§7.2).
+               events), the app manifest, and the Marketplace's entries.
   agent/       @hearthscale/agent — the engine: the loop, the session store,
                compaction, the core tools. No listener, no consent decisions.
   platform/    @hearthscale/platform — identity, grants, the consent broker,
                the session API, the app supervisor and its forked host
                (host/app-host.cjs), the boot sequence (lock, keychain token,
                discovery file).
-  app-sdk/     @hearthscale/app — the app contract: the published types (§7)
-               plus the runtime the host serves (defineApp, tool, p) and
+  app-sdk/     @hearthscale/app — the app contract: the published types plus
+               the runtime the host serves (defineApp, tool, p) and
                app.schema.json.
   db/          The Drizzle/Postgres layer behind apps/api.
 bundled/       First-party apps installed into <data>/apps at boot.
-  browser/     The first-party browser app (Slice 8): publishes the `browser`
+  browser/     The first-party browser app: publishes the `browser`
                connector other apps bind; its tools drive the shell's Chromium.
   schedules/   The Schedules app: its page (ui/, React on the design system,
                built to ui.js and ui.css) lists and writes every app's
@@ -221,16 +222,18 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo run --featur
 
 **Respect these. Do not re-open them; do not invent the rest.**
 
-1. **The plan** — [`docs/launch/`](docs/launch/), decided 2026-09-06, over [`docs/archive/PLATFORM.md`](docs/archive/PLATFORM.md) of 2026-09-01 where the two agree.
+1. **The plan** — [`docs/launch/`](docs/launch/), decided 2026-09-06.
    Three programs (the desktop client, the `hearthp` platform daemon, the
    `hearthd` inference daemon), two downloads; apps as separate programs inside
    the platform; one kind of paired surface with full authority; silent reads
    and consented mutations with one skip; an append-only session log; MCP
    connectors installed once and authorized per app; a sandbox on all three
-   platforms. Its §17 lists what earlier plans decided and this one reversed.
+   platforms; the Marketplace as a catalogue of the publishers' own GitHub
+   releases. Each plan ends with the list of the archived plans' statements it
+   supersedes.
 2. **Name** — **Hearthscale**, everywhere a user or a developer can see it.
    Only the two daemon binaries keep the `hearth` stem (`hearthd`, `hearthp`).
-   Environment variables are `HEARTHSCALE_*`. `PLATFORM.md` §12.
+   Environment variables are `HEARTHSCALE_*`.
 3. **Design** — every surface renders from [`packages/ui`](packages/ui/src),
    whose vocabulary is defined in [`.design-sync/`](.design-sync/). **Every UI
    element starts from that package.** Add reusable product UI there, never as
@@ -242,11 +245,15 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo run --featur
    `packages/ui` uses LobeHub and Simple Icons (decided 2026-09-10, plan 09).
 4. **Inference and action are separate concerns**: providing a model never
    makes a device's filesystem, processes or credentials remotely
-   controllable. `PLATFORM.md` §2.
+   controllable.
+5. **Pricing, as the site states it** (`OPEN-QUESTIONS.md`, 2026-09-18):
+   Hearthscale and Ash are free; a Supporter plan at 5 USD a month; a licence
+   for organisations at 20 USD per user a month or 200 USD per user a year.
+   Cloud models and every other paid service are undecided, and no plan
+   invents a price for them.
 
-**Everything else is open and must not be assumed** — pricing and legal above
-all. `PLATFORM.md` §14 lists what is open. If a task needs a choice in an open
-area, surface it for a human decision instead of guessing.
+**Everything else is open and must not be assumed.** If a task needs a choice
+in an open area, surface it for a human decision instead of guessing.
 
 Sections marked **Internal — do not communicate publicly** must not reach any
 user-facing surface.
