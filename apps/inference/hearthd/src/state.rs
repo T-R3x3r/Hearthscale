@@ -439,41 +439,17 @@ impl AppState {
             for field in load::unsupported(&supported_options) {
                 unavailable_settings.insert(format!("load.{field}"), RUNTIME_LACKS.to_owned());
             }
-            for (field, needed) in model_settings::TEXT_OPTIONS {
-                if !needed
+            for text in model_settings::TEXT_OPTIONS {
+                if !text
+                    .options
                     .iter()
                     .all(|option| load::supports(&supported_options, option))
                 {
-                    unavailable_settings.insert(
-                        (*field).to_owned(),
-                        if *field == "generation.structuredOutput" {
-                            "Choose a runtime build that supports structured output.".to_owned()
-                        } else {
-                            RUNTIME_LACKS.to_owned()
-                        },
-                    );
-                }
-            }
-            if matches!(model.role.as_str(), "chat" | "utility" | "vision") {
-                match runtime_choices.get("--spec-type") {
-                    Some(choices) => {
-                        supported_values.insert("load.speculativeType".to_owned(), choices.clone());
-                    }
-                    None => {
-                        unavailable_settings.insert("load.speculativeType".to_owned(), "The selected runtime did not publish speculative decoding methods. Use its default or select another runtime.".to_owned());
-                    }
+                    unavailable_settings.insert(text.field.to_owned(), RUNTIME_LACKS.to_owned());
                 }
             }
             if matches!(model.role.as_str(), "embedding" | "rerank") {
-                for field in [
-                    "contextShift",
-                    "speculativeType",
-                    "draftModel",
-                    "draftProbability",
-                    "draftMaxTokens",
-                    "draftMinTokens",
-                    "draftGpuLayers",
-                ] {
+                for field in load::generative_only() {
                     unavailable_settings.insert(
                         format!("load.{field}"),
                         "This setting requires a generative language model.".to_owned(),
@@ -482,22 +458,31 @@ impl AppState {
             }
         }
         if model.engine == "stable-diffusion.cpp" {
-            for (field, option) in model_settings::IMAGE_OPTIONS {
-                if !load::supports(&supported_options, option) {
-                    unavailable_settings.insert((*field).to_owned(), RUNTIME_LACKS.to_owned());
+            for image in model_settings::IMAGE_OPTIONS {
+                if !load::supports(&supported_options, image.option) {
+                    unavailable_settings.insert(image.field.to_owned(), RUNTIME_LACKS.to_owned());
                 }
             }
-            for (field, option) in [
+        }
+        // A setting chosen from a list takes the choices the runtime
+        // publishes for its option.
+        let listed: &[(&str, &str)] = match model.engine.as_str() {
+            "llama.cpp" if matches!(model.role.as_str(), "chat" | "utility" | "vision") => {
+                &[("load.speculativeType", "--spec-type")]
+            }
+            "stable-diffusion.cpp" => &[
                 ("image.sampler", "--sampling-method"),
                 ("image.scheduler", "--scheduler"),
-            ] {
-                match runtime_choices.get(option) {
-                    Some(choices) => {
-                        supported_values.insert(field.to_owned(), choices.clone());
-                    }
-                    None => {
-                        unavailable_settings.insert(field.to_owned(), "The selected runtime did not publish these choices. Use its default or select another runtime.".to_owned());
-                    }
+            ],
+            _ => &[],
+        };
+        for (field, option) in listed {
+            match runtime_choices.get(*option) {
+                Some(choices) => {
+                    supported_values.insert((*field).to_owned(), choices.clone());
+                }
+                None => {
+                    unavailable_settings.insert((*field).to_owned(), "The selected runtime did not publish choices for this setting. Use its default or select another runtime.".to_owned());
                 }
             }
         }

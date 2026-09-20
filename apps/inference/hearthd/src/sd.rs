@@ -2,11 +2,10 @@
 //! render. No resident process — the model loads, renders, exits. Its
 //! sampling progress is read off its own output as it runs.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 
 pub struct RenderArgs {
     pub exe: PathBuf,
@@ -99,80 +98,32 @@ pub fn generate(
     crate::supervise::adopt(&child);
     let pid = child.id();
     on_spawn(pid);
-    let stderr = child.stderr.take();
+    let stderr = child.stderr.take().context("sd-cli stderr")?;
     let errors = std::thread::spawn(move || {
-        let mut tail = Vec::new();
-        if let Some(mut stream) = stderr {
-            let mut buffer = [0u8; 4096];
-            while let Ok(n) = stream.read(&mut buffer) {
-                if n == 0 {
-                    break;
-                }
-                crate::diagnostics::runtime(
-                    "stable-diffusion.cpp",
-                    &String::from_utf8_lossy(&buffer[..n]),
-                );
-                tail.extend_from_slice(&buffer[..n]);
-                if tail.len() > 65536 {
-                    tail.drain(..tail.len() - 65536);
-                }
-            }
-        }
-        String::from_utf8_lossy(&tail).into_owned()
+        crate::diagnostics::relay("stable-diffusion.cpp", stderr, |_| {})
     });
-
     // Progress lines look like `|=====>    | 6/20 - 4.9it/s`, separated by
     // carriage returns while a bar is redrawn. Loading draws bars of its
     // own in MB/s whose totals can equal the step count; only the bar in
     // iterations counting the sampling steps is progress.
-    let mut output_tail = Vec::new();
-    let status = (|| -> Result<std::process::ExitStatus> {
-        let mut stdout = child.stdout.take().context("sd-cli stdout")?;
-        let mut buffer = Vec::new();
-        let mut chunk = [0u8; 4096];
-        loop {
-            let n = stdout.read(&mut chunk)?;
-            if n == 0 {
-                break;
-            }
-            output_tail.extend_from_slice(&chunk[..n]);
-            if output_tail.len() > 65536 {
-                output_tail.drain(..output_tail.len() - 65536);
-            }
-            buffer.extend_from_slice(&chunk[..n]);
-            while let Some(cut) = buffer.iter().position(|b| *b == b'\r' || *b == b'\n') {
-                let line = String::from_utf8_lossy(&buffer[..cut]).to_string();
-                buffer.drain(..=cut);
-                crate::diagnostics::runtime("stable-diffusion.cpp", &line);
-                if let Some(fraction) = progress_of(&line, input.steps) {
-                    on_progress(fraction);
-                }
-            }
+    let stdout = child.stdout.take().context("sd-cli stdout")?;
+    let output = crate::diagnostics::relay("stable-diffusion.cpp", stdout, |line| {
+        if let Some(fraction) = progress_of(line, input.steps) {
+            on_progress(fraction);
         }
-        Ok(child.wait()?)
-    })();
-    if status.is_err() {
-        crate::supervise::kill(pid);
-        let _ = child.wait();
-    }
+    });
+    let status = child.wait();
     let stderr = errors.join().unwrap_or_default();
     crate::supervise::release(pid);
-    let status = match status {
-        Ok(status) => status,
-        Err(error) => {
-            let _ = std::fs::remove_file(&out);
-            return Err(error.context("reading sd-cli output"));
-        }
-    };
-    if !status.success() {
-        let _ = std::fs::remove_file(&out);
-        bail!(
+    let png = match status {
+        Ok(status) if status.success() => std::fs::read(&out).context("reading the rendered image"),
+        Ok(status) => Err(anyhow::anyhow!(
             "sd-cli exited with {status}: {}\n{}",
-            String::from_utf8_lossy(&output_tail).trim(),
+            output.trim(),
             stderr.trim()
-        );
-    }
-    let png = std::fs::read(&out).context("reading the rendered image");
+        )),
+        Err(error) => Err(error).context("waiting for sd-cli"),
+    };
     let _ = std::fs::remove_file(&out);
     png
 }

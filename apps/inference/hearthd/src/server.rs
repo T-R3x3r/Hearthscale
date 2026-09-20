@@ -1147,17 +1147,14 @@ async fn local_models_estimate(
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !output.status.success() {
-        let reason = stderr
-            .lines()
-            .find(|line| line.contains("error"))
-            .or_else(|| stderr.lines().last())
-            .unwrap_or_default()
-            .trim();
         return error(
             StatusCode::BAD_GATEWAY,
             fail(
                 "engine_failed",
-                format!("The memory estimate failed: {reason}"),
+                format!(
+                    "The memory estimate failed: {}",
+                    crate::diagnostics::reason(&stderr)
+                ),
             ),
         );
     }

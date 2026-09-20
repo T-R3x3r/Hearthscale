@@ -3,7 +3,6 @@
 //! the WAV in and out on disk in a folder that goes with the request.
 //! A music model answers the speech route too, through the render queue.
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -283,18 +282,13 @@ async fn transcription(
         // argument, and says why in one stderr line among its usage text.
         return match std::fs::read_to_string(output_path.with_extension("txt")) {
             Ok(text) => Ok(text.trim().to_owned()),
-            Err(_) => {
-                let reason = errors
-                    .lines()
-                    .map(str::trim)
-                    .find(|line| line.contains("error"))
-                    .or_else(|| errors.lines().map(str::trim).find(|line| !line.is_empty()))
-                    .unwrap_or_default();
-                Err(fail(
-                    "engine_failed",
-                    format!("whisper.cpp wrote no transcript: {reason}"),
-                ))
-            }
+            Err(_) => Err(fail(
+                "engine_failed",
+                format!(
+                    "whisper.cpp wrote no transcript: {}",
+                    crate::diagnostics::reason(&errors)
+                ),
+            )),
         };
     }
     let result: serde_json::Value =
@@ -556,9 +550,8 @@ fn audio_command(binary: &Path) -> Command {
 
 /// Runs the process to its end on a blocking thread, which keeps the run
 /// and its folder alive past the handler: a dropped handler raises the
-/// cancel flag and the thread ends the process. Answers what the process
-/// wrote to stdout and to stderr; every line of both goes to the Server
-/// log as the engine's output.
+/// cancel flag and the thread ends the process. Answers the tails of what
+/// the process wrote to stdout and to stderr.
 async fn execute(
     engine: &str,
     mut command: Command,
@@ -581,9 +574,9 @@ async fn execute(
         let stderr = child.stderr.take().context("speech stderr unavailable")?;
         let out = {
             let engine = engine.clone();
-            std::thread::spawn(move || bounded_output(&engine, stdout))
+            std::thread::spawn(move || crate::diagnostics::relay(&engine, stdout, |_| {}))
         };
-        let err = std::thread::spawn(move || bounded_output(&engine, stderr));
+        let err = std::thread::spawn(move || crate::diagnostics::relay(&engine, stderr, |_| {}));
         let started = Instant::now();
         let result = loop {
             if cancelled.load(Ordering::Acquire) || started.elapsed() > Duration::from_secs(600) {
@@ -607,55 +600,19 @@ async fn execute(
         supervise::release(pid);
         let stdout = out
             .join()
-            .map_err(|_| anyhow::anyhow!("speech output reader failed"))??;
+            .map_err(|_| anyhow::anyhow!("speech output reader failed"))?;
         let stderr = err
             .join()
-            .map_err(|_| anyhow::anyhow!("speech error reader failed"))??;
+            .map_err(|_| anyhow::anyhow!("speech error reader failed"))?;
         let status = result?;
-        let stderr = String::from_utf8_lossy(&stderr).into_owned();
         if !status.success() {
             return Err(fail(
                 "engine_failed",
                 format!("speech runtime exited {status}: {stderr}"),
             ));
         }
-        Ok((
-            String::from_utf8(stdout).context("speech output is not UTF-8")?,
-            stderr,
-        ))
+        Ok((stdout, stderr))
     })
     .await
     .context("speech worker failed")?
-}
-
-/// Reads a stream to its end, keeping its last mebibyte and logging each
-/// complete line as the engine's output.
-fn bounded_output(engine: &str, mut reader: impl Read) -> std::io::Result<Vec<u8>> {
-    let mut output = Vec::new();
-    let mut line = Vec::new();
-    let mut buffer = [0; 4096];
-    loop {
-        let count = reader.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        for byte in &buffer[..count] {
-            if *byte == b'\n' || *byte == b'\r' {
-                if !line.is_empty() {
-                    crate::diagnostics::runtime(engine, &String::from_utf8_lossy(&line));
-                    line.clear();
-                }
-            } else {
-                line.push(*byte);
-            }
-        }
-        output.extend_from_slice(&buffer[..count]);
-        if output.len() > 1024 * 1024 {
-            output.drain(..output.len() - 1024 * 1024);
-        }
-    }
-    if !line.is_empty() {
-        crate::diagnostics::runtime(engine, &String::from_utf8_lossy(&line));
-    }
-    Ok(output)
 }

@@ -453,7 +453,56 @@ fn gpu_layers(offload: GpuOffload, model: &ModelRecord) -> Result<String> {
 struct Field {
     name: &'static str,
     option: &'static str,
-    value: fn(&LoadConfig, &ModelRecord, &[ModelRecord]) -> Result<Option<String>>,
+    value: Value,
+}
+
+/// How a field's value is read: from the config alone, or resolved
+/// against the model and the library.
+enum Value {
+    Plain(fn(&LoadConfig) -> Option<String>),
+    Resolved(fn(&LoadConfig, &ModelRecord, &[ModelRecord]) -> Result<Option<String>>),
+}
+
+impl Field {
+    fn value(
+        &self,
+        config: &LoadConfig,
+        model: &ModelRecord,
+        library: &[ModelRecord],
+    ) -> Result<Option<String>> {
+        match self.value {
+            Value::Plain(read) => Ok(read(config)),
+            Value::Resolved(read) => read(config, model, library),
+        }
+    }
+}
+
+const fn plain_field(
+    name: &'static str,
+    option: &'static str,
+    read: fn(&LoadConfig) -> Option<String>,
+) -> Field {
+    Field {
+        name,
+        option,
+        value: Value::Plain(read),
+    }
+}
+
+const fn field(
+    name: &'static str,
+    option: &'static str,
+    read: fn(&LoadConfig, &ModelRecord, &[ModelRecord]) -> Result<Option<String>>,
+) -> Field {
+    Field {
+        name,
+        option,
+        value: Value::Resolved(read),
+    }
+}
+
+fn plain<T: Serialize>(value: Option<T>) -> Option<String> {
+    value.map(|value| value_string(&value))
 }
 
 fn on_off(value: Option<bool>) -> Option<String> {
@@ -475,200 +524,92 @@ fn list<T: Serialize>(values: Option<&Vec<T>>) -> Option<String> {
 }
 
 const FIELDS: &[Field] = &[
-    Field {
-        name: "speculativeType",
-        option: "spec-type",
-        value: |c, _, _| {
-            Ok(c.speculative_type
-                .map(|v| value_string(&v))
-                .or_else(|| c.draft_model.as_ref().map(|_| "draft-simple".to_owned())))
-        },
-    },
-    Field {
-        name: "draftProbability",
-        option: "spec-draft-p-min",
-        value: |c, _, _| Ok(c.draft_probability.map(|v| v.to_string())),
-    },
-    Field {
-        name: "contextLength",
-        option: "ctx-size",
-        value: |c, _, _| Ok(c.context_length.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "gpuOffload",
-        option: "gpu-layers",
-        value: |c, model, _| c.gpu_offload.map(|v| gpu_layers(v, model)).transpose(),
-    },
-    Field {
-        name: "gpuLayers",
-        option: "gpu-layers",
-        value: |c, _, _| Ok(c.gpu_layers.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "flashAttention",
-        option: "flash-attn",
-        value: |c, _, _| Ok(on_off(c.flash_attention)),
-    },
-    Field {
-        name: "kvCacheOnGpu",
-        option: "kv-offload",
-        value: |c, _, _| Ok(c.kv_cache_on_gpu.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "evalBatchSize",
-        option: "batch-size",
-        value: |c, _, _| Ok(c.eval_batch_size.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "microBatchSize",
-        option: "ubatch-size",
-        value: |c, _, _| Ok(c.micro_batch_size.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "kCacheQuant",
-        option: "cache-type-k",
-        value: |c, _, _| Ok(c.k_cache_quant.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "vCacheQuant",
-        option: "cache-type-v",
-        value: |c, _, _| Ok(c.v_cache_quant.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "cpuThreads",
-        option: "threads",
-        value: |c, _, _| Ok(c.cpu_threads.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "cpuThreadsBatch",
-        option: "threads-batch",
-        value: |c, _, _| Ok(c.cpu_threads_batch.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "parallel",
-        option: "parallel",
-        value: |c, _, _| Ok(c.parallel.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "loadMode",
-        option: "load-mode",
-        value: |c, _, _| Ok(c.load_mode.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "cpuMoe",
-        option: "cpu-moe",
-        value: |c, _, _| Ok(flag(c.cpu_moe)),
-    },
-    Field {
-        name: "cpuMoeLayers",
-        option: "n-cpu-moe",
-        value: |c, _, _| Ok(c.cpu_moe_layers.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "mainGpu",
-        option: "main-gpu",
-        value: |c, _, _| Ok(c.main_gpu.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "splitMode",
-        option: "split-mode",
-        value: |c, _, _| Ok(c.split_mode.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "tensorSplit",
-        option: "tensor-split",
-        value: |c, _, _| Ok(list(c.tensor_split.as_ref())),
-    },
-    Field {
-        name: "devices",
-        option: "device",
-        value: |c, _, _| Ok(list(c.devices.as_ref())),
-    },
-    Field {
-        name: "ropeScaling",
-        option: "rope-scaling",
-        value: |c, _, _| Ok(c.rope_scaling.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "ropeFrequencyBase",
-        option: "rope-freq-base",
-        value: |c, _, _| Ok(c.rope_frequency_base.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "ropeFrequencyScale",
-        option: "rope-freq-scale",
-        value: |c, _, _| Ok(c.rope_frequency_scale.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "yarnOriginalContext",
-        option: "yarn-orig-ctx",
-        value: |c, _, _| Ok(c.yarn_original_context.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "unifiedKv",
-        option: "kv-unified",
-        value: |c, _, _| Ok(c.unified_kv.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "continuousBatching",
-        option: "cont-batching",
-        value: |c, _, _| Ok(c.continuous_batching.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "offloadProjector",
-        option: "mmproj-offload",
-        value: |c, _, _| Ok(c.offload_projector.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "draftModel",
-        option: "spec-draft-model",
-        value: draft_model_path,
-    },
-    Field {
-        name: "draftMaxTokens",
-        option: "spec-draft-n-max",
-        value: |c, _, _| Ok(c.draft_max_tokens.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "draftMinTokens",
-        option: "spec-draft-n-min",
-        value: |c, _, _| Ok(c.draft_min_tokens.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "draftGpuLayers",
-        option: "spec-draft-ngl",
-        value: |c, _, _| Ok(c.draft_gpu_layers.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "fit",
-        option: "fit",
-        value: |c, _, _| Ok(on_off(c.fit)),
-    },
-    Field {
-        name: "contextCheckpoints",
-        option: "ctx-checkpoints",
-        value: |c, _, _| Ok(c.context_checkpoints.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "swaFull",
-        option: "swa-full",
-        value: |c, _, _| Ok(flag(c.swa_full)),
-    },
-    Field {
-        name: "imageMinTokens",
-        option: "image-min-tokens",
-        value: |c, _, _| Ok(c.image_min_tokens.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "imageMaxTokens",
-        option: "image-max-tokens",
-        value: |c, _, _| Ok(c.image_max_tokens.map(|v| value_string(&v))),
-    },
-    Field {
-        name: "contextShift",
-        option: "context-shift",
-        value: |c, _, _| Ok(c.context_shift.map(|v| value_string(&v))),
-    },
+    plain_field("speculativeType", "spec-type", |c| {
+        plain(c.speculative_type)
+            .or_else(|| c.draft_model.as_ref().map(|_| "draft-simple".to_owned()))
+    }),
+    plain_field("draftProbability", "spec-draft-p-min", |c| {
+        plain(c.draft_probability)
+    }),
+    plain_field("contextLength", "ctx-size", |c| plain(c.context_length)),
+    field("gpuOffload", "gpu-layers", |c, model, _| {
+        c.gpu_offload.map(|v| gpu_layers(v, model)).transpose()
+    }),
+    plain_field("gpuLayers", "gpu-layers", |c| plain(c.gpu_layers)),
+    plain_field("flashAttention", "flash-attn", |c| {
+        on_off(c.flash_attention)
+    }),
+    plain_field("kvCacheOnGpu", "kv-offload", |c| plain(c.kv_cache_on_gpu)),
+    plain_field("evalBatchSize", "batch-size", |c| plain(c.eval_batch_size)),
+    plain_field("microBatchSize", "ubatch-size", |c| {
+        plain(c.micro_batch_size)
+    }),
+    plain_field("kCacheQuant", "cache-type-k", |c| plain(c.k_cache_quant)),
+    plain_field("vCacheQuant", "cache-type-v", |c| plain(c.v_cache_quant)),
+    plain_field("cpuThreads", "threads", |c| plain(c.cpu_threads)),
+    plain_field("cpuThreadsBatch", "threads-batch", |c| {
+        plain(c.cpu_threads_batch)
+    }),
+    plain_field("parallel", "parallel", |c| plain(c.parallel)),
+    plain_field("loadMode", "load-mode", |c| plain(c.load_mode)),
+    plain_field("cpuMoe", "cpu-moe", |c| flag(c.cpu_moe)),
+    plain_field("cpuMoeLayers", "n-cpu-moe", |c| plain(c.cpu_moe_layers)),
+    plain_field("mainGpu", "main-gpu", |c| plain(c.main_gpu)),
+    plain_field("splitMode", "split-mode", |c| plain(c.split_mode)),
+    plain_field("tensorSplit", "tensor-split", |c| {
+        list(c.tensor_split.as_ref())
+    }),
+    plain_field("devices", "device", |c| list(c.devices.as_ref())),
+    plain_field("ropeScaling", "rope-scaling", |c| plain(c.rope_scaling)),
+    plain_field("ropeFrequencyBase", "rope-freq-base", |c| {
+        plain(c.rope_frequency_base)
+    }),
+    plain_field("ropeFrequencyScale", "rope-freq-scale", |c| {
+        plain(c.rope_frequency_scale)
+    }),
+    plain_field("yarnOriginalContext", "yarn-orig-ctx", |c| {
+        plain(c.yarn_original_context)
+    }),
+    plain_field("unifiedKv", "kv-unified", |c| plain(c.unified_kv)),
+    plain_field("continuousBatching", "cont-batching", |c| {
+        plain(c.continuous_batching)
+    }),
+    plain_field("offloadProjector", "mmproj-offload", |c| {
+        plain(c.offload_projector)
+    }),
+    field("draftModel", "spec-draft-model", draft_model_path),
+    plain_field("draftMaxTokens", "spec-draft-n-max", |c| {
+        plain(c.draft_max_tokens)
+    }),
+    plain_field("draftMinTokens", "spec-draft-n-min", |c| {
+        plain(c.draft_min_tokens)
+    }),
+    plain_field("draftGpuLayers", "spec-draft-ngl", |c| {
+        plain(c.draft_gpu_layers)
+    }),
+    plain_field("fit", "fit", |c| on_off(c.fit)),
+    plain_field("contextCheckpoints", "ctx-checkpoints", |c| {
+        plain(c.context_checkpoints)
+    }),
+    plain_field("swaFull", "swa-full", |c| flag(c.swa_full)),
+    plain_field("imageMinTokens", "image-min-tokens", |c| {
+        plain(c.image_min_tokens)
+    }),
+    plain_field("imageMaxTokens", "image-max-tokens", |c| {
+        plain(c.image_max_tokens)
+    }),
+    plain_field("contextShift", "context-shift", |c| plain(c.context_shift)),
+];
+
+/// The load fields only a generative language model takes.
+const GENERATIVE_ONLY: &[&str] = &[
+    "speculativeType",
+    "draftModel",
+    "draftProbability",
+    "draftMaxTokens",
+    "draftMinTokens",
+    "draftGpuLayers",
+    "contextShift",
 ];
 
 /// The weights file of the draft model a config names, once the draft is
@@ -763,6 +704,12 @@ pub fn unsupported(published: &[String]) -> Vec<&'static str> {
         .collect()
 }
 
+/// The load fields only a generative language model takes, named as the
+/// settings document keys them.
+pub fn generative_only() -> &'static [&'static str] {
+    GENERATIVE_ONLY
+}
+
 /// The engine options a resolved set states, as `(option, value)` pairs
 /// without the leading dashes. `library` is where a draft model is looked
 /// up; only a present llama.cpp model may draft.
@@ -788,19 +735,15 @@ pub fn options(
             "Projector settings require a multimodal projector",
         ));
     }
-    if matches!(model.role.as_str(), "embedding" | "rerank")
-        && (config.speculative_type.is_some()
-            || config.draft_model.is_some()
-            || config.draft_probability.is_some()
-            || config.draft_max_tokens.is_some()
-            || config.draft_min_tokens.is_some()
-            || config.draft_gpu_layers.is_some()
-            || config.context_shift.is_some())
-    {
-        return Err(fail(
-            "invalid_config",
-            "Speculative decoding and context shifting require a generative language model",
-        ));
+    if matches!(model.role.as_str(), "embedding" | "rerank") {
+        for field in FIELDS.iter().filter(|f| GENERATIVE_ONLY.contains(&f.name)) {
+            if field.value(config, model, library)?.is_some() {
+                return Err(fail(
+                    "invalid_config",
+                    "Speculative decoding and context shifting require a generative language model",
+                ));
+            }
+        }
     }
     if config.draft_model.is_none()
         && config.speculative_type == Some(SpeculativeType::DraftMtp)
@@ -818,7 +761,7 @@ pub fn options(
         _ => (),
     }
     for field in FIELDS {
-        if let Some(value) = (field.value)(config, model, library)? {
+        if let Some(value) = field.value(config, model, library)? {
             out.push((field.option.to_owned(), value));
         }
     }

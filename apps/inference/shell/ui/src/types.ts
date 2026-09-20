@@ -137,21 +137,13 @@ export interface Candidate {
   reason?: string;
 }
 
-/** A file that fills a companion role, found in the model's family. */
+/** A file that can fill a companion role: found in the model's family or
+ *  listed from a repository the user names. */
 export interface CompanionOption {
   repo: string;
   path: string;
   sizeBytes: number;
   verifiable: boolean;
-}
-
-/** One weights file of a repository, as a companion picker lists it. */
-export interface CompanionFile {
-  path: string;
-  sizeBytes: number;
-  verifiable: boolean;
-  /** Whether the file's name says it fills the asked-for role. */
-  suits: boolean;
 }
 
 export interface Listing {

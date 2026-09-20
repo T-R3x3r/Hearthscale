@@ -111,6 +111,56 @@ impl<S: tracing::Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Capture {
     }
 }
 
+/// Reads an engine's stream to its end: every line goes to the Server log
+/// as the engine's output and to `each`, and the last 64 KiB come back as
+/// the account of how the process ended.
+pub fn relay(engine: &str, mut reader: impl std::io::Read, mut each: impl FnMut(&str)) -> String {
+    let mut tail = Vec::new();
+    let mut line = Vec::new();
+    let mut buffer = [0u8; 4096];
+    let mut emit = |line: &mut Vec<u8>| {
+        if !line.is_empty() {
+            let text = String::from_utf8_lossy(line);
+            runtime(engine, &text);
+            each(&text);
+            line.clear();
+        }
+    };
+    while let Ok(count) = reader.read(&mut buffer) {
+        if count == 0 {
+            break;
+        }
+        for &byte in &buffer[..count] {
+            if byte == b'\n' || byte == b'\r' {
+                emit(&mut line);
+            } else {
+                line.push(byte);
+            }
+        }
+        tail.extend_from_slice(&buffer[..count]);
+        if tail.len() > 65536 {
+            tail.drain(..tail.len() - 65536);
+        }
+    }
+    emit(&mut line);
+    String::from_utf8_lossy(&tail).into_owned()
+}
+
+/// The line of a process's output that says why it failed: the first one
+/// naming an error, else the last one with any text.
+pub fn reason(output: &str) -> &str {
+    let lines = || {
+        output
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+    };
+    lines()
+        .find(|line| line.contains("error"))
+        .or_else(|| lines().next_back())
+        .unwrap_or_default()
+}
+
 /// Unstructured runtime output may echo prompts; it is available only with content logging enabled.
 pub fn runtime(runtime: &str, line: &str) {
     if VERBOSE.load(Ordering::Acquire) && !REDACT.load(Ordering::Acquire) {

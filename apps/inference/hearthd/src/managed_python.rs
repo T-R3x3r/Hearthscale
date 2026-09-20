@@ -183,7 +183,7 @@ pub fn generate(
     mut on_progress: impl FnMut(f64),
     mut on_phase: impl FnMut(&str),
 ) -> Result<Vec<u8>> {
-    use std::io::{BufRead, Read};
+    use std::io::BufRead;
     use std::process::Stdio;
     let folder = tempfile::Builder::new()
         .prefix("hearthscale-music-")
@@ -206,22 +206,7 @@ pub fn generate(
     crate::supervise::adopt(&child);
     on_spawn(pid);
     let stderr = child.stderr.take().context("Diffusers stderr")?;
-    let errors = std::thread::spawn(move || {
-        let mut reader = stderr;
-        let mut tail = Vec::new();
-        let mut chunk = [0; 4096];
-        while let Ok(count) = reader.read(&mut chunk) {
-            if count == 0 {
-                break;
-            }
-            crate::diagnostics::runtime("diffusers", &String::from_utf8_lossy(&chunk[..count]));
-            tail.extend_from_slice(&chunk[..count]);
-            if tail.len() > 65536 {
-                tail.drain(..tail.len() - 65536);
-            }
-        }
-        String::from_utf8_lossy(&tail).into_owned()
-    });
+    let errors = std::thread::spawn(move || crate::diagnostics::relay("diffusers", stderr, |_| {}));
     let mut worker_error = None;
     let result = (|| -> Result<std::process::ExitStatus> {
         let stdout = child.stdout.take().context("Diffusers stdout")?;
@@ -252,18 +237,12 @@ pub fn generate(
     crate::supervise::release(pid);
     let status = result?;
     if !status.success() {
-        // A worker that died without its own error line leaves what it
-        // last wrote as the only account of why.
-        let last_line = error
-            .lines()
-            .rev()
-            .map(str::trim)
-            .find(|line| !line.is_empty())
-            .unwrap_or_default();
         anyhow::bail!(
             "Diffusers failed: {}",
-            worker_error
-                .unwrap_or_else(|| format!("The music worker exited with {status}: {last_line}"))
+            worker_error.unwrap_or_else(|| format!(
+                "The music worker exited with {status}: {}",
+                crate::diagnostics::reason(&error)
+            ))
         );
     }
     anyhow::ensure!(

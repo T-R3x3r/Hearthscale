@@ -18,46 +18,43 @@ import {
   roleLabel,
   stateLabel,
   type Candidate,
-  type CompanionFile,
   type CompanionOption,
   type Host,
   type Listing,
 } from '../types.ts';
 
-/** A companion chosen for a role: a weights file in any repository. */
-interface Chosen {
-  repo: string;
-  file: CompanionFile;
-}
-
 const OTHER = 'other';
-const optionKey = (option: { repo: string; path: string }) => `${option.repo}\n${option.path}`;
-const fromOption = (option: CompanionOption): Chosen => ({
-  repo: option.repo,
-  file: {
-    path: option.path,
-    sizeBytes: option.sizeBytes,
-    verifiable: option.verifiable,
-    suits: true,
-  },
-});
+const optionKey = (option: CompanionOption) => `${option.repo}\n${option.path}`;
+const fileName = (path: string) => path.split('/').at(-1) ?? path;
+
+/** A menu entry for a downloadable file: its size, or why it cannot be
+ *  taken. */
+function fileEntry(file: { sizeBytes: number; verifiable: boolean }) {
+  return {
+    sub: file.verifiable ? gb(file.sizeBytes) : 'No verifiable download is published',
+    disabled: !file.verifiable,
+  };
+}
 
 /** The companion a candidate takes for a role unless the user chooses
  *  another: the verifiable file in the weights' own quantisation, else the
  *  largest verifiable file, since a bigger companion is a more precise one. */
-function defaultCompanion(candidate: Candidate, options: CompanionOption[]): Chosen | undefined {
+function defaultCompanion(
+  candidate: Candidate,
+  options: CompanionOption[],
+): CompanionOption | undefined {
   const quant = candidate.quantization.toLowerCase();
   const usable = options.filter((option) => option.verifiable);
-  const chosen =
-    (quant && usable.find((option) => option.path.toLowerCase().includes(quant))) ??
+  return (
+    (quant && usable.find((option) => option.path.toLowerCase().includes(quant))) ||
     usable.reduce<CompanionOption | undefined>(
       (best, option) => (best && best.sizeBytes >= option.sizeBytes ? best : option),
       undefined,
-    );
-  return chosen ? fromOption(chosen) : undefined;
+    )
+  );
 }
 
-function defaultCompanions(candidate: Candidate): Record<string, Chosen> {
+function defaultCompanions(candidate: Candidate): Record<string, CompanionOption> {
   return Object.fromEntries(
     candidate.requires.flatMap((need) => {
       const chosen = defaultCompanion(candidate, need.options);
@@ -93,14 +90,14 @@ function CompanionPicker({
   options: CompanionOption[];
   /** The found file the role goes back to when the user leaves the
    *  manual choice. */
-  fallback: Chosen | undefined;
-  chosen: Chosen | undefined;
+  fallback: CompanionOption | undefined;
+  chosen: CompanionOption | undefined;
   disabled: boolean;
-  onPick: (chosen: Chosen | undefined) => void;
+  onPick: (chosen: CompanionOption | undefined) => void;
 }) {
   const [other, setOther] = useState(options.length === 0);
   const [repoText, setRepoText] = useState('');
-  const [files, setFiles] = useState<CompanionFile[]>([]);
+  const [files, setFiles] = useState<CompanionOption[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const repo = repoOf(repoText);
@@ -110,7 +107,7 @@ function CompanionPicker({
     if (!repo) return;
     const controller = new AbortController();
     setBusy(true);
-    void get<{ files: CompanionFile[] }>(
+    void get<{ files: CompanionOption[] }>(
       `/local/discover/${repo}/files?role=${encodeURIComponent(role)}`,
       controller.signal,
     )
@@ -132,14 +129,13 @@ function CompanionPicker({
         <SettingsSelect
           label={label}
           disabled={disabled}
-          value={chosen ? optionKey({ repo: chosen.repo, path: chosen.file.path }) : ''}
+          value={chosen ? optionKey(chosen) : ''}
           menuHeight={280}
           options={[
             ...options.map((option) => ({
               value: optionKey(option),
-              label: `${option.repo} · ${option.path.split('/').at(-1) ?? option.path}`,
-              sub: option.verifiable ? gb(option.sizeBytes) : 'No verifiable download is published',
-              disabled: !option.verifiable,
+              label: `${option.repo} · ${fileName(option.path)}`,
+              ...fileEntry(option),
             })),
             { value: OTHER, label: 'Another repository…' },
           ]}
@@ -149,8 +145,7 @@ function CompanionPicker({
               onPick(undefined);
               return;
             }
-            const option = options.find((entry) => optionKey(entry) === value);
-            onPick(option ? fromOption(option) : undefined);
+            onPick(options.find((entry) => optionKey(entry) === value));
           }}
         />
       </div>
@@ -173,7 +168,7 @@ function CompanionPicker({
       <SettingsSelect
         label={label}
         disabled={disabled || !repo || busy}
-        value={chosen?.file.path ?? ''}
+        value={chosen?.path ?? ''}
         menuHeight={280}
         options={[
           {
@@ -186,15 +181,11 @@ function CompanionPicker({
           },
           ...files.map((file) => ({
             value: file.path,
-            label: file.path.split('/').at(-1) ?? file.path,
-            sub: file.verifiable ? gb(file.sizeBytes) : 'No verifiable download is published',
-            disabled: !file.verifiable,
+            label: fileName(file.path),
+            ...fileEntry(file),
           })),
         ]}
-        onPick={(path) => {
-          const file = files.find((entry) => entry.path === path);
-          onPick(file && repo ? { repo, file } : undefined);
-        }}
+        onPick={(path) => onPick(files.find((entry) => entry.path === path))}
       />
       {options.length > 0 && (
         <SettingsButton
@@ -232,10 +223,10 @@ function preferredVariant(candidates: Candidate[]): string {
 function fitAssets(
   candidate: Candidate,
   projector: string,
-  companions: Record<string, Chosen>,
+  companions: Record<string, CompanionOption>,
 ): { bytes: number; note?: string } {
   const chosenBytes = candidate.requires.reduce(
-    (sum, need) => sum + (companions[need.role]?.file.sizeBytes ?? 0),
+    (sum, need) => sum + (companions[need.role]?.sizeBytes ?? 0),
     0,
   );
   if (candidate.projectorOptions.length === 0) return { bytes: candidate.sizeBytes + chosenBytes };
@@ -255,7 +246,7 @@ function componentFacts(
 ): { label: string; values: string[] }[] {
   const grouped = new Map<string, string[]>();
   for (const { label, path } of components) {
-    grouped.set(label, [...(grouped.get(label) ?? []), path.split('/').at(-1) ?? path]);
+    grouped.set(label, [...(grouped.get(label) ?? []), fileName(path)]);
   }
   return Array.from(grouped, ([label, values]) => ({ label, values }));
 }
@@ -289,7 +280,7 @@ export function HubDownloads({
   const [revision, setRevision] = useState(0);
   const [variant, setVariant] = useState('');
   const [projector, setProjector] = useState('');
-  const [companions, setCompanions] = useState<Record<string, Chosen>>({});
+  const [companions, setCompanions] = useState<Record<string, CompanionOption>>({});
   const [downloading, setDownloading] = useState(false);
   useEffect(() => {
     if (source === null && !quantizations.busy) {
@@ -338,9 +329,7 @@ export function HubDownloads({
   const needsProjector = !!selected?.projectorOptions.length;
   const selectedProjector = selected?.projectorOptions.find((option) => option.path === projector);
   const selectedId = needsProjector ? selectedProjector?.id : selected?.id;
-  const missingCompanion = selected?.requires.find(
-    (need) => !companions[need.role]?.file.verifiable,
-  );
+  const missingCompanion = selected?.requires.find((need) => !companions[need.role]?.verifiable);
   const model = models.find((entry) => entry.id === selectedId);
   const installed = !!selectedId && installedIds.includes(selectedId);
   const incomplete = !!selectedId && pendingIds.includes(selectedId);
@@ -480,7 +469,7 @@ export function HubDownloads({
                     companions: selected.requires.map((need) => ({
                       role: need.role,
                       repo: companions[need.role]!.repo,
-                      file: companions[need.role]!.file.path,
+                      file: companions[need.role]!.path,
                     })),
                   },
                 })
@@ -513,10 +502,8 @@ export function HubDownloads({
                   { value: '', label: 'Choose a vision projector…' },
                   ...selected.projectorOptions.map((option) => ({
                     value: option.path,
-                    label: option.path.split('/').at(-1) ?? option.path,
-                    sub: option.verifiable
-                      ? gb(option.sizeBytes)
-                      : 'No verifiable download is published',
+                    label: fileName(option.path),
+                    ...fileEntry(option),
                     trailing: (
                       <ModelFit
                         bytes={selected.sizeBytes + option.sizeBytes}
@@ -526,7 +513,6 @@ export function HubDownloads({
                         variant="icon"
                       />
                     ),
-                    disabled: !option.verifiable,
                   })),
                 ]}
                 onPick={setProjector}
@@ -568,7 +554,7 @@ export function HubDownloads({
               ...selected.components,
               ...selected.requires
                 .filter((need) => companions[need.role])
-                .map((need) => ({ label: need.label, path: companions[need.role]!.file.path })),
+                .map((need) => ({ label: need.label, path: companions[need.role]!.path })),
               ...(selectedProjector
                 ? [{ label: 'Vision projector', path: selectedProjector.path }]
                 : []),

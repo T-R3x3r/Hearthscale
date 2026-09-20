@@ -383,37 +383,48 @@ async fn companion_file(http: &reqwest::Client, companion: &Companion) -> Result
     })
 }
 
-/// One weights file of a repository, as a companion picker lists it.
-#[derive(serde::Serialize)]
+/// A file that can fill a companion role: where it is, how big it is,
+/// and whether its checksum is published.
+#[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct CompanionFile {
+pub struct CompanionOption {
+    pub repo: String,
     pub path: String,
     pub size_bytes: u64,
     pub verifiable: bool,
-    /// Whether the file's name says it fills the asked-for role.
-    pub suits: bool,
 }
 
-/// The weights files of a repository a companion role could be filled
+impl CompanionOption {
+    fn new(repo: &str, entry: &Entry) -> Self {
+        Self {
+            repo: repo.to_owned(),
+            path: entry.path.clone(),
+            size_bytes: entry.size,
+            verifiable: verifiable(entry),
+        }
+    }
+}
+
+/// Every weights file of a repository a companion role could be filled
 /// from, the ones whose names fit the role first.
 pub async fn companion_files(
     http: &reqwest::Client,
     repo: &str,
     role: &str,
-) -> Result<Vec<CompanionFile>> {
+) -> Result<Vec<CompanionOption>> {
     let (_, entries) = listing(http, repo).await?;
-    let mut files: Vec<CompanionFile> = entries
+    let mut files: Vec<(bool, CompanionOption)> = entries
         .iter()
         .filter(|entry| weights_file(&entry.path))
-        .map(|entry| CompanionFile {
-            path: entry.path.clone(),
-            size_bytes: entry.size,
-            verifiable: verifiable(entry),
-            suits: suits(role, name_of(&entry.path)),
+        .map(|entry| {
+            (
+                suits(role, name_of(&entry.path)),
+                CompanionOption::new(repo, entry),
+            )
         })
         .collect();
-    files.sort_by_key(|file| (!file.suits, file.path.clone()));
-    Ok(files)
+    files.sort_by_key(|(fits, file)| (!fits, file.path.clone()));
+    Ok(files.into_iter().map(|(_, file)| file).collect())
 }
 
 /// The name a repository file's model goes by: the repository's own name,
@@ -1533,15 +1544,6 @@ pub struct Requirement {
     pub options: Vec<CompanionOption>,
 }
 
-#[derive(Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CompanionOption {
-    pub repo: String,
-    pub path: String,
-    pub size_bytes: u64,
-    pub verifiable: bool,
-}
-
 /// The repositories a model's companions are looked for in: the base
 /// model its card names, then the most downloaded quantisations of that
 /// base, since a family that shares one set of weights shares their
@@ -1586,12 +1588,7 @@ async fn companion_options(
             let mut found: Vec<CompanionOption> = entries
                 .iter()
                 .filter(|entry| weights_file(&entry.path) && suits(role, name_of(&entry.path)))
-                .map(|entry| CompanionOption {
-                    repo: member.clone(),
-                    path: entry.path.clone(),
-                    size_bytes: entry.size,
-                    verifiable: verifiable(entry),
-                })
+                .map(|entry| CompanionOption::new(member, entry))
                 .collect();
             found.sort_by_key(|option| (!option.verifiable, option.path.clone()));
             options.entry(role).or_default().extend(found);

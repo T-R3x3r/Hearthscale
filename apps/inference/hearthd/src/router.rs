@@ -190,12 +190,7 @@ impl Router {
         .into_iter()
         .flatten()
         {
-            std::thread::spawn(move || {
-                use std::io::{BufRead, BufReader};
-                for line in BufReader::new(stream).lines().map_while(Result::ok) {
-                    crate::diagnostics::runtime("llama.cpp", &line);
-                }
-            });
+            std::thread::spawn(move || crate::diagnostics::relay("llama.cpp", stream, |_| {}));
         }
         crate::supervise::adopt(&child);
         let mut router = Router {

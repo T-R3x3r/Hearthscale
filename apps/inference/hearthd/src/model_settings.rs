@@ -288,27 +288,6 @@ impl ModelSettings {
         self.audio.validate()
     }
 
-    /// Whether a generation or prompt field of `TEXT_OPTIONS` holds a value
-    /// that needs its engine option.
-    fn text_field_set(&self, field: &str) -> bool {
-        match field {
-            "generation.structuredOutput" => self
-                .generation
-                .structured_output
-                .as_ref()
-                .is_some_and(|value| !matches!(value, StructuredOutput::Text)),
-            "generation.grammar" => self.generation.grammar.is_some(),
-            "generation.logitBias" => self.generation.logit_bias.is_some(),
-            "prompt.enableThinking" | "prompt.chatTemplateKwargs" => {
-                self.prompt.enable_thinking.is_some() || self.prompt.chat_template_kwargs.is_some()
-            }
-            "prompt.chatTemplate" => self.prompt.chat_template.is_some(),
-            "prompt.reasoningBudget" => self.prompt.reasoning_budget.is_some(),
-            "prompt.reasoningBudgetMessage" => self.prompt.reasoning_budget_message.is_some(),
-            _ => false,
-        }
-    }
-
     pub fn validate_for(
         &self,
         model: &crate::library::ModelRecord,
@@ -345,17 +324,16 @@ impl ModelSettings {
                 ));
             }
             crate::load::validate_supported(&self.load, model, library, options, values)?;
-            for (field, needed) in TEXT_OPTIONS {
-                if self.text_field_set(field) {
-                    if let Some(option) = needed
-                        .iter()
-                        .find(|option| !crate::load::supports(options, option))
-                    {
-                        return Err(fail(
-                            "invalid_config",
-                            format!("The selected runtime does not support {option}"),
-                        ));
-                    }
+            for text in TEXT_OPTIONS.iter().filter(|text| (text.set)(self)) {
+                if let Some(option) = text
+                    .options
+                    .iter()
+                    .find(|option| !crate::load::supports(options, option))
+                {
+                    return Err(fail(
+                        "invalid_config",
+                        format!("The selected runtime does not support {option}"),
+                    ));
                 }
             }
         } else {
@@ -421,32 +399,92 @@ impl ModelSettings {
 /// setting, as the settings document and the refusal both state it.
 pub const ENGLISH_ONLY: &str = "These weights transcribe English only.";
 
-/// The generation and prompt fields that need an engine option beyond the
-/// request itself, with the llama-server options each needs.
-pub const TEXT_OPTIONS: &[(&str, &[&str])] = &[
-    ("generation.structuredOutput", &["json-schema"]),
-    ("generation.grammar", &["grammar"]),
-    ("generation.logitBias", &["logit-bias"]),
-    ("prompt.enableThinking", &["jinja", "chat-template-kwargs"]),
-    (
+/// A generation or prompt field that needs engine options beyond the
+/// request itself: the field as the settings document keys it, the
+/// llama-server options it needs, and whether a set holds a value for it.
+pub struct TextOption {
+    pub field: &'static str,
+    pub options: &'static [&'static str],
+    set: fn(&ModelSettings) -> bool,
+}
+
+const fn text(
+    field: &'static str,
+    options: &'static [&'static str],
+    set: fn(&ModelSettings) -> bool,
+) -> TextOption {
+    TextOption {
+        field,
+        options,
+        set,
+    }
+}
+
+fn thinking_set(s: &ModelSettings) -> bool {
+    s.prompt.enable_thinking.is_some() || s.prompt.chat_template_kwargs.is_some()
+}
+
+pub const TEXT_OPTIONS: &[TextOption] = &[
+    text("generation.structuredOutput", &["json-schema"], |s| {
+        s.generation
+            .structured_output
+            .as_ref()
+            .is_some_and(|value| !matches!(value, StructuredOutput::Text))
+    }),
+    text("generation.grammar", &["grammar"], |s| {
+        s.generation.grammar.is_some()
+    }),
+    text("generation.logitBias", &["logit-bias"], |s| {
+        s.generation.logit_bias.is_some()
+    }),
+    text(
+        "prompt.enableThinking",
+        &["jinja", "chat-template-kwargs"],
+        thinking_set,
+    ),
+    text(
         "prompt.chatTemplateKwargs",
         &["jinja", "chat-template-kwargs"],
+        thinking_set,
     ),
-    ("prompt.chatTemplate", &["chat-template-file"]),
-    ("prompt.reasoningBudget", &["reasoning-budget"]),
-    (
+    text("prompt.chatTemplate", &["chat-template-file"], |s| {
+        s.prompt.chat_template.is_some()
+    }),
+    text("prompt.reasoningBudget", &["reasoning-budget"], |s| {
+        s.prompt.reasoning_budget.is_some()
+    }),
+    text(
         "prompt.reasoningBudgetMessage",
         &["reasoning-budget-message"],
+        |s| s.prompt.reasoning_budget_message.is_some(),
     ),
 ];
 
-/// The image fields that are sd-cli options: the CPU placements are
+/// An image field that is an sd-cli option: the CPU placements are
 /// `--backend` assignments, the rest flags.
-pub const IMAGE_OPTIONS: &[(&str, &str)] = &[
-    ("image.offloadToCpu", "offload-to-cpu"),
-    ("image.clipOnCpu", "backend"),
-    ("image.vaeOnCpu", "backend"),
-    ("image.vaeTiling", "vae-tiling"),
+pub struct ImageOption {
+    pub field: &'static str,
+    pub option: &'static str,
+    enabled: fn(&ImageConfig) -> Option<bool>,
+}
+
+const fn image(
+    field: &'static str,
+    option: &'static str,
+    enabled: fn(&ImageConfig) -> Option<bool>,
+) -> ImageOption {
+    ImageOption {
+        field,
+        option,
+        enabled,
+    }
+}
+
+pub const IMAGE_OPTIONS: &[ImageOption] = &[
+    image("image.offloadToCpu", "offload-to-cpu", |i| i.offload_to_cpu),
+    image("image.clipOnCpu", "backend", |i| i.clip_on_cpu),
+    image("image.vaeOnCpu", "backend", |i| i.vae_on_cpu),
+    image("image.vaeTiling", "vae-tiling", |i| i.vae_tiling),
 ];
 
 #[derive(Serialize)]
@@ -895,15 +933,10 @@ impl ImageConfig {
         values: &BTreeMap<String, Vec<String>>,
     ) -> Result<()> {
         self.validate()?;
-        for (field, option) in IMAGE_OPTIONS {
-            let enabled = match *field {
-                "image.offloadToCpu" => self.offload_to_cpu,
-                "image.clipOnCpu" => self.clip_on_cpu,
-                "image.vaeOnCpu" => self.vae_on_cpu,
-                _ => self.vae_tiling,
-            };
-            if enabled == Some(true) && !crate::load::supports(options, option) {
-                return Err(fail("invalid_config", format!("The selected image runtime does not support --{option}. Choose another runtime or clear that setting.")));
+        for image in IMAGE_OPTIONS {
+            if (image.enabled)(self) == Some(true) && !crate::load::supports(options, image.option)
+            {
+                return Err(fail("invalid_config", format!("The selected image runtime does not support --{}. Choose another runtime or clear that setting.", image.option)));
             }
         }
         for (selected, option) in [

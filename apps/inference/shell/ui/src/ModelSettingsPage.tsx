@@ -155,6 +155,16 @@ export function ModelSettingsPage({
   const unavailable = (section: Section, key: string) =>
     document?.unavailableSettings[`${section}.${key}`];
   const supported = (section: Section, key: string) => !unavailable(section, key);
+  /** The row's sub line while the daemon says the setting is unavailable. */
+  const reasonSub = (section: Section, key: string) => {
+    const reason = unavailable(section, key);
+    return reason ? { sub: reason } : {};
+  };
+  /** A field's hint, with the daemon's reason appended while unavailable. */
+  const hintWithReason = (hint: string, section: Section, key: string) => {
+    const reason = unavailable(section, key);
+    return reason ? `${hint} ${reason}` : hint;
+  };
   const number = <S extends Section, K extends keyof NonNullable<ModelSettings[S]>>(
     section: S,
     key: K,
@@ -171,7 +181,7 @@ export function ModelSettingsPage({
       key={`${section}.${String(key)}`}
       title={label}
       {...(help ? { help } : {})}
-      {...(unavailable(section, String(key)) ? { sub: unavailable(section, String(key)) } : {})}
+      {...reasonSub(section, String(key))}
       value={
         <SettingsInput
           aria-label={label}
@@ -263,7 +273,7 @@ export function ModelSettingsPage({
         key={`${section}.${String(key)}`}
         title={label}
         {...(help ? { help } : {})}
-        {...(unavailable(section, String(key)) ? { sub: unavailable(section, String(key)) } : {})}
+        {...reasonSub(section, String(key))}
         value={
           <SettingsSelect
             label={label}
@@ -295,9 +305,7 @@ export function ModelSettingsPage({
   ) => (
     <SettingsTextArea
       label={label}
-      hint={
-        unavailable(section, String(key)) ? `${hint} ${unavailable(section, String(key))}` : hint
-      }
+      hint={hintWithReason(hint, section, String(key))}
       disabled={pending || !supported(section, String(key))}
       value={
         ((settings?.[section] as Record<string, unknown> | undefined)?.[String(key)] as
@@ -329,7 +337,7 @@ export function ModelSettingsPage({
     return (
       <SettingsTextArea
         label={label}
-        hint={unavailable(section, key) ? `${hint} ${unavailable(section, key)}` : hint}
+        hint={hintWithReason(hint, section, key)}
         rows={3}
         disabled={pending || !supported(section, key)}
         value={listInputs[id] ?? current?.join('\n') ?? ''}
@@ -349,11 +357,7 @@ export function ModelSettingsPage({
     return (
       <SettingsTextArea
         label={label}
-        hint={
-          unavailable(section as Section, key!)
-            ? `${hint} ${unavailable(section as Section, key!)}`
-            : hint
-        }
+        hint={hintWithReason(hint, section as Section, key!)}
         rows={6}
         disabled={pending || !supported(section as Section, key!)}
         value={jsonInputs[id] ?? (current === undefined ? '' : JSON.stringify(current, null, 2))}
@@ -564,9 +568,7 @@ export function ModelSettingsPage({
                             ? contextShiftUnavailable
                             : 'Truncate middle keeps the initial tokens and recent context, discarding older tokens between them. Stop at context limit ends generation when the window fills. Applies on the next load.'
                         }
-                        {...(unavailable('load', 'contextShift')
-                          ? { sub: unavailable('load', 'contextShift') }
-                          : {})}
+                        {...reasonSub('load', 'contextShift')}
                         value={
                           <SettingsSelect
                             label="Context overflow"
@@ -843,9 +845,7 @@ export function ModelSettingsPage({
                     <InfoRow
                       title="Structured output"
                       help="Constrain the response to text, a JSON object or a JSON schema. JSON constraints cannot be combined with a grammar."
-                      {...(unavailable('generation', 'structuredOutput')
-                        ? { sub: unavailable('generation', 'structuredOutput') }
-                        : {})}
+                      {...reasonSub('generation', 'structuredOutput')}
                       value={
                         <SettingsSelect
                           label="Structured output"
