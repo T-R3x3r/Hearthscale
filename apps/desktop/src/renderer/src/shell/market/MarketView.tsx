@@ -393,9 +393,8 @@ function Install({
               <span className="hs-market-recommends">
                 <span>
                   {entry.name} installs these{' '}
-                  {recommended.every((r) => r.kind === 'plugin') ? 'plugins' : 'extensions'} too.
-                  Switch one off if you do not want it. {entry.name} may not work as well without
-                  it.
+                  {recommended.every((r) => r.kind === 'plugin') ? 'plugins' : 'extensions'}.
+                  Disable any you do not want to install. This may limit what {entry.name} can do.
                 </span>
                 {recommended.map((rec) => {
                   const off = cleared.includes(rec.id);

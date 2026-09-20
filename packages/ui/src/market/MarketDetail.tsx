@@ -95,8 +95,8 @@ export function MarketDetail({
             <aside className="hs-market-recommended">
               <h2>Also installed</h2>
               <p className="hs-market-note">
-                {entry.name} installs these {plural(recommended)} too. You can remove each one from
-                the install. {entry.name} may not work as well without them.
+                {entry.name} also installs these {plural(recommended)}. You can choose which of them
+                not to install. Without them, {entry.name} has limited capability.
               </p>
               {recommended.map((rec) =>
                 typeof rec === 'string' ? (
@@ -314,9 +314,9 @@ interface StripFact {
 }
 
 const SCANNED =
-  'Hearthscale examined this release automatically. It examined the files in the package, the code that the package imports, and the servers that the code connects to. No person has read the code.';
+  'Hearthscale examined this release automatically. It examined the files in the package, the code that the package imports, and the servers that the code connects to.';
 const VERIFIED =
-  'GitHub made this release again from its source code and got the same files. The code that you see on GitHub is the code that you install.';
+  'GitHub built this release from its published source code and got exactly the same files. Nothing hidden was added to the code, and anyone can read what it does.';
 
 /** The word for what an entry installs with: plugins where all of it is,
  *  extensions otherwise. */
