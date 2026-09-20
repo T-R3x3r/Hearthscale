@@ -3,12 +3,12 @@ import { CATEGORIES, PAYMENT_LABELS, type MarketEntry } from '@hearthscale/contr
 import { DocsMarkdown } from '../docs/DocsMarkdown.js';
 import { HelpTip } from '../settings.js';
 import { ChevronDownGlyph, ScanGlyph, VerifiedGlyph } from '../shell-icons.js';
-import { MARKET_KINDS, MarketRows, Link, kindLabel, type MarketLinking } from './MarketBrowse.js';
+import { MarketRows, Link, kindLabel, type MarketLinking } from './MarketBrowse.js';
 import { MarketMark } from './MarketMark.js';
 import { MarketShots } from './MarketShots.js';
 import { useEdges } from './edges.js';
 import { absoluteReadme, factLabel, factValue, recommendsOf } from './facts.js';
-import { usePalette, type Swatch } from './palette.js';
+import { usePalette, type Palette } from './palette.js';
 
 /**
  * One entry's page: a banner in the colours of the entry's own picture
@@ -44,27 +44,10 @@ export function MarketDetail({
   const linking = (hrefOf ? { hrefOf } : { onOpen }) as MarketLinking;
   const packaged = 'facts' in entry;
   const dated = 'publishedAt' in entry;
-  // The banner's colours: the picture's own, or the kind's hue for a
-  // picture without colour.
+  // The banner's colours are the picture's own; a picture without colour
+  // gets a grey wash at its own lightness.
   const palette = usePalette(entry);
-  const blobs =
-    palette === null
-      ? null
-      : blobsOf(
-          entry.id,
-          palette.length > 0
-            ? palette
-            : [
-                {
-                  hue: MARKET_KINDS.find((k) => k.id === entry.kind)!.hue,
-                  share: 1,
-                  x: 0.5,
-                  y: 0.5,
-                  spreadX: 0.5,
-                  spreadY: 0.5,
-                },
-              ],
-        );
+  const blobs = palette === null ? null : blobsOf(entry.id, palette);
   const recommended = recommendsOf(entry).map((id) => entries.find((e) => e.id === id) ?? id);
   const others = entries.filter(
     (e) => e.id !== entry.id && e.source.publisher === entry.source.publisher,
@@ -110,10 +93,10 @@ export function MarketDetail({
           </div>
           {recommended.length > 0 && (
             <aside className="hs-market-recommended">
-              <h2>Comes with</h2>
+              <h2>Also installed</h2>
               <p className="hs-market-note">
-                {entry.name} installs with these {plural(recommended)}. You can choose not to
-                install one, but {entry.name} may work less well without it.
+                {entry.name} installs these {plural(recommended)} too. You can remove each one from
+                the install. {entry.name} may not work as well without them.
               </p>
               {recommended.map((rec) =>
                 typeof rec === 'string' ? (
@@ -259,33 +242,57 @@ function Strip({ facts }: { facts: StripFact[] }) {
   );
 }
 
-/** The three blobs of the banner's wash, as the custom properties the
+/** The blobs of the banner's wash, as the custom properties the
  *  stylesheet draws them from. Each colour's blob stands at an angle
  *  about the column that its hue and the entry's id set, so two entries
- *  never wear the same arrangement; it is as strong as the colour's share
- *  and as wide and tall as the colour spreads in the picture. A picture
- *  with fewer than three colours lends its last one a neighbouring hue. */
-function blobsOf(id: string, swatches: Swatch[]): CSSProperties {
-  const three = [...swatches];
-  while (three.length < 3) {
-    const last = three[three.length - 1]!;
-    three.push({ ...last, hue: (last.hue + 28) % 360, share: last.share * 0.6 });
+ *  never wear the same arrangement; it carries the colour's own lightness
+ *  and chroma, is as strong as the colour's share, and as wide and tall
+ *  as the colour spreads in the picture. A picture with fewer than four
+ *  colours gets the last one again, a little lighter and a little darker
+ *  and turned a few degrees; a picture with none gets grey at its own
+ *  lightness. */
+function blobsOf(id: string, palette: Palette): CSSProperties {
+  const four = [...palette.swatches];
+  if (four.length === 0) {
+    four.push({
+      hue: 0,
+      lightness: palette.lightness,
+      chroma: 0,
+      share: 1,
+      x: 0.5,
+      y: 0.5,
+      spreadX: 0.5,
+      spreadY: 0.5,
+    });
+  }
+  while (four.length < 4) {
+    const last = four[four.length - 1]!;
+    const deeper = four.length % 2 === 1;
+    four.push({
+      ...last,
+      hue: (last.hue + (deeper ? 350 : 14)) % 360,
+      lightness: Math.min(1, Math.max(0, last.lightness + (deeper ? -0.18 : 0.12))),
+      chroma: last.chroma * (deeper ? 1.1 : 0.7),
+      share: last.share * 0.55,
+    });
   }
   let seed = 0;
   for (const ch of id) seed = (seed * 31 + ch.charCodeAt(0)) % 360;
   const vars: Record<string, string | number> = {};
-  three.forEach((s, i) => {
+  four.forEach((s, i) => {
     const n = i + 1;
-    const angle = ((s.hue + seed + i * 120) % 360) * (Math.PI / 180);
-    const reach = 220 + Math.min(1, s.share) * 200;
+    const angle = ((s.hue + seed + i * 97) % 360) * (Math.PI / 180);
+    const reach = 200 + Math.min(1, s.share) * 220;
     vars[`--b${n}-h`] = s.hue;
+    vars[`--b${n}-l`] = s.lightness.toFixed(3);
+    vars[`--b${n}-c`] = s.chroma.toFixed(3);
     vars[`--b${n}-x`] = `${Math.round(Math.cos(angle) * reach)}px`;
-    vars[`--b${n}-y`] = `${Math.round(14 + ((Math.sin(angle) + 1) / 2) * 60)}%`;
+    vars[`--b${n}-y`] = `${Math.round(12 + ((Math.sin(angle) + 1) / 2) * 64)}%`;
     vars[`--b${n}-w`] =
-      `${Math.round(400 + s.share * 300 + s.spreadX * 260 + Math.abs(Math.cos(angle)) * 160)}px`;
+      `${Math.round(360 + s.share * 300 + s.spreadX * 260 + Math.abs(Math.cos(angle)) * 200)}px`;
     vars[`--b${n}-t`] =
-      `${Math.round(250 + s.share * 160 + s.spreadY * 200 + Math.abs(Math.sin(angle)) * 140)}px`;
-    vars[`--b${n}-a`] = `${Math.round(38 + s.share * 44)}%`;
+      `${Math.round(220 + s.share * 160 + s.spreadY * 200 + Math.abs(Math.sin(angle)) * 180)}px`;
+    vars[`--b${n}-a`] = `${Math.round(36 + s.share * 46)}%`;
   });
   return vars as CSSProperties;
 }
@@ -307,9 +314,9 @@ interface StripFact {
 }
 
 const SCANNED =
-  'Hearthscale checked this release by machine: what the package holds, what its code imports, that it hides nothing, and that it names every server it talks to. No person has reviewed the code.';
+  'Hearthscale examined this release automatically. It examined the files in the package, the code that the package imports, and the servers that the code connects to. No person has read the code.';
 const VERIFIED =
-  'GitHub rebuilt this release from its source code and got the same files, so the code on GitHub is the code you install. The machine checks passed too.';
+  'GitHub made this release again from its source code and got the same files. The code that you see on GitHub is the code that you install.';
 
 /** The word for what an entry installs with: plugins where all of it is,
  *  extensions otherwise. */

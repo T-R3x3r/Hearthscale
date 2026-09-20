@@ -4598,13 +4598,19 @@ a.hs-docs-card:hover {
 .hs-market-banner {
   position: relative;
   isolation: isolate;
-  --wash-l: 0.83;
-  --wash-c: 0.09;
+  /* A blob's colour from its swatch: the lightness lifted into the wash's
+     range and the chroma softened, each scheme its own way. */
+  --wash-1: oklch(calc(0.7 + var(--b1-l) * 0.24) min(calc(var(--b1-c) * 0.65), 0.15) var(--b1-h));
+  --wash-2: oklch(calc(0.7 + var(--b2-l) * 0.24) min(calc(var(--b2-c) * 0.65), 0.15) var(--b2-h));
+  --wash-3: oklch(calc(0.7 + var(--b3-l) * 0.24) min(calc(var(--b3-c) * 0.65), 0.15) var(--b3-h));
+  --wash-4: oklch(calc(0.7 + var(--b4-l) * 0.24) min(calc(var(--b4-c) * 0.65), 0.15) var(--b4-h));
 }
 
 .hs-shell[data-theme='dark'] .hs-market-banner {
-  --wash-l: 0.42;
-  --wash-c: 0.08;
+  --wash-1: oklch(calc(0.26 + var(--b1-l) * 0.3) min(calc(var(--b1-c) * 0.6), 0.13) var(--b1-h));
+  --wash-2: oklch(calc(0.26 + var(--b2-l) * 0.3) min(calc(var(--b2-c) * 0.6), 0.13) var(--b2-h));
+  --wash-3: oklch(calc(0.26 + var(--b3-l) * 0.3) min(calc(var(--b3-c) * 0.6), 0.13) var(--b3-h));
+  --wash-4: oklch(calc(0.26 + var(--b4-l) * 0.3) min(calc(var(--b4-c) * 0.6), 0.13) var(--b4-h));
 }
 
 .hs-market-banner-art {
@@ -4615,17 +4621,22 @@ a.hs-docs-card:hover {
   background:
     radial-gradient(
       var(--b1-w) var(--b1-t) at calc(50% + var(--b1-x)) var(--b1-y),
-      color-mix(in oklch, oklch(var(--wash-l) var(--wash-c) var(--b1-h)) var(--b1-a), transparent),
+      color-mix(in oklch, var(--wash-1) var(--b1-a), transparent),
       transparent 70%
     ),
     radial-gradient(
       var(--b2-w) var(--b2-t) at calc(50% + var(--b2-x)) var(--b2-y),
-      color-mix(in oklch, oklch(var(--wash-l) var(--wash-c) var(--b2-h)) var(--b2-a), transparent),
+      color-mix(in oklch, var(--wash-2) var(--b2-a), transparent),
       transparent 70%
     ),
     radial-gradient(
       var(--b3-w) var(--b3-t) at calc(50% + var(--b3-x)) var(--b3-y),
-      color-mix(in oklch, oklch(var(--wash-l) var(--wash-c) var(--b3-h)) var(--b3-a), transparent),
+      color-mix(in oklch, var(--wash-3) var(--b3-a), transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      var(--b4-w) var(--b4-t) at calc(50% + var(--b4-x)) var(--b4-y),
+      color-mix(in oklch, var(--wash-4) var(--b4-a), transparent),
       transparent 70%
     );
   mask-image:
