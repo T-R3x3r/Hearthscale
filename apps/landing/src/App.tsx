@@ -35,6 +35,7 @@ import {
 import { Docs } from './docs/Docs.tsx';
 import { Publishing } from './Publishing.tsx';
 import { Marketplace, MarketplaceEntry } from './Marketplace.tsx';
+import { NotFound } from './NotFound.tsx';
 import { KIND_SEGMENTS, entryAt } from '@hearthscale/ui';
 
 /**
@@ -1046,18 +1047,6 @@ function Enterprise() {
           </form>
         )}
       </div>
-    </section>
-  );
-}
-
-function NotFound() {
-  return (
-    <section className="site-wrap site-missing">
-      <h1 className="site-h2">Page not found.</h1>
-      <p className="site-body">There is nothing at this address.</p>
-      <a href="/" className="site-glass-link">
-        Back to the front page
-      </a>
     </section>
   );
 }

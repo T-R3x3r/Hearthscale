@@ -1496,7 +1496,7 @@
   width: 420px;
   max-width: calc(100% - 48px);
   border-radius: var(--r-card);
-  background: var(--tipbg);
+  background: color-mix(in srgb, var(--win) 90%, var(--tipbg));
   backdrop-filter: var(--blur-overlay);
   -webkit-backdrop-filter: var(--blur-overlay);
   border: var(--bw) solid var(--tipline);
@@ -4598,15 +4598,13 @@ a.hs-docs-card:hover {
 .hs-market-banner {
   position: relative;
   isolation: isolate;
-  --wash-1: oklch(0.82 0.09 var(--h1));
-  --wash-2: oklch(0.84 0.08 var(--h2));
-  --wash-3: oklch(0.86 0.08 var(--h3));
+  --wash-l: 0.83;
+  --wash-c: 0.09;
 }
 
 .hs-shell[data-theme='dark'] .hs-market-banner {
-  --wash-1: oklch(0.42 0.08 var(--h1));
-  --wash-2: oklch(0.42 0.07 var(--h2));
-  --wash-3: oklch(0.4 0.07 var(--h3));
+  --wash-l: 0.42;
+  --wash-c: 0.08;
 }
 
 .hs-market-banner-art {
@@ -4616,18 +4614,18 @@ a.hs-docs-card:hover {
   opacity: 0;
   background:
     radial-gradient(
-      680px 420px at calc(50% - 340px) 18%,
-      color-mix(in oklch, var(--wash-1) 78%, transparent),
+      var(--b1-w) var(--b1-t) at calc(50% + var(--b1-x)) var(--b1-y),
+      color-mix(in oklch, oklch(var(--wash-l) var(--wash-c) var(--b1-h)) var(--b1-a), transparent),
       transparent 70%
     ),
     radial-gradient(
-      640px 400px at calc(50% + 320px) 8%,
-      color-mix(in oklch, var(--wash-2) 66%, transparent),
+      var(--b2-w) var(--b2-t) at calc(50% + var(--b2-x)) var(--b2-y),
+      color-mix(in oklch, oklch(var(--wash-l) var(--wash-c) var(--b2-h)) var(--b2-a), transparent),
       transparent 70%
     ),
     radial-gradient(
-      760px 380px at 50% 82%,
-      color-mix(in oklch, var(--wash-3) 60%, transparent),
+      var(--b3-w) var(--b3-t) at calc(50% + var(--b3-x)) var(--b3-y),
+      color-mix(in oklch, oklch(var(--wash-l) var(--wash-c) var(--b3-h)) var(--b3-a), transparent),
       transparent 70%
     );
   mask-image:
@@ -4647,10 +4645,15 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-banner-body {
-  display: flex;
-  align-items: flex-start;
-  gap: 28px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(128px, auto) auto;
+  column-gap: 28px;
   padding: 40px 0 32px;
+}
+
+.hs-market-banner-body > .hs-market-logo {
+  grid-row: 1 / 3;
 }
 
 .hs-market-banner-text {
@@ -4690,15 +4693,18 @@ a.hs-docs-card:hover {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 12px;
 }
 
 @media (width < 640px) {
   .hs-market-banner-body {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 18px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    row-gap: 18px;
     padding-top: 28px;
+  }
+
+  .hs-market-banner-body > .hs-market-logo {
+    grid-row: auto;
   }
 
   .hs-market-banner-text h1 {
@@ -5172,12 +5178,25 @@ a.hs-docs-card:hover {
   gap: 8px;
 }
 
-.hs-market-installed {
+.hs-shell .hs-market-installed {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px 0 12px;
+  font: inherit;
   font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.hs-market-installed > svg:first-child {
   color: var(--good);
+}
+
+.hs-market-installed > svg:last-child {
+  color: var(--dim);
 }
 
 .hs-market-recommends {

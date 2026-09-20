@@ -15,8 +15,8 @@ import type {
 import {
   Button,
   CheckGlyph,
-  CloseGlyph,
   DownloadGlyph,
+  GearGlyph,
   MarketBrowse,
   MarketControls,
   MarketDetail,
@@ -24,6 +24,7 @@ import {
   MarketMark,
   SettingsButton,
   ShellConfirm,
+  Toggle,
   SideNarrowGlyph,
   SideWideGlyph,
   Tip,
@@ -69,6 +70,8 @@ export function MarketView(props: {
   collapsed: boolean;
   onToggleCollapsed: () => void;
   onExternal: (url: string) => void;
+  /** Opens a settings page: an installed entry's own. */
+  onSettings: (page: string) => void;
   onClose: () => void;
 }) {
   const keyOverrides = useKeybindingOverrides();
@@ -181,6 +184,7 @@ export function MarketView(props: {
               fetchedAt={fetchedAt}
               installed={installed}
               onOpen={props.onOpen}
+              onSettings={props.onSettings}
               onExternal={props.onExternal}
             />
           ) : (
@@ -208,6 +212,7 @@ function Entry({
   fetchedAt,
   installed,
   onOpen,
+  onSettings,
   onExternal,
 }: {
   entry: MarketEntry;
@@ -217,6 +222,7 @@ function Entry({
   fetchedAt: string | null;
   installed: (entry: MarketEntry) => boolean;
   onOpen: (id: string | null) => void;
+  onSettings: (page: string) => void;
   onExternal: (url: string) => void;
 }) {
   const [readme, setReadme] = useState<string | null>(null);
@@ -241,6 +247,7 @@ function Entry({
           hostApi={hostApi}
           fetchedAt={fetchedAt}
           installed={installed}
+          onSettings={() => onSettings(settingsPageOf(entry))}
         />
       }
       readme={readme}
@@ -251,8 +258,28 @@ function Entry({
   );
 }
 
-/** The daemon's install control. A package's recommended companions
- *  install first unless cleared. */
+/** The settings page an installed entry is administered on. */
+function settingsPageOf(entry: MarketEntry): string {
+  return entry.kind === 'connector'
+    ? `connectors/${entry.id}`
+    : entry.kind === 'theme'
+      ? 'appearance'
+      : `p-${entry.id}`;
+}
+
+/** An installed entry, as a glass press that opens its settings page. */
+function Installed({ onSettings }: { onSettings: () => void }) {
+  return (
+    <button type="button" className="hs-glassbtn hs-market-installed" onClick={onSettings}>
+      <CheckGlyph size={12} />
+      Installed
+      <GearGlyph size={13} />
+    </button>
+  );
+}
+
+/** The daemon's install control. What comes with a package installs
+ *  first, once the dialog has confirmed it. */
 function Install({
   entry,
   entries,
@@ -260,6 +287,7 @@ function Install({
   hostApi,
   fetchedAt,
   installed,
+  onSettings,
 }: {
   entry: MarketEntry;
   entries: MarketEntry[];
@@ -267,6 +295,7 @@ function Install({
   hostApi: number | null;
   fetchedAt: string | null;
   installed: (entry: MarketEntry) => boolean;
+  onSettings: () => void;
 }) {
   const subscribe = useContext(PlatformEvents);
   const [phases, setPhases] = useState<Record<string, string>>({});
@@ -284,7 +313,7 @@ function Install({
     });
   }, [subscribe]);
 
-  if (entry.kind === 'theme') return <ThemeInstall entry={entry} />;
+  if (entry.kind === 'theme') return <ThemeInstall entry={entry} onSettings={onSettings} />;
 
   const apiLine =
     'api' in entry && hostApi !== null && entry.api !== hostApi
@@ -324,10 +353,7 @@ function Install({
       {apiLine ? (
         <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--warn)' }}>{apiLine}</span>
       ) : done ? (
-        <span className="hs-market-installed">
-          <CheckGlyph size={12} />
-          Installed
-        </span>
+        <Installed onSettings={onSettings} />
       ) : (
         <Button
           variant="gold"
@@ -366,7 +392,8 @@ function Install({
             body={
               <span className="hs-market-recommends">
                 <span>
-                  {entry.name} recommends these. They install first, unless you clear them.
+                  {entry.name} comes with these. Switch one off to leave it out; {entry.name} may
+                  work less well without it.
                 </span>
                 {recommended.map((rec) => {
                   const off = cleared.includes(rec.id);
@@ -374,12 +401,11 @@ function Install({
                     <span key={rec.id} className="hs-market-recommend" data-off={off || undefined}>
                       <MarketMark entry={rec} size={22} />
                       <span>{rec.name}</span>
-                      <SettingsButton
-                        icon={off ? <CheckGlyph size={11} /> : <CloseGlyph size={11} />}
-                        label={off ? 'Keep' : 'Clear'}
-                        onClick={() =>
+                      <Toggle
+                        checked={!off}
+                        onChange={(on) =>
                           setCleared((ids) =>
-                            off ? ids.filter((i) => i !== rec.id) : [...ids, rec.id],
+                            on ? ids.filter((i) => i !== rec.id) : [...ids, rec.id],
                           )
                         }
                       />
@@ -389,7 +415,7 @@ function Install({
               </span>
             }
             action={kept.length > 0 ? `Install ${kept.length + 1}` : 'Install'}
-            danger={false}
+            tone="gold"
             onConfirm={() => {
               setAsking(false);
               void install();
@@ -403,7 +429,13 @@ function Install({
 }
 
 /** The client's own install control for a theme. */
-function ThemeInstall({ entry }: { entry: Extract<MarketEntry, { kind: 'theme' }> }) {
+function ThemeInstall({
+  entry,
+  onSettings,
+}: {
+  entry: Extract<MarketEntry, { kind: 'theme' }>;
+  onSettings: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   useAppearance();
@@ -429,10 +461,7 @@ function ThemeInstall({ entry }: { entry: Extract<MarketEntry, { kind: 'theme' }
   return (
     <div className="hs-market-install">
       {mine && !update ? (
-        <span className="hs-market-installed">
-          <CheckGlyph size={12} />
-          Installed
-        </span>
+        <Installed onSettings={onSettings} />
       ) : (
         <SettingsButton
           strong

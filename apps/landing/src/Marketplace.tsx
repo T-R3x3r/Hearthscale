@@ -10,6 +10,15 @@ import {
   type MarketFilters,
 } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
+import { NotFound } from './NotFound.tsx';
+
+/** The kinds' lists, by the kind an address names. */
+const KINDS: Record<MarketEntry['kind'], string> = {
+  app: 'apps',
+  plugin: 'plugins',
+  connector: 'connectors',
+  theme: 'themes',
+};
 
 /**
  * The Marketplace on the site. The api fills the built frame on every
@@ -107,9 +116,13 @@ export function MarketplaceEntry({ path }: { path: string }) {
           />
         )}
         {data && !data.entry && (
-          <p className="site-tier-lead">
-            There is no {at.kind} named {at.id}.
-          </p>
+          <NotFound
+            what={`${at.kind} named ${at.id}`}
+            back={{
+              href: browsePath({ kind: at.kind, category: null, sort: 'name' }),
+              label: `Back to the ${KINDS[at.kind]}`,
+            }}
+          />
         )}
       </div>
     </section>

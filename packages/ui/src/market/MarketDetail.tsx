@@ -8,7 +8,7 @@ import { MarketMark } from './MarketMark.js';
 import { MarketShots } from './MarketShots.js';
 import { useEdges } from './edges.js';
 import { absoluteReadme, factLabel, factValue, recommendsOf } from './facts.js';
-import { usePalette } from './palette.js';
+import { usePalette, type Swatch } from './palette.js';
 
 /**
  * One entry's page: a banner in the colours of the entry's own picture
@@ -44,15 +44,27 @@ export function MarketDetail({
   const linking = (hrefOf ? { hrefOf } : { onOpen }) as MarketLinking;
   const packaged = 'facts' in entry;
   const dated = 'publishedAt' in entry;
-  // The banner's hues: the picture's own, or the kind's for a picture
-  // without colour.
+  // The banner's colours: the picture's own, or the kind's hue for a
+  // picture without colour.
   const palette = usePalette(entry);
-  const hues =
+  const blobs =
     palette === null
       ? null
-      : palette.length > 0
-        ? palette
-        : [MARKET_KINDS.find((k) => k.id === entry.kind)!.hue];
+      : blobsOf(
+          entry.id,
+          palette.length > 0
+            ? palette
+            : [
+                {
+                  hue: MARKET_KINDS.find((k) => k.id === entry.kind)!.hue,
+                  share: 1,
+                  x: 0.5,
+                  y: 0.5,
+                  spreadX: 0.5,
+                  spreadY: 0.5,
+                },
+              ],
+        );
   const recommended = recommendsOf(entry).map((id) => entries.find((e) => e.id === id) ?? id);
   const others = entries.filter(
     (e) => e.id !== entry.id && e.source.publisher === entry.source.publisher,
@@ -66,19 +78,8 @@ export function MarketDetail({
 
   return (
     <div className="hs-market hs-market-detail">
-      <div
-        className="hs-market-banner"
-        style={
-          hues === null
-            ? undefined
-            : ({
-                '--h1': hues[0],
-                '--h2': hues[1] ?? hues[0],
-                '--h3': hues[2] ?? hues[1] ?? hues[0],
-              } as CSSProperties)
-        }
-      >
-        <div className="hs-market-banner-art" data-shown={hues === null ? undefined : 'true'} />
+      <div className="hs-market-banner" style={blobs === null ? undefined : blobs}>
+        <div className="hs-market-banner-art" data-shown={blobs === null ? undefined : 'true'} />
         <div className="hs-market-banner-body">
           <MarketMark entry={entry} size={128} />
           <div className="hs-market-banner-text">
@@ -87,8 +88,8 @@ export function MarketDetail({
             <p className="hs-market-banner-who">
               {kindLabel(entry.kind)} by {entry.source.publisher}
             </p>
-            <div className="hs-market-banner-install">{install}</div>
           </div>
+          <div className="hs-market-banner-install">{install}</div>
         </div>
       </div>
 
@@ -109,8 +110,11 @@ export function MarketDetail({
           </div>
           {recommended.length > 0 && (
             <aside className="hs-market-recommended">
-              <h2>Recommends</h2>
-              <p className="hs-market-note">Installed first with {entry.name}, unless cleared.</p>
+              <h2>Comes with</h2>
+              <p className="hs-market-note">
+                Installed with {entry.name}. Each can be left out, but {entry.name} may work less
+                well without it.
+              </p>
               {recommended.map((rec) =>
                 typeof rec === 'string' ? (
                   <span key={rec} className="hs-market-recommended-row">
@@ -255,6 +259,37 @@ function Strip({ facts }: { facts: StripFact[] }) {
   );
 }
 
+/** The three blobs of the banner's wash, as the custom properties the
+ *  stylesheet draws them from. Each colour's blob stands at an angle
+ *  about the column that its hue and the entry's id set, so two entries
+ *  never wear the same arrangement; it is as strong as the colour's share
+ *  and as wide and tall as the colour spreads in the picture. A picture
+ *  with fewer than three colours lends its last one a neighbouring hue. */
+function blobsOf(id: string, swatches: Swatch[]): CSSProperties {
+  const three = [...swatches];
+  while (three.length < 3) {
+    const last = three[three.length - 1]!;
+    three.push({ ...last, hue: (last.hue + 28) % 360, share: last.share * 0.6 });
+  }
+  let seed = 0;
+  for (const ch of id) seed = (seed * 31 + ch.charCodeAt(0)) % 360;
+  const vars: Record<string, string | number> = {};
+  three.forEach((s, i) => {
+    const n = i + 1;
+    const angle = ((s.hue + seed + i * 120) % 360) * (Math.PI / 180);
+    const reach = 220 + Math.min(1, s.share) * 200;
+    vars[`--b${n}-h`] = s.hue;
+    vars[`--b${n}-x`] = `${Math.round(Math.cos(angle) * reach)}px`;
+    vars[`--b${n}-y`] = `${Math.round(14 + ((Math.sin(angle) + 1) / 2) * 60)}%`;
+    vars[`--b${n}-w`] =
+      `${Math.round(400 + s.share * 300 + s.spreadX * 260 + Math.abs(Math.cos(angle)) * 160)}px`;
+    vars[`--b${n}-t`] =
+      `${Math.round(250 + s.share * 160 + s.spreadY * 200 + Math.abs(Math.sin(angle)) * 140)}px`;
+    vars[`--b${n}-a`] = `${Math.round(38 + s.share * 44)}%`;
+  });
+  return vars as CSSProperties;
+}
+
 /** How many categories two entries share; none where either has none. */
 function shared(a: MarketEntry, b: MarketEntry): number {
   if (!('categories' in a) || !('categories' in b)) return 0;
@@ -272,9 +307,9 @@ interface StripFact {
 }
 
 const SCANNED =
-  'The release was unpacked and checked: the manifest against the facts the listing shows, every file against the archive rules, and the hosts the code names against what it discloses. Nobody has read the source.';
+  'Hearthscale unpacked this release and checked that it matches its listing and follows the rules. Nobody has read its source code.';
 const VERIFIED =
-  "GitHub's own runner checked the source out at this tag, built the package, and produced the same files as the release. The build is the source's.";
+  'GitHub built this release from its source code and got the same files. The code you can read is the code you install.';
 
 /** The facts the strip under the banner carries. */
 function strip(entry: MarketEntry): StripFact[] {

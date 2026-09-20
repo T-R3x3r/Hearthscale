@@ -4,17 +4,29 @@ import { BRAND_SVG } from '../brand-svg.js';
 import { pictureOf } from './MarketMark.js';
 
 /**
- * The hues of an entry's picture, for the banner behind its name: the
+ * The colours of an entry's picture, for the banner behind its name: the
  * picture is drawn small on a canvas and its coloured pixels are counted
  * by hue, weighted by how saturated they are. Up to three peaks come
- * back, strongest first; an empty list is a picture with no colour of its
- * own. A picture is read once per address.
+ * back, strongest first, each with its share of the colour, where in the
+ * picture it sits and how far it spreads; an empty list is a picture with
+ * no colour of its own. A picture is read once per address.
  */
+
+/** One colour of a picture: its hue, its share of all the colour, where
+ *  its pixels centre (0–1 across and down) and how far they spread (0–1). */
+export interface Swatch {
+  hue: number;
+  share: number;
+  x: number;
+  y: number;
+  spreadX: number;
+  spreadY: number;
+}
 
 const BINS = 24;
 const HUES = 3;
 const SAMPLE = 32;
-const read = new Map<string, Promise<number[]>>();
+const read = new Map<string, Promise<Swatch[]>>();
 
 /** The picture's address, or null for an entry with no picture. */
 function addressOf(entry: MarketEntry): string | null {
@@ -26,10 +38,10 @@ function addressOf(entry: MarketEntry): string | null {
   return icon ? perScheme(icon).light : null;
 }
 
-function huesOf(address: string): Promise<number[]> {
+function swatchesOf(address: string): Promise<Swatch[]> {
   const held = read.get(address);
   if (held) return held;
-  const reading = new Promise<number[]>((resolve) => {
+  const reading = new Promise<Swatch[]>((resolve) => {
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.onerror = () => resolve([]);
@@ -57,34 +69,55 @@ function huesOf(address: string): Promise<number[]> {
 /** The hue peaks of the pixels, in OKLCH, which is the space the banner
  *  names its colours in: each bin's weight is the chroma of the pixels in
  *  it, and a peak is a bin heavier than its neighbours and at least a
- *  fifth as heavy as the heaviest. */
-function peaks(pixels: Uint8ClampedArray): number[] {
+ *  fifth as heavy as the heaviest. A peak's place and spread are the mean
+ *  and the deviation of its pixels' positions. */
+function peaks(pixels: Uint8ClampedArray): Swatch[] {
   const weight = new Float64Array(BINS);
-  const sum = new Float64Array(BINS);
+  const hueSum = new Float64Array(BINS);
+  const xSum = new Float64Array(BINS);
+  const ySum = new Float64Array(BINS);
+  const xSquares = new Float64Array(BINS);
+  const ySquares = new Float64Array(BINS);
+  let total = 0;
   for (let i = 0; i < pixels.length; i += 4) {
     const alpha = pixels[i + 3]! / 255;
     if (alpha < 0.5) continue;
     const { lightness, chroma, hue } = oklch(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!);
     if (chroma < 0.04 || lightness < 0.1 || lightness > 0.97) continue;
+    const pixel = i / 4;
+    const x = (pixel % SAMPLE) / (SAMPLE - 1);
+    const y = Math.floor(pixel / SAMPLE) / (SAMPLE - 1);
     const bin = Math.floor(hue / (360 / BINS)) % BINS;
-    weight[bin]! += chroma * alpha;
-    sum[bin]! += hue * chroma * alpha;
+    const w = chroma * alpha;
+    weight[bin]! += w;
+    hueSum[bin]! += hue * w;
+    xSum[bin]! += x * w;
+    ySum[bin]! += y * w;
+    xSquares[bin]! += x * x * w;
+    ySquares[bin]! += y * y * w;
+    total += w;
   }
   const heaviest = Math.max(...weight);
   if (heaviest === 0) return [];
-  const found: { hue: number; weight: number }[] = [];
+  const found: Swatch[] = [];
   for (let bin = 0; bin < BINS; bin++) {
     const w = weight[bin]!;
     const before = weight[(bin + BINS - 1) % BINS]!;
     const after = weight[(bin + 1) % BINS]!;
     if (w >= heaviest / 5 && w >= before && w > after) {
-      found.push({ hue: sum[bin]! / w, weight: w });
+      const x = xSum[bin]! / w;
+      const y = ySum[bin]! / w;
+      found.push({
+        hue: Math.round(hueSum[bin]! / w),
+        share: w / total,
+        x,
+        y,
+        spreadX: Math.sqrt(Math.max(0, xSquares[bin]! / w - x * x)) * 2,
+        spreadY: Math.sqrt(Math.max(0, ySquares[bin]! / w - y * y)) * 2,
+      });
     }
   }
-  return found
-    .sort((a, b) => b.weight - a.weight)
-    .slice(0, HUES)
-    .map((f) => Math.round(f.hue));
+  return found.sort((a, b) => b.share - a.share).slice(0, HUES);
 }
 
 /** One sRGB pixel in OKLCH: lightness 0–1, chroma, and the hue in degrees. */
@@ -106,22 +139,22 @@ function oklch(r8: number, g8: number, b8: number) {
   return { lightness, chroma: Math.hypot(a, bb), hue };
 }
 
-/** The hues of the entry's picture once read, null until then, and an
+/** The colours of the entry's picture once read, null until then, and an
  *  empty list for a picture with no colour or for an entry with none. */
-export function usePalette(entry: MarketEntry): number[] | null {
+export function usePalette(entry: MarketEntry): Swatch[] | null {
   const address = addressOf(entry);
-  const [hues, setHues] = useState<number[] | null>(address === null ? [] : null);
+  const [swatches, setSwatches] = useState<Swatch[] | null>(address === null ? [] : null);
   useEffect(() => {
     if (address === null) {
-      setHues([]);
+      setSwatches([]);
       return;
     }
     let live = true;
-    setHues(null);
-    void huesOf(address).then((found) => live && setHues(found));
+    setSwatches(null);
+    void swatchesOf(address).then((found) => live && setSwatches(found));
     return () => {
       live = false;
     };
   }, [address]);
-  return hues;
+  return swatches;
 }

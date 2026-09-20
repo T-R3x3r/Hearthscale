@@ -1518,6 +1518,7 @@ export function Shell() {
                     collapsed={collapsed}
                     onToggleCollapsed={() => setCollapsed((c) => !c)}
                     onExternal={(url) => void window.hearthscale.openExternal(url)}
+                    onSettings={(page) => openSettings(page)}
                     onClose={closeMarket}
                   />
                 </PlatformEvents.Provider>
