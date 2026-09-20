@@ -30,9 +30,9 @@ Commit the package and its listing files: a README, icon and optional screenshot
 
 ### Create a release
 
-Run **hearthscale pack** for the package. Attach the resulting **<id>-<version>.zip** to a GitHub release.
+Commit your changes, then run **hearthscale publish** in the package folder. It packs the package, tags the commit with the manifest's version, pushes the tag and creates the GitHub release with the zip attached. It needs the [GitHub CLI](https://cli.github.com/) signed in to your account.
 
-Use the manifest's exact version as the release tag. For version **1.2.0**, the tag is **1.2.0**, without a **v** prefix. Publish a regular release; drafts and pre-releases are not listed.
+To make the release by hand instead, run **hearthscale pack** and attach the resulting **<id>-<version>.zip** to a GitHub release. Use the manifest's exact version as the release tag. For version **1.2.0**, the tag is **1.2.0**, without a **v** prefix. Publish a regular release; drafts and pre-releases are not listed.
 
 A repository with several packages attaches one zip per package. See [multiple packages](/docs/developers/publish/packaging#several).
 :::

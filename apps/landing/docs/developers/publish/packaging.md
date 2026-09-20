@@ -104,12 +104,12 @@ See [Make a theme](/docs/app/extend/themes) for the stylesheet format.
 
 Commit these files beside the package's manifest. The listing reads them at the release tag.
 
-| File         | Requirement                                                                                                                                                          |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Icon         | icon.svg, icon.png or a file under assets/, up to 256 KiB each. An app names its icon, or one per colour scheme, in the manifest; a theme uses icon.svg or icon.png. |
-| README.md    | Describe the extension, setup and any payment or account requirements.                                                                                               |
-| screenshots/ | PNG, JPEG or WebP images, up to 2 MiB each. The first ten files in name order are considered.                                                                        |
-| LICENSE      | Keep this at the repository root so GitHub can identify it.                                                                                                          |
+| File         | Requirement                                                                                                                                                                |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Icon         | icon.svg, icon.png or a file under assets/, up to 256 KiB each. An app names its icon, or one per colour scheme, in the manifest; a theme uses icon.svg or icon.png.       |
+| README.md    | Describe the extension, setup and any payment or account requirements. Give each code block a language after its opening fence, so the page and AI agents read it as code. |
+| screenshots/ | PNG, JPEG or WebP images, up to 2 MiB each. The first ten files in name order are considered.                                                                              |
+| LICENSE      | Keep this at the repository root so GitHub can identify it.                                                                                                                |
 
 Oversized screenshots are skipped with a warning. Name the files in the order you want people to see them. Include clear product images without credentials or private work.
 
