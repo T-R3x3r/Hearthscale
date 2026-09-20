@@ -6,8 +6,8 @@ import { pictureOf } from './MarketMark.js';
 /**
  * The colours of an entry's picture, for the banner behind its name: the
  * picture is drawn small on a canvas and its coloured pixels are counted
- * by hue, weighted by how saturated they are. Up to three peaks come
- * back, strongest first, each with its share of the colour, where in the
+ * by hue, weighted by how saturated they are. Up to four peaks come back,
+ * strongest first, each with its share of the colour, where in the
  * picture it sits and how far it spreads; an empty list is a picture with
  * no colour of its own. A picture is read once per address.
  */

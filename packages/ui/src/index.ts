@@ -217,7 +217,12 @@ export {
 export { DocsMarkdown } from './docs/DocsMarkdown.js';
 export { DocsPager, DocsUpdated, type DocsNeighbour } from './docs/DocsFoot.js';
 export { DocsIcon } from './docs/icons.js';
-export { MarketBrowse, MarketControls, type MarketFilters } from './market/MarketBrowse.js';
+export {
+  MARKET_KINDS,
+  MarketBrowse,
+  MarketControls,
+  type MarketFilters,
+} from './market/MarketBrowse.js';
 export { MarketDetail } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
 export { useAdaptiveGlass } from './adaptive.js';

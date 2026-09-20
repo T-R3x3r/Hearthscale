@@ -1,10 +1,9 @@
 /**
- * The connector supervisor: install once,
- * authorize per app. Each connector is one configured MCP server the
- * daemon owns for the whole install — `<data>/connectors.json` holds the
- * registry, `<data>/connector-grants.json` the attachments and the
- * pinned tool set. A connector is attached to an app by the user,
- * a client, a transport or a token.
+ * The connector supervisor: install once, authorize per app. Each connector
+ * is one configured MCP server the daemon owns for the whole install —
+ * `<data>/connectors.json` holds the registry, `<data>/connector-
+ * grants.json` the attachments and the pinned tool set. A connector is
+ * attached to an app by the user, a client, a transport or a token.
  *
  * Every connector tool is outbound; the binding the user made is the
  * durable grant that buys its silence. Two things still wait on a card

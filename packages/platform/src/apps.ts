@@ -1,8 +1,8 @@
 /**
- * The app supervisor: finds app folders, holds the
- * catalog, forks one host per running app behind the Node permission
- * fence, believes each manifest's consented facts, and answers the
- * runtime capabilities an app's `ctx` reaches over the fork channel.
+ * The app supervisor: finds app folders, holds the catalog, forks one host
+ * per running app behind the Node permission fence, believes each manifest's
+ * consented facts, and answers the runtime capabilities an app's `ctx`
+ * reaches over the fork channel.
  *
  * A folder that appears is found, not installed: it needs an enable card.
  * A changed manifest is a changed consent: additions to the consented

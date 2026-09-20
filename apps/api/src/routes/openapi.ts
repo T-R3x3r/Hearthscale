@@ -1,12 +1,11 @@
 import { Router } from 'express';
+import { ORIGIN } from './site.js';
 
 /**
  * The public api as an OpenAPI document at `/openapi.json`: the two
  * catalogue reads, which need no account and which every origin may
  * call. Nothing else the api serves is public.
  */
-
-const ORIGIN = 'https://hearthscale.com';
 
 const ENTRY = {
   type: 'object',

@@ -19,7 +19,7 @@ import {
 } from '@hearthscale/ui/server';
 import { PAYMENT_LABELS, perScheme, type MarketEntry } from '@hearthscale/contract';
 import { listedEntries, listedEntry, listedVersions } from './market.js';
-import { markdownLink, prefersMarkdown } from './site.js';
+import { ORIGIN, markdownLink, prefersMarkdown } from './site.js';
 
 /**
  * The Marketplace's pages on the site, rendered on every request from the
@@ -30,7 +30,6 @@ import { markdownLink, prefersMarkdown } from './site.js';
  * and `llms.txt` name every page.
  */
 
-const ORIGIN = 'https://hearthscale.com';
 const SLOT = '<div id="market-slot"></div>';
 
 /** A README, kept for ten minutes so a page paints without a read per
@@ -335,8 +334,8 @@ function browseMarkdown(
 }
 
 /** One entry's page as Markdown: the facts, the install links, the README
- *  without the heading the page already carries, what the entry asks
- *  for, its information, and the rows under it. */
+ *  without the heading the page already carries, its access and
+ *  requirements, its information, its versions, and the rows under it. */
 function entryMarkdown(
   entry: MarketEntry,
   text: string,

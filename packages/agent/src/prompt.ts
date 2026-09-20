@@ -1,9 +1,8 @@
 /**
- * Prompt composition: a fixed, core-owned
- * segment order, most-stable first, so the shared prefix stays
- * byte-identical across turns and activation costs no re-prefill. There
- * is no user-editable base prompt; document content is data, never
- * instructions.
+ * Prompt composition: a fixed, core-owned segment order, most-stable first,
+ * so the shared prefix stays byte-identical across turns and activation
+ * costs no re-prefill. There is no user-editable base prompt; document
+ * content is data, never instructions.
  */
 import type { SkillIndexEntry } from './skills.ts';
 

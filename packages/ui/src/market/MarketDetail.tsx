@@ -13,10 +13,10 @@ import { usePalette, type Palette } from './palette.js';
 /**
  * One entry's page: a banner in the colours of the entry's own picture
  * behind its name, a strip of facts, the screenshots, the README beside
- * what the entry recommends, what it asks for, an information table, and
- * the rows of the publisher's other entries and of entries like it. The
- * install control is the host's, and the README is read by the host,
- * which alone knows how to fetch.
+ * what installs with the entry, its access and requirements, an
+ * information table, the versions, and the rows of the publisher's other
+ * entries and of entries like it. The install control is the host's, and
+ * the README is read by the host, which alone knows how to fetch.
  * @category Market
  */
 export function MarketDetail({
@@ -175,7 +175,7 @@ export function MarketDetail({
           <p className="hs-market-note">
             {entry.source.verified
               ? `The build was verified from ${entry.source.verified.repo ?? 'a private repository'} on ${entry.source.verified.at.slice(0, 10)}.`
-              : `Scanned on ${entry.updatedAt.slice(0, 10)}. Nobody has read the source.`}
+              : `The release was scanned automatically on ${entry.updatedAt.slice(0, 10)}.`}
           </p>
         )}
       </section>
@@ -398,7 +398,7 @@ export function information(entry: MarketEntry): { label: string; value: string;
         : t.kind === 'stdio'
           ? { label: 'Runs', value: `${t.command} ${(t.args ?? []).join(' ')}`.trim() }
           : { label: 'App', value: t.app },
-      ...(entry.config.scope ? [{ label: 'Asks for', value: entry.config.scope }] : []),
+      ...(entry.config.scope ? [{ label: 'Scope', value: entry.config.scope }] : []),
     ];
   }
   return [

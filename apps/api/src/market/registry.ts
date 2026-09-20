@@ -20,10 +20,9 @@ import { scanAsset } from './scan.js';
 import { dispatchVerify, readVerifications } from './verify.js';
 
 /**
- * The registry: a repository
- * becomes one entry per package it releases, a five-minute conditional
- * poll notices a release, and a scan that fails withholds that version
- * and leaves the listed one standing.
+ * The registry: a repository becomes one entry per package it releases, a
+ * five-minute conditional poll notices a release, and a scan that fails
+ * withholds that version and leaves the listed one standing.
  */
 
 const POLL_MS = 5 * 60 * 1000;

@@ -1,8 +1,7 @@
 /**
- * The `hearthscale` CLI: the developer loop and
- * the person-run checks. It finds the running daemon through the
- * discovery file and the keychain token; `dev` starts a scratch daemon
- * when none runs.
+ * The `hearthscale` CLI: the developer loop and the person-run checks. It
+ * finds the running daemon through the discovery file and the keychain
+ * token; `dev` starts a scratch daemon when none runs.
  *
  *   hearthscale dev [dir]              dev-link an app folder, rebuild and re-link on change
  *   hearthscale pack [dir]             the release zips of an app, a theme or a folder of them, the tag and the facts each listing publishes
@@ -26,8 +25,6 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { zipSync } from 'fflate';
-
-const execFile = promisify(execFileCallback);
 import {
   KeychainSecretStore,
   inferenceDataRoot,
@@ -48,6 +45,8 @@ import {
   type AccountState,
   type HealthStatus,
 } from '@hearthscale/contract';
+
+const execFile = promisify(execFileCallback);
 
 const [, , command, ...args] = process.argv;
 
@@ -318,11 +317,11 @@ async function runIn(cwd: string, program: string, ...argv: string[]): Promise<s
 }
 
 /** `hearthscale publish`: the release in one step. The folder is packed;
- *  the repository must be clean, on a commit the remote holds, and carry
- *  no tag of the version yet; then the commit is tagged with the version,
- *  the tag pushed, and the GitHub release created with every zip as its
- *  asset, through the GitHub CLI signed in as the publisher. The registry
- *  lists the release on its next poll. */
+ *  the repository must be clean and carry no tag of the version yet; then
+ *  the branch is pushed, the commit tagged with the version, the tag
+ *  pushed, and the GitHub release created with every zip as its asset,
+ *  through the GitHub CLI signed in as the publisher. The registry lists
+ *  the release on its next poll. */
 async function publish(): Promise<void> {
   const source = resolve(args[0] ?? '.');
   await runIn(source, 'gh', '--version').catch(() => {

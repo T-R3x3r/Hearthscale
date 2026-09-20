@@ -23,7 +23,8 @@ const PAGES = [
   { path: '/enterprise', file: 'enterprise' },
 ];
 
-const ORIGIN = 'https://hearthscale.com';
+/** The site's public origin, as its absolute addresses name it. */
+export const ORIGIN = 'https://hearthscale.com';
 
 /** The `Link` header that names a page's Markdown twin, beside the
  *  `<link rel="alternate">` in its head. */

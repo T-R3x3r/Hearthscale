@@ -1,11 +1,10 @@
 /**
- * The marketplace: one catalogue of four
- * kinds — an app, a plugin, a connector and a theme — the categories a
- * listing may name, the payment kinds it discloses, and the theme
- * manifest with the lint every theme sheet must pass. The api writes the
- * catalogue, the daemon and the client read it, and the packer, the
- * scanner and the client all validate a theme through the one parser and
- * the one lint here.
+ * The marketplace: one catalogue of four kinds — an app, a plugin, a
+ * connector and a theme — the categories a listing may name, the payment
+ * kinds it discloses, and the theme manifest with the lint every theme sheet
+ * must pass. The api writes the catalogue, the daemon and the client read
+ * it, and the packer, the scanner and the client all validate a theme
+ * through the one parser and the one lint here.
  */
 
 import { APP_ID_PATTERN, type Schemed } from './app.ts';

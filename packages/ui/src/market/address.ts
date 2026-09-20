@@ -5,8 +5,9 @@ import type { MarketFilters } from './MarketBrowse.js';
  * The store's addresses on the site: the browse screen at `/marketplace`,
  * a kind at `/marketplace/apps`, `/plugins`, `/connectors` or `/themes`,
  * the category and the sort in the query, and one entry under its kind's
- * list at `/marketplace/apps/<id>`. The api renders a page from an address and the site
- * hydrates it from the same address, through these functions.
+ * list at `/marketplace/apps/<id>`. The api renders a page from an
+ * address and the site hydrates it from the same address, through these
+ * functions.
  */
 
 const KIND_PATHS: Record<string, MarketFilters['kind']> = {

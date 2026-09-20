@@ -1,8 +1,8 @@
 /**
- * The account link client:
- * this platform's half of a device link. The linked identity is the
- * machine's iroh key, and the endpoint id the row names is derived from
- * the same 32 bytes with `node:crypto` — so linking binds no listener.
+ * The account link client: this platform's half of a device link. The linked
+ * identity is the machine's iroh key, and the endpoint id the row names is
+ * derived from the same 32 bytes with `node:crypto` — so linking binds no
+ * listener.
  *
  * Linking grants nothing: the token it earns lists the account's devices
  * and unlinks this one, and nothing local depends on an account.

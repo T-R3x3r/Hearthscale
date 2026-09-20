@@ -5255,7 +5255,6 @@ a.hs-docs-card:hover {
   color: var(--text);
 }
 
-.hs-market-recommend > .hs-settings-button,
 .hs-market-recommend > button {
   margin-left: auto;
 }

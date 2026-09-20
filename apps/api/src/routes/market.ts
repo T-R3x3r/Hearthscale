@@ -11,10 +11,9 @@ import { appInstallUrl, canVerify, dispatchVerify, readVerifications } from '../
 import { repoName } from '../market/github.js';
 
 /**
- * The catalogue: the listed entries,
- * the publisher's own rows under the session, and the admin's rows. The
- * catalogue is public and every origin may read it, since the desktop's
- * renderer reads it too.
+ * The catalogue: the listed entries, the publisher's own rows under the
+ * session, and the admin's rows. The catalogue is public and every origin
+ * may read it, since the desktop's renderer reads it too.
  */
 export const marketRouter: Router = Router();
 

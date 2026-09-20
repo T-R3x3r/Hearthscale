@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  MARKET_KINDS,
   MarketBrowse,
   MarketDetail,
   MarketOpenInClient,
@@ -11,14 +12,6 @@ import {
 } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
 import { NotFound } from './NotFound.tsx';
-
-/** The kinds' lists, by the kind an address names. */
-const KINDS: Record<MarketEntry['kind'], string> = {
-  app: 'apps',
-  plugin: 'plugins',
-  connector: 'connectors',
-  theme: 'themes',
-};
 
 /**
  * The Marketplace on the site. The api fills the built frame on every
@@ -133,7 +126,7 @@ export function MarketplaceEntry({ path }: { path: string }) {
             what={`${at.kind} named ${at.id}`}
             back={{
               href: browsePath({ kind: at.kind, category: null, sort: 'name' }),
-              label: `Back to the ${KINDS[at.kind]}`,
+              label: `Back to the ${MARKET_KINDS.find((k) => k.id === at.kind)!.label.toLowerCase()}`,
             }}
           />
         )}

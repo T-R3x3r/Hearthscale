@@ -126,10 +126,9 @@ export type LinkedDeviceKind = 'platform' | 'inference';
 
 /**
  * The directory service: one row per iroh device linked to an account.
- * Discovery only — a listing here grants
- * nothing; the device-side grant check and consent card still gate every
- * connection. No `last_seen_at`: a timestamp that leaves the machine is
- * telemetry.
+ * Discovery only — a listing here grants nothing; the device-side grant
+ * check and consent card still gate every connection. No `last_seen_at`: a
+ * timestamp that leaves the machine is telemetry.
  */
 export const linkedDevice = hs.table(
   'linked_device',
