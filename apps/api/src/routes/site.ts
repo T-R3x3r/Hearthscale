@@ -21,8 +21,16 @@ const PAGES = [
   { path: '/enterprise', file: 'enterprise' },
 ];
 
+const ORIGIN = 'https://hearthscale.com';
+
+/** The `Link` header that names a page's Markdown twin, beside the
+ *  `<link rel="alternate">` in its head. */
+export function markdownLink(url: string): string {
+  return `<${url}>; rel="alternate"; type="text/markdown"`;
+}
+
 /** Whether the Accept header ranks Markdown ahead of HTML. */
-function prefersMarkdown(accept: string | undefined): boolean {
+export function prefersMarkdown(accept: string | undefined): boolean {
   const types = (accept ?? '').split(',').map((entry) => entry.trim().split(';')[0]);
   const markdown = types.indexOf('text/markdown');
   const html = types.indexOf('text/html');
@@ -44,7 +52,9 @@ export function siteRouter(dist: string): Router {
   for (const { path, file } of PAGES) {
     router.get(path, (req, res) => {
       res.setHeader('Vary', 'Accept');
-      res.sendFile(join(dist, `${file}.${prefersMarkdown(req.get('accept')) ? 'md' : 'html'}`));
+      const markdown = prefersMarkdown(req.get('accept'));
+      if (!markdown) res.setHeader('Link', markdownLink(`${ORIGIN}${path}.md`));
+      res.sendFile(join(dist, `${file}.${markdown ? 'md' : 'html'}`));
     });
     const aliases = path === '/' ? ['/index.html'] : [`${path}/`, `${path}.html`];
     for (const alias of aliases) router.get(alias, (_req, res) => res.redirect(301, path));
@@ -68,7 +78,9 @@ export function siteRouter(dist: string): Router {
     const file = join(dist, 'docs', `${req.params[0]}.html`);
     if (!existsSync(file)) return next();
     res.setHeader('Vary', 'Accept');
-    res.sendFile(prefersMarkdown(req.get('accept')) ? file.replace(/\.html$/, '.md') : file);
+    const markdown = prefersMarkdown(req.get('accept'));
+    if (!markdown) res.setHeader('Link', markdownLink(`${ORIGIN}/docs/${req.params[0]}.md`));
+    res.sendFile(markdown ? file.replace(/\.html$/, '.md') : file);
   });
 
   // Built assets carry a content hash in their name, so they never change

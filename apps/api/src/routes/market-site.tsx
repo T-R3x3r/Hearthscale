@@ -19,6 +19,7 @@ import {
 } from '@hearthscale/ui/server';
 import { PAYMENT_LABELS, perScheme, type MarketEntry } from '@hearthscale/contract';
 import { listedEntries, listedEntry } from './market.js';
+import { markdownLink, prefersMarkdown } from './site.js';
 
 /**
  * The Marketplace's pages on the site, rendered on every request from the
@@ -105,14 +106,6 @@ function fill(
     );
 }
 
-/** Whether the Accept header ranks Markdown ahead of HTML. */
-function prefersMarkdown(accept: string | undefined): boolean {
-  const types = (accept ?? '').split(',').map((entry) => entry.trim().split(';')[0]);
-  const markdown = types.indexOf('text/markdown');
-  const html = types.indexOf('text/html');
-  return markdown !== -1 && (html === -1 || markdown < html);
-}
-
 /** The router over the built site's two frames. */
 export function marketSiteRouter(dist: string): Router {
   const frames = {
@@ -154,6 +147,7 @@ export function marketSiteRouter(dist: string): Router {
       />,
     );
     res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Link', markdownLink(`${ORIGIN}${path}.md`));
     res.type('html');
     const listed =
       filters.kind === 'all' ? entries : entries.filter((e) => e.kind === filters.kind);
@@ -221,6 +215,7 @@ export function marketSiteRouter(dist: string): Router {
         />,
       );
       res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Link', markdownLink(`${ORIGIN}${entryHref(entry)}.md`));
       res.type('html');
       res.send(
         fill(
@@ -254,7 +249,7 @@ export function marketSiteRouter(dist: string): Router {
         .join('\n');
       res.type('text/plain');
       res.send(
-        `${llms.trimEnd()}\n\n## Marketplace\n\nEvery page below is also plain Markdown at its address with \`.md\` appended.\n\n- [Marketplace - Hearthscale](${ORIGIN}/marketplace): Apps, plugins, connectors and themes for Hearthscale.\n${kinds}\n\n### Entries\n\n${rows}\n`,
+        `${llms.trimEnd()}\n\n## API\n\n- [OpenAPI description](${ORIGIN}/openapi.json): the public catalogue routes, \`GET /api/market\` and \`GET /api/market/{id}\`.\n\n## Marketplace\n\nEvery page below is also plain Markdown at its address with \`.md\` appended.\n\n- [Marketplace - Hearthscale](${ORIGIN}/marketplace): Apps, plugins, connectors and themes for Hearthscale.\n${kinds}\n\n### Entries\n\n${rows}\n`,
       );
     })().catch(next);
   });

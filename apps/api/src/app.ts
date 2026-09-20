@@ -18,6 +18,7 @@ import { docsFeedbackRouter } from './routes/docs-feedback.js';
 import { enterpriseRouter } from './routes/enterprise.js';
 import { marketRouter } from './routes/market.js';
 import { marketSiteRouter } from './routes/market-site.js';
+import { openapiRouter } from './routes/openapi.js';
 import { siteRouter } from './routes/site.js';
 
 export function createApp(): Express {
@@ -81,6 +82,7 @@ export function createApp(): Express {
   // catalogue on every request; then the site takes every path the api does
   // not: its pages, its files, and its own 404.
   if (config.frontendDist) {
+    app.use(openapiRouter);
     app.use(marketSiteRouter(config.frontendDist));
     app.use(siteRouter(config.frontendDist));
   }

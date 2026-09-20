@@ -29,6 +29,7 @@ const TEAM_SIZES = [
 enterpriseRouter.post('/enterprise/request', async (req, res) => {
   if (!hasInbox()) return res.status(503).json({ ok: false, error: 'Requests are not taken' });
   if (throttled(req.ip ?? 'unknown')) {
+    res.setHeader('Retry-After', '60');
     return res.status(429).json({ ok: false, error: 'Too many requests; wait a minute' });
   }
   const body = req.body as Record<string, unknown> | undefined;

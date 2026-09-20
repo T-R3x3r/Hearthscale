@@ -17,6 +17,7 @@ docsFeedbackRouter.post('/docs/feedback', async (req, res) => {
   const db = getDb();
   if (!db) return res.status(503).json({ ok: false, error: 'Feedback is not taken' });
   if (throttled(req.ip ?? 'unknown')) {
+    res.setHeader('Retry-After', '60');
     return res.status(429).json({ ok: false, error: 'Too many requests; wait a minute' });
   }
   const body = req.body as Record<string, unknown> | undefined;
