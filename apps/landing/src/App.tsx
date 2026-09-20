@@ -341,18 +341,16 @@ function Statement() {
 }
 
 function Row({
-  id,
   flip = false,
   title,
   children,
 }: {
-  id?: string;
   flip?: boolean;
   title: string;
   children: ReactNode;
 }) {
   return (
-    <article id={id} className="site-row site-reveal" data-flip={flip}>
+    <article className="site-row site-reveal" data-flip={flip}>
       <div className="site-row-copy">
         <h3 className="site-h3 site-reveal-item">{title}</h3>
         <p
@@ -374,10 +372,10 @@ function Row({
 function Rows() {
   return (
     <section className="site-wrap site-rows">
-      <Row id="apps" title="Apps, not a chat box.">
+      <Row title="Apps, not a chat box.">
         Install apps from the Marketplace. Each one brings its own tools, and asks before it acts.
       </Row>
-      <Row id="models" flip title="The model in the next room.">
+      <Row flip title="The model in the next room.">
         Put Hearthscale Server on the machine with the graphics card. Use it from every computer you
         own.
       </Row>
@@ -419,8 +417,8 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
         <div className="site-footer-col">
           <strong>Product</strong>
           <a href="/download">Download</a>
-          <a href="/#apps">Apps</a>
-          <a href="/#models">Models</a>
+          <a href="/marketplace">Marketplace</a>
+          <a href="/docs/app/extend/models">Models</a>
           <a href="/pricing">Pricing</a>
         </div>
         <div className="site-footer-col">
