@@ -226,7 +226,11 @@ async function tell(userId: string, id: string, version: string, findings: ScanF
     who.email,
     `${id} ${version} was not listed`,
     `The release ${version} of ${id} did not pass the scan, so the Marketplace keeps the version it lists.\n\n${lines.join('\n')}\n\nFix the repository and publish a new release; the next check lists it.`,
-  ).catch(() => {});
+  ).catch((e: unknown) => {
+    console.warn(
+      `[market] the mail about ${id} ${version} was not sent: ${e instanceof Error ? e.message : e}`,
+    );
+  });
 }
 
 /** Scans one zip of a release for a row and records the outcome: a pass

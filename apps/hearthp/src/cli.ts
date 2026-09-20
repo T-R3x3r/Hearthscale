@@ -307,11 +307,7 @@ async function packFolder(source: string): Promise<{ zips: string[]; tag: string
  *  program's own words. */
 async function runIn(cwd: string, program: string, ...argv: string[]): Promise<string> {
   try {
-    const { stdout } = await execFile(program, argv, {
-      cwd,
-      windowsHide: true,
-      shell: process.platform === 'win32',
-    });
+    const { stdout } = await execFile(program, argv, { cwd, windowsHide: true });
     return stdout.trim();
   } catch (e) {
     const err = e as { stderr?: string; stdout?: string; message: string };
