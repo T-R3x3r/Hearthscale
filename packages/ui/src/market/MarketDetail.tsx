@@ -314,9 +314,9 @@ interface StripFact {
 }
 
 const SCANNED =
-  'Hearthscale examined this release automatically. It examined the files in the package, the code that the package imports, and the servers that the code connects to.';
+  'Hearthscale checked this release automatically: the files in the package, the code it imports, and the servers it connects to. The package matches its listing and contains no hidden code. The check does not assess what the code does.';
 const VERIFIED =
-  'GitHub built this release from its published source code and got exactly the same files. Nothing hidden was added to the code, and anyone can read what it does.';
+  'GitHub built this release from its public source code and produced identical files. The package contains only the published code, which anyone can inspect. This is a higher level of assurance than the automatic check alone.';
 
 /** The word for what an entry installs with: plugins where all of it is,
  *  extensions otherwise. */
