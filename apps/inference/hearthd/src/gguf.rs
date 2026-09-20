@@ -399,12 +399,27 @@ pub fn quantization(file_type: Option<u32>) -> Option<&'static str> {
     })
 }
 
-#[derive(Clone, Copy)]
+/// The tensor layouts stable-diffusion.cpp loads: one complete checkpoint,
+/// or diffusion weights that load beside separately supplied companions.
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) enum ImageLayout {
     Complete,
     Flux,
     Sd3,
-    Qwen21,
+    QwenImage,
+}
+
+impl ImageLayout {
+    /// The companion roles the layout loads beside its diffusion weights,
+    /// in sd-cli's vocabulary.
+    pub(crate) fn companions(self) -> &'static [&'static str] {
+        match self {
+            ImageLayout::Complete => &[],
+            ImageLayout::Flux => &["vae", "clip_l", "t5xxl"],
+            ImageLayout::Sd3 => &["vae", "clip_l", "clip_g", "t5xxl"],
+            ImageLayout::QwenImage => &["vae", "llm"],
+        }
+    }
 }
 
 /// Reads the tensor directory only. Component signatures match sd.cpp's
@@ -488,7 +503,7 @@ fn image_layout_reader(reader: &mut impl Read) -> Result<ImageLayout> {
         return Ok(ImageLayout::Sd3);
     }
     if qwen_text && qwen_modulation && qwen_last_block && flux_input == Some(64) {
-        return Ok(ImageLayout::Qwen21);
+        return Ok(ImageLayout::QwenImage);
     }
     if flux
         && !flux2

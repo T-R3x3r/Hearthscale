@@ -357,13 +357,14 @@ pub async fn worker(state: SharedState) {
                 error: format!("{e:#}"),
             },
         };
-        let outcome = match &final_state {
-            JobState::Done => "completed",
-            JobState::Cancelled => "cancelled",
-            JobState::Failed { .. } => "failed",
+        match &final_state {
+            JobState::Done => tracing::info!(job_id = id, "Media worker finished"),
+            JobState::Cancelled => tracing::info!(job_id = id, "Media worker cancelled"),
+            JobState::Failed { error } => {
+                tracing::error!(job_id = id, error, "Media worker failed")
+            }
             _ => unreachable!("the media worker must finish with a terminal state"),
-        };
-        tracing::info!(job_id = id, outcome, "Media worker finished");
+        }
         state.renders.set(&id, final_state);
         *state.renders.gate.lock().unwrap() = (Gate::Open, None);
         announce(&state, &id);

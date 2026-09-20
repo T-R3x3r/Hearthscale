@@ -62,7 +62,7 @@ export interface ImageGenerationRequest {
 /** Speech or music request; the response body is WAV audio. */
 export interface AudioSpeechRequest {
   model: string;
-  /** Speech text, or music lyrics; empty lyrics request instrumental music. */
+  /** Speech text, or music lyrics passed to the pipeline as written. */
   input: string;
   voice?: string;
   speed?: number;

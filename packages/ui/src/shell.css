@@ -5818,6 +5818,18 @@ a.hs-docs-card:hover {
   width: 100%;
   justify-content: space-between;
 }
+.hs-model-companion-label {
+  flex: none;
+  min-width: 150px;
+  color: var(--mut);
+  font-size: var(--fs-sm);
+}
+.hs-model-download-controls .hs-model-companion-repo {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  text-align: left;
+}
 .hs-model-download-facts {
   color: var(--mut);
   font-size: var(--fs-sm);

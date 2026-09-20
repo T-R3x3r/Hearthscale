@@ -419,7 +419,7 @@ export function ModelPreview({
             }
             hint={
               music
-                ? 'Optional lyrics. Put section tags such as [verse] or [chorus] on their own lines.'
+                ? 'Lyrics, passed as written. Put section tags such as [verse] or [chorus] on their own lines; the model card says how to ask for an instrumental piece.'
                 : hasUnsavedSettings
                   ? 'Uses saved defaults. Save your changes in the settings tabs before trying them.'
                   : 'Uses this model’s saved settings.'

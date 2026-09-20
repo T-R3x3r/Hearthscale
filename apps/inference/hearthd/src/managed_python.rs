@@ -252,13 +252,18 @@ pub fn generate(
     crate::supervise::release(pid);
     let status = result?;
     if !status.success() {
-        crate::diagnostics::runtime("diffusers", error.trim());
-        tracing::error!("Diffusers exited with {status}");
+        // A worker that died without its own error line leaves what it
+        // last wrote as the only account of why.
+        let last_line = error
+            .lines()
+            .rev()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .unwrap_or_default();
         anyhow::bail!(
             "Diffusers failed: {}",
-            worker_error.unwrap_or_else(|| format!(
-                "The music worker exited with {status}. See the Server log for details."
-            ))
+            worker_error
+                .unwrap_or_else(|| format!("The music worker exited with {status}: {last_line}"))
         );
     }
     anyhow::ensure!(

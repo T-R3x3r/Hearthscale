@@ -40,26 +40,35 @@ impl MusicConfig {
         }
     }
     pub fn validate(&self) -> Result<()> {
-        anyhow::ensure!(
-            self.duration_seconds
-                .is_none_or(|v| v.is_finite() && (1.0..=300.0).contains(&v)),
-            "Music duration must be 1–300 seconds"
-        );
-        anyhow::ensure!(
-            self.steps.is_none_or(|v| (1..=100).contains(&v)),
-            "Music diffusion steps must be 1–100"
-        );
-        anyhow::ensure!(
-            self.guidance_scale
-                .is_none_or(|v| v.is_finite() && (0.0..=20.0).contains(&v)),
-            "Music guidance must be 0–20"
-        );
-        anyhow::ensure!(
-            self.offload
-                .as_deref()
-                .is_none_or(|v| matches!(v, "none" | "model" | "group")),
-            "Music offload must be none, model or group"
-        );
+        for (wrong, message) in [
+            (
+                !self
+                    .duration_seconds
+                    .is_none_or(|v| v.is_finite() && (1.0..=300.0).contains(&v)),
+                "Music duration must be 1–300 seconds",
+            ),
+            (
+                !self.steps.is_none_or(|v| (1..=100).contains(&v)),
+                "Music diffusion steps must be 1–100",
+            ),
+            (
+                !self
+                    .guidance_scale
+                    .is_none_or(|v| v.is_finite() && (0.0..=20.0).contains(&v)),
+                "Music guidance must be 0–20",
+            ),
+            (
+                !self
+                    .offload
+                    .as_deref()
+                    .is_none_or(|v| matches!(v, "none" | "model" | "group")),
+                "Music offload must be none, model or group",
+            ),
+        ] {
+            if wrong {
+                return Err(fail("invalid_config", message));
+            }
+        }
         Ok(())
     }
 }
@@ -81,33 +90,40 @@ pub async fn submit(
     instructions: String,
     config: MusicConfig,
 ) -> Result<String> {
-    anyhow::ensure!(
-        !instructions.trim().is_empty() && instructions.len() <= 16000,
-        "Music instructions must contain 1–16000 bytes"
-    );
-    anyhow::ensure!(lyrics.len() <= 16000, "Music lyrics exceed 16000 bytes");
-    for line in lyrics.lines() {
-        if line.starts_with('[') {
-            anyhow::ensure!(
-                line.split_once(']')
-                    .is_none_or(|(_, tail)| tail.trim().is_empty()),
-                "Put each music section tag on its own line, with lyrics on the following line"
-            );
-        }
+    if instructions.trim().is_empty() || instructions.len() > 16000 {
+        return Err(fail(
+            "invalid_request",
+            "Music instructions must contain 1–16000 bytes",
+        ));
+    }
+    if lyrics.len() > 16000 {
+        return Err(fail("invalid_request", "Music lyrics exceed 16000 bytes"));
+    }
+    if lyrics.lines().any(|line| {
+        line.starts_with('[')
+            && line
+                .split_once(']')
+                .is_some_and(|(_, tail)| !tail.trim().is_empty())
+    }) {
+        return Err(fail(
+            "invalid_request",
+            "Put each music section tag on its own line, with lyrics on the following line",
+        ));
     }
     {
         let _plan = state.residency.lock().await;
         let model = state
             .model(model_id)
             .ok_or_else(|| fail("model_unknown", format!("No model named {model_id}")))?;
-        anyhow::ensure!(
-            model.role == "music" && model.engine == "diffusers",
-            "This model has no music adapter"
-        );
-        anyhow::ensure!(
-            crate::library::present(&model),
-            "Download {model_id} before using it"
-        );
+        if model.role != "music" || model.engine != "diffusers" {
+            return Err(fail("invalid_request", "This model has no music adapter"));
+        }
+        if !crate::library::present(&model) {
+            return Err(fail(
+                "model_unavailable",
+                format!("Download {model_id} before using it"),
+            ));
+        }
         state
             .engines
             .lock()

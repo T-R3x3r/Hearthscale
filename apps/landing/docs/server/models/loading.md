@@ -13,7 +13,7 @@ The settings open inside the Server window at **Server / My models / model name*
 | Generation | Language sampling and response limits, or image dimensions and sampling.            |
 | Prompt     | Language system prompt, reasoning and chat template, or an image's negative prompt. |
 | Audio      | Transcription or speech settings.                                                   |
-| Try model  | A local chat, image, embedding, reranking, transcription or speech preview.         |
+| Try model  | A local chat, image, embedding, reranking, transcription, speech or music preview.  |
 | Info       | Model identity, format, size, runtime and local files.                              |
 
 Begin with the defaults and change one setting at a time. Empty fields inherit the model or runtime default. **Reset defaults** removes your overrides. Unsupported settings are identified instead of silently ignored.
@@ -27,13 +27,13 @@ Begin with the defaults and change one setting at a time. Empty fields inherit t
 The memory controls include KV cache placement and precision, unified caches, **Context / SWA checkpoints** and weight memory access. **Full sliding-window cache** gives sliding-window attention layers a full-size cache, which can increase memory use. Quantized V cache requires flash attention. **Weight memory** offers modes supported by the selected build, including memory mapping and keeping weights in RAM.
 To turn **Unified KV cache** off, also set an explicit **Concurrent requests** count. Automatic slot selection can enable a unified cache in the runtime.
 
-**Speculative decoding** can use compatible draft weights or a supported token-prediction method. A downloaded draft model must match the main model's requirements. Choosing a mode does not make arbitrary model pairs compatible.
+**Speculative decoding** can use compatible draft weights or a supported token-prediction method. A downloaded draft model must share the main model's vocabulary. Choosing a mode does not make arbitrary model pairs compatible: a load that names a draft the runtime does not accept is refused, and the model is not left running without speculation.
 
 Download auxiliary EAGLE3, DFlash, DSpark or MTP weights from Explore, then select them in the main model's matching decoding mode. The draft picker lists weights for that method. A regular draft model uses a compatible downloaded language model; inline MTP uses prediction weights inside the main model where supported. Auxiliary draft entries have information and removal controls, with no standalone preview.
 
 **Context overflow** chooses whether generation stops at the context limit or discards middle tokens to continue. Truncation is unavailable for vision-projector models. It does not make an oversized initial prompt fit.
 
-**Advanced** contains multi-GPU placement, mixture-of-experts CPU placement, RoPE and vision-projector options. Vision models can expose minimum and maximum image-token budgets; their effect depends on the model and runtime. Leave these inherited unless the model or hardware needs a specific configuration. The memory estimate is a guide; other applications and loaded models also consume memory.
+**Advanced** contains multi-GPU placement, mixture-of-experts CPU placement, RoPE and vision-projector options. Vision models expose projector offloading and minimum and maximum image-token budgets; the budgets act only on models with a dynamic image resolution. A GPU split mode the runtime build does not support, such as row splitting on Vulkan, fails the load at once. Leave these inherited unless the model or hardware needs a specific configuration. The memory estimate is a guide; it does not include a vision projector, and other applications and loaded models also consume memory.
 
 ## Generation and prompts
 
@@ -51,7 +51,7 @@ Embedding and reranking models expose their load controls and a task-specific pr
 
 ## Audio settings
 
-Transcription models expose CPU threads, language and translation to English. Leave language empty for automatic detection where the model supports it.
+Transcription models expose CPU threads, language and translation to English. Leave language empty for automatic detection. English-only weights, named with `.en`, take neither setting. A language code the runtime does not know fails the request with the runtime's own message.
 
 Speech models expose CPU threads, numeric speaker ID and speed; Kokoro models also accept language. Available languages and speaker IDs belong to the voice model; inspect its model card. A single-speaker voice does not gain extra speakers by choosing another ID.
 
@@ -59,7 +59,7 @@ Speech models expose CPU threads, numeric speaker ID and speed; Kokoro models al
 
 Choose **Save** and read any validation error. Load settings and custom chat templates take effect the next time a language model loads; finish active requests, unload it and load it again to apply them. Saved request defaults apply to subsequent generation requests.
 
-Open **Try model** to send a short prompt, generate an image, synthesize speech or transcribe a WAV file. The preview uses saved settings. Save edits before trying them. Use **Cancel** to stop preview work.
+Open **Try model** to send a short prompt, generate an image, synthesize speech, transcribe a WAV file or generate a short piece of music. The preview uses saved settings. Save edits before trying them. Use **Cancel** to stop preview work.
 
 For a vision-capable chat model, choose a local PNG, JPEG or WebP file under **Image to understand** and enter a prompt about it. The preview sends the image bytes to the local model with your prompt.
 

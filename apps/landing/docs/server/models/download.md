@@ -87,9 +87,13 @@ publishers declare on Hugging Face. Open a related repository to see its own
 files and runtime requirements. A relationship does not mean every file format
 can be executed by an installed runtime.
 
-Some image models need separate weights for a text encoder and decoder. For
-Qwen Image 2.1 GGUF, Server includes the Qwen3-VL Q4 encoder and the model's VAE
-in the verified download. The displayed size includes these companions.
+Some image models load separate weights beside their own: a VAE, CLIP or T5
+text encoders, or a language-model text encoder. When the repository holds a
+file whose name says which role it fills, the download includes it. When it
+does not, the download options ask you to choose that companion: name the
+repository that publishes it and pick the file. The chosen file is pinned to
+its repository's commit and checksum in the model's manifest, and the
+displayed size includes every companion.
 
 Download options show green for estimated full GPU offload, blue for partial
 GPU offload, and red when the model likely does not fit. Hover the indicator to

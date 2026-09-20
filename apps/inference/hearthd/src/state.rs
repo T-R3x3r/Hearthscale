@@ -33,10 +33,15 @@ pub struct Runtime {
     pub last_used: Option<Instant>,
     /// Unix seconds the model became resident, while it is.
     pub loaded_at: Option<u64>,
-    /// The load config the resident instance was asked for, with the
-    /// context length the engine answered with.
+    /// The load config the resident instance was asked for, which is what
+    /// its preset section restates while it stays resident.
     pub loaded_config: Option<LoadConfig>,
     pub loaded_prompt: Option<PromptConfig>,
+    /// The context the engine allocated for the resident instance.
+    pub context_length: Option<u32>,
+    /// Kept resident past the keep-alive and the resident count, until it
+    /// leaves memory.
+    pub pinned: bool,
     /// The engine's own `predicted_per_second` from the last completion.
     pub tokens_per_second: Option<f64>,
     /// Bytes received and expected while a pull runs.
@@ -56,6 +61,8 @@ impl Runtime {
         self.loaded_at = None;
         self.loaded_config = None;
         self.loaded_prompt = None;
+        self.context_length = None;
+        self.pinned = false;
     }
 }
 
@@ -385,7 +392,8 @@ impl AppState {
             })
             .collect();
         drop(runtime);
-        crate::router::preset_text(&rows, &library)
+        let settings = self.settings.read().unwrap().clone();
+        crate::router::preset_text(&rows, &library, &settings)
     }
 
     /// Requests streaming through a model right now.
@@ -413,55 +421,100 @@ impl AppState {
             .get(id)
             .cloned()
             .unwrap_or_default();
+        let (supported_options, runtime_choices) = {
+            let engines = self.engines.lock().unwrap();
+            (
+                engines.selected_options(&model.engine),
+                engines.selected_values(&model.engine),
+            )
+        };
         let mut unavailable_settings = HashMap::new();
         let mut unavailable_values = HashMap::new();
         let mut supported_values = BTreeMap::new();
-        if model.engine == "llama.cpp"
-            && matches!(model.role.as_str(), "chat" | "utility" | "vision")
-        {
-            let values = self.engines.lock().unwrap().selected_values(&model.engine);
-            if let Some(choices) = values.get("--spec-type") {
-                supported_values.insert("load.speculativeType".to_owned(), choices.clone());
-            } else {
-                unavailable_settings.insert("load.speculativeType".to_owned(), "The selected runtime did not publish speculative decoding methods. Use its default or select another runtime.".to_owned());
+        // A setting the selected runtime publishes no option for is
+        // unavailable whatever its value; a more specific reason below
+        // replaces this one.
+        const RUNTIME_LACKS: &str = "Choose a runtime build that supports this setting.";
+        if model.engine == "llama.cpp" {
+            for field in load::unsupported(&supported_options) {
+                unavailable_settings.insert(format!("load.{field}"), RUNTIME_LACKS.to_owned());
             }
-        }
-        if matches!(model.role.as_str(), "embedding" | "rerank") {
-            for field in [
-                "contextShift",
-                "speculativeType",
-                "draftModel",
-                "draftProbability",
-                "draftMaxTokens",
-                "draftMinTokens",
-                "draftGpuLayers",
-            ] {
-                unavailable_settings.insert(
-                    format!("load.{field}"),
-                    "This setting requires a generative language model.".to_owned(),
-                );
+            for (field, needed) in model_settings::TEXT_OPTIONS {
+                if !needed
+                    .iter()
+                    .all(|option| load::supports(&supported_options, option))
+                {
+                    unavailable_settings.insert(
+                        (*field).to_owned(),
+                        if *field == "generation.structuredOutput" {
+                            "Choose a runtime build that supports structured output.".to_owned()
+                        } else {
+                            RUNTIME_LACKS.to_owned()
+                        },
+                    );
+                }
+            }
+            if matches!(model.role.as_str(), "chat" | "utility" | "vision") {
+                match runtime_choices.get("--spec-type") {
+                    Some(choices) => {
+                        supported_values.insert("load.speculativeType".to_owned(), choices.clone());
+                    }
+                    None => {
+                        unavailable_settings.insert("load.speculativeType".to_owned(), "The selected runtime did not publish speculative decoding methods. Use its default or select another runtime.".to_owned());
+                    }
+                }
+            }
+            if matches!(model.role.as_str(), "embedding" | "rerank") {
+                for field in [
+                    "contextShift",
+                    "speculativeType",
+                    "draftModel",
+                    "draftProbability",
+                    "draftMaxTokens",
+                    "draftMinTokens",
+                    "draftGpuLayers",
+                ] {
+                    unavailable_settings.insert(
+                        format!("load.{field}"),
+                        "This setting requires a generative language model.".to_owned(),
+                    );
+                }
             }
         }
         if model.engine == "stable-diffusion.cpp" {
-            let values = self.engines.lock().unwrap().selected_values(&model.engine);
+            for (field, option) in model_settings::IMAGE_OPTIONS {
+                if !load::supports(&supported_options, option) {
+                    unavailable_settings.insert((*field).to_owned(), RUNTIME_LACKS.to_owned());
+                }
+            }
             for (field, option) in [
                 ("image.sampler", "--sampling-method"),
                 ("image.scheduler", "--scheduler"),
             ] {
-                if let Some(choices) = values.get(option) {
-                    supported_values.insert(field.to_owned(), choices.clone());
-                } else {
-                    unavailable_settings.insert(field.to_owned(), "The selected runtime did not publish these choices. Use its default or select another runtime.".to_owned());
+                match runtime_choices.get(option) {
+                    Some(choices) => {
+                        supported_values.insert(field.to_owned(), choices.clone());
+                    }
+                    None => {
+                        unavailable_settings.insert(field.to_owned(), "The selected runtime did not publish these choices. Use its default or select another runtime.".to_owned());
+                    }
                 }
             }
         }
         if model.role == "speech" && !model.files.iter().any(|file| file.part == "kokoro") {
             unavailable_settings.insert("audio.language".to_owned(), "This voice has one fixed language. Language selection is available for Kokoro voices.".to_owned());
         }
+        if crate::audio::english_only(&model) {
+            for field in ["audio.language", "audio.translate"] {
+                unavailable_settings
+                    .insert(field.to_owned(), model_settings::ENGLISH_ONLY.to_owned());
+            }
+        }
         if library::projector_path(&model).is_some() {
-            unavailable_values.insert("load.contextShift".to_owned(), HashMap::from([
-                ("true".to_owned(), "Context shifting is not supported with a multimodal projector. Use Stop at limit.".to_owned())
-            ]));
+            unavailable_values.insert(
+                "load.contextShift".to_owned(),
+                HashMap::from([("true".to_owned(), load::NO_SHIFT_WITH_PROJECTOR.to_owned())]),
+            );
         }
         Ok(ModelSettingsDocument {
             files: model
@@ -476,13 +529,12 @@ impl AppState {
             effective: model.defaults.with(&overrides),
             catalog: model.defaults,
             overrides,
-            loaded: self
-                .runtime
-                .lock()
-                .unwrap()
-                .get(id)
-                .and_then(|r| r.loaded_config.clone()),
-            supported_options: self.engines.lock().unwrap().selected_options(&model.engine),
+            loaded: self.runtime.lock().unwrap().get(id).and_then(|r| {
+                r.loaded_config.clone().map(|config| LoadConfig {
+                    context_length: r.context_length,
+                    ..config
+                })
+            }),
             supported_values,
             unavailable_settings,
             unavailable_values,
@@ -561,20 +613,25 @@ impl AppState {
         surface.models.insert(model.to_string(), now);
     }
 
-    /// Keeps a model resident past the keep-alive, or lets it go again.
-    /// The flag is the model's own, so it survives a restart.
+    /// Keeps a resident model past the keep-alive and the resident count,
+    /// or lets it go again. The pin is residency state: it ends when the
+    /// model leaves memory, however it leaves.
     pub fn set_pinned(&self, id: &str, pinned: bool) -> Result<()> {
-        let Some(mut model) = self.model(id) else {
+        let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
         if library::is_draft(&model) {
             return Err(fail("invalid_request", "Auxiliary draft weights follow their target model's residency and cannot be pinned independently"));
         }
-        if !library::present(&model) {
-            return Err(fail("model_unavailable", format!("{id} is not downloaded")));
-        }
-        model.pinned = pinned;
-        self.put(library::write_record(model)?);
+        let mut runtime = self.runtime.lock().unwrap();
+        let Some(r) = runtime.get_mut(id).filter(|r| r.loaded_at.is_some()) else {
+            return Err(fail(
+                "model_unavailable",
+                format!("{id} is not loaded; load it before keeping it loaded"),
+            ));
+        };
+        r.pinned = pinned;
+        drop(runtime);
         self.events.control(ControlEvent::CatalogChanged);
         Ok(())
     }
@@ -600,11 +657,11 @@ impl AppState {
             let exe = self.engines.lock().unwrap().selected_binary("llama.cpp")?;
             crate::router::write_preset(&self.preset_text(None)?)?;
             let preset = crate::paths::preset_file();
-            let settings = self.settings.read().unwrap().clone();
+            let max_loaded = self.settings.read().unwrap().max_loaded;
             let router = Router::start(
                 &exe,
                 &preset,
-                &settings,
+                max_loaded,
                 self.http.clone(),
                 self.events.control.clone(),
             )
@@ -805,7 +862,7 @@ impl AppState {
                                     0 => r.last_used.map(|t| t.elapsed().as_secs()),
                                     _ => None,
                                 }),
-                                pinned: m.pinned,
+                                pinned: rt.is_some_and(|r| r.pinned),
                                 tokens_per_second: rt.and_then(|r| r.tokens_per_second),
                             }),
                         ),
@@ -897,15 +954,12 @@ impl AppState {
     fn resident(&self, router: &Router) -> Vec<(String, u32, Option<Instant>, bool)> {
         let ids = router.loaded_ids();
         let runtime = self.runtime.lock().unwrap();
-        let models = self.models.read().unwrap();
         ids.into_iter()
             .map(|id| {
-                let (active, last_used) = runtime
+                runtime
                     .get(&id)
-                    .map(|r| (r.active, r.last_used))
-                    .unwrap_or((0, None));
-                let pinned = models.iter().any(|m| m.id == id && m.pinned);
-                (id, active, last_used, pinned)
+                    .map(|r| (id.clone(), r.active, r.last_used, r.pinned))
+                    .unwrap_or((id, 0, None, false))
             })
             .collect()
     }
@@ -917,7 +971,8 @@ impl AppState {
     /// settings is reloaded under these. Evicts the least recently used
     /// idle, unpinned model while the resident count is at the setting; on
     /// a failed load unloads every idle model and tries once more, then
-    /// fails by name.
+    /// fails by name. A load that names a draft the engine did not take
+    /// is undone and refused rather than served without speculation.
     pub async fn ensure_loaded(&self, id: &str, request: &LoadConfig) -> Result<LoadConfig> {
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
@@ -935,18 +990,7 @@ impl AppState {
             return Err(fail("model_unavailable", format!("{id} is not downloaded")));
         }
         let _plan = self.residency.lock().await;
-        if let Some((job, job_state)) = self.renders.holder() {
-            let progress = match job_state {
-                crate::render::JobState::Running { progress } => {
-                    format!(" ({:.0}% done)", progress * 100.0)
-                }
-                _ => " (waiting for running turns)".to_string(),
-            };
-            return Err(fail(
-                "no_capacity",
-                format!("render {job} holds the device{progress}"),
-            ));
-        }
+        self.admit()?;
         let settings = self.resolved_settings(&model);
         let config = settings.load.with(request);
         let prompt = settings.prompt;
@@ -1027,39 +1071,83 @@ impl AppState {
                 self.touch(id, |r| r.failed = Some(reason.clone()));
                 return Err(fail("engine_failed", reason));
             }
+            if let Some(draft) = &config.draft_model {
+                if !router.speculative(id).await? {
+                    router.unload(id).await?;
+                    let reason = format!(
+                        "The runtime did not accept {draft} as a draft for {id}: \
+                         their vocabularies are not compatible"
+                    );
+                    self.touch(id, |r| r.failed = Some(reason.clone()));
+                    return Err(fail("invalid_config", reason));
+                }
+            }
             self.touch(id, |r| r.loaded_at = Some(unix_now()));
         }
+        let context_length = router.status(id).and_then(|m| m.n_ctx);
         self.touch(id, |r| {
             r.active += 1;
             r.last_used = Some(Instant::now());
             r.failed = None;
             r.loaded_config = Some(config.clone());
             r.loaded_prompt = Some(prompt);
+            r.context_length = context_length;
             if r.loaded_at.is_none() {
                 r.loaded_at = Some(unix_now());
             }
         });
         Ok(LoadConfig {
-            context_length: router.status(id).and_then(|m| m.n_ctx),
+            context_length,
             ..config
         })
     }
 
-    /// Makes a text model resident for one generation request and answers
-    /// the lease that counts it. With just-in-time loading off, only a
-    /// model somebody loaded is served.
-    pub async fn serve(self: &Arc<Self>, id: &str) -> Result<Lease> {
-        if !self.settings.read().unwrap().jit
-            && !self.router.lock().await.as_ref().is_some_and(|router| {
-                router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded)
-            })
-        {
+    /// Refuses a turn while a render holds the device or waits for the
+    /// running turns to end before it takes it.
+    fn admit(&self) -> Result<()> {
+        if let Some((job, job_state)) = self.renders.holder() {
+            let progress = match job_state {
+                crate::render::JobState::Running { progress } => {
+                    format!(" ({:.0}% done)", progress * 100.0)
+                }
+                _ => " (waiting for running turns)".to_string(),
+            };
             return Err(fail(
-                "model_unavailable",
-                format!("{id} is not loaded, and this host does not load on demand"),
+                "no_capacity",
+                format!("render {job} holds the device{progress}"),
             ));
         }
-        self.ensure_loaded(id, &LoadConfig::default()).await?;
+        Ok(())
+    }
+
+    /// Counts one generation request on a text model and answers the lease
+    /// that counts it. A resident model serves under the settings it was
+    /// loaded with; changed settings wait for its next load. A model not
+    /// resident is loaded first, unless just-in-time loading is off.
+    pub async fn serve(self: &Arc<Self>, id: &str) -> Result<Lease> {
+        let resident = {
+            let _plan = self.residency.lock().await;
+            self.admit()?;
+            let held = self.router.lock().await.as_ref().is_some_and(|router| {
+                router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded)
+            });
+            if held {
+                self.touch(id, |r| {
+                    r.active += 1;
+                    r.last_used = Some(Instant::now());
+                });
+            }
+            held
+        };
+        if !resident {
+            if !self.settings.read().unwrap().jit {
+                return Err(fail(
+                    "model_unavailable",
+                    format!("{id} is not loaded, and this host does not load on demand"),
+                ));
+            }
+            self.ensure_loaded(id, &LoadConfig::default()).await?;
+        }
         Ok(Lease {
             state: self.clone(),
             model: id.to_owned(),
@@ -1084,13 +1172,13 @@ impl AppState {
         });
     }
 
-    /// Explicitly unloads and unpins a model; refused while a request
+    /// Explicitly unloads a model, pinned or not; refused while a request
     /// streams through it unless forced.
     pub async fn unload(&self, id: &str, force: bool) -> Result<()> {
         let _plan = self.residency.lock().await;
-        let model = self
-            .model(id)
-            .ok_or_else(|| fail("model_unknown", format!("no model named {id}")))?;
+        if self.model(id).is_none() {
+            return Err(fail("model_unknown", format!("no model named {id}")));
+        }
         let active = self.active(id);
         if active > 0 && !force {
             return Err(fail(
@@ -1104,9 +1192,6 @@ impl AppState {
         self.touch(id, |r| {
             r.unloaded();
         });
-        if model.pinned {
-            self.set_pinned(id, false)?;
-        }
         Ok(())
     }
 

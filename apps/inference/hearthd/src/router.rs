@@ -63,14 +63,31 @@ pub struct Router {
     events: tokio::sync::broadcast::Sender<ControlEvent>,
 }
 
-/// `hearthscale.ini`: one section per present llama.cpp model, carrying
-/// the file paths and the load config resolved for it. `library` is every
-/// row, where a section's draft model is looked up.
+/// `hearthscale.ini`: the host's fitting and cache settings in the `[*]`
+/// section every model inherits, then one section per present llama.cpp
+/// model, carrying the file paths and the load config resolved for it. A
+/// model's section wins over `[*]`; an argument on the router's own
+/// command line would win over every section, so none of these go there.
+/// `library` is every row, where a section's draft model is looked up.
 pub fn preset_text(
     models: &[(ModelRecord, LoadConfig, crate::model_settings::PromptConfig)],
     library: &[ModelRecord],
+    settings: &crate::settings::Settings,
 ) -> Result<String> {
-    let mut ini = String::new();
+    let mut ini = String::from("[*]\nfit = on\n");
+    ini.push_str(&crate::load::preset_line(
+        "fit-target",
+        &settings.fit_target_mib.to_string(),
+    )?);
+    ini.push_str(&crate::load::preset_line(
+        "fit-ctx",
+        &settings.fit_min_context.to_string(),
+    )?);
+    ini.push_str(&crate::load::preset_line(
+        "cache-ram",
+        &settings.cache_ram_mib.to_string(),
+    )?);
+    ini.push('\n');
     for (m, config, prompt) in models {
         if m.engine != "llama.cpp" || library::is_draft(m) || !library::present(m) {
             continue;
@@ -122,12 +139,13 @@ pub fn write_preset(text: &str) -> Result<bool> {
 }
 
 impl Router {
-    /// Spawns the router on the host's settings and waits until it lists
-    /// its models.
+    /// Spawns the router and waits until it lists its models. Only the
+    /// router's own arguments go on its command line; what a model child
+    /// runs with comes from the preset.
     pub async fn start(
         exe: &Path,
         preset: &Path,
-        settings: &crate::settings::Settings,
+        max_loaded: u32,
         http: reqwest::Client,
         events: tokio::sync::broadcast::Sender<ControlEvent>,
     ) -> Result<Router> {
@@ -143,7 +161,7 @@ impl Router {
                 "--models-preset",
                 preset.to_str().context("preset path")?,
                 "--models-max",
-                &settings.max_loaded.to_string(),
+                &max_loaded.to_string(),
                 "--no-models-autoload",
                 "--host",
                 "127.0.0.1",
@@ -152,23 +170,29 @@ impl Router {
                 "--api-key",
                 &api_key,
                 "--no-webui",
-                "--fit",
-                "on",
-                "--fit-target",
-                &settings.fit_target_mib.to_string(),
-                "--fit-ctx",
-                &settings.fit_min_context.to_string(),
-                "--cache-ram",
-                &settings.cache_ram_mib.to_string(),
             ])
-            .stdout(Stdio::null())
+            .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .context("spawning llama-server in router mode")?;
-        if let Some(stderr) = child.stderr.take() {
+        // The router's own lines go to stderr; the lines of every model
+        // child it runs are relayed on its stdout.
+        for stream in [
+            child
+                .stdout
+                .take()
+                .map(|s| Box::new(s) as Box<dyn std::io::Read + Send>),
+            child
+                .stderr
+                .take()
+                .map(|s| Box::new(s) as Box<dyn std::io::Read + Send>),
+        ]
+        .into_iter()
+        .flatten()
+        {
             std::thread::spawn(move || {
                 use std::io::{BufRead, BufReader};
-                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                for line in BufReader::new(stream).lines().map_while(Result::ok) {
                     crate::diagnostics::runtime("llama.cpp", &line);
                 }
             });
@@ -258,7 +282,7 @@ impl Router {
             let mut models = self.models.lock().unwrap();
             let mut seen = HashMap::new();
             for row in list.data {
-                let status = status_of(&row.status.value);
+                let status = status_of(&row.status.value, row.status.exit_code);
                 let previous = models.get(&row.id);
                 if previous.map(|p| p.status) != Some(status) {
                     changed.push((row.id.clone(), status));
@@ -335,6 +359,27 @@ impl Router {
         }
     }
 
+    /// Whether a loaded model's slots decode speculatively: the engine
+    /// drops a draft whose vocabulary does not fit and serves without it.
+    pub async fn speculative(&self, id: &str) -> Result<bool> {
+        #[derive(Deserialize)]
+        struct Slot {
+            #[serde(default)]
+            speculative: bool,
+        }
+        let slots: Vec<Slot> = self
+            .http
+            .get(self.url("/slots"))
+            .query(&[("model", id)])
+            .header("authorization", self.bearer())
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(slots.iter().any(|slot| slot.speculative))
+    }
+
     pub async fn unload(&self, id: &str) -> Result<()> {
         let res = self
             .http
@@ -406,13 +451,13 @@ impl Router {
                             n_ctx: None,
                         });
                         let before = entry.status;
-                        entry.status = status_of(status);
+                        entry.exit_code = payload.get("exit_code").and_then(|c| c.as_i64());
+                        entry.status = status_of(status, entry.exit_code);
                         entry.progress = match entry.status {
                             RouterStatus::Loaded => 1.0,
                             RouterStatus::Loading => progress,
                             _ => 0.0,
                         };
-                        entry.exit_code = payload.get("exit_code").and_then(|c| c.as_i64());
                         if entry.status != RouterStatus::Loaded {
                             entry.n_ctx = None;
                         }
@@ -450,11 +495,13 @@ impl Drop for Router {
     }
 }
 
-fn status_of(value: &str) -> RouterStatus {
+/// The router reports a child that died as unloaded with the exit code
+/// it ended with; a failed load is that pair, not a status of its own.
+fn status_of(value: &str, exit_code: Option<i64>) -> RouterStatus {
     match value {
         "loaded" | "sleeping" => RouterStatus::Loaded,
         "loading" => RouterStatus::Loading,
-        "failed" => RouterStatus::Failed,
+        _ if exit_code.is_some_and(|code| code != 0) => RouterStatus::Failed,
         _ => RouterStatus::Unloaded,
     }
 }

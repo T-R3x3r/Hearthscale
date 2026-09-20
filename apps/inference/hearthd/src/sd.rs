@@ -59,13 +59,18 @@ pub fn generate(
     }
     for (enabled, option) in [
         (input.offload_to_cpu, "--offload-to-cpu"),
-        (input.clip_on_cpu, "--clip-on-cpu"),
-        (input.vae_on_cpu, "--vae-on-cpu"),
         (input.vae_tiling, "--vae-tiling"),
     ] {
         if enabled {
             command.arg(option);
         }
+    }
+    let placements: Vec<&str> = [(input.clip_on_cpu, "te=cpu"), (input.vae_on_cpu, "vae=cpu")]
+        .into_iter()
+        .filter_map(|(on, assignment)| on.then_some(assignment))
+        .collect();
+    if !placements.is_empty() {
+        command.arg("--backend").arg(placements.join(","));
     }
     let mut child = command
         .current_dir(args.exe.parent().unwrap_or(Path::new(".")))
@@ -117,9 +122,9 @@ pub fn generate(
     });
 
     // Progress lines look like `|=====>    | 6/20 - 4.9it/s`, separated by
-    // carriage returns while a bar is redrawn. Loading and decoding draw
-    // bars of their own; only the bar counting the sampling steps is
-    // progress.
+    // carriage returns while a bar is redrawn. Loading draws bars of its
+    // own in MB/s whose totals can equal the step count; only the bar in
+    // iterations counting the sampling steps is progress.
     let mut output_tail = Vec::new();
     let status = (|| -> Result<std::process::ExitStatus> {
         let mut stdout = child.stdout.take().context("sd-cli stdout")?;
@@ -174,6 +179,9 @@ pub fn generate(
 
 fn progress_of(line: &str, steps: u32) -> Option<f64> {
     let rest = line.rsplit('|').next()?.trim();
+    if !rest.contains("it/s") && !rest.contains("s/it") {
+        return None;
+    }
     let (done, total) = rest.split_once('/')?;
     let done: u32 = done.trim().parse().ok()?;
     let total: u32 = total.split_whitespace().next()?.parse().ok()?;

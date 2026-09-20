@@ -36,7 +36,6 @@ export interface LoadConfig {
   cpuThreadsBatch?: number;
   parallel?: number;
   loadMode?: 'auto' | 'none' | 'mmap' | 'mlock' | 'mmap+mlock' | 'dio';
-  seed?: number;
   cpuMoe?: boolean;
   cpuMoeLayers?: number;
   mainGpu?: number;
@@ -141,7 +140,6 @@ export interface ModelSettingsDocument {
   catalog: ModelSettings;
   effective: ModelSettings;
   loaded: LoadConfig | null;
-  supportedOptions: string[];
   supportedValues: Record<string, string[]>;
   unavailableSettings: Record<string, string>;
   unavailableValues: Record<string, Record<string, string>>;

@@ -363,14 +363,29 @@ the details and avatar components.
 Explore exposes the Hub's declared base-model relationships: quantizations,
 finetunes, adapters and merges, independently of direct download candidates.
 Related repositories open their own verified download options; listing a
-relationship is not a claim that an adapter can execute it. Qwen Image 2.1 quantizations run through stable-diffusion.cpp with the
-Qwen3-VL encoder and Qwen Image 2.1 VAE documented by its maintainer. Component
-sources retain their own pinned commits and checksums alongside the diffusion
-weights. The original Diffusers layout requires a pipeline implementation
-newer than the packaged 0.40.0 runtime; its model tree exposes the native
-downloads. Downloads pin and verify every required component and shard. Fit badges distinguish full GPU, partial GPU and likely
+relationship is not a claim that an adapter can execute it. Downloads pin and
+verify every required component and shard. Fit badges distinguish full GPU, partial GPU and likely
 insufficient memory, explain their model-size estimate and hardware budget, and
 remain estimates rather than admission guarantees.
+
+**No model recipes in the Server — decided 2026-09-20.** The daemon carries
+no knowledge of a particular model: no repository names, component lists,
+pipeline class names, display names or default settings for one model. What
+it knows is what a runtime accepts. Diffusion weights whose tensor layout
+loads beside separate companions (a VAE, CLIP, T5 or language-model text
+encoder, in stable-diffusion.cpp's vocabulary) take those companions from
+the same repository where a file's name says which role it fills, and
+otherwise from wherever the user chooses in Explore: a repository and one of
+its weights files per missing role, pinned to that repository's commit and
+checksum in the model's manifest. A Diffusers repository is loaded by the
+pipeline class its own `modular_model_index.json` names, when the installed
+runtime's probe lists that class; every component must come from the same
+repository, and repository Python is never run. The runtime, not the
+Server, states the pipeline's inputs and outputs; the music request offers
+what it has and passes only what the pipeline accepts. A model's name is
+its repository's, or the file's own stem where one repository publishes
+several models. Per-model defaults come from the user's settings page,
+never from code.
 
 **Fit guidance in download menus — decided 2026-09-20.** Every download variant
 and vision-projector option shows the same green full-GPU, blue partial-GPU or
@@ -418,13 +433,13 @@ Python environment. Its reviewed, hashed dependency locks and trusted worker
 ship as integration code; Python, PyTorch and model libraries download during
 installation. No global Python or package installation is required. Installed
 environments have independent versions and lifetimes alongside native engines.
-The MiniMax Music 3 adapter loads the repository's complete Diffusers component
-layout, pinned to one commit, without downloading the duplicate original
-checkpoint layout or executing repository Python. CUDA CPU-offload settings
-include the documented 8 GB VRAM mode; this is not an 8 GB weight download.
-Low-memory group offloading uses synchronous transfers to avoid additional
-pinned host-memory copies. Empty lyrics select the model's `[instrumental]`
-marker. Worker diagnostics go to the Server log; the UI receives the error message.
+The music adapter loads a repository's complete Diffusers modular component
+layout, pinned to one commit, without executing repository Python. CUDA
+CPU-offload settings include a low-memory mode that group-offloads the
+heaviest component with synchronous transfers, which avoids additional
+pinned host-memory copies. Lyrics reach the pipeline as typed; how a model
+asks for an instrumental piece is the model card's to say. Worker
+diagnostics go to the Server log; the UI receives the error message.
 Lyrics, musical instructions, duration, diffusion steps, guidance and seed reach
 the pipeline. Music generation is available through the authenticated audio
 API and the Server preview, returns WAV, and cancels its worker on disconnect.
@@ -573,8 +588,7 @@ its [speculative method and GGUF detection](https://github.com/ggml-org/llama.cp
 and [architecture names](https://github.com/ggml-org/llama.cpp/blob/b10825/src/llama-arch.cpp);
 the [whisper.cpp command line](https://github.com/ggml-org/whisper.cpp/tree/master/examples/cli);
 and sherpa-onnx's [pretrained speech models](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/index.html).
-Music integration follows the [MiniMax Music 3 model card](https://huggingface.co/MiniMaxAI/MiniMax-Music3),
-[Diffusers 0.40.0 pipeline documentation](https://huggingface.co/docs/diffusers/v0.40.0/api/pipelines/minimax_music3),
+Music integration follows the [Diffusers 0.40.0 modular pipeline documentation](https://huggingface.co/docs/diffusers/v0.40.0/modular_diffusers/overview)
 and [group-offload memory guidance](https://huggingface.co/docs/diffusers/v0.40.0/optimization/memory).
 Task labels follow the official [Hub task registry](https://github.com/huggingface/huggingface.js/blob/main/packages/tasks/src/pipelines.ts).
 These describe upstream behavior, not a promise of support for every option.

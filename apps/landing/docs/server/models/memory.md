@@ -11,9 +11,9 @@ In **Runtime**, enable **Load models on demand** to let requests load downloaded
 
 ## Keep a model ready
 
-Use the keep-loaded switch in Loaded to pin a model. It remains ready at the cost of occupying memory.
+Use the keep-loaded switch in Loaded to pin a model. It remains ready at the cost of occupying memory. A model loaded with the Load button in My models is pinned from the start. The pin lasts while the model is in memory: an unload, a runtime restart or a Server restart ends it.
 
-An unpinned model follows **Unload idle models after** in Runtime. The interval is measured from its last request. **Models loaded at once** limits resident language models. When the limit is reached, an eligible idle model can be unloaded to make room. Busy models cannot be stopped while serving requests.
+An unpinned model follows **Unload idle models after** in Runtime. The interval is measured from its last request. **Models loaded at once** limits resident language models. When the limit is reached, an eligible idle, unpinned model is unloaded to make room; when every loaded model is busy or pinned, the load is refused. Busy models cannot be stopped while serving requests. Saving the model defaults in Runtime restarts the language runtime and unloads every language model, pinned or not.
 
 The count is not a memory budget. Two large models may exceed available memory even when the count permits two. Runtime also exposes automatic-context, GPU-reserve and prompt-cache defaults; model-specific controls are in [Model settings](/docs/server/models/loading).
 

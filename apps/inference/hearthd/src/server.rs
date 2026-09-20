@@ -96,6 +96,10 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/discover/{owner}/{repo}", get(local_discover_repo))
         .route("/local/discover/{owner}/{repo}/related", get(local_related))
         .route(
+            "/local/discover/{owner}/{repo}/files",
+            get(local_companion_files),
+        )
+        .route(
             "/local/discover/{owner}/{repo}/readme",
             get(local_discover_readme),
         )
@@ -328,6 +332,8 @@ struct HuggingFaceRef {
     repo: String,
     file: String,
     projector: Option<String>,
+    #[serde(default)]
+    companions: Vec<crate::huggingface::Companion>,
 }
 
 /// Starts downloading a catalogue row or a Hugging Face file. Answers the
@@ -354,6 +360,8 @@ async fn local_models_pull(
                 &hf.repo,
                 &hf.file,
                 hf.projector.as_deref(),
+                &hf.companions,
+                pipelines(&state).as_deref(),
             )
             .await
             {
@@ -685,7 +693,10 @@ async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>)
     let _plan = state.residency.lock().await;
     let model = match req.model.as_deref() {
         Some(id) => state.model(id),
-        None => state.models().into_iter().find(|m| m.role == "image"),
+        None => state
+            .models()
+            .into_iter()
+            .find(|m| m.engine == "stable-diffusion.cpp" && crate::library::present(m)),
     };
     let Some(model) = model.filter(|m| m.engine == "stable-diffusion.cpp") else {
         return error(
@@ -1135,6 +1146,21 @@ async fn local_models_estimate(
     };
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
+    if !output.status.success() {
+        let reason = stderr
+            .lines()
+            .find(|line| line.contains("error"))
+            .or_else(|| stderr.lines().last())
+            .unwrap_or_default()
+            .trim();
+        return error(
+            StatusCode::BAD_GATEWAY,
+            fail(
+                "engine_failed",
+                format!("The memory estimate failed: {reason}"),
+            ),
+        );
+    }
     let args: Vec<&str> = stdout.split_whitespace().collect();
     let mib_after = |marker: &str| -> Option<u64> {
         stderr
@@ -1197,12 +1223,15 @@ async fn local_settings_patch(
         return error(StatusCode::BAD_REQUEST, e);
     }
     if let Some(id) = &merged.vision_model {
-        if !state.model(id).is_some_and(|m| m.capabilities.vision) {
+        if !state
+            .model(id)
+            .is_some_and(|m| m.capabilities.vision && crate::library::present(&m))
+        {
             return error(
                 StatusCode::BAD_REQUEST,
                 fail(
                     "invalid_config",
-                    "Vision model must name a model with vision support",
+                    "Vision model must name a downloaded model with vision support",
                 ),
             );
         }
@@ -1309,13 +1338,30 @@ async fn local_open(Json(body): Json<OpenBody>) -> Response {
     }
 }
 
+/// The modular pipelines the selected Python runtime exports, as its
+/// probe listed them; none while no such runtime is installed.
+fn pipelines(state: &SharedState) -> Option<Vec<String>> {
+    state
+        .engines
+        .lock()
+        .unwrap()
+        .selected_values("diffusers")
+        .remove("pipelines")
+}
+
 /// The files of one repository a pull could name, each with the bytes it
 /// would write and whether its checksum is published.
 async fn local_discover_repo(
     State(state): State<SharedState>,
     axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
 ) -> Response {
-    match crate::huggingface::candidates(&state.http, &format!("{owner}/{repo}")).await {
+    match crate::huggingface::candidates(
+        &state.http,
+        &format!("{owner}/{repo}"),
+        pipelines(&state).as_deref(),
+    )
+    .await
+    {
         Ok(listing) => Json(listing).into_response(),
         Err(e) => refuse(e),
     }
@@ -1341,6 +1387,26 @@ async fn local_related(
     .await
     {
         Ok(rows) => Json(rows).into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct RoleQuery {
+    role: String,
+}
+
+/// The weights files of a repository that could fill a companion role of
+/// a model whose own repository lacks it.
+async fn local_companion_files(
+    State(state): State<SharedState>,
+    axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
+    axum::extract::Query(query): axum::extract::Query<RoleQuery>,
+) -> Response {
+    match crate::huggingface::companion_files(&state.http, &format!("{owner}/{repo}"), &query.role)
+        .await
+    {
+        Ok(files) => Json(json!({ "files": files })).into_response(),
         Err(e) => refuse(e),
     }
 }

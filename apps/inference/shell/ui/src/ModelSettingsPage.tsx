@@ -9,14 +9,7 @@ import {
   SettingsTabs,
   SettingsTextArea,
 } from '@hearthscale/ui';
-import type {
-  CatalogModel,
-  ModelSettings,
-  ModelSettingsDocument,
-  LoadConfig,
-  ImageConfig,
-  GenerationConfig,
-} from '@hearthscale/contract';
+import type { CatalogModel, ModelSettings, ModelSettingsDocument } from '@hearthscale/contract';
 import { del, get, post, put } from './daemon.ts';
 import {
   formatLabel,
@@ -38,58 +31,6 @@ const draftMatchesMode = (model: CatalogModel, mode: string) =>
   mode === 'draft-simple'
     ? model.role === 'chat' || model.role === 'utility'
     : isDraftRole(mode) && model.role === mode;
-const LOAD_OPTIONS: Partial<Record<keyof LoadConfig, string>> = {
-  fit: 'fit',
-  contextLength: 'ctx-size',
-  gpuOffload: 'gpu-layers',
-  gpuLayers: 'gpu-layers',
-  flashAttention: 'flash-attn',
-  kvCacheOnGpu: 'kv-offload',
-  evalBatchSize: 'batch-size',
-  microBatchSize: 'ubatch-size',
-  kCacheQuant: 'cache-type-k',
-  vCacheQuant: 'cache-type-v',
-  cpuThreads: 'threads',
-  cpuThreadsBatch: 'threads-batch',
-  parallel: 'parallel',
-  loadMode: 'load-mode',
-  cpuMoe: 'cpu-moe',
-  cpuMoeLayers: 'n-cpu-moe',
-  mainGpu: 'main-gpu',
-  splitMode: 'split-mode',
-  tensorSplit: 'tensor-split',
-  devices: 'device',
-  ropeScaling: 'rope-scaling',
-  ropeFrequencyBase: 'rope-freq-base',
-  ropeFrequencyScale: 'rope-freq-scale',
-  yarnOriginalContext: 'yarn-orig-ctx',
-  unifiedKv: 'kv-unified',
-  continuousBatching: 'cont-batching',
-  offloadProjector: 'mmproj-offload',
-  draftModel: 'spec-draft-model',
-  draftMaxTokens: 'spec-draft-n-max',
-  draftMinTokens: 'spec-draft-n-min',
-  draftGpuLayers: 'spec-draft-ngl',
-  contextCheckpoints: 'ctx-checkpoints',
-  contextShift: 'context-shift',
-  speculativeType: 'spec-type',
-  draftProbability: 'spec-draft-p-min',
-  imageMinTokens: 'image-min-tokens',
-  imageMaxTokens: 'image-max-tokens',
-  swaFull: 'swa-full',
-};
-const GENERATION_OPTIONS: Partial<Record<keyof GenerationConfig, string>> = {
-  structuredOutput: 'json-schema',
-  grammar: 'grammar',
-  logitBias: 'logit-bias',
-};
-const IMAGE_OPTIONS: Partial<Record<keyof ImageConfig, string>> = {
-  offloadToCpu: 'offload-to-cpu',
-  clipOnCpu: 'clip-on-cpu',
-  vaeOnCpu: 'vae-on-cpu',
-  vaeTiling: 'vae-tiling',
-};
-
 export function ModelSettingsPage({
   model,
   models,
@@ -211,37 +152,9 @@ export function ModelSettingsPage({
     if (typeof value?.[key] === 'boolean') return value[key] ? 'On' : 'Off';
     return value?.[key] === undefined ? 'Auto' : String(value[key]);
   };
-  const supported = (section: Section, key: string) => {
-    if (document?.unavailableSettings[`${section}.${key}`]) return false;
-    if (
-      section === 'prompt' &&
-      (key === 'enableThinking' || key === 'chatTemplateKwargs') &&
-      !document?.supportedOptions.some((value) => value === 'jinja' || value === '--jinja')
-    )
-      return false;
-    const option =
-      section === 'load'
-        ? LOAD_OPTIONS[key as keyof LoadConfig]
-        : section === 'image'
-          ? IMAGE_OPTIONS[key as keyof ImageConfig]
-          : section === 'generation'
-            ? GENERATION_OPTIONS[key as keyof GenerationConfig]
-            : section === 'prompt' && key !== 'systemPrompt'
-              ? (
-                  {
-                    chatTemplate: 'chat-template-file',
-                    reasoningBudget: 'reasoning-budget',
-                    reasoningBudgetMessage: 'reasoning-budget-message',
-                    enableThinking: 'chat-template-kwargs',
-                    chatTemplateKwargs: 'chat-template-kwargs',
-                  } as Record<string, string>
-                )[key]
-              : undefined;
-    return (
-      !option ||
-      !!document?.supportedOptions.some((value) => value === option || value === `--${option}`)
-    );
-  };
+  const unavailable = (section: Section, key: string) =>
+    document?.unavailableSettings[`${section}.${key}`];
+  const supported = (section: Section, key: string) => !unavailable(section, key);
   const number = <S extends Section, K extends keyof NonNullable<ModelSettings[S]>>(
     section: S,
     key: K,
@@ -258,13 +171,7 @@ export function ModelSettingsPage({
       key={`${section}.${String(key)}`}
       title={label}
       {...(help ? { help } : {})}
-      {...(!supported(section, String(key))
-        ? {
-            sub:
-              document?.unavailableSettings[`${section}.${String(key)}`] ??
-              'Choose a runtime build that supports this setting.',
-          }
-        : {})}
+      {...(unavailable(section, String(key)) ? { sub: unavailable(section, String(key)) } : {})}
       value={
         <SettingsInput
           aria-label={label}
@@ -305,27 +212,18 @@ export function ModelSettingsPage({
     const current = String(
       (settings?.[section] as Record<string, unknown> | undefined)?.[String(key)] ?? '',
     );
-    const unavailable = document?.unavailableSettings[`${section}.${String(key)}`];
-    const allowed = unavailable ? [] : options;
+    const reason = unavailable(section, String(key));
+    const allowed = reason ? [] : options;
     return (
       <InfoRow
         key={`${section}.${String(key)}`}
         title={label}
         {...(help ? { help } : {})}
-        {...(unavailable
-          ? { sub: unavailable }
-          : !supported(section, String(key))
-            ? { sub: 'Choose a runtime build that supports this setting.' }
-            : {})}
+        {...(reason ? { sub: reason } : {})}
         value={
           <SettingsSelect
             label={label}
-            disabled={
-              pending ||
-              disabled ||
-              (!supported(section, String(key)) && !unavailable) ||
-              (!!unavailable && !current)
-            }
+            disabled={pending || disabled || (!!reason && !current)}
             value={current}
             options={[
               { value: '', label: `Default · ${inherited(section, String(key))}` },
@@ -336,7 +234,7 @@ export function ModelSettingsPage({
                       value: current,
                       label: current,
                       disabled: true,
-                      sub: unavailable ?? 'This runtime does not offer this value.',
+                      sub: reason ?? 'This runtime does not offer this value.',
                     },
                   ]
                 : []),
@@ -365,13 +263,7 @@ export function ModelSettingsPage({
         key={`${section}.${String(key)}`}
         title={label}
         {...(help ? { help } : {})}
-        {...(!supported(section, String(key))
-          ? {
-              sub:
-                document?.unavailableSettings[`${section}.${String(key)}`] ??
-                'Choose a runtime build that supports this setting.',
-            }
-          : {})}
+        {...(unavailable(section, String(key)) ? { sub: unavailable(section, String(key)) } : {})}
         value={
           <SettingsSelect
             label={label}
@@ -404,9 +296,7 @@ export function ModelSettingsPage({
     <SettingsTextArea
       label={label}
       hint={
-        !supported(section, String(key))
-          ? `${hint} ${document?.unavailableSettings[`${section}.${String(key)}`] ?? 'Choose a runtime build that supports this setting.'}`
-          : hint
+        unavailable(section, String(key)) ? `${hint} ${unavailable(section, String(key))}` : hint
       }
       disabled={pending || !supported(section, String(key))}
       value={
@@ -439,11 +329,7 @@ export function ModelSettingsPage({
     return (
       <SettingsTextArea
         label={label}
-        hint={
-          !supported(section, key)
-            ? `${hint} ${document?.unavailableSettings[`${section}.${key}`] ?? 'Choose a runtime build that supports this setting.'}`
-            : hint
-        }
+        hint={unavailable(section, key) ? `${hint} ${unavailable(section, key)}` : hint}
         rows={3}
         disabled={pending || !supported(section, key)}
         value={listInputs[id] ?? current?.join('\n') ?? ''}
@@ -464,8 +350,8 @@ export function ModelSettingsPage({
       <SettingsTextArea
         label={label}
         hint={
-          !supported(section as Section, key!)
-            ? `${hint} ${document?.unavailableSettings[`${section}.${key}`] ?? 'Choose a runtime build that supports this setting.'}`
+          unavailable(section as Section, key!)
+            ? `${hint} ${unavailable(section as Section, key!)}`
             : hint
         }
         rows={6}
@@ -678,8 +564,8 @@ export function ModelSettingsPage({
                             ? contextShiftUnavailable
                             : 'Truncate middle keeps the initial tokens and recent context, discarding older tokens between them. Stop at context limit ends generation when the window fills. Applies on the next load.'
                         }
-                        {...(!supported('load', 'contextShift')
-                          ? { sub: 'Choose a runtime build that supports this setting.' }
+                        {...(unavailable('load', 'contextShift')
+                          ? { sub: unavailable('load', 'contextShift') }
                           : {})}
                         value={
                           <SettingsSelect
@@ -869,17 +755,16 @@ export function ModelSettingsPage({
                       {toggle('load', 'continuousBatching', 'Continuous batching')}
                       {toggle('load', 'cpuMoe', 'Run mixture-of-experts layers on CPU')}
                       {number('load', 'cpuMoeLayers', 'CPU expert layers', { min: 0 })}
-                      {generative &&
-                        toggle('load', 'offloadProjector', 'Offload vision projector to GPU')}
                       {generative && model.capabilities.vision && (
                         <>
+                          {toggle('load', 'offloadProjector', 'Offload vision projector to GPU')}
                           {number('load', 'imageMinTokens', 'Minimum image tokens', {
                             min: 1,
-                            help: 'Minimum image-processing token budget, when the model supports resizing.',
+                            help: 'Minimum image-processing token budget, for models with a dynamic image resolution.',
                           })}
                           {number('load', 'imageMaxTokens', 'Maximum image tokens', {
                             min: 1,
-                            help: 'Maximum image-processing token budget. Higher values can use more memory.',
+                            help: 'Maximum image-processing token budget, for models with a dynamic image resolution. Higher values can use more memory.',
                           })}
                         </>
                       )}
@@ -936,7 +821,7 @@ export function ModelSettingsPage({
                   <SettingsSection first>Generation</SettingsSection>
                   <SettingsCard>
                     {number('generation', 'temperature', 'Temperature', {
-                      max: 5,
+                      max: 100,
                       step: 0.01,
                       help: 'Lower values are more predictable; higher values vary more.',
                     })}
@@ -958,8 +843,8 @@ export function ModelSettingsPage({
                     <InfoRow
                       title="Structured output"
                       help="Constrain the response to text, a JSON object or a JSON schema. JSON constraints cannot be combined with a grammar."
-                      {...(!supported('generation', 'structuredOutput')
-                        ? { sub: 'Choose a runtime build that supports structured output.' }
+                      {...(unavailable('generation', 'structuredOutput')
+                        ? { sub: unavailable('generation', 'structuredOutput') }
                         : {})}
                       value={
                         <SettingsSelect
@@ -1100,7 +985,10 @@ export function ModelSettingsPage({
                     {number('image', 'height', 'Height', { min: 64, max: 8192, step: 8 })}
                     {number('image', 'steps', 'Sampling steps', { min: 1, max: 1000 })}
                     {number('image', 'cfgScale', 'Guidance scale', { min: 0, max: 100, step: 0.1 })}
-                    {number('image', 'seed', 'Random seed', { min: -1 })}
+                    {number('image', 'seed', 'Random seed', {
+                      min: -1,
+                      help: 'Leave empty, or set −1, for a random seed on each request.',
+                    })}
                     {choice(
                       'image',
                       'sampler',
@@ -1176,13 +1064,13 @@ export function ModelSettingsPage({
                         )}
                         {number('prompt', 'reasoningBudget', 'Reasoning token budget', {
                           min: -1,
-                          help: '−1 lets the model choose. Zero disables reasoning where the model supports it.',
+                          help: '−1 lets the model choose. Zero ends the reasoning block at once; a model may then reason in its answer, so turn Enable thinking off to keep it from reasoning at all.',
                         })}
                         {prose(
                           'prompt',
                           'reasoningBudgetMessage',
                           'End-of-reasoning message',
-                          'Inserted when the reasoning budget is exhausted. Leave empty for the model default.',
+                          'Inserted when the reasoning budget is exhausted. Leave empty for none.',
                         )}
                         {prose(
                           'prompt',
@@ -1209,18 +1097,18 @@ export function ModelSettingsPage({
                       min: 1,
                       max: 300,
                       step: 1,
-                      help: 'Seconds of music, up to five minutes. The model may finish earlier. Default: 30 seconds.',
+                      help: 'Seconds of music, up to five minutes. The model may finish earlier. Leave empty for the pipeline default.',
                     })}
                     {number('music', 'steps', 'Diffusion steps', {
                       min: 1,
                       max: 100,
-                      help: 'Default: 30 steps per audio chunk.',
+                      help: 'Leave empty for the pipeline default.',
                     })}
                     {number('music', 'guidanceScale', 'Guidance scale', {
                       min: 0,
                       max: 20,
                       step: 0.1,
-                      help: 'How closely the diffusion stage follows its conditioning. Default: 1.7.',
+                      help: 'How closely the diffusion stage follows its conditioning. Leave empty for the pipeline default.',
                     })}
                     {number('music', 'seed', 'Seed', {
                       min: 0,
@@ -1232,11 +1120,11 @@ export function ModelSettingsPage({
                       'offload',
                       'Memory mode',
                       [
-                        { value: 'group', label: 'Low GPU memory · 8 GB' },
-                        { value: 'model', label: 'CPU offloading · 22 GB' },
-                        { value: 'none', label: 'Keep on GPU · 23 GB' },
+                        { value: 'group', label: 'Low GPU memory' },
+                        { value: 'model', label: 'CPU offloading' },
+                        { value: 'none', label: 'Keep on GPU' },
                       ],
-                      'Default: low GPU memory. These are approximate free VRAM requirements; CPU offloading also needs system RAM.',
+                      'Low GPU memory streams the heaviest component from RAM to the GPU as it runs and is the default. CPU offloading moves whole components between RAM and the GPU. Both need the whole model in RAM. Keep on GPU needs room for every component in GPU memory at once.',
                     )}
                   </SettingsCard>
                 </>

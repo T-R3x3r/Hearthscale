@@ -9,13 +9,13 @@ Open **Runtime** in Hearthscale Server. A runtime is the program that runs a mod
 
 Server manages these runtime families:
 
-| Family                    | Engine               | Supported work                                                  |
-| ------------------------- | -------------------- | --------------------------------------------------------------- |
-| Language, vision & search | llama.cpp            | GGUF chat, reasoning, vision, embedding and reranking models.   |
-| Image generation          | stable-diffusion.cpp | Supported diffusion checkpoints and complete component bundles. |
-| Transcription             | whisper.cpp          | Whisper GGML models.                                            |
-| Speech                    | sherpa-onnx          | Whisper ONNX transcription and supported Kokoro or VITS voices. |
-| Music generation          | Diffusers            | MiniMax Music 3 on Windows or Linux x64 with NVIDIA CUDA.       |
+| Family                    | Engine               | Supported work                                                            |
+| ------------------------- | -------------------- | ------------------------------------------------------------------------- |
+| Language, vision & search | llama.cpp            | GGUF chat, reasoning, vision, embedding and reranking models.             |
+| Image generation          | stable-diffusion.cpp | Supported diffusion checkpoints and complete component bundles.           |
+| Transcription             | whisper.cpp          | Whisper GGML models.                                                      |
+| Speech                    | sherpa-onnx          | Whisper ONNX transcription and supported Kokoro or VITS voices.           |
+| Music generation          | Diffusers            | Modular text-to-audio pipelines on Windows or Linux x64 with NVIDIA CUDA. |
 
 Choose **Check for updates** to read release information from the engines' upstream repositories. **Acceleration** selects a backend, such as CPU or Vulkan; **Build** selects a release. Choices depend on your operating system, architecture and available upstream packages.
 

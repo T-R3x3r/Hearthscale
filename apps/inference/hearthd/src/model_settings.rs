@@ -256,6 +256,7 @@ impl AudioConfig {
 pub struct ModelSettings {
     #[serde(skip_serializing_if = "crate::music::MusicConfig::is_empty")]
     pub music: crate::music::MusicConfig,
+    #[serde(skip_serializing_if = "LoadConfig::is_empty")]
     pub load: LoadConfig,
     #[serde(skip_serializing_if = "GenerationConfig::is_empty")]
     pub generation: GenerationConfig,
@@ -285,6 +286,27 @@ impl ModelSettings {
         self.prompt.validate()?;
         self.image.validate()?;
         self.audio.validate()
+    }
+
+    /// Whether a generation or prompt field of `TEXT_OPTIONS` holds a value
+    /// that needs its engine option.
+    fn text_field_set(&self, field: &str) -> bool {
+        match field {
+            "generation.structuredOutput" => self
+                .generation
+                .structured_output
+                .as_ref()
+                .is_some_and(|value| !matches!(value, StructuredOutput::Text)),
+            "generation.grammar" => self.generation.grammar.is_some(),
+            "generation.logitBias" => self.generation.logit_bias.is_some(),
+            "prompt.enableThinking" | "prompt.chatTemplateKwargs" => {
+                self.prompt.enable_thinking.is_some() || self.prompt.chat_template_kwargs.is_some()
+            }
+            "prompt.chatTemplate" => self.prompt.chat_template.is_some(),
+            "prompt.reasoningBudget" => self.prompt.reasoning_budget.is_some(),
+            "prompt.reasoningBudgetMessage" => self.prompt.reasoning_budget_message.is_some(),
+            _ => false,
+        }
     }
 
     pub fn validate_for(
@@ -323,42 +345,17 @@ impl ModelSettings {
                 ));
             }
             crate::load::validate_supported(&self.load, model, library, options, values)?;
-            for (set, option) in [
-                (
-                    self.generation
-                        .structured_output
-                        .as_ref()
-                        .is_some_and(|value| !matches!(value, StructuredOutput::Text)),
-                    "json-schema",
-                ),
-                (self.generation.grammar.is_some(), "grammar"),
-                (self.generation.logit_bias.is_some(), "logit-bias"),
-                (
-                    self.prompt.enable_thinking.is_some()
-                        || self.prompt.chat_template_kwargs.is_some(),
-                    "chat-template-kwargs",
-                ),
-                (
-                    self.prompt.enable_thinking.is_some()
-                        || self.prompt.chat_template_kwargs.is_some(),
-                    "jinja",
-                ),
-                (self.prompt.chat_template.is_some(), "chat-template-file"),
-                (self.prompt.reasoning_budget.is_some(), "reasoning-budget"),
-                (
-                    self.prompt.reasoning_budget_message.is_some(),
-                    "reasoning-budget-message",
-                ),
-            ] {
-                if set
-                    && !options
+            for (field, needed) in TEXT_OPTIONS {
+                if self.text_field_set(field) {
+                    if let Some(option) = needed
                         .iter()
-                        .any(|value| value == option || value == &format!("--{option}"))
-                {
-                    return Err(fail(
-                        "invalid_config",
-                        format!("The selected runtime does not support {option}"),
-                    ));
+                        .find(|option| !crate::load::supports(options, option))
+                    {
+                        return Err(fail(
+                            "invalid_config",
+                            format!("The selected runtime does not support {option}"),
+                        ));
+                    }
                 }
             }
         } else {
@@ -410,10 +407,47 @@ impl ModelSettings {
                     "Speaker and speed are speech generation settings",
                 ));
             }
+            if crate::audio::english_only(model)
+                && (self.audio.language.is_some() || self.audio.translate.is_some())
+            {
+                return Err(fail("invalid_config", ENGLISH_ONLY));
+            }
         }
         Ok(())
     }
 }
+
+/// Why English-only transcription weights take no language or translation
+/// setting, as the settings document and the refusal both state it.
+pub const ENGLISH_ONLY: &str = "These weights transcribe English only.";
+
+/// The generation and prompt fields that need an engine option beyond the
+/// request itself, with the llama-server options each needs.
+pub const TEXT_OPTIONS: &[(&str, &[&str])] = &[
+    ("generation.structuredOutput", &["json-schema"]),
+    ("generation.grammar", &["grammar"]),
+    ("generation.logitBias", &["logit-bias"]),
+    ("prompt.enableThinking", &["jinja", "chat-template-kwargs"]),
+    (
+        "prompt.chatTemplateKwargs",
+        &["jinja", "chat-template-kwargs"],
+    ),
+    ("prompt.chatTemplate", &["chat-template-file"]),
+    ("prompt.reasoningBudget", &["reasoning-budget"]),
+    (
+        "prompt.reasoningBudgetMessage",
+        &["reasoning-budget-message"],
+    ),
+];
+
+/// The image fields that are sd-cli options: the CPU placements are
+/// `--backend` assignments, the rest flags.
+pub const IMAGE_OPTIONS: &[(&str, &str)] = &[
+    ("image.offloadToCpu", "offload-to-cpu"),
+    ("image.clipOnCpu", "backend"),
+    ("image.vaeOnCpu", "backend"),
+    ("image.vaeTiling", "vae-tiling"),
+];
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -422,7 +456,6 @@ pub struct ModelSettingsDocument {
     pub catalog: ModelSettings,
     pub effective: ModelSettings,
     pub loaded: Option<LoadConfig>,
-    pub supported_options: Vec<String>,
     pub supported_values: BTreeMap<String, Vec<String>>,
     pub unavailable_settings: HashMap<String, String>,
     pub unavailable_values: HashMap<String, HashMap<String, String>>,
@@ -452,7 +485,7 @@ fn validate_json_setting(name: &str, value: &Value) -> Result<()> {
     if encoded.len() > 262144 || encoded.contains("\\u0000") {
         return Err(fail(
             "invalid_config",
-            format!("{name} must be under 256 KiB without null characters"),
+            format!("{name} must be at most 256 KiB without null characters"),
         ));
     }
     Ok(())
@@ -576,11 +609,16 @@ impl GenerationConfig {
         range("dryBase", self.dry_base, 1.0, 1000.0)?;
         range("presencePenalty", self.presence_penalty, -2.0, 2.0)?;
         range("frequencyPenalty", self.frequency_penalty, -2.0, 2.0)?;
-        if self.max_tokens.is_some_and(|n| n < -1 || n == 0) || self.n_keep.is_some_and(|n| n < -1)
-        {
+        if self.max_tokens.is_some_and(|n| n < -1 || n == 0) {
             return Err(fail(
                 "invalid_config",
-                "Token counts must be non-negative, or -1 for unlimited",
+                "Response length limit must be positive, or -1 for unlimited",
+            ));
+        }
+        if self.n_keep.is_some_and(|n| n < -1) {
+            return Err(fail(
+                "invalid_config",
+                "Kept context tokens must be non-negative, or -1 for all",
             ));
         }
         if self.repeat_last_n.is_some_and(|value| value < 0)
@@ -594,14 +632,12 @@ impl GenerationConfig {
         if self.mirostat.is_some_and(|v| v > 2) {
             return Err(fail("invalid_config", "Mirostat must be 0, 1 or 2"));
         }
-        if self
-            .stop
-            .as_ref()
-            .is_some_and(|v| v.len() > 64 || v.iter().any(|s| s.is_empty() || s.len() > 4096))
-        {
+        if self.stop.as_ref().is_some_and(|v| {
+            v.is_empty() || v.len() > 64 || v.iter().any(|s| s.is_empty() || s.len() > 4096)
+        }) {
             return Err(fail(
                 "invalid_config",
-                "Use at most 64 non-empty stop sequences, each at most 4096 bytes",
+                "Use 1 to 64 non-empty stop sequences, each at most 4096 bytes",
             ));
         }
         Ok(())
@@ -614,9 +650,13 @@ impl GenerationConfig {
             if let Some(grammar) = &self.grammar {
                 request.insert("grammar".into(), json!(grammar));
             } else if let Some(format) = &self.structured_output {
+                // A `json_object` without a schema constrains nothing in
+                // llama-server; the object schema is what makes it JSON.
                 let format = match format {
                     StructuredOutput::Text => json!({"type": "text"}),
-                    StructuredOutput::JsonObject => json!({"type": "json_object"}),
+                    StructuredOutput::JsonObject => {
+                        json!({"type": "json_object", "schema": {"type": "object"}})
+                    }
                     StructuredOutput::JsonSchema { schema } => {
                         json!({"type": "json_schema", "json_schema": {"name": "response", "schema": schema}})
                     }
@@ -750,7 +790,7 @@ impl PromptConfig {
             if value.len() > 262144 || value.contains('\0') {
                 return Err(fail(
                     "invalid_config",
-                    "Prompt settings must be under 256 KiB without null characters",
+                    "Prompt settings must be at most 256 KiB without null characters",
                 ));
             }
         }
@@ -807,9 +847,11 @@ impl PromptConfig {
         Ok(())
     }
     /// The preset lines of the model's section. A chat template is a file
-    /// the engine reads, kept in the model's own folder so it goes with the
-    /// model and is replaced when the setting changes.
+    /// the engine reads, kept in the model's own folder under a name made
+    /// from its content, so a changed template changes the section and
+    /// the router reloads the model.
     pub fn preset_lines(&self, model_id: &str) -> Result<String> {
+        use sha2::Digest;
         let mut out = String::new();
         if self.enable_thinking.is_some()
             || self.chat_template_kwargs.is_some()
@@ -817,22 +859,30 @@ impl PromptConfig {
         {
             out.push_str("jinja = true\n");
         }
-        let file = crate::library::dir(model_id).join("chat-template.jinja");
-        match self.chat_template.as_ref().filter(|s| !s.is_empty()) {
-            Some(template) => {
-                if std::fs::read_to_string(&file).ok().as_deref() != Some(template) {
-                    std::fs::write(&file, template)?;
-                }
-                out.push_str(&crate::load::preset_line(
-                    "chat-template-file",
-                    &file.to_string_lossy(),
-                )?);
+        let dir = crate::library::dir(model_id);
+        let template = self.chat_template.as_ref().filter(|s| !s.is_empty());
+        let file = template.map(|template| {
+            let digest = hex::encode(sha2::Sha256::digest(template.as_bytes()));
+            dir.join(format!("chat-template-{}.jinja", &digest[..12]))
+        });
+        for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with("chat-template-")
+                && name.ends_with(".jinja")
+                && file.as_deref() != Some(entry.path().as_path())
+            {
+                std::fs::remove_file(entry.path())?;
             }
-            None => {
-                if file.exists() {
-                    std::fs::remove_file(&file)?;
-                }
+        }
+        if let (Some(template), Some(file)) = (template, &file) {
+            if !file.exists() {
+                std::fs::write(file, template)?;
             }
+            out.push_str(&crate::load::preset_line(
+                "chat-template-file",
+                &file.to_string_lossy(),
+            )?);
         }
         Ok(out)
     }
@@ -845,14 +895,15 @@ impl ImageConfig {
         values: &BTreeMap<String, Vec<String>>,
     ) -> Result<()> {
         self.validate()?;
-        for (enabled, option) in [
-            (self.offload_to_cpu, "--offload-to-cpu"),
-            (self.clip_on_cpu, "--clip-on-cpu"),
-            (self.vae_on_cpu, "--vae-on-cpu"),
-            (self.vae_tiling, "--vae-tiling"),
-        ] {
-            if enabled == Some(true) && !options.iter().any(|value| value == option) {
-                return Err(fail("invalid_config", format!("The selected image runtime does not support {option}. Choose another runtime or clear that setting.")));
+        for (field, option) in IMAGE_OPTIONS {
+            let enabled = match *field {
+                "image.offloadToCpu" => self.offload_to_cpu,
+                "image.clipOnCpu" => self.clip_on_cpu,
+                "image.vaeOnCpu" => self.vae_on_cpu,
+                _ => self.vae_tiling,
+            };
+            if enabled == Some(true) && !crate::load::supports(options, option) {
+                return Err(fail("invalid_config", format!("The selected image runtime does not support --{option}. Choose another runtime or clear that setting.")));
             }
         }
         for (selected, option) in [

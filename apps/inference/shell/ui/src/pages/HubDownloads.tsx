@@ -5,6 +5,7 @@ import {
   ModelFit,
   InfoRow,
   SettingsButton,
+  SettingsInput,
   SettingsSelect,
   SettingsCard,
 } from '@hearthscale/ui';
@@ -17,9 +18,116 @@ import {
   roleLabel,
   stateLabel,
   type Candidate,
+  type CompanionFile,
   type Host,
   type Listing,
 } from '../types.ts';
+
+/** A companion the user chose for a role: a weights file in any repository. */
+interface Chosen {
+  repo: string;
+  file: CompanionFile;
+}
+
+function repoOf(text: string): string | null {
+  const parts = text
+    .trim()
+    .replace(/^https?:\/\/huggingface\.co\//, '')
+    .split('/')
+    .filter(Boolean);
+  return parts.length >= 2 && parts.every((part) => /^[\w.-]+$/.test(part))
+    ? `${parts[0]}/${parts[1]}`
+    : null;
+}
+
+/** One required companion: the repository it comes from and the file. */
+function CompanionPicker({
+  role,
+  label,
+  chosen,
+  disabled,
+  onPick,
+}: {
+  role: string;
+  label: string;
+  chosen: Chosen | undefined;
+  disabled: boolean;
+  onPick: (chosen: Chosen | undefined) => void;
+}) {
+  const [repoText, setRepoText] = useState(chosen?.repo ?? '');
+  const [files, setFiles] = useState<CompanionFile[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const repo = repoOf(repoText);
+  useEffect(() => {
+    setFiles([]);
+    setFailure(null);
+    if (!repo) return;
+    const controller = new AbortController();
+    setBusy(true);
+    void get<{ files: CompanionFile[] }>(
+      `/local/discover/${repo}/files?role=${encodeURIComponent(role)}`,
+      controller.signal,
+    )
+      .then((listing) => {
+        if (!controller.signal.aborted) setFiles(listing.files);
+      })
+      .catch((error: Error) => {
+        if (!controller.signal.aborted) setFailure(error.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBusy(false);
+      });
+    return () => controller.abort();
+  }, [repo, role]);
+  return (
+    <div className="hs-model-download-controls">
+      <span className="hs-model-companion-label">{label}</span>
+      <SettingsInput
+        className="hs-model-companion-repo"
+        aria-label={`${label} repository`}
+        placeholder="Repository, such as owner/name"
+        disabled={disabled}
+        value={repoText}
+        onChange={(event) => {
+          setRepoText(event.target.value);
+          onPick(undefined);
+        }}
+      />
+      <SettingsSelect
+        label={label}
+        disabled={disabled || !repo || busy}
+        value={chosen?.file.path ?? ''}
+        menuHeight={280}
+        options={[
+          {
+            value: '',
+            label: busy
+              ? 'Reading the repository…'
+              : repo
+                ? 'Choose the file…'
+                : 'Name a repository first',
+          },
+          ...files.map((file) => ({
+            value: file.path,
+            label: file.path.split('/').at(-1) ?? file.path,
+            sub: file.verifiable ? gb(file.sizeBytes) : 'No verifiable download is published',
+            disabled: !file.verifiable,
+          })),
+        ]}
+        onPick={(path) => {
+          const file = files.find((entry) => entry.path === path);
+          onPick(file && repo ? { repo, file } : undefined);
+        }}
+      />
+      {failure && (
+        <span className="hs-model-download-facts" role="alert">
+          {failure}
+        </span>
+      )}
+    </div>
+  );
+}
 
 function preferredVariant(candidates: Candidate[]): string {
   const available = candidates.filter((candidate) => candidate.verifiable && !candidate.reason);
@@ -34,35 +142,32 @@ function preferredVariant(candidates: Candidate[]): string {
   );
 }
 
-function fitAssets(candidate: Candidate, projector: string): { bytes: number; note?: string } {
-  if (candidate.projectorOptions.length === 0) return { bytes: candidate.sizeBytes };
+function fitAssets(
+  candidate: Candidate,
+  projector: string,
+  companions: Record<string, Chosen>,
+): { bytes: number; note?: string } {
+  const chosenBytes = candidate.requires.reduce(
+    (sum, need) => sum + (companions[need.role]?.file.sizeBytes ?? 0),
+    0,
+  );
+  if (candidate.projectorOptions.length === 0) return { bytes: candidate.sizeBytes + chosenBytes };
   const available = candidate.projectorOptions.filter((option) => option.verifiable);
   const chosen = available.find((option) => option.path === projector);
-  if (chosen) return { bytes: candidate.sizeBytes + chosen.sizeBytes };
+  if (chosen) return { bytes: candidate.sizeBytes + chosenBytes + chosen.sizeBytes };
   if (available.length === 0) return { bytes: 0 };
   return {
-    bytes: candidate.sizeBytes + Math.max(...available.map((option) => option.sizeBytes)),
+    bytes:
+      candidate.sizeBytes + chosenBytes + Math.max(...available.map((option) => option.sizeBytes)),
     note: 'Includes the largest available vision projector until you choose one.',
   };
 }
 
-function componentFacts(components: string[]): { label: string; values: string[] }[] {
+function componentFacts(
+  components: { label: string; path: string }[],
+): { label: string; values: string[] }[] {
   const grouped = new Map<string, string[]>();
-  for (const component of components) {
-    const separator = component.indexOf(': ');
-    const part = separator < 0 ? '' : component.slice(0, separator);
-    const path = separator < 0 ? component : component.slice(separator + 2);
-    const label =
-      (
-        {
-          vae: 'VAE',
-          llm: 'Text encoder',
-          clip_l: 'CLIP L',
-          clip_g: 'CLIP G',
-          t5xxl: 'T5',
-        } as Record<string, string>
-      )[part] ??
-      (part || 'Includes');
+  for (const { label, path } of components) {
     grouped.set(label, [...(grouped.get(label) ?? []), path.split('/').at(-1) ?? path]);
   }
   return Array.from(grouped, ([label, values]) => ({ label, values }));
@@ -97,6 +202,7 @@ export function HubDownloads({
   const [revision, setRevision] = useState(0);
   const [variant, setVariant] = useState('');
   const [projector, setProjector] = useState('');
+  const [companions, setCompanions] = useState<Record<string, Chosen>>({});
   const [downloading, setDownloading] = useState(false);
   useEffect(() => {
     if (source === null && !quantizations.busy) {
@@ -121,6 +227,7 @@ export function HubDownloads({
     setFailure(null);
     setVariant('');
     setProjector('');
+    setCompanions({});
     if (source === original.repo) {
       setResolved(original);
       setVariant(preferredVariant(original.candidates));
@@ -142,6 +249,9 @@ export function HubDownloads({
   const needsProjector = !!selected?.projectorOptions.length;
   const selectedProjector = selected?.projectorOptions.find((option) => option.path === projector);
   const selectedId = needsProjector ? selectedProjector?.id : selected?.id;
+  const missingCompanion = selected?.requires.find(
+    (need) => !companions[need.role]?.file.verifiable,
+  );
   const model = models.find((entry) => entry.id === selectedId);
   const installed = !!selectedId && installedIds.includes(selectedId);
   const incomplete = !!selectedId && pendingIds.includes(selectedId);
@@ -247,7 +357,7 @@ export function HubDownloads({
                 sub: candidate.path,
                 trailing: (
                   <ModelFit
-                    {...fitAssets(candidate, projector)}
+                    {...fitAssets(candidate, projector, companions)}
                     memoryMib={host.memoryMib}
                     devices={host.devices}
                     acceleratorRequired={candidate.engine === 'diffusers'}
@@ -259,6 +369,7 @@ export function HubDownloads({
               onPick={(value) => {
                 setVariant(value);
                 setProjector('');
+                setCompanions({});
               }}
             />
             <SettingsButton
@@ -268,7 +379,8 @@ export function HubDownloads({
                 queued ||
                 !selected.verifiable ||
                 !!selected.reason ||
-                (needsProjector && !selectedProjector?.verifiable)
+                (needsProjector && !selectedProjector?.verifiable) ||
+                !!missingCompanion
               }
               onClick={() => {
                 setDownloading(true);
@@ -277,6 +389,11 @@ export function HubDownloads({
                     repo: downloadListing!.repo,
                     file: selected.path,
                     ...(selectedProjector ? { projector: selectedProjector.path } : {}),
+                    companions: selected.requires.map((need) => ({
+                      role: need.role,
+                      repo: companions[need.role]!.repo,
+                      file: companions[need.role]!.file.path,
+                    })),
                   },
                 })
                   .then(onChanged)
@@ -328,8 +445,25 @@ export function HubDownloads({
               />
             </div>
           )}
+          {selected.requires.map((need) => (
+            <CompanionPicker
+              key={`${selected.path}:${need.role}`}
+              role={need.role}
+              label={need.label}
+              chosen={companions[need.role]}
+              disabled={downloading}
+              onPick={(chosen) =>
+                setCompanions((current) => {
+                  const next = { ...current };
+                  if (chosen) next[need.role] = chosen;
+                  else delete next[need.role];
+                  return next;
+                })
+              }
+            />
+          ))}
           <ModelFit
-            {...fitAssets(selected, projector)}
+            {...fitAssets(selected, projector, companions)}
             memoryMib={host.memoryMib}
             devices={host.devices}
             acceleratorRequired={selected.engine === 'diffusers'}
@@ -342,7 +476,12 @@ export function HubDownloads({
             ]}
             secondary={componentFacts([
               ...selected.components,
-              ...(selectedProjector ? [`Vision projector: ${selectedProjector.path}`] : []),
+              ...selected.requires
+                .filter((need) => companions[need.role])
+                .map((need) => ({ label: need.label, path: companions[need.role]!.file.path })),
+              ...(selectedProjector
+                ? [{ label: 'Vision projector', path: selectedProjector.path }]
+                : []),
             ])}
           />
           {[
@@ -353,6 +492,9 @@ export function HubDownloads({
                 : selected.projector
                   ? 'Includes vision projector'
                   : null,
+            missingCompanion
+              ? `Choose the ${missingCompanion.label} this model loads beside its weights`
+              : null,
             isDraftRole(selected.role)
               ? 'Auxiliary weights for a compatible model’s speculative decoding'
               : null,

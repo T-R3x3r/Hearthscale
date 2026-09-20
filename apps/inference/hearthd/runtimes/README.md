@@ -1,8 +1,9 @@
 # Managed inference runtimes
 
 `diffusers.py` is Hearthscale's trusted, offline inference adapter. Models supply
-configuration and safetensors, never Python code. MiniMax Music 3 uses Diffusers
-0.40.0 and its component layout; the original `.pth` layout is not downloaded.
+configuration and safetensors, never Python code. The worker loads whatever
+modular pipeline a repository's `modular_model_index.json` names, provided the
+installed Diffusers exports that class; its `--probe` lists those classes.
 
 The platform-specific requirements files pin every dependency and its published
 SHA-256 hashes. Python 3.12.12 is managed by uv, separately from system Python.

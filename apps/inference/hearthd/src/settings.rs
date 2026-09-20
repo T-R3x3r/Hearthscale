@@ -58,11 +58,23 @@ impl Default for Settings {
 
 impl Settings {
     pub fn validate(&self) -> Result<()> {
-        if !(1..=128).contains(&self.max_loaded)
-            || self.fit_min_context == 0
-            || self.render_gate_seconds == 0
-        {
-            return Err(crate::fail::fail("invalid_config", "Model limit must be 1–128; minimum fit context and render wait must be greater than zero"));
+        for (wrong, message) in [
+            (
+                !(1..=128).contains(&self.max_loaded),
+                "Models loaded at once must be 1 to 128",
+            ),
+            (
+                self.fit_min_context == 0,
+                "Minimum automatic context must be greater than zero",
+            ),
+            (
+                self.render_gate_seconds == 0,
+                "Render wait must be greater than zero",
+            ),
+        ] {
+            if wrong {
+                return Err(crate::fail::fail("invalid_config", message));
+            }
         }
         if [
             self.cache_ram_mib,

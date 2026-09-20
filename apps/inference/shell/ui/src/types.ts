@@ -57,8 +57,6 @@ export interface EngineRow {
   status: { state: string; reason?: string };
   installing?: { receivedBytes: number; totalBytes: number; phase: string | null };
   installError?: string;
-  supportedOptions: string[];
-  supportedValues: Record<string, string[]>;
 }
 
 export interface EngineSet {
@@ -122,7 +120,10 @@ export interface Found {
 
 /** One file of a repository a pull can name. */
 export interface Candidate {
-  components: string[];
+  /** The files the repository supplies beside the weights. */
+  components: { role: string; label: string; path: string }[];
+  /** The companion roles the repository lacks; a pull names a file for each. */
+  requires: { role: string; label: string }[];
   id: string;
   path: string;
   quantization: string;
@@ -134,6 +135,15 @@ export interface Candidate {
   role: string;
   format: string;
   reason?: string;
+}
+
+/** One weights file of a repository, as a companion picker lists it. */
+export interface CompanionFile {
+  path: string;
+  sizeBytes: number;
+  verifiable: boolean;
+  /** Whether the file's name says it fills the asked-for role. */
+  suits: boolean;
 }
 
 export interface Listing {

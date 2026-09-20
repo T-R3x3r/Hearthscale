@@ -20,8 +20,10 @@ adapter and merge relationships with pagination. Related repositories keep their
 own verified download options. `HubDownloads` brings the original and quantized
 sources into the same page's Download options; the selected source owns variant
 IDs, companions and pull requests. `useHubRelations` shares quantization pages
-with the model tree and aborts stale metadata requests. Qwen Image 2.1 GGUF downloads include its VAE and
-Qwen3-VL encoder, each with an independently pinned source and checksum. Fit
+with the model tree and aborts stale metadata requests. Diffusion weights that
+load beside companions take them from the same repository where a file's name
+fits the role, and otherwise from a repository and file the user chooses per
+role; each companion is pinned to its own source and checksum. Fit
 badges include companion weights and explain RAM/VRAM estimates.
 Variant and projector menu rows share those estimates; before projector
 selection they reserve the largest verified option. Download metadata uses
@@ -64,11 +66,14 @@ selection; restarting does not reinstall it.
   override saved defaults. Grammar syntax and model-specific template behavior
   are evaluated by the selected runtime when a prediction runs.
 - stable-diffusion.cpp runs queued image jobs with progress and cancellation.
-- Diffusers runs MiniMax Music 3 through a managed Python/PyTorch CUDA environment.
-  The reviewed dependency locks and worker are under `hearthd/runtimes`; Python
-  and packages install on demand. Music uses the shared media queue, returns WAV
-  through `/v1/audio/speech`, and cancels on disconnect. Model files remain local
-  and repository Python is never executed.
+- Diffusers runs modular text-to-audio pipelines through a managed
+  Python/PyTorch CUDA environment. The reviewed dependency locks and worker are
+  under `hearthd/runtimes`; Python and packages install on demand. The worker
+  loads the pipeline class a repository's index names and passes only the inputs
+  that pipeline accepts; the runtime's probe lists the classes it exports, and
+  Explore offers a repository only when its class is among them. Music uses the
+  shared media queue, returns WAV through `/v1/audio/speech`, and cancels on
+  disconnect. Model files remain local and repository Python is never executed.
   Parallel mode preserves language residency. Exclusive mode waits for active
   llama requests and unloads those models before rendering; CPU audio runs independently.
 - whisper.cpp and sherpa-onnx transcribe mono 16-bit PCM WAV files. sherpa-onnx

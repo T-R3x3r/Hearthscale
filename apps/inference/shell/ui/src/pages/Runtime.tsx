@@ -316,7 +316,7 @@ export function RuntimePage({
               [
                 'maxLoaded',
                 'Models loaded at once',
-                'Idle models make room when this limit is reached.',
+                'Idle models that are not kept loaded make room when this limit is reached.',
                 1,
               ],
               [
@@ -376,6 +376,9 @@ export function RuntimePage({
               />
             }
           />
+          <p className="hs-settings-note">
+            Saving restarts the language runtime and unloads every language model.
+          </p>
           <div className="hs-settings-actions hs-model-runtime-actions">
             <SettingsButton
               type="submit"

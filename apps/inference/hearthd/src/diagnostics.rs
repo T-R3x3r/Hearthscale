@@ -138,18 +138,21 @@ fn payload(value: &serde_json::Value) -> serde_json::Value {
             map.iter()
                 .map(|(key, value)| {
                     let lower = key.to_ascii_lowercase();
-                    let sensitive = [
-                        "key",
-                        "token",
-                        "secret",
-                        "password",
-                        "authorization",
-                        "image",
-                        "audio",
-                        "b64",
-                    ]
-                    .iter()
-                    .any(|word| lower.contains(word));
+                    // A credential is named `token` or `…_token`; token
+                    // counts such as `max_tokens` are plain numbers.
+                    let sensitive = lower == "token"
+                        || lower.ends_with("_token")
+                        || [
+                            "key",
+                            "secret",
+                            "password",
+                            "authorization",
+                            "image",
+                            "audio",
+                            "b64",
+                        ]
+                        .iter()
+                        .any(|word| lower.contains(word));
                     (
                         key.clone(),
                         if sensitive {

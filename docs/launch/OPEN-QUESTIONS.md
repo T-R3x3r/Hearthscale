@@ -1,5 +1,16 @@
 # Hearthscale — the open questions (2026-09-06)
 
+## No model recipes in the Server — 2026-09-20
+
+**2026-09-20 — No model recipes in the Server.** Decided: the daemon carries
+no knowledge of any particular model — no repository names, component lists,
+pipeline class names, display names or per-model default settings in code.
+Companions a repository lacks are chosen by the user in Explore; a Diffusers
+repository loads by the class its own index names when the installed
+runtime lists it; names derive from the repository and file. This replaces
+the Qwen Image 2.1 companion recipe and the MiniMax Music 3 adapter of the
+same day in plan 01.
+
 ## Download fit indicators and metadata layout — 2026-09-20
 
 Confirmed: fit estimates belong in each download variant's menu row, visible

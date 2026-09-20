@@ -123,7 +123,11 @@ pub struct EngineRow {
     pub status: Status,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub installing: Option<Progress>,
+    /// What the survey read from the binary, for the daemon's own
+    /// validation; every surface reads them through the settings document.
+    #[serde(skip)]
     pub supported_options: Vec<String>,
+    #[serde(skip)]
     pub supported_values: BTreeMap<String, Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub install_error: Option<String>,
@@ -721,7 +725,18 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
         return crashed(&output);
     }
     let mut survey = Survey::default();
-    if spec.engine != "diffusers" {
+    if spec.engine == "diffusers" {
+        // The probe prints what the environment exports, so a pipeline
+        // the runtime lacks is known before a model is downloaded.
+        let probe: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap_or_default();
+        let pipelines: Vec<String> = probe["pipelines"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect();
+        survey.values.insert("pipelines".to_owned(), pipelines);
+    } else {
         let help = format!(
             "{}\n{}",
             String::from_utf8_lossy(&output.stdout),

@@ -184,7 +184,8 @@ hover actions; `.hs-model-hover-action` becomes visible on row hover or focus.
 Compact controls use `hs-settings-input`, `hs-settings-file` and
 `hs-settings-textarea`. Model settings use
 `hs-model-settings-*`; runtime controls use `hs-model-runtime-*`; downloads use
-`hs-model-download*`; generated image/audio previews use `hs-model-media-output`.
+`hs-model-download*`, and a companion picker's label and repository field
+`hs-model-companion-*`; generated image/audio previews use `hs-model-media-output`.
 `hs-model-error` carries inline request failures. These selectors live in
 `src/shell.css` and read the shared theme tokens.
 

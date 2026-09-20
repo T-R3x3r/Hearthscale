@@ -114,21 +114,27 @@ The response is WAV audio with content type **audio/wav**. Audio work runs on th
 
 ## Generate music
 
-Download MiniMax Music 3 in Explore and install the **Music generation** runtime
-in Runtime. It uses an isolated Python environment with PyTorch and Diffusers;
-CUDA requires an NVIDIA GPU with bfloat16 support. The **Group offload** setting
-reduces GPU memory demand to approximately 8 GB; the model download is larger.
+Download a Diffusers music model in Explore and install the **Music
+generation** runtime in Runtime. The runtime is an isolated Python
+environment with PyTorch and Diffusers; CUDA requires an NVIDIA GPU with
+bfloat16 support. The runtime loads the pipeline the repository's own index
+names, so Explore offers a music repository only when the installed runtime
+lists that pipeline. The **Low GPU memory** setting keeps the heaviest
+component in RAM and streams it to the GPU; the model download is larger
+than the GPU memory it then needs.
 
 Send JSON to **POST /v1/audio/speech** with the exact installed model ID,
-**instructions** describing the music, and **input** containing lyrics or an
-empty string for instrumental music; Server passes the model's `[instrumental]`
-marker for that case. Put each lyrics section tag on its own line.
+**instructions** describing the music, and **input** containing the lyrics.
+Lyrics reach the pipeline as written; the model's card says how to ask for
+an instrumental piece, and a pipeline that requires lyrics refuses an empty
+**input** before any weights load. Put each lyrics section tag on its own
+line.
 
 ```json
 {
   "model": "YOUR_INSTALLED_MUSIC_MODEL_ID",
   "instructions": "A gentle instrumental piano melody with warm strings, no vocals",
-  "input": "",
+  "input": "[instrumental]",
   "duration": 10,
   "steps": 30,
   "guidance_scale": 1.7,
@@ -145,8 +151,9 @@ Image and music jobs share the GPU queue, while the Runtime parallel/exclusive
 setting determines whether language models can remain active alongside them.
 Speech CPU workers remain independent.
 
-Server uses its own reviewed Music 3 adapter and local component files. A Hub
-task icon does not mean that every architecture with that task can run here.
+Server runs the pipeline through its own reviewed worker and the local
+component files; repository Python is never executed. A Hub task icon does
+not mean that every architecture with that task can run here.
 
 ## Keep the token private
 

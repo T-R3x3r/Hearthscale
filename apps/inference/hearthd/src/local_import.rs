@@ -266,7 +266,6 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
         max_context_length: info.context_length,
         params: Some(info.params),
         defaults: Default::default(),
-        pinned: false,
         added_at: 0,
     };
     let sources = Sources { assets };

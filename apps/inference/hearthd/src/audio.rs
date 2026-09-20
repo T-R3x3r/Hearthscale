@@ -234,9 +234,7 @@ async fn transcription(
             if let Some(threads) = config.threads {
                 command.args(["-t", &threads.to_string()]);
             }
-            if let Some(language) = &config.language {
-                command.args(["-l", language]);
-            }
+            command.args(["-l", config.language.as_deref().unwrap_or("auto")]);
             if config.translate == Some(true) {
                 command.arg("-tr");
             }
@@ -279,11 +277,25 @@ async fn transcription(
             ))
         }
     }
-    let output = execute(command, run, dir.clone()).await?;
+    let (output, errors) = execute(&model.engine, command, run, dir.clone()).await?;
     if model.engine == "whisper.cpp" {
-        return Ok(std::fs::read_to_string(output_path.with_extension("txt"))?
-            .trim()
-            .to_owned());
+        // whisper-cli exits 0 with no transcript when it refuses an
+        // argument, and says why in one stderr line among its usage text.
+        return match std::fs::read_to_string(output_path.with_extension("txt")) {
+            Ok(text) => Ok(text.trim().to_owned()),
+            Err(_) => {
+                let reason = errors
+                    .lines()
+                    .map(str::trim)
+                    .find(|line| line.contains("error"))
+                    .or_else(|| errors.lines().map(str::trim).find(|line| !line.is_empty()))
+                    .unwrap_or_default();
+                Err(fail(
+                    "engine_failed",
+                    format!("whisper.cpp wrote no transcript: {reason}"),
+                ))
+            }
+        };
     }
     let result: serde_json::Value =
         serde_json::from_str(output.trim()).context("transcription runtime did not return JSON")?;
@@ -324,10 +336,13 @@ async fn synthesize(
     {
         return Err(invalid("speech and music answer response_format=wav"));
     }
-    if state
-        .model(&request.model)
-        .is_some_and(|model| model.role == "music")
-    {
+    let Some(model) = state.model(&request.model) else {
+        return Err(fail(
+            "model_unknown",
+            format!("no model named {}", request.model),
+        ));
+    };
+    if model.role == "music" {
         if request.voice.is_some() || request.speed.is_some() {
             return Err(invalid(
                 "Music uses instructions for vocals and tempo; voice and speed are speech settings",
@@ -362,7 +377,7 @@ async fn synthesize(
     if request.input.trim().is_empty() || request.input.len() > 16000 {
         return Err(invalid("speech input must contain 1–16000 bytes of text"));
     }
-    let (model, spec, mut config, run) = acquire(state, &request.model, "speech").await?;
+    let (model, spec, mut config, run) = acquire(state, &model.id, "speech").await?;
     if model.engine != "sherpa-onnx" {
         return Err(fail(
             "engine_absent",
@@ -454,13 +469,24 @@ async fn synthesize(
         .arg(format!("--output-filename={}", output_path.display()))
         .arg("--")
         .arg(request.input);
-    execute(command, run, dir.clone()).await?;
+    execute(&model.engine, command, run, dir.clone()).await?;
     let wav = std::fs::read(&output_path).context("speech runtime produced no WAV")?;
     anyhow::ensure!(
         wav.len() >= 44 && wav.starts_with(b"RIFF"),
         "speech runtime produced an invalid WAV"
     );
     Ok(wav)
+}
+
+/// Whether whisper.cpp weights transcribe English only, which the `.en`
+/// in their name says; the engine ignores a language or a translation
+/// setting for them.
+pub fn english_only(model: &ModelRecord) -> bool {
+    model.engine == "whisper.cpp"
+        && model.files.iter().any(|file| {
+            let name = file.path.rsplit('/').next().unwrap_or(&file.path);
+            file.part == "weights" && (name.contains(".en.") || name.contains(".en-"))
+        })
 }
 
 fn required_asset(model: &ModelRecord, part: &str) -> Result<PathBuf> {
@@ -530,14 +556,18 @@ fn audio_command(binary: &Path) -> Command {
 
 /// Runs the process to its end on a blocking thread, which keeps the run
 /// and its folder alive past the handler: a dropped handler raises the
-/// cancel flag and the thread ends the process.
+/// cancel flag and the thread ends the process. Answers what the process
+/// wrote to stdout and to stderr; every line of both goes to the Server
+/// log as the engine's output.
 async fn execute(
+    engine: &str,
     mut command: Command,
     run: Run,
     directory: Arc<tempfile::TempDir>,
-) -> Result<String> {
+) -> Result<(String, String)> {
     let cancelled = run.cancelled.clone();
     let held = run.held.clone();
+    let engine = engine.to_owned();
     tokio::task::spawn_blocking(move || {
         let _keepalive = (held, directory);
         anyhow::ensure!(
@@ -549,8 +579,11 @@ async fn execute(
         let pid = child.id();
         let stdout = child.stdout.take().context("speech stdout unavailable")?;
         let stderr = child.stderr.take().context("speech stderr unavailable")?;
-        let out = std::thread::spawn(move || bounded_output(stdout));
-        let err = std::thread::spawn(move || bounded_output(stderr));
+        let out = {
+            let engine = engine.clone();
+            std::thread::spawn(move || bounded_output(&engine, stdout))
+        };
+        let err = std::thread::spawn(move || bounded_output(&engine, stderr));
         let started = Instant::now();
         let result = loop {
             if cancelled.load(Ordering::Acquire) || started.elapsed() > Duration::from_secs(600) {
@@ -579,33 +612,50 @@ async fn execute(
             .join()
             .map_err(|_| anyhow::anyhow!("speech error reader failed"))??;
         let status = result?;
+        let stderr = String::from_utf8_lossy(&stderr).into_owned();
         if !status.success() {
             return Err(fail(
                 "engine_failed",
-                format!(
-                    "speech runtime exited {status}: {}",
-                    String::from_utf8_lossy(&stderr)
-                ),
+                format!("speech runtime exited {status}: {stderr}"),
             ));
         }
-        String::from_utf8(stdout).context("speech output is not UTF-8")
+        Ok((
+            String::from_utf8(stdout).context("speech output is not UTF-8")?,
+            stderr,
+        ))
     })
     .await
     .context("speech worker failed")?
 }
 
-fn bounded_output(mut reader: impl Read) -> std::io::Result<Vec<u8>> {
+/// Reads a stream to its end, keeping its last mebibyte and logging each
+/// complete line as the engine's output.
+fn bounded_output(engine: &str, mut reader: impl Read) -> std::io::Result<Vec<u8>> {
     let mut output = Vec::new();
+    let mut line = Vec::new();
     let mut buffer = [0; 4096];
     loop {
         let count = reader.read(&mut buffer)?;
         if count == 0 {
             break;
         }
+        for byte in &buffer[..count] {
+            if *byte == b'\n' || *byte == b'\r' {
+                if !line.is_empty() {
+                    crate::diagnostics::runtime(engine, &String::from_utf8_lossy(&line));
+                    line.clear();
+                }
+            } else {
+                line.push(*byte);
+            }
+        }
         output.extend_from_slice(&buffer[..count]);
         if output.len() > 1024 * 1024 {
             output.drain(..output.len() - 1024 * 1024);
         }
+    }
+    if !line.is_empty() {
+        crate::diagnostics::runtime(engine, &String::from_utf8_lossy(&line));
     }
     Ok(output)
 }

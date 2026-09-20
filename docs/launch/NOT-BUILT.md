@@ -1,5 +1,90 @@
 # What the launch plan did not build (2026-09-09)
 
+## Server settings verified on this machine, and no model recipes — 2026-09-20
+
+The daemon carries no model recipe any more: the Qwen Image 2.1 companion
+list and the MiniMax Music 3 adapter are replaced by a general companion
+picker (a role the repository lacks is filled from a repository and file the
+user names in Explore, pinned to that repository's commit and checksum) and a
+generic Diffusers worker that loads whatever modular pipeline a repository's
+own index names, when the installed runtime's probe lists that class. The
+companion picker was verified through the API on `city96/FLUX.1-schnell-gguf`
+(three roles required) and `second-state/FLUX.1-schnell-GGUF` (the VAE found
+beside the weights, CLIP-L and T5-XXL chosen, one from
+`comfyanonymous/flux_text_encoders`), and on screen; the pull's manifest
+carried both pinned sources and was then cancelled and deleted. No FLUX or
+Qwen Image weights were downloaded or rendered. The dashboard's field-to-option
+tables are gone; the settings document names every unavailable setting itself,
+and the page was compared pixel for pixel before and after on Qwen3 4B. The one
+deliberate difference: a saved value on a runtime-unsupported option can be
+cleared from its menu instead of sitting in a disabled control.
+
+Every setting of the Server settings menus was then exercised against the live
+daemon by eight agents in four phases (load basics, speculative decoding,
+vision, image, audio; generation, prompt; the daemon settings alone; music
+alone), each reading the preset, the child's command line, the child's
+`/props` and `/slots`, the log and the responses. Of the 167 settings, routes
+and refusals they exercised, 144 worked as labelled on the first pass and 16
+were defects, every one fixed and re-verified on the rebuilt Server: the router reports a crashed
+model child as `unloaded` with an exit code and never as `failed`, so a load
+that died in one second waited ten minutes holding the residency lock (every
+other request waited behind it) — the exit code now marks the failure; a draft
+whose vocabulary does not fit loaded with status 200 while the engine served
+without speculation — the load now reads the router's `/slots` and refuses; a
+generation request reloaded a resident model under the stored settings, which
+lost a one-off load config — a resident model now serves as loaded and changed
+settings wait for the next explicit load; the "JSON object" output constrained
+nothing (llama-server takes a schema-less `json_object` as no schema) — the
+object schema goes with it; a changed chat template kept the old one in the
+running child (same file name, same preset line) — the file is named by its
+content hash; `/v1/images/generations` without a model picked the absent
+catalogue row; the render bar reached 100 % during weight loading when a loader
+bar's total equalled the step count; the audio engines wrote nothing to the
+Server log and whisper's "unknown language" surfaced as an OS file error; the
+model children's own log lines never reached the Server (the router relays
+them on stdout, which was discarded); the Info tab's loaded context was the
+requested pool, not the allocated one; the memory estimate answered 200 with
+nulls when the fit tool failed; projector offloading was accepted on models
+without a projector; `max_tokens` was redacted in the log for the substring
+`token`; English-only whisper weights offered language and translation; the
+pin lingered in `model.json` after a runtime restart and a Server restart
+(the pin is residency state now, ended by whatever takes the model out of
+memory); every music refusal answered 409 `engine_failed`; a speech request
+naming an unknown model was told "Music parameters require a music model";
+a cancelled music job logged an error. The load-level seed, which had no
+dashboard row and duplicated the generation seed, is deleted from both
+contracts.
+
+The generic music worker was run on the MiniMax Music 3 repository through
+`/v1/audio/speech`: a 4 s bound with 4 flow-matching steps answered a 3.99 s,
+44.1 kHz stereo WAV in 9.8 minutes under the low-memory mode (5.9 GB of GPU
+memory); with 4 steps the piece is near silence with sound in its last
+second, a smoke test of the path and not a musical result. Two of four load
+attempts failed with under 1 GB of free RAM on this 32 GB machine — one
+"Components did not load: transformer", one access violation in
+`torch_cpu.dll` — and both loads succeeded with 13 GB or more free: the
+low-memory mode needs the whole bf16 model (26.5 GiB here) in RAM, which the
+Memory mode help and the docs now say. The pipeline refuses empty lyrics
+(`[instrumental]` is this model card's marker); the worker matches the
+request to the pipeline's inputs before any weight loads, so that refusal
+takes 12 s, not a 26 GB load. A component that fails to load now reports the
+last line of Diffusers' warning; a worker that dies reports its last stderr
+line. The progress hook counted forward passes of the language-model wrapper,
+which the pipeline never calls (it calls the inner model), so the bar stayed
+at 5 % for nine minutes — the inner model is hooked now.
+
+Not verified: the draft-eagle3, draft-dflash and draft-mtp modes beyond their
+refusals (no such auxiliary weights are installed); GPU split mode `row`
+beyond its fast failure (Vulkan has no split buffers); Kokoro's language
+selection (no Kokoro voice is installed); a real download through the
+companion picker; the music memory modes `model` (time) and `none` (needs a
+GPU over 28 GB); a music generation with a guidance scale set. Known and
+left: body type errors on the API answer axum's 422 text instead of the coded
+JSON shape (the dashboard cannot produce them); the memory estimate excludes a
+vision projector because `llama-fit-params` takes no `--mmproj`; n-gram
+speculation tunables are not exposed; the request-content log entry is the
+client body before the settings merge.
+
 ## Download fit menu and metadata layout — verification (2026-09-20)
 
 Fit estimates appear in download-variant and projector menu rows through the

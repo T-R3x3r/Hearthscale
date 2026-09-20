@@ -73,8 +73,6 @@ pub struct ModelRecord {
     #[serde(default)]
     pub defaults: Defaults,
     #[serde(default)]
-    pub pinned: bool,
-    #[serde(default)]
     pub added_at: u64,
 }
 
