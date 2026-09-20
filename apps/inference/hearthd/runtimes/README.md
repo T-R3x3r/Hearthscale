@@ -11,6 +11,6 @@ come from PyPI. Installation uses `uv pip sync --require-hashes --only-binary :a
 Update the locks with uv's `pip compile --generate-hashes` for each target and
 verify the resulting runtime through the Server UI before publishing it.
 
-The low-memory group-offload mode uses streamed transfers with
-`low_cpu_mem_usage=True`; pre-pinning the whole language model would consume
-roughly twice its CPU memory. Eight GB describes VRAM, not download size.
+The low-memory group-offload mode moves the language model's leaves to the
+GPU with synchronous transfers; streamed transfers would pin a second copy of
+the model in host memory. Eight GB describes VRAM, not download size.

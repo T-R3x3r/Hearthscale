@@ -1,3 +1,7 @@
+//! Music generation through the managed Diffusers runtime: the settings a
+//! request may carry, the job it becomes on the render queue, and the
+//! worker call that runs it.
+
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -181,14 +185,7 @@ pub async fn generate(
             request,
             |pid| {
                 *state.renders.child.lock().unwrap() = Some((id.clone(), pid));
-                if state
-                    .renders
-                    .jobs
-                    .lock()
-                    .unwrap()
-                    .get(&id)
-                    .is_some_and(|job| job.cancel)
-                {
+                if state.renders.cancelled(&id) {
                     crate::supervise::kill(pid);
                 }
             },

@@ -5,6 +5,7 @@ pub mod audio;
 pub mod client;
 pub mod contract;
 pub mod daemon;
+pub mod diagnostics;
 pub mod download;
 pub mod download_intents;
 pub mod engines;
@@ -37,5 +38,3 @@ pub mod state;
 pub mod supervise;
 pub mod token;
 pub mod vectors;
-
-pub mod diagnostics;

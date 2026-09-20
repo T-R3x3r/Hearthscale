@@ -1,3 +1,7 @@
+//! Whose artwork a model wears: its own publisher's, or the parent's
+//! where the Hub declares the repository a repackaging of that parent
+//! under the same name. Resolved lineage is cached on disk for a day.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock};
 

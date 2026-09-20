@@ -196,7 +196,7 @@ the controls below a 470px card width without changing other settings layouts.
 `hs-model-header-actions` sits beside the title in detail panes at least 640px
 wide and wraps beneath the title and repository subtitle in narrower panes.
 
-- `.hs-sidebar-market` — the full-width shared sidebar action (`SidebarAction`).
+- `.hs-sidebar-action` — the full-width shared sidebar action (`SidebarAction`).
 - `.hs-model-fit` — memory fit estimate with explanatory tooltip; `data-fit`
   selects `full`, `partial`, `unlikely` or `unknown`; `data-variant` selects
   `badge` or the noninteractive `icon` at the right of a menu row.

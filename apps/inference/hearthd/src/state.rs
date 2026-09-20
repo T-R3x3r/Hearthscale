@@ -123,30 +123,57 @@ pub struct AppState {
 
 pub type SharedState = Arc<AppState>;
 
+/// One request counted on a model; dropping it balances the count, when
+/// the stream ends or the caller disconnects.
+pub struct Lease {
+    state: SharedState,
+    model: String,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        self.state.release(&self.model);
+    }
+}
+
+/// The library rows with every pending download's row in place of, or
+/// beside, the record on disk.
+fn with_intents(
+    mut models: Vec<ModelRecord>,
+    intents: &HashMap<String, crate::download_intents::Intent>,
+) -> Vec<ModelRecord> {
+    for intent in intents.values() {
+        match models.iter_mut().find(|model| model.id == intent.model.id) {
+            Some(model) => *model = intent.model.clone(),
+            None => models.push(intent.model.clone()),
+        }
+    }
+    models
+}
+
 impl AppState {
     pub fn new(
         catalog: &library::Catalog,
-        mut models: Vec<ModelRecord>,
+        models: Vec<ModelRecord>,
         engines: Engines,
         settings: Settings,
         token: String,
         key: iroh::SecretKey,
     ) -> Result<SharedState> {
         let download_intents = crate::download_intents::read()?;
-        let mut runtime = HashMap::new();
-        for intent in download_intents.values() {
-            match models.iter_mut().find(|model| model.id == intent.model.id) {
-                Some(model) => *model = intent.model.clone(),
-                None => models.push(intent.model.clone()),
-            }
-            runtime.insert(
-                intent.model.id.clone(),
-                Runtime {
-                    failed: intent.error.clone(),
-                    ..Default::default()
-                },
-            );
-        }
+        let models = with_intents(models, &download_intents);
+        let runtime: HashMap<String, Runtime> = download_intents
+            .values()
+            .map(|intent| {
+                (
+                    intent.model.id.clone(),
+                    Runtime {
+                        failed: intent.error.clone(),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect();
         let model_settings = model_settings::read()?;
         for model in &models {
             if let Some(overrides) = model_settings.get(&model.id) {
@@ -167,14 +194,14 @@ impl AppState {
             router: tokio::sync::Mutex::new(None),
             router_error: std::sync::Mutex::new(None),
             residency: tokio::sync::Mutex::new(()),
-            events: Events::new(),
+            events: Events::default(),
             token,
             http: reqwest::Client::new(),
             endpoint_id: key.public(),
             peers: std::sync::Mutex::new(HashMap::new()),
             surfaces: std::sync::Mutex::new(HashMap::new()),
-            renders: crate::render::Renders::new(),
-            audio: crate::audio::Workers::new(),
+            renders: crate::render::Renders::default(),
+            audio: crate::audio::Workers::default(),
             stopping: AtomicBool::new(false),
             quit: tokio::sync::Notify::new(),
             key,
@@ -268,13 +295,8 @@ impl AppState {
             }
         })
         .await;
-        let (status, devices) = crate::engines::survey(&spec).await;
+        let survey = crate::engines::survey(&spec).await;
         let installed = crate::engines::binary(&spec).exists();
-        let inspected = if installed {
-            crate::engines::inspect_capabilities(&spec).await
-        } else {
-            Ok(Default::default())
-        };
         {
             let mut engines = self.engines.lock().unwrap();
             if let Some(row) = engines
@@ -284,23 +306,17 @@ impl AppState {
             {
                 row.installing = None;
                 row.installed = installed;
-                row.status = status;
-                row.install_error = result
-                    .as_ref()
-                    .err()
-                    .or_else(|| inspected.as_ref().err())
-                    .map(|e| format!("{e:#}"));
-                if let Ok((options, values)) = &inspected {
-                    row.supported_options = options.clone();
-                    row.supported_values = values.clone();
-                }
+                row.status = survey.status;
+                row.supported_options = survey.options;
+                row.supported_values = survey.values;
+                row.install_error = result.as_ref().err().map(|e| format!("{e:#}"));
             }
             if installed
                 && engines
                     .selected_row("llama.cpp")
                     .is_some_and(|r| crate::engines::selection_name(&r.spec) == name)
             {
-                engines.devices = devices;
+                engines.devices = survey.devices;
             }
             if let Err(e) = engines.save() {
                 tracing::error!("Saving runtime installation failed: {e:#}");
@@ -346,9 +362,10 @@ impl AppState {
     /// config of the one model a load is about to ask for.
     fn preset_text(&self, over: Option<(&str, &LoadConfig, &PromptConfig)>) -> Result<String> {
         let runtime = self.runtime.lock().unwrap();
-        let rows: Vec<(ModelRecord, LoadConfig, PromptConfig)> = self
-            .models()
-            .into_iter()
+        let library = self.models();
+        let rows: Vec<(ModelRecord, LoadConfig, PromptConfig)> = library
+            .iter()
+            .cloned()
             .map(|m| {
                 let config = match over {
                     Some((id, config, _)) if id == m.id => config.clone(),
@@ -368,7 +385,7 @@ impl AppState {
             })
             .collect();
         drop(runtime);
-        crate::router::preset_text(&rows)
+        crate::router::preset_text(&rows, &library)
     }
 
     /// Requests streaming through a model right now.
@@ -485,6 +502,7 @@ impl AppState {
             let engines = self.engines.lock().unwrap();
             effective.validate_for(
                 &model,
+                &self.models(),
                 &engines.selected_options(&model.engine),
                 &engines.selected_values(&model.engine),
             )?;
@@ -582,22 +600,11 @@ impl AppState {
             let exe = self.engines.lock().unwrap().selected_binary("llama.cpp")?;
             crate::router::write_preset(&self.preset_text(None)?)?;
             let preset = crate::paths::preset_file();
-            let (max_loaded, cache_ram, fit_target, fit_context) = {
-                let s = self.settings.read().unwrap();
-                (
-                    s.max_loaded,
-                    s.cache_ram_mib,
-                    s.fit_target_mib,
-                    s.fit_min_context,
-                )
-            };
+            let settings = self.settings.read().unwrap().clone();
             let router = Router::start(
                 &exe,
                 &preset,
-                max_loaded,
-                cache_ram,
-                fit_target,
-                fit_context,
+                &settings,
                 self.http.clone(),
                 self.events.control.clone(),
             )
@@ -667,8 +674,8 @@ impl AppState {
         let engines = self.engines.lock().unwrap();
         engines
             .selected
-            .iter()
-            .map(|(kind, _)| {
+            .keys()
+            .map(|kind| {
                 let row = engines.selected_row(kind);
                 let version = row.map(|r| r.spec.build.clone()).unwrap_or_default();
                 let (state, reason) = match row {
@@ -719,9 +726,14 @@ impl AppState {
     /// The library and what is loaded, in one document.
     pub async fn catalog_document(&self) -> ModelCatalog {
         let router = self.router.lock().await;
-        let keep_alive = self.settings.read().unwrap().keep_alive_seconds;
-        let vision_model = self.settings.read().unwrap().vision_model.clone();
-        let fit_min_context = self.settings.read().unwrap().fit_min_context;
+        let (keep_alive, vision_model, fit_min_context) = {
+            let settings = self.settings.read().unwrap();
+            (
+                settings.keep_alive_seconds,
+                settings.vision_model.clone(),
+                settings.fit_min_context,
+            )
+        };
         let engine_kinds: Vec<String> = {
             let engines = self.engines.lock().unwrap();
             engines
@@ -806,8 +818,6 @@ impl AppState {
                         },
                     }
                 };
-                let (name, quantization) =
-                    whisper_labels(&m).unwrap_or_else(|| (m.name.clone(), m.quantization.clone()));
                 let config = self.resolved_config(&m, &LoadConfig::default());
                 let streams = if config.unified_kv == Some(true) {
                     1
@@ -834,12 +844,12 @@ impl AppState {
                     .filter(|context| *context > 0);
                 CatalogModel {
                     id: m.id.clone(),
-                    name,
+                    name: m.name.clone(),
                     identity: crate::model_identity::for_model(&m),
                     role: m.role.clone(),
                     engine: m.engine.clone(),
                     format: m.format.clone(),
-                    quantization,
+                    quantization: m.quantization.clone(),
                     size_bytes: m.files.iter().map(|f| f.size_bytes).sum(),
                     params: m.params,
                     max_context_length: m.max_context_length,
@@ -945,6 +955,7 @@ impl AppState {
             load::validate_supported(
                 &config,
                 &model,
+                &self.models(),
                 &engines.selected_options("llama.cpp"),
                 &engines.selected_values("llama.cpp"),
             )?;
@@ -1032,6 +1043,37 @@ impl AppState {
             context_length: router.status(id).and_then(|m| m.n_ctx),
             ..config
         })
+    }
+
+    /// Makes a text model resident for one generation request and answers
+    /// the lease that counts it. With just-in-time loading off, only a
+    /// model somebody loaded is served.
+    pub async fn serve(self: &Arc<Self>, id: &str) -> Result<Lease> {
+        if !self.settings.read().unwrap().jit
+            && !self.router.lock().await.as_ref().is_some_and(|router| {
+                router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded)
+            })
+        {
+            return Err(fail(
+                "model_unavailable",
+                format!("{id} is not loaded, and this host does not load on demand"),
+            ));
+        }
+        self.ensure_loaded(id, &LoadConfig::default()).await?;
+        Ok(Lease {
+            state: self.clone(),
+            model: id.to_owned(),
+        })
+    }
+
+    /// Counts one request on a model the router does not hold — a speech
+    /// or transcription run — and answers the lease that balances it.
+    pub fn lease(self: &Arc<Self>, id: &str) -> Lease {
+        self.touch(id, |r| r.active += 1);
+        Lease {
+            state: self.clone(),
+            model: id.to_owned(),
+        }
     }
 
     /// Balances the count `ensure_loaded` took.
@@ -1288,194 +1330,165 @@ impl AppState {
         local: Option<crate::local_import::Sources>,
     ) {
         let total: u64 = model.files.iter().map(|f| f.size_bytes).sum();
-        let st = self.clone();
-        {
-            let id = model.id.clone();
-            let mut done_before = 0u64;
-            let mut ended = Ok(Fetched::Landed);
-            if let Some(local) = local {
-                let outcome = tokio::task::block_in_place(|| {
-                    crate::local_import::copy(model.clone(), &local, &cancel, |received| {
-                        self.pull_progress(&id, received, total);
-                    })
-                });
-                match outcome {
-                    Ok(Some(imported)) => model = imported,
-                    Ok(None) => ended = Ok(Fetched::Cancelled),
-                    Err(error) => ended = Err(error),
-                }
-            } else {
-                for file in &model.files {
-                    let url = match library::file_url(&model, file) {
-                        Ok(url) => url,
-                        Err(e) => {
-                            ended = Err(e);
-                            break;
-                        }
-                    };
-                    let dest = library::file_path(&id, file);
-                    let part = library::part_path(file).expect("download assets were validated");
-                    let sha256 = file
-                        .sha256
-                        .as_deref()
-                        .expect("download assets were validated");
-                    let asset = st.asset_download(sha256);
-                    let _asset = tokio::select! {
-                        biased;
-                        _ = crate::download::cancelled(&cancel) => {
-                            ended = Ok(Fetched::Cancelled);
-                            break;
-                        }
-                        lock = asset.lock() => lock,
-                    };
-                    let st2 = st.clone();
-                    let id2 = id.clone();
-                    let report = |got: u64| {
-                        let received = done_before + got;
-                        let mut due = false;
-                        st2.touch(&id2, |r| {
-                            r.downloading = Some((received, total));
-                            due = r
-                                .last_frame
-                                .is_none_or(|t| t.elapsed() > Duration::from_millis(500));
-                            if due {
-                                r.last_frame = Some(Instant::now());
-                            }
-                        });
-                        if due {
-                            st2.events.control(ControlEvent::ModelResidency {
-                                model_id: id2.clone(),
-                                state: CatalogModelState::Downloading,
-                                progress: Some(DownloadProgressBytes {
-                                    received_bytes: received,
-                                    total_bytes: total,
-                                }),
-                            });
-                        }
-                    };
-                    let reusable = if dest.exists() {
-                        None
-                    } else {
-                        self.models()
-                            .iter()
-                            .filter(|other| other.id != id && library::present(other))
-                            .flat_map(|other| other.files.iter().map(move |asset| (other, asset)))
-                            .find(|(_, asset)| {
-                                asset.sha256 == file.sha256 && asset.size_bytes == file.size_bytes
-                            })
-                            .map(|(other, asset)| library::file_path(&other.id, asset))
-                    };
-                    if let Some(source) = reusable {
-                        match tokio::task::block_in_place(|| {
-                            crate::download::reuse(&source, &dest, sha256, &cancel, &report)
-                        }) {
-                            Ok(Fetched::Landed) => {
-                                tracing::info!("{id}: reused local asset {}", file.path);
-                                done_before += file.size_bytes;
-                                continue;
-                            }
-                            Ok(Fetched::Cancelled) => {
-                                ended = Ok(Fetched::Cancelled);
-                                break;
-                            }
-                            Err(error) => {
-                                tracing::warn!(
-                                    "Local asset reuse for {id} was unavailable: {error:#}"
-                                )
-                            }
-                        }
-                    }
-                    ended = crate::download::fetch(
-                        &st.http,
-                        &url,
-                        &dest,
-                        &part,
-                        sha256,
-                        if model.source.kind == "huggingface" {
-                            crate::huggingface::stored_token()
-                        } else {
-                            None
-                        }
-                        .as_deref(),
-                        &cancel,
-                        report,
-                    )
-                    .await;
-                    if !matches!(ended, Ok(Fetched::Landed)) {
-                        break;
-                    }
-                    done_before += file.size_bytes;
-                }
-            }
-            if cancel.load(Ordering::Acquire) {
-                ended = Ok(Fetched::Cancelled);
-            }
-            if matches!(ended, Ok(Fetched::Landed)) && model.source.kind == "github-release" {
-                let packed = model.clone();
-                let cancel = cancel.clone();
-                match tokio::task::spawn_blocking(move || {
-                    crate::model_packs::unpack(packed, &cancel)
+        let id = model.id.clone();
+        let mut ended = if let Some(local) = local {
+            let outcome = tokio::task::block_in_place(|| {
+                crate::local_import::copy(model.clone(), &local, &cancel, |received| {
+                    self.pull_progress(&id, received, total);
                 })
-                .await
-                {
-                    Ok(Ok(Some(unpacked))) => model = unpacked,
-                    Ok(Ok(None)) => ended = Ok(Fetched::Cancelled),
-                    Ok(Err(e)) => ended = Err(e),
-                    Err(e) => ended = Err(e.into()),
-                }
-            }
-            if cancel.load(Ordering::Acquire) {
-                ended = Ok(Fetched::Cancelled);
-            }
-            let (state, failure) = match ended {
-                Ok(Fetched::Landed) => match library::write_record(model.clone()) {
-                    Ok(record) => {
-                        st.put(record);
-                        if let Err(error) = st.update_download_intent(&id, None) {
-                            tracing::error!(
-                                "Removing completed download intent for {id} failed: {error:#}"
-                            );
-                            st.download_intents.lock().unwrap().remove(&id);
-                        }
-                        (CatalogModelState::Present, None)
-                    }
-                    Err(e) => (CatalogModelState::Absent, Some(format!("{e:#}"))),
-                },
-                Ok(Fetched::Cancelled) => (CatalogModelState::Absent, None),
-                Err(e) => (CatalogModelState::Absent, Some(format!("{e:#}"))),
-            };
-            if let Some(reason) = &failure {
-                let intent = st.download_intents.lock().unwrap().get(&id).cloned();
-                if let Some(mut intent) = intent {
-                    intent.resume = false;
-                    intent.error = Some(reason.clone());
-                    if let Err(error) = st.update_download_intent(&id, Some(intent)) {
-                        tracing::error!("Saving failed download intent for {id} failed: {error:#}");
-                    }
-                }
-            }
-            st.touch(&id, |r| {
-                r.downloading = None;
-                r.cancel = None;
-                r.failed = failure.clone();
             });
-            // The router reads the new section on the next load, which is
-            // where the re-read's cost is already weighed against what is
-            // running; a finished download unloads nothing by itself.
-            match &failure {
-                Some(reason) => tracing::error!("download of {id} failed: {reason}"),
-                None if state == CatalogModelState::Present => {
-                    tracing::info!("model {id} ready")
+            match outcome {
+                Ok(Some(imported)) => {
+                    model = imported;
+                    Ok(Fetched::Landed)
                 }
-                None => tracing::info!("download of {id} cancelled"),
+                Ok(None) => Ok(Fetched::Cancelled),
+                Err(error) => Err(error),
             }
-            st.events.control(ControlEvent::ModelResidency {
-                model_id: id,
-                state,
-                progress: None,
-            });
-            st.events.control(ControlEvent::CatalogChanged);
+        } else {
+            self.fetch_files(&model, &cancel, total).await
+        };
+        if cancel.load(Ordering::Acquire) {
+            ended = Ok(Fetched::Cancelled);
         }
+        if matches!(ended, Ok(Fetched::Landed)) && model.source.kind == "github-release" {
+            let packed = model.clone();
+            let cancel = cancel.clone();
+            match tokio::task::spawn_blocking(move || crate::model_packs::unpack(packed, &cancel))
+                .await
+            {
+                Ok(Ok(Some(unpacked))) => model = unpacked,
+                Ok(Ok(None)) => ended = Ok(Fetched::Cancelled),
+                Ok(Err(e)) => ended = Err(e),
+                Err(e) => ended = Err(e.into()),
+            }
+        }
+        if cancel.load(Ordering::Acquire) {
+            ended = Ok(Fetched::Cancelled);
+        }
+        let (state, failure) = match ended {
+            Ok(Fetched::Landed) => match library::write_record(model) {
+                Ok(record) => {
+                    self.put(record);
+                    if let Err(error) = self.update_download_intent(&id, None) {
+                        tracing::error!(
+                            "Removing completed download intent for {id} failed: {error:#}"
+                        );
+                        self.download_intents.lock().unwrap().remove(&id);
+                    }
+                    (CatalogModelState::Present, None)
+                }
+                Err(e) => (CatalogModelState::Absent, Some(format!("{e:#}"))),
+            },
+            Ok(Fetched::Cancelled) => (CatalogModelState::Absent, None),
+            Err(e) => (CatalogModelState::Absent, Some(format!("{e:#}"))),
+        };
+        if let Some(reason) = &failure {
+            let intent = self.download_intents.lock().unwrap().get(&id).cloned();
+            if let Some(mut intent) = intent {
+                intent.resume = false;
+                intent.error = Some(reason.clone());
+                if let Err(error) = self.update_download_intent(&id, Some(intent)) {
+                    tracing::error!("Saving failed download intent for {id} failed: {error:#}");
+                }
+            }
+        }
+        self.touch(&id, |r| {
+            r.downloading = None;
+            r.cancel = None;
+            r.failed = failure.clone();
+        });
+        // The router reads the new section on the next load, which is
+        // where the re-read's cost is already weighed against what is
+        // running; a finished download unloads nothing by itself.
+        match &failure {
+            Some(reason) => tracing::error!("download of {id} failed: {reason}"),
+            None if state == CatalogModelState::Present => tracing::info!("model {id} ready"),
+            None => tracing::info!("download of {id} cancelled"),
+        }
+        self.events.control(ControlEvent::ModelResidency {
+            model_id: id,
+            state,
+            progress: None,
+        });
+        self.events.control(ControlEvent::CatalogChanged);
+    }
+
+    /// Fetches every file of a model in turn: a file another present model
+    /// already holds under the same checksum is copied from it, the rest
+    /// come from the source. Two pulls of one file take turns on its hash.
+    async fn fetch_files(
+        &self,
+        model: &ModelRecord,
+        cancel: &Arc<AtomicBool>,
+        total: u64,
+    ) -> Result<Fetched> {
+        let id = &model.id;
+        let mut done_before = 0u64;
+        for file in &model.files {
+            let url = library::file_url(model, file)?;
+            let dest = library::file_path(id, file);
+            let part = library::part_path(file).expect("download assets were validated");
+            let sha256 = file
+                .sha256
+                .as_deref()
+                .expect("download assets were validated");
+            let asset = self.asset_download(sha256);
+            let _asset = tokio::select! {
+                biased;
+                _ = crate::download::cancelled(cancel) => return Ok(Fetched::Cancelled),
+                lock = asset.lock() => lock,
+            };
+            let report = |got: u64| self.pull_progress(id, done_before + got, total);
+            let reusable = if dest.exists() {
+                None
+            } else {
+                self.models()
+                    .iter()
+                    .filter(|other| &other.id != id && library::present(other))
+                    .flat_map(|other| other.files.iter().map(move |asset| (other, asset)))
+                    .find(|(_, asset)| {
+                        asset.sha256 == file.sha256 && asset.size_bytes == file.size_bytes
+                    })
+                    .map(|(other, asset)| library::file_path(&other.id, asset))
+            };
+            if let Some(source) = reusable {
+                match tokio::task::block_in_place(|| {
+                    crate::download::reuse(&source, &dest, sha256, cancel, report)
+                }) {
+                    Ok(Fetched::Landed) => {
+                        tracing::info!("{id}: reused local asset {}", file.path);
+                        done_before += file.size_bytes;
+                        continue;
+                    }
+                    Ok(Fetched::Cancelled) => return Ok(Fetched::Cancelled),
+                    Err(error) => {
+                        tracing::warn!("Local asset reuse for {id} was unavailable: {error:#}")
+                    }
+                }
+            }
+            let bearer = if model.source.kind == "huggingface" {
+                crate::huggingface::stored_token()
+            } else {
+                None
+            };
+            let fetched = crate::download::fetch(
+                &self.http,
+                &url,
+                &dest,
+                &part,
+                sha256,
+                bearer.as_deref(),
+                cancel,
+                report,
+            )
+            .await?;
+            if fetched == Fetched::Cancelled {
+                return Ok(Fetched::Cancelled);
+            }
+            done_before += file.size_bytes;
+        }
+        Ok(Fetched::Landed)
     }
 
     fn pull_progress(&self, id: &str, received: u64, total: u64) {
@@ -1578,16 +1591,8 @@ impl AppState {
                 format!("{id} is downloading; cancel the download first"),
             ));
         }
-        let resident = self
-            .router
-            .lock()
-            .await
-            .as_ref()
-            .and_then(|r| r.status(id))
-            .map(|m| m.status)
-            == Some(RouterStatus::Loaded);
-        if resident {
-            if let Some(router) = self.router.lock().await.as_ref() {
+        if let Some(router) = self.router.lock().await.as_ref() {
+            if router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded) {
                 router.unload(id).await?;
             }
         }
@@ -1660,13 +1665,10 @@ impl AppState {
     /// records on disk.
     fn reload_library(&self) -> Result<()> {
         let catalog = library::catalog()?;
-        let mut models = library::load(&catalog);
-        for intent in self.download_intents.lock().unwrap().values() {
-            match models.iter_mut().find(|model| model.id == intent.model.id) {
-                Some(model) => *model = intent.model.clone(),
-                None => models.push(intent.model.clone()),
-            }
-        }
+        let models = with_intents(
+            library::load(&catalog),
+            &self.download_intents.lock().unwrap(),
+        );
         *self.models.write().unwrap() = models;
         Ok(())
     }
@@ -1692,53 +1694,4 @@ impl AppState {
         tokio::join!(self.audio.shutdown(), self.renders.shutdown());
         self.router_stop().await;
     }
-}
-
-fn whisper_labels(model: &ModelRecord) -> Option<(String, String)> {
-    if model.engine != "whisper.cpp" {
-        return None;
-    }
-    let file = model.files.iter().find(|file| file.part == "weights")?;
-    let filename = file.path.rsplit('/').next()?.to_ascii_lowercase();
-    let stem = filename.strip_prefix("ggml-")?.strip_suffix(".bin")?;
-    let (stem, quantization) = match stem.rsplit_once('-') {
-        Some((name, quant))
-            if quant.starts_with('q')
-                && quant.len() > 1
-                && quant[1..]
-                    .bytes()
-                    .all(|ch| ch.is_ascii_digit() || ch == b'_') =>
-        {
-            (name, quant.to_ascii_uppercase())
-        }
-        _ => (stem, model.quantization.clone()),
-    };
-    let (stem, diarization) = stem
-        .strip_suffix("-tdrz")
-        .map(|name| (name, true))
-        .unwrap_or((stem, false));
-    let (stem, english) = stem
-        .strip_suffix(".en")
-        .map(|name| (name, true))
-        .unwrap_or((stem, false));
-    let variant = match stem {
-        "tiny" => "Tiny",
-        "base" => "Base",
-        "small" => "Small",
-        "medium" => "Medium",
-        "large" => "Large",
-        "large-v1" => "Large v1",
-        "large-v2" => "Large v2",
-        "large-v3" => "Large v3",
-        "large-v3-turbo" => "Large v3 Turbo",
-        _ => return None,
-    };
-    let mut name = format!("Whisper {variant}");
-    if english {
-        name.push_str(" English");
-    }
-    if diarization {
-        name.push_str(" TinyDiarize");
-    }
-    Some((name, quantization))
 }

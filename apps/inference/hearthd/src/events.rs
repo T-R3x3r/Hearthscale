@@ -20,14 +20,16 @@ pub struct Events {
     pub local: broadcast::Sender<LocalEvent>,
 }
 
-impl Events {
-    pub fn new() -> Events {
+impl Default for Events {
+    fn default() -> Events {
         Events {
             control: broadcast::channel(256).0,
             local: broadcast::channel(64).0,
         }
     }
+}
 
+impl Events {
     pub fn control(&self, event: ControlEvent) {
         let _ = self.control.send(event);
     }

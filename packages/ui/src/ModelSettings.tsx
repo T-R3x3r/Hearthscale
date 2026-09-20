@@ -156,20 +156,13 @@ export function SettingsInput({ className, ...props }: InputHTMLAttributes<HTMLI
   );
   if (props.type !== 'number') return field;
   const label = props['aria-label'] ?? 'value';
+  // The native step changes the value without an input event, which is
+  // the event React's onChange listens for.
   const step = (direction: number) => {
     const element = input.current;
     if (!element || props.disabled || props.readOnly) return;
     element.focus({ preventScroll: true });
-    if (props.step === 'any') {
-      const value = Math.min(
-        Number(props.max ?? Infinity),
-        Math.max(Number(props.min ?? -Infinity), (Number(element.value) || 0) + direction),
-      );
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
-        element,
-        String(value),
-      );
-    } else if (direction > 0) element.stepUp();
+    if (direction > 0) element.stepUp();
     else element.stepDown();
     element.dispatchEvent(new Event('input', { bubbles: true }));
   };

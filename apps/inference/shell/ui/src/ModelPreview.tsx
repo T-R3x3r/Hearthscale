@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   SettingsButton,
   ModelExecution,
@@ -11,8 +11,8 @@ import {
   SettingsTextArea,
   SettingsFileInput,
 } from '@hearthscale/ui';
-import type { AudioSpeechRequest, CatalogModel } from '@hearthscale/contract';
-import { post, request } from './daemon.ts';
+import type { AudioSpeechRequest, CatalogModel, RenderState } from '@hearthscale/contract';
+import { post, readJson, request } from './daemon.ts';
 
 export function ModelPreview({
   model,
@@ -156,22 +156,9 @@ export function ModelPreview({
     }
     const active = new AbortController();
     controller.current = active;
-    const read = async (response: Response) => {
-      const content = await response.text();
-      let value;
-      try {
-        value = JSON.parse(content);
-      } catch {
-        if (!response.ok) throw new Error(content.trim() || `Request failed (${response.status}).`);
-        throw new Error('The runtime returned an unreadable response.');
-      }
-      if (!response.ok)
-        throw new Error(String(value?.error?.message ?? `Request failed (${response.status}).`));
-      return value;
-    };
     try {
       if (embeds) {
-        const response = await read(
+        const response = await readJson<{ data?: { embedding?: unknown }[] }>(
           await call('/v1/embeddings', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -189,7 +176,7 @@ export function ModelPreview({
         setEmbedding(vector as number[]);
         setStatus('Embedding ready.');
       } else if (reranks) {
-        const response = await read(
+        const response = await readJson<{ results?: unknown }>(
           await call('/v1/rerank', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -257,7 +244,7 @@ export function ModelPreview({
           }),
           signal: active.signal,
         });
-        if (!response.ok) await read(response);
+        if (!response.ok) await readJson(response);
         const reader = response.body?.getReader();
         if (!reader) throw new Error('The runtime returned no response stream.');
         const decoder = new TextDecoder();
@@ -299,7 +286,7 @@ export function ModelPreview({
         setStatus('Reply ready.');
         setProgress(1);
       } else if (image || music) {
-        const started = await read(
+        const started = await readJson<{ jobId: string }>(
           await call(music ? '/local/preview/music' : '/v1/images/generations', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
@@ -317,7 +304,7 @@ export function ModelPreview({
           return;
         }
         while (!active.signal.aborted) {
-          const rendered = await read(
+          const rendered = await readJson<RenderState & { data?: { b64Json?: unknown }[] }>(
             await call(`/control/renders/${job.current}`, { signal: active.signal }),
           );
           if (rendered.state === 'done') {
@@ -373,7 +360,7 @@ export function ModelPreview({
           } satisfies AudioSpeechRequest),
           signal: active.signal,
         });
-        if (!response.ok) await read(response);
+        if (!response.ok) await readJson(response);
         const address = URL.createObjectURL(await response.blob());
         source.current = address;
         setOutput(address);
@@ -383,7 +370,7 @@ export function ModelPreview({
         const body = new FormData();
         body.set('file', file);
         body.set('model', model.id);
-        const response = await read(
+        const response = await readJson<{ text: string }>(
           await call('/v1/audio/transcriptions', {
             method: 'POST',
             body,

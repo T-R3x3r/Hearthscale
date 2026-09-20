@@ -90,27 +90,6 @@ const IMAGE_OPTIONS: Partial<Record<keyof ImageConfig, string>> = {
   vaeTiling: 'vae-tiling',
 };
 
-async function readResponse(response: Response): Promise<ModelSettingsDocument> {
-  const content = await response.text();
-  let body;
-  try {
-    body = JSON.parse(content);
-  } catch {
-    body = null;
-  }
-  if (!response.ok) {
-    throw new Error(
-      typeof body?.error?.message === 'string'
-        ? body.error.message
-        : content.trim() ||
-            `Request failed (${response.status}${response.statusText ? ` ${response.statusText}` : ''}).`,
-    );
-  }
-  if (!body || typeof body !== 'object')
-    throw new Error('The server returned an unreadable settings response.');
-  return body as ModelSettingsDocument;
-}
-
 export function ModelSettingsPage({
   model,
   models,
@@ -172,21 +151,15 @@ export function ModelSettingsPage({
     let live = true;
     setEstimate(null);
     const timer = setTimeout(() => {
-      void post('/local/models/estimate', {
+      void post<Estimate>('/local/models/estimate', {
         id: model.id,
         config: { ...document.catalog.load, ...settings.load },
       })
-        .then(async (response) => {
-          const body = await response.json();
-          if (live)
-            setEstimate(
-              response.ok
-                ? (body as Estimate)
-                : String(body?.error?.message ?? 'Memory estimate unavailable.'),
-            );
+        .then((value) => {
+          if (live) setEstimate(value);
         })
-        .catch(() => {
-          if (live) setEstimate('Memory estimate unavailable.');
+        .catch((error: Error) => {
+          if (live) setEstimate(error.message || 'Memory estimate unavailable.');
         });
     }, 450);
     return () => {
@@ -568,9 +541,9 @@ export function ModelSettingsPage({
           next.load = { ...next.load, tensorSplit: split.length ? split : undefined };
         }
       }
-      const value = await readResponse(
-        await (reset ? del(settingsPath(model.id)) : put(settingsPath(model.id), next)),
-      );
+      const value = await (reset
+        ? del<ModelSettingsDocument>(settingsPath(model.id))
+        : put<ModelSettingsDocument>(settingsPath(model.id), next));
       setDocument(value);
       setSettings(value.overrides);
       setListInputs({});

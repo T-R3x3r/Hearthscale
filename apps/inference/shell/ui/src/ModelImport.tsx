@@ -40,14 +40,7 @@ export function ModelImport({
     setPending(true);
     setFailure(null);
     try {
-      const response = await post('/local/models/import', {
-        path,
-        ...(projector ? { projector } : {}),
-      });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(String(body?.error?.message ?? `Import failed (${response.status}).`));
-      }
+      await post('/local/models/import', { path, ...(projector ? { projector } : {}) });
       onImported();
       onClose();
     } catch (error) {

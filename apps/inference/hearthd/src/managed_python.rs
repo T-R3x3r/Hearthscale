@@ -1,3 +1,7 @@
+//! The managed Python runtime: a pinned uv installs a private interpreter
+//! and the hash-locked Diffusers environment beside it, and the bundled
+//! worker script runs each music job in it as a child process.
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 

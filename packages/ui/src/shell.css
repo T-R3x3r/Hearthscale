@@ -2004,7 +2004,7 @@
   padding-right: 4px;
 }
 
-.hs-sidebar-market {
+.hs-sidebar-action {
   width: 100%;
   flex: none;
   font-family: inherit;
@@ -2023,7 +2023,7 @@
   cursor: pointer;
 }
 
-.hs-sidebar-market-mark {
+.hs-sidebar-action-mark {
   display: grid;
   place-items: center;
   width: 20px;
@@ -2031,7 +2031,7 @@
   margin-right: -4px;
 }
 
-.hs-sidebar-market:disabled {
+.hs-sidebar-action:disabled {
   cursor: default;
   opacity: 0.55;
 }

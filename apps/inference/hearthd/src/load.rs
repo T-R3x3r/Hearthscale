@@ -175,14 +175,14 @@ pub struct LoadConfig {
 }
 
 impl LoadConfig {
+    /// This set with every field `over` states replacing it — one step of
+    /// the resolution order. A layer that names GPU layers or an offload
+    /// fraction clears the other, since the two exclude each other.
     pub fn with(&self, over: &Self) -> Self {
         Self {
             speculative_type: over.speculative_type.or(self.speculative_type),
             draft_probability: over.draft_probability.or(self.draft_probability),
-            context_length: over
-                .context_length
-                .clone()
-                .or_else(|| self.context_length.clone()),
+            context_length: over.context_length.or(self.context_length),
             gpu_offload: if over.gpu_layers.is_some() && over.gpu_offload.is_none() {
                 None
             } else {
@@ -193,103 +193,43 @@ impl LoadConfig {
             } else {
                 over.gpu_layers.or(self.gpu_layers)
             },
-            flash_attention: over
-                .flash_attention
-                .clone()
-                .or_else(|| self.flash_attention.clone()),
-            kv_cache_on_gpu: over
-                .kv_cache_on_gpu
-                .clone()
-                .or_else(|| self.kv_cache_on_gpu.clone()),
-            eval_batch_size: over
-                .eval_batch_size
-                .clone()
-                .or_else(|| self.eval_batch_size.clone()),
-            micro_batch_size: over
-                .micro_batch_size
-                .clone()
-                .or_else(|| self.micro_batch_size.clone()),
-            k_cache_quant: over
-                .k_cache_quant
-                .clone()
-                .or_else(|| self.k_cache_quant.clone()),
-            v_cache_quant: over
-                .v_cache_quant
-                .clone()
-                .or_else(|| self.v_cache_quant.clone()),
-            cpu_threads: over
-                .cpu_threads
-                .clone()
-                .or_else(|| self.cpu_threads.clone()),
-            cpu_threads_batch: over
-                .cpu_threads_batch
-                .clone()
-                .or_else(|| self.cpu_threads_batch.clone()),
-            parallel: over.parallel.clone().or_else(|| self.parallel.clone()),
-            load_mode: over.load_mode.clone().or_else(|| self.load_mode.clone()),
-            seed: over.seed.clone().or_else(|| self.seed.clone()),
-            cpu_moe: over.cpu_moe.clone().or_else(|| self.cpu_moe.clone()),
-            cpu_moe_layers: over
-                .cpu_moe_layers
-                .clone()
-                .or_else(|| self.cpu_moe_layers.clone()),
-            main_gpu: over.main_gpu.clone().or_else(|| self.main_gpu.clone()),
-            split_mode: over.split_mode.clone().or_else(|| self.split_mode.clone()),
+            flash_attention: over.flash_attention.or(self.flash_attention),
+            kv_cache_on_gpu: over.kv_cache_on_gpu.or(self.kv_cache_on_gpu),
+            eval_batch_size: over.eval_batch_size.or(self.eval_batch_size),
+            micro_batch_size: over.micro_batch_size.or(self.micro_batch_size),
+            k_cache_quant: over.k_cache_quant.or(self.k_cache_quant),
+            v_cache_quant: over.v_cache_quant.or(self.v_cache_quant),
+            cpu_threads: over.cpu_threads.or(self.cpu_threads),
+            cpu_threads_batch: over.cpu_threads_batch.or(self.cpu_threads_batch),
+            parallel: over.parallel.or(self.parallel),
+            load_mode: over.load_mode.or(self.load_mode),
+            seed: over.seed.or(self.seed),
+            cpu_moe: over.cpu_moe.or(self.cpu_moe),
+            cpu_moe_layers: over.cpu_moe_layers.or(self.cpu_moe_layers),
+            main_gpu: over.main_gpu.or(self.main_gpu),
+            split_mode: over.split_mode.or(self.split_mode),
             tensor_split: over
                 .tensor_split
                 .clone()
                 .or_else(|| self.tensor_split.clone()),
             devices: over.devices.clone().or_else(|| self.devices.clone()),
-            rope_scaling: over
-                .rope_scaling
-                .clone()
-                .or_else(|| self.rope_scaling.clone()),
-            rope_frequency_base: over
-                .rope_frequency_base
-                .clone()
-                .or_else(|| self.rope_frequency_base.clone()),
-            rope_frequency_scale: over
-                .rope_frequency_scale
-                .clone()
-                .or_else(|| self.rope_frequency_scale.clone()),
-            yarn_original_context: over
-                .yarn_original_context
-                .clone()
-                .or_else(|| self.yarn_original_context.clone()),
-            unified_kv: over.unified_kv.clone().or_else(|| self.unified_kv.clone()),
-            continuous_batching: over
-                .continuous_batching
-                .clone()
-                .or_else(|| self.continuous_batching.clone()),
-            offload_projector: over
-                .offload_projector
-                .clone()
-                .or_else(|| self.offload_projector.clone()),
+            rope_scaling: over.rope_scaling.or(self.rope_scaling),
+            rope_frequency_base: over.rope_frequency_base.or(self.rope_frequency_base),
+            rope_frequency_scale: over.rope_frequency_scale.or(self.rope_frequency_scale),
+            yarn_original_context: over.yarn_original_context.or(self.yarn_original_context),
+            unified_kv: over.unified_kv.or(self.unified_kv),
+            continuous_batching: over.continuous_batching.or(self.continuous_batching),
+            offload_projector: over.offload_projector.or(self.offload_projector),
             draft_model: over
                 .draft_model
                 .clone()
                 .or_else(|| self.draft_model.clone()),
-            draft_max_tokens: over
-                .draft_max_tokens
-                .clone()
-                .or_else(|| self.draft_max_tokens.clone()),
-            draft_min_tokens: over
-                .draft_min_tokens
-                .clone()
-                .or_else(|| self.draft_min_tokens.clone()),
-            draft_gpu_layers: over
-                .draft_gpu_layers
-                .clone()
-                .or_else(|| self.draft_gpu_layers.clone()),
-            fit: over.fit.clone().or_else(|| self.fit.clone()),
-            context_checkpoints: over
-                .context_checkpoints
-                .clone()
-                .or_else(|| self.context_checkpoints.clone()),
-            context_shift: over
-                .context_shift
-                .clone()
-                .or_else(|| self.context_shift.clone()),
+            draft_max_tokens: over.draft_max_tokens.or(self.draft_max_tokens),
+            draft_min_tokens: over.draft_min_tokens.or(self.draft_min_tokens),
+            draft_gpu_layers: over.draft_gpu_layers.or(self.draft_gpu_layers),
+            fit: over.fit.or(self.fit),
+            context_checkpoints: over.context_checkpoints.or(self.context_checkpoints),
+            context_shift: over.context_shift.or(self.context_shift),
             swa_full: over.swa_full.or(self.swa_full),
             image_min_tokens: over.image_min_tokens.or(self.image_min_tokens),
             image_max_tokens: over.image_max_tokens.or(self.image_max_tokens),
@@ -350,55 +290,27 @@ pub fn validate(config: &LoadConfig) -> Result<()> {
             "Seed must be -1 or an unsigned 32-bit integer",
         ));
     }
-    if config.context_length == Some(0) {
-        return Err(fail(
-            "invalid_config",
-            "context_length must be greater than zero",
-        ));
-    }
-    if config.eval_batch_size == Some(0) {
-        return Err(fail(
-            "invalid_config",
-            "eval_batch_size must be greater than zero",
-        ));
-    }
-    if config.micro_batch_size == Some(0) {
-        return Err(fail(
-            "invalid_config",
-            "micro_batch_size must be greater than zero",
-        ));
-    }
-    if config.cpu_threads == Some(0) {
-        return Err(fail(
-            "invalid_config",
-            "cpu_threads must be greater than zero",
-        ));
-    }
-    if config.cpu_threads_batch == Some(0) {
-        return Err(fail(
-            "invalid_config",
-            "cpu_threads_batch must be greater than zero",
-        ));
-    }
-    if config.parallel == Some(0) {
-        return Err(fail("invalid_config", "parallel must be greater than zero"));
+    for (name, value) in [
+        ("contextLength", config.context_length),
+        ("evalBatchSize", config.eval_batch_size),
+        ("microBatchSize", config.micro_batch_size),
+        ("cpuThreads", config.cpu_threads),
+        ("cpuThreadsBatch", config.cpu_threads_batch),
+        ("parallel", config.parallel),
+        ("yarnOriginalContext", config.yarn_original_context),
+        ("draftMaxTokens", config.draft_max_tokens),
+    ] {
+        if value == Some(0) {
+            return Err(fail(
+                "invalid_config",
+                format!("{name} must be greater than zero"),
+            ));
+        }
     }
     if config.unified_kv == Some(false) && config.parallel.is_none() {
         return Err(fail(
             "invalid_config",
             "Set Concurrent requests before turning off Unified KV cache",
-        ));
-    }
-    if config.yarn_original_context == Some(0) {
-        return Err(fail(
-            "invalid_config",
-            "yarn_original_context must be greater than zero",
-        ));
-    }
-    if config.draft_max_tokens == Some(0) {
-        return Err(fail(
-            "invalid_config",
-            "draft_max_tokens must be greater than zero",
         ));
     }
     if let Some(GpuOffload::Ratio(ratio)) = config.gpu_offload {
@@ -542,7 +454,14 @@ fn gpu_layers(offload: GpuOffload, model: &ModelRecord) -> Result<String> {
     }
 }
 
-pub fn options(config: &LoadConfig, model: &ModelRecord) -> Result<Vec<(String, String)>> {
+/// The engine options a resolved set states, as `(option, value)` pairs
+/// without the leading dashes. `library` is where a draft model is looked
+/// up; only a present llama.cpp model may draft.
+pub fn options(
+    config: &LoadConfig,
+    model: &ModelRecord,
+    library: &[ModelRecord],
+) -> Result<Vec<(String, String)>> {
     validate(config)?;
     if library::is_draft(model) {
         return Err(fail(
@@ -681,8 +600,8 @@ pub fn options(config: &LoadConfig, model: &ModelRecord) -> Result<Vec<(String, 
         if id == &model.id {
             return Err(fail("invalid_config", "A model cannot draft for itself"));
         }
-        let draft = library::scan()
-            .into_iter()
+        let draft = library
+            .iter()
             .find(|m| &m.id == id && m.engine == "llama.cpp" && library::present(m))
             .context("Draft model must be an installed llama.cpp model")?;
         let required_role = match config
@@ -711,9 +630,9 @@ pub fn options(config: &LoadConfig, model: &ModelRecord) -> Result<Vec<(String, 
         } else if !matches!(draft.role.as_str(), "chat" | "utility") {
             return Err(fail("invalid_config", "Simple draft decoding requires a standalone chat model; auxiliary weights require their matching method"));
         }
-        let path = library::weights_path(&draft).context("Draft model has no weights file")?;
+        let path = library::weights_path(draft).context("Draft model has no weights file")?;
         if let Some(role) = required_role {
-            let info = library::gguf_info(&draft)?;
+            let info = library::gguf_info(draft)?;
             if info.draft_type != Some(role) {
                 return Err(fail(
                     "invalid_config",
@@ -729,13 +648,13 @@ pub fn options(config: &LoadConfig, model: &ModelRecord) -> Result<Vec<(String, 
             }
         }
         add("spec-draft-model", path.to_string_lossy().into_owned());
-    } else if config.speculative_type == Some(SpeculativeType::DraftMtp) {
-        if library::gguf_info(model)?.draft_type != Some("draft-mtp") {
-            return Err(fail(
-                "invalid_config",
-                "This model has no inline MTP weights; select its matching MTP auxiliary model",
-            ));
-        }
+    } else if config.speculative_type == Some(SpeculativeType::DraftMtp)
+        && library::gguf_info(model)?.draft_type != Some("draft-mtp")
+    {
+        return Err(fail(
+            "invalid_config",
+            "This model has no inline MTP weights; select its matching MTP auxiliary model",
+        ));
     }
     if let Some(value) = &config.draft_max_tokens {
         add("spec-draft-n-max", value_string(value));
@@ -770,6 +689,7 @@ pub fn options(config: &LoadConfig, model: &ModelRecord) -> Result<Vec<(String, 
 pub fn validate_supported(
     config: &LoadConfig,
     model: &ModelRecord,
+    library: &[ModelRecord],
     supported: &[String],
     values: &std::collections::BTreeMap<String, Vec<String>>,
 ) -> Result<()> {
@@ -798,7 +718,7 @@ pub fn validate_supported(
             "Context shifting is not supported when a multimodal projector is loaded. Use Stop at limit for this model.",
         ));
     }
-    for (key, value) in options(config, model)? {
+    for (key, value) in options(config, model, library)? {
         preset_line(&key, &value)?;
         if !supported
             .iter()
@@ -810,8 +730,12 @@ pub fn validate_supported(
     Ok(())
 }
 
-pub fn preset_lines(config: &LoadConfig, model: &ModelRecord) -> Result<String> {
-    options(config, model)?
+pub fn preset_lines(
+    config: &LoadConfig,
+    model: &ModelRecord,
+    library: &[ModelRecord],
+) -> Result<String> {
+    options(config, model, library)?
         .into_iter()
         .map(|(key, value)| preset_line(&key, &value))
         .collect()
@@ -824,7 +748,11 @@ pub fn preset_line(key: &str, value: &str) -> Result<String> {
     Ok(format!("{key} = {value}\n"))
 }
 
-pub fn estimate_args(config: &LoadConfig, model: &ModelRecord) -> Result<Vec<String>> {
+pub fn estimate_args(
+    config: &LoadConfig,
+    model: &ModelRecord,
+    library: &[ModelRecord],
+) -> Result<Vec<String>> {
     let memory = [
         "ctx-size",
         "gpu-layers",
@@ -845,7 +773,7 @@ pub fn estimate_args(config: &LoadConfig, model: &ModelRecord) -> Result<Vec<Str
         "swa-full",
     ];
     let mut args = Vec::new();
-    for (key, value) in options(config, model)? {
+    for (key, value) in options(config, model, library)? {
         if !memory.contains(&key.as_str()) {
             continue;
         }

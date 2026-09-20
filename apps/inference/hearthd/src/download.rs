@@ -74,6 +74,7 @@ pub fn reuse(
 
 /// Fetches one file. `bearer` is the repository token a gated source needs,
 /// where one is stored.
+#[allow(clippy::too_many_arguments)]
 pub async fn fetch(
     client: &reqwest::Client,
     url: &str,

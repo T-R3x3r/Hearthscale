@@ -118,6 +118,22 @@ pub(crate) async fn identity_metadata(
     .context("Reading publisher metadata")
 }
 
+/// The address the answer's `Link` header names as the next page.
+fn next_link(response: &reqwest::Response) -> Option<String> {
+    response
+        .headers()
+        .get("link")?
+        .to_str()
+        .ok()?
+        .split(',')
+        .find(|link| link.contains("rel=\"next\""))?
+        .split('<')
+        .nth(1)?
+        .split('>')
+        .next()
+        .map(str::to_owned)
+}
+
 #[derive(Deserialize)]
 struct Repository {
     sha: String,
@@ -159,13 +175,7 @@ async fn listing(http: &reqwest::Client, repo: &str) -> Result<(Repository, Vec<
     let mut entries = Vec::new();
     loop {
         let response = authorized(http, &url).send().await?.error_for_status()?;
-        let next = response
-            .headers()
-            .get("link")
-            .and_then(|h| h.to_str().ok())
-            .and_then(|links| links.split(',').find(|link| link.contains("rel=\"next\"")))
-            .and_then(|link| link.split('<').nth(1)?.split('>').next())
-            .map(str::to_owned);
+        let next = next_link(&response);
         entries.extend(
             response
                 .json::<Vec<Entry>>()
@@ -230,7 +240,10 @@ pub async fn record(
         ));
     };
     let shard_set = shard_stem(file);
-    let mut chosen = assets(http, named, &entries, engine, repo, &metadata.sha).await?;
+    let Assets {
+        mut members,
+        qwen21,
+    } = assets(http, named, &entries, engine, repo, &metadata.sha).await?;
     let projectors = if engine == "llama.cpp" && matches!(role, "chat" | "utility" | "vision") {
         projector_choices(&entries, file)
     } else {
@@ -238,28 +251,21 @@ pub async fn record(
     };
     let projector = select_projector(&projectors, selected_projector)?;
     if let Some(projector) = projector {
-        chosen.push((projector, "projector"));
+        members.push((projector, "projector"));
     }
     let mut files = Vec::new();
-    for (entry, part) in &chosen {
+    for (entry, part) in &members {
         files.push(ModelFile {
             source: None,
             path: entry.path.clone(),
-            part: if *part == "qwen21" {
-                "diffusion_model"
-            } else {
-                part
-            }
-            .to_string(),
+            part: part.to_string(),
             size_bytes: entry.size,
             sha256: Some(asset_sha256(http, repo, &metadata.sha, entry).await?),
         });
     }
-    if chosen.iter().any(|(_, part)| *part == "qwen21") {
-        files.extend(qwen21_components(http).await?);
-    }
     let mut defaults = Defaults::default();
-    if chosen.iter().any(|(_, part)| *part == "qwen21") {
+    if qwen21 {
+        files.extend(qwen21_components(http).await?);
         defaults.image.width = Some(1024);
         defaults.image.height = Some(1024);
         defaults.image.cfg_scale = Some(6.0);
@@ -267,7 +273,7 @@ pub async fn record(
         defaults.image.offload_to_cpu = Some(true);
         defaults.image.vae_tiling = Some(true);
     }
-    let vision = chosen.iter().any(|(_, part)| *part == "projector");
+    let vision = projector.is_some();
     let (_, tools, reasoning) = features(
         metadata.hub.gguf.as_ref(),
         &metadata.hub.config,
@@ -286,7 +292,11 @@ pub async fn record(
     crate::model_identity::persist();
     Ok(ModelRecord {
         id: model_id(repo, file, projector.map(|entry| entry.path.as_str()))?,
-        name: repo_name.to_string(),
+        name: if engine == "whisper.cpp" {
+            whisper_name(file).unwrap_or_else(|| repo_name.to_string())
+        } else {
+            repo_name.to_string()
+        },
         publisher: owner.to_string(),
         role: role.to_string(),
         engine: engine.to_string(),
@@ -451,6 +461,14 @@ fn gguf_role(name: &str, repo: &str, metadata: &SearchRow) -> Option<&'static st
     }
 }
 
+/// The files one named file pulls with it, each with the part it plays.
+/// Qwen Image 2.1 weights also need the encoder and VAE from their own
+/// repositories, which `qwen21_components` names.
+struct Assets<'a> {
+    members: Vec<(&'a Entry, &'static str)>,
+    qwen21: bool,
+}
+
 async fn assets<'a>(
     http: &reqwest::Client,
     named: &'a Entry,
@@ -458,16 +476,22 @@ async fn assets<'a>(
     engine: &str,
     repo: &str,
     revision: &str,
-) -> Result<Vec<(&'a Entry, &'static str)>> {
+) -> Result<Assets<'a>> {
     if engine == "diffusers" {
-        return music_assets(http, named, entries, repo, revision).await;
+        return Ok(Assets {
+            members: music_assets(http, named, entries, repo, revision).await?,
+            qwen21: false,
+        });
     }
     let layout = if engine == "stable-diffusion.cpp" && named.path.ends_with(".gguf") {
         Some(image_gguf_layout(http, repo, revision, named).await?)
     } else {
         None
     };
-    assets_with_layout(named, entries, engine, repo, layout)
+    Ok(Assets {
+        members: assets_with_layout(named, entries, engine, repo, layout)?,
+        qwen21: matches!(layout, Some(crate::gguf::ImageLayout::Qwen21)),
+    })
 }
 
 async fn qwen21_components(http: &reqwest::Client) -> Result<Vec<ModelFile>> {
@@ -776,7 +800,7 @@ fn assets_with_layout<'a>(
     }
     if engine == "stable-diffusion.cpp" {
         if matches!(layout, Some(crate::gguf::ImageLayout::Qwen21)) {
-            return Ok(vec![(named, "qwen21")]);
+            return Ok(vec![(named, "diffusion_model")]);
         }
         let name = name_of(&named.path).to_lowercase();
         anyhow::ensure!(
@@ -1280,13 +1304,8 @@ pub async fn related(
         .send()
         .await?
         .error_for_status()?;
-    let next = response
-        .headers()
-        .get("link")
-        .and_then(|h| h.to_str().ok())
-        .and_then(|links| links.split(',').find(|link| link.contains("rel=\"next\"")))
-        .and_then(|link| link.split('<').nth(1)?.split('>').next())
-        .and_then(|url| reqwest::Url::parse(url).ok())
+    let next = next_link(&response)
+        .and_then(|url| reqwest::Url::parse(&url).ok())
         .and_then(|url| {
             url.query_pairs()
                 .find(|(key, _)| key == "cursor")
@@ -1405,7 +1424,9 @@ pub struct Listing {
 pub async fn candidates(http: &reqwest::Client, repo: &str) -> Result<Listing> {
     let (metadata, entries) = listing(http, repo).await?;
     let mut candidates = Vec::new();
-    let mut component_cache: Option<std::result::Result<Vec<ModelFile>, String>> = None;
+    // The Qwen Image 2.1 companions are read once for every candidate that
+    // needs them; a failed read is each of those candidates' reason.
+    let mut qwen21_companions: Option<std::result::Result<Vec<ModelFile>, String>> = None;
     for entry in &entries {
         let Some((engine, format, role)) = engine_of(&entry.path, repo, &metadata) else {
             continue;
@@ -1414,10 +1435,10 @@ pub async fn candidates(http: &reqwest::Client, repo: &str) -> Result<Listing> {
         if set.is_some() && !entry.path.contains("-00001-of-") {
             continue;
         }
-        let (mut members, reason) =
+        let (mut members, qwen21, mut reason) =
             match assets(http, entry, &entries, engine, repo, &metadata.sha).await {
-                Ok(members) => (members, None),
-                Err(error) => (vec![(entry, "weights")], Some(error.to_string())),
+                Ok(assets) => (assets.members, assets.qwen21, None),
+                Err(error) => (vec![(entry, "weights")], false, Some(error.to_string())),
             };
         let projectors = if engine == "llama.cpp" && matches!(role, "chat" | "utility" | "vision") {
             projector_choices(&entries, &entry.path)
@@ -1443,23 +1464,21 @@ pub async fn candidates(http: &reqwest::Client, repo: &str) -> Result<Listing> {
         } else {
             Vec::new()
         };
-        let components = if members.iter().any(|(_, part)| *part == "qwen21") {
-            if component_cache.is_none() {
-                component_cache = Some(
+        let mut components = Vec::new();
+        if qwen21 {
+            let companions = match &qwen21_companions {
+                Some(companions) => companions,
+                None => qwen21_companions.insert(
                     qwen21_components(http)
                         .await
                         .map_err(|error| error.to_string()),
-                );
+                ),
+            };
+            match companions {
+                Ok(files) => components = files.clone(),
+                Err(error) => reason = reason.or_else(|| Some(error.clone())),
             }
-            component_cache
-                .as_ref()
-                .expect("component lookup completed")
-                .clone()
-        } else {
-            Ok(Vec::new())
-        };
-        let reason = reason.or_else(|| components.as_ref().err().cloned());
-        let components = components.unwrap_or_default();
+        }
         candidates.push(Candidate {
             id: model_id(
                 repo,
@@ -1483,7 +1502,7 @@ pub async fn candidates(http: &reqwest::Client, repo: &str) -> Result<Listing> {
             reason,
         });
     }
-    candidates.sort_by(|a, b| a.size_bytes.cmp(&b.size_bytes));
+    candidates.sort_by_key(|candidate| candidate.size_bytes);
     let (vision, tools, reasoning) = features(
         metadata.hub.gguf.as_ref(),
         &metadata.hub.config,
@@ -1611,9 +1630,55 @@ fn select_projector<'a>(
     }
 }
 
+/// The model a whisper.cpp weights file holds, from its `ggml-<size>[.en][-tdrz][-q…].bin`
+/// name: one repository publishes every size, so the repository name alone
+/// does not tell them apart.
+fn whisper_name(file: &str) -> Option<String> {
+    let stem = name_of(file)
+        .to_ascii_lowercase()
+        .strip_prefix("ggml-")?
+        .strip_suffix(".bin")?
+        .to_owned();
+    let stem = match stem.rsplit_once('-') {
+        Some((name, quant)) if quant.starts_with('q') => name.to_owned(),
+        _ => stem,
+    };
+    let (stem, diarization) = match stem.strip_suffix("-tdrz") {
+        Some(name) => (name, true),
+        None => (stem.as_str(), false),
+    };
+    let (stem, english) = match stem.strip_suffix(".en") {
+        Some(name) => (name, true),
+        None => (stem, false),
+    };
+    let variant = match stem {
+        "tiny" => "Tiny",
+        "base" => "Base",
+        "small" => "Small",
+        "medium" => "Medium",
+        "large" => "Large",
+        "large-v1" => "Large v1",
+        "large-v2" => "Large v2",
+        "large-v3" => "Large v3",
+        "large-v3-turbo" => "Large v3 Turbo",
+        _ => return None,
+    };
+    let mut name = format!("Whisper {variant}");
+    if english {
+        name.push_str(" English");
+    }
+    if diarization {
+        name.push_str(" TinyDiarize");
+    }
+    Some(name)
+}
+
 /// The quantisation suffix after a filename separator, preserving its underscores.
 fn quantization(file: &str) -> String {
-    let stem = file.strip_suffix(".gguf").unwrap_or(file);
+    let stem = file
+        .strip_suffix(".gguf")
+        .or_else(|| file.strip_suffix(".bin"))
+        .unwrap_or(file);
     let name = name_of(stem).to_ascii_uppercase();
     for (offset, _) in name.char_indices() {
         if offset > 0 && !matches!(name.as_bytes()[offset - 1], b'-' | b'.' | b'_') {

@@ -1,3 +1,7 @@
+//! The Server log's live view: a bounded ring of the daemon's own tracing
+//! events, the request lifecycle records every generation route writes,
+//! and the redaction and verbosity switches the settings drive.
+
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -5,12 +9,7 @@ use std::sync::{
 };
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use axum::{
-    body::Body,
-    extract::{Request, State},
-    middleware::Next,
-    response::Response,
-};
+use axum::{body::Body, extract::Request, middleware::Next, response::Response};
 use futures_util::StreamExt;
 use serde::Serialize;
 use tracing::Instrument;
@@ -197,11 +196,10 @@ impl Drop for RequestLifetime {
     }
 }
 
-pub async fn audit(
-    State(_state): State<crate::state::SharedState>,
-    mut req: Request,
-    next: Next,
-) -> Response {
+/// Records a generation request's lifecycle under one request id: its
+/// arrival, the model it names, the status it got and how its stream
+/// ended. Request content is logged only with redaction off.
+pub async fn audit(mut req: Request, next: Next) -> Response {
     if req.method() != axum::http::Method::POST
         || !(req.uri().path().starts_with("/v1/") || req.uri().path() == "/local/preview/music")
     {

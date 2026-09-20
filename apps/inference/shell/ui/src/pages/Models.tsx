@@ -1,8 +1,9 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import {
   SettingsButton,
   GearGlyph,
   IconButton,
+  ModelAvatar,
   ModelLibraryRow,
   ModelCapabilities,
   Modal,
@@ -15,7 +16,6 @@ import {
 import type { CatalogModel } from '@hearthscale/contract';
 import { del, patch, post } from '../daemon.ts';
 import { ModelImport } from '../ModelImport.tsx';
-import { ModelMark } from '../ModelMark.tsx';
 import { formatLabel, gb, isDraftRole, roleLabel, stateLabel } from '../types.ts';
 
 export function ModelsPage({
@@ -62,15 +62,11 @@ export function ModelsPage({
         `${model.name} ${model.id}`.toLowerCase().includes(query.toLowerCase()),
     )
     .sort((a, b) => Number(b.state === 'downloading') - Number(a.state === 'downloading'));
-  const run = async (id: string, action: () => Promise<Response>) => {
+  const run = async (id: string, action: () => Promise<unknown>) => {
     setPending(id);
     setRefusal(null);
     try {
-      const response = await action();
-      if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(String(body?.error?.message ?? `Request failed (${response.status}).`));
-      }
+      await action();
       setRemove(null);
       onChanged();
     } catch (error) {
@@ -121,7 +117,7 @@ export function ModelsPage({
           <ModelLibraryRow
             key={model.id}
             name={model.name}
-            mark={<ModelMark model={model} size={24} />}
+            mark={<ModelAvatar identity={model.identity} size={24} />}
             facts={
               <>
                 <span>{roleLabel(model.role)}</span>

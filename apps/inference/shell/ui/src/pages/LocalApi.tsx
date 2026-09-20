@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   InfoRow,
   SettingsButton,
@@ -9,7 +9,7 @@ import {
   ServerLog,
   type ServerLogEntry,
 } from '@hearthscale/ui';
-import { BASE, token, get, post, patch, request } from '../daemon.ts';
+import { BASE, del, get, patch, post, token } from '../daemon.ts';
 
 import { SurfacesPage } from './Surfaces.tsx';
 import type { Host, SurfaceRow, DaemonSettings } from '../types.ts';
@@ -52,9 +52,7 @@ export function LocalApiPage({
     setSaving(true);
     setFailure(null);
     try {
-      const result = await patch('/local/settings', { [key]: value });
-      if (!result.ok)
-        throw new Error((await result.json()).error?.message ?? 'Settings could not be saved');
+      await patch('/local/settings', { [key]: value });
       onChanged();
     } catch (e) {
       setFailure(String(e));
@@ -145,22 +143,13 @@ export function LocalApiPage({
             <div className="hs-settings-actions">
               <SettingsButton
                 label="Open logs folder"
-                onClick={() =>
-                  void post('/local/logs/open')
-                    .then((result) => {
-                      if (!result.ok) throw new Error('Could not open logs folder');
-                    })
-                    .catch((e) => setFailure(String(e)))
-                }
+                onClick={() => void post('/local/logs/open').catch((e) => setFailure(String(e)))}
               />
               <SettingsButton
                 label="Clear view"
                 onClick={() =>
-                  void request('/local/logs', { method: 'DELETE' })
-                    .then((result) => {
-                      if (!result.ok) throw new Error('Could not clear logs');
-                      setLogs([]);
-                    })
+                  void del('/local/logs')
+                    .then(() => setLogs([]))
                     .catch((e) => setFailure(String(e)))
                 }
               />

@@ -104,10 +104,16 @@ async function responseError(response: Response): Promise<Error> {
   return new Error(message);
 }
 
+/** The JSON a route answered, or the error it refused with; a route that
+ *  answers no body answers null. */
+export async function readJson<T>(response: Response): Promise<T> {
+  if (!response.ok) throw await responseError(response);
+  if (response.status === 204) return null as T;
+  return response.json() as Promise<T>;
+}
+
 export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const resp = await request(path, signal ? { signal } : {});
-  if (!resp.ok) throw await responseError(resp);
-  return resp.json() as Promise<T>;
+  return readJson(await request(path, signal ? { signal } : {}));
 }
 
 /** A text document, from a route that answers markdown rather than JSON. */
@@ -161,30 +167,28 @@ export function subscribe(onEvent: () => void): () => void {
   };
 }
 
-export async function patch(path: string, body: unknown): Promise<Response> {
-  return request(path, {
-    method: 'PATCH',
-    headers: headers(true),
-    body: JSON.stringify(body),
-  });
+export async function patch<T = unknown>(path: string, body: unknown): Promise<T> {
+  return readJson(
+    await request(path, { method: 'PATCH', headers: headers(true), body: JSON.stringify(body) }),
+  );
 }
 
-export async function put(path: string, body: unknown): Promise<Response> {
-  return request(path, {
-    method: 'PUT',
-    headers: headers(true),
-    body: JSON.stringify(body),
-  });
+export async function put<T = unknown>(path: string, body: unknown): Promise<T> {
+  return readJson(
+    await request(path, { method: 'PUT', headers: headers(true), body: JSON.stringify(body) }),
+  );
 }
 
-export async function del(path: string): Promise<Response> {
-  return request(path, { method: 'DELETE' });
+export async function del<T = unknown>(path: string): Promise<T> {
+  return readJson(await request(path, { method: 'DELETE' }));
 }
 
-export async function post(path: string, body?: unknown): Promise<Response> {
-  return request(path, {
-    method: 'POST',
-    headers: headers(body !== undefined),
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+export async function post<T = unknown>(path: string, body?: unknown): Promise<T> {
+  return readJson(
+    await request(path, {
+      method: 'POST',
+      headers: headers(body !== undefined),
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+  );
 }

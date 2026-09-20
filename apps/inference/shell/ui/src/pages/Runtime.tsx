@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import {
   InfoRow,
   IconButton,
@@ -48,26 +48,20 @@ export function RuntimePage({
   const [notice, setNotice] = useState<string | null>(null);
   const [defaults, setDefaults] = useState<Partial<DaemonSettings>>({});
   const kinds = [...new Set(engines.engines.map((engine) => engine.engine))];
-  const run = async (id: string, action: () => Promise<Response>) => {
+  const run = async (id: string, action: () => Promise<unknown>) => {
     setPending(id);
     setFailure(null);
     setNotice(null);
     try {
-      const response = await action();
-      const body = await response.json().catch(() => null);
-      if (!response.ok)
-        throw new Error(String(body?.error?.message ?? `Request failed (${response.status}).`));
+      const body = await action();
       if (id === 'refresh') {
-        if (body?.failures?.length)
-          setFailure(
-            body.failures
-              .map((entry: { engine: string; error: string }) => `${entry.engine}: ${entry.error}`)
-              .join('\n'),
-          );
+        const summary = body as { added: number; failures: { engine: string; error: string }[] };
+        if (summary.failures.length)
+          setFailure(summary.failures.map((entry) => `${entry.engine}: ${entry.error}`).join('\n'));
         else
           setNotice(
-            body?.added
-              ? `${body.added} runtime builds added.`
+            summary.added
+              ? `${summary.added} runtime builds added.`
               : 'Runtime catalogue is up to date.',
           );
       }
@@ -385,7 +379,6 @@ export function RuntimePage({
           <div className="hs-settings-actions hs-model-runtime-actions">
             <SettingsButton
               type="submit"
-
               disabled={pending !== null || Object.keys(defaults).length === 0}
             >
               {pending === 'defaults' ? 'Saving…' : 'Save defaults'}

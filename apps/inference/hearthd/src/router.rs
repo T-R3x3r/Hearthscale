@@ -64,9 +64,11 @@ pub struct Router {
 }
 
 /// `hearthscale.ini`: one section per present llama.cpp model, carrying
-/// the file paths and the load config resolved for it.
+/// the file paths and the load config resolved for it. `library` is every
+/// row, where a section's draft model is looked up.
 pub fn preset_text(
     models: &[(ModelRecord, LoadConfig, crate::model_settings::PromptConfig)],
+    library: &[ModelRecord],
 ) -> Result<String> {
     let mut ini = String::new();
     for (m, config, prompt) in models {
@@ -93,8 +95,8 @@ pub fn preset_text(
                 &projector.to_string_lossy(),
             )?);
         }
-        ini.push_str(&crate::load::preset_lines(config, m)?);
-        ini.push_str(&prompt.preset_lines()?);
+        ini.push_str(&crate::load::preset_lines(config, m, library)?);
+        ini.push_str(&prompt.preset_lines(&m.id)?);
         ini.push('\n');
     }
     Ok(ini)
@@ -120,14 +122,12 @@ pub fn write_preset(text: &str) -> Result<bool> {
 }
 
 impl Router {
-    /// Spawns the router and waits until it lists its models.
+    /// Spawns the router on the host's settings and waits until it lists
+    /// its models.
     pub async fn start(
         exe: &Path,
         preset: &Path,
-        max_loaded: u32,
-        cache_ram_mib: u32,
-        fit_target_mib: u32,
-        fit_min_context: u32,
+        settings: &crate::settings::Settings,
         http: reqwest::Client,
         events: tokio::sync::broadcast::Sender<ControlEvent>,
     ) -> Result<Router> {
@@ -143,7 +143,7 @@ impl Router {
                 "--models-preset",
                 preset.to_str().context("preset path")?,
                 "--models-max",
-                &max_loaded.to_string(),
+                &settings.max_loaded.to_string(),
                 "--no-models-autoload",
                 "--host",
                 "127.0.0.1",
@@ -155,11 +155,11 @@ impl Router {
                 "--fit",
                 "on",
                 "--fit-target",
-                &fit_target_mib.to_string(),
+                &settings.fit_target_mib.to_string(),
                 "--fit-ctx",
-                &fit_min_context.to_string(),
+                &settings.fit_min_context.to_string(),
                 "--cache-ram",
-                &cache_ram_mib.to_string(),
+                &settings.cache_ram_mib.to_string(),
             ])
             .stdout(Stdio::null())
             .stderr(Stdio::piped())

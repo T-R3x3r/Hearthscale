@@ -237,7 +237,10 @@ pub fn host() -> (&'static str, &'static str) {
     (platform, arch)
 }
 
-/// Installed builds and downloadable choices for this host.
+/// Installed builds and downloadable choices for this host: the recorded
+/// installs, the release's engine set and the discovered catalogue, the
+/// first row of a name winning. A row of another architecture stays only
+/// while its binary is on disk.
 fn set(installed: Vec<EngineSpec>) -> Result<Vec<EngineSpec>> {
     #[derive(Deserialize)]
     struct Set {
@@ -245,10 +248,31 @@ fn set(installed: Vec<EngineSpec>) -> Result<Vec<EngineSpec>> {
     }
     let set: Set =
         serde_json::from_str(include_str!("../../engine-set.json")).expect("engine set is valid");
+    for spec in installed.iter().chain(&set.engines) {
+        valid_spec(spec)?;
+    }
+    let file = paths::engines_dir().join("runtime-catalog.json");
+    let discovered: Vec<EngineSpec> = match std::fs::read_to_string(&file) {
+        Ok(text) => match serde_json::from_str(&text) {
+            Ok(cached) => cached,
+            Err(error) => {
+                tracing::error!("reading runtime catalogue failed: {error}");
+                Vec::new()
+            }
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => {
+            tracing::error!("reading runtime catalogue failed: {error}");
+            Vec::new()
+        }
+    };
     let (platform, arch) = host();
     let mut rows: Vec<EngineSpec> = Vec::new();
-    for spec in installed.into_iter().chain(set.engines) {
-        valid_spec(&spec)?;
+    for spec in installed.into_iter().chain(set.engines).chain(
+        discovered
+            .into_iter()
+            .filter(|spec| valid_spec(spec).is_ok()),
+    ) {
         if spec.platform == platform
             && (spec.cpu.arch == arch || binary(&spec).is_file())
             && !rows
@@ -257,27 +281,6 @@ fn set(installed: Vec<EngineSpec>) -> Result<Vec<EngineSpec>> {
         {
             rows.push(spec);
         }
-    }
-    let file = paths::engines_dir().join("runtime-catalog.json");
-    match std::fs::read_to_string(&file) {
-        Ok(text) => match serde_json::from_str::<Vec<EngineSpec>>(&text) {
-            Ok(cached) => {
-                for spec in cached {
-                    if spec.platform == platform
-                        && (spec.cpu.arch == arch || binary(&spec).is_file())
-                        && valid_spec(&spec).is_ok()
-                        && !rows
-                            .iter()
-                            .any(|row| selection_name(row) == selection_name(&spec))
-                    {
-                        rows.push(spec);
-                    }
-                }
-            }
-            Err(error) => tracing::error!("reading runtime catalogue failed: {error}"),
-        },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
-        Err(error) => tracing::error!("reading runtime catalogue failed: {error}"),
     }
     Ok(rows)
 }
@@ -348,55 +351,67 @@ pub async fn load() -> Result<Engines> {
     } = persisted.unwrap_or_default();
     let (_, arch) = host();
     let mut rows = Vec::new();
+    let mut devices = Vec::new();
     for spec in set(recorded_installs)? {
-        let installed = binary(&spec).exists();
-        let status = survey(&spec).await.0;
-        let (supported_options, supported_values) = if installed && ensure_host(&spec).is_ok() {
-            inspect_capabilities(&spec).await.unwrap_or_default()
-        } else {
-            Default::default()
-        };
-        rows.push(EngineRow {
+        let mut row = EngineRow {
             fetch_bytes: fetch_bytes(&spec),
             spec,
-            installed,
-            status,
+            installed: false,
+            status: Status::default(),
             installing: None,
-            supported_options,
-            supported_values,
+            supported_options: Vec::new(),
+            supported_values: BTreeMap::new(),
             install_error: None,
-        });
+        };
+        devices.push(row.survey().await);
+        rows.push(row);
     }
 
     let mut selected = recorded;
-    for row in &rows {
-        let kind = row.spec.engine.clone();
-        if selected.contains_key(&kind) {
-            continue;
+    if !has_selection {
+        for row in &rows {
+            let kind = row.spec.engine.clone();
+            if selected.contains_key(&kind) {
+                continue;
+            }
+            if let Some(default) = rows
+                .iter()
+                .find(|r| r.spec.engine == kind && r.spec.is_default && r.spec.cpu.arch == arch)
+            {
+                selected.insert(kind, selection_name(&default.spec));
+            }
         }
-        if has_selection {
-            continue;
-        }
-        let name = match rows
-            .iter()
-            .find(|r| r.spec.engine == kind && r.spec.is_default && r.spec.cpu.arch == arch)
-        {
-            Some(default) => selection_name(&default.spec),
-            None => continue,
-        };
-        selected.insert(kind, name);
     }
 
-    let mut engines = Engines {
+    let selected_devices = selected
+        .get("llama.cpp")
+        .and_then(|name| rows.iter().position(|r| selection_name(&r.spec) == *name))
+        .map(|index| std::mem::take(&mut devices[index]))
+        .unwrap_or_default();
+    let engines = Engines {
         rows,
         selected,
         wanted,
-        devices: Vec::new(),
+        devices: selected_devices,
     };
-    engines.refresh_devices().await;
     engines.warn_incompatible();
     engines.save()?;
     Ok(engines)
+}
+
+impl EngineRow {
+    /// Surveys the row against the disk and the host and records what it
+    /// found; answers the devices the binary listed, which are the host's
+    /// devices when the row is the selected text engine.
+    pub async fn survey(&mut self) -> Vec<Device> {
+        let survey = survey(&self.spec).await;
+        self.installed = binary(&self.spec).exists();
+        self.fetch_bytes = fetch_bytes(&self.spec);
+        self.status = survey.status;
+        self.supported_options = survey.options;
+        self.supported_values = survey.values;
+        survey.devices
+    }
 }
 
 impl Engines {
@@ -562,12 +577,7 @@ impl Engines {
         valid_spec(&row.spec)?;
         let target = dir(&row.spec);
         if target.exists() {
-            let root = paths::engines_dir().canonicalize()?;
-            let resolved = target.canonicalize()?;
-            if !resolved.starts_with(&root) || resolved == root {
-                bail!("runtime directory is outside the engines directory");
-            }
-            std::fs::remove_dir_all(&resolved)?;
+            remove_runtime_dir(&target)?;
         }
         row.installed = false;
         row.supported_options.clear();
@@ -609,20 +619,16 @@ impl Engines {
         )
     }
 
-    /// Re-surveys every row of this architecture and the devices.
+    /// Re-surveys every row and the devices.
     pub async fn resurvey(&mut self) {
+        let selected = self.selected.get("llama.cpp").cloned();
+        self.devices = Vec::new();
         for row in &mut self.rows {
-            row.installed = binary(&row.spec).exists();
-            row.fetch_bytes = fetch_bytes(&row.spec);
-            row.status = survey(&row.spec).await.0;
-            (row.supported_options, row.supported_values) =
-                if row.installed && ensure_host(&row.spec).is_ok() {
-                    inspect_capabilities(&row.spec).await.unwrap_or_default()
-                } else {
-                    Default::default()
-                };
+            let devices = row.survey().await;
+            if selected.as_deref() == Some(selection_name(&row.spec).as_str()) {
+                self.devices = devices;
+            }
         }
-        self.refresh_devices().await;
         self.warn_incompatible();
     }
 
@@ -642,157 +648,132 @@ impl Engines {
             }
         }
     }
+}
 
-    async fn refresh_devices(&mut self) {
-        self.devices = match self.selected_row("llama.cpp") {
-            Some(row) if row.installed => survey(&row.spec).await.1,
-            _ => Vec::new(),
-        };
+/// What a survey of one row found: whether the binary runs here and why
+/// not, the devices it lists, and the command options it publishes.
+#[derive(Default)]
+pub struct Survey {
+    pub status: Status,
+    pub devices: Vec<Device>,
+    pub options: Vec<String>,
+    pub values: BTreeMap<String, Vec<String>>,
+}
+
+impl Default for Status {
+    fn default() -> Self {
+        Status {
+            state: Compat::MissingLibraries,
+            reason: Some("Runtime is not installed".into()),
+        }
     }
 }
 
-/// Runs the engine's own device listing (or, for the image engine, its
-/// version print) and reads the answer into the status enum. A binary that
-/// is not on disk, a loader that cannot find a library, an instruction the
-/// CPU lacks and a GPU the build needs but cannot see are each their own
-/// state, so the Runtime page states a reason rather than a shrug.
-pub async fn survey(spec: &EngineSpec) -> (Status, Vec<Device>) {
+fn unusable(state: Compat, reason: String) -> Survey {
+    Survey {
+        status: Status {
+            state,
+            reason: Some(reason),
+        },
+        ..Default::default()
+    }
+}
+
+/// Runs the engine once for what it publishes about itself — the Python
+/// runtime's device probe, or `--help` — and, for the text engine, once
+/// more for its device listing. A binary that is not on disk, a loader
+/// that cannot find a library, an instruction the CPU lacks and a GPU the
+/// build needs but cannot see are each their own state, so the Runtime
+/// page states a reason rather than a shrug.
+pub async fn survey(spec: &EngineSpec) -> Survey {
     if let Err(error) = ensure_host(spec) {
-        return (
-            Status {
-                state: Compat::IncompatiblePlatform,
-                reason: Some(error.to_string()),
-            },
-            Vec::new(),
-        );
+        return unusable(Compat::IncompatiblePlatform, error.to_string());
     }
     let exe = binary(spec);
     if !exe.exists() {
-        return (
-            Status {
-                state: Compat::MissingLibraries,
-                reason: Some("Runtime is not installed".into()),
-            },
-            Vec::new(),
-        );
+        return Survey::default();
     }
-    let arg = match spec.engine.as_str() {
-        "llama.cpp" => "--list-devices",
-        "sherpa-onnx" | "whisper.cpp" => "--help",
-        _ => "--version",
+    let run = |args: Vec<String>| async {
+        let mut command = tokio::process::Command::new(&exe);
+        command
+            .args(args)
+            .current_dir(exe.parent().expect("a binary has a directory"));
+        crate::supervise::hidden(&mut command);
+        command.kill_on_drop(true);
+        match tokio::time::timeout(Duration::from_secs(60), command.output()).await {
+            Ok(Ok(output)) => Ok(output),
+            Ok(Err(e)) => Err(format!("{} could not start: {e}", exe.display())),
+            Err(_) => Err(format!("{} did not answer within 60 s", exe.display())),
+        }
     };
-    let mut command = tokio::process::Command::new(&exe);
-    if spec.engine == "diffusers" {
-        command.args(["-I", "-c", crate::managed_python::WORKER, "--probe"]);
+    let probe = if spec.engine == "diffusers" {
+        ["-I", "-c", crate::managed_python::WORKER, "--probe"]
+            .map(str::to_owned)
+            .to_vec()
     } else {
-        command.arg(arg);
-    }
-    command.current_dir(exe.parent().unwrap());
-    crate::supervise::hidden(&mut command);
-    command.kill_on_drop(true);
-    let run = tokio::time::timeout(Duration::from_secs(60), command.output()).await;
-    let output = match run {
-        Ok(Ok(output)) => output,
-        Ok(Err(e)) => {
-            return (
-                Status {
-                    state: Compat::ErrorSurveyingHardware,
-                    reason: Some(format!("{} could not start: {e}", exe.display())),
-                },
-                Vec::new(),
-            )
-        }
-        Err(_) => {
-            return (
-                Status {
-                    state: Compat::ErrorSurveyingHardware,
-                    reason: Some(format!("{} did not answer within 60 s", exe.display())),
-                },
-                Vec::new(),
-            )
-        }
+        vec!["--help".to_owned()]
     };
-    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let output = match run(probe).await {
+        Ok(output) => output,
+        Err(reason) => return unusable(Compat::ErrorSurveyingHardware, reason),
+    };
     if !output.status.success() {
-        let code = output.status.code().unwrap_or(-1);
-        let state = match code {
-            // STATUS_DLL_NOT_FOUND, STATUS_ENTRYPOINT_NOT_FOUND
-            -1073741515 | -1073741511 | 127 => Compat::MissingLibraries,
-            // STATUS_ILLEGAL_INSTRUCTION
-            -1073741795 | 132 => Compat::InvalidCpuInstructionSetExtensions,
-            _ if stderr.to_lowercase().contains("driver") => Compat::GpuDriverUnsupported,
-            _ => Compat::ErrorSurveyingHardware,
-        };
-        let detail = stderr.lines().last().unwrap_or("").trim().to_string();
-        return (
-            Status {
-                state,
-                reason: Some(format!(
-                    "exit code {code}{}",
-                    if detail.is_empty() {
-                        String::new()
-                    } else {
-                        format!(": {detail}")
-                    }
-                )),
-            },
-            Vec::new(),
+        return crashed(&output);
+    }
+    let mut survey = Survey::default();
+    if spec.engine != "diffusers" {
+        let help = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
         );
+        if let Err(error) = read_published_options(spec, &help, &mut survey) {
+            return unusable(
+                Compat::ErrorSurveyingHardware,
+                format!("Could not inspect runtime options: {error:#}"),
+            );
+        }
     }
     if spec.engine != "llama.cpp" {
-        return (
-            Status {
-                state: Compat::Compatible,
-                reason: None,
-            },
-            Vec::new(),
+        survey.status = Status {
+            state: Compat::Compatible,
+            reason: None,
+        };
+        return survey;
+    }
+    let required = [
+        "--models-preset",
+        "--models-max",
+        "--no-models-autoload",
+        "--api-key",
+        "--no-webui",
+        "--fit",
+        "--cache-ram",
+    ];
+    let missing: Vec<_> = required
+        .into_iter()
+        .filter(|option| !survey.options.iter().any(|supported| supported == option))
+        .collect();
+    if !missing.is_empty() {
+        return unusable(
+            Compat::MissingLibraries,
+            format!(
+                "This runtime lacks required options: {}",
+                missing.join(", ")
+            ),
         );
     }
-    match inspect_options(spec).await {
-        Ok(options) => {
-            let required = [
-                "--models-preset",
-                "--models-max",
-                "--no-models-autoload",
-                "--api-key",
-                "--no-webui",
-                "--fit",
-                "--cache-ram",
-            ];
-            let missing: Vec<_> = required
-                .into_iter()
-                .filter(|option| !options.iter().any(|supported| supported == option))
-                .collect();
-            if !missing.is_empty() {
-                return (
-                    Status {
-                        state: Compat::MissingLibraries,
-                        reason: Some(format!(
-                            "This runtime lacks required options: {}",
-                            missing.join(", ")
-                        )),
-                    },
-                    Vec::new(),
-                );
-            }
-        }
-        Err(error) => {
-            return (
-                Status {
-                    state: Compat::ErrorSurveyingHardware,
-                    reason: Some(format!("Could not inspect runtime options: {error:#}")),
-                },
-                Vec::new(),
-            )
-        }
+    let listing = match run(vec!["--list-devices".to_owned()]).await {
+        Ok(output) => output,
+        Err(reason) => return unusable(Compat::ErrorSurveyingHardware, reason),
+    };
+    if !listing.status.success() {
+        return crashed(&listing);
     }
-    let devices = parse_devices(&stdout);
-    let gpus: Vec<&Device> = devices
-        .iter()
-        .filter(|d| !d.id.starts_with("CPU"))
-        .collect();
-    let status = if spec.gpu.framework == "CPU" || !gpus.is_empty() {
+    let stderr = String::from_utf8_lossy(&listing.stderr).to_string();
+    survey.devices = parse_devices(&String::from_utf8_lossy(&listing.stdout));
+    let gpu_answers = survey.devices.iter().any(|d| !d.id.starts_with("CPU"));
+    survey.status = if spec.gpu.framework == "CPU" || gpu_answers {
         Status {
             state: Compat::Compatible,
             reason: None,
@@ -816,36 +797,38 @@ pub async fn survey(spec: &EngineSpec) -> (Status, Vec<Device>) {
             reason: Some(format!("no {} device answers", spec.gpu.framework)),
         }
     };
-    (status, devices)
+    survey
 }
 
-pub async fn inspect_options(spec: &EngineSpec) -> Result<Vec<String>> {
-    Ok(inspect_capabilities(spec).await?.0)
+/// Why a probe run ended in failure, read off its exit code: a library the
+/// loader could not find, an instruction the CPU lacks, a driver the
+/// backend refused, or something else.
+fn crashed(output: &std::process::Output) -> Survey {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let code = output.status.code().unwrap_or(-1);
+    let state = match code {
+        // STATUS_DLL_NOT_FOUND, STATUS_ENTRYPOINT_NOT_FOUND
+        -1073741515 | -1073741511 | 127 => Compat::MissingLibraries,
+        // STATUS_ILLEGAL_INSTRUCTION
+        -1073741795 | 132 => Compat::InvalidCpuInstructionSetExtensions,
+        _ if stderr.to_lowercase().contains("driver") => Compat::GpuDriverUnsupported,
+        _ => Compat::ErrorSurveyingHardware,
+    };
+    let detail = stderr.lines().last().unwrap_or("").trim();
+    unusable(
+        state,
+        if detail.is_empty() {
+            format!("exit code {code}")
+        } else {
+            format!("exit code {code}: {detail}")
+        },
+    )
 }
 
-pub async fn inspect_capabilities(
-    spec: &EngineSpec,
-) -> Result<(Vec<String>, BTreeMap<String, Vec<String>>)> {
-    ensure_host(spec)?;
-    if spec.engine == "diffusers" {
-        return Ok(Default::default());
-    }
-    let exe = binary(spec);
-    let mut command = tokio::process::Command::new(&exe);
-    command
-        .arg("--help")
-        .current_dir(exe.parent().context("runtime has no directory")?);
-    crate::supervise::hidden(&mut command);
-    command.kill_on_drop(true);
-    let output = tokio::time::timeout(Duration::from_secs(30), command.output()).await??;
-    if !output.status.success() {
-        bail!("{} --help exited with {}", spec.name, output.status);
-    }
-    let help = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
+/// Reads the command options a `--help` print names into the survey and,
+/// for the text and image engines, the choices it lists for the options a
+/// setting picks from.
+fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) -> Result<()> {
     let mut options = BTreeSet::new();
     for token in help.split_whitespace() {
         let token = token.trim_start_matches(['[', '(', ',']);
@@ -913,7 +896,9 @@ pub async fn inspect_capabilities(
             }
         }
     }
-    Ok((options.into_iter().collect(), values))
+    survey.options = options.into_iter().collect();
+    survey.values = values;
+    Ok(())
 }
 
 fn atomic_json(path: &Path, value: &impl Serialize) -> Result<()> {
@@ -927,6 +912,19 @@ fn atomic_json(path: &Path, value: &impl Serialize) -> Result<()> {
     Ok(())
 }
 
+/// The GitHub repository whose releases carry an engine family's builds:
+/// the four native engines' own, and uv's for the managed Python runtime.
+pub fn release_repo(engine: &str) -> Option<&'static str> {
+    match engine {
+        "llama.cpp" => Some("ggml-org/llama.cpp"),
+        "stable-diffusion.cpp" => Some("leejet/stable-diffusion.cpp"),
+        "whisper.cpp" => Some("ggml-org/whisper.cpp"),
+        "sherpa-onnx" => Some("k2-fsa/sherpa-onnx"),
+        "diffusers" => Some("astral-sh/uv"),
+        _ => None,
+    }
+}
+
 fn valid_spec(spec: &EngineSpec) -> Result<()> {
     if !crate::library::safe_segment(&spec.path)
         || !spec
@@ -936,17 +934,12 @@ fn valid_spec(spec: &EngineSpec) -> Result<()> {
     {
         bail!("runtime has an invalid directory name");
     }
-    let repo = match spec.engine.as_str() {
-        "llama.cpp" => "ggml-org/llama.cpp",
-        "stable-diffusion.cpp" => "leejet/stable-diffusion.cpp",
-        "whisper.cpp" => "ggml-org/whisper.cpp",
-        "sherpa-onnx" => "k2-fsa/sherpa-onnx",
-        "diffusers" => {
-            crate::managed_python::validate(spec)?;
-            "astral-sh/uv"
-        }
-        _ => bail!("unsupported runtime family {}", spec.engine),
+    let Some(repo) = release_repo(&spec.engine) else {
+        bail!("unsupported runtime family {}", spec.engine);
     };
+    if spec.engine == "diffusers" {
+        crate::managed_python::validate(spec)?;
+    }
     if spec.assets.is_empty() {
         bail!("runtime has no downloadable assets");
     }

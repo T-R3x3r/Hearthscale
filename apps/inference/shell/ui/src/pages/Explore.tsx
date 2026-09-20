@@ -40,14 +40,6 @@ import {
   type Listing,
 } from '../types.ts';
 
-async function request(path: string, body: unknown): Promise<void> {
-  const response = await post(path, body);
-  if (!response.ok) {
-    const content = await response.json().catch(() => null);
-    throw new Error(String(content?.error?.message ?? `The request failed (${response.status}).`));
-  }
-}
-
 type Sort = 'trending' | 'downloads' | 'likes' | 'updated';
 interface ModelPack {
   id: string;
@@ -241,7 +233,7 @@ function HubDetail({
             icon={<BrandMark brand="huggingface" size={16} />}
             trailingIcon={<GoGlyph size={13} />}
             onClick={() =>
-              void request('/local/open', { url: page }).catch((e: Error) => onFailure(e.message))
+              void post('/local/open', { url: page }).catch((e: Error) => onFailure(e.message))
             }
           />
         }
@@ -310,7 +302,7 @@ function HubDetail({
                   onClick={(e) => {
                     e.preventDefault();
                     if (href?.startsWith('https://'))
-                      void request('/local/open', { url: href }).catch((e: Error) =>
+                      void post('/local/open', { url: href }).catch((e: Error) =>
                         onFailure(e.message),
                       );
                   }}
@@ -370,7 +362,7 @@ function PackDetail({
               disabled={pending || installed || downloading}
               onClick={() => {
                 setPending(true);
-                void request('/local/model-packs/pull', { id: pack.id })
+                void post('/local/model-packs/pull', { id: pack.id })
                   .then(onChanged)
                   .catch((error: Error) => onDownloadFailure(error.message))
                   .finally(() => setPending(false));
@@ -691,7 +683,7 @@ export function ExplorePage({
               disabled={savingToken || !token.trim()}
               onClick={() => {
                 setSavingToken(true);
-                void request('/local/hf-token', { token })
+                void post('/local/hf-token', { token })
                   .then(() => {
                     setFailure(null);
                     setToken('');

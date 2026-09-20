@@ -12,25 +12,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::fail::fail;
-use crate::load::LoadConfig;
-use crate::server::{error, Peer};
-use crate::state::SharedState;
+use crate::server::{error, principal_of, refuse, Peer};
+use crate::state::{Lease, SharedState};
 
 pub fn router() -> Router<SharedState> {
     Router::new()
         .route("/v1/embeddings", post(embeddings))
         .route("/v1/rerank", post(rerank))
-}
-
-struct Lease {
-    state: SharedState,
-    model: String,
-}
-
-impl Drop for Lease {
-    fn drop(&mut self) {
-        self.state.release(&self.model);
-    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -90,7 +78,7 @@ async fn embeddings(
     .await
     {
         Ok(response) => response,
-        Err(reason) => return refusal(reason),
+        Err(reason) => return refuse(reason),
     };
     let stream =
         futures_util::stream::unfold((response, lease), |(mut response, lease)| async move {
@@ -139,7 +127,7 @@ async fn rerank(
     let (response, _lease) =
         match upstream(&state, &peer, &request.model, "rerank", "/v1/rerank", body).await {
             Ok(response) => response,
-            Err(reason) => return refusal(reason),
+            Err(reason) => return refuse(reason),
         };
     let mut response: Value = match response.json().await {
         Ok(body) => body,
@@ -198,28 +186,8 @@ async fn upstream(
             format!("{id} does not provide {role}"),
         ));
     }
-    if !state.settings.read().unwrap().jit
-        && !state
-            .router
-            .lock()
-            .await
-            .as_ref()
-            .is_some_and(|router| router.loaded_ids().contains(&id.to_owned()))
-    {
-        return Err(fail(
-            "model_unavailable",
-            format!("{id} is not loaded, and this host does not load on demand"),
-        ));
-    }
-    state.ensure_loaded(id, &LoadConfig::default()).await?;
-    let lease = Lease {
-        state: state.clone(),
-        model: id.to_owned(),
-    };
-    let (principal, kind) = match peer {
-        Some(axum::Extension(peer)) => (peer.0.as_str(), "peer"),
-        None => ("loopback", "platform"),
-    };
+    let lease = state.serve(id).await?;
+    let (principal, kind) = principal_of(peer);
     state.note_surface(principal, kind, id);
     let (url, bearer) = {
         let router = state.router.lock().await;
@@ -240,17 +208,4 @@ async fn upstream(
         return Err(fail("engine_failed", message));
     }
     Ok((response, lease))
-}
-
-fn refusal(reason: anyhow::Error) -> Response {
-    let status = match reason
-        .downcast_ref::<crate::fail::Fail>()
-        .map(|reason| reason.code)
-    {
-        Some("model_unknown") => StatusCode::NOT_FOUND,
-        Some("invalid_request" | "invalid_config") => StatusCode::BAD_REQUEST,
-        Some("engine_failed") => StatusCode::BAD_GATEWAY,
-        _ => StatusCode::CONFLICT,
-    };
-    error(status, reason)
 }

@@ -96,64 +96,28 @@ impl GenerationConfig {
             } else {
                 over.top_logprobs.or(self.top_logprobs)
             },
-            temperature: over
-                .temperature
-                .clone()
-                .or_else(|| self.temperature.clone()),
-            top_k: over.top_k.clone().or_else(|| self.top_k.clone()),
-            top_p: over.top_p.clone().or_else(|| self.top_p.clone()),
-            min_p: over.min_p.clone().or_else(|| self.min_p.clone()),
-            typical_p: over.typical_p.clone().or_else(|| self.typical_p.clone()),
-            repeat_penalty: over
-                .repeat_penalty
-                .clone()
-                .or_else(|| self.repeat_penalty.clone()),
-            repeat_last_n: over
-                .repeat_last_n
-                .clone()
-                .or_else(|| self.repeat_last_n.clone()),
-            presence_penalty: over
-                .presence_penalty
-                .clone()
-                .or_else(|| self.presence_penalty.clone()),
-            frequency_penalty: over
-                .frequency_penalty
-                .clone()
-                .or_else(|| self.frequency_penalty.clone()),
-            max_tokens: over.max_tokens.clone().or_else(|| self.max_tokens.clone()),
-            seed: over.seed.clone().or_else(|| self.seed.clone()),
+            temperature: over.temperature.or(self.temperature),
+            top_k: over.top_k.or(self.top_k),
+            top_p: over.top_p.or(self.top_p),
+            min_p: over.min_p.or(self.min_p),
+            typical_p: over.typical_p.or(self.typical_p),
+            repeat_penalty: over.repeat_penalty.or(self.repeat_penalty),
+            repeat_last_n: over.repeat_last_n.or(self.repeat_last_n),
+            presence_penalty: over.presence_penalty.or(self.presence_penalty),
+            frequency_penalty: over.frequency_penalty.or(self.frequency_penalty),
+            max_tokens: over.max_tokens.or(self.max_tokens),
+            seed: over.seed.or(self.seed),
             stop: over.stop.clone().or_else(|| self.stop.clone()),
-            xtc_probability: over
-                .xtc_probability
-                .clone()
-                .or_else(|| self.xtc_probability.clone()),
-            xtc_threshold: over
-                .xtc_threshold
-                .clone()
-                .or_else(|| self.xtc_threshold.clone()),
-            dry_multiplier: over
-                .dry_multiplier
-                .clone()
-                .or_else(|| self.dry_multiplier.clone()),
-            dry_base: over.dry_base.clone().or_else(|| self.dry_base.clone()),
-            dry_allowed_length: over
-                .dry_allowed_length
-                .clone()
-                .or_else(|| self.dry_allowed_length.clone()),
-            dry_penalty_last_n: over
-                .dry_penalty_last_n
-                .clone()
-                .or_else(|| self.dry_penalty_last_n.clone()),
-            mirostat: over.mirostat.clone().or_else(|| self.mirostat.clone()),
-            mirostat_tau: over
-                .mirostat_tau
-                .clone()
-                .or_else(|| self.mirostat_tau.clone()),
-            mirostat_eta: over
-                .mirostat_eta
-                .clone()
-                .or_else(|| self.mirostat_eta.clone()),
-            n_keep: over.n_keep.clone().or_else(|| self.n_keep.clone()),
+            xtc_probability: over.xtc_probability.or(self.xtc_probability),
+            xtc_threshold: over.xtc_threshold.or(self.xtc_threshold),
+            dry_multiplier: over.dry_multiplier.or(self.dry_multiplier),
+            dry_base: over.dry_base.or(self.dry_base),
+            dry_allowed_length: over.dry_allowed_length.or(self.dry_allowed_length),
+            dry_penalty_last_n: over.dry_penalty_last_n.or(self.dry_penalty_last_n),
+            mirostat: over.mirostat.or(self.mirostat),
+            mirostat_tau: over.mirostat_tau.or(self.mirostat_tau),
+            mirostat_eta: over.mirostat_eta.or(self.mirostat_eta),
+            n_keep: over.n_keep.or(self.n_keep),
         }
     }
     pub fn is_empty(&self) -> bool {
@@ -193,10 +157,7 @@ impl PromptConfig {
                 .chat_template
                 .clone()
                 .or_else(|| self.chat_template.clone()),
-            reasoning_budget: over
-                .reasoning_budget
-                .clone()
-                .or_else(|| self.reasoning_budget.clone()),
+            reasoning_budget: over.reasoning_budget.or(self.reasoning_budget),
             reasoning_budget_message: over
                 .reasoning_budget_message
                 .clone()
@@ -239,11 +200,11 @@ pub struct ImageConfig {
 impl ImageConfig {
     pub fn with(&self, over: &Self) -> Self {
         Self {
-            width: over.width.clone().or_else(|| self.width.clone()),
-            height: over.height.clone().or_else(|| self.height.clone()),
-            steps: over.steps.clone().or_else(|| self.steps.clone()),
-            cfg_scale: over.cfg_scale.clone().or_else(|| self.cfg_scale.clone()),
-            seed: over.seed.clone().or_else(|| self.seed.clone()),
+            width: over.width.or(self.width),
+            height: over.height.or(self.height),
+            steps: over.steps.or(self.steps),
+            cfg_scale: over.cfg_scale.or(self.cfg_scale),
+            seed: over.seed.or(self.seed),
             negative_prompt: over
                 .negative_prompt
                 .clone()
@@ -278,11 +239,11 @@ pub struct AudioConfig {
 impl AudioConfig {
     pub fn with(&self, over: &Self) -> Self {
         Self {
-            threads: over.threads.clone().or_else(|| self.threads.clone()),
+            threads: over.threads.or(self.threads),
             language: over.language.clone().or_else(|| self.language.clone()),
-            translate: over.translate.clone().or_else(|| self.translate.clone()),
-            speaker: over.speaker.clone().or_else(|| self.speaker.clone()),
-            speed: over.speed.clone().or_else(|| self.speed.clone()),
+            translate: over.translate.or(self.translate),
+            speaker: over.speaker.or(self.speaker),
+            speed: over.speed.or(self.speed),
         }
     }
     pub fn is_empty(&self) -> bool {
@@ -329,6 +290,7 @@ impl ModelSettings {
     pub fn validate_for(
         &self,
         model: &crate::library::ModelRecord,
+        library: &[crate::library::ModelRecord],
         options: &[String],
         values: &BTreeMap<String, Vec<String>>,
     ) -> Result<()> {
@@ -360,7 +322,7 @@ impl ModelSettings {
                     "Image and audio settings require their corresponding model runtimes",
                 ));
             }
-            crate::load::validate_supported(&self.load, model, options, values)?;
+            crate::load::validate_supported(&self.load, model, library, options, values)?;
             for (set, option) in [
                 (
                     self.generation
@@ -844,7 +806,10 @@ impl PromptConfig {
         }
         Ok(())
     }
-    pub fn preset_lines(&self) -> Result<String> {
+    /// The preset lines of the model's section. A chat template is a file
+    /// the engine reads, kept in the model's own folder so it goes with the
+    /// model and is replaced when the setting changes.
+    pub fn preset_lines(&self, model_id: &str) -> Result<String> {
         let mut out = String::new();
         if self.enable_thinking.is_some()
             || self.chat_template_kwargs.is_some()
@@ -852,21 +817,22 @@ impl PromptConfig {
         {
             out.push_str("jinja = true\n");
         }
-        if let Some(template) = self.chat_template.as_ref().filter(|s| !s.is_empty()) {
-            use sha2::{Digest, Sha256};
-            let folder = crate::paths::data_dir().join("templates");
-            std::fs::create_dir_all(&folder)?;
-            let file = folder.join(format!(
-                "{}.jinja",
-                hex::encode(Sha256::digest(template.as_bytes()))
-            ));
-            if !file.exists() {
-                std::fs::write(&file, template)?;
+        let file = crate::library::dir(model_id).join("chat-template.jinja");
+        match self.chat_template.as_ref().filter(|s| !s.is_empty()) {
+            Some(template) => {
+                if std::fs::read_to_string(&file).ok().as_deref() != Some(template) {
+                    std::fs::write(&file, template)?;
+                }
+                out.push_str(&crate::load::preset_line(
+                    "chat-template-file",
+                    &file.to_string_lossy(),
+                )?);
             }
-            out.push_str(&crate::load::preset_line(
-                "chat-template-file",
-                &file.to_string_lossy(),
-            )?);
+            None => {
+                if file.exists() {
+                    std::fs::remove_file(&file)?;
+                }
+            }
         }
         Ok(out)
     }

@@ -13,18 +13,7 @@ pub struct RenderArgs {
     pub weights: PathBuf,
     pub files: Vec<(String, PathBuf)>,
     pub prompt: String,
-    pub negative: String,
-    pub width: u32,
-    pub height: u32,
-    pub steps: u32,
-    pub seed: i64,
-    pub cfg_scale: Option<f64>,
-    pub sampler: Option<String>,
-    pub scheduler: Option<String>,
-    pub offload_to_cpu: bool,
-    pub clip_on_cpu: bool,
-    pub vae_on_cpu: bool,
-    pub vae_tiling: bool,
+    pub input: crate::render::ImageInput,
 }
 
 /// Renders one image and answers PNG bytes. `on_spawn` receives the
@@ -40,6 +29,7 @@ pub fn generate(
         "hearthscale-render-{}.png",
         hex::encode(rand::random::<[u8; 6]>())
     ));
+    let input = &args.input;
     let mut command = std::process::Command::new(&args.exe);
     crate::supervise::group(&mut command);
     let weight_arg = if args.files.iter().any(|(part, _)| part == "diffusion_model") {
@@ -58,20 +48,20 @@ pub fn generate(
         };
         command.arg(option).arg(path);
     }
-    if let Some(scale) = args.cfg_scale {
+    if let Some(scale) = input.cfg_scale {
         command.arg("--cfg-scale").arg(scale.to_string());
     }
-    if let Some(sampler) = &args.sampler {
+    if let Some(sampler) = &input.sampler {
         command.arg("--sampling-method").arg(sampler);
     }
-    if let Some(scheduler) = &args.scheduler {
+    if let Some(scheduler) = &input.scheduler {
         command.arg("--scheduler").arg(scheduler);
     }
     for (enabled, option) in [
-        (args.offload_to_cpu, "--offload-to-cpu"),
-        (args.clip_on_cpu, "--clip-on-cpu"),
-        (args.vae_on_cpu, "--vae-on-cpu"),
-        (args.vae_tiling, "--vae-tiling"),
+        (input.offload_to_cpu, "--offload-to-cpu"),
+        (input.clip_on_cpu, "--clip-on-cpu"),
+        (input.vae_on_cpu, "--vae-on-cpu"),
+        (input.vae_tiling, "--vae-tiling"),
     ] {
         if enabled {
             command.arg(option);
@@ -85,17 +75,17 @@ pub fn generate(
             "-p",
             &args.prompt,
             "-n",
-            &args.negative,
+            &input.negative,
             "-o",
             out.to_str().unwrap_or(""),
             "-W",
-            &args.width.to_string(),
+            &input.width.to_string(),
             "-H",
-            &args.height.to_string(),
+            &input.height.to_string(),
             "--steps",
-            &args.steps.to_string(),
+            &input.steps.to_string(),
             "-s",
-            &args.seed.to_string(),
+            &input.seed.to_string(),
         ])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -149,7 +139,7 @@ pub fn generate(
                 let line = String::from_utf8_lossy(&buffer[..cut]).to_string();
                 buffer.drain(..=cut);
                 crate::diagnostics::runtime("stable-diffusion.cpp", &line);
-                if let Some(fraction) = progress_of(&line, args.steps) {
+                if let Some(fraction) = progress_of(&line, input.steps) {
                     on_progress(fraction);
                 }
             }

@@ -1,8 +1,9 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   SettingsButton,
   GearGlyph,
   IconButton,
+  ModelAvatar,
   ModelLibraryRow,
   ModelCapabilities,
   SettingsCard,
@@ -12,7 +13,6 @@ import {
 } from '@hearthscale/ui';
 import type { CatalogModel } from '@hearthscale/contract';
 import { post } from '../daemon.ts';
-import { ModelMark } from '../ModelMark.tsx';
 import { countdown, renderLabel, tokens, type DaemonSettings, type RenderRow } from '../types.ts';
 
 export function LoadedPage({
@@ -53,21 +53,7 @@ export function LoadedPage({
     setPending(id);
     setRefused(null);
     try {
-      const response = await post(path, body);
-      if (!response.ok) {
-        const content = await response.text();
-        let parsed;
-        try {
-          parsed = JSON.parse(content);
-        } catch {
-          parsed = null;
-        }
-        throw new Error(
-          typeof parsed?.error?.message === 'string'
-            ? parsed.error.message
-            : content || `Request failed (${response.status}).`,
-        );
-      }
+      await post(path, body);
       onChanged();
     } catch (error) {
       setRefused({ id, message: error instanceof Error ? error.message : String(error) });
@@ -89,7 +75,7 @@ export function LoadedPage({
           <ModelLibraryRow
             key={model.id}
             name={model.name}
-            mark={<ModelMark model={model} size={24} />}
+            mark={<ModelAvatar identity={model.identity} size={24} />}
             facts={
               <>
                 <span>{life(model)}</span>
@@ -143,7 +129,7 @@ export function LoadedPage({
                 <ModelLibraryRow
                   key={render.jobId}
                   name={render.prompt}
-                  mark={model ? <ModelMark model={model} size={24} /> : null}
+                  mark={model ? <ModelAvatar identity={model.identity} size={24} /> : null}
                   facts={
                     <>
                       {model && <span>{model.name}</span>}

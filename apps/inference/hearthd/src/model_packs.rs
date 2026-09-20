@@ -1,4 +1,8 @@
-use std::path::{Component, Path, PathBuf};
+//! The curated speech packs: three sherpa-onnx voices, each one archive of
+//! sherpa-onnx's `tts-models` release, listed with the checksum GitHub
+//! publishes and unpacked into the library once the archive has landed.
+
+use std::path::{Component, Path};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -8,8 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::library::{self, Capabilities, Defaults, ModelFile, ModelRecord, Source};
 
-const REPO: &str = "k2-fsa/sherpa-onnx";
-const RELEASE: &str = "tts-models";
+pub const REPO: &str = "k2-fsa/sherpa-onnx";
+pub const RELEASE: &str = "tts-models";
 const PACKS: [(&str, &str, &str); 3] = [
     (
         "kokoro-int8-multi-lang-v1_1",
@@ -296,7 +300,7 @@ fn expand(
     Ok(Some(files))
 }
 
-fn remove_staging(staging: &PathBuf) -> Result<()> {
+fn remove_staging(staging: &Path) -> Result<()> {
     let root = crate::paths::partial_dir().canonicalize()?;
     let resolved = staging.canonicalize()?;
     if resolved == root || !resolved.starts_with(root) {

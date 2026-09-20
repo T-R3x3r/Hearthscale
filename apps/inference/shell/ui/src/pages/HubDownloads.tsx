@@ -150,15 +150,6 @@ export function HubDownloads({
     original.model,
     ...quantizations.rows.filter((row) => row.repo !== original.repo),
   ];
-  const request = async (path: string, body: unknown) => {
-    const response = await post(path, body);
-    if (!response.ok) {
-      const content = await response.json().catch(() => null);
-      throw new Error(
-        String(content?.error?.message ?? `The request failed (${response.status}).`),
-      );
-    }
-  };
   return (
     <SettingsCard>
       <InfoRow
@@ -281,7 +272,7 @@ export function HubDownloads({
               }
               onClick={() => {
                 setDownloading(true);
-                void request('/local/models/pull', {
+                void post('/local/models/pull', {
                   hf: {
                     repo: downloadListing!.repo,
                     file: selected.path,

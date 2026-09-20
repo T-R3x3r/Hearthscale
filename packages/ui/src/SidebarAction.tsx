@@ -7,8 +7,8 @@ export function SidebarAction({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: ReactNode }) {
   return (
-    <button type="button" {...props} className="hs-glassbtn hs-sidebar-market">
-      <span className="hs-sidebar-market-mark">{icon}</span>
+    <button type="button" {...props} className="hs-glassbtn hs-sidebar-action">
+      <span className="hs-sidebar-action-mark">{icon}</span>
       {children}
     </button>
   );

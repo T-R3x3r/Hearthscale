@@ -1,13 +1,17 @@
+//! The downloadable runtime builds: the four native engines' newest
+//! GitHub releases, read for the assets of this host, and the managed
+//! Python runtime's pinned uv, each as an engine row with its checksum.
+
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::engines::{Asset, Cpu, EngineSpec, Gpu};
+use crate::engines::{release_repo, Asset, Cpu, EngineSpec, Gpu};
 
-const SOURCES: [(&str, &str); 4] = [
-    ("llama.cpp", "ggml-org/llama.cpp"),
-    ("stable-diffusion.cpp", "leejet/stable-diffusion.cpp"),
-    ("whisper.cpp", "ggml-org/whisper.cpp"),
-    ("sherpa-onnx", "k2-fsa/sherpa-onnx"),
+const NATIVE: [&str; 4] = [
+    "llama.cpp",
+    "stable-diffusion.cpp",
+    "whisper.cpp",
+    "sherpa-onnx",
 ];
 
 #[derive(Deserialize)]
@@ -44,9 +48,9 @@ pub struct RefreshSummary {
 }
 
 pub async fn discover(client: &reqwest::Client) -> CatalogRefresh {
-    let futures = SOURCES.iter().map(|(engine, repo)| async move {
-        let result = releases(client, engine, repo).await;
-        (*engine, result)
+    let futures = NATIVE.into_iter().map(|engine| async move {
+        let repo = release_repo(engine).expect("every native engine has a release repository");
+        (engine, releases(client, engine, repo).await)
     });
     let mut engines = Vec::new();
     let mut failures = Vec::new();
@@ -224,10 +228,8 @@ fn classify(engine: &str, name: &str) -> Option<(&'static str, &'static str, Str
             }
             let (platform, tail, extension) = if let Some(tail) = tail.strip_prefix("win-") {
                 ("win32", tail, ".zip")
-            } else if let Some(tail) = tail.strip_prefix("ubuntu-") {
-                ("linux", tail, ".tar.gz")
             } else {
-                return None;
+                ("linux", tail.strip_prefix("ubuntu-")?, ".tar.gz")
             };
             let tail = tail.strip_suffix(extension)?;
             let (backend, arch) = match tail.rsplit_once('-') {

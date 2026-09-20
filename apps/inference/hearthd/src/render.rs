@@ -86,13 +86,15 @@ pub struct ImageInput {
     pub vae_tiling: bool,
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub enum Gate {
+    #[default]
     Open,
     Closing,
     Held,
 }
 
+#[derive(Default)]
 pub struct Renders {
     pub jobs: Mutex<HashMap<String, Job>>,
     pub queue: Mutex<VecDeque<String>>,
@@ -107,20 +109,6 @@ pub struct Renders {
 }
 
 impl Renders {
-    pub fn new() -> Renders {
-        Renders {
-            jobs: Mutex::new(HashMap::new()),
-            queue: Mutex::new(VecDeque::new()),
-            gate: Mutex::new((Gate::Open, None)),
-            child: Mutex::new(None),
-            wake: tokio::sync::Notify::new(),
-            stopping: AtomicBool::new(false),
-            stopped: AtomicBool::new(false),
-            finished: tokio::sync::Notify::new(),
-            counter: std::sync::atomic::AtomicU64::new(0),
-        }
-    }
-
     pub fn submit(&self, mut job: Job) -> anyhow::Result<String> {
         let mut jobs = self.jobs.lock().unwrap();
         if self.stopping.load(Ordering::Acquire) {
@@ -236,6 +224,15 @@ impl Renders {
         announce(state, id);
     }
 
+    /// Whether the job's cancel has been asked for.
+    pub fn cancelled(&self, id: &str) -> bool {
+        self.jobs
+            .lock()
+            .unwrap()
+            .get(id)
+            .is_some_and(|job| job.cancel)
+    }
+
     fn set(&self, id: &str, state: JobState) {
         if let Some(job) = self.jobs.lock().unwrap().get_mut(id) {
             job.state = state;
@@ -287,14 +284,7 @@ pub async fn worker(state: SharedState) {
             state.renders.wake.notified().await;
             continue;
         };
-        if state
-            .renders
-            .jobs
-            .lock()
-            .unwrap()
-            .get(&id)
-            .is_some_and(|j| j.cancel)
-        {
+        if state.renders.cancelled(&id) {
             state.renders.set(&id, JobState::Cancelled);
             announce(&state, &id);
             continue;
@@ -311,24 +301,11 @@ pub async fn worker(state: SharedState) {
             let since = Instant::now();
             while turns_running(&state) > 0
                 && since.elapsed() < bound
-                && !state
-                    .renders
-                    .jobs
-                    .lock()
-                    .unwrap()
-                    .get(&id)
-                    .is_some_and(|j| j.cancel)
+                && !state.renders.cancelled(&id)
             {
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
-            if state
-                .renders
-                .jobs
-                .lock()
-                .unwrap()
-                .get(&id)
-                .is_some_and(|j| j.cancel)
-            {
+            if state.renders.cancelled(&id) {
                 state.renders.set(&id, JobState::Cancelled);
                 *state.renders.gate.lock().unwrap() = (Gate::Open, None);
                 announce(&state, &id);
@@ -357,16 +334,8 @@ pub async fn worker(state: SharedState) {
                 continue;
             }
         }
-        state.renders.set(&id, JobState::Running { progress: 0.0 });
-        announce(&state, &id);
-        if state
-            .renders
-            .jobs
-            .lock()
-            .unwrap()
-            .get(&id)
-            .is_some_and(|j| j.cancel)
-        {
+        state.renders.progress(&state, &id, 0.0);
+        if state.renders.cancelled(&id) {
             state.renders.set(&id, JobState::Cancelled);
             *state.renders.gate.lock().unwrap() = (Gate::Open, None);
             announce(&state, &id);
@@ -376,15 +345,8 @@ pub async fn worker(state: SharedState) {
         tracing::info!(job_id = id, "Media worker started; loading model weights");
         let outcome = run(&state, &id).await;
         *state.renders.child.lock().unwrap() = None;
-        let cancelled = state
-            .renders
-            .jobs
-            .lock()
-            .unwrap()
-            .get(&id)
-            .is_some_and(|j| j.cancel);
         let final_state = match outcome {
-            _ if cancelled => JobState::Cancelled,
+            _ if state.renders.cancelled(&id) => JobState::Cancelled,
             Ok(output) => {
                 if let Some(job) = state.renders.jobs.lock().unwrap().get_mut(&id) {
                     job.output = Some(output);
@@ -425,20 +387,6 @@ async fn run(state: &SharedState, id: &str) -> anyhow::Result<Vec<u8>> {
         }
         Input::Image(input) => input,
     };
-    let ImageInput {
-        negative,
-        width,
-        height,
-        steps,
-        seed,
-        cfg_scale,
-        sampler,
-        scheduler,
-        offload_to_cpu,
-        clip_on_cpu,
-        vae_on_cpu,
-        vae_tiling,
-    } = input;
     let record = state
         .model(&model)
         .ok_or_else(|| crate::fail::fail("model_unknown", format!("no model named {model}")))?;
@@ -466,45 +414,20 @@ async fn run(state: &SharedState, id: &str) -> anyhow::Result<Vec<u8>> {
             })
             .collect(),
         prompt,
-        negative,
-        width,
-        height,
-        steps,
-        seed,
-        cfg_scale,
-        sampler,
-        scheduler,
-        offload_to_cpu,
-        clip_on_cpu,
-        vae_on_cpu,
-        vae_tiling,
+        input,
     };
-    let spawned = state.clone();
-    let progressed = state.clone();
-    let job_id = id.to_string();
-    let spawned_job_id = job_id.clone();
+    let state = state.clone();
+    let id = id.to_string();
     tokio::task::spawn_blocking(move || {
         crate::sd::generate(
             args,
             |pid| {
-                *spawned.renders.child.lock().unwrap() = Some((spawned_job_id.clone(), pid));
-                if spawned
-                    .renders
-                    .jobs
-                    .lock()
-                    .unwrap()
-                    .get(&spawned_job_id)
-                    .is_some_and(|job| job.cancel)
-                {
+                *state.renders.child.lock().unwrap() = Some((id.clone(), pid));
+                if state.renders.cancelled(&id) {
                     crate::supervise::kill(pid);
                 }
             },
-            |progress| {
-                progressed
-                    .renders
-                    .set(&job_id, JobState::Running { progress });
-                announce(&progressed, &job_id);
-            },
+            |progress| state.renders.progress(&state, &id, progress),
         )
     })
     .await?

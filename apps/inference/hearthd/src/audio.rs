@@ -1,3 +1,8 @@
+//! Transcription and speech synthesis: one whisper.cpp or sherpa-onnx
+//! process per request, run to completion under a two-slot limit, with
+//! the WAV in and out on disk in a folder that goes with the request.
+//! A music model answers the speech route too, through the render queue.
+
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -7,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use axum::extract::{DefaultBodyLimit, Multipart, State};
-use axum::http::{header, StatusCode};
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
@@ -17,6 +22,7 @@ use crate::engines::{self, EngineSpec};
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::model_settings::AudioConfig;
+use crate::server::{principal_of, refuse};
 use crate::state::SharedState;
 use crate::supervise;
 
@@ -27,14 +33,16 @@ pub struct Workers {
     jobs: Mutex<(bool, Vec<Weak<AtomicBool>>)>,
 }
 
-impl Workers {
-    pub fn new() -> Self {
+impl Default for Workers {
+    fn default() -> Self {
         Self {
             slots: Arc::new(tokio::sync::Semaphore::new(2)),
             jobs: Mutex::new((false, Vec::new())),
         }
     }
+}
 
+impl Workers {
     fn acquire(&self) -> Result<(tokio::sync::OwnedSemaphorePermit, Arc<AtomicBool>)> {
         let mut jobs = self.jobs.lock().unwrap();
         anyhow::ensure!(!jobs.0, "speech workers are shutting down");
@@ -76,24 +84,20 @@ pub fn router() -> Router<SharedState> {
         .layer(DefaultBodyLimit::max(MAX_AUDIO_BYTES + 65536))
 }
 
-struct Lease {
-    activity: Arc<Activity>,
+/// What one run holds until its process ends: the worker slot, the request
+/// counted on the model, and the flag the handler raises when the caller
+/// goes away, which ends the process.
+struct Run {
+    held: Arc<Held>,
     cancelled: Arc<AtomicBool>,
 }
 
-struct Activity {
-    state: SharedState,
-    model: String,
+struct Held {
+    _lease: crate::state::Lease,
     _slot: tokio::sync::OwnedSemaphorePermit,
 }
 
-impl Drop for Activity {
-    fn drop(&mut self) {
-        self.state.release(&self.model);
-    }
-}
-
-impl Drop for Lease {
+impl Drop for Run {
     fn drop(&mut self) {
         self.cancelled.store(true, Ordering::Release);
     }
@@ -103,14 +107,21 @@ async fn acquire(
     state: &SharedState,
     id: &str,
     role: &str,
-) -> Result<(ModelRecord, EngineSpec, AudioConfig, Lease)> {
+) -> Result<(ModelRecord, EngineSpec, AudioConfig, Run)> {
     let (slot, cancelled) = state.audio.acquire()?;
     let _lock = state.residency.lock().await;
     let model = state
         .model(id)
         .ok_or_else(|| fail("model_unknown", format!("no model named {id}")))?;
-    anyhow::ensure!(model.role == role, "{id} does not provide {role}");
-    anyhow::ensure!(library::present(&model), "download {id} before using it");
+    if model.role != role {
+        return Err(fail(
+            "invalid_request",
+            format!("{id} does not provide {role}"),
+        ));
+    }
+    if !library::present(&model) {
+        return Err(fail("model_unavailable", format!("{id} is not downloaded")));
+    }
     let spec = {
         let engines = state.engines.lock().unwrap();
         engines.selected_binary(&model.engine)?;
@@ -121,35 +132,19 @@ async fn acquire(
             .clone()
     };
     let config = state.resolved_settings(&model).audio;
-    state.touch(id, |runtime| runtime.active += 1);
-    let lease = Lease {
-        activity: Arc::new(Activity {
-            state: state.clone(),
-            model: id.to_owned(),
+    let run = Run {
+        held: Arc::new(Held {
+            _lease: state.lease(id),
             _slot: slot,
         }),
         cancelled,
     };
-    Ok((model, spec, config, lease))
+    Ok((model, spec, config, run))
 }
 
-fn refusal(error: anyhow::Error) -> Response {
-    let text = format!("{error:#}");
-    let (code, message) = text
-        .split_once(": ")
-        .filter(|(code, _)| code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
-        .unwrap_or(("invalid_request", &text));
-    let status = match code {
-        "model_unknown" => StatusCode::NOT_FOUND,
-        "no_capacity" => StatusCode::CONFLICT,
-        "engine_failed" | "engine_absent" => StatusCode::SERVICE_UNAVAILABLE,
-        _ => StatusCode::BAD_REQUEST,
-    };
-    (
-        status,
-        Json(json!({"error":{"code":code,"message":message}})),
-    )
-        .into_response()
+/// A request the caller got wrong, as the code says.
+fn invalid(message: impl Into<String>) -> anyhow::Error {
+    fail("invalid_request", message)
 }
 
 async fn transcribe(
@@ -159,7 +154,7 @@ async fn transcribe(
 ) -> Response {
     match transcription(&state, peer, multipart).await {
         Ok(text) => Json(json!({ "text": text })).into_response(),
-        Err(error) => refusal(error),
+        Err(error) => refuse(error),
     }
 }
 
@@ -172,42 +167,49 @@ async fn transcription(
     let mut audio = None;
     let mut language = None;
     let mut fields = std::collections::BTreeSet::new();
-    while let Some(field) = multipart.next_field().await? {
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| invalid(e.to_string()))?
+    {
         let name = field
             .name()
-            .context("multipart field has no name")?
+            .ok_or_else(|| invalid("multipart field has no name"))?
             .to_owned();
-        anyhow::ensure!(fields.insert(name.clone()), "duplicate audio field {name}");
+        if !fields.insert(name.clone()) {
+            return Err(invalid(format!("duplicate audio field {name}")));
+        }
         if name == "file" {
-            let bytes = field.bytes().await?;
-            anyhow::ensure!(bytes.len() <= MAX_AUDIO_BYTES, "audio exceeds 25 MB");
+            let bytes = field.bytes().await.map_err(|e| invalid(e.to_string()))?;
+            if bytes.len() > MAX_AUDIO_BYTES {
+                return Err(invalid("audio exceeds 25 MB"));
+            }
             audio = Some(bytes);
         } else {
-            let value = field.text().await?;
-            anyhow::ensure!(value.len() <= 1024, "audio field {name} is too long");
+            let value = field.text().await.map_err(|e| invalid(e.to_string()))?;
+            if value.len() > 1024 {
+                return Err(invalid(format!("audio field {name} is too long")));
+            }
             match name.as_str() {
                 "model" => model_id = Some(value),
                 "language" => language = Some(value),
-                "response_format" => anyhow::ensure!(
-                    value == "json",
-                    "transcriptions support response_format=json"
-                ),
-                _ => anyhow::bail!("unsupported transcription field {name}"),
+                "response_format" if value == "json" => (),
+                "response_format" => {
+                    return Err(invalid("transcriptions support response_format=json"))
+                }
+                _ => return Err(invalid(format!("unsupported transcription field {name}"))),
             }
         }
     }
-    let audio = audio.context("a WAV file is required")?;
-    validate_wav(&audio)?;
-    let model_id = model_id.context("model is required")?;
-    let (model, spec, mut config, lease) = acquire(state, &model_id, "transcription").await?;
+    let audio = audio.ok_or_else(|| invalid("a WAV file is required"))?;
+    validate_wav(&audio).map_err(|e| invalid(e.to_string()))?;
+    let model_id = model_id.ok_or_else(|| invalid("model is required"))?;
+    let (model, spec, mut config, run) = acquire(state, &model_id, "transcription").await?;
     if let Some(language) = language {
         config.language = Some(language);
     }
     config.validate()?;
-    let (principal, kind) = match &peer {
-        Some(peer) => (peer.0 .0.as_str(), "peer"),
-        None => ("loopback", "platform"),
-    };
+    let (principal, kind) = principal_of(&peer);
     state.note_surface(principal, kind, &model_id);
     let dir = Arc::new(
         tempfile::Builder::new()
@@ -270,15 +272,14 @@ async fn transcription(
             ));
             command.arg("--").arg(&input);
         }
-        engine => anyhow::bail!("{engine} has no transcription adapter"),
+        engine => {
+            return Err(fail(
+                "engine_absent",
+                format!("{engine} has no transcription adapter"),
+            ))
+        }
     }
-    let output = run(
-        command,
-        lease.cancelled.clone(),
-        lease.activity.clone(),
-        dir.clone(),
-    )
-    .await?;
+    let output = execute(command, run, dir.clone()).await?;
     if model.engine == "whisper.cpp" {
         return Ok(std::fs::read_to_string(output_path.with_extension("txt"))?
             .trim()
@@ -306,7 +307,7 @@ async fn speech(
             wav,
         )
             .into_response(),
-        Err(error) => refusal(error),
+        Err(error) => refuse(error),
     }
 }
 
@@ -315,25 +316,23 @@ async fn synthesize(
     peer: Option<axum::Extension<crate::server::Peer>>,
     request: crate::contract::AudioSpeechRequest,
 ) -> Result<Vec<u8>> {
+    let (principal, kind) = principal_of(&peer);
+    if request
+        .response_format
+        .as_deref()
+        .is_some_and(|format| format != "wav")
+    {
+        return Err(invalid("speech and music answer response_format=wav"));
+    }
     if state
         .model(&request.model)
         .is_some_and(|model| model.role == "music")
     {
-        anyhow::ensure!(
-            request.voice.is_none() && request.speed.is_none(),
-            "Music uses instructions for vocals and tempo; voice and speed are speech settings"
-        );
-        anyhow::ensure!(
-            request
-                .response_format
-                .as_deref()
-                .is_none_or(|value| value == "wav"),
-            "Music supports response_format=wav"
-        );
-        let (principal, kind) = match &peer {
-            Some(peer) => (peer.0 .0.as_str(), "peer"),
-            None => ("loopback", "platform"),
-        };
+        if request.voice.is_some() || request.speed.is_some() {
+            return Err(invalid(
+                "Music uses instructions for vocals and tempo; voice and speed are speech settings",
+            ));
+        }
         state.note_surface(principal, kind, &request.model);
         return crate::music::synthesize(
             state,
@@ -341,7 +340,7 @@ async fn synthesize(
             request.input,
             request
                 .instructions
-                .context("Music requires instructions describing the song")?,
+                .ok_or_else(|| invalid("Music requires instructions describing the song"))?,
             crate::music::MusicConfig {
                 duration_seconds: request.duration,
                 seed: request.seed,
@@ -352,46 +351,35 @@ async fn synthesize(
         )
         .await;
     }
-    anyhow::ensure!(
-        request.instructions.is_none()
-            && request.duration.is_none()
-            && request.seed.is_none()
-            && request.steps.is_none()
-            && request.guidance_scale.is_none(),
-        "Music parameters require a music model"
-    );
-    anyhow::ensure!(
-        !request.input.trim().is_empty() && request.input.len() <= 16000,
-        "speech input must contain 1–16000 bytes of text"
-    );
-    anyhow::ensure!(
-        request
-            .response_format
-            .as_deref()
-            .is_none_or(|format| format == "wav"),
-        "speech supports response_format=wav"
-    );
-    let (model, spec, mut config, lease) = acquire(state, &request.model, "speech").await?;
-    anyhow::ensure!(
-        model.engine == "sherpa-onnx",
-        "{} has no speech synthesis adapter",
-        model.engine
-    );
+    if request.instructions.is_some()
+        || request.duration.is_some()
+        || request.seed.is_some()
+        || request.steps.is_some()
+        || request.guidance_scale.is_some()
+    {
+        return Err(invalid("Music parameters require a music model"));
+    }
+    if request.input.trim().is_empty() || request.input.len() > 16000 {
+        return Err(invalid("speech input must contain 1–16000 bytes of text"));
+    }
+    let (model, spec, mut config, run) = acquire(state, &request.model, "speech").await?;
+    if model.engine != "sherpa-onnx" {
+        return Err(fail(
+            "engine_absent",
+            format!("{} has no speech synthesis adapter", model.engine),
+        ));
+    }
     if let Some(voice) = request.voice {
         config.speaker = Some(
             voice
                 .parse()
-                .context("voice must be a numeric speaker ID")?,
+                .map_err(|_| invalid("voice must be a numeric speaker ID"))?,
         );
     }
     if let Some(speed) = request.speed {
         config.speed = Some(speed);
     }
     config.validate()?;
-    let (principal, kind) = match &peer {
-        Some(peer) => (peer.0 .0.as_str(), "peer"),
-        None => ("loopback", "platform"),
-    };
     state.note_surface(principal, kind, &request.model);
     let dir = Arc::new(
         tempfile::Builder::new()
@@ -466,13 +454,7 @@ async fn synthesize(
         .arg(format!("--output-filename={}", output_path.display()))
         .arg("--")
         .arg(request.input);
-    run(
-        command,
-        lease.cancelled.clone(),
-        lease.activity.clone(),
-        dir.clone(),
-    )
-    .await?;
+    execute(command, run, dir.clone()).await?;
     let wav = std::fs::read(&output_path).context("speech runtime produced no WAV")?;
     anyhow::ensure!(
         wav.len() >= 44 && wav.starts_with(b"RIFF"),
@@ -522,7 +504,7 @@ fn validate_wav(bytes: &[u8]) -> Result<()> {
         }
         if &bytes[offset..offset + 4] == b"data" {
             anyhow::ensure!(
-                !data && size > 0 && size % 2 == 0,
+                !data && size > 0 && size.is_multiple_of(2),
                 "WAV file has an invalid audio data chunk"
             );
             data = true;
@@ -546,14 +528,18 @@ fn audio_command(binary: &Path) -> Command {
     command
 }
 
-async fn run(
+/// Runs the process to its end on a blocking thread, which keeps the run
+/// and its folder alive past the handler: a dropped handler raises the
+/// cancel flag and the thread ends the process.
+async fn execute(
     mut command: Command,
-    cancelled: Arc<AtomicBool>,
-    activity: Arc<Activity>,
+    run: Run,
     directory: Arc<tempfile::TempDir>,
 ) -> Result<String> {
+    let cancelled = run.cancelled.clone();
+    let held = run.held.clone();
     tokio::task::spawn_blocking(move || {
-        let _keepalive = (activity, directory);
+        let _keepalive = (held, directory);
         anyhow::ensure!(
             !cancelled.load(Ordering::Acquire),
             "speech request was cancelled"

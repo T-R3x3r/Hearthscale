@@ -132,8 +132,8 @@ pub fn file_url(record: &ModelRecord, file: &ModelFile) -> Result<String> {
             Ok(url.into())
         }
         "github-release"
-            if record.source.repo == "k2-fsa/sherpa-onnx"
-                && record.source.revision == "tts-models"
+            if record.source.repo == crate::model_packs::REPO
+                && record.source.revision == crate::model_packs::RELEASE
                 && file.part == "archive"
                 && safe_segment(&file.path) =>
         {
@@ -185,11 +185,10 @@ pub fn gguf_info(record: &ModelRecord) -> Result<crate::gguf::GgufInfo> {
     crate::gguf::inspect_files(&paths)
 }
 
+/// Auxiliary weights a target model's speculative decoding uses; never a
+/// model of their own.
 pub fn is_draft(record: &ModelRecord) -> bool {
-    matches!(
-        record.role.as_str(),
-        "draft-eagle3" | "draft-dflash" | "draft-dspark" | "draft-mtp"
-    )
+    record.role.starts_with("draft-")
 }
 
 pub fn asset_path(record: &ModelRecord, part: &str) -> Option<PathBuf> {
@@ -278,34 +277,32 @@ pub fn safe_segment(segment: &str) -> bool {
 /// numbers a GGUF states about itself filled in from the file.
 pub fn write_record(mut record: ModelRecord) -> Result<ModelRecord> {
     validate(&record)?;
-    if record.format == "gguf" && record.engine == "llama.cpp" {
-        if weights_path(&record).is_some() {
-            let info = gguf_info(&record)?;
-            if is_draft(&record) {
-                anyhow::ensure!(
-                    info.draft_type == Some(record.role.as_str()),
-                    "GGUF metadata does not identify the declared {} auxiliary model",
-                    record.role
-                );
-            } else if matches!(
-                info.draft_type,
-                Some("draft-eagle3" | "draft-dflash" | "draft-dspark")
-            ) {
-                bail!("These auxiliary GGUF weights cannot be imported as a standalone model");
-            }
-            let vector_role = match info.pooling_type {
-                Some(4) => Some("rerank"),
-                Some(1..=3) if record.role != "rerank" => Some("embedding"),
-                _ if info.architecture == "gemma-embedding" => Some("embedding"),
-                _ => None,
-            };
-            if let Some(role) = vector_role {
-                anyhow::ensure!(record.role == role, "GGUF metadata identifies {role} weights, but the repository identifies {}; choose a correctly labelled model repository", record.role);
-            }
-            record.max_context_length = info.context_length;
-            record.params = Some(info.params);
-            enrich_capabilities(&mut record, &info);
+    if record.format == "gguf" && record.engine == "llama.cpp" && weights_path(&record).is_some() {
+        let info = gguf_info(&record)?;
+        if is_draft(&record) {
+            anyhow::ensure!(
+                info.draft_type == Some(record.role.as_str()),
+                "GGUF metadata does not identify the declared {} auxiliary model",
+                record.role
+            );
+        } else if matches!(
+            info.draft_type,
+            Some("draft-eagle3" | "draft-dflash" | "draft-dspark")
+        ) {
+            bail!("These auxiliary GGUF weights cannot be imported as a standalone model");
         }
+        let vector_role = match info.pooling_type {
+            Some(4) => Some("rerank"),
+            Some(1..=3) if record.role != "rerank" => Some("embedding"),
+            _ if info.architecture == "gemma-embedding" => Some("embedding"),
+            _ => None,
+        };
+        if let Some(role) = vector_role {
+            anyhow::ensure!(record.role == role, "GGUF metadata identifies {role} weights, but the repository identifies {}; choose a correctly labelled model repository", record.role);
+        }
+        record.max_context_length = info.context_length;
+        record.params = Some(info.params);
+        enrich_capabilities(&mut record, &info);
     }
     if record.added_at == 0 {
         record.added_at = std::time::SystemTime::now()

@@ -28,6 +28,7 @@ export function SurfacesPage({
 }) {
   const [copied, setCopied] = useState(false);
   const [help, setHelp] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   const holding = (s: SurfaceRow) =>
     s.models.length > 0 ? `holding ${s.models.join(', ')}` : 'holding nothing right now';
@@ -64,12 +65,21 @@ export function SurfacesPage({
                 <SettingsButton
                   label="Revoke"
                   danger
-                  onClick={() => void post('/local/revoke', { id: s.id }).then(onChanged)}
+                  onClick={() =>
+                    void post('/local/revoke', { id: s.id })
+                      .then(onChanged)
+                      .catch((error: Error) => setFailure(error.message))
+                  }
                 />
               ) : null
             }
           />
         ))}
+        {failure && (
+          <p className="hs-settings-note hs-model-error" role="alert">
+            {failure}
+          </p>
+        )}
       </SettingsCard>
       <SettingsSection>This device</SettingsSection>
       <SettingsCard>

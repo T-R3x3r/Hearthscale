@@ -397,7 +397,7 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
                     publisher: "openai".into(),
                     repository: Some("openai/whisper-large-v3".into()),
                 },
-                role: "voice".to_string(),
+                role: "transcription".to_string(),
                 bytes: 1_550_000_000,
                 present: false,
             },
