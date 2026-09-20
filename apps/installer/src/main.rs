@@ -288,7 +288,7 @@ fn ask(app: &AppHandle, offer: &setup::Offer) -> Result<Vec<setup::Model>, Fail>
 /// program.
 #[cfg(feature = "preview")]
 fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
-    use setup::{Device, EngineProgress, Model, Offer, Pack, Pull};
+    use setup::{Device, EngineProgress, Model, ModelIdentity, Offer, Pack, Pull};
     use std::thread::sleep;
     use std::time::Duration;
     let pause = |ms: u64| sleep(Duration::from_millis(ms));
@@ -349,6 +349,10 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
             Model {
                 id: "hearthscale/qwen3-0.6b".to_string(),
                 name: "Qwen3 0.6B".to_string(),
+                identity: ModelIdentity {
+                    publisher: "Qwen".into(),
+                    repository: Some("Qwen/Qwen3-0.6B".into()),
+                },
                 role: "utility".to_string(),
                 bytes: 639_446_688,
                 present: false,
@@ -356,6 +360,10 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
             Model {
                 id: "hearthscale/qwen3-4b".to_string(),
                 name: "Qwen3 4B".to_string(),
+                identity: ModelIdentity {
+                    publisher: "Qwen".into(),
+                    repository: Some("Qwen/Qwen3-4B".into()),
+                },
                 role: "chat".to_string(),
                 bytes: 2_497_280_256,
                 present: false,
@@ -363,6 +371,10 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
             Model {
                 id: "ggml-org/qwen2.5-vl-3b".to_string(),
                 name: "Qwen2.5 VL 3B".to_string(),
+                identity: ModelIdentity {
+                    publisher: "Qwen".into(),
+                    repository: Some("Qwen/Qwen2.5-VL-3B-Instruct".into()),
+                },
                 role: "vision".to_string(),
                 bytes: 3_268_329_184,
                 present: false,
@@ -370,6 +382,10 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
             Model {
                 id: "stable-diffusion-v1-5/sd-1-5".to_string(),
                 name: "Stable Diffusion 1.5".to_string(),
+                identity: ModelIdentity {
+                    publisher: "stable-diffusion-v1-5".into(),
+                    repository: Some("stable-diffusion-v1-5/stable-diffusion-v1-5".into()),
+                },
                 role: "image".to_string(),
                 bytes: 4_265_146_304,
                 present: false,
@@ -377,6 +393,10 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
             Model {
                 id: "ggml-org/whisper-large-v3".to_string(),
                 name: "Whisper Large v3".to_string(),
+                identity: ModelIdentity {
+                    publisher: "openai".into(),
+                    repository: Some("openai/whisper-large-v3".into()),
+                },
                 role: "voice".to_string(),
                 bytes: 1_550_000_000,
                 present: false,

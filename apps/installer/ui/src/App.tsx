@@ -6,14 +6,13 @@
  * The product's name, the folder offered and the cards after the last
  * come from the crate too: one renderer serves both downloads.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   BrandMark,
-  brandOfModel,
-  brandOfPublisher,
+  ModelAvatar,
   CheckedGlyph,
   CheckGlyph,
   CloseGlyph,
@@ -58,6 +57,7 @@ interface Pack {
 interface Model {
   id: string;
   name: string;
+  identity: ComponentProps<typeof ModelAvatar>['identity'];
   role: string;
   bytes: number;
   present: boolean;
@@ -73,6 +73,7 @@ interface Offer {
 interface Pull {
   id: string;
   name: string;
+  identity: Model['identity'];
   bytes: number;
   received: number;
   state: 'waiting' | 'downloading' | 'present' | 'failed';
@@ -114,13 +115,6 @@ const installWords = (name: string): Record<InstallStage, string> => ({
 const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 const mebibytes = (mib: number) => `${Math.round(mib / 1024)} GB`;
-
-/** The maker's mark beside a model, where its publisher or its name
- *  states one. */
-function ModelMark({ id, name }: { id: string; name: string }) {
-  const brand = brandOfPublisher(id.split('/')[0] ?? '') ?? brandOfModel(name);
-  return brand ? <BrandMark brand={brand} size={16} /> : null;
-}
 
 /** The card a stage is drawn on. */
 const cardOf = (stage: Stage): number => {
@@ -478,6 +472,7 @@ export function App() {
               .map((m) => ({
                 id: m.id,
                 name: m.name,
+                identity: m.identity,
                 bytes: m.bytes,
                 received: 0,
                 state: 'waiting',
@@ -600,7 +595,7 @@ export function App() {
                     key={m.id}
                     checked={m.present || chosen.has(m.id)}
                     fixed={m.present}
-                    mark={<ModelMark id={m.id} name={m.name} />}
+                    mark={<ModelAvatar identity={m.identity} size={16} />}
                     label={m.name}
                     detail={m.present ? 'on this computer' : gigabytes(m.bytes)}
                     onToggle={() => toggle(m.id)}
@@ -662,7 +657,7 @@ export function App() {
                             ? 'failed'
                             : 'pending'
                     }
-                    mark={<ModelMark id={p.id} name={p.name} />}
+                    mark={<ModelAvatar identity={p.identity} size={16} />}
                     label={`Downloading ${p.name}`}
                     detail={
                       p.state === 'downloading'

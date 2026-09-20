@@ -15,6 +15,12 @@ Scope:
 
 ## Shell frame
 
+Model presentation uses `.hs-model-avatar` for publisher artwork,
+`.hs-model-details` / `.hs-model-details-row` for the fact rows,
+`.hs-model-detail-fact` / `.hs-model-detail-chip` for labeled metadata, and
+`.hs-model-capabilities-labeled` for icon-and-label capability chips. The compact
+capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
+
 | Class                                              | Marks                                                             |
 | -------------------------------------------------- | ----------------------------------------------------------------- |
 | `hs-shell`                                         | the theme root carrying the token set                             |
@@ -158,6 +164,8 @@ Settings grouping: `hs-settings-card` (`SettingsCard`) owns the outer border;
 `--content-width` sets the shared composer/settings column width.
 `hs-settings-management` is the separate, right-aligned management footer.
 `hs-menu-position` owns popup placement and its pointer grace area.
+`hs-modal` is a positioned popup root with visible overflow; scrolling belongs
+to its content so menus and help tips stay above the dialog without clipping.
 
 `hs-selection-dialog`, `hs-selection-dialog-body`, `hs-selection-list`,
 `hs-selection-option`, `hs-selection-icon`, `hs-selection-name`,
@@ -168,3 +176,29 @@ Documentation images use `hs-docs-image` inside `hs-docs-image-link`, which
 opens the original image at full size. `hs-docs-figure` groups the image and
 its semantic `figcaption`. Figures inherit the current theme and maintain
 their own spacing within the article.
+
+Model management: `hs-model-library-*` styles library rows, facts, state and
+hover actions; `.hs-model-hover-action` becomes visible on row hover or focus.
+`hs-settings-tabs` uses `aria-selected` to paint its active glass button.
+`hs-settings-breadcrumbs` and `hs-settings-crumb*` name inner-window locations.
+Compact controls use `hs-settings-input`, `hs-settings-file` and
+`hs-settings-textarea`. Model settings use
+`hs-model-settings-*`; runtime controls use `hs-model-runtime-*`; downloads use
+`hs-model-download*`; generated image/audio previews use `hs-model-media-output`.
+`hs-model-error` carries inline request failures. These selectors live in
+`src/shell.css` and read the shared theme tokens.
+
+`hs-model-runtime-row`, `hs-model-runtime-header`, `hs-model-runtime-label`,
+`hs-model-runtime-status`, `hs-model-runtime-controls` and
+`hs-model-runtime-control` style `ModelRuntimeRow`. Its container query stacks
+the controls below a 470px card width without changing other settings layouts.
+
+`hs-model-header-actions` sits beside the title in detail panes at least 640px
+wide and wraps beneath the title and repository subtitle in narrower panes.
+
+- `.hs-sidebar-market` — the full-width shared sidebar action (`SidebarAction`).
+- `.hs-model-fit` — memory fit estimate with explanatory tooltip; `data-fit`
+  selects `full`, `partial`, `unlikely` or `unknown`; `data-variant` selects
+  `badge` or the noninteractive `icon` at the right of a menu row.
+- `.hs-model-execution` — elapsed time and determinate/indeterminate progress.
+- `.hs-server-log` — selectable bounded technical event viewer.

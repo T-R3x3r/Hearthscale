@@ -1,44 +1,98 @@
 ---
 title: Download a model
-description: Find a model in Explore and choose a compatible download.
+description: Find a model in Explore or import an existing GGUF from your computer.
 ---
 
-Open **Explore** in Hearthscale Server. Search for a model or paste a Hugging Face model repository link into **Search or paste a model link**.
+Open **Explore** in Hearthscale Server. Filter by task, search for a model or paste a Hugging Face repository link into **Search or paste a model link**.
+
+Already have a GGUF file? Use **Import model** in **My models** to add a managed copy without downloading it again.
 
 ## Choose a model
 
 Read the model's description and capabilities before downloading. For an assistant that uses tools, choose a chat model that supports tool definitions. For questions about images, look for image-input support.
 
-The model card comes from its publisher. Use it to understand intended use and any requirements or license conditions.
+Select a repository to read its model card and download options. The card comes from the publisher; use it to understand intended use, requirements and license conditions.
+
+Vision, tool-calling and reasoning icons appear together when the model declares those capabilities. An original repository can contain Transformers or Diffusers weights instead of a layout Server can download directly. Separately published quantizations appear under **Download source** in the same model page's **Download options**. Choose a publisher there to inspect its variants without leaving the original model's details.
+
+Speech results also include Kokoro English, Kokoro Multilingual and Amy English voice packs from sherpa-onnx's official releases. These contain voice weights and their supporting text and pronunciation resources together.
 
 ## Choose a download
 
-Select a model to open its details. **Download options** lists the files Server recognizes for the available engines, with a size beside each option.
+**Download options** lists the original repository and its declared quantizations, then the selected source's recognized variants and sizes. The actual publisher and repository stay visible. Quantization can reduce storage and memory at the cost of output quality. File size alone does not include the working memory needed to run a model.
 
-Quantization reduces the memory and storage used for model weights. Different quantizations can trade output quality for a smaller footprint. Start with a size your computer can comfortably run; the file size alone does not include working memory for the conversation.
+Choose **Download** beside the variant you want. Sharded weights and required companion files are downloaded as one model variant. You can download weights before installing their runtime; install and select the matching build in [Runtime](/docs/server/runtime) before running them.
 
-Choose **Download** beside your preferred option.
+When several vision projectors are offered, choose the companion intended for that model before downloading. The selected weights and projector form one model variant. Server verifies each file and can reuse matching files already in your library when downloading another pairing.
 
-:::figure{caption="Compare the available files in Download options before starting a download."}
-![Explore showing a model search and Qwen3 4B download options with quantization names and file sizes.](/docs/images/server-explore.jpg)
-:::
+## Supported model layouts
 
-## Follow progress
+| Task                    | Recognized files and resources                                                                                       |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Language and vision     | GGUF weights, complete GGUF shards and a selected vision projector when required.                                    |
+| Embedding and reranking | GGUF models explicitly identified for feature extraction, similarity or document ranking.                            |
+| Auxiliary draft models  | Recognized EAGLE3, DFlash, DSpark or MTP GGUF weights for speculative decoding.                                      |
+| Image generation        | Supported complete diffusion checkpoints, or recognized separated weights with their required VAE and text encoders. |
+| Transcription           | Whisper GGML weights for whisper.cpp, or matched Whisper ONNX encoder, decoder and token files for sherpa-onnx.      |
+| Speech synthesis        | Supported Kokoro or VITS ONNX bundles with tokens, pronunciation data and any required voices or lexicons.           |
 
-Open **My models** to see download progress and any failure reason. Wait for completion before starting the model. **Cancel** stops a download; a failed download can be retried from its row.
+An extension alone does not establish compatibility. Server checks the repository task, tags and asset layout. Incomplete or unsupported companion layouts are refused. A runtime's upstream support for a model does not necessarily mean Server has an import and request adapter for it. Arbitrary ONNX, Safetensors, PyTorch or video models cannot be imported merely by selecting a file with that extension.
 
-Downloaded files live in the Server's model library. The path is shown with the model's details.
+Use **Draft weights** to find auxiliary models. They appear in the library for use by a compatible main model and cannot answer chat requests on their own. See [speculative decoding settings](/docs/server/models/loading).
+
+## Import a GGUF from this computer
+
+Open **My models → Import model**, then **Choose GGUF** to select the model weights. For a vision model that needs a separate projector, use **Choose projector** to select its matching GGUF companion. Choose **Import** to begin.
+
+For split GGUF weights, select the first shard and keep every shard in the same folder. Server checks the complete set before importing it.
+
+Server inspects the model's metadata and copies supported files into its library. The original files stay where they are. Importing needs enough free space for the managed copy and does not load the model into memory. Unsupported files and incompatible companion choices report a reason.
+
+Recognized auxiliary draft weights keep their draft task and appear in a compatible main model's speculative decoding settings. A projector cannot be imported as a standalone model. For other multi-file layouts that the local importer does not recognize, use the supported repository download in Explore.
+
+Follow the import in **My models**. Wait for it to finish before loading or trying the model. **Cancel** pauses an active import until you choose **Resume import**; a failed import shows its reason and offers **Retry import**. An import interrupted by Server shutdown resumes at startup. Resuming copies all selected files again, so keep the source files available and unchanged until import completes.
+
+Removing the imported model later removes only the Server's managed copy.
+
+## Follow download progress
+
+Open **My models** to see progress and any failure reason. **Finishing…** means the downloaded files are being verified or unpacked. Wait for completion before loading or trying the model.
+
+**Cancel** stops the download and keeps its partial files. Its row remains **Paused** until you choose **Resume download**. A failed download retains its reason and offers **Retry download**. Partial files are reused when the download source supports resuming.
+
+Downloads that were active when Server stopped resume on its next startup. Downloads you cancelled, and downloads that failed, remain paused across restarts. Use the row's trash control to remove its partial files and saved download request.
+
+Downloaded files live in the Server's model library. Open the model's gear and **Info** to inspect its files. Downloading weights does not load them into memory.
 
 ## Gated or private repositories
 
-If a repository requires Hugging Face access, use the **Hugging Face token** field in Explore and choose **Save**. The token needs access to that repository. Any required repository access must be obtained from its publisher.
+If a repository requires Hugging Face access, open **Hugging Face access token** in Explore and choose **Save token** after entering it. The token needs access to that repository. Obtain any required access from its publisher.
 
 Keep tokens out of screenshots and shared configuration files.
 
 ## If no download is offered
 
-**No file in this repository runs on this machine** means Server did not find a supported candidate. A model name on Hugging Face does not guarantee that its files match a supported runtime.
+Read the reason in the details pane. Server may not recognize the model's architecture or required asset layout, or a suitable runtime package may not be offered for this computer.
+
+If **Download source** offers a GGUF conversion, select it to inspect its files. For example, the original Qwen Image 2.1 Diffusers repository has separately published GGUF downloads that use stable-diffusion.cpp. Finetunes, adapters and merges remain separate choices in **Model tree**. A listed source still needs a recognized complete layout before Download becomes available.
 
 If the repository or model card could not be read, check the error, network connection and access, then choose **Retry**.
 
-Next: [manage the model library](/docs/server/models/library) or [adjust load settings](/docs/server/models/loading).
+Next: [manage the model library](/docs/server/models/library) or [adjust model settings](/docs/server/models/loading).
+
+## Model families and memory fit
+
+The **Model tree** shows the quantizations, finetunes, adapters and merges that
+publishers declare on Hugging Face. Open a related repository to see its own
+files and runtime requirements. A relationship does not mean every file format
+can be executed by an installed runtime.
+
+Some image models need separate weights for a text encoder and decoder. For
+Qwen Image 2.1 GGUF, Server includes the Qwen3-VL Q4 encoder and the model's VAE
+in the verified download. The displayed size includes these companions.
+
+Download options show green for estimated full GPU offload, blue for partial
+GPU offload, and red when the model likely does not fit. Hover the indicator to
+see the model size, memory budgets and assumptions. These are estimates:
+context length, resolution, other running models and the runtime's memory
+settings affect actual use. Enable CPU offloading for partial GPU execution.

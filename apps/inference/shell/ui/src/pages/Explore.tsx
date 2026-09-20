@@ -1,39 +1,64 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import {
   ModelBrowser,
+  ModelAvatar,
+  ModelDetails,
+  ModelCapabilities,
   ModelBrowserRow,
   ModelHeader,
-  ModelTile,
   ModelStat,
   TextField,
-  Tip,
-  BrainGlyph,
   BrandMark,
-  brandOfModel,
-  brandOfPublisher,
-  EyeGlyph,
   GoGlyph,
-  HammerGlyph,
+  DownloadGlyph,
+  HeartGlyph,
+  ServerGlyph,
+  SettingsBreadcrumbs,
   InfoRow,
   SettingsButton,
   SettingsSearch,
   SettingsSection,
   SettingsSelect,
-  type Brand,
+  SettingsCard,
+  Modal,
 } from '@hearthscale/ui';
+import type { CatalogModel } from '@hearthscale/contract';
 import { get, getText, post } from '../daemon.ts';
-import { gb, tokens, type Found, type Listing } from '../types.ts';
+import { useHubRelations, type HubRelations } from '../hub-discovery.ts';
+import { HubDownloads } from './HubDownloads.tsx';
+import {
+  formatLabel,
+  gb,
+  stateLabel,
+  tokens,
+  type Host,
+  type Found,
+  type Listing,
+} from '../types.ts';
 
 async function request(path: string, body: unknown): Promise<void> {
   const response = await post(path, body);
-  if (!response.ok) throw new Error(`The request failed (${response.status}).`);
+  if (!response.ok) {
+    const content = await response.json().catch(() => null);
+    throw new Error(String(content?.error?.message ?? `The request failed (${response.status}).`));
+  }
 }
 
 type Sort = 'trending' | 'downloads' | 'likes' | 'updated';
+interface ModelPack {
+  id: string;
+  name: string;
+  description: string;
+  engine: string;
+  format: string;
+  role: string;
+  quantization: string;
+  sizeBytes: number;
+}
 
 const SORTS: { value: Sort; label: string }[] = [
   { value: 'trending', label: 'Trending' },
@@ -53,15 +78,6 @@ function repoOf(text: string): string | null {
 
 function nameOf(repo: string): string {
   return (repo.split('/')[1] ?? repo).replace(/[-_.]?gguf$/i, '').replace(/[-_]+/g, ' ');
-}
-
-function brandOf(f: Found): Brand | null {
-  const baseOwner = f.baseModel?.split('/')[0];
-  return (
-    (baseOwner ? brandOfPublisher(baseOwner) : null) ??
-    brandOfPublisher(f.author) ??
-    brandOfModel(f.repo.split('/')[1] ?? f.repo)
-  );
 }
 
 function shortParams(count: number): string {
@@ -85,100 +101,19 @@ function ago(iso: string): string {
   return `${years} year${years === 1 ? '' : 's'} ago`;
 }
 
-function summaryOf(markdown: string): string | null {
-  let fenced = false;
-  for (const block of markdown.split(/\n\s*\n/)) {
-    const lines = block.trim().split('\n');
-    const fences = lines.filter((line) => line.startsWith('```')).length;
-    if (fenced || fences > 0) {
-      fenced = (fenced && fences % 2 === 0) || (!fenced && fences % 2 === 1);
-      continue;
-    }
-    const first = lines[0] ?? '';
-    if (/^[#>|<![*+\-=~\s]|^\d+\./.test(first)) continue;
-    const text = block
-      .replace(/<[^>]+>/g, '')
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/[*_`]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (!/^[A-Za-z]/.test(text) || text.split(' ').length < 8 || !/[.!?]/.test(text)) continue;
-    return text;
-  }
-  return null;
-}
-
-function Tile({ brand, author, size }: { brand: Brand | null; author: string; size: number }) {
-  const [source, setSource] = useState<'organizations' | 'users' | 'none'>('organizations');
-  useEffect(() => setSource('organizations'), [author]);
-  return (
-    // The tile is white with dark ink, as Hugging Face draws a maker's
-    // avatar, so a transparent logo keeps its shape on the dark scheme.
-    <ModelTile size={size} style={{ background: '#fff', color: '#111' }}>
-      {brand ? (
-        <BrandMark brand={brand} size={Math.round(size * 0.58)} />
-      ) : source === 'none' ? (
-        author.slice(0, 1)
-      ) : (
-        <img
-          key={source}
-          src={`https://huggingface.co/api/${source}/${author}/avatar?redirect=true`}
-          alt=""
-          width={size}
-          height={size}
-          onError={() => setSource(source === 'organizations' ? 'users' : 'none')}
-        />
-      )}
-    </ModelTile>
-  );
-}
-
-function Capabilities({ f, size = 13 }: { f: Found; size?: number }) {
-  const mark = (title: string, glyph: ReactNode) => (
-    <span className="hs-tipwrap hs-model-capability" aria-label={title}>
-      {glyph}
-      <Tip title={title} />
-    </span>
-  );
-  return (
-    <span className="hs-model-capabilities">
-      {f.vision && mark('Sees images', <EyeGlyph size={size} />)}
-      {f.tools && mark('Calls tools', <HammerGlyph size={size} />)}
-      {f.reasoning && mark('Reasons before answering', <BrainGlyph size={size} />)}
-    </span>
-  );
-}
-
 function HubRow({ f, selected, onPick }: { f: Found; selected: boolean; onPick: () => void }) {
-  const [summary, setSummary] = useState<string | null | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    void getText(`/local/discover/${f.repo}/readme`)
-      .then(summaryOf)
-      .then((text) => {
-        if (live) setSummary(text);
-      })
-      .catch(() => {
-        if (live) setSummary(null);
-      });
-    return () => {
-      live = false;
-    };
-  }, [f.repo]);
   const facts = [
     f.author,
     ...(f.params ? [shortParams(f.params)] : []),
-    ...(f.updatedAt ? [ago(f.updatedAt)] : []),
+    `${compact(f.downloads)} downloads`,
   ].join(' \u00b7 ');
   return (
     <ModelBrowserRow
       selected={selected}
       onPick={onPick}
-      tile={<Tile brand={brandOf(f)} author={f.author} size={40} />}
+      tile={<ModelAvatar identity={f.identity} size={40} />}
       name={nameOf(f.repo)}
-      status={<Capabilities f={f} />}
-      summary={summary}
+      status={<ModelCapabilities capabilities={f} />}
       facts={facts}
     />
   );
@@ -186,32 +121,59 @@ function HubRow({ f, selected, onPick }: { f: Found; selected: boolean; onPick: 
 
 function HubDetail({
   repo,
-  f,
+  host,
+  f: searchModel,
+  models,
+  installedIds,
+  pendingIds,
   onFailure,
+  onRepositoryPick,
+  onDownloadFailure,
   onChanged,
 }: {
   repo: string;
+  host: Host;
   f: Found | undefined;
+  models: CatalogModel[];
+  installedIds: string[];
+  pendingIds: string[];
   onFailure: (message: string) => void;
+  onRepositoryPick: (repository: Found) => void;
+  onDownloadFailure: (message: string) => void;
   onChanged: () => void;
 }) {
   const [listing, setListing] = useState<Listing | null | 'unreadable'>(null);
   const [card, setCard] = useState<string | null>(null);
   const [cardFailure, setCardFailure] = useState(false);
+  const [readFailure, setReadFailure] = useState<string | null>(null);
+  const [cardError, setCardError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const quantizations = useHubRelations(repo, 'quantized');
   useEffect(() => {
     setListing(null);
     setCard(null);
     setCardFailure(false);
+    setReadFailure(null);
+    setCardError(null);
     let live = true;
     get<Listing>(`/local/discover/${repo}`)
-      .then((l) => live && setListing(l))
-      .catch(() => live && setListing('unreadable'));
+      .then((l) => {
+        if (!live) return;
+        setListing(l);
+        if (!searchModel) onRepositoryPick(l.model);
+      })
+      .catch((error: Error) => {
+        if (live) {
+          setListing('unreadable');
+          setReadFailure(error.message);
+        }
+      });
     getText(`/local/discover/${repo}/readme`)
       .then((text) => live && setCard(text))
-      .catch(() => {
+      .catch((error: Error) => {
         if (live) {
           setCardFailure(true);
+          setCardError(error.message);
           setCard(null);
         }
       });
@@ -220,7 +182,9 @@ function HubDetail({
     };
   }, [repo, retry]);
 
+  const f = listing && listing !== 'unreadable' ? listing.model : searchModel;
   const page = `https://huggingface.co/${repo}`;
+  const capabilities = listing && listing !== 'unreadable' ? listing.capabilities : f;
   const resolve = (url: string, key: string) => {
     if (url.startsWith('#')) return url;
     try {
@@ -230,113 +194,104 @@ function HubDetail({
       return '';
     }
   };
-  const details = f
-    ? [
-        ...(f.params ? [`${shortParams(f.params)} parameters`] : []),
-        ...(f.architecture ? [f.architecture] : []),
-        ...(f.contextLength ? [`${tokens(f.contextLength)} tokens of context`] : []),
-        ...(f.pipeline ? [f.pipeline] : []),
-        ...(f.baseModel ? [`from ${f.baseModel}`] : []),
-      ]
-    : [];
+  const formats = new Set(f?.formats ?? []);
+  if (listing && listing !== 'unreadable') {
+    for (const candidate of listing.candidates) formats.add(candidate.format);
+  }
+  const facts = [
+    { label: 'Parameters', values: f?.params ? [shortParams(f.params)] : [] },
+    { label: 'Architecture', values: f?.architecture ? [f.architecture] : [] },
+    { label: 'Formats', values: [...formats].map(formatLabel) },
+  ];
+  const secondary = [
+    { label: 'Context', values: f?.contextLength ? [`${tokens(f.contextLength)} tokens`] : [] },
+    { label: 'Based on', values: f?.baseModel ? [f.baseModel] : [] },
+  ];
 
   return (
     <>
       <ModelHeader
         tile={
-          <Tile
-            brand={f ? brandOf(f) : brandOfModel(repo)}
-            author={repo.split('/')[0]!}
+          <ModelAvatar
+            identity={f?.identity ?? { publisher: repo.split('/')[0]!, repository: repo }}
             size={56}
           />
         }
         name={nameOf(repo)}
         sub={repo}
+        stats={
+          f && (
+            <>
+              <ModelStat>
+                <DownloadGlyph size={13} />
+                {compact(f.downloads)} downloads
+              </ModelStat>
+              <ModelStat>
+                <HeartGlyph size={13} />
+                {compact(f.likes)} likes
+              </ModelStat>
+              {f.updatedAt && <ModelStat>Updated {ago(f.updatedAt)}</ModelStat>}
+              {f.gated && <ModelStat>Gated · needs your token</ModelStat>}
+            </>
+          )
+        }
         action={
           <SettingsButton
             label="Open on Hugging Face"
-            icon={<GoGlyph size={13} />}
+            icon={<BrandMark brand="huggingface" size={16} />}
+            trailingIcon={<GoGlyph size={13} />}
             onClick={() =>
               void request('/local/open', { url: page }).catch((e: Error) => onFailure(e.message))
             }
           />
         }
       />
-      {f && (
-        <div className="hs-model-stats">
-          <ModelStat>{compact(f.downloads)} downloads</ModelStat>
-          <ModelStat>{compact(f.likes)} likes</ModelStat>
-          {f.updatedAt && <ModelStat>Updated {ago(f.updatedAt)}</ModelStat>}
-          {f.gated && <ModelStat>Gated · needs your token</ModelStat>}
-        </div>
-      )}
 
       <SettingsSection>Download options</SettingsSection>
       {listing === null && <InfoRow title="Reading the repository…" value={null} />}
       {listing === 'unreadable' && (
         <InfoRow
           title="This repository could not be read."
-          sub="Check the address and your access token."
+          sub={readFailure ?? 'Check the address and your access token.'}
           value={<SettingsButton label="Retry" onClick={() => setRetry((n) => n + 1)} />}
         />
       )}
-      {listing && listing !== 'unreadable' && listing.candidates.length === 0 && (
-        <InfoRow
-          title="No file in this repository runs on this machine."
-          sub={`It publishes ${listing.files} file${listing.files === 1 ? '' : 's'}, and none of them names an engine this machine has.`}
-          value={null}
+      {listing && listing !== 'unreadable' && (
+        <HubDownloads
+          key={`${repo}:${retry}`}
+          original={listing}
+          quantizations={quantizations}
+          host={host}
+          models={models}
+          installedIds={installedIds}
+          pendingIds={pendingIds}
+          onChanged={onChanged}
+          onDownloadFailure={onDownloadFailure}
         />
       )}
-      {listing &&
-        listing !== 'unreadable' &&
-        listing.candidates.map((c) => (
-          <InfoRow
-            key={c.path}
-            title={c.quantization || c.engine}
-            sub={[
-              c.path,
-              gb(c.sizeBytes),
-              ...(c.projector ? ['weights and projector'] : []),
-              ...(c.verifiable ? [] : ['publishes no checksum, so its bytes are never written']),
-            ].join(' · ')}
-            value={
-              c.verifiable ? (
-                <SettingsButton
-                  label={`Download ${gb(c.sizeBytes)}`}
-                  strong
-                  onClick={() =>
-                    void request('/local/models/pull', {
-                      hf: { repo: listing.repo, file: c.path },
-                    })
-                      .then(onChanged)
-                      .catch((e: Error) => onFailure(e.message))
-                  }
-                />
-              ) : null
-            }
-          />
-        ))}
 
-      {f && (details.length > 0 || f.vision || f.tools || f.reasoning) && (
+      {capabilities && (
         <>
           <SettingsSection>Details</SettingsSection>
-          <InfoRow
-            title={
-              <span className="hs-model-browser-line">
-                What the header states
-                <Capabilities f={f} size={14} />
-              </span>
-            }
-            {...(details.length > 0 && { sub: details.join(' · ') })}
-            value={null}
-          />
+          <SettingsCard>
+            <ModelDetails facts={facts} capabilities={capabilities} secondary={secondary} />
+          </SettingsCard>
         </>
       )}
+
+      <RelatedModels
+        key={repo}
+        repo={repo}
+        base={f?.baseModel ?? null}
+        quantizations={quantizations}
+        onPick={onRepositoryPick}
+      />
 
       <SettingsSection>Model card</SettingsSection>
       {cardFailure && (
         <InfoRow
           title="The model card could not be read."
+          {...(cardError ? { sub: cardError } : {})}
           value={<SettingsButton label="Retry" onClick={() => setRetry((n) => n + 1)} />}
         />
       )}
@@ -374,7 +329,107 @@ function HubDetail({
   );
 }
 
-export function ExplorePage({ onChanged }: { onChanged: () => void }) {
+function PackDetail({
+  pack,
+  model,
+  installed,
+  incomplete,
+  onChanged,
+  onDownloadFailure,
+}: {
+  pack: ModelPack;
+  model: CatalogModel | undefined;
+  installed: boolean;
+  incomplete: boolean;
+  onChanged: () => void;
+  onDownloadFailure: (message: string) => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const downloading = model?.state === 'downloading';
+  return (
+    <>
+      <ModelHeader
+        tile={
+          <ModelAvatar
+            identity={{ publisher: pack.id.split('/')[0]!, repository: null }}
+            size={56}
+          />
+        }
+        name={pack.name}
+        sub="Speech synthesis"
+      />
+      <p className="hs-model-settings-note">{pack.description}</p>
+      <SettingsSection>Download</SettingsSection>
+      <SettingsCard>
+        <div className="hs-model-download">
+          <div className="hs-model-download-facts">
+            {pack.format.toUpperCase()} · {pack.quantization.toUpperCase()} · {gb(pack.sizeBytes)}
+          </div>
+          <div className="hs-model-download-controls">
+            <SettingsButton
+              disabled={pending || installed || downloading}
+              onClick={() => {
+                setPending(true);
+                void request('/local/model-packs/pull', { id: pack.id })
+                  .then(onChanged)
+                  .catch((error: Error) => onDownloadFailure(error.message))
+                  .finally(() => setPending(false));
+              }}
+            >
+              {pending
+                ? 'Starting…'
+                : installed
+                  ? 'Installed'
+                  : downloading
+                    ? stateLabel(model)
+                    : incomplete
+                      ? model?.reason
+                        ? 'Retry download'
+                        : 'Resume download'
+                      : 'Download'}
+            </SettingsButton>
+          </div>
+          <span className="hs-model-download-facts">
+            {downloading
+              ? 'View download progress in My models.'
+              : 'Includes the model and the files needed to generate speech.'}
+          </span>
+          {!installed && model?.reason && (
+            <p className="hs-model-error" role="alert">
+              {model.reason}
+            </p>
+          )}
+        </div>
+      </SettingsCard>
+      <SettingsSection>Details</SettingsSection>
+      <SettingsCard>
+        <InfoRow title="Runtime" value={pack.engine} />
+        <InfoRow title="Source" value="sherpa-onnx model releases" />
+        <InfoRow
+          title="Try the voice"
+          sub="After downloading, open the model settings in My models and choose Try model."
+          value={null}
+        />
+      </SettingsCard>
+    </>
+  );
+}
+
+export function ExplorePage({
+  models,
+  host,
+  installedIds,
+  pendingIds,
+  onChanged,
+  onDownloadFailure,
+}: {
+  models: CatalogModel[];
+  host: Host;
+  installedIds: string[];
+  pendingIds: string[];
+  onChanged: () => void;
+  onDownloadFailure: (message: string) => void;
+}) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('trending');
   const [found, setFound] = useState<Found[]>([]);
@@ -384,12 +439,45 @@ export function ExplorePage({ onChanged }: { onChanged: () => void }) {
   const [token, setToken] = useState('');
   const [tokenSaved, setTokenSaved] = useState(false);
   const [tokenRevision, setTokenRevision] = useState(0);
+  const [task, setTask] = useState('all');
+  const [showToken, setShowToken] = useState(false);
+  const [savingToken, setSavingToken] = useState(false);
+  const [packs, setPacks] = useState<ModelPack[]>([]);
+  const [packFailure, setPackFailure] = useState<string | null>(null);
+  const [packRetry, setPackRetry] = useState(0);
+  useEffect(() => {
+    if (task !== 'speech-packs') return;
+    let live = true;
+    setPackFailure(null);
+    void get<{ packs: ModelPack[] }>('/local/model-packs')
+      .then((value) => {
+        if (live) setPacks(value.packs);
+      })
+      .catch((error: Error) => {
+        if (live) setPackFailure(error.message);
+      });
+    return () => {
+      live = false;
+    };
+  }, [task, packRetry]);
+  const visiblePacks =
+    task === 'speech-packs'
+      ? packs.filter((pack) =>
+          `${pack.name} ${pack.description}`.toLowerCase().includes(query.toLowerCase()),
+        )
+      : [];
+  const pickedPack = visiblePacks.find((pack) => `pack:${pack.id}` === pick);
 
   useEffect(() => {
     let live = true;
     const text = query.trim();
     setSearching(false);
     setFailure(null);
+    if (task === 'speech-packs') {
+      setFound([]);
+      setPick(null);
+      return;
+    }
     const repo = repoOf(text);
     const timer = setTimeout(
       () => {
@@ -399,16 +487,19 @@ export function ExplorePage({ onChanged }: { onChanged: () => void }) {
           return;
         }
         setSearching(true);
-        get<Found[]>(`/local/discover?q=${encodeURIComponent(text)}&sort=${sort}`)
+        get<Found[]>(`/local/discover?q=${encodeURIComponent(text)}&sort=${sort}&task=${task}`)
           .then((rows) => {
             if (!live) return;
             setFound(rows);
+            setPick((current) =>
+              rows.some((row) => row.repo === current) ? current : (rows[0]?.repo ?? null),
+            );
             setFailure(null);
           })
-          .catch(() => {
+          .catch((error: Error) => {
             if (live) {
               setFound([]);
-              setFailure('Hugging Face did not answer that search.');
+              setFailure(error.message);
             }
           })
           .finally(() => {
@@ -421,38 +512,165 @@ export function ExplorePage({ onChanged }: { onChanged: () => void }) {
       live = false;
       clearTimeout(timer);
     };
-  }, [query, sort]);
+  }, [query, sort, task]);
 
   return (
-    <ModelBrowser
-      list={
-        <>
-          <div className="hs-model-browser-search">
-            <SettingsSearch
-              value={query}
-              placeholder="Search or paste a model link"
-              onChange={setQuery}
+    <>
+      <SettingsBreadcrumbs
+        icon={<ServerGlyph size={17} />}
+        items={[
+          { label: 'Server' },
+          { label: 'Explore', ...(pick ? { onPick: () => setPick(null) } : {}) },
+          ...(pick ? [{ label: pickedPack?.name ?? nameOf(pick) }] : []),
+        ]}
+      />
+      <ModelBrowser
+        list={
+          <>
+            <div className="hs-model-browser-search">
+              <SettingsSearch
+                value={query}
+                placeholder="Search or paste a model link"
+                onChange={setQuery}
+              />
+            </div>
+            {failure && (
+              <span role="alert" className="hs-model-browser-error">
+                {failure}
+              </span>
+            )}
+            <div className="hs-model-browser-toolbar">
+              <SettingsSelect
+                label="Model task"
+                value={task}
+                options={[
+                  { value: 'all', label: 'All models' },
+                  { value: 'text', label: 'Language & vision' },
+                  { value: 'embedding', label: 'Embeddings' },
+                  { value: 'rerank', label: 'Reranking' },
+                  { value: 'image', label: 'Image generation' },
+                  { value: 'transcription', label: 'Transcription' },
+                  { value: 'speech', label: 'Speech synthesis' },
+                  { value: 'music', label: 'Music generation' },
+                  { value: 'speech-packs', label: 'Speech packs' },
+                  { value: 'draft', label: 'Draft weights' },
+                ]}
+                onPick={setTask}
+              />
+              {task !== 'speech-packs' && (
+                <SettingsSelect
+                  label="Sort models"
+                  value={sort}
+                  options={SORTS}
+                  onPick={setSort}
+                  minWidth={170}
+                />
+              )}
+            </div>
+            <div className="hs-model-browser-toolbar">
+              <span className="hs-model-browser-count">
+                {task === 'speech-packs'
+                  ? 'Curated speech packs'
+                  : searching
+                    ? 'Searching Hugging Face…'
+                    : query.trim()
+                      ? `${found.length} repositor${found.length === 1 ? 'y' : 'ies'}`
+                      : 'Hugging Face'}
+              </span>
+            </div>
+            {visiblePacks.map((pack) => (
+              <ModelBrowserRow
+                key={pack.id}
+                selected={pick === `pack:${pack.id}`}
+                onPick={() => setPick(`pack:${pack.id}`)}
+                tile={
+                  <ModelAvatar
+                    identity={{ publisher: pack.id.split('/')[0]!, repository: null }}
+                    size={40}
+                  />
+                }
+                name={pack.name}
+                summary={pack.description}
+                facts={`${gb(pack.sizeBytes)} · Speech synthesis`}
+                status={
+                  <ModelCapabilities
+                    capabilities={{
+                      vision: false,
+                      tools: false,
+                      reasoning: false,
+                      tasks: ['text-to-speech'],
+                    }}
+                  />
+                }
+              />
+            ))}
+            {task === 'speech-packs' && packFailure && (
+              <div className="hs-model-browser-error">
+                <span>{packFailure}</span>
+                <SettingsButton label="Retry" onClick={() => setPackRetry((value) => value + 1)} />
+              </div>
+            )}
+            {found.map((f) => (
+              <HubRow
+                key={f.repo}
+                f={f}
+                selected={pick === f.repo}
+                onPick={() => setPick(f.repo)}
+              />
+            ))}
+            <div className="hs-model-browser-token">
+              <SettingsButton
+                label={tokenSaved ? 'Access token saved' : 'Hugging Face access token'}
+                onClick={() => setShowToken(true)}
+              />
+            </div>
+          </>
+        }
+        detail={
+          pickedPack ? (
+            <PackDetail
+              key={pickedPack.id}
+              pack={pickedPack}
+              model={models.find((model) => model.id === pickedPack.id)}
+              installed={installedIds.includes(pickedPack.id)}
+              incomplete={pendingIds.includes(pickedPack.id)}
+              onChanged={onChanged}
+              onDownloadFailure={onDownloadFailure}
             />
-            <SettingsSelect value={sort} options={SORTS} onPick={setSort} minWidth={170} />
-          </div>
-          {failure && (
-            <span role="alert" className="hs-model-browser-error">
-              {failure}
+          ) : pick && !pick.startsWith('pack:') ? (
+            <HubDetail
+              host={host}
+              key={`${pick}:${tokenRevision}`}
+              repo={pick}
+              f={found.find((row) => row.repo === pick)}
+              models={models}
+              installedIds={installedIds}
+              pendingIds={pendingIds}
+              onRepositoryPick={(repository) => {
+                setFound((rows) =>
+                  rows.some((row) => row.repo === repository.repo) ? rows : [...rows, repository],
+                );
+                setPick(repository.repo);
+              }}
+              onFailure={setFailure}
+              onDownloadFailure={onDownloadFailure}
+              onChanged={onChanged}
+            />
+          ) : (
+            <span className="hs-model-browser-empty">
+              {searching ? 'Finding models…' : 'Select a model to explore its details.'}
             </span>
-          )}
-          <div className="hs-model-browser-toolbar">
-            <span className="hs-model-browser-count">
-              {searching
-                ? 'Searching Hugging Face…'
-                : query.trim()
-                  ? `${found.length} repositor${found.length === 1 ? 'y' : 'ies'}`
-                  : 'Hugging Face'}
-            </span>
-          </div>
-          {found.map((f) => (
-            <HubRow key={f.repo} f={f} selected={pick === f.repo} onPick={() => setPick(f.repo)} />
-          ))}
-          <div className="hs-model-browser-token">
+          )
+        }
+      />
+      {showToken && (
+        <Modal
+          title="Hugging Face access"
+          onClose={() => {
+            if (!savingToken) setShowToken(false);
+          }}
+        >
+          <div className="hs-settings-textarea">
             <TextField
               label="Hugging Face token"
               type="password"
@@ -469,36 +687,123 @@ export function ExplorePage({ onChanged }: { onChanged: () => void }) {
               }}
             />
             <SettingsButton
-              label="Save"
-              onClick={() =>
+              label={savingToken ? 'Saving…' : 'Save token'}
+              disabled={savingToken || !token.trim()}
+              onClick={() => {
+                setSavingToken(true);
                 void request('/local/hf-token', { token })
                   .then(() => {
                     setFailure(null);
                     setToken('');
                     setTokenSaved(true);
                     setTokenRevision((n) => n + 1);
+                    setShowToken(false);
                   })
                   .catch((e: Error) => setFailure(e.message))
-              }
+                  .finally(() => setSavingToken(false));
+              }}
             />
+            {failure && (
+              <p className="hs-model-error" role="alert">
+                {failure}
+              </p>
+            )}
           </div>
-        </>
-      }
-      detail={
-        pick ? (
-          <HubDetail
-            key={`${pick}:${tokenRevision}`}
-            repo={pick}
-            f={found.find((row) => row.repo === pick)}
-            onFailure={setFailure}
-            onChanged={onChanged}
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function RelatedModels({
+  repo,
+  base,
+  quantizations,
+  onPick,
+}: {
+  repo: string;
+  base: string | null;
+  quantizations: HubRelations;
+  onPick: (model: Found) => void;
+}) {
+  const [relation, setRelation] = useState('quantized');
+  const other = useHubRelations(repo, relation === 'quantized' ? null : relation);
+  const { rows, next, busy, error, more, retry } = relation === 'quantized' ? quantizations : other;
+  const [baseError, setBaseError] = useState<string | null>(null);
+  return (
+    <>
+      <SettingsSection>Model tree</SettingsSection>
+      <SettingsCard>
+        {base && (
+          <InfoRow
+            title="Base model"
+            value={
+              <SettingsButton
+                label={base}
+                onClick={() =>
+                  void get<Listing>(`/local/discover/${base}`)
+                    .then((result) => onPick(result.model))
+                    .catch((e: Error) => setBaseError(e.message))
+                }
+              />
+            }
           />
-        ) : (
-          <span className="hs-model-browser-empty">
-            Pick a model to see its files and its card.
-          </span>
-        )
-      }
-    />
+        )}
+        <InfoRow
+          title="Related models"
+          sub="Relationships declared on Hugging Face. Open a repository to inspect its files and runtime requirements."
+          value={
+            <SettingsSelect
+              label="Model relationship"
+              value={relation}
+              disabled={busy}
+              onPick={setRelation}
+              options={[
+                { value: 'quantized', label: 'Quantizations' },
+                { value: 'finetune', label: 'Finetunes' },
+                { value: 'adapter', label: 'Adapters' },
+                { value: 'merge', label: 'Merges' },
+              ]}
+            />
+          }
+        />
+        {baseError && <InfoRow title={baseError} value={null} />}
+        {rows.map((row) => (
+          <InfoRow
+            key={row.repo}
+            title={row.repo}
+            sub={`${compact(row.downloads)} downloads${row.pipeline ? ` · ${row.pipeline}` : ''}`}
+            value={<SettingsButton label="View downloads" onClick={() => onPick(row)} />}
+          />
+        ))}
+        {!rows.length && (
+          <InfoRow
+            title={
+              busy
+                ? 'Reading the model tree…'
+                : error
+                  ? 'Model tree unavailable'
+                  : 'No declared models in this category'
+            }
+            value={null}
+          />
+        )}
+        {error && (
+          <InfoRow title={error} value={<SettingsButton label="Retry" onClick={retry} />} />
+        )}
+        {next && (
+          <InfoRow
+            title={`${rows.length} repositories shown`}
+            value={
+              <SettingsButton
+                label={busy ? 'Loading…' : 'Show more'}
+                disabled={busy}
+                onClick={() => void more()}
+              />
+            }
+          />
+        )}
+      </SettingsCard>
+    </>
   );
 }

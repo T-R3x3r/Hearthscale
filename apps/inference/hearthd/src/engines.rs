@@ -1,11 +1,5 @@
-//! Engines as versioned artefacts. The release pins one engine set
-//! (`engine-set.json`, embedded); this install holds the rows of its
-//! platform in the data root, where the daemon fetches each kind's default
-//! row on first boot and an optional pack the user chose is downloaded. A
-//! hardware survey says which rows can run here, and one row per engine
-//! kind is selected; the daemon spawns that row and nothing else, so an
-//! incompatible selection fails by name rather than descending to another
-//! build.
+//! Versioned inference runtimes, downloaded from checksummed release assets
+//! and selected independently for each engine family.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -109,11 +103,12 @@ pub struct Status {
     pub reason: Option<String>,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     pub received_bytes: u64,
     pub total_bytes: u64,
+    pub phase: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -128,6 +123,10 @@ pub struct EngineRow {
     pub status: Status,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub installing: Option<Progress>,
+    pub supported_options: Vec<String>,
+    pub supported_values: BTreeMap<String, Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub install_error: Option<String>,
 }
 
 /// One device the selected text engine can see.
@@ -238,20 +237,61 @@ pub fn host() -> (&'static str, &'static str) {
     (platform, arch)
 }
 
-/// The release's rows for this platform, every architecture included so a
-/// row of the wrong one is listed as incompatible rather than absent.
-fn set() -> Vec<EngineSpec> {
+/// Installed builds and downloadable choices for this host.
+fn set(installed: Vec<EngineSpec>) -> Result<Vec<EngineSpec>> {
     #[derive(Deserialize)]
     struct Set {
         engines: Vec<EngineSpec>,
     }
     let set: Set =
         serde_json::from_str(include_str!("../../engine-set.json")).expect("engine set is valid");
-    let (platform, _) = host();
-    set.engines
-        .into_iter()
-        .filter(|e| e.platform == platform)
-        .collect()
+    let (platform, arch) = host();
+    let mut rows: Vec<EngineSpec> = Vec::new();
+    for spec in installed.into_iter().chain(set.engines) {
+        valid_spec(&spec)?;
+        if spec.platform == platform
+            && (spec.cpu.arch == arch || binary(&spec).is_file())
+            && !rows
+                .iter()
+                .any(|row| selection_name(row) == selection_name(&spec))
+        {
+            rows.push(spec);
+        }
+    }
+    let file = paths::engines_dir().join("runtime-catalog.json");
+    match std::fs::read_to_string(&file) {
+        Ok(text) => match serde_json::from_str::<Vec<EngineSpec>>(&text) {
+            Ok(cached) => {
+                for spec in cached {
+                    if spec.platform == platform
+                        && (spec.cpu.arch == arch || binary(&spec).is_file())
+                        && valid_spec(&spec).is_ok()
+                        && !rows
+                            .iter()
+                            .any(|row| selection_name(row) == selection_name(&spec))
+                    {
+                        rows.push(spec);
+                    }
+                }
+            }
+            Err(error) => tracing::error!("reading runtime catalogue failed: {error}"),
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+        Err(error) => tracing::error!("reading runtime catalogue failed: {error}"),
+    }
+    Ok(rows)
+}
+
+pub fn ensure_host(spec: &EngineSpec) -> Result<()> {
+    let (platform, arch) = host();
+    if spec.platform != platform || spec.cpu.arch != arch {
+        bail!(
+            "Runtime is built for {} {}; this device is {platform} {arch}",
+            spec.platform,
+            spec.cpu.arch
+        );
+    }
+    Ok(())
 }
 
 pub fn dir(spec: &EngineSpec) -> PathBuf {
@@ -260,32 +300,61 @@ pub fn dir(spec: &EngineSpec) -> PathBuf {
 
 /// The one executable an engine kind is driven through.
 pub fn binary(spec: &EngineSpec) -> PathBuf {
+    if spec.engine == "diffusers" {
+        return crate::managed_python::python(&dir(spec));
+    }
     let stem = match spec.engine.as_str() {
         "llama.cpp" => "llama-server",
         "stable-diffusion.cpp" => "sd-cli",
+        "whisper.cpp" => "whisper-server",
+        "sherpa-onnx" => "sherpa-onnx-offline-tts",
         other => other,
     };
-    dir(spec).join(format!("{stem}{}", std::env::consts::EXE_SUFFIX))
+    companion_binary(spec, stem)
 }
 
-fn selection_name(spec: &EngineSpec) -> String {
+pub fn companion_binary(spec: &EngineSpec, stem: &str) -> PathBuf {
+    let root = if spec.engine == "sherpa-onnx" {
+        dir(spec).join("bin")
+    } else {
+        dir(spec)
+    };
+    root.join(format!("{stem}{}", std::env::consts::EXE_SUFFIX))
+}
+
+pub fn selection_name(spec: &EngineSpec) -> String {
     format!("{}@{}", spec.name, spec.build)
 }
 
 /// Reads the engine set against the disk and the survey, restores the
 /// recorded selection, and writes `engines.json` back.
-pub async fn load() -> Engines {
+pub async fn load() -> Result<Engines> {
+    #[derive(Default, Deserialize)]
+    struct Record {
+        installed: Vec<EngineSpec>,
+        selected: BTreeMap<String, String>,
+        wanted: BTreeSet<String>,
+    }
+    let persisted: Option<Record> = match std::fs::read_to_string(paths::engines_file()) {
+        Ok(text) => Some(serde_json::from_str(&text).context("reading installed runtimes")?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    let has_selection = persisted.is_some();
+    let Record {
+        installed: recorded_installs,
+        selected: recorded,
+        wanted,
+    } = persisted.unwrap_or_default();
     let (_, arch) = host();
     let mut rows = Vec::new();
-    for spec in set() {
+    for spec in set(recorded_installs)? {
         let installed = binary(&spec).exists();
-        let status = if spec.cpu.arch != arch {
-            Status {
-                state: Compat::IncompatiblePlatform,
-                reason: Some(format!("built for {}, this machine is {arch}", spec.cpu.arch)),
-            }
+        let status = survey(&spec).await.0;
+        let (supported_options, supported_values) = if installed && ensure_host(&spec).is_ok() {
+            inspect_capabilities(&spec).await.unwrap_or_default()
         } else {
-            survey(&spec).await.0
+            Default::default()
         };
         rows.push(EngineRow {
             fetch_bytes: fetch_bytes(&spec),
@@ -293,32 +362,27 @@ pub async fn load() -> Engines {
             installed,
             status,
             installing: None,
+            supported_options,
+            supported_values,
+            install_error: None,
         });
     }
 
-    let record: serde_json::Value = std::fs::read_to_string(paths::engines_file())
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default();
-    let recorded: BTreeMap<String, String> =
-        serde_json::from_value(record["selected"].clone()).unwrap_or_default();
-    let wanted: BTreeSet<String> =
-        serde_json::from_value(record["wanted"].clone()).unwrap_or_default();
-    let mut selected = BTreeMap::new();
+    let mut selected = recorded;
     for row in &rows {
         let kind = row.spec.engine.clone();
         if selected.contains_key(&kind) {
             continue;
         }
-        let name = match recorded.get(&kind) {
-            Some(name) if rows.iter().any(|r| selection_name(&r.spec) == *name) => name.clone(),
-            _ => match rows
-                .iter()
-                .find(|r| r.spec.engine == kind && r.spec.is_default && r.spec.cpu.arch == arch)
-            {
-                Some(default) => selection_name(&default.spec),
-                None => continue,
-            },
+        if has_selection {
+            continue;
+        }
+        let name = match rows
+            .iter()
+            .find(|r| r.spec.engine == kind && r.spec.is_default && r.spec.cpu.arch == arch)
+        {
+            Some(default) => selection_name(&default.spec),
+            None => continue,
         };
         selected.insert(kind, name);
     }
@@ -331,21 +395,23 @@ pub async fn load() -> Engines {
     };
     engines.refresh_devices().await;
     engines.warn_incompatible();
-    engines.save();
-    engines
+    engines.save()?;
+    Ok(engines)
 }
 
 impl Engines {
-    /// The rows a boot fetches: this architecture's defaults, and every
-    /// row asked for on demand, that are not on disk.
+    /// Selected runtimes and explicitly requested downloads absent from disk.
     pub fn pending(&self) -> Vec<EngineSpec> {
-        let (_, arch) = host();
         self.rows
             .iter()
             .filter(|r| {
                 !r.installed
-                    && ((r.spec.is_default && r.spec.cpu.arch == arch)
-                        || self.wanted.contains(&r.spec.name))
+                    && ensure_host(&r.spec).is_ok()
+                    && ((self
+                        .selected
+                        .values()
+                        .any(|name| name == &selection_name(&r.spec)))
+                        || self.wanted.contains(&selection_name(&r.spec)))
             })
             .map(|r| r.spec.clone())
             .collect()
@@ -360,8 +426,18 @@ impl Engines {
     /// failure that says why it cannot.
     pub fn selected_binary(&self, kind: &str) -> Result<PathBuf> {
         let Some(row) = self.selected_row(kind) else {
-            return Err(fail("engine_absent", format!("this machine has no {kind} engine")));
+            return Err(fail(
+                "engine_absent",
+                format!("this machine has no {kind} engine"),
+            ));
         };
+        ensure_host(&row.spec)?;
+        if !row.installed || !binary(&row.spec).is_file() {
+            return Err(fail(
+                "engine_absent",
+                format!("{} is not installed", row.spec.name),
+            ));
+        }
         if row.status.state != Compat::Compatible {
             return Err(fail(
                 "engine_failed",
@@ -390,34 +466,161 @@ impl Engines {
         else {
             bail!("no {kind} engine named {name}");
         };
+        ensure_host(&row.spec)?;
         if !row.installed {
             bail!("{name} is not installed");
         }
-        self.selected.insert(kind.to_string(), name.to_string());
-        self.save();
+        if row.status.state != Compat::Compatible {
+            bail!(
+                "{}",
+                row.status
+                    .reason
+                    .as_deref()
+                    .unwrap_or("runtime is incompatible")
+            );
+        }
+        let previous = self.selected.insert(kind.to_string(), name.to_string());
+        if let Err(error) = self.save() {
+            match previous {
+                Some(previous) => {
+                    self.selected.insert(kind.into(), previous);
+                }
+                None => {
+                    self.selected.remove(kind);
+                }
+            }
+            return Err(error);
+        }
         Ok(())
     }
 
-    pub fn save(&self) {
-        let installed: Vec<_> = self.rows.iter().filter(|r| r.installed).collect();
-        let doc = json!({ "installed": installed, "selected": self.selected, "wanted": self.wanted });
-        if let Err(e) = std::fs::write(
-            paths::engines_file(),
-            serde_json::to_string_pretty(&doc).expect("engines serialise"),
-        ) {
-            tracing::error!("writing engines.json failed: {e}");
+    pub fn selected_options(&self, kind: &str) -> Vec<String> {
+        self.selected_row(kind)
+            .map(|row| row.supported_options.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn selected_values(&self, kind: &str) -> BTreeMap<String, Vec<String>> {
+        self.selected_row(kind)
+            .map(|row| row.supported_values.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn merge_catalog(
+        &mut self,
+        refresh: crate::runtime_catalog::CatalogRefresh,
+    ) -> Result<crate::runtime_catalog::RefreshSummary> {
+        let previous_len = self.rows.len();
+        let mut added = 0;
+        for spec in refresh.engines {
+            valid_spec(&spec)?;
+            if ensure_host(&spec).is_err() {
+                continue;
+            }
+            if self
+                .rows
+                .iter()
+                .any(|row| selection_name(&row.spec) == selection_name(&spec))
+            {
+                continue;
+            }
+            self.rows.push(EngineRow {
+                fetch_bytes: fetch_bytes(&spec),
+                installed: false,
+                status: Status {
+                    state: Compat::MissingLibraries,
+                    reason: Some("Download this runtime to check hardware compatibility".into()),
+                },
+                installing: None,
+                supported_options: Vec::new(),
+                supported_values: BTreeMap::new(),
+                install_error: None,
+                spec,
+            });
+            added += 1;
         }
+        if let Err(error) = self.save_catalog() {
+            self.rows.truncate(previous_len);
+            return Err(error);
+        }
+        Ok(crate::runtime_catalog::RefreshSummary {
+            added,
+            total: self.rows.len(),
+            failures: refresh.failures,
+        })
+    }
+
+    pub fn remove(&mut self, kind: &str, name: &str) -> Result<()> {
+        let row = self
+            .rows
+            .iter_mut()
+            .find(|row| row.spec.engine == kind && selection_name(&row.spec) == name)
+            .context("runtime does not exist")?;
+        if row.installing.is_some() {
+            bail!("Wait for the runtime download to finish before removing it");
+        }
+        valid_spec(&row.spec)?;
+        let target = dir(&row.spec);
+        if target.exists() {
+            let root = paths::engines_dir().canonicalize()?;
+            let resolved = target.canonicalize()?;
+            if !resolved.starts_with(&root) || resolved == root {
+                bail!("runtime directory is outside the engines directory");
+            }
+            std::fs::remove_dir_all(&resolved)?;
+        }
+        row.installed = false;
+        row.supported_options.clear();
+        row.supported_values.clear();
+        row.install_error = None;
+        row.status = match ensure_host(&row.spec) {
+            Ok(()) => Status {
+                state: Compat::MissingLibraries,
+                reason: Some("Runtime is not installed".into()),
+            },
+            Err(error) => Status {
+                state: Compat::IncompatiblePlatform,
+                reason: Some(error.to_string()),
+            },
+        };
+        self.wanted.remove(name);
+        if self
+            .selected
+            .get(kind)
+            .is_some_and(|selected| selected == name)
+        {
+            self.selected.remove(kind);
+        }
+        self.save()
+    }
+
+    pub fn save(&self) -> Result<()> {
+        let installed: Vec<_> = self.rows.iter().filter(|r| r.installed).collect();
+        let doc =
+            json!({ "installed": installed, "selected": self.selected, "wanted": self.wanted });
+        self.save_catalog()?;
+        atomic_json(&paths::engines_file(), &doc)
+    }
+
+    fn save_catalog(&self) -> Result<()> {
+        atomic_json(
+            &paths::engines_dir().join("runtime-catalog.json"),
+            &self.rows.iter().map(|row| &row.spec).collect::<Vec<_>>(),
+        )
     }
 
     /// Re-surveys every row of this architecture and the devices.
     pub async fn resurvey(&mut self) {
-        let (_, arch) = host();
         for row in &mut self.rows {
             row.installed = binary(&row.spec).exists();
             row.fetch_bytes = fetch_bytes(&row.spec);
-            if row.spec.cpu.arch == arch {
-                row.status = survey(&row.spec).await.0;
-            }
+            row.status = survey(&row.spec).await.0;
+            (row.supported_options, row.supported_values) =
+                if row.installed && ensure_host(&row.spec).is_ok() {
+                    inspect_capabilities(&row.spec).await.unwrap_or_default()
+                } else {
+                    Default::default()
+                };
         }
         self.refresh_devices().await;
         self.warn_incompatible();
@@ -454,20 +657,39 @@ impl Engines {
 /// CPU lacks and a GPU the build needs but cannot see are each their own
 /// state, so the Runtime page states a reason rather than a shrug.
 pub async fn survey(spec: &EngineSpec) -> (Status, Vec<Device>) {
+    if let Err(error) = ensure_host(spec) {
+        return (
+            Status {
+                state: Compat::IncompatiblePlatform,
+                reason: Some(error.to_string()),
+            },
+            Vec::new(),
+        );
+    }
     let exe = binary(spec);
     if !exe.exists() {
         return (
             Status {
                 state: Compat::MissingLibraries,
-                reason: Some(format!("{} is not on disk", exe.display())),
+                reason: Some("Runtime is not installed".into()),
             },
             Vec::new(),
         );
     }
-    let arg = if spec.engine == "llama.cpp" { "--list-devices" } else { "--version" };
+    let arg = match spec.engine.as_str() {
+        "llama.cpp" => "--list-devices",
+        "sherpa-onnx" | "whisper.cpp" => "--help",
+        _ => "--version",
+    };
     let mut command = tokio::process::Command::new(&exe);
-    command.arg(arg).current_dir(dir(spec));
+    if spec.engine == "diffusers" {
+        command.args(["-I", "-c", crate::managed_python::WORKER, "--probe"]);
+    } else {
+        command.arg(arg);
+    }
+    command.current_dir(exe.parent().unwrap());
     crate::supervise::hidden(&mut command);
+    command.kill_on_drop(true);
     let run = tokio::time::timeout(Duration::from_secs(60), command.output()).await;
     let output = match run {
         Ok(Ok(output)) => output,
@@ -506,18 +728,75 @@ pub async fn survey(spec: &EngineSpec) -> (Status, Vec<Device>) {
         return (
             Status {
                 state,
-                reason: Some(format!("exit code {code}{}", if detail.is_empty() { String::new() } else { format!(": {detail}") })),
+                reason: Some(format!(
+                    "exit code {code}{}",
+                    if detail.is_empty() {
+                        String::new()
+                    } else {
+                        format!(": {detail}")
+                    }
+                )),
             },
             Vec::new(),
         );
     }
     if spec.engine != "llama.cpp" {
-        return (Status { state: Compat::Compatible, reason: None }, Vec::new());
+        return (
+            Status {
+                state: Compat::Compatible,
+                reason: None,
+            },
+            Vec::new(),
+        );
+    }
+    match inspect_options(spec).await {
+        Ok(options) => {
+            let required = [
+                "--models-preset",
+                "--models-max",
+                "--no-models-autoload",
+                "--api-key",
+                "--no-webui",
+                "--fit",
+                "--cache-ram",
+            ];
+            let missing: Vec<_> = required
+                .into_iter()
+                .filter(|option| !options.iter().any(|supported| supported == option))
+                .collect();
+            if !missing.is_empty() {
+                return (
+                    Status {
+                        state: Compat::MissingLibraries,
+                        reason: Some(format!(
+                            "This runtime lacks required options: {}",
+                            missing.join(", ")
+                        )),
+                    },
+                    Vec::new(),
+                );
+            }
+        }
+        Err(error) => {
+            return (
+                Status {
+                    state: Compat::ErrorSurveyingHardware,
+                    reason: Some(format!("Could not inspect runtime options: {error:#}")),
+                },
+                Vec::new(),
+            )
+        }
     }
     let devices = parse_devices(&stdout);
-    let gpus: Vec<&Device> = devices.iter().filter(|d| !d.id.starts_with("CPU")).collect();
+    let gpus: Vec<&Device> = devices
+        .iter()
+        .filter(|d| !d.id.starts_with("CPU"))
+        .collect();
     let status = if spec.gpu.framework == "CPU" || !gpus.is_empty() {
-        Status { state: Compat::Compatible, reason: None }
+        Status {
+            state: Compat::Compatible,
+            reason: None,
+        }
     } else if stderr.to_lowercase().contains("driver") {
         Status {
             state: Compat::GpuDriverUnsupported,
@@ -526,7 +805,10 @@ pub async fn survey(spec: &EngineSpec) -> (Status, Vec<Device>) {
     } else if spec.gpu.make.is_some() {
         Status {
             state: Compat::GpuRequiredButNoneFound,
-            reason: Some(format!("no {} GPU answers", spec.gpu.make.as_deref().unwrap_or(""))),
+            reason: Some(format!(
+                "no {} GPU answers",
+                spec.gpu.make.as_deref().unwrap_or("")
+            )),
         }
     } else {
         Status {
@@ -535,6 +817,151 @@ pub async fn survey(spec: &EngineSpec) -> (Status, Vec<Device>) {
         }
     };
     (status, devices)
+}
+
+pub async fn inspect_options(spec: &EngineSpec) -> Result<Vec<String>> {
+    Ok(inspect_capabilities(spec).await?.0)
+}
+
+pub async fn inspect_capabilities(
+    spec: &EngineSpec,
+) -> Result<(Vec<String>, BTreeMap<String, Vec<String>>)> {
+    ensure_host(spec)?;
+    if spec.engine == "diffusers" {
+        return Ok(Default::default());
+    }
+    let exe = binary(spec);
+    let mut command = tokio::process::Command::new(&exe);
+    command
+        .arg("--help")
+        .current_dir(exe.parent().context("runtime has no directory")?);
+    crate::supervise::hidden(&mut command);
+    command.kill_on_drop(true);
+    let output = tokio::time::timeout(Duration::from_secs(30), command.output()).await??;
+    if !output.status.success() {
+        bail!("{} --help exited with {}", spec.name, output.status);
+    }
+    let help = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut options = BTreeSet::new();
+    for token in help.split_whitespace() {
+        let token = token.trim_start_matches(['[', '(', ',']);
+        if token.starts_with("--") {
+            let option: String = token
+                .chars()
+                .take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '-')
+                .collect();
+            if option.len() > 2 {
+                options.insert(option);
+            }
+        }
+    }
+    if options.is_empty() {
+        bail!("{} did not publish command options", spec.name);
+    }
+    let mut values = BTreeMap::new();
+    if spec.engine == "llama.cpp" {
+        if let Some(choices) = help.lines().find_map(|line| {
+            let mut words = line.split_whitespace();
+            (words.next() == Some("--spec-type"))
+                .then(|| words.next())
+                .flatten()
+        }) {
+            let choices: Vec<String> = choices.split(',').map(str::to_owned).collect();
+            if choices.len() > 1
+                && choices.iter().all(|value| {
+                    !value.is_empty()
+                        && value
+                            .bytes()
+                            .all(|ch| ch.is_ascii_alphanumeric() || ch == b'-')
+                })
+            {
+                values.insert("--spec-type".to_owned(), choices);
+            }
+        }
+    }
+    if spec.engine == "stable-diffusion.cpp" {
+        for option in ["--sampling-method", "--scheduler"] {
+            let mut lines = help
+                .lines()
+                .skip_while(|line| line.split_whitespace().next() != Some(option));
+            let Some(first) = lines.next() else { continue };
+            let section = std::iter::once(first)
+                .chain(lines.take_while(|line| !line.trim_start().starts_with('-')))
+                .collect::<Vec<_>>()
+                .join(" ");
+            let Some((_, rest)) = section.split_once('[') else {
+                continue;
+            };
+            let Some((choices, _)) = rest.split_once(']') else {
+                continue;
+            };
+            let choices: Vec<String> = choices
+                .split(',')
+                .map(|value| value.trim().to_owned())
+                .collect();
+            if choices.iter().all(|value| {
+                !value.is_empty()
+                    && value
+                        .bytes()
+                        .all(|ch| ch.is_ascii_alphanumeric() || b"_+.-".contains(&ch))
+            }) {
+                values.insert(option.to_owned(), choices);
+            }
+        }
+    }
+    Ok((options.into_iter().collect(), values))
+}
+
+fn atomic_json(path: &Path, value: &impl Serialize) -> Result<()> {
+    let temporary = path.with_extension(format!("{}.tmp", hex::encode(rand::random::<[u8; 8]>())));
+    let bytes = serde_json::to_vec_pretty(value)?;
+    std::fs::write(&temporary, bytes)?;
+    if let Err(error) = std::fs::rename(&temporary, path) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error.into());
+    }
+    Ok(())
+}
+
+fn valid_spec(spec: &EngineSpec) -> Result<()> {
+    if !crate::library::safe_segment(&spec.path)
+        || !spec
+            .path
+            .bytes()
+            .all(|ch| ch.is_ascii_alphanumeric() || b".-_".contains(&ch))
+    {
+        bail!("runtime has an invalid directory name");
+    }
+    let repo = match spec.engine.as_str() {
+        "llama.cpp" => "ggml-org/llama.cpp",
+        "stable-diffusion.cpp" => "leejet/stable-diffusion.cpp",
+        "whisper.cpp" => "ggml-org/whisper.cpp",
+        "sherpa-onnx" => "k2-fsa/sherpa-onnx",
+        "diffusers" => {
+            crate::managed_python::validate(spec)?;
+            "astral-sh/uv"
+        }
+        _ => bail!("unsupported runtime family {}", spec.engine),
+    };
+    if spec.assets.is_empty() {
+        bail!("runtime has no downloadable assets");
+    }
+    for asset in &spec.assets {
+        if !asset
+            .url
+            .starts_with(&format!("https://github.com/{repo}/releases/download/"))
+            || asset.sha256.len() != 64
+            || !asset.sha256.bytes().all(|ch| ch.is_ascii_hexdigit())
+            || asset.bytes == 0
+        {
+            bail!("runtime has an invalid release asset or checksum");
+        }
+    }
+    Ok(())
 }
 
 /// `  Vulkan0: NVIDIA GeForce RTX 3080 (10267 MiB, 6087 MiB free)` lines.
@@ -559,18 +986,42 @@ fn parse_devices(listing: &str) -> Vec<Device> {
         .collect()
 }
 
-/// Downloads a row's assets, verifies each against its sha256 and extracts
-/// them flat into the row's folder. Progress is the caller's to record; the
-/// archives are removed once extracted.
 pub async fn install(
     client: &reqwest::Client,
     spec: &EngineSpec,
-    mut progress: impl FnMut(u64),
+    mut progress: impl FnMut(u64, Option<&str>),
 ) -> Result<()> {
-    let dir = dir(spec);
-    std::fs::create_dir_all(&dir)?;
+    valid_spec(spec)?;
+    ensure_host(spec)?;
+    let target = dir(spec);
+    if binary(spec).is_file() {
+        bail!("{} is already installed", selection_name(spec));
+    }
+    let staging = paths::engines_dir().join(format!(
+        ".install-{}-{}",
+        spec.path,
+        hex::encode(rand::random::<[u8; 8]>())
+    ));
+    std::fs::create_dir_all(&staging)?;
+    let result = install_staged(client, spec, &staging, &mut progress).await;
+    if let Err(error) = result {
+        let _ = remove_runtime_dir(&staging);
+        return Err(error);
+    }
+    if target.exists() {
+        remove_runtime_dir(&target)?;
+    }
+    std::fs::rename(&staging, &target)?;
+    Ok(())
+}
+
+async fn install_staged(
+    client: &reqwest::Client,
+    spec: &EngineSpec,
+    staging: &Path,
+    progress: &mut impl FnMut(u64, Option<&str>),
+) -> Result<()> {
     let mut done_before = 0u64;
-    // An engine pack is installed in one act; nothing cancels it part-way.
     let never = std::sync::atomic::AtomicBool::new(false);
     for asset in &spec.assets {
         if carried(asset) {
@@ -582,7 +1033,7 @@ pub async fn install(
             continue;
         }
         let name = asset.url.rsplit('/').next().unwrap_or("engine.zip");
-        let archive = dir.join(name);
+        let archive = staging.join(name);
         let part = archive.with_extension("part");
         crate::download::fetch(
             client,
@@ -592,25 +1043,64 @@ pub async fn install(
             &asset.sha256,
             None,
             &never,
-            |got| progress(done_before + got),
+            |got| progress(done_before + got, None),
         )
         .await
         .with_context(|| format!("downloading {name}"))?;
         done_before += asset.bytes;
         let archive2 = archive.clone();
-        let dir2 = dir.clone();
-        tokio::task::spawn_blocking(move || extract_flat(&archive2, &dir2)).await??;
+        let dir2 = staging.to_owned();
+        let preserve_tree = spec.engine == "sherpa-onnx";
+        tokio::task::spawn_blocking(move || extract(&archive2, &dir2, preserve_tree)).await??;
         std::fs::remove_file(&archive)?;
     }
-    if !binary(spec).exists() {
-        bail!("{} produced no {}", spec.name, binary(spec).display());
+    if spec.engine == "diffusers" {
+        progress(
+            done_before,
+            Some("Installing Python, PyTorch and Diffusers…"),
+        );
+        crate::managed_python::install(spec, staging).await?;
+    }
+    let relative = binary(spec).strip_prefix(dir(spec))?.to_owned();
+    if !staging.join(relative).is_file() {
+        bail!(
+            "{} archive does not contain its runtime executable",
+            spec.name
+        );
+    }
+    if spec.engine == "sherpa-onnx" {
+        let asr = format!("sherpa-onnx-offline{}", std::env::consts::EXE_SUFFIX);
+        if !staging.join("bin").join(asr).is_file() {
+            bail!("sherpa-onnx archive does not contain the transcription executable");
+        }
     }
     Ok(())
 }
 
-/// Every file in a zip or tar.gz archive, written to the top of `dir`
-/// without its directory structure.
-fn extract_flat(archive: &Path, dir: &Path) -> Result<()> {
+fn archive_target(path: &Path, dir: &Path, preserve_tree: bool) -> Result<PathBuf> {
+    let components: Vec<_> = path.components().collect();
+    if components.is_empty()
+        || components.iter().any(|part| match part {
+            std::path::Component::Normal(name) => {
+                !name.to_str().is_some_and(crate::library::safe_segment)
+            }
+            _ => true,
+        })
+    {
+        bail!("archive contains an unsafe path");
+    }
+    let relative = if preserve_tree {
+        if components.len() < 2 {
+            bail!("runtime archive has no package root");
+        }
+        components.iter().skip(1).collect::<PathBuf>()
+    } else {
+        PathBuf::from(path.file_name().context("archive entry has no filename")?)
+    };
+    Ok(dir.join(relative))
+}
+
+fn extract(archive: &Path, dir: &Path, preserve_tree: bool) -> Result<()> {
     let name = archive.to_string_lossy().to_lowercase();
     if name.ends_with(".zip") {
         let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?)?;
@@ -619,36 +1109,118 @@ fn extract_flat(archive: &Path, dir: &Path) -> Result<()> {
             if entry.is_dir() {
                 continue;
             }
-            let Some(file) = entry.enclosed_name().and_then(|p| p.file_name().map(|f| f.to_owned()))
-            else {
-                continue;
-            };
-            let mut out = std::fs::File::create(dir.join(file))?;
+            let path = entry
+                .enclosed_name()
+                .context("archive contains an unsafe path")?;
+            let target = archive_target(&path, dir, preserve_tree)?;
+            if entry
+                .unix_mode()
+                .is_some_and(|mode| mode & 0o170000 == 0o120000)
+            {
+                bail!("zip archive contains a symbolic link");
+            }
+            std::fs::create_dir_all(target.parent().context("archive entry has no directory")?)?;
+            let mut out = std::fs::File::create(&target)?;
             std::io::copy(&mut entry, &mut out)?;
+            #[cfg(unix)]
+            if let Some(mode) = entry.unix_mode() {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode & 0o777))?;
+            }
         }
         return Ok(());
     }
-    let tar = flate2::read::GzDecoder::new(std::fs::File::open(archive)?);
-    let mut archive = tar::Archive::new(tar);
+    let file = std::fs::File::open(archive)?;
+    let reader: Box<dyn std::io::Read> = if name.ends_with(".tar.gz") {
+        Box::new(flate2::read::GzDecoder::new(file))
+    } else if name.ends_with(".tar.bz2") {
+        Box::new(bzip2::read::BzDecoder::new(file))
+    } else {
+        bail!("unsupported runtime archive format");
+    };
+    let mut archive = tar::Archive::new(reader);
+    let mut links = Vec::new();
     for entry in archive.entries()? {
         let mut entry = entry?;
-        if !entry.header().entry_type().is_file() {
+        let kind = entry.header().entry_type();
+        if kind.is_dir() {
             continue;
         }
         let path = entry.path()?.into_owned();
-        let Some(file) = path.file_name().map(|f| f.to_owned()) else {
+        if kind.is_symlink() || kind.is_hard_link() {
+            let link = entry
+                .link_name()?
+                .context("archive link has no target")?
+                .into_owned();
+            let target = archive_target(&path, dir, preserve_tree)?;
+            let source = if kind.is_hard_link() {
+                archive_target(&link, dir, preserve_tree)?
+            } else if preserve_tree {
+                safe_link_target(target.parent().unwrap(), &link, dir)?
+            } else {
+                archive_target(&link, dir, false)?
+            };
+            links.push((source, target));
             continue;
-        };
-        let target = dir.join(file);
+        }
+        if !kind.is_file() {
+            bail!("runtime archive contains an unsupported entry");
+        }
+        let target = archive_target(&path, dir, preserve_tree)?;
+        std::fs::create_dir_all(target.parent().context("archive entry has no directory")?)?;
         let mut out = std::fs::File::create(&target)?;
         std::io::copy(&mut entry, &mut out)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             if let Ok(mode) = entry.header().mode() {
-                std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))?;
+                std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode & 0o777))?;
             }
         }
     }
+    while !links.is_empty() {
+        let count = links.len();
+        let mut pending = Vec::new();
+        for (source, target) in links {
+            if source.is_file() {
+                std::fs::create_dir_all(target.parent().context("archive link has no directory")?)?;
+                std::fs::copy(source, target)?;
+            } else {
+                pending.push((source, target));
+            }
+        }
+        if pending.len() == count {
+            bail!("runtime archive contains unresolved file links");
+        }
+        links = pending;
+    }
+    Ok(())
+}
+
+fn safe_link_target(parent: &Path, link: &Path, root: &Path) -> Result<PathBuf> {
+    let mut target = parent.to_owned();
+    for component in link.components() {
+        match component {
+            std::path::Component::Normal(part) => target.push(part),
+            std::path::Component::CurDir => (),
+            std::path::Component::ParentDir if target != root => {
+                target.pop();
+            }
+            _ => bail!("archive link escapes its package directory"),
+        }
+    }
+    if !target.starts_with(root) {
+        bail!("archive link escapes its package directory");
+    }
+    Ok(target)
+}
+
+fn remove_runtime_dir(target: &Path) -> Result<()> {
+    let root = paths::engines_dir().canonicalize()?;
+    let resolved = target.canonicalize()?;
+    if resolved == root || !resolved.starts_with(&root) {
+        bail!("runtime directory is outside the engines directory");
+    }
+    std::fs::remove_dir_all(resolved)?;
     Ok(())
 }

@@ -16,11 +16,17 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
+import { CheckGlyph } from './shell-icons.js';
 
 export interface MenuAnchor {
   key: string;
   element: HTMLElement;
   closing: boolean;
+}
+
+/** Popups share their dialog's stacking and focus scope without inheriting a scroll container. */
+export function popupRoot(anchor: HTMLElement): HTMLElement {
+  return anchor.closest<HTMLElement>('.hs-modal, .hs-shell')!;
 }
 
 /** Keeps the clicked element as the menu's positioning reference. */
@@ -41,6 +47,7 @@ export function MenuSurface({
   maxWidth,
   maxHeight,
   fit = false,
+  keyboard = false,
   onDismiss,
   children,
 }: {
@@ -51,6 +58,7 @@ export function MenuSurface({
   /** The menu takes its anchor's width and corners exactly, as a picker
    *  that opens beneath its own field does. */
   fit?: boolean;
+  keyboard?: boolean;
   /** Caps a menu whose rows carry prose, which would otherwise stretch to
    *  the width of the longest sentence. */
   maxWidth?: number;
@@ -61,6 +69,31 @@ export function MenuSurface({
 }) {
   const menu = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
+  const focused = useRef(false);
+  useLayoutEffect(() => {
+    if (!keyboard || focused.current || pos.visibility !== 'visible') return;
+    const choices = menu.current?.querySelectorAll<HTMLElement>(
+      '[role^="menuitem"]:not([aria-disabled="true"])',
+    );
+    const selected = menu.current?.querySelector<HTMLElement>(
+      '[aria-checked="true"]:not([aria-disabled="true"])',
+    );
+    (selected ?? choices?.[0])?.focus();
+    focused.current = true;
+  }, [keyboard, pos.visibility]);
+  useEffect(() => {
+    if (!keyboard) return;
+    const outside = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !menu.current?.contains(event.target) &&
+        !anchor.element.contains(event.target)
+      )
+        onDismiss();
+    };
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, [keyboard, anchor.element, onDismiss]);
   // A long list opens on the row that is selected, once the menu has its
   // place and so its height. The list alone scrolls; the page under the
   // menu stays where it is.
@@ -95,9 +128,11 @@ export function MenuSurface({
             padding: 8,
             apply({ availableWidth, availableHeight, elements, rects }) {
               const surface = elements.floating.firstElementChild as HTMLElement;
-              const wanted = fit ? rects.reference.width : minWidth;
+              const wanted = fit
+                ? rects.reference.width
+                : Math.max(minWidth, rects.reference.width);
               surface.style.minWidth = `${Math.max(0, Math.min(wanted, availableWidth))}px`;
-              surface.style.maxWidth = `${Math.max(0, Math.min(fit ? wanted : (maxWidth ?? Infinity), availableWidth))}px`;
+              surface.style.maxWidth = `${Math.max(0, Math.min(fit ? wanted : Math.max(wanted, maxWidth ?? Infinity), availableWidth))}px`;
               surface.style.maxHeight = `${Math.max(0, Math.min(maxHeight ?? Infinity, availableHeight))}px`;
               if (fit) surface.style.borderRadius = getComputedStyle(anchor.element).borderRadius;
             },
@@ -128,12 +163,46 @@ export function MenuSurface({
     <div
       ref={menu}
       className="hs-menu-position"
-      onMouseLeave={onDismiss}
+      onMouseLeave={keyboard ? undefined : onDismiss}
       onClick={(e) => e.stopPropagation()}
+      onKeyDown={(event) => {
+        if (!keyboard) return;
+        if (event.key === 'Escape' || event.key === 'Tab') {
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            event.preventDefault();
+          }
+          anchor.element.focus();
+          onDismiss();
+          return;
+        }
+        const choices = [
+          ...event.currentTarget.querySelectorAll<HTMLElement>(
+            '[role^="menuitem"]:not([aria-disabled="true"])',
+          ),
+        ];
+        const current = choices.indexOf(document.activeElement as HTMLElement);
+        const next =
+          event.key === 'ArrowDown'
+            ? (current + 1) % choices.length
+            : event.key === 'ArrowUp'
+              ? (current + choices.length - 1) % choices.length
+              : event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? choices.length - 1
+                  : null;
+        if (next !== null) {
+          event.stopPropagation();
+          event.preventDefault();
+          choices[next]?.focus();
+        }
+      }}
       style={pos}
     >
       <div
         className="hs-menu hs-menu-surface"
+        role={keyboard ? 'menu' : undefined}
         data-closing={anchor.closing ? 'true' : 'false'}
         style={{ minWidth: `min(${minWidth}px, calc(100vw - 16px))`, maxWidth }}
       >
@@ -172,12 +241,22 @@ export function MItem({
 }) {
   return (
     <div
+      role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+      aria-checked={checked}
+      aria-disabled={disabled || undefined}
+      tabIndex={-1}
       className={`hs-mitem hs-menu-item-row ${
         danger ? 'hs-inkbad hs-hovbox' : disabled ? 'hs-inkdim' : 'hs-inkmut hs-hovbox-ink'
       }`}
       data-sel={selected || checked ? 'true' : 'false'}
       data-disabled={disabled ? 'true' : 'false'}
       onClick={disabled ? undefined : onClick}
+      onKeyDown={(event) => {
+        if (!disabled && onClick && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault();
+          onClick();
+        }
+      }}
     >
       {icon}
       <span className="hs-menu-label">
@@ -185,14 +264,7 @@ export function MItem({
         {sub && <span className="hs-menu-sub">{sub}</span>}
       </span>
       {chip && <span className="hs-menu-chip">{chip}</span>}
-      {checked && (
-        <svg width={13} height={13} viewBox="0 0 20 20" style={{ flex: 'none' }}>
-          <path
-            d="M8.2 14.4 4.2 10.4l1.5-1.5 2.5 2.5 6.1-6.1 1.5 1.5-7.6 7.6Z"
-            fill="currentColor"
-          />
-        </svg>
-      )}
+      {checked && <CheckGlyph size={13} />}
       {trailing}
     </div>
   );
@@ -243,7 +315,7 @@ export function MSub({
           >
             {children}
           </MenuSurface>,
-          anchor.element.closest('.hs-shell')!,
+          popupRoot(anchor.element),
         )}
     </div>
   );

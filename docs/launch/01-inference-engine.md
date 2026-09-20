@@ -3,6 +3,617 @@
 Date: 2026-09-05, revised 2026-09-06. Category owner: the inference plane —
 `hearthd`, its dashboard, and the TypeScript client `hearthp` uses to reach it.
 
+## Runtime extensions and app inference dependencies — planned 2026-09-20
+
+**Scope and authority — decided 2026-09-20.** An app may declare exact models,
+components and runtimes needed for a specialized function. hearthp installs the
+app and coordinates its dependencies; hearthd resolves, installs and executes
+inference on the selected device. An app install on the same device includes
+the disclosed inference installation in that install action. Installation on a
+different inference device requires an additional, explicit approval in that
+device's Server UI. An inference grant, platform pairing, account membership,
+or an app's tool-approval setting cannot substitute for this approval.
+
+Implementation of this extension system has not been requested; the build order
+is for review before work starts. This section is an implementation plan, not a claim that runtime extensions,
+dependency receipts or remote provisioning are implemented. The package and
+protocol design below is proposed for review. It replaces the eventual scope
+of trusted in-process runtime families, not their working implementation before
+the replacement is ready. Plans 13 and 05 own the corresponding install and
+approval behavior.
+
+### Existing seams to preserve
+
+- `engines.rs` installs verified archives into staging, publishes completed
+  installs and tracks selections; `runtime_catalog.rs` discovers native builds.
+  `managed_python.rs` installs a private, pinned Python environment. These are
+  installation primitives, not a third-party extension interface yet.
+- `library.rs`, `download.rs` and `download_intents.rs` provide pinned model
+  files, checksums, cross-repository companions, resumable work and committed
+  model records. `load.rs`, `router.rs`, `render.rs` and the modality workers
+  provide residency, cancellation, streaming and parallel/exclusive execution.
+- The inference contract runs over authenticated loopback and granted iroh
+  connections. `/local/*` administration is loopback-only. New provisioning
+  messages must not expose that router over iroh.
+- `packages/platform/src/market.ts` verifies an app archive and its consented
+  facts before adoption. `apps.ts` owns enablement. `inference.ts` owns provider
+  selection. The existing `AgentModelRequirement` is a capability-based agent
+  preference; specialized inference dependencies must not replace it or force
+  every chat app to pin a model.
+
+### Responsibilities and proposed package contracts
+
+| Owner                                   | Responsibility                                                                                                                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/contract` and the Rust mirror | Versioned runtime protocol, dependency declarations, provisioning states and receipts; no hidden compatibility paths                                                           |
+| hearthp                                 | Validate the installed app's declaration, select a provider, prepare an installation, present local consent, track remote approval, bind fulfilled dependency slots to the app |
+| hearthd                                 | Resolve against its hardware and library, verify artifacts, approve host changes, install, supervise runtime processes, enforce resource limits and serve inference            |
+| Server UI                               | Runtime and model library, dependency usage, remote installation inbox, progress, errors and local approval                                                                    |
+| Desktop / shared UI                     | App installation preview and dependency status; device identity and progress are shown even when the inference host is elsewhere                                               |
+| Marketplace / publisher tools           | Validate and disclose dependency facts; distribute immutable manifests and runtime artifacts using the existing release/provenance machinery                                   |
+
+A **runtime package** has a namespaced publisher/id, package/protocol versions,
+an immutable digest, upstream origin, supported host tuples (OS, architecture,
+accelerator and minimum driver), supported tasks/architectures/quantization
+schemes and adapter composition features. It names exact executable artifacts
+or a complete hashed Python dependency lock and worker artifact. A fork has its
+own identity: Prism's llama.cpp is not another stock llama.cpp build merely
+because both accept GGUF. Discovery reads versioned manifests from a runtime
+catalogue; adding a supported package does not require a Server release.
+
+The executable adapter runs outside hearthd and speaks a framed, versioned
+protocol over a private pipe. Messages cover handshake, device probe, model
+inspection, load/unload, generation, cancellation, progress and structured
+diagnostics. The host owns job IDs and artifact paths. Binary inputs/outputs use
+host-managed blobs; the adapter cannot ask the client to execute commands or
+interpret model-card prose. Built-in native and Python adapters move behind
+this same protocol, one working family at a time, and their superseded special
+cases are deleted. Runtime options have typed schemas and validation; there is
+no arbitrary command-line field controlled by an app request.
+
+Package execution is executable-code installation, not a model download.
+Manifests disclose publisher, origin, privileges, download/storage cost and
+network requirements. Reuse the platform's OS sandbox mechanisms where they
+can enforce runtime policy, without starting a platform on the inference host.
+Grant only selected GPUs, immutable runtime/model reads and job-local output
+writes; no account credentials or platform filesystem/process authority. An
+unenforceable policy is an explicit unsupported host, not a silent sandbox
+bypass. Installation supports archive extraction and locked environment
+provisioning; arbitrary shell lifecycle hooks are not part of the format.
+Repository Python requiring execution must be packaged as an explicit runtime
+extension, never enabled implicitly by a model's metadata.
+
+A **model dependency manifest** describes a graph of immutable artifacts and
+typed edges: full weights, quantized variants, adapters, tokenizer/processor,
+encoder, VAE, projector, draft weights and other runtime-declared components.
+Each artifact pins a repository revision, file identity, checksum and size.
+Each executable selection pins its runtime package and accepted runtime
+protocol. Adapter edges include exact base compatibility, ordering and strength;
+unsupported combinations fail before download. A published merged checkpoint
+is a model, not an instruction to download all ancestors and merge them.
+Hub lineage is discovery evidence and never an executable dependency recipe.
+
+App manifests gain named inference dependency slots, separate from `agent.model`.
+A slot declares its task, one exact recipe or an explicitly allowed set of
+equivalent variants, whether it is required, and the app-visible input/output
+schema. Optional features can install on first use through the same workflow.
+The app addresses a fulfilled slot, not a runtime process, install path or
+arbitrary provider credential. Standard chat/image/audio/vector operations use
+the existing inference API. A specialized operation can declare versioned,
+validated request/result schemas and stream events without granting generic
+RPC, filesystem or shell access. The platform SDK and server must cover music,
+speech and other tasks as well as chat; `ModelKind`'s picker union is not the
+universal operation vocabulary.
+
+### Resolve once, consent to exact work, record the result
+
+**Standalone model installation from Explore — decided 2026-09-20.** Runtime
+provisioning is also available without an app. Explore and local model imports
+use the same resolver, immutable installation plan, approval and receipt path.
+A direct installation has a user-library owner instead of an app dependency
+slot; it remains available to later apps and is not removed by an app uninstall.
+The receipt records its origin and explicit library reference. App dependencies
+are optional; ordinary capability-based selection, such as Ash choosing a
+compatible chat/tool model, does not require pinned dependency slots.
+
+Discovery can propose a runtime from structured Hub metadata (`library_name`,
+`pipeline_tag`, declared relationships), configuration files (`model_type`,
+`architectures`, quantization configuration, Diffusers `model_index.json`),
+file headers/layouts and adapter manifests. The runtime catalogue must declare
+support for the actual pipeline/architecture, format, quantization and components
+on this host. A library tag, file extension or generic task is insufficient:
+one Diffusers build may support Music3 but not `QwenImage21Pipeline`; two GGUF
+models may require different forks. Host-owned declarative layout rules or a
+verified dependency recipe must establish the complete artifact graph. Preparing
+a plan never executes code fetched from the model or a missing runtime package.
+
+Model-card prose and install snippets are explanatory evidence, never executable
+installation instructions. Do not infer a shell command, arbitrary `pip`
+dependency, `trust_remote_code` consent or a fork's compatibility from them.
+Custom code requires a named runtime package with checked publisher evidence
+and pinned artifacts. When metadata is incomplete or several runtimes fit,
+show the uncertainty and allow an explicit supported runtime/recipe selection;
+when none exists, explain the missing integration instead of promising that
+installing a similarly named library will make the model work.
+
+Selecting a recognized model with a missing compatible runtime prepares a
+single review: **Install runtime and download model**, showing the runtime
+publisher, origin/version, selected model variant, required components,
+download/storage costs and host compatibility. Already installed artifacts are
+reused. Download completion does not load the model or begin inference. On the
+same device the user approves this review in Server; proposals made through a
+remote platform still require approval in the inference device's Server UI.
+Plan changes, cancellation, resumability and explicit runtime-code consent obey
+the same rules as app-triggered provisioning. A compatible runtime available
+upstream but absent from the catalogue remains unsupported until packaged.
+
+**Inline converted download sources — decided 2026-09-20.** Explore's Download
+options show the original repository and its declared quantizations in a source
+selector, with variants and Download on the same model page. Show each actual
+repository/publisher; the page's title, card and breadcrumbs remain the model
+being explored. Inspect the selected source's complete layout before enabling
+Download. Installed status, byte count, companions and pull requests refer to
+that source's real model identity. Paginate large source lists and retain
+actionable metadata/network errors. Finetunes, adapters and merges remain
+explicit model-tree choices rather than silently substituting a different model.
+This UI change uses existing download adapters; runtime provisioning above
+remains planned work.
+
+```mermaid
+sequenceDiagram
+    participant U as App install UI
+    participant P as hearthp on platform PC
+    participant D as hearthd on inference PC
+    participant S as Server UI on inference PC
+    U->>P: Review app and select inference device
+    P->>D: Prepare verified dependency declaration
+    D-->>P: Immutable plan, costs and compatibility
+    P-->>U: Show resolved installation
+    U->>P: Install
+    alt Authenticated same-host administration
+        P->>D: Commit disclosed plan
+    else Granted iroh peer on another host
+        P->>D: Submit proposal
+        D-->>S: Request approval for exact plan
+        S->>D: Approve or deny locally
+    end
+    D-->>P: Durable progress or refusal
+    D-->>P: Receipt after verified installation
+    P-->>U: Enable fulfilled app functions
+```
+
+1. hearthp reads the verified app manifest before enabling its backend. It asks
+   the selected hearthd to **prepare** named dependency slots. Preparation is
+   bounded metadata resolution and reads; it cannot install or run an extension.
+2. hearthd validates the graph, detects cycles, checks supported architecture,
+   quantization and component compatibility, and compares available variants
+   with its actual OS, GPU, RAM and storage. It computes new bytes after shared
+   artifact reuse, temporary disk demand and a memory estimate with assumptions.
+   Runtime execution/probes requiring new code happen only after approval.
+3. The prepared plan pins all model and runtime digests, target endpoint,
+   requester endpoint, app ID and verified app-artifact digest, dependency slots,
+   selected variants, permissions and resource costs. It has a content hash and
+   expiry. No `main`, `latest` or mutable URL is executed after consent without
+   resolving and presenting another plan. A hash proves integrity, not trust in
+   a publisher; provenance and execution authority remain separate checks.
+4. Same-device hearthp includes this exact plan in the app Install review. The
+   authenticated local administrator commits it as part of that action. A
+   remote hearthp submits the plan for host approval, receives a pending request
+   ID, and waits. The Server UI on the target device displays and approves that
+   same hash. Its local decision endpoint is never on the iroh router.
+5. hearthd downloads, verifies, installs and probes the selected artifacts. Jobs
+   are durable, resumable and idempotent by requester/plan hash. Reconnection
+   observes the existing job rather than creating another approval or download.
+   No multi-minute HTTP request holds installation open.
+6. Success creates an **installation receipt**: exact artifacts and runtime,
+   actual target endpoint, fulfilled app slots, approval reference, verified
+   capabilities and installed status. The receipt is an inventory/binding record,
+   not a licence or a reusable authorization token. hearthp enables required
+   functions only after checking the receipt against the app's declaration.
+
+For example, a music app installed on PC A can use Music3 on that same PC after
+the local install review. If the chosen inference provider is PC B, PC A shows
+“Waiting for approval on PC B”; PC B shows the app/publisher, requesting PC A,
+runtime code to install, model components, disk/network cost and execution
+permissions. Approval starts installation on B. A's app never receives B's
+filesystem, credentials or a generic process-control API. A third laptop used
+as the desktop surface does not change whether hearthp and hearthd are local
+to each other; the authenticated backend-to-backend transport establishes it.
+
+### Lifetimes, updates and concurrency
+
+- Required dependencies leave the app visible with a specific setup state while
+  pending, denied, offline or failed; the backend cannot run the dependent
+  operation. Optional dependency failures disable only their declared features.
+  Declining an install does not silently select a different device or cloud API.
+- Shared artifacts and environments are keyed by immutable identity. Multiple
+  apps can reference them; uninstall releases references but does not remove
+  user-installed/shared models or files still used by another app or job.
+  Storage cleanup is a visible local-host action, never a remote delete grant.
+- Different runtime families, forks and versions can coexist. A receipt binds a
+  model instance to its runtime version instead of changing the global family
+  selection underneath other apps. Existing global selections remain user
+  defaults for unbound manual loads. Resource admission is centralized in
+  hearthd and accounts for all runtime processes and active jobs.
+- Host memory estimates are advisory until measured. Reserve GPU/RAM budgets,
+  honor explicit parallel/exclusive policy and show queue reasons. If the chosen
+  variant fails, report it and prepare another allowed variant for review; never
+  substitute a different model or quantization behind the app's pinned binding.
+- Updating app/runtime/model digests creates a new plan. No new bytes, executable
+  code or widened permissions on a remote device are installed under an old
+  approval. An existing fulfilled receipt can be reused without another install.
+  App updates preserve the working app and binding until required new
+  dependencies are fulfilled, then swap atomically.
+- Cancellation withdraws this request and releases its references. Shared
+  downloads needed by other approved requests continue. Revocation invalidates
+  pending/uncommitted requests and the peer's access; partially fetched bytes
+  remain inert. Running inference follows the existing revocation/cancellation
+  policy. Disk-full, checksum, network, driver and probe failures remain distinct.
+- Access tokens for gated repositories belong to the inference host's keychain.
+  The remote requester sees an actionable “sign in on the Server” state, not the
+  token. Transport disconnection is not denial, cancellation or consent.
+
+### Transport and authorization boundary
+
+Proposed contract operations are prepare, submit, read own request/receipt,
+subscribe to progress and cancel own request. Only a granted peer may propose;
+the server derives requester identity from the authenticated transport and
+checks ownership on every read/cancel. A remote app label is an attributed claim
+from that platform, not an independent authenticated principal. The server
+checks the app manifest/artifact digest and publisher evidence included in the
+plan rather than trusting caller-supplied consent facts.
+An unsigned development manifest proves only the identity of those bytes;
+the approval names it as unverified content supplied by the requesting device.
+Only independently checked publisher evidence earns a verified publisher label.
+
+Origin is determined from the bound loopback administrative channel or iroh
+peer identity, never a JSON `local` flag, URL host, machine label, private IP or
+shared account. A localhost iroh proxy remains remote. An ordinary model-use
+grant authorizes proposing work, never committing it. Host approve/deny and
+package trust decisions remain local. Queue limits, rate limits, plan expiry
+and deduplication prevent unattended peer request floods. The platform tool
+approval skip cannot approve this queue.
+
+The inference contract and the session/app API each take an explicit major
+change when their wire messages change, mirrored in Rust and TypeScript and
+rejected at handshake by older peers. No optional-field compatibility gates or
+parallel legacy provisioners are introduced. Approval and progress events use
+the existing authenticated SSE/iroh event paths and diagnostics IDs.
+
+### Build order and manual acceptance
+
+1. **Contracts and resolver [agent].** Add schemas, validator, immutable plan and
+   receipt types, SDK slot declarations and publisher tooling. Manually prepare
+   a complete Music3 graph, a base-plus-LoRA graph, Qwen Image companions and a
+   Prism fork requirement. Missing assets, cycles and wrong kernels refuse with
+   no install side effect. Author manifests for these concrete cases first.
+2. **Runtime protocol [agent].** Run one existing native engine and the managed
+   Python worker through the external adapter protocol; port remaining families
+   and delete replaced dispatch branches. Demonstrate streaming, cancel, logs,
+   crash cleanup and two families running together on this Windows machine.
+3. **Local app provisioning [agent].** Integrate prepare/commit, resumable jobs,
+   receipts, app enablement and shared references with Marketplace adoption and
+   direct/dev installs. Reuse that path for standalone Explore/import requests,
+   missing-runtime reviews and user-library receipts. Verify an ordinary chat
+   app needs no pinned recipe and a standalone model can later fulfill an app
+   dependency. Manually install a small app into a clean data root;
+   interrupt/resume it, reuse a shared model, and uninstall one of two consumers.
+4. **Remote approval [agent].** Add the restricted proposal protocol and Server
+   inbox. Verify using two distinct endpoint identities/processes: a granted
+   peer cannot install before host approval; wrong hashes, replay, wrong owner,
+   expiry, disconnect and revoked grants cannot commit or expose secrets.
+   Verify the full experience on two physical machines before calling it done;
+   localhost simulation alone does not establish device or platform behavior.
+5. **Additional packages [agent].** Publish stock and forked llama.cpp packages,
+   adapter composition, MLX packages for Apple silicon and vLLM for supported
+   Linux hosts. WSL, if supported, is an explicit managed Linux execution target,
+   not represented as native Windows vLLM. Model-specific custom code ships as
+   a named package. Verify every claimed OS/backend on actual hardware; record
+   unavailable machines in `NOT-BUILT.md` without claiming validation.
+6. **Hardware selection and specialized apps [agent].** Exercise declared
+   equivalent variants on small/large hosts, Music3's low-memory configuration,
+   and a specialized app operation. Confirm receipts preserve exact choices,
+   estimates state uncertainty, app updates preserve the old working binding,
+   and concurrent workloads cannot bypass host resource policy.
+
+Every slice keeps the existing install/inference path working and updates
+`NOT-BUILT.md` with actual manual evidence. No programmatic test suites are added.
+Universal discovery does not promise every model runs on every OS or GPU.
+
+Primary references: [Hub relationships](https://huggingface.co/docs/hub/model-cards#specifying-a-base-model),
+[PEFT composition](https://huggingface.co/docs/peft/main/en/developer_guides/lora),
+[Prism's required fork](https://huggingface.co/prism-ml/Ternary-Bonsai-2-27B-gguf#these-files-need-our-llamacpp-build),
+[MLX-LM](https://github.com/ml-explore/mlx-lm), and
+[vLLM host requirements](https://docs.vllm.ai/en/latest/getting_started/installation/gpu/).
+Standalone runtime discovery also uses the documented
+[Hub metadata fields](https://huggingface.co/docs/hub/model-cards),
+[Diffusers pipeline index](https://huggingface.co/docs/diffusers/using-diffusers/loading),
+and [Transformers custom-model configuration](https://huggingface.co/docs/transformers/custom_models).
+
+## Publisher identity and structured model details — decided 2026-09-20
+
+Standalone models, named derivatives and merges use their own publisher's
+artwork. Repackaged quantizations and adapters inherit the immediate main
+model's artwork through declared Hub lineage. A different model identity such
+as Prism's Bonsai keeps Prism's artwork even when its Hub relation says
+`quantized`. A base architecture does not choose a logo. Missing lineage keeps
+the actual publisher; it does not guess ancestry from a familiar family name.
+All surfaces consume one resolved model identity, including Explore, installed
+and loaded models, settings, previews, the installer and the platform model picker. Publisher
+avatars are fetched from Hugging Face for Hub identities. The Server caches
+resolved identities on disk; each renderer uses normal image caching. The Hub
+does not declare a universal distinct-model branding field: quantization
+inheritance requires declared lineage and preservation of the parent model's
+name, ignoring format suffixes. Distinct names retain the publisher; ambiguous
+or multiple-parent identities do not select an arbitrary ancestor. The inference
+catalogue carries this resolved identity in contract major 4, mirrored in Rust
+and TypeScript with `hearthscale/contract/4`.
+
+Explore details show labeled Parameters, Architecture and Formats values as
+compact chips, followed by a divided Capabilities row with icon-and-label chips.
+Context and ancestry remain separately labeled facts. Values come from live
+Hub GGUF/config/Safetensors metadata and declared format tags or repository
+files; unknown values stay absent. A listed format describes the repository,
+not a promise that Hearthscale has its runtime. The shared design system owns
+the details and avatar components.
+
+## Server model controls and downloadable runtimes — decided 2026-09-20
+
+**Repository families, fit guidance and observable inference — decided 2026-09-20.**
+Explore exposes the Hub's declared base-model relationships: quantizations,
+finetunes, adapters and merges, independently of direct download candidates.
+Related repositories open their own verified download options; listing a
+relationship is not a claim that an adapter can execute it. Qwen Image 2.1 quantizations run through stable-diffusion.cpp with the
+Qwen3-VL encoder and Qwen Image 2.1 VAE documented by its maintainer. Component
+sources retain their own pinned commits and checksums alongside the diffusion
+weights. The original Diffusers layout requires a pipeline implementation
+newer than the packaged 0.40.0 runtime; its model tree exposes the native
+downloads. Downloads pin and verify every required component and shard. Fit badges distinguish full GPU, partial GPU and likely
+insufficient memory, explain their model-size estimate and hardware budget, and
+remain estimates rather than admission guarantees.
+
+**Fit guidance in download menus — decided 2026-09-20.** Every download variant
+and vision-projector option shows the same green full-GPU, blue partial-GPU or
+red likely-insufficient estimate as the selected download. Unknown hardware or
+size remains explicit. Required companions count toward the estimate; until a
+vision projector is chosen, reserve the largest verifiable offered projector
+and disclose this assumption in the selected estimate's tooltip. Descriptive
+tooltips wrap within their surface. Menu estimates use a small colored icon at
+the right of each two-line row, with accessible text and the full fit label in
+a hover title. They create no extra row, focus target or clipped tooltip surface
+inside the scrolling picker.
+Download metadata uses the shared compact details layout: labeled task/runtime
+chips and component filename chips, with status messages on separate lines.
+There are no dot separators between values.
+
+The API and Surfaces pages become one API & access page: loopback credentials,
+iroh identity and grants, just-in-time loading, and server diagnostics. Requests
+record lifecycle events with request IDs across both transports. Request content
+is redacted by default; verbose diagnostics are opt-in, and authentication
+headers and credentials are never logged. A bounded live log viewer supports
+filtering, clearing and opening the log folder. Model previews show elapsed time,
+loading state, streaming text and measurable media progress, with technical
+diagnostics beneath the output. Unknown progress remains indeterminate.
+
+The Server opens at the desktop's 1360 × 860 size. Its fixed-width sidebar action
+uses the same shared component as Marketplace for every lifecycle label. Preview
+actions use the desktop settings buttons.
+
+**Hub tasks and managed Python inference — decided 2026-09-20.** Capability
+marks include the Hub's task vocabulary, independently of tools and reasoning.
+The catalogue carries all declared tasks in contract major 3, mirrored in Rust
+and TypeScript with `hearthscale/contract/3`. Recognizing a task does not claim
+that its weights can run on an installed adapter. Explore breadcrumbs name the
+selected model; their ancestor buttons use the desktop's hover plate. Model
+statistics share a row with the Hugging Face action, with download/like icons,
+the publisher mark on the left and the external-link arrow on the right.
+Settings controls use the existing flat glass style; onboarding's raised film
+does not apply to dropdowns, settings actions or selected tabs. Notes outside a
+card align with its text inset. Numeric inputs have theme-aware steppers. Explore
+sorts the combined live Hub results by the requested Hub score; curated speech
+packs occupy their own filter and never precede the sorted live results.
+
+Diffusers is a managed runtime family, downloaded on demand into an isolated
+Python environment. Its reviewed, hashed dependency locks and trusted worker
+ship as integration code; Python, PyTorch and model libraries download during
+installation. No global Python or package installation is required. Installed
+environments have independent versions and lifetimes alongside native engines.
+The MiniMax Music 3 adapter loads the repository's complete Diffusers component
+layout, pinned to one commit, without downloading the duplicate original
+checkpoint layout or executing repository Python. CUDA CPU-offload settings
+include the documented 8 GB VRAM mode; this is not an 8 GB weight download.
+Low-memory group offloading uses synchronous transfers to avoid additional
+pinned host-memory copies. Empty lyrics select the model's `[instrumental]`
+marker. Worker diagnostics go to the Server log; the UI receives the error message.
+Lyrics, musical instructions, duration, diffusion steps, guidance and seed reach
+the pipeline. Music generation is available through the authenticated audio
+API and the Server preview, returns WAV, and cancels its worker on disconnect.
+Runtime and model removal remain blocked while their work is active. Shared
+GPU execution follows the same parallel/exclusive policy as image generation.
+
+The Server follows the structure and capabilities of Bionic's local-model
+settings, inspected on the Windows host: Explore, Library, Loaded Instances,
+Local Model API, Local Model Defaults and Runtime. The implementation remains
+Hearthscale's own, with every reusable control in `packages/ui`. This decision
+supersedes the twelve-field ceiling in **Model settings**, the app-release-only
+engine policy in **Engines are versioned artefacts**, the exclusive-only image
+gate in **Residency policy**, and the earlier voice exclusion below.
+
+Library rows show the model name, task, size, format and quantization, with a
+gear for model defaults and contextual actions. Paths, catalogue
+tiers and daemon versions do not occupy the main page or repeat on each model.
+Model information belongs in details. Explore uses a compact repository list,
+one selected repository's model card and a variant picker, and distinguishes
+text, image and speech tasks before offering a download.
+
+**Model settings occupy the inner window — decided 2026-09-20.** The library
+gear opens `Server / My models / model name` inside the Server's inner window.
+The My models breadcrumb returns to the library. Loaded-model gear actions open
+the same page. Horizontal category tabs use a selected glass button, never an
+underline. Settings dropdowns, numeric inputs and file-picker buttons share a
+30 px control height and the body text size. Dropdown menus are at least as
+wide as their trigger, constrained only by the available window space. File
+pickers use the same shared settings-button tokens as the desktop settings.
+
+**Complete capability marks and runnable discovery — decided 2026-09-20.**
+Library and Explore rows show vision, tool calling and reasoning independently.
+Capability evidence comes from catalogue declarations, GGUF chat templates and
+Hugging Face tokenizer configuration and tags. The inference contract's major
+version 3 includes the reasoning flag alongside vision and tools. The default
+search queries runtime-relevant formats. Opening an original repository without
+supported files offers its declared GGUF quantizations, with the publisher
+explicitly selected before viewing that repository's download options. It does
+not download Transformers weights for llama.cpp. Explore devotes 38% of the
+inner window to its results, with aligned search, filters and row contents.
+Mixed repositories initially select main-model weights, preferring Q4_K_M
+when present. Draft weights keep their own explicitly named download options.
+
+Per-model settings separate loading, generation, prompting and modality-specific
+options. Text controls include hardware fitting, context and GPU placement,
+CPU threads, logical and physical batches, concurrent predictions, flash
+attention, KV placement and precision, unified caches, checkpoints, memory
+mapping and locking, RoPE, and supported draft-model decoding. Generation
+defaults cover sampling, repetition penalties, response limits, stop strings,
+reasoning and seeds. Prompt defaults include the system prompt and a template.
+Every setting reaches the engine, is validated before saving, and states its
+dependency or incompatibility. A blank override means inheritance; reset
+removes the override. Reads expose catalogue, saved and effective values.
+Saved defaults fill absent request values; an explicit caller value wins.
+Runtime-owned network, authentication and tool-execution flags are not editable.
+The supported controls also cover structured output and grammar, logit bias and
+probabilities, thinking/template parameters, vision token limits and sliding-window
+cache settings. They remain typed and validated against the selected runtime;
+an arbitrary command-line override is not exposed. Vision previews accept an
+image with the prompt and use the same image-content request path as callers.
+The image-describer helper chooser includes installed chat, utility and vision
+models with image-input capability; a catalogue role alone does not establish
+or exclude that capability.
+
+Context planning describes the capacity of one request. An explicit context
+length sets the runtime's total token pool; separate KV caches divide that
+pool among parallel slots, while unified caches share it. Before automatic
+fitting, planning uses the configured minimum context, bounded by the model's
+training context. The fitting minimum is per request. Once loaded, the
+runtime's measured per-slot context replaces the planning value. The Server
+must not advertise an unmeasured full model context as fitted capacity.
+Disabling unified KV requires an explicit parallel-request count: the supported
+llama server's automatic slot mode enables unified KV regardless of an explicit
+off flag. Validation rejects that contradictory combination instead of saving
+a setting the engine will ignore.
+
+Embedding and reranking are separate model tasks. Repository task and tags,
+architecture metadata and explicit asset roles establish the task; a GGUF
+suffix does not establish chat capability. The selected llama runtime loads
+these models with its supported embedding or reranking mode. Authenticated
+`/v1/embeddings` and `/v1/rerank` routes and task-specific Server previews are
+their callers. They do not enter the chat picker. This replaces the embeddings
+deferral below. Image defaults also expose supported CPU offloading and VAE
+tiling, so memory use can be adjusted without changing runtime arguments by hand.
+
+The inference contract is major version 3, with `hearthscale/contract/3` as
+its iroh ALPN. Its expanded model-role union is a breaking change; older peers
+must fail visibly instead of interpreting non-chat models as chat. Rust and
+TypeScript use the same version, roles and transport identifier.
+The desktop checks discovery again before a delayed Server launch, so a Server
+started during the retry interval is attached instead of duplicated. Quitting
+the desktop prevents a pending launch from starting afterward.
+
+Runtime families are trusted adapters in `hearthd`; downloadable release records
+are data. The Runtime page fetches upstream release metadata for these adapters,
+offers compatible platform/backend/build choices in dropdowns, downloads optional
+builds on request, verifies the published SHA-256 and records installed builds and the
+selection independently of the application version. The embedded engine set
+provides initial recommendations, installed automatically on first boot when
+the selected default runtimes are missing. Refresh errors remain visible and leave the
+last successfully read catalogue identifiable. An installed build is retained
+until explicitly removed. Switching or removal cannot interrupt an active
+request, and a selected build's actual supported options are checked before it
+is used. An unsupported setting fails visibly; it is never silently dropped.
+
+Text, diffusion and speech adapters have separate child-process lifetimes.
+Parallel modality execution is supported; the host offers parallel or exclusive
+GPU scheduling and reports engine memory failures honestly. CPU speech does not
+evict GPU text. A running job keeps its runtime until completion or cancellation.
+Speech transcription and synthesis belong in `hearthd`, served on authenticated
+audio routes with managed whisper.cpp and sherpa-onnx executables and explicit
+model assets. No voice UI outside the Server or OS-wide dictation is implied.
+
+Model import uses the repository's task, tags and supported asset layouts;
+a `.gguf` suffix alone does not make a model text, and `.safetensors`
+alone does not make it an image model. Each downloadable variant has its own
+identity. Models requiring multiple assets name those assets and their roles;
+an incomplete or unsupported model is refused with the reason. Adding another
+runtime means a real adapter, lifecycle and request mapping, not an inert row.
+Repositories with several vision projectors expose a companion picker. The
+chosen projector is part of the pinned, verified manifest and model identity;
+the Server does not guess which alternative the user intended. Auxiliary
+speculative-decoding weights have an explicit draft task and supported method.
+They download through Explore and appear in the library and compatible draft
+pickers, but cannot be loaded or requested as standalone chat models. Inline
+methods that use the target model's own weights do not require a draft import.
+Pending downloads retain their model manifest and intent across a Server restart,
+including models discovered online. Automatic resume applies to interrupted
+downloads; a cancelled download stays cancelled until explicitly retried.
+Large assets transfer in bounded HTTP byte ranges. Each range must match its
+announced offset and length; only a complete, SHA-256-verified file is promoted.
+An idle network transfer fails visibly and preserves its resumable partial.
+
+Verification is on the real host and through the real UI, with the repo's
+typecheck, lint, build and Cargo checks. There are no programmatic tests.
+Platform-specific capabilities and anything not yet exercised are recorded in
+`NOT-BUILT.md`; a broad runtime design is not a claim that every model format
+or every upstream experimental feature already works.
+
+Research sources for this decision: Bionic's running Windows UI; LM Studio's
+[configuration schema](https://github.com/lmstudio-ai/lmstudio-js/blob/main/packages/lms-kv-config/src/schema.ts)
+and [runtime download command](https://github.com/lmstudio-ai/lms/blob/main/src/subcommands/runtime/get.ts);
+llama.cpp's [server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server)
+and [preset implementation](https://github.com/ggml-org/llama.cpp/blob/master/common/preset.cpp);
+its [speculative method and GGUF detection](https://github.com/ggml-org/llama.cpp/blob/b10825/common/speculative.cpp)
+and [architecture names](https://github.com/ggml-org/llama.cpp/blob/b10825/src/llama-arch.cpp);
+the [whisper.cpp command line](https://github.com/ggml-org/whisper.cpp/tree/master/examples/cli);
+and sherpa-onnx's [pretrained speech models](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/index.html).
+Music integration follows the [MiniMax Music 3 model card](https://huggingface.co/MiniMaxAI/MiniMax-Music3),
+[Diffusers 0.40.0 pipeline documentation](https://huggingface.co/docs/diffusers/v0.40.0/api/pipelines/minimax_music3),
+and [group-offload memory guidance](https://huggingface.co/docs/diffusers/v0.40.0/optimization/memory).
+Task labels follow the official [Hub task registry](https://github.com/huggingface/huggingface.js/blob/main/packages/tasks/src/pipelines.ts).
+These describe upstream behavior, not a promise of support for every option.
+
+## Import GGUF files from this computer — decided 2026-09-20
+
+My models accepts GGUF weights already present on the Server computer through
+a native file picker. An optional vision projector is selected explicitly;
+the Server does not search neighboring folders or guess a companion. The
+authenticated, loopback-only `/local` administration plane owns inspection
+and import. A remote inference peer cannot name host files or invoke this
+operation. This completes the local-library workflow alongside Explore's
+verified downloads, as described by LM Studio's
+[local model import](https://lmstudio.ai/docs/app/advanced/import-model).
+
+The Server reads the actual GGUF metadata and tensor layout to determine the
+supported task, including auxiliary draft methods. A file extension or a name
+does not establish capability. Unsupported, incomplete or conflicting layouts
+fail with a useful reason. Draft weights remain library-only companions;
+projectors cannot become standalone models. A selected projector participates
+in the imported model's identity.
+For split GGUF weights, selecting the first shard identifies the complete
+declared sibling set in the same folder. Inspection combines metadata and
+tensor evidence from that set; a missing or conflicting shard refuses import.
+
+Import copies the selected files into managed model storage and leaves the
+source files untouched. It hashes and validates the copied content, checks
+available space and commits the model manifest only after every required file
+has completed successfully. The UI exposes progress, failure and cancellation
+for the copy operation. Cancellation or failure must not leave a partially
+imported model available for loading. The runtime is selected separately, and
+importing files does not load the model. Removing an imported model deletes
+the managed copy, never its original source.
+The local source paths belong only to the durable administrative import intent.
+An import interrupted by shutdown resumes at startup; an explicitly cancelled
+import waits for Resume. Retrying copies all selected files again and
+checks their source sizes and modification times before and after copying. Sources
+are not inference-contract data and cannot become remote download URLs.
+
 ---
 
 ## The ask
@@ -32,16 +643,16 @@ against the tree at `f7fbde2`.
 
 `hearthd` is a llama.cpp supervisor with two engines and three models.
 
-| Piece | File | What it does today |
-| --- | --- | --- |
-| Catalogue | `manifest.rs:43-45` | `include_str!("../manifest.json")` — the model set is compiled into the binary. Three rows: `qwen3-4b` (chat), `qwen3-0.6b` (utility), `sd15` (image). |
-| Engines | `engine.rs:16`, `sd.rs:14` | `LLAMA_TAG = "b10453"` and `SD_TAG = "master-820-de298c2"`, pinned as GitHub release zips with sha256, downloaded on first run into `engines\llama-b10453-<backend>\`. Nothing ships in an installer; `tauri.conf.json` has `bundle.active: false`. |
-| Spawn | `engine.rs:105-148` | One `llama-server.exe` child per resident model: `-m <gguf> -a <id> --host 127.0.0.1 --port <free> -c <ctx> -ngl 999 --jinja`, stdout and stderr to `Stdio::null()`, health polled 600 × 200 ms. |
-| Residency | `state.rs:19-28, 153-256` | `Slot { Cold, Downloading, Loading, Resident { proc, last_used, active } }`; `evict_to_fit` sums the hand-written `vram_bytes` of resident slots against `probe.vram_bytes - 1 GiB` and evicts least-recently-used idle slots. |
-| Probe | `probe.rs:20-42` | `nvidia-smi` gives CUDA and real VRAM; anything else gives Vulkan and **an assumed 8 GiB**. |
-| Images | `sd.rs:49-52, 73-114` | CUDA-only, skipped with a warning on other backends; a transient `sd*.exe` per request, `--steps 20 --type f16`, 512×512 default, one PNG through `%TEMP%\hearthscale-<pid>.png`. |
-| Routes | `server.rs:18-53` | Contract router (`/hello`, `/control/{bundle,models,downloads,health,endpoint,load,evict,pull,provider/key}`, `/v1/{models,chat/completions,images/generations}`) served on loopback **and to every granted iroh peer**; a local router (`/local/*`) on loopback only. |
-| Transport | `iroh_srv.rs`, `grants.rs` | iroh endpoint, ALPN `hearthscale/contract/0`, standing grants by endpoint id, a native consent dialog in the Tauri shell. |
+| Piece     | File                       | What it does today                                                                                                                                                                                                                                                     |
+| --------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Catalogue | `manifest.rs:43-45`        | `include_str!("../manifest.json")` — the model set is compiled into the binary. Three rows: `qwen3-4b` (chat), `qwen3-0.6b` (utility), `sd15` (image).                                                                                                                 |
+| Engines   | `engine.rs:16`, `sd.rs:14` | `LLAMA_TAG = "b10453"` and `SD_TAG = "master-820-de298c2"`, pinned as GitHub release zips with sha256, downloaded on first run into `engines\llama-b10453-<backend>\`. Nothing ships in an installer; `tauri.conf.json` has `bundle.active: false`.                    |
+| Spawn     | `engine.rs:105-148`        | One `llama-server.exe` child per resident model: `-m <gguf> -a <id> --host 127.0.0.1 --port <free> -c <ctx> -ngl 999 --jinja`, stdout and stderr to `Stdio::null()`, health polled 600 × 200 ms.                                                                       |
+| Residency | `state.rs:19-28, 153-256`  | `Slot { Cold, Downloading, Loading, Resident { proc, last_used, active } }`; `evict_to_fit` sums the hand-written `vram_bytes` of resident slots against `probe.vram_bytes - 1 GiB` and evicts least-recently-used idle slots.                                         |
+| Probe     | `probe.rs:20-42`           | `nvidia-smi` gives CUDA and real VRAM; anything else gives Vulkan and **an assumed 8 GiB**.                                                                                                                                                                            |
+| Images    | `sd.rs:49-52, 73-114`      | CUDA-only, skipped with a warning on other backends; a transient `sd*.exe` per request, `--steps 20 --type f16`, 512×512 default, one PNG through `%TEMP%\hearthscale-<pid>.png`.                                                                                      |
+| Routes    | `server.rs:18-53`          | Contract router (`/hello`, `/control/{bundle,models,downloads,health,endpoint,load,evict,pull,provider/key}`, `/v1/{models,chat/completions,images/generations}`) served on loopback **and to every granted iroh peer**; a local router (`/local/*`) on loopback only. |
+| Transport | `iroh_srv.rs`, `grants.rs` | iroh endpoint, ALPN `hearthscale/contract/0`, standing grants by endpoint id, a native consent dialog in the Tauri shell.                                                                                                                                              |
 
 The whole daemon is Windows-only: `.exe` names, `%LOCALAPPDATA%` with `expect`,
 `nvidia-smi`, `COMPUTERNAME`, win-x64-only asset tables.
@@ -148,17 +759,17 @@ datacenter engines, a 1–4B tier and "detecting and tunneling existing runtimes
 
 ## What we copy, and from whom
 
-| Source | Licence | What we copy | What we do not |
-| --- | --- | --- | --- |
-| **llama.cpp** (`ggml-org/llama.cpp`) | MIT | The engine binaries themselves, and — new since `hearthd` was written — **router mode** (`--models-dir`, `--models-preset`, `--models-max`, `--no-models-autoload`, `GET /models`, `POST /models/load\|unload`, `GET /models/sse`), **`--fit`** automatic memory fitting (on by default, 1024 MiB margin), **`llama-fit-params`** as a pre-load estimator, `--cache-ram`, and the `libmtmd` multimodal content parts. | `--tools` and `--mcp-servers-config`: a filesystem path that bypasses our permission model. Both stay off. `--sleep-idle-seconds`: the engine's idle sleep knows nothing about provenance or pinning, and two unload mechanisms for one job is one too many — D3's sweeper is the only one. |
-| **stable-diffusion.cpp** (`leejet`) | MIT | The `sd-cli` child-process model we already use, widened to the Vulkan, CPU and macOS-arm64 builds that now exist. It is also the only realistic local **video** runtime (Wan 2.2, LTX-2.5). | The `sd-server` variant and the `diffusion-rs` crate: 11k downloads, no benefit over a child process. |
-| **whisper.cpp** (`ggml-org`) | MIT | **Nothing at launch: no transcription engine ships** (decided 2026-09-05). Kept for the day voice returns: `whisper-server` launched with `--request-path /v1/audio --inference-path /transcriptions`, which is literally OpenAI-shaped, and an 8.4 MB CPU zip against 671 MB for the CUDA one. It publishes no macOS CLI or server and no Windows arm64 asset, so it would cost two of the four platforms. | Everything, at launch. When voice returns: not the CUDA build, not `whisper-rs` in-process FFI (it would put a C++ crash inside the daemon), not the built-in Silero VAD, and not Parakeet. |
-| **LM Studio** — `lmstudio-js`, `lms` | **MIT**, © 2025 Element Labs Inc. / © 2024 LM Studio. The desktop app and `llmster` are closed; the docs repo has no LICENCE, so its prose is not reusable. | Read for exact names, types, defaults and bounds, then **re-implemented in Rust**: the five-field public load contract (`context_length`, `eval_batch_size`, `flash_attention`, `num_experts`, `offload_kv_cache_to_gpu`), `echo_load_config`, the library layout `<publisher>/<model>/<file>`, one document carrying library **and** `loaded_instances`, the `variants`/`selected_variant` and `model@quant` shape, `capabilities` as data on the model, JIT loading with idle TTL and auto-evict, **provenance decides lifetime** (a model the user loaded is permanent; a model an app caused to load is disposable), `--estimate-only` before a load, the engine record `{ name, version, engine, platform, cpu, gpu, supportedModelFormatNames }` with an engine selection map — which we key by engine kind rather than by format, for D4's reason — the `lms runtime survey` incompatibility enum, and the declarative `dependencies: [{ key, condition }]` that greys a field out until its prerequisite holds. | `model.yaml` / modelyaml.org (Draft status, a third-party spec inside our data model); presets published to a hub; the ~60-knob settings panel in full; speculative decoding at launch (LM Studio still marks all of it `@experimental`); multiple loaded instances of one model; "Serve on Local Network" (our remote path is iroh with pairing, not an open bind). |
-| **Ollama** | MIT | Two ideas: `keep_alive` semantics (a duration, `0` to unload now, negative to pin), and the OOM ladder (retry once with a smaller context, then evict all and retry once). The detection probe itself is category 02's, not this plan's — D1. | Its registry, its Modelfile, its blob store, and its `findRunnerToUnload` ordering. Plain LRU by last use is easier to explain and no worse. |
-| **LM Studio Bionic** | Closed | The **idea only**: one setting picks a model that processes images for a text-only primary. Shipped 2026-08-27 in Bionic 1.1.0 ("Vision subagents for letting text-only models understand images"), in the same release as images in tool-call results. | Any code. |
-| **opencode-eyesight**, **pi-image-subagent** (MIT), **Open WebUI issue #16864** | MIT / a proposal | The mechanism of the same idea, verified in readable code: fire only when the active model lacks vision; use the accompanying user text as context; cache per image + context + model; cap the description; a reprocess action. | Open WebUI's code (its own licence and stack), and the "tell the model images are transcribed" nudge, which invites more image-returning tool calls. |
-| **Kokoro-82M** (Apache-2.0) on **sherpa-onnx** (Apache-2.0) | Apache-2.0 | The text-to-speech pair, if and when speech ships. | `OHF-Voice/piper1-gpl` — **GPL-3.0**; it must not be linked into a proprietary desktop app. Piper *voices* played through sherpa-onnx are fine. |
-| **MLX / mlx-lm** | MIT | Nothing yet. Measured: MLX beats llama.cpp Metal 1.4–3× on generation and Apple's own M5 figures show 4.06× time-to-first-token — but prefill is MLX's weak spot, the API is still moving, and driving it means either a Python runtime or an unofficial Rust binding. | Everything, at launch. **Decided 2026-09-05: no MLX at launch.** llama.cpp `bin-macos-arm64` with Metal is the Apple silicon engine, and MLX stays in Deferred behind the sharper trigger written there. This is Simon's own bullet and the answer is against it, so it is written plainly rather than left as a silent no. |
+| Source                                                                          | Licence                                                                                                                                                     | What we copy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | What we do not                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **llama.cpp** (`ggml-org/llama.cpp`)                                            | MIT                                                                                                                                                         | The engine binaries themselves, and — new since `hearthd` was written — **router mode** (`--models-dir`, `--models-preset`, `--models-max`, `--no-models-autoload`, `GET /models`, `POST /models/load\|unload`, `GET /models/sse`), **`--fit`** automatic memory fitting (on by default, 1024 MiB margin), **`llama-fit-params`** as a pre-load estimator, `--cache-ram`, and the `libmtmd` multimodal content parts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `--tools` and `--mcp-servers-config`: a filesystem path that bypasses our permission model. Both stay off. `--sleep-idle-seconds`: the engine's idle sleep knows nothing about provenance or pinning, and two unload mechanisms for one job is one too many — D3's sweeper is the only one.                                 |
+| **stable-diffusion.cpp** (`leejet`)                                             | MIT                                                                                                                                                         | The `sd-cli` child-process model we already use, widened to the Vulkan, CPU and macOS-arm64 builds that now exist. It is also the only realistic local **video** runtime (Wan 2.2, LTX-2.5).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | The `sd-server` variant and the `diffusion-rs` crate: 11k downloads, no benefit over a child process.                                                                                                                                                                                                                       |
+| **whisper.cpp** (`ggml-org`)                                                    | MIT                                                                                                                                                         | **Revised 2026-09-20:** managed `whisper-cli` CPU processes behind the authenticated transcription route; release discovery offers packages for the host architecture. sherpa-onnx supplies a separate ONNX adapter.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | In-process C++ FFI, built-in Silero VAD, Parakeet and live microphone capture are not implemented.                                                                                                                                                                                                                          |
+| **LM Studio** — `lmstudio-js`, `lms`                                            | **MIT**, © 2025 Element Labs Inc. / © 2024 LM Studio. The desktop app and `llmster` are closed; the docs repo has no LICENCE, so its prose is not reusable. | Read for exact names, types, defaults and bounds, then **re-implemented in Rust**: the five-field public load contract (`context_length`, `eval_batch_size`, `flash_attention`, `num_experts`, `offload_kv_cache_to_gpu`), `echo_load_config`, the library layout `<publisher>/<model>/<file>`, one document carrying library **and** `loaded_instances`, the `variants`/`selected_variant` and `model@quant` shape, `capabilities` as data on the model, JIT loading with idle TTL and auto-evict, **provenance decides lifetime** (a model the user loaded is permanent; a model an app caused to load is disposable), `--estimate-only` before a load, the engine record `{ name, version, engine, platform, cpu, gpu, supportedModelFormatNames }` with an engine selection map — which we key by engine kind rather than by format, for D4's reason — the `lms runtime survey` incompatibility enum, and the declarative `dependencies: [{ key, condition }]` that greys a field out until its prerequisite holds. | `model.yaml` / modelyaml.org (Draft status, a third-party spec inside our data model); presets published to a hub; multiple loaded instances of one model; "Serve on Local Network" (our remote path is iroh with pairing, not an open bind).                                                                               |
+| **Ollama**                                                                      | MIT                                                                                                                                                         | Two ideas: `keep_alive` semantics (a duration, `0` to unload now, negative to pin), and the OOM ladder (retry once with a smaller context, then evict all and retry once). The detection probe itself is category 02's, not this plan's — D1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Its registry, its Modelfile, its blob store, and its `findRunnerToUnload` ordering. Plain LRU by last use is easier to explain and no worse.                                                                                                                                                                                |
+| **LM Studio Bionic**                                                            | Closed                                                                                                                                                      | The **idea only**: one setting picks a model that processes images for a text-only primary. Shipped 2026-08-27 in Bionic 1.1.0 ("Vision subagents for letting text-only models understand images"), in the same release as images in tool-call results.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Any code.                                                                                                                                                                                                                                                                                                                   |
+| **opencode-eyesight**, **pi-image-subagent** (MIT), **Open WebUI issue #16864** | MIT / a proposal                                                                                                                                            | The mechanism of the same idea, verified in readable code: fire only when the active model lacks vision; use the accompanying user text as context; cache per image + context + model; cap the description; a reprocess action.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Open WebUI's code (its own licence and stack), and the "tell the model images are transcribed" nudge, which invites more image-returning tool calls.                                                                                                                                                                        |
+| **Kokoro-82M** (Apache-2.0) on **sherpa-onnx** (Apache-2.0)                     | Apache-2.0                                                                                                                                                  | **Revised 2026-09-20:** downloaded complete voice packs and managed sherpa-onnx speech synthesis; VITS voices use the same runtime family.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `OHF-Voice/piper1-gpl` — **GPL-3.0**; it must not be linked into a proprietary desktop app. Piper _voices_ played through sherpa-onnx are fine.                                                                                                                                                                             |
+| **MLX / mlx-lm**                                                                | MIT                                                                                                                                                         | Nothing yet. Measured: MLX beats llama.cpp Metal 1.4–3× on generation and Apple's own M5 figures show 4.06× time-to-first-token — but prefill is MLX's weak spot, the API is still moving, and driving it means either a Python runtime or an unofficial Rust binding.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Everything, at launch. **Decided 2026-09-05: no MLX at launch.** llama.cpp `bin-macos-arm64` with Metal is the Apple silicon engine, and MLX stays in Deferred behind the sharper trigger written there. This is Simon's own bullet and the answer is against it, so it is written plainly rather than left as a silent no. |
 
 Verified against primary sources by the researchers: every llama.cpp flag,
 route and asset name; the LM Studio field names, defaults and bounds; the
@@ -229,9 +840,9 @@ free, a real loading-progress signal, a sleeping state, per-model presets and
 crash isolation per model that we do not have to write.
 
 The split is clean and matches §10 word for word: **the residency plan is
-`hearthd`'s, the memory arithmetic is the engine's.** `hearthd` decides *what
-should be resident*; `--fit` decides *whether it fits and what overflows to
-CPU*, measured against free device memory rather than our hand-written guess.
+`hearthd`'s, the memory arithmetic is the engine's.** `hearthd` decides _what
+should be resident_; `--fit` decides _whether it fits and what overflows to
+CPU_, measured against free device memory rather than our hand-written guess.
 
 ### D3. Residency policy: provenance decides lifetime.
 
@@ -346,126 +957,66 @@ per-model default or sent on the request, which does not fit, answers
 Silently loading 4096 when the user asked for 32768 and reporting success would
 be an invented default hiding the user's input, and §15 rule 18's opposite.
 
-### D4. Engines are versioned artefacts, surveyed and selected — not a constant.
+### D4. Engines are versioned artefacts, surveyed and selected
 
-`LLAMA_TAG` and the `Backend` enum go. In their place, an engine record copied
-from LM Studio's shape:
+**Revised 2026-09-20.** Runtime builds are downloaded independently of the
+application release. An engine record identifies its family, upstream build
+and tag, platform, CPU architecture, acceleration backend, supported formats
+and roles, managed directory and checksummed release assets. Installation
+records also expose compatibility, supported options and values, progress and
+failures. No record points to a bundled engine directory.
 
-```jsonc
-// <data>/inference/engines/engines.json
-{ "installed": [
-    { "name": "llama.cpp-win-x64-vulkan", "engine": "llama.cpp",
-      "build": "b10816", "upstreamTag": "v0.4.0",
-      "platform": "win32", "cpu": { "arch": "x64" },
-      "gpu": { "make": null, "framework": "Vulkan" },
-      "formats": ["gguf"], "roles": ["text", "vision"],
-      "root": "bundle",                         // bundle | data
-      "path": "llama.cpp-b10816-win-x64-vulkan",
-      "sha256": "…", "bytes": 36700160 } ],
-  "selected": { "llama.cpp": "llama.cpp-win-x64-vulkan@b10816",
-                "stable-diffusion.cpp": "stable-diffusion.cpp-win-x64-vulkan@master-841-6b3edaa" } }
-```
+`<data>/inference/engines/engines.json` records installed builds, the selected
+build for each family and requested installs. `runtime-catalog.json` keeps the
+last successfully read release records. The selected value is
+`<name>@<build>`, keyed by engine family: `llama.cpp`, `stable-diffusion.cpp`,
+`whisper.cpp` or `sherpa-onnx`. A family can serve several formats and tasks.
+Adding a family requires a trusted adapter, model-layout validation and request
+mapping as well as its catalogue records.
 
-**`selected` is keyed by engine kind, not by format.** A model's `model.json`
-carries `engine`, and that name picks the row: `llama.cpp` and
-`stable-diffusion.cpp`, which are the two kinds that ship. One engine kind can
-serve several formats and several roles — `llama.cpp` runs GGUF text and GGUF
-vision — so keying by format would need one entry per format for the same
-choice. **A new runtime is one more row and one more `selected` key**, per
-platform, plus the file-extension rule in D5 that points a model at it: adding
-`whisper.cpp`, or any engine after it, costs an entry in `engines.json`, not a
-redesign. `build` is the
-upstream build id llama.cpp actually publishes (`b10816`), and `upstreamTag` is
-its semver pointer tag (`v0.4.0`, whose only asset is a `nightly-tag.txt` naming
-the build). We publish no version number of our own for someone else's binary.
+The runtime survey reports compatibility with an explicit reason:
+`compatible`, `gpuRequiredButNoneFound`, `gpuDriverUnsupported`,
+`noSupportedGpus`, `invalidCpuInstructionSetExtensions`, `incompatiblePlatform`,
+`missingLibraries` or `errorSurveyingHardware`. A selected build that becomes
+incompatible remains identifiable and fails visibly; there is no silent switch
+to another backend. An active request prevents switching or removing its runtime.
 
-A hardware **survey** at first run (and on demand) reports per-engine
-compatibility with LM Studio's status enum re-implemented — `compatible`,
-`gpuRequiredButNoneFound`, `gpuDriverUnsupported`, `noSupportedGpus`,
-`invalidCpuInstructionSetExtensions`, `incompatiblePlatform`, `missingLibraries`,
-`errorSurveyingHardware`. The dashboard shows the reason, never a shrug.
+**No engine binary ships in either installer.** The embedded `engine-set.json`
+contains initial recommendations. First boot selects and downloads the
+recommended builds for the host; optional builds download when requested. All
+builds live below the inference data root. The combined client install and the
+Server-only install use this same policy; category 10 owns their packaging.
 
-**A selection that surveys incompatible fails loudly; nothing descends
-silently.** The engine record keeps its `selected` entry and gains
-`status: { state, reason }` from the survey. When the selected engine is not
-`compatible`: the Runtime page states the engine, the reason and the compatible
-engines beside it; the log records it once; and a request needing that engine
-answers `engine_failed` naming the reason. The selection changes only as a
-recorded act — the user picking another row, or the installer's first-run
-selection on a fresh install. A silent descent to another backend would be a
-fallback branch keeping a broken selection alive, which rule 3 forbids.
+The initial recommendations are:
 
-**What ships in the installer, and what downloads** (decided 2026-09-05, Q99).
-The installer carries the default engine set for the platform, because a first
-run must fetch nothing more, and because the defaults are small. **A shipped
-engine lives inside the app bundle**: `resources/inference/engines/`, staged as
-`extraResources` and signed in the same pass as everything else in the tree, so
-there is one installer, one signed set, and no program folder of its own — plan
-10 owns the packaging and deletes the three program folders §3.5 names. Only an
-**optional pack the user chose to download** — the CUDA and ROCm packs — lands
-in the data root, beside `engines.json`, because an uninstaller never touches a
-data root and 645 MB left behind for ever is the exact defect that rule was
-written about. `engines.json` records both roots, each row carrying
-`root: "bundle" | "data"`, and `selected` may name a row in either. The two roots
-are named `bundle` and `data`; category 10 resolves `bundle` to
-`<resourcesPath>/inference/engines` in a packaged install.
+| Platform      | Language and vision | Image generation            |
+| ------------- | ------------------- | --------------------------- |
+| Windows x64   | llama.cpp Vulkan    | stable-diffusion.cpp Vulkan |
+| Windows arm64 | llama.cpp CPU       | No recommended image build  |
+| macOS arm64   | llama.cpp Metal     | stable-diffusion.cpp Metal  |
+| Linux x64     | llama.cpp Vulkan    | stable-diffusion.cpp Vulkan |
 
-*2026-09-15:* **superseded.** No engine ships in a package. Every row lives in
-the data root; `engine-set.json` marks the row a machine of each architecture
-takes for a kind `default`, and the daemon fetches the default rows it lacks on
-its first boot, on every platform, before its text engine starts. The bundle
-root carries the catalogue alone. The pins, the checksums and "engines move
-with the app version" stand. `OPEN-QUESTIONS.md`, "The engines download at
-install, pinned per release".
+Runtime refresh discovers additional compatible upstream builds, including
+whisper.cpp transcription and sherpa-onnx transcription and speech synthesis.
+Backend choices depend on the release assets and host architecture. This table
+is an initial recommendation set, not a permanent runtime inventory or a claim
+that every listed platform has been exercised. `NOT-BUILT.md` records the
+Windows verification and the remaining platform checks. macOS x64 and Linux
+arm64 product support remain in Deferred.
 
-**All four rows ship at launch** (decided 2026-09-05: Windows, macOS and Linux
-are launch platforms). One row per platform per role, and the roles a platform
-cannot serve are named rather than left blank:
+**Model storage and runtime installation are separate.** Supported weights may
+be downloaded or imported before their runtime is installed. Explore does not
+block a valid file set merely because its engine is absent. Loading, generation
+and previews require a selected compatible runtime and report the missing
+requirement. Unsupported model layouts still fail before import or download.
 
-| Platform | Text (llama.cpp) | Image (stable-diffusion.cpp) |
-| --- | --- | --- |
-| Windows x64 | Vulkan 35 MB, in the installer; CUDA 12.4 + cudart **645 MB** as an offered pack when the survey finds an NVIDIA GPU | Vulkan 39 MB, in the installer |
-| Windows arm64 | CPU arm64 12 MB, in the installer. **No Vulkan arm64 build exists**; `llama-b*-bin-win-opencl-adreno-arm64.zip` (13 MB) is the only accelerated option and it is Adreno-only | **none — no arm64 `sd-cli` asset exists.** Image generation does not exist on this platform |
-| macOS arm64 | macOS arm64 with Metal 11 MB, in the installer | macOS arm64 50 MB, in the installer |
-| Linux x64 | Vulkan 34 MB, in the installer; ROCm 218 MB as an offered pack when the survey finds an AMD GPU | Vulkan 46 MB, in the installer |
-
-There is no transcription column, because **no transcription engine ships** —
-D11. When one does, it is one more engine kind, one more row per platform, and
-a third column.
-
-**Four rows is the whole list. macOS x64 and Linux arm64 are out of scope**, and
-the installer says so rather than offering an install that surveys incompatible:
-Intel Macs are behind Apple's own transition and the Metal engine is arm64 only,
-and an arm64 Linux desktop is not a machine this product is built for, though
-llama.cpp publishes assets for it. Both are in Deferred with their trigger.
-
-**The engines belong to the server side of the product, and both downloads carry
-them** (decided 2026-09-06). There are two install shapes: the all-in-one
-download (client, `hearthp` and `hearthd`), which carries the engine set once,
-and **Hearthscale Server**, which carries it alone — `hearthd`, the dashboard
-shell of D12 and the engine set, with no client, its own tray and its own
-uninstall entry over the `inference` data root. Both are built and signed in one
-release run, so the version and the signed set stay one. Category 10 owns the
-packaging and what each download is called; the engine table above is the same
-table for both.
-
-**A missing engine arm is stated, never discovered.** The catalogue refuses to
-offer a model whose engine does not exist on this machine: `GET /control/models`
-marks the row `state: "unavailable"` with `reason: "engine_absent"` and the
-engine kind, `POST /local/models/pull` refuses it with the same code, Explore
-greys it with the reason, and the Runtime page lists the roles this platform has
-and the roles it does not. This is the repair for today's defect 10, where a
-Vulkan machine downloads a CUDA-only image model.
-
-**Engines move with the app version. There is no second update channel.** The
-engine set and the optional packs are part of the release's signed set, agreed
-across the platform and inference repositories by the release script (§3.5),
-enumerated and verified inside the shipped bundle (§15 rule 13), and served from
-the existing download endpoints (§11). A llama.cpp update therefore ships as an
-app update, and `engines.json` records what this install has rather than what a
-remote index offers. Category 10 owns mirroring the upstream binaries into the
-release at build time, so a user's first run never depends on GitHub and a rate
-limit is never a failed install.
+The Runtime page refreshes upstream metadata, verifies published archive
+SHA-256 digests and installs selected builds. Installed manifests persist
+independently of the remote catalogue, so refreshing cannot remove a working
+build. Removing the selected build clears that family's selection and does not
+cause reinstallation at restart. Progress, compatibility and upstream failures
+remain visible. The dated **Server model controls and downloadable runtimes**
+decision above owns this policy.
 
 ### D5. The model library on disk
 
@@ -475,12 +1026,12 @@ cheap idea:
 ```
 <install>\resources\inference\
   hearthd.exe, the Server app
-  engines\<engine>-<build>-<platform>-<accel>\          llama-server, llama-fit-params, sd-cli
-  catalog.json                                          the curated set of this release
+  catalog.json                                         the curated set of this release
 
 %LOCALAPPDATA%\Hearthscale\inference\
-  engines\<engine>-<build>-<platform>-<accel>\          downloaded optional packs only (CUDA, ROCm)
-  engines\engines.json                                  every row, its root, and `selected`
+  engines\<runtime-directory>\                         every downloaded runtime build
+  engines\engines.json                                 installed builds, selections, requested installs
+  engines\runtime-catalog.json                         cached upstream release records
   models\
     hearthscale\qwen3-4b\
       Qwen3-4B-Q4_K_M.gguf
@@ -490,59 +1041,78 @@ cheap idea:
       mmproj-model-f16.gguf                              projector beside its weights
       model.json
     stable-diffusion-v1-5\sd-1-5\v1-5-pruned-emaonly.safetensors + model.json
+    local\<import-id>\                                  imported GGUF files and model.json
     .partial\<sha256>.part                               resumable, hashed before it lands
-  settings.json          keepAlive, maxLoaded, port, engine selection, autostart,
-                         JIT, renderGateSeconds, visionModel
+  settings.json          loading, memory and scheduling policy, visionModel
+  model-settings.json    per-model overrides
+  download-intents.json  durable downloads and local import requests
   hearthscale.ini        the router preset, written from model.json
   device.key, client.key, grants.json, knocks.json
-  logs\hearthd-*.log     rotating, §3.4
+  logs\hearthd.log       rotating, §3.4
 ```
 
 There is one program folder for the family and it is category 10's; the
 inference tree is a directory inside it, never an install of its own.
 
-The layout under `models\` is the router's own: one GGUF per file at the top of
-a model directory, a projector whose file name starts with `mmproj`, and shards
-named `…-00001-of-000NN.gguf`. No transcription weights appear anywhere: none
-ships, and a model whose engine kind is absent is refused rather than stored.
+Each model directory contains its manifest and complete named assets: weights,
+an explicitly selected projector, numbered GGUF shards, or the component files
+required by its image or speech adapter. Asset roles establish which file the
+adapter uses; a projector does not require a filename prefix. Downloaded and
+locally imported models share this managed library. Their files can be stored
+before a runtime is selected.
 
 `model.json`, one per model directory, is the row and its defaults:
 
 ```jsonc
-{ "id": "hearthscale/qwen3-4b", "name": "Qwen3 4B", "publisher": "hearthscale",
-  "role": "chat", "engine": "llama.cpp", "format": "gguf", "quantization": "Q4_K_M",
-  "files": [ { "path": "Qwen3-4B-Q4_K_M.gguf", "part": "weights",
-               "sizeBytes": 2497280256, "sha256": "…" } ],
-  "source": { "type": "huggingface", "repo": "Qwen/Qwen3-4B-GGUF", "revision": "main" },
-  "maxContextLength": 262144, "params": 4022458880,
+{
+  "id": "hearthscale/qwen3-4b",
+  "name": "Qwen3 4B",
+  "publisher": "hearthscale",
+  "role": "chat",
+  "engine": "llama.cpp",
+  "format": "gguf",
+  "quantization": "Q4_K_M",
+  "files": [
+    { "path": "Qwen3-4B-Q4_K_M.gguf", "part": "weights", "sizeBytes": 2497280256, "sha256": "…" },
+  ],
+  "source": {
+    "type": "huggingface",
+    "repo": "Qwen/Qwen3-4B-GGUF",
+    "revision": "<resolved commit SHA>",
+  },
+  "maxContextLength": 262144,
+  "params": 4022458880,
   "capabilities": { "vision": false, "tools": true, "reasoning": "on" },
   "defaults": { "load": { "contextLength": 16384, "flashAttention": true } },
-  "pinned": false, "addedAt": 1757030400 }
+  "pinned": false,
+  "addedAt": 1757030400,
+}
 ```
 
 **One number, one meaning, and the two are never confused.**
 `maxContextLength` is what the weights support, read from the model's own
 metadata and shown in My models — LM Studio's `max_context_length`.
 `defaults.load.contextLength` is the value this catalogue asks the engine to
-allocate, and it is the single catalogue default in D8's ladder; resolved against
-the user's own default it becomes `plannedContextLength` on the catalogue row.
+allocate, and it is the single catalogue default in D8's ladder. Resolving the
+user's defaults and parallel/cache policy gives the conservative per-request
+`plannedContextLength`; automatic fitting uses the configured per-request
+minimum, bounded by the model's training context.
 What the engine actually allocated is neither: it is `instance.contextLength` on
 the loaded row, and that is the number §10 calls the effective value.
 
-`defaults.sampling` is not here. D8 puts sampling in the request body, so a
-sampling default stored on the engine would have no reader, and a field with no
-reader is dead surface under rule 2.
+Generation, prompt, image and audio defaults sit alongside `defaults.load`.
+They fill absent request values through the matching adapter; explicit request
+values take precedence.
 
 `toolCallFormat` is not here and not in the catalogue row: it has two declarations
 and no reader today, and this plan gates tools on `capabilities.tools`. One
 field, one meaning. We keep our own file rather than adopting `model.yaml`: it
 is a Draft third-party spec, and every field we need is already ours.
 
-**`catalog.json` has one home: the release.** It ships beside the engines inside
-the app bundle and is read from there; nothing fetches it and nothing caches it,
-because a catalogue served from our origin would be the second update channel D4
-rules out and would put the curated set on a cadence the signed set does not
-cover. A new curated model is an app update, exactly like a new engine build.
+**`catalog.json` has one home: the release.** It ships beside the executable
+inside the app bundle and names the initial curated models. Changing that
+curated set requires an app update. Explore model discovery and downloadable
+runtime releases have their own online sources and do not wait for that update.
 
 **A model is a file set, not a file, and every file carries a hash.** Simon's
 bullet says the downloads are "also not text models", and the shapes differ: a
@@ -564,7 +1134,7 @@ never write unverified bytes into the library and never load them. The exact
 listing route and field name are the first thing the discovery slice checks
 against the live API, because no research digest covers the Hugging Face API.
 
-*Found while building phase 11, 2026-09-08:* the listing is
+_Found while building phase 11, 2026-09-08:_ the listing is
 `GET https://huggingface.co/api/models/<repo>/tree/<revision>?recursive=1`,
 which answers one entry per path with `{ type, path, size, oid, lfs? }`. The
 sha256 is `lfs.oid`; the top-level `oid` is the git blob sha1 and is never a
@@ -593,28 +1163,43 @@ list are deleted and replaced by one document — LM Studio's
 "My Models plus what is loaded in one response":
 
 ```jsonc
-{ "catalogVersion": "2026-09-05", "tier": "mid",
-  "visionModel": "ggml-org/qwen2.5-vl-3b",  // or null; D10's one setting
-  "models": [{
-    "id": "hearthscale/qwen3-4b",           // <publisher>/<model> on this device
-    "name": "Qwen3 4B", "role": "chat",
-    "engine": "llama.cpp", "format": "gguf", "quantization": "Q4_K_M",
-    "sizeBytes": 2497280256,
-    "params": 4022458880,                      // parameter count, or null
-    "maxContextLength": 262144,                // what the weights support
-    "plannedContextLength": 16384,             // the resolved load config's value
-    "capabilities": { "vision": false, "tools": true },
-    "location": "device",                   // every row this engine serves
-    "provider": "hearthd",                  // recorded on every turn
-    "state": "resident",                    // absent|downloading|present|loading|
-                                            // resident|failed|unavailable
-    "reason": null,                         // on failed and unavailable: engine_absent,
-                                            // checksum_mismatch, disk_full, …
-    "progress": { "receivedBytes": 0, "totalBytes": 0 },   // while downloading
-    "instance": { "contextLength": 16384, "gpuOffload": "max", "flashAttention": true,
-                  "loadedAt": 1757, "keepAliveSeconds": 600, "pinned": false,
-                  "tokensPerSecond": 41.8 },   // the engine's own `timings`, while loaded
-    "curated": true }] }
+{
+  "catalogVersion": "2026-09-05",
+  "tier": "mid",
+  "visionModel": "ggml-org/qwen2.5-vl-3b", // or null; D10's one setting
+  "models": [
+    {
+      "id": "hearthscale/qwen3-4b", // <publisher>/<model> on this device
+      "name": "Qwen3 4B",
+      "role": "chat",
+      "engine": "llama.cpp",
+      "format": "gguf",
+      "quantization": "Q4_K_M",
+      "sizeBytes": 2497280256,
+      "params": 4022458880, // parameter count, or null
+      "maxContextLength": 262144, // what the weights support
+      "plannedContextLength": 16384, // the resolved load config's value
+      "capabilities": { "vision": false, "tools": true },
+      "location": "device", // every row this engine serves
+      "provider": "hearthd", // recorded on every turn
+      "state": "resident", // absent|downloading|present|loading|
+      // resident|failed|unavailable
+      "reason": null, // on failed and unavailable: engine_absent,
+      // checksum_mismatch, disk_full, …
+      "progress": { "receivedBytes": 0, "totalBytes": 0 }, // while downloading
+      "instance": {
+        "contextLength": 16384,
+        "gpuOffload": "max",
+        "flashAttention": true,
+        "loadedAt": 1757,
+        "keepAliveSeconds": 600,
+        "pinned": false,
+        "tokensPerSecond": 41.8,
+      }, // the engine's own `timings`, while loaded
+      "curated": true,
+    },
+  ],
+}
 ```
 
 **`role` is a closed set of four**: `chat`, `utility`, `vision` (D10's
@@ -694,33 +1279,29 @@ token exists only for a caller on this machine's loopback.
 
 **Contract plane**
 
-| Route | Request | Response |
-| --- | --- | --- |
-| `POST /hello` | `{ contractVersion }` | `{ contractVersion, outdated? }` |
-| `GET /control/models` | — | the catalogue document of D6 |
-| `GET /control/events` | SSE | `model/residency`, `render/progress`, `engine/state`, `catalog/changed` |
-| `GET /control/health` | — | `{ ok, detail, engines: [{ name, version, state }], degraded? }` — real state, not a constant |
-| `GET /control/endpoint` | — | `{ endpointId }` |
-| `GET /v1/models` | — | OpenAI list |
-| `POST /v1/chat/completions` | OpenAI body, `content` as a string or content parts (`text`, `image_url`, `input_audio`), **plus `sessionKey` if D9's bench check chooses the pinned slot** | SSE, `usage` on the final frame |
-| `POST /v1/images/generations` | `{ model?, prompt, size?, steps?, seed?, negativePrompt? }` | `{ jobId }`, at once — a render is minutes long and D3 makes it a queued job, so the route answers a job rather than an image and the platform's relay changes with it |
-| `GET /control/renders` | — | `[{ jobId, model, prompt, state, progress?, running? }]`, every render that has not ended, in submission order — what the dashboard's Loaded page lists and cancels from (added 2026-09-06, slice 4: the dashboard needs the live jobs on open, not only the frames that arrive after) |
-| `GET /control/renders/:jobId` | — | `{ state: queued\|waiting\|running\|done\|cancelled\|failed, progress?, running?, data?: [{ b64Json }], error? }` |
-| `POST /control/renders/:jobId/cancel` | — | `{ cancelled: true }`, or `{ cancelled: false }` for a job that had already ended; the submitter may cancel its own render, which is using a model, not administering the host |
+| Route                                 | Request                                                                                                                                                     | Response                                                                                                                                                                                                                                                                               |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /hello`                         | `{ contractVersion }`                                                                                                                                       | `{ contractVersion, outdated? }`                                                                                                                                                                                                                                                       |
+| `GET /control/models`                 | —                                                                                                                                                           | the catalogue document of D6                                                                                                                                                                                                                                                           |
+| `GET /control/events`                 | SSE                                                                                                                                                         | `model/residency`, `render/progress`, `engine/state`, `catalog/changed`                                                                                                                                                                                                                |
+| `GET /control/health`                 | —                                                                                                                                                           | `{ ok, detail, engines: [{ name, version, state }], degraded? }` — real state, not a constant                                                                                                                                                                                          |
+| `GET /control/endpoint`               | —                                                                                                                                                           | `{ endpointId }`                                                                                                                                                                                                                                                                       |
+| `GET /v1/models`                      | —                                                                                                                                                           | OpenAI list                                                                                                                                                                                                                                                                            |
+| `POST /v1/chat/completions`           | OpenAI body, `content` as a string or content parts (`text`, `image_url`, `input_audio`), **plus `sessionKey` if D9's bench check chooses the pinned slot** | SSE, `usage` on the final frame                                                                                                                                                                                                                                                        |
+| `POST /v1/images/generations`         | `{ model?, prompt, size?, steps?, seed?, negativePrompt? }`                                                                                                 | `{ jobId }`, at once — a render is minutes long and D3 makes it a queued job, so the route answers a job rather than an image and the platform's relay changes with it                                                                                                                 |
+| `GET /control/renders`                | —                                                                                                                                                           | `[{ jobId, model, prompt, state, progress?, running? }]`, every render that has not ended, in submission order — what the dashboard's Loaded page lists and cancels from (added 2026-09-06, slice 4: the dashboard needs the live jobs on open, not only the frames that arrive after) |
+| `GET /control/renders/:jobId`         | —                                                                                                                                                           | `{ state: queued\|waiting\|running\|done\|cancelled\|failed, progress?, running?, data?: [{ b64Json }], error? }`                                                                                                                                                                      |
+| `POST /control/renders/:jobId/cancel` | —                                                                                                                                                           | `{ cancelled: true }`, or `{ cancelled: false }` for a job that had already ended; the submitter may cancel its own render, which is using a model, not administering the host                                                                                                         |
 
 There is no separate download frame. A download is a state of a catalogue row,
 so `model/residency` carries it with `receivedBytes` and `totalBytes`, and a pull
 started from the client and one started from the dashboard report through the
 same frame.
 
-There is no `POST /v1/audio/transcriptions` either, for the same reason: no
-engine serves it, and it returns with the engine (D11).
-
-**There is no `POST /v1/embeddings`, and the omission is the point.** §14 leaves
-embeddings open and the first memory work decides them; `llama-server` already
-serves the route, so nothing is lost by not proxying it. A route with no caller
-is a stub for a capability nothing calls, which rule 2 forbids. It lands with
-its first caller.
+**2026-09-20 — audio, embeddings and reranking.** The Server's task-specific
+previews call authenticated audio, embedding and reranking routes. Each route
+requires the matching model role and runtime mode. These are model operations;
+they confer no filesystem or process authority on a remote caller.
 
 **One name for the load-state event: `model/residency`**, which is the name §10
 already uses ("`model/residency` on the event stream carries load state"). It is
@@ -730,25 +1311,25 @@ not a second name for it; it does not exist.
 
 **Local plane**
 
-| Route | Purpose |
-| --- | --- |
-| `GET /local/host` | endpoint id, version, tier, engines, devices |
-| `GET /local/survey` | hardware and per-engine compatibility, with the reason enum |
-| `GET /local/engines` · `POST /local/engines/install` · `POST /local/engines/select` | the engine set and the engine-kind→engine selection |
-| `GET /local/discover?q=` · `GET /local/discover/:repo` | Hugging Face search and the file/quantisation list for one repo |
-| `POST /local/hf-token` | write-only into the keychain, for gated repos |
-| `POST /local/models/pull` | `{ catalogue: id }` or `{ hf: { repo, file } }`; answers 507 with bytes needed and free. The platform's `POST /inference/models/pull` relays the `{ catalogue: id }` form for the client (D13); the Hugging Face form stays here, where Explore is |
-| `POST /local/models/cancel` · `DELETE /local/models/:id` | cancel a download; delete weights from disk |
-| `POST /local/models/load` | `{ id, config? }` → the **resolved** config (LM Studio's `echo_load_config`) |
-| `POST /local/models/unload` | `{ id, force? }`; refuses while busy without `force` |
-| `POST /local/models/estimate` | `{ id, config? }` → `{ fits, gpuBytes, freeBytes, args[] }` from `llama-fit-params`, labelled an estimate. `gpuBytes` is the device memory the tool projects and `freeBytes` what it saw free; `fits` is true when it changed nothing to fit (2026-09-06: the tool reports no total, so there is no `totalBytes`) |
-| `PUT /local/models/:id/defaults` | per-model load defaults |
-| `GET|PATCH /local/settings` | keepAlive, maxLoaded, port, engine selection, autostart, JIT, renderGateSeconds, visionModel |
-| `GET /local/surfaces` | **who is using this engine**: each paired platform and each granted peer, with the models each is holding |
-| `GET /local/knocks` | the pending knocks: endpoint id, first seen, last seen, and how many times it has dialled |
-| `POST /local/knocks/:endpointId` | the one answer to one knock — `{ approve: true }` writes the standing grant, `{ approve: false }` records the refusal |
-| `GET /local/events` | SSE, loopback only: `peer/knock` when a knock arrives or is answered |
-| existing | `/local/appearance`, `/local/grants`, `/local/revoke`, `/local/peers`, `/local/quit`, `/local/account`, `/local/link`, `/local/unlink`, `/local/directory` |
+| Route                                                                               | Purpose                                                                                                                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /local/host`                                                                   | endpoint id, version, tier, engines, devices                                                                                                                                                                                                                                                                      |
+| `GET /local/survey`                                                                 | hardware and per-engine compatibility, with the reason enum                                                                                                                                                                                                                                                       |
+| `GET /local/engines` · `POST /local/engines/install` · `POST /local/engines/select` | the engine set and the engine-kind→engine selection                                                                                                                                                                                                                                                               |
+| `GET /local/discover?q=` · `GET /local/discover/:repo`                              | Hugging Face search and the file/quantisation list for one repo                                                                                                                                                                                                                                                   |
+| `POST /local/hf-token`                                                              | write-only into the keychain, for gated repos                                                                                                                                                                                                                                                                     |
+| `POST /local/models/pull`                                                           | `{ catalogue: id }` or `{ hf: { repo, file } }`; answers 507 with bytes needed and free. The platform's `POST /inference/models/pull` relays the `{ catalogue: id }` form for the client (D13); the Hugging Face form stays here, where Explore is                                                                |
+| `POST /local/models/cancel` · `DELETE /local/models/:id`                            | cancel a download; delete weights from disk                                                                                                                                                                                                                                                                       |
+| `POST /local/models/load`                                                           | `{ id, config? }` → the **resolved** config (LM Studio's `echo_load_config`)                                                                                                                                                                                                                                      |
+| `POST /local/models/unload`                                                         | `{ id, force? }`; refuses while busy without `force`                                                                                                                                                                                                                                                              |
+| `POST /local/models/estimate`                                                       | `{ id, config? }` → `{ fits, gpuBytes, freeBytes, args[] }` from `llama-fit-params`, labelled an estimate. `gpuBytes` is the device memory the tool projects and `freeBytes` what it saw free; `fits` is true when it changed nothing to fit (2026-09-06: the tool reports no total, so there is no `totalBytes`) |
+| `PUT /local/models/:id/defaults`                                                    | per-model load defaults                                                                                                                                                                                                                                                                                           |
+| `GET                                                                                | PATCH /local/settings`                                                                                                                                                                                                                                                                                            | keepAlive, maxLoaded, port, engine selection, autostart, JIT, renderGateSeconds, visionModel |
+| `GET /local/surfaces`                                                               | **who is using this engine**: each paired platform and each granted peer, with the models each is holding                                                                                                                                                                                                         |
+| `GET /local/knocks`                                                                 | the pending knocks: endpoint id, first seen, last seen, and how many times it has dialled                                                                                                                                                                                                                         |
+| `POST /local/knocks/:endpointId`                                                    | the one answer to one knock — `{ approve: true }` writes the standing grant, `{ approve: false }` records the refusal                                                                                                                                                                                             |
+| `GET /local/events`                                                                 | SSE, loopback only: `peer/knock` when a knock arrives or is answered                                                                                                                                                                                                                                              |
+| existing                                                                            | `/local/appearance`, `/local/grants`, `/local/revoke`, `/local/peers`, `/local/quit`, `/local/account`, `/local/link`, `/local/unlink`, `/local/directory`                                                                                                                                                        |
 
 **A pending knock is a question on this plane, and every surface answers the
 same one** (decided 2026-09-06). An ungranted peer that dials is refused at once
@@ -793,42 +1374,32 @@ codes `contract_version`, `model_unknown`, `model_unavailable`,
 answer to `context_overflow`, so `hearthp` keys on a code and never on prose.
 This is the §10 sentence, built.
 
-### D8. Model settings: five, then the advanced set, and where each lives
+### D8. Model settings and where each lives — revised 2026-09-20
 
 Prediction settings travel with the task, load settings travel with the model,
 and both may be baked into the catalogue entry. LM Studio reached this split by
 removing load parameters from its preset format afterwards; we take it now.
 
-`hearthd` therefore stores **load** settings only. Sampling passes through in
-the request body untouched and is `hearthp`'s business.
+`hearthd` stores per-model load, generation, prompt, image and audio defaults.
+Resolution is engine default → catalogue default → saved model override →
+explicit request value. The allocated context remains `instance.contextLength`;
+the settings document separates catalogue, override, effective and loaded values.
 
-Public five, on `POST /local/models/load` and in `defaults.load`:
-`contextLength`, `gpuOffload` (`0..1 | "off" | "max"`), `flashAttention`,
-`kvCacheOnGpu`, `evalBatchSize`. Resolution order: engine default →
-`defaults.load` in the model's own `model.json`, which is the catalogue default →
-the user's per-model default → the request. The resolved set comes back in the
-response, and the `contextLength` in it is what the engine allocated, which is
-the value that appears as `instance.contextLength`.
+The field set is `packages/contract/src/model-settings.ts`, mirrored in Rust.
+The editor groups the controls by task and places hardware placement, RoPE and
+other specialized settings behind Advanced. Runtime inspection determines which
+flags and image sampler/scheduler values can be selected. Dependencies have
+explicit reasons: quantized V cache requires flash attention, projector context
+shifting is unavailable, and embedding models do not accept chat generation
+defaults. There is no fixed twelve-setting ceiling.
 
-Simon's bullet asks for "all the settings that LM Studio has for models", and
-this is twelve of roughly sixty. **Twelve is the decided set** (2026-09-05): the
-five above in the open, the seven below behind one disclosure, and a thirteenth
-only when something cannot be done without it. The reduction is deliberate — LM
-Studio itself publishes five and hides the rest.
-
-Advanced, behind one disclosure: `kCacheQuant`, `vCacheQuant`, `cpuThreads`,
-`parallel`, `keepInMemory`, `mmap`, `seed`. `vCacheQuant` without
-`flashAttention` is a **validation error with a message**, not a note — LM
-Studio says it twice in prose and it still bites people. The declarative
-`dependencies: [{ key, condition }]` shape is copied so a greyed field explains
-itself.
-
-Speculative decoding — Simon's "predictive token thing" — is real and it is
-`llama-server`'s `-md/--spec-draft-model` with `--spec-draft-n-max/-min`, and LM
-Studio's newer MTP variant. It is a tri-state with four cross-field validation
-rules and a second model to download and keep resident, and LM Studio still
-marks all of it experimental. It is deferred with a trigger. The bigger win on a
-personal machine is prompt caching, which §10 already says, and that ships now.
+Draft-model decoding, MTP, DFlash, DSpark and n-gram methods are available only
+where the selected runtime exposes their flags. Model compatibility still
+belongs to that runtime; merely choosing a method does not train compatible
+draft weights. A separate draft must be installed, text-compatible and distinct
+from the target. Structured-output shape, conflicts and numeric bounds are
+validated before saving; grammar syntax and model-specific template semantics
+are validated by the runtime during prediction.
 
 ### D9. Prompt caching: one mechanism, chosen at the bench
 
@@ -917,42 +1488,35 @@ the cap are replaced by `[image: <name> — not described: more than ten images]
 **When the pixels are the point, the product says so.** "Crop this", "what
 colour is that pixel" and "read the third row of this table" cannot be answered
 from a description, and no description length fixes it. The disclosure carries
-one sentence in that case — *"This model cannot see images; it read a
+one sentence in that case — _"This model cannot see images; it read a
 description written by <model>. Ask on a model that sees images for anything
-that needs the pixels themselves."* — and the client's Providers page names
+that needs the pixels themselves."_ — and the client's Providers page names
 which models see images, so the honest answer is one click away.
 
-### D11. No voice at launch, and where it goes when it returns
+### D11. Speech inference and client voice capture
 
-**Decided 2026-09-05 and confirmed with its consequences on 2026-09-06: no
-transcription engine ships, so there is no voice capability at launch, in this
-plan or in any other.** No engine arm, no transcription weights, no
-`POST /v1/audio/transcriptions`, no microphone button in the composer and no
-`dictation.toggle` command. Half a voice feature — a button that asks a route
-nothing serves — would be the stub rule 2 forbids, and an engine chosen without
-a listening test would be a quality claim nobody has measured. Adding a runtime
-later costs one row in `engines.json`, one line in D5's extension rule and one
-role: the design below is what that day builds, and Deferred carries its
-trigger.
+**Revised 2026-09-20:** the Server runs transcription through whisper.cpp or
+sherpa-onnx and synthesis through sherpa-onnx, with downloadable runtimes and
+explicit model assets. The authenticated `/v1/audio/transcriptions` and
+`/v1/audio/speech` routes are real operations, and the model's Try tab consumes
+them. CPU audio workers are bounded, cancellable and supervised through daemon
+shutdown. Input transcription accepts mono 16-bit PCM WAV; synthesis produces
+WAV. Arbitrary codecs, microphone capture, composer dictation and hands-free
+conversation are separate client capabilities and remain unbuilt.
 
-Simon's question — *"local voice mode (where should i live? hearthd or
-hearthp?)"* — is answered even though nothing is built, because the answer
-decides where the seam goes: **the microphone is the client's, the model is
+The ownership boundary is: **the microphone is the client's, the model is
 `hearthd`'s, the turn is `hearthp`'s.**
 
 - **Capture** is the renderer: `getUserMedia({ audio: { channelCount: 1,
-  echoCancellation: true, noiseSuppression: true, autoGainControl: true } })`,
+echoCancellation: true, noiseSuppression: true, autoGainControl: true } })`,
   an `AudioContext({ sampleRate: 16000 })`, an `AudioWorkletNode`, a 16-bit PCM
   WAV per utterance. It is the only place with a microphone permission story.
   `webkitSpeechRecognition` must never be used: Google closed the Chrome Speech
   API to non-Chrome shells, and it would not be local anyway.
 - **The model** is `hearthd`'s, because it owns download, sha256 verification,
-  residency and the engine binaries, and because "`hearthd` owns every model" is
-  a one-sentence rule worth keeping. Two arms are candidates and a listening
-  test picks one: `whisper-server` as a third engine kind, or an ASR model
-  inside the router. **Not Voxtral on the GPU** — it adds no binary but costs
-  about 3 GB of resident VRAM beside the chat model, the exact resource this
-  whole plan protects.
+  residency and the engine binaries. The managed CPU adapters are whisper.cpp
+  and sherpa-onnx; exposing a model does not claim its accuracy on a person's
+  recordings. A listening evaluation belongs to a client dictation release.
 - **Orchestration** is `hearthp`'s: it stores the recording in
   `sessions/<id>/files/` under the artifact budget (§10 already decides this),
   calls the route, and hands the text back.
@@ -1020,15 +1584,15 @@ sentence it replaces is listed at the end of this plan.
 
 Pages, drawn from `packages/ui`:
 
-| Page | Contents |
-| --- | --- |
-| **Explore** | Two columns. The left lists Hugging Face's GGUF repositories — a search's matches, or with no query the whole set in a chosen order (trending, downloads, likes, recently updated) — each with its maker's mark or the publisher's picture, a line of its card and its facts; a pasted repository URL opens that repository. The right is the one repository picked: its files with size and quantisation and a download each, what its header states, and its model card. Every read answers a keystroke or a click; nothing polls a third party in the background. |
-| **My models** | The library: name, publisher, size, quantisation, context, capabilities, state dot, disk path, Delete, a per-model **Defaults** gear holding the five load settings and the advanced disclosure — which calls `POST /local/models/estimate` as the five fields change and prints one line, `fits`, the device bytes and the total, labelled an estimate and never a promise — and the one control that sets `visionModel`, a select over the rows whose role is `vision`, and None. |
-| **Loaded** | What is resident now, with its resolved load config, the context length the engine allocated, the engine's own tokens per second, a keep-alive countdown, a pin toggle and Stop (which refuses while busy). Any render holding the device is a row here too, with its progress and a cancel. |
-| **Runtime** | The engine set with the root each engine lives in and the build each carries, the hardware survey with reasons, the engine-kind→engine selection, and the optional CUDA or ROCm pack. There is no update control here: an engine moves with the app version, and the update card is the client's. |
-| **Local API** | The loopback endpoint, the one bearer token with a copy button and a line saying it works on this machine only, JIT loading, keep-alive, maximum loaded models, and one line naming the platform's own OpenAI endpoint. |
-| **Surfaces** | Who consumes this engine: each paired platform and each granted peer, the models each holds, and Revoke. External runtimes are not listed here — they are `hearthp`'s, and they appear on the client's Providers page (D1). |
-| **Account** | Kept, with `hearthd`'s own linking client behind it — "Each program links its own identity", below. |
+| Page          | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Explore**   | Two columns. The left lists Hugging Face's GGUF repositories — a search's matches, or with no query the whole set in a chosen order (trending, downloads, likes, recently updated) — each with its maker's mark or the publisher's picture, a line of its card and its facts; a pasted repository URL opens that repository. The right is the one repository picked: its files with size and quantisation and a download each, what its header states, and its model card. Every read answers a keystroke or a click; nothing polls a third party in the background. |
+| **My models** | Searchable task-filtered rows with name, task, size, quantisation and capabilities; contextual settings, delete and load actions. The settings gear separates Load, Generation, Prompt, Info and Try, with modality-specific fields and an estimate where the runtime supports one. Paths belong in Info. The vision-description model selector remains below the library.                                                                                                                                                                                           |
+| **Loaded**    | What is resident now, with its resolved load config, the context length the engine allocated, the engine's own tokens per second, a keep-alive countdown, a pin toggle and Stop (which refuses while busy). Any render holding the device is a row here too, with its progress and a cancel.                                                                                                                                                                                                                                                                         |
+| **Runtime**   | Runtime families with acceleration and build selectors, Check for updates, install progress, explicit selection and removal. Global model defaults cover JIT, idle timeout, loaded-model limits, fit context and reserved memory, prompt cache and parallel/exclusive image execution. Hardware information remains below these controls.                                                                                                                                                                                                                            |
+| **Local API** | The loopback endpoint, the one bearer token with a copy button and a line saying it works on this machine only, JIT loading, keep-alive, maximum loaded models, and one line naming the platform's own OpenAI endpoint.                                                                                                                                                                                                                                                                                                                                              |
+| **Surfaces**  | Who consumes this engine: each paired platform and each granted peer, the models each holds, and Revoke. External runtimes are not listed here — they are `hearthp`'s, and they appear on the client's Providers page (D1).                                                                                                                                                                                                                                                                                                                                          |
+| **Account**   | Kept, with `hearthd`'s own linking client behind it — "Each program links its own identity", below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 The desktop client's settings page **keeps the name `Providers`**. Category 02
 owns it and it is read-write for cloud and subscription upstreams only; every
@@ -1089,7 +1653,7 @@ category 03 decides, never at the deleted `app.hearthscale.com`.
 - **The `model/residency` frame reaches the surfaces.** `hearthp` subscribes to
   `GET /control/events` and relays load state as a new `PlatformEvent` member —
   `{ type: 'model/residency'; modelId: string; state: CatalogModelState;
-  progress?: { receivedBytes: number; totalBytes: number } }` in
+progress?: { receivedBytes: number; totalBytes: number } }` in
   `packages/contract/src/platform.ts`, with the Rust mirror in the same commit.
   Without it the desktop has no channel at all for load state, and §10's
   sentence would still describe an event no type admits.
@@ -1159,33 +1723,33 @@ category 03 decides, never at the deleted `app.hearthscale.com`.
 
 ### D14. Deleted and replaced
 
-| Deleted | Replaced by |
-| --- | --- |
-| `probe.rs` in full (nvidia-smi, the 8 GiB Vulkan assumption), and with it `state.rs`'s `probe` field, `engine.rs`'s `Probe` argument, `sd.rs`'s `Backend` import and `/local/host`'s `backend` and `vramBytes` | the hardware survey, `--fit`, and `/local/host`'s engines and devices |
-| `state.rs`: `Slot`, `evict_to_fit`, `VRAM_RESERVE`, `ensure_resident`'s spawn path | the router client, the TTL sweeper, the GPU gate |
-| `engine.rs`: `LLAMA_TAG`, the `Backend` enum, per-model spawn, the health poll, `free_port` | `engines.json`, one router child |
-| `manifest.rs`: `include_str!`, `vram_bytes` for text models, `plugin_extensions`, `enabled_plugins`, `PluginManifestFile`, `PluginModelEntry` | `catalog.json` + `model.json` |
-| `server.rs`: `/control/bundle`, `/control/downloads`, `/local/plugins`, `/local/plugins/{id}/{file}`; `/control/{load,evict,pull,provider/key}` from the shared router | the catalogue document, the event stream, the local plane |
-| `apps/inference/shell/ui/src/plugins.tsx` (the `new Function` runtime, the `controlUrl` hand-out) | nothing — §17 reversed in-process `require` plugins; §12 says the `controlUrl` hand-out goes |
-| `contract/src/control.ts`: `TierBundle`, `ModelInfo` with its `role: string`, `location?: 'cloud'` and `toolCallFormat`, `ModelStatus`, `ModelLoadState` and `DownloadProgress`, with the `contract.rs` mirror | `ModelCatalog` and `CatalogModel` |
-| `app-sdk/src/index.ts`: `ModelInfo` (`:57-61`) with `ctx.models` (`:190-194`) | agent requirements and session turns; direct operations are required but unbuilt under plan 02, **Direct model operations for apps** (2026-09-15) |
-| `contract/src/app.ts`: `AppModel` with its `toolCallFormat` (`:115`), `AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries and the two enable-card lines | the `agent.model` requirement block category 02 owns; an app declares what it needs and brings no model |
-| `inference.ts`: `HEARTHSCALE_CTX`, the constant `providerId`, the forever cache | the resolver and the subscription |
-| `apps.ts`'s `.catch(() => 16_384)` and `Shell.tsx`'s `?? 16384` | the row's `plannedContextLength` before a load and `instance.contextLength` after it, and `model_unavailable` when it carries neither |
-| `ChatView.tsx`'s `JSON.stringify(messages).length / 4` ring | `usage.prompt_tokens` on the `assistant` entry plus the since-estimate (§15 rule 10) |
-| `app-sdk`'s unhandled `ctx.models` | nothing; §10's sentence goes in the same commit |
-| `sd.rs`: the CUDA-only skip, the shared `%TEMP%` file name | the Vulkan/CPU/macOS builds and a per-request temp name |
-| `iroh_srv.rs`: `ConsentTx`, `ConsentRequest` and the 120-second consent hold | `knocks.json`, `GET /local/knocks`, `POST /local/knocks/:endpointId` and the `peer/knock` frame — one pending question, answered by whichever surface is present |
-| The `CorsLayer::permissive()` management hole | a bearer token and an origin allowlist |
+| Deleted                                                                                                                                                                                                        | Replaced by                                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `probe.rs` in full (nvidia-smi, the 8 GiB Vulkan assumption), and with it `state.rs`'s `probe` field, `engine.rs`'s `Probe` argument, `sd.rs`'s `Backend` import and `/local/host`'s `backend` and `vramBytes` | the hardware survey, `--fit`, and `/local/host`'s engines and devices                                                                                            |
+| `state.rs`: `Slot`, `evict_to_fit`, `VRAM_RESERVE`, `ensure_resident`'s spawn path                                                                                                                             | the router client, the TTL sweeper, the GPU gate                                                                                                                 |
+| `engine.rs`: `LLAMA_TAG`, the `Backend` enum, per-model spawn, the health poll, `free_port`                                                                                                                    | `engines.json`, one router child                                                                                                                                 |
+| `manifest.rs`: `include_str!`, `vram_bytes` for text models, `plugin_extensions`, `enabled_plugins`, `PluginManifestFile`, `PluginModelEntry`                                                                  | `catalog.json` + `model.json`                                                                                                                                    |
+| `server.rs`: `/control/bundle`, `/control/downloads`, `/local/plugins`, `/local/plugins/{id}/{file}`; `/control/{load,evict,pull,provider/key}` from the shared router                                         | the catalogue document, the event stream, the local plane                                                                                                        |
+| `apps/inference/shell/ui/src/plugins.tsx` (the `new Function` runtime, the `controlUrl` hand-out)                                                                                                              | nothing — §17 reversed in-process `require` plugins; §12 says the `controlUrl` hand-out goes                                                                     |
+| `contract/src/control.ts`: `TierBundle`, `ModelInfo` with its `role: string`, `location?: 'cloud'` and `toolCallFormat`, `ModelStatus`, `ModelLoadState` and `DownloadProgress`, with the `contract.rs` mirror | `ModelCatalog` and `CatalogModel`                                                                                                                                |
+| `app-sdk/src/index.ts`: `ModelInfo` (`:57-61`) with `ctx.models` (`:190-194`)                                                                                                                                  | agent requirements and session turns; direct operations are required but unbuilt under plan 02, **Direct model operations for apps** (2026-09-15)                |
+| `contract/src/app.ts`: `AppModel` with its `toolCallFormat` (`:115`), `AppProvider`, `AppManifest.models/providers`, their `app.schema.json` entries and the two enable-card lines                             | the `agent.model` requirement block category 02 owns; an app declares what it needs and brings no model                                                          |
+| `inference.ts`: `HEARTHSCALE_CTX`, the constant `providerId`, the forever cache                                                                                                                                | the resolver and the subscription                                                                                                                                |
+| `apps.ts`'s `.catch(() => 16_384)` and `Shell.tsx`'s `?? 16384`                                                                                                                                                | the row's `plannedContextLength` before a load and `instance.contextLength` after it, and `model_unavailable` when it carries neither                            |
+| `ChatView.tsx`'s `JSON.stringify(messages).length / 4` ring                                                                                                                                                    | `usage.prompt_tokens` on the `assistant` entry plus the since-estimate (§15 rule 10)                                                                             |
+| `app-sdk`'s unhandled `ctx.models`                                                                                                                                                                             | nothing; §10's sentence goes in the same commit                                                                                                                  |
+| `sd.rs`: the CUDA-only skip, the shared `%TEMP%` file name                                                                                                                                                     | the Vulkan/CPU/macOS builds and a per-request temp name                                                                                                          |
+| `iroh_srv.rs`: `ConsentTx`, `ConsentRequest` and the 120-second consent hold                                                                                                                                   | `knocks.json`, `GET /local/knocks`, `POST /local/knocks/:endpointId` and the `peer/knock` frame — one pending question, answered by whichever surface is present |
+| The `CorsLayer::permissive()` management hole                                                                                                                                                                  | a bearer token and an origin allowlist                                                                                                                           |
 
 ### D15. Process boundaries, restated in one place
 
-| Concern | Process |
-| --- | --- |
-| Model weights, engine binaries, downloads, residency, the GPU gate | `hearthd` |
-| Role resolution, per-turn provider disclosure, context budgets, compaction, the image-description path, session files, cloud upstream records and keys | `hearthp` |
-| The composer, the model chip, the Providers page, the title bar's Server button | the desktop client |
-| Model management, discovery, engine selection, load defaults, connected surfaces, the knock popup | the Server app, in every install |
+| Concern                                                                                                                                                | Process                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| Model weights, engine binaries, downloads, residency, the GPU gate                                                                                     | `hearthd`                        |
+| Role resolution, per-turn provider disclosure, context budgets, compaction, the image-description path, session files, cloud upstream records and keys | `hearthp`                        |
+| The composer, the model chip, the Providers page, the title bar's Server button                                                                        | the desktop client               |
+| Model management, discovery, engine selection, load defaults, connected surfaces, the knock popup                                                      | the Server app, in every install |
 
 ### D16. What this plan assumes, and what it provides
 
@@ -1399,7 +1963,7 @@ same row, the same progress and the same finish on the dashboard as one started
 there, and the same route asked for a cloud or a remote row answers
 `model_unavailable` naming the machine that holds that engine.
 
-*Found while building phase 11, 2026-09-08:* pause is `POST
+_Found while building phase 11, 2026-09-08:_ pause is `POST
 /local/models/cancel` and resume is another `POST /local/models/pull`: a
 cancelled pull keeps its `.part`, and `DELETE /local/models/:id` is what
 discards those bytes with the model's own. The id is two path segments, so the
@@ -1434,7 +1998,7 @@ because that number is reported, not because it is felt; raise `contextLength`
 past what the card holds and watch the estimate line turn to a stated shortfall
 before the load is pressed.
 
-*Found while building phase 11, 2026-09-08:* four things this slice needed and
+_Found while building phase 11, 2026-09-08:_ four things this slice needed and
 D7 and D8 do not name. **One,** a refused setting has no code in D7's list, so
 the V-cache rule and an out-of-range `gpuOffload` answer `invalid_config` with
 400, beside the `invalid_request` the routes already used. **Two,** the gear
@@ -1502,7 +2066,7 @@ killed stream.
 Put the two windows side by side on the same appearance: the title bars, the
 glass and the controls must read as one product.
 
-*Found while building phase 11, 2026-09-08:* **the dashboard renders inside
+_Found while building phase 11, 2026-09-08:_ **the dashboard renders inside
 `.hs-shell`, and that one class is the whole of slice 6's finding.** Every
 token `hs-glassbtn`, `hs-menu` and the settings rows read is defined on
 `.hs-shell` and on nothing else, and `MenuSurface` measures its anchor against
@@ -1512,20 +2076,20 @@ carries `hs-shell` inside `ThemeRoot` exactly as the client's `Shell.tsx` does,
 and the four glass layers, the 42px bar, the nav column and the inner window
 pane are the client's own recipe. A select at the very foot of a scrolled page
 still opens under the fold, which the client's settings pages do too.
-**Five things this window needed that no table names.** *One,* the Loaded
+**Five things this window needed that no table names.** _One,_ the Loaded
 page's pin has to write somewhere:
 `POST /local/models/{publisher}/{model}/pin` takes `{ pinned }` and writes the
-flag into the model's own `model.json`. *Two,* `GET /local/host` states
+flag into the model's own `model.json`. _Two,_ `GET /local/host` states
 `modelsDir`, because My models shows each row's disk path and deriving it in a
-surface would be inventing what `library::dir` already decides. *Three,*
+surface would be inventing what `library::dir` already decides. _Three,_
 `instance` gains `idleSeconds`, null while a request is streaming through the
 model: the keep-alive counts from the moment the last request ended, the row
 carried no such number, and a countdown drawn from `loadedAt` would be a
-measurement we do not have. *Four,* `/local/settings` gains `jit` and nothing
+measurement we do not have. _Four,_ `/local/settings` gains `jit` and nothing
 else, though D7's table also names a port, autostart and the engine selection:
 the engine selection is the Runtime page's own control, and a port or an
 autostart setting no page in D12 reaches would be the stub rule 2 forbids —
-each lands with the surface that needs it. *Five,* Tauri's window commands are
+each lands with the surface that needs it. _Five,_ Tauri's window commands are
 ACL-gated, so the shell gains its first capability file,
 `apps/inference/shell/capabilities/dashboard.json`
 (`core:window:allow-start-dragging|minimize|toggle-maximize|is-maximized|hide`);
@@ -1639,7 +2203,7 @@ Manager and starting it again leaves no stray `llama-server.exe` and no stray
 `sd-cli`; `hearthscale doctor` prints the engine version and the log path; the
 log rotates at its cap.
 
-*Found while building phase 10, 2026-09-08:* the runner's death is not
+_Found while building phase 10, 2026-09-08:_ the runner's death is not
 observed. `llama-server` exited at about 10:00 while `hearthd` kept both
 models recorded as loaded on its port; the sweeper then failed to unload the
 idle one every 15 s for over two hours, `/v1/models` still listed every card,
@@ -1670,7 +2234,7 @@ requirement runs a turn on the model the resolver picked, the transcript names
 that model, and a turn on a cloud upstream shows the upstream's own provider id
 on the turn and the cloud mark in the chip.
 
-*Found while building phase 11, 2026-09-08:* `hearthd` already carried no
+_Found while building phase 11, 2026-09-08:_ `hearthd` already carried no
 `ProviderDecl`, no `cloud_chat`, no `POST /control/provider/key` and no
 `/local/providers*` route, and `contract.rs` no mirror of either deleted shape,
 so this slice changed no Rust and needed no engine build. No bundled app, no
@@ -1701,7 +2265,7 @@ manual step; a machine with 6 GB of device memory is offered the small tier and
 no image model; the Linux guest, whose usable memory is what the hypervisor was
 given, reports the tier that memory earns.
 
-*Found while building phase 11, 2026-09-08:* six things this slice settled.
+_Found while building phase 11, 2026-09-08:_ six things this slice settled.
 **One,** `catalog.json`'s `tier` field is replaced by `tiers`, a map from tier
 name to the curated ids that tier offers; the release file states the three
 lists and states no tier of its own, because the tier is a fact about the
@@ -1837,8 +2401,9 @@ Q130, D7 and slice 3); app-declared models and `ctx.models` go and an app
 declares a requirement instead (2026-09-06, D13); a requirement nothing meets
 answers `no_match` with the candidate rows, and the enable card offers them
 (2026-09-06, D13); macOS and Linux are built blind from Windows and Simon runs
-the machine checks afterwards (2026-09-06, slice 14); no voice capability ships
-(2026-09-05, confirmed 2026-09-06, D11).
+the machine checks afterwards (2026-09-06, slice 14). Server audio adapters are
+included by the 2026-09-20 decision; OS dictation and client voice sessions remain
+outside it.
 
 Every slice is tagged `[agent]`, no slice waits on a decision, and no slice waits
 on anything outside the repository.
@@ -1851,44 +2416,45 @@ These statements in the three older documents become false when this plan is
 built. They are listed, not amended: what replaces each is the Design section
 above.
 
-**`docs/archive/PLATFORM.md` §1, "What Hearthscale is"** — *"They do not pick models,
-quantizations or context sizes; they install one app and it works."* The
+**`docs/archive/PLATFORM.md` §1, "What Hearthscale is"** — _"They do not pick models,
+quantizations or context sizes; they install one app and it works."_ The
 dashboard is a surface of the same product, opened by an icon this plan puts in
 the desktop's top row, and it offers a Hugging Face search with a quantisation
 choice, a per-model context length and an engine selection. What stays true is
 narrower: the default path picks nothing, and the dashboard is a place a person
 opens on purpose.
 
-**`docs/archive/PLATFORM.md` §10, first bullet** — *"The core holds one
+**`docs/archive/PLATFORM.md` §10, first bullet** — _"The core holds one
 `InferenceProvider` per configured inference client and the model catalogue from
-`hearthd`'s control API."* There is one merged catalogue, each row carrying its
+`hearthd`'s control API."_ There is one merged catalogue, each row carrying its
 own provider id, and the core resolves a role or an id to a row before the first
 token of a turn.
 
-**`docs/archive/PLATFORM.md` §10** — *"The context length used by budgets is the
-engine's effective value, never the catalogue's claim"* (docs/archive/PLATFORM.md:1742) names
+**`docs/archive/PLATFORM.md` §10** — _"The context length used by budgets is the
+engine's effective value, never the catalogue's claim"_ (docs/archive/PLATFORM.md:1742) names
 one number where there are three. A row carries what the weights support, what
 the residency plan resolved and will ask for, and — only while it is loaded —
 what the engine allocated. A row that carries neither of the last two has no
 window at all, and the turn fails rather than composing against a number nobody
 agreed to.
 
-**`docs/archive/PLATFORM.md` §10, opening** — *"Apps reach models through `ctx.models`
-and nothing else"*, and the whole **"App-declared models are second-class on
+**`docs/archive/PLATFORM.md` §10, opening** — _"Apps reach models through `ctx.models`
+and nothing else"_, and the whole **"App-declared models are second-class on
 purpose"** bullet with its app-declared cloud providers. `ctx.models`,
 `AppModel`, `AppProvider` and the manifest fields are deleted; an app declares
 a requirement — a kind and the capabilities it needs — reaches a model only
 through a session turn, and brings none of its own.
 
-**`docs/archive/PLATFORM.md` §10** — *"The generation request carries a stable session
-key so `hearthd` can pin a session to an engine slot"* (docs/archive/PLATFORM.md:1765).
+**`docs/archive/PLATFORM.md` §10** — _"The generation request carries a stable session
+key so `hearthd` can pin a session to an engine slot"_ (docs/archive/PLATFORM.md:1765).
 The bench check of 2026-09-06 (D9) chose the engine's own prompt cache: no
 such field exists, and a session's prefix is restored by the engine from its
 cache whichever slot answers.
 
-**`docs/archive/PLATFORM.md` §10** — *"Voice is a v0.5 capability; the `parts` shape
-(§5.2) reserves its place"* (docs/archive/PLATFORM.md:1775). No voice capability ships, in
-any version numbered here; the `parts` shape stands for images.
+**`docs/archive/PLATFORM.md` §10** — _"Voice is a v0.5 capability; the `parts` shape
+(§5.2) reserves its place"_ (docs/archive/PLATFORM.md:1775). The 2026-09-20 Server
+decision supplies separate transcription and speech HTTP routes. Conversation
+`parts` still describe text and images; client voice sessions are not implied.
 
 **`docs/archive/PLATFORM.md` §10** — nothing in it says where the residency plan's
 memory arithmetic comes from, and this plan makes it the engine's `--fit`,
@@ -1896,9 +2462,9 @@ measured against free device memory, with no written estimate anywhere; and
 nothing in it splits `hearthd`'s HTTP surface, which this plan divides into a
 contract plane a granted peer may reach and a local plane it may not.
 
-**`docs/archive/PLATFORM.md` §6.3, the relay table** (docs/archive/PLATFORM.md:768) — *"`GET
+**`docs/archive/PLATFORM.md` §6.3, the relay table** (docs/archive/PLATFORM.md:768) — _"`GET
 /inference/health`, `GET /inference/models`, `GET /inference/usage` (relayed
-from `hearthd`, §10)"*. `/control/usage` does not exist and never did, so the
+from `hearthd`, §10)"_. `/control/usage` does not exist and never did, so the
 `usage` relay is deleted; `/inference/models` returns the merged catalogue;
 `POST /inference/models/pull` joins the table as the one client-facing download
 route; the platform subscribes to an event stream instead of polling; and an
@@ -1909,18 +2475,18 @@ image request answers a job id, because a render is minutes long.
 so the row describes a frame no type has. This plan adds the frame and the
 emitter behind it.
 
-**`docs/archive/PLATFORM.md` §11** — *"The linking client moves from `hearthd/link.rs`
-into `hearthp`"* (docs/archive/PLATFORM.md:1812). Each program links its own identity: a
+**`docs/archive/PLATFORM.md` §11** — _"The linking client moves from `hearthd/link.rs`
+into `hearthp`"_ (docs/archive/PLATFORM.md:1812). Each program links its own identity: a
 device token is bound to the key that signed for it, and a machine that runs
 only the engine has no `hearthp` to link on its behalf.
 
-**`docs/archive/PLATFORM.md` §14, Open** — *"Reference machines and tier-bundle
-contents"* (docs/archive/PLATFORM.md:2174) and *"The server app's UI stack (Tauri today)"*
+**`docs/archive/PLATFORM.md` §14, Open** — _"Reference machines and tier-bundle
+contents"_ (docs/archive/PLATFORM.md:2174) and _"The server app's UI stack (Tauri today)"_
 (docs/archive/PLATFORM.md:2183) are no longer open: slice 13 fixes the tiers and the
 reference machines, and the UI stack closes as **Tauri, decided** — the shell at
 `apps/inference/shell`, rendering `packages/ui` in a window whose title bar,
 caption buttons and glass match the client's.
-*"Embeddings: per model or one resident small model"* (docs/archive/PLATFORM.md:2176) stays
+_"Embeddings: per model or one resident small model"_ (docs/archive/PLATFORM.md:2176) stays
 open, and this plan builds neither the choice nor the route.
 
 **`docs/archive/PLATFORM.md` §13, Build status** — its record of the inference plane is
@@ -1928,10 +2494,10 @@ overtaken: `probe.rs`, the per-model spawn supervisor, `/control/bundle` and the
 permissive CORS layer are gone, and `model/residency` gains both a type and an
 emitter. The §10 remote engine stays unverified for want of a second machine.
 
-**`docs/SOMEDAY.md`, "Inference"** — *"Owned by the inference project when it
-resumes"* is false: this plan owns it now. *"MLX on Apple Silicon if it
+**`docs/SOMEDAY.md`, "Inference"** — _"Owned by the inference project when it
+resumes"_ is false: this plan owns it now. _"MLX on Apple Silicon if it
 measurably beats llama.cpp's Metal backend on the mid tier's reference
-machine"* keeps its shape but gains a sharper test — prefill included, on a Mac
+machine"_ keeps its shape but gains a sharper test — prefill included, on a Mac
 in the reference set — and the reference set is no longer an open question.
 
 **`docs/archive/DESKTOP.md`** — nothing in it is made false by this plan. The
@@ -1942,23 +2508,21 @@ what changes on that page is category 02's, not this plan's.
 
 ## Deferred
 
-| Left out | Trigger that brings it back |
-| --- | --- |
-| **Voice dictation, and the transcription engine it needs** | Simon asking for voice. D11 holds the whole design; the engine choice is a listening test on twenty of his own recordings — `whisper-server` as a third engine kind against an ASR model inside the router — and whichever wins is one row in `engines.json`, one line in D5's extension rule and one role. |
-| **MLX on Apple silicon** | A measured win over llama.cpp's Metal backend on a Mac in the reference set, prefill included. Shipping a Python runtime inside the app to reach `mlx_lm.server` is not acceptable; a Rust binding over `mlx-c` is the only route. |
-| **macOS x64 and Linux arm64** | A user who asks on hardware we can verify on. The Metal engine is arm64-only, so an Intel Mac would run on CPU alone; an arm64 Linux desktop is not a machine this product is built for, though llama.cpp publishes assets for it. |
-| **Speculative decoding and RoPE overrides** | A bundle model with MTP heads, or a measured 1.5× on the reference machine. Both are experimental in LM Studio's own SDK; prompt caching is the bigger win on a personal machine and ships now. |
-| **Video generation** | A reference machine that renders a five-second clip in under two minutes, plus a queued job surface with progress and cancel. The engine can already do it; no launch bundle carries a model. |
-| **Speech output and hands-free conversation** | Dictation shipped, and a hardware tier that answers inside the conversational budget. Kokoro-82M on sherpa-onnx is the pair, `POST /v1/audio/speech` the route, and a semantic turn detector a third resident model. |
-| **Multiple loaded instances of one model** | Two consumers needing different load configs for the same weights. LM Studio's `loaded_instances` array is the shape to adopt; one slot per model is simpler and probably right. |
-| **Embeddings as a product capability, and `POST /v1/embeddings` with it** | The first memory work (§10 already says so). `llama-server` serves the route already; `hearthd` proxies it when something calls it, and not before. |
-| **A Hearthscale cloud row among the enable card's candidates**, for the machine that cannot run the capability itself | Pricing decided and plan 03's account able to mint a key; the endpoint itself is plan 02's Deferred. The candidates are catalogue rows already (D13), so a hosted row costs one more row in the merged catalogue and no new surface. |
-| **A datacenter engine (vLLM, SGLang)** | The enterprise GPU-server shape, which is a different product. |
-| **`model.yaml` / modelyaml.org adoption** | The LM Studio catalogue becoming worth consuming directly, and the spec leaving Draft. |
-| **Per-app *load settings* for a model** | Two apps that disagree about how one model is loaded — a context length, an offload. Which model an app uses is not deferred and not this: the app declares a requirement, the resolver picks a row, and its settings page holds the choice (D13). Load settings are one resident instance's, so two apps disagreeing needs a product answer about who wins. |
-| **Parakeet for transcription** | A decision that CC-BY-4.0 attribution in an about screen is acceptable. |
-| **A global voice keyboard that types into other applications** | A decision that Hearthscale wants a surface outside its own window; it drags in operating-system accessibility permissions. |
-| **Serving the engine on the local network** | Never, as an open bind. The remote path is iroh with pairing, which is authenticated and revocable; an open port on a home network is not. |
+| Left out                                                                                                              | Trigger that brings it back                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Client voice dictation**                                                                                            | A composer microphone/capture flow and a listening evaluation on representative recordings. The Server transcription engines and route are implemented under the 2026-09-20 decision.                                                                                                                                                                        |
+| **MLX on Apple silicon**                                                                                              | A measured win over llama.cpp's Metal backend on a Mac in the reference set, prefill included. Shipping a Python runtime inside the app to reach `mlx_lm.server` is not acceptable; a Rust binding over `mlx-c` is the only route.                                                                                                                           |
+| **macOS x64 and Linux arm64**                                                                                         | A user who asks on hardware we can verify on. The Metal engine is arm64-only, so an Intel Mac would run on CPU alone; an arm64 Linux desktop is not a machine this product is built for, though llama.cpp publishes assets for it.                                                                                                                           |
+| **Video generation**                                                                                                  | A reference machine that renders a five-second clip in under two minutes, plus a queued job surface with progress and cancel. The engine can already do it; no launch bundle carries a model.                                                                                                                                                                |
+| **Hands-free conversation**                                                                                           | Client dictation shipped and a hardware tier that answers inside the conversational budget. Server speech synthesis through sherpa-onnx and `/v1/audio/speech` are implemented; semantic turn detection and client orchestration are separate.                                                                                                               |
+| **Multiple loaded instances of one model**                                                                            | Two consumers needing different load configs for the same weights. LM Studio's `loaded_instances` array is the shape to adopt; one slot per model is simpler and probably right.                                                                                                                                                                             |
+| **A Hearthscale cloud row among the enable card's candidates**, for the machine that cannot run the capability itself | Pricing decided and plan 03's account able to mint a key; the endpoint itself is plan 02's Deferred. The candidates are catalogue rows already (D13), so a hosted row costs one more row in the merged catalogue and no new surface.                                                                                                                         |
+| **A datacenter engine (vLLM, SGLang)**                                                                                | The enterprise GPU-server shape, which is a different product.                                                                                                                                                                                                                                                                                               |
+| **`model.yaml` / modelyaml.org adoption**                                                                             | The LM Studio catalogue becoming worth consuming directly, and the spec leaving Draft.                                                                                                                                                                                                                                                                       |
+| **Per-app _load settings_ for a model**                                                                               | Two apps that disagree about how one model is loaded — a context length, an offload. Which model an app uses is not deferred and not this: the app declares a requirement, the resolver picks a row, and its settings page holds the choice (D13). Load settings are one resident instance's, so two apps disagreeing needs a product answer about who wins. |
+| **Parakeet for transcription**                                                                                        | A decision that CC-BY-4.0 attribution in an about screen is acceptable.                                                                                                                                                                                                                                                                                      |
+| **A global voice keyboard that types into other applications**                                                        | A decision that Hearthscale wants a surface outside its own window; it drags in operating-system accessibility permissions.                                                                                                                                                                                                                                  |
+| **Serving the engine on the local network**                                                                           | Never, as an open bind. The remote path is iroh with pairing, which is authenticated and revocable; an open port on a home network is not.                                                                                                                                                                                                                   |
 
 ## Explore request states - decided 2026-09-10
 

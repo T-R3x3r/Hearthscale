@@ -59,8 +59,12 @@ pub fn settings_file() -> PathBuf {
 }
 
 /// The user's per-model load defaults, one layer of the resolution order.
-pub fn model_defaults_file() -> PathBuf {
-    data_dir().join("model-defaults.json")
+pub fn model_settings_file() -> PathBuf {
+    data_dir().join("model-settings.json")
+}
+
+pub fn download_intents_file() -> PathBuf {
+    data_dir().join("download-intents.json")
 }
 
 /// The router preset, written from the library before the router starts.

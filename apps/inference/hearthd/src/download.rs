@@ -3,6 +3,7 @@
 //! Bytes that do not hash are never trusted: the part file is discarded and
 //! the file is fetched once more from zero before the pull fails.
 
+use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -21,6 +22,56 @@ pub enum Fetched {
     Cancelled,
 }
 
+/// Copies a locally available asset into an independent file, verifying
+/// its published digest before promotion and leaving resumable parts intact.
+pub fn reuse(
+    source: &Path,
+    dest: &Path,
+    sha256: &str,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(u64),
+) -> Result<Fetched> {
+    let staged = dest.with_extension(format!("{}.copy", hex::encode(rand::random::<[u8; 8]>())));
+    let result = (|| -> Result<Fetched> {
+        if let Some(directory) = dest.parent() {
+            std::fs::create_dir_all(directory)?;
+        }
+        let mut input = std::fs::File::open(source)?;
+        let mut output = std::fs::File::create(&staged)?;
+        let mut hasher = Sha256::new();
+        let mut copied = 0;
+        let mut buffer = vec![0; 1024 * 1024];
+        loop {
+            if cancel.load(Ordering::Acquire) {
+                return Ok(Fetched::Cancelled);
+            }
+            let count = input.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            output.write_all(&buffer[..count])?;
+            hasher.update(&buffer[..count]);
+            copied += count as u64;
+            progress(copied);
+        }
+        anyhow::ensure!(
+            hex::encode(hasher.finalize()) == sha256,
+            "Local asset does not match its published checksum"
+        );
+        output.sync_all()?;
+        drop(output);
+        if cancel.load(Ordering::Acquire) {
+            return Ok(Fetched::Cancelled);
+        }
+        std::fs::rename(&staged, dest).context("Promoting reused model asset")?;
+        Ok(Fetched::Landed)
+    })();
+    if staged.exists() {
+        let _ = std::fs::remove_file(staged);
+    }
+    result
+}
+
 /// Fetches one file. `bearer` is the repository token a gated source needs,
 /// where one is stored.
 pub async fn fetch(
@@ -33,8 +84,18 @@ pub async fn fetch(
     cancel: &AtomicBool,
     mut progress: impl FnMut(u64),
 ) -> Result<Fetched> {
+    if cancel.load(Ordering::Relaxed) {
+        return Ok(Fetched::Cancelled);
+    }
     if dest.exists() {
-        if file_sha256(dest)? == sha256 {
+        let Some(got) = tokio::task::block_in_place(|| cancellable_sha256(dest, cancel))? else {
+            return Ok(Fetched::Cancelled);
+        };
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(Fetched::Cancelled);
+        }
+        if got == sha256 {
+            progress(dest.metadata()?.len());
             return Ok(Fetched::Landed);
         }
         std::fs::remove_file(dest)?;
@@ -47,7 +108,12 @@ pub async fn fetch(
         if receive(client, url, part, bearer, cancel, &mut progress).await? == Fetched::Cancelled {
             return Ok(Fetched::Cancelled);
         }
-        let got = file_sha256(part)?;
+        let Some(got) = tokio::task::block_in_place(|| cancellable_sha256(part, cancel))? else {
+            return Ok(Fetched::Cancelled);
+        };
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(Fetched::Cancelled);
+        }
         if got == sha256 {
             if let Some(dir) = dest.parent() {
                 std::fs::create_dir_all(dir)?;
@@ -74,43 +140,139 @@ async fn receive(
     cancel: &AtomicBool,
     progress: &mut impl FnMut(u64),
 ) -> Result<Fetched> {
-    let mut offset = part.metadata().map(|m| m.len()).unwrap_or(0);
+    loop {
+        let mut offset = part.metadata().map(|m| m.len()).unwrap_or(0);
 
-    let mut req = client.get(url);
-    if let Some(bearer) = bearer {
-        req = req.bearer_auth(bearer);
-    }
-    if offset > 0 {
-        req = req.header("Range", format!("bytes={offset}-"));
-    }
-    let resp = req.send().await?.error_for_status()?;
-    if offset > 0 && resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
-        offset = 0;
-    }
-
-    let mut file = tokio::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(part)
-        .await?;
-    file.set_len(offset).await?;
-    file.seek(std::io::SeekFrom::End(0)).await?;
-    progress(offset);
-
-    let mut stream = resp.bytes_stream();
-    while let Some(chunk) = stream.next().await {
         if cancel.load(Ordering::Relaxed) {
-            file.flush().await?;
             return Ok(Fetched::Cancelled);
         }
-        let chunk = chunk?;
-        file.write_all(&chunk).await?;
-        offset += chunk.len() as u64;
+        let mut req = client
+            .get(url)
+            .header(reqwest::header::ACCEPT_ENCODING, "identity");
+        if let Some(bearer) = bearer {
+            req = req.bearer_auth(bearer);
+        }
+        let requested_end = offset
+            .checked_add(32 * 1024 * 1024 - 1)
+            .context("download offset overflow")?;
+        req = req.header("Range", format!("bytes={offset}-{requested_end}"));
+        let resp = tokio::select! {
+            biased;
+            _ = cancelled(cancel) => return Ok(Fetched::Cancelled),
+            response = tokio::time::timeout(std::time::Duration::from_secs(60), req.send()) => response.context("download server did not respond within 60 seconds")??,
+        };
+        if offset > 0 && resp.status() == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+            let total = resp
+                .headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.strip_prefix("bytes */"))
+                .and_then(|value| value.parse::<u64>().ok());
+            if total == Some(offset) {
+                progress(offset);
+                return Ok(Fetched::Landed);
+            }
+        }
+        let resp = resp.error_for_status()?;
+        if offset > 0 && resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+            offset = 0;
+        }
+        let mut range_total = None;
+        let range_end = if resp.status() == reqwest::StatusCode::PARTIAL_CONTENT {
+            let (range, total) = resp
+                .headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.strip_prefix("bytes "))
+                .and_then(|value| value.split_once('/'))
+                .context("download server omitted its byte range")?;
+            let (start, end) = range
+                .split_once('-')
+                .context("invalid download byte range")?;
+            let start = start
+                .parse::<u64>()
+                .context("invalid download range start")?;
+            let end = end.parse::<u64>().context("invalid download range end")?;
+            anyhow::ensure!(
+                start == offset && end >= start && end < u64::MAX,
+                "download server returned a different byte range"
+            );
+            if total != "*" {
+                let total = total
+                    .parse::<u64>()
+                    .context("invalid download total size")?;
+                anyhow::ensure!(end < total, "download range exceeds its total size");
+                range_total = Some(total);
+            }
+            Some(end + 1)
+        } else {
+            None
+        };
+
+        let mut file = tokio::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(part)
+            .await?;
+        file.set_len(offset).await?;
+        file.seek(std::io::SeekFrom::End(0)).await?;
         progress(offset);
+
+        let mut stream = resp.bytes_stream();
+        loop {
+            let next = tokio::select! {
+                biased;
+                _ = cancelled(cancel) => {
+                    file.flush().await?;
+                    return Ok(Fetched::Cancelled);
+                },
+                next = tokio::time::timeout(std::time::Duration::from_secs(60), stream.next()) => next.context("download received no data for 60 seconds; resume to continue")?,
+            };
+            let Some(chunk) = next else { break };
+            let chunk = chunk?;
+            anyhow::ensure!(
+                range_end.is_none_or(|end| chunk.len() as u64 <= end.saturating_sub(offset)),
+                "download body exceeds its announced byte range"
+            );
+            file.write_all(&chunk).await?;
+            offset += chunk.len() as u64;
+            progress(offset);
+        }
+        file.flush().await?;
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(Fetched::Cancelled);
+        }
+        anyhow::ensure!(
+            range_end.is_none_or(|end| offset == end),
+            "download ended before its announced byte range"
+        );
+        if range_end.is_none() || range_total == Some(offset) {
+            return Ok(Fetched::Landed);
+        }
     }
-    file.flush().await?;
-    Ok(Fetched::Landed)
+}
+
+pub(crate) async fn cancelled(cancel: &AtomicBool) {
+    while !cancel.load(Ordering::Relaxed) {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+}
+
+fn cancellable_sha256(path: &Path, cancel: &AtomicBool) -> Result<Option<String>> {
+    let mut hasher = Sha256::new();
+    let mut file = std::fs::File::open(path)?;
+    let mut buffer = vec![0; 1024 * 1024];
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        let bytes = file.read(&mut buffer)?;
+        if bytes == 0 {
+            return Ok(Some(hex::encode(hasher.finalize())));
+        }
+        hasher.update(&buffer[..bytes]);
+    }
 }
 
 pub fn file_sha256(path: &Path) -> Result<String> {

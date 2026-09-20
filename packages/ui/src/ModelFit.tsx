@@ -1,0 +1,59 @@
+import { ServerGlyph } from './shell-icons.js';
+import { Tip } from './ShellMenu.js';
+
+/** A download-size estimate with its hardware assumptions. @category Models */
+export function ModelFit({
+  bytes,
+  memoryMib,
+  devices,
+  acceleratorRequired = false,
+  variant = 'badge',
+  note,
+}: {
+  bytes: number;
+  memoryMib: number;
+  devices: { name: string; totalMib: number }[];
+  acceleratorRequired?: boolean;
+  variant?: 'badge' | 'icon';
+  note?: string;
+}) {
+  const gpu = devices.reduce<(typeof devices)[number] | undefined>(
+    (best, device) => (!best || device.totalMib > best.totalMib ? device : best),
+    undefined,
+  );
+  const weights = bytes / 1024 ** 2;
+  const overhead = Math.max(1536, weights * 0.15);
+  const gpuBudget = Math.max(0, (gpu?.totalMib ?? 0) - 1536);
+  const ramBudget = Math.max(0, memoryMib - 4096);
+  const full = weights + overhead <= gpuBudget;
+  const partial = !!gpu && weights + overhead <= ramBudget && gpuBudget >= 2048;
+  const cpu = !gpu && !acceleratorRequired && weights + overhead <= ramBudget;
+  const known = bytes > 0 && memoryMib > 0;
+  const kind = !known || cpu ? 'unknown' : full ? 'full' : partial ? 'partial' : 'unlikely';
+  const label = !known
+    ? 'Memory estimate unavailable'
+    : full
+      ? 'Full GPU offload possible'
+      : partial
+        ? 'Partial GPU offload possible'
+        : cpu
+          ? 'CPU execution possible'
+          : 'Likely does not fit';
+  const size = (mib: number) => `${(mib / 1024).toFixed(1)} GB`;
+  const description = `${size(weights)} of model assets, including companion weights; ${size(overhead)} estimated working memory. ${gpu ? `${gpu.name}: ${size(gpu.totalMib)} VRAM (${size(gpuBudget)} budget).` : 'No GPU reported by the selected runtime.'} System RAM: ${size(memoryMib)} (${size(ramBudget)} budget). ${note ? `${note} ` : ''}Estimates reserve memory for the display and OS. Context length, image resolution, runtime, shared memory and other running models can change the result. Partial offload requires CPU offloading to be enabled.`;
+  return (
+    <span
+      className={`hs-model-fit${variant === 'badge' ? ' hs-tipwrap' : ''}`}
+      data-fit={kind}
+      data-variant={variant}
+      tabIndex={variant === 'badge' ? 0 : undefined}
+      role={variant === 'icon' ? 'img' : undefined}
+      title={variant === 'icon' ? label : undefined}
+      aria-label={variant === 'badge' ? `${label}. ${description}` : label}
+    >
+      <ServerGlyph size={13} />
+      {variant === 'badge' && label}
+      {variant === 'badge' && <Tip title={label} sub={description} />}
+    </span>
+  );
+}

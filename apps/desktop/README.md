@@ -14,6 +14,12 @@ change beyond the URL (Slice 6).
 It talks to an inference client — same machine or a paired device — only
 through `@hearthscale/contract`. It never runs models itself.
 
+General's **Start Server automatically** defaults on and persists in
+`shared/server-startup.json`. `ServerApp` passes it to its owned shell at launch
+and over the ownership pipe when it changes. Off leaves inference stopped after
+shutdown or desktop relaunch; the title bar still opens the dashboard with its
+Start Server action. Independent Server processes retain their own lifetime.
+
 ## Layout
 
 ```

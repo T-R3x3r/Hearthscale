@@ -21,6 +21,13 @@ export interface SettingsHit {
 
 const FIXED: SettingsHit[] = [
   {
+    id: 'server-startup',
+    page: 'general',
+    title: 'Start Server automatically',
+    sub: 'Start the local Server with Hearthscale and restart it after shutdown',
+    keywords: 'inference local models start stop shutdown restart automatic',
+  },
+  {
     id: 'launch',
     page: 'general',
     title: 'Launch at startup',

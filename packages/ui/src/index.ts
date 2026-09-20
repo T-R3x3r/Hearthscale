@@ -141,11 +141,19 @@ export {
   SkillsGlyph,
   UpdateGlyph,
   DownloadGlyph,
+  HeartGlyph,
+  MicrophoneGlyph,
+  MusicGlyph,
+  VideoGlyph,
+  RobotGlyph,
+  CubeGlyph,
+  TranslateGlyph,
   LinkGlyph,
   MailGlyph,
   ProgressGlyph,
   RestartGlyph,
   ServerGlyph,
+  PowerGlyph,
   WinMinGlyph,
   WinMaxGlyph,
   WinRestoreGlyph,
@@ -173,6 +181,16 @@ export {
 } from './settings.js';
 
 export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
+export {
+  SettingsTabs,
+  SettingsBreadcrumbs,
+  SettingsFileInput,
+  SettingsInput,
+  SettingsTextArea,
+  ModelLibraryRow,
+  ModelMediaOutput,
+  ModelRuntimeRow,
+} from './ModelSettings.js';
 export { FileChip } from './FileChip.js';
 export { DescribedImage, type DescribedImageProps } from './DescribedImage.js';
 export { UiIcon, type UiIconName } from './ui-icons.js';
@@ -209,10 +227,12 @@ export * from './UnknownPart.js';
 
 export {
   ModelBrowser,
+  ModelCapabilities,
   ModelBrowserRow,
   ModelHeader,
   ModelTile,
   ModelStat,
+  ModelDetails,
 } from './ModelBrowser.js';
 export { DocsMarkdown } from './docs/DocsMarkdown.js';
 export { DocsPager, DocsUpdated, type DocsNeighbour } from './docs/DocsFoot.js';
@@ -232,3 +252,7 @@ export { KIND_SEGMENTS, browsePath, entryAt, entryHref, filtersAt } from './mark
 export { recommendsOf } from './market/facts.js';
 
 export { SignInMethod } from './SignInMethod.js';
+export { SidebarAction } from './SidebarAction.js';
+export { ModelFit } from './ModelFit.js';
+export { ModelAvatar } from './ModelAvatar.js';
+export { ServerLog, ModelExecution, type ServerLogEntry } from './ServerDiagnostics.js';

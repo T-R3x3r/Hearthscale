@@ -7,6 +7,9 @@ floating on it — quiet and dense, one accent colour, no decoration, and it
 never pretends work is happening somewhere it isn't. Every state the product
 can be in has a designed, honest presentation.
 
+Metadata uses labeled values, subtle shared detail chips, commas or separate
+rows. Do not use middle dots or bullet separators between UI values.
+
 ## 1. Wrap everything in `<ThemeRoot>` — nothing is styled without it
 
 Every colour, radius, size and font in this system is a CSS custom property
@@ -39,20 +42,20 @@ tokens:
 
 ### The colour axis
 
-| Group | Tokens |
-|---|---|
-| Sheet | `--bg`, `--fadeL` (the colour blobs), `--glass`, `--gloss`, `--glossline`, `--grain`, `--barbg` |
-| Glass factor | `--gs` (-1..1 around the designed look, set inline by the desktop), `--glassrgb`, `--glassa`, `--wino`, `--panergb`, `--pane`, `--glimmer` |
-| Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline` |
-| Ink | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--capt` (caption symbols) |
-| States | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov` |
-| Accent | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow`, `--mark-hi` / `--mark-lo` (the mark's two gradient stops) |
-| Status | `--ok`, `--warn`, `--bad` |
-| Diff | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch |
-| Bubbles | `--bubu` / `--bubut` (the user bubble and its text), `--buba` / `--bubat` (the assistant's) |
-| Popups | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline` |
-| Type faces | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono), `--font-brand` (the wordmark's face; it never follows the interface font) |
-| Chat type | `--chat-size` (the conversation body size, set by the desktop), `--chat-lh` 1.65 (the line height it runs at) |
+| Group        | Tokens                                                                                                                                                                                                |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sheet        | `--bg`, `--fadeL` (the colour blobs), `--glass`, `--gloss`, `--glossline`, `--grain`, `--barbg`                                                                                                       |
+| Glass factor | `--gs` (-1..1 around the designed look, set inline by the desktop), `--glassrgb`, `--glassa`, `--wino`, `--panergb`, `--pane`, `--glimmer`                                                            |
+| Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline`                                                                                                  |
+| Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--capt` (caption symbols)                                                                                                        |
+| States       | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                                                                                             |
+| Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow`, `--mark-hi` / `--mark-lo` (the mark's two gradient stops) |
+| Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                        |
+| Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                               |
+| Bubbles      | `--bubu` / `--bubut` (the user bubble and its text), `--buba` / `--bubat` (the assistant's)                                                                                                           |
+| Popups       | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline`                                                                                                                                                          |
+| Type faces   | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono), `--font-brand` (the wordmark's face; it never follows the interface font)                                                              |
+| Chat type    | `--chat-size` (the conversation body size, set by the desktop), `--chat-lh` 1.65 (the line height it runs at)                                                                                         |
 
 One helper class ships for text: `hs-gold-text` (the accent gradient as text).
 
@@ -69,20 +72,20 @@ API.
 ### The 42 shape, depth, material, type and motion tokens
 
 Beside the colour axis above, `.hs-shell` declares the properties that carry
-the product's *form*. These are the ones a theme rewrites. The value in each
+the product's _form_. These are the ones a theme rewrites. The value in each
 row is the built-in look's own.
 
 **Shape — 6.** A corner is picked by what the surface **is**, never scaled to
 how big it is, and the name says which role it serves.
 
-| Token | Value | The role it names |
-|---|---|---|
-| `--r-ctl` | 6px | buttons, chips, small controls |
-| `--r-row` | 8px | rows, list items, bubbles |
-| `--r-mark` | 10px | marks, openers, logo plates |
-| `--r-card` | 12px | cards, the inner window, popups, dialogs |
-| `--r-round` | 50% | the send button, orbs, status dots |
-| `--r-xs` | 3px | favicons, insertion pips, a prompt bubble's tail |
+| Token       | Value | The role it names                                |
+| ----------- | ----- | ------------------------------------------------ |
+| `--r-ctl`   | 6px   | buttons, chips, small controls                   |
+| `--r-row`   | 8px   | rows, list items, bubbles                        |
+| `--r-mark`  | 10px  | marks, openers, logo plates                      |
+| `--r-card`  | 12px  | cards, the inner window, popups, dialogs         |
+| `--r-round` | 50%   | the send button, orbs, status dots               |
+| `--r-xs`    | 3px   | favicons, insertion pips, a prompt bubble's tail |
 
 There is no `--corner` token. `corner-shape` is not set anywhere in the
 built-in look, so a theme reaches it with an ordinary `hs-*` selector rather
@@ -93,27 +96,27 @@ hairlines sets it to `0`.
 
 **Depth — 6.**
 
-| Token | Value | Where |
-|---|---|---|
-| `--shadow-pop` | `0 5px 16px rgba(0,0,0,.07)` | menus, tips |
-| `--shadow-float` | `0 8px 28px rgba(0,0,0,.1)` | the composer film |
-| `--shadow-modal` | `0 18px 48px rgba(0,0,0,.25)` | confirm, sheet |
-| `--shadow-drag` | `0 8px 24px rgba(0,0,0,.3)` | the drag ghost |
-| `--ring` | `inset 0 0 0 1px var(--cardb)` | the inset ring idiom |
-| `--shadow-raise` | `none` | on `:hover` of shell buttons and rows, beside the background change |
+| Token            | Value                          | Where                                                               |
+| ---------------- | ------------------------------ | ------------------------------------------------------------------- |
+| `--shadow-pop`   | `0 5px 16px rgba(0,0,0,.07)`   | menus, tips                                                         |
+| `--shadow-float` | `0 8px 28px rgba(0,0,0,.1)`    | the composer film                                                   |
+| `--shadow-modal` | `0 18px 48px rgba(0,0,0,.25)`  | confirm, sheet                                                      |
+| `--shadow-drag`  | `0 8px 24px rgba(0,0,0,.3)`    | the drag ghost                                                      |
+| `--ring`         | `inset 0 0 0 1px var(--cardb)` | the inset ring idiom                                                |
+| `--shadow-raise` | `none`                         | on `:hover` of shell buttons and rows, beside the background change |
 
 `--shadow-raise` is a whole `box-shadow` value, not a layer: a rule that
 already casts a shadow cannot read it as one.
 
 **Material — 5.**
 
-| Token | Value | Where |
-|---|---|---|
-| `--blur-surface` | `blur(14px) saturate(1.35)` | menus, chips, the panel |
-| `--blur-overlay` | `blur(24px) saturate(1.4)` | confirm, sheet |
-| `--blur-sheet` | `blur(36px) saturate(1.45)` | the window frame |
-| `--blur-tip` | `blur(1px)` | the tooltip's veil |
-| `--grain-image` | the `feTurbulence` data URL | the grain the frame lays over its background |
+| Token            | Value                       | Where                                        |
+| ---------------- | --------------------------- | -------------------------------------------- |
+| `--blur-surface` | `blur(14px) saturate(1.35)` | menus, chips, the panel                      |
+| `--blur-overlay` | `blur(24px) saturate(1.4)`  | confirm, sheet                               |
+| `--blur-sheet`   | `blur(36px) saturate(1.45)` | the window frame                             |
+| `--blur-tip`     | `blur(1px)`                 | the tooltip's veil                           |
+| `--grain-image`  | the `feTurbulence` data URL | the grain the frame lays over its background |
 
 `--grain` (the grain's opacity) and `--fadeL` (six radial gradients) are the
 rest of the texture axis and sit on the colour side. There is no separate
@@ -122,24 +125,24 @@ background-image token: `--fadeL` **is** the background image.
 **Type — 16.** Twelve sizes, three weights, one line height. A size names the
 role it serves, never the pixel it holds.
 
-| Token | Value | The role it names |
-|---|---|---|
-| `--fs-pip` | 9.5px | the smallest badge captions |
-| `--fs-mono-xs` | 10.5px | mono captions |
-| `--fs-mono` | 11px | mono labels |
-| `--fs-cap` | 11.5px | captions |
-| `--fs-sm` | 12px | small interface text |
-| `--fs-body` | 12.5px | body |
-| `--fs-row` | 13px | list rows |
-| `--fs-md` | 13.5px | menu items, section text |
-| `--fs-dialog` | 14px | confirm and sheet titles |
-| `--fs-lead` | 15.5px | leading text |
-| `--fs-title` | 18px | page titles |
-| `--fs-hero` | 27px | the empty-transcript hero |
-| `--fw-med` | 500 | the medium weight |
-| `--fw-semi` | 600 | the semibold weight |
-| `--fw-strong` | 620 | the one strong weight |
-| `--chat-lh` | 1.65 | the line height chat prose runs at, beside `--chat-size` |
+| Token          | Value  | The role it names                                        |
+| -------------- | ------ | -------------------------------------------------------- |
+| `--fs-pip`     | 9.5px  | the smallest badge captions                              |
+| `--fs-mono-xs` | 10.5px | mono captions                                            |
+| `--fs-mono`    | 11px   | mono labels                                              |
+| `--fs-cap`     | 11.5px | captions                                                 |
+| `--fs-sm`      | 12px   | small interface text                                     |
+| `--fs-body`    | 12.5px | body                                                     |
+| `--fs-row`     | 13px   | list rows                                                |
+| `--fs-md`      | 13.5px | menu items, section text                                 |
+| `--fs-dialog`  | 14px   | confirm and sheet titles                                 |
+| `--fs-lead`    | 15.5px | leading text                                             |
+| `--fs-title`   | 18px   | page titles                                              |
+| `--fs-hero`    | 27px   | the empty-transcript hero                                |
+| `--fw-med`     | 500    | the medium weight                                        |
+| `--fw-semi`    | 600    | the semibold weight                                      |
+| `--fw-strong`  | 620    | the one strong weight                                    |
+| `--chat-lh`    | 1.65   | the line height chat prose runs at, beside `--chat-size` |
 
 Chat prose is absent from the size list on purpose: it follows `--chat-size`,
 which the reader sets, and `--chat-lh` beside it. The composer, the user's
@@ -148,12 +151,12 @@ control moves what they write as well as what the model replies.
 
 **Motion — 4.**
 
-| Token | Value | The role it names |
-|---|---|---|
-| `--dur-fast` | 0.1s | a hover, a press, an ink change |
-| `--dur` | 0.15s | the ordinary transition |
-| `--dur-slow` | 0.2s | a surface that travels: the panel's width, a sheet's entry |
-| `--ease` | `cubic-bezier(0.4, 0, 0.2, 1)` | the one curve all three run on |
+| Token        | Value                          | The role it names                                          |
+| ------------ | ------------------------------ | ---------------------------------------------------------- |
+| `--dur-fast` | 0.1s                           | a hover, a press, an ink change                            |
+| `--dur`      | 0.15s                          | the ordinary transition                                    |
+| `--dur-slow` | 0.2s                           | a surface that travels: the panel's width, a sheet's entry |
+| `--ease`     | `cubic-bezier(0.4, 0, 0.2, 1)` | the one curve all three run on                             |
 
 The grammar is: **a duration is named by its speed, not by its surface**, and
 every shell transition names one of the three. One
@@ -163,11 +166,11 @@ free.
 
 **Hover and press — 3.**
 
-| Token | Value | The role it names |
-|---|---|---|
-| `--press` | `none` | a `transform` on the **mark inside** a pressed control |
-| `--press-fade` | `1` | that mark's opacity while it is held |
-| `--hov-lift` | `none` | a `transform` on a hovered button or row |
+| Token          | Value  | The role it names                                      |
+| -------------- | ------ | ------------------------------------------------------ |
+| `--press`      | `none` | a `transform` on the **mark inside** a pressed control |
+| `--press-fade` | `1`    | that mark's opacity while it is held                   |
+| `--hov-lift`   | `none` | a `transform` on a hovered button or row               |
 
 A press that shrinks and fades the glyph rather than the plate is what makes a
 control feel like it has a pressed core. All three are inert in the built-in
@@ -239,7 +242,7 @@ not a substitute for styling those roles.
 Three places do not read a token, and none of them is an oversight:
 
 - **The miniature window inside an Appearance preview tile.** Its corners are
-  computed from its own tiny box, because the tile draws a *picture* of a
+  computed from its own tiny box, because the tile draws a _picture_ of a
   control and not a control.
 - **The wordmark's geometry.** `Lockup` holds tuned numbers that move together
   under one scale. The lockup is one artefact, not a set of type and shape
@@ -370,7 +373,7 @@ image, the service mark for a connector, and the kind's role mark where an
 entry names none. Every filter is the host's state.
 
 **A mark's size is layout, and layout is the product's.** A theme changes what
-a mark *is*, never how big it is: there is no icon-size token, and every size
+a mark _is_, never how big it is: there is no icon-size token, and every size
 comes from the call site. Where a surface draws an application's own picture in
 place of a role mark, it draws it at exactly the size that role mark takes, in
 a square box, so no layout moves when an app brings an icon of its own.
@@ -388,12 +391,20 @@ A settings page, as the desktop and the Server dashboard both draw it:
 ```jsx
 <ThemeRoot theme="system" style={{ minHeight: '100dvh' }}>
   <div className="hs-settings-content" style={{ padding: '18px 29px' }}>
-    <SettingsSection first action={<SettingsButton label="Add a folder" icon={<PlusGlyph size={13} />} onClick={add} />}>
+    <SettingsSection
+      first
+      action={<SettingsButton label="Add a folder" icon={<PlusGlyph size={13} />} onClick={add} />}
+    >
       Permissions
     </SettingsSection>
     <SettingsCard>
       <InfoRow title="Permission level" value="Supervised" />
-      <ToggleRow title="Keep this machine available" sub="Stay online and answer chats after sign-out." on onFlip={flip} />
+      <ToggleRow
+        title="Keep this machine available"
+        sub="Stay online and answer chats after sign-out."
+        on
+        onFlip={flip}
+      />
       <div className="hs-settings-actions">
         <SettingsButton label="Manage permissions" onClick={manage} />
       </div>

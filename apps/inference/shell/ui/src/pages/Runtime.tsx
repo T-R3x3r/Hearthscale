@@ -1,104 +1,432 @@
-/**
- * Runtime: the engines this install holds — each one's build and what the
- * survey says about it — the selection per engine kind, the optional packs,
- * and the hardware the selected engine can see. There is no update control
- * here: an engine moves with the app version.
- */
-import { InfoRow, SettingsButton, SettingsSection } from '@hearthscale/ui';
-import { get, post } from '../daemon.ts';
-import { gb, type EngineRow, type EngineSet, type Host } from '../types.ts';
+﻿import { useState } from 'react';
+import {
+  InfoRow,
+  IconButton,
+  ModelRuntimeRow,
+  SettingsButton,
+  SettingsCard,
+  SettingsInput,
+  SettingsSection,
+  SettingsSelect,
+  TrashGlyph,
+} from '@hearthscale/ui';
+import { get, patch, post } from '../daemon.ts';
+import {
+  formatLabel,
+  gb,
+  type DaemonSettings,
+  type EngineRow,
+  type EngineSet,
+  type Host,
+} from '../types.ts';
 
-const key = (e: EngineRow) => `${e.name}@${e.build}`;
+const key = (engine: EngineRow) => `${engine.name}@${engine.build}`;
+const FAMILIES: Record<string, string> = {
+  'llama.cpp': 'Language, vision & search',
+  'stable-diffusion.cpp': 'Image generation',
+  'whisper.cpp': 'Transcription',
+  'sherpa-onnx': 'Speech recognition & synthesis',
+  diffusers: 'Music generation',
+};
+const backend = (engine: EngineRow) =>
+  engine.gpu.framework === 'none' ? 'CPU' : engine.gpu.framework.toUpperCase();
 
-export function RuntimePage({ host, engines }: { host: Host; engines: EngineSet }) {
-  const kinds = [...new Set(engines.engines.map((e) => e.engine))];
+export function RuntimePage({
+  host,
+  engines,
+  settings,
+  onChanged,
+}: {
+  host: Host;
+  engines: EngineSet;
+  settings: DaemonSettings;
+  onChanged: () => void;
+}) {
+  const [picks, setPicks] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [defaults, setDefaults] = useState<Partial<DaemonSettings>>({});
+  const kinds = [...new Set(engines.engines.map((engine) => engine.engine))];
+  const run = async (id: string, action: () => Promise<Response>) => {
+    setPending(id);
+    setFailure(null);
+    setNotice(null);
+    try {
+      const response = await action();
+      const body = await response.json().catch(() => null);
+      if (!response.ok)
+        throw new Error(String(body?.error?.message ?? `Request failed (${response.status}).`));
+      if (id === 'refresh') {
+        if (body?.failures?.length)
+          setFailure(
+            body.failures
+              .map((entry: { engine: string; error: string }) => `${entry.engine}: ${entry.error}`)
+              .join('\n'),
+          );
+        else
+          setNotice(
+            body?.added
+              ? `${body.added} runtime builds added.`
+              : 'Runtime catalogue is up to date.',
+          );
+      }
+      if (id === 'defaults') setDefaults({});
+      onChanged();
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : String(error));
+    } finally {
+      setPending(null);
+    }
+  };
   return (
     <>
-      {kinds.map((kind, i) => {
-        const rows = engines.engines.filter((e) => e.engine === kind);
-        const selected = rows.find((e) => key(e) === engines.selected[kind]);
-        const compatible = rows.filter(
-          (e) => e.installed && e.status.state === 'compatible' && e !== selected,
+      <SettingsSection
+        first
+        action={
+          <SettingsButton
+            label={pending === 'refresh' ? 'Checking…' : 'Check for updates'}
+            disabled={pending !== null}
+            onClick={() => void run('refresh', () => post('/local/engines/refresh'))}
+          />
+        }
+      >
+        Runtimes
+      </SettingsSection>
+      <p className="hs-model-settings-note">
+        Choose a runtime for each kind of model. Builds download when you install them.
+      </p>
+      {failure && (
+        <p className="hs-model-error" role="alert">
+          {failure}
+        </p>
+      )}
+      {notice && (
+        <p className="hs-model-settings-note" role="status">
+          {notice}
+        </p>
+      )}
+      {kinds.map((kind) => {
+        const rows = engines.engines.filter(
+          (engine) =>
+            engine.engine === kind &&
+            (engine.installed || engine.status.state !== 'incompatiblePlatform'),
         );
+        if (!rows.length) return null;
+        const inProgress = rows.find((engine) => engine.installing || engine.installError);
+        const installed = rows.find((engine) => engine.installed);
+        const chosen = rows.some((engine) => key(engine) === picks[kind])
+          ? picks[kind]!
+          : inProgress
+            ? key(inProgress)
+            : (engines.selected[kind] ?? (installed ? key(installed) : ''));
+        const current = rows.find((engine) => key(engine) === chosen);
+        const frameworks = [...new Set(rows.map((engine) => engine.gpu.framework))];
+        const available = current
+          ? rows.filter((engine) => engine.gpu.framework === current.gpu.framework)
+          : rows;
+        const selected = current && chosen === engines.selected[kind];
+        const installing = current?.installing;
+        const wrongPlatform = current?.status.state === 'incompatiblePlatform';
+        const name = FAMILIES[kind] ?? kind;
+        const metadata = current ?? rows[0]!;
+        const pickBackend = (framework: string) => {
+          const choices = rows.filter((engine) => engine.gpu.framework === framework);
+          const selectedChoice = choices.find(
+            (engine) =>
+              key(engine) === engines.selected[kind] &&
+              engine.status.state !== 'incompatiblePlatform',
+          );
+          const choice =
+            selectedChoice ??
+            choices.find((engine) => engine.status.state !== 'incompatiblePlatform') ??
+            choices[0];
+          if (choice) setPicks((value) => ({ ...value, [kind]: key(choice) }));
+        };
         return (
-          <div key={kind}>
-            <SettingsSection first={i === 0}>{kind}</SettingsSection>
-            {selected && selected.status.state !== 'compatible' && (
-              <InfoRow
-                title={`The selected engine ${selected.name} cannot run here: ${selected.status.state}${
-                  selected.status.reason ? ` — ${selected.status.reason}` : ''
-                }.`}
-                sub={
-                  compatible.length > 0
-                    ? `Compatible here: ${compatible.map((e) => e.name).join(', ')}.`
-                    : 'No installed engine of this kind is compatible.'
-                }
-                value={null}
-              />
-            )}
-            {rows.map((e) => (
-              <InfoRow
-                key={e.name}
-                id={e.name}
-                title={key(e) === engines.selected[kind] ? `${e.name} — selected` : e.name}
-                sub={[
-                  e.build,
-                  e.installed ? e.status.state : 'not installed',
-                  ...(e.installed && e.status.reason ? [e.status.reason] : []),
-                ].join(' · ')}
-                value={
-                  e.installing ? (
-                    `${Math.round(
-                      (100 * e.installing.receivedBytes) / Math.max(1, e.installing.totalBytes),
-                    )}%`
-                  ) : !e.installed ? (
-                    <SettingsButton
-                      label="Install"
-                      strong
-                      onClick={() => void post('/local/engines/install', { name: e.name })}
-                    />
-                  ) : e.installed && key(e) !== engines.selected[kind] ? (
-                    <SettingsButton
-                      label="Select"
-                      onClick={() =>
-                        void post('/local/engines/select', { engine: kind, name: key(e) })
-                      }
-                    />
-                  ) : null
-                }
-              />
-            ))}
-          </div>
+          <ModelRuntimeRow
+            key={kind}
+            name={name}
+            detail={`${kind} · ${metadata.formats.map(formatLabel).join(' / ')}`}
+            status={
+              current
+                ? installing
+                  ? 'Installing'
+                  : selected && current.installed && current.status.state === 'compatible'
+                    ? 'Active'
+                    : current.installed
+                      ? 'Installed'
+                      : 'Available'
+                : undefined
+            }
+            headerAction={
+              current?.installed && !installing ? (
+                <IconButton
+                  size="sm"
+                  aria-label={`Remove ${name} ${current.build}`}
+                  disabled={pending !== null}
+                  onClick={() =>
+                    void run(chosen, () =>
+                      post('/local/engines/remove', { engine: kind, name: chosen }),
+                    )
+                  }
+                >
+                  <TrashGlyph size={15} />
+                </IconButton>
+              ) : undefined
+            }
+            controls={[
+              {
+                label: 'Acceleration',
+                content: (
+                  <SettingsSelect
+                    label={`${name} acceleration`}
+                    disabled={pending !== null}
+                    value={current?.gpu.framework ?? ''}
+                    placeholder="Choose acceleration"
+                    options={frameworks.map((framework) => ({
+                      value: framework,
+                      label: backend(rows.find((engine) => engine.gpu.framework === framework)!),
+                    }))}
+                    onPick={pickBackend}
+                  />
+                ),
+              },
+              {
+                label: 'Build',
+                content: (
+                  <SettingsSelect
+                    label={`${name} runtime build`}
+                    disabled={pending !== null}
+                    menuHeight={300}
+                    value={chosen}
+                    placeholder="Choose a build"
+                    options={available.map((engine) => ({
+                      value: key(engine),
+                      label: engine.build,
+                      disabled: engine.status.state === 'incompatiblePlatform' && !engine.installed,
+                      sub: `${engine.cpu.arch} · ${
+                        engine.status.state === 'incompatiblePlatform'
+                          ? (engine.status.reason ?? 'Not compatible with this computer')
+                          : key(engine) === engines.selected[kind] && engine.installed
+                            ? 'Active'
+                            : engine.installed
+                              ? 'Installed'
+                              : engine.engine === 'diffusers'
+                                ? 'Download Python & CUDA packages'
+                                : `Download ${gb(engine.fetchBytes)}`
+                      }`,
+                    }))}
+                    onPick={(value) => setPicks((previous) => ({ ...previous, [kind]: value }))}
+                  />
+                ),
+              },
+            ]}
+            actions={
+              current &&
+              (installing ||
+                !current.installed ||
+                !selected ||
+                current.status.state !== 'compatible' ||
+                current.installError) ? (
+                <>
+                  {current.installError && (
+                    <span className="hs-model-error" role="alert">
+                      {current.installError}
+                    </span>
+                  )}
+                  {(wrongPlatform ||
+                    (current.installed && current.status.state !== 'compatible')) && (
+                    <span className="hs-model-error">
+                      {current.status.reason ??
+                        'This runtime is not compatible with this computer.'}
+                    </span>
+                  )}
+                  {installing ? (
+                    <span className="hs-model-runtime-progress" role="status">
+                      <progress
+                        value={installing.phase ? undefined : installing.receivedBytes}
+                        max={Math.max(1, installing.totalBytes)}
+                      />
+                      {installing.phase ??
+                        `${Math.round(
+                          (installing.receivedBytes / Math.max(1, installing.totalBytes)) * 100,
+                        )}%`}
+                    </span>
+                  ) : (
+                    <>
+                      {!current.installed && (
+                        <SettingsButton
+                          strong
+                          label={
+                            pending === chosen
+                              ? 'Installing…'
+                              : current.engine === 'diffusers'
+                                ? 'Install Python & CUDA packages'
+                                : `Install · ${gb(current.fetchBytes)}`
+                          }
+                          disabled={pending !== null || wrongPlatform}
+                          onClick={() =>
+                            void run(chosen, () => post('/local/engines/install', { name: chosen }))
+                          }
+                        />
+                      )}
+                      {current.installed && !selected && (
+                        <SettingsButton
+                          label={pending === chosen ? 'Switching…' : 'Use this build'}
+                          disabled={pending !== null || current.status.state !== 'compatible'}
+                          onClick={() =>
+                            void run(chosen, () =>
+                              post('/local/engines/select', { engine: kind, name: chosen }),
+                            )
+                          }
+                        />
+                      )}
+                    </>
+                  )}
+                </>
+              ) : undefined
+            }
+          />
         );
       })}
+      <SettingsSection>Model defaults</SettingsSection>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run('defaults', () => patch('/local/settings', defaults));
+        }}
+      >
+        <SettingsCard>
+          <InfoRow
+            title="Unload idle models after"
+            value={
+              <SettingsSelect
+                label="Idle model timeout"
+                value={String(defaults.keepAliveSeconds ?? settings.keepAliveSeconds)}
+                options={[
+                  { value: '60', label: '1 minute' },
+                  { value: '300', label: '5 minutes' },
+                  { value: '600', label: '10 minutes' },
+                  { value: '1800', label: '30 minutes' },
+                  { value: '3600', label: '1 hour' },
+                ]}
+                onPick={(value) =>
+                  setDefaults((current) => ({ ...current, keepAliveSeconds: Number(value) }))
+                }
+              />
+            }
+          />
+          {(
+            [
+              [
+                'maxLoaded',
+                'Models loaded at once',
+                'Idle models make room when this limit is reached.',
+                1,
+              ],
+              [
+                'fitMinContext',
+                'Minimum automatic context',
+                'The minimum context per request when the runtime fits a model into memory.',
+                1,
+              ],
+              [
+                'fitTargetMib',
+                'Reserved GPU memory (MiB)',
+                'Keep this much GPU memory free when fitting a model.',
+                0,
+              ],
+              [
+                'cacheRamMib',
+                'Prompt cache (MiB)',
+                'Memory reserved for reusing previously processed prompts.',
+                0,
+              ],
+            ] as const
+          ).map(([key, label, help, min]) => (
+            <InfoRow
+              key={key}
+              title={label}
+              help={help}
+              value={
+                <SettingsInput
+                  aria-label={label}
+                  type="number"
+                  required
+                  min={min}
+                  step={1}
+                  value={defaults[key] ?? settings[key]}
+                  onChange={(event) =>
+                    setDefaults((current) => ({
+                      ...current,
+                      [key]: event.target.value === '' ? undefined : Number(event.target.value),
+                    }))
+                  }
+                />
+              }
+            />
+          ))}
+          <InfoRow
+            title="Run media and language models"
+            help="Parallel keeps language models available during image generation. One at a time frees their memory for the render."
+            value={
+              <SettingsSelect
+                label="Runtime concurrency"
+                value={defaults.renderMode ?? settings.renderMode}
+                options={[
+                  { value: 'parallel', label: 'In parallel' },
+                  { value: 'exclusive', label: 'One at a time' },
+                ]}
+                onPick={(value) => setDefaults((current) => ({ ...current, renderMode: value }))}
+              />
+            }
+          />
+          <div className="hs-settings-actions hs-model-runtime-actions">
+            <SettingsButton
+              type="submit"
 
+              disabled={pending !== null || Object.keys(defaults).length === 0}
+            >
+              {pending === 'defaults' ? 'Saving…' : 'Save defaults'}
+            </SettingsButton>
+          </div>
+        </SettingsCard>
+      </form>
       <SettingsSection
-        action={<SettingsButton label="Survey again" onClick={() => void get('/local/survey')} />}
+        action={
+          <SettingsButton
+            label={pending === 'survey' ? 'Checking…' : 'Refresh'}
+            disabled={pending !== null}
+            onClick={() => {
+              setPending('survey');
+              setFailure(null);
+              void get('/local/survey')
+                .then(onChanged)
+                .catch((error: Error) => setFailure(error.message))
+                .finally(() => setPending(null));
+            }}
+          />
+        }
       >
         This computer
       </SettingsSection>
-      {host.devices.length === 0 && (
-        <InfoRow
-          title="No device answers the text engine."
-          sub="The survey runs at start; run it again after a driver or hardware change."
-          value={null}
-        />
-      )}
-      {host.devices.map((d) => (
-        <InfoRow
-          key={d.id}
-          title={d.name}
-          sub={`${d.id} · ${gb(d.totalMib * 1024 * 1024)} in all · ${gb(d.freeMib * 1024 * 1024)} free at the survey`}
-          value={null}
-        />
-      ))}
-      <InfoRow
-        title="Engine states"
-        sub={host.engines
-          .map((e) => `${e.name} ${e.version} ${e.state}${e.reason ? ` — ${e.reason}` : ''}`)
-          .join(' · ')}
-        value={null}
-      />
+      <SettingsCard>
+        <InfoRow title="Memory" value={gb(host.memoryMib * 1024 * 1024)} />
+        {host.devices.map((device) => (
+          <InfoRow
+            key={device.id}
+            title={device.name}
+            sub={`${gb(device.freeMib * 1024 * 1024)} available`}
+            value={gb(device.totalMib * 1024 * 1024)}
+          />
+        ))}
+        {host.devices.length === 0 && (
+          <p className="hs-settings-note">
+            No graphics processor was reported by the selected language runtime.
+          </p>
+        )}
+      </SettingsCard>
     </>
   );
 }

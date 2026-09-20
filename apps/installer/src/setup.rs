@@ -287,12 +287,19 @@ pub struct Pack {
     pub bytes: u64,
 }
 
+#[derive(Clone, serde::Deserialize, serde::Serialize)]
+pub struct ModelIdentity {
+    pub publisher: String,
+    pub repository: Option<String>,
+}
+
 /// One model of the tier, and whether it is on disk already.
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Model {
     pub id: String,
     pub name: String,
+    pub identity: ModelIdentity,
     pub role: String,
     pub bytes: u64,
     pub present: bool,
@@ -354,19 +361,24 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
     let all = catalog["models"].as_array().cloned().unwrap_or_default();
     let models = catalog["tierModels"]
         .as_array()
-        .map(|ids| {
-            ids.iter()
-                .filter_map(|id| all.iter().find(|m| m["id"] == *id))
-                .map(|m| Model {
-                    id: text(&m["id"]),
-                    name: text(&m["name"]),
-                    role: text(&m["role"]),
-                    bytes: m["sizeBytes"].as_u64().unwrap_or(0),
-                    present: present(&m["state"]),
-                })
-                .collect()
+        .into_iter()
+        .flatten()
+        .filter_map(|id| all.iter().find(|m| m["id"] == *id))
+        .map(|m| {
+            Ok(Model {
+                id: text(&m["id"]),
+                name: text(&m["name"]),
+                identity: serde_json::from_value(m["identity"].clone()).map_err(|error| {
+                    never(format!(
+                        "Server returned an invalid model identity: {error}"
+                    ))
+                })?,
+                role: text(&m["role"]),
+                bytes: m["sizeBytes"].as_u64().unwrap_or(0),
+                present: present(&m["state"]),
+            })
         })
-        .unwrap_or_default();
+        .collect::<Result<Vec<_>, Fail>>()?;
 
     Ok(Offer {
         devices,
@@ -432,6 +444,7 @@ pub fn install_pack(
 pub struct Pull {
     pub id: String,
     pub name: String,
+    pub identity: ModelIdentity,
     pub bytes: u64,
     pub received: u64,
     /// `waiting`, `downloading`, `present` or `failed`.
@@ -447,6 +460,7 @@ pub fn pulls_before(models: &[Model]) -> Vec<Pull> {
         .map(|m| Pull {
             id: m.id.clone(),
             name: m.name.clone(),
+            identity: m.identity.clone(),
             bytes: m.bytes,
             received: if m.present { m.bytes } else { 0 },
             state: if m.present { "present" } else { "waiting" }.to_owned(),
@@ -496,6 +510,7 @@ pub fn pull_models(
                 Pull {
                     id: model.id.clone(),
                     name: model.name.clone(),
+                    identity: model.identity.clone(),
                     bytes: model.bytes,
                     received,
                     state: state.to_owned(),

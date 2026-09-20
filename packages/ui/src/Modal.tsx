@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { CloseGlyph } from './shell-icons.js';
 import { IconButton } from './Button.js';
 
@@ -18,6 +18,12 @@ export interface ModalProps {
  * @category Overlays
  */
 export function Modal({ title, children, onClose, width = 460 }: ModalProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    panel.current?.focus();
+    return () => previous?.focus();
+  }, []);
   return (
     <div
       onClick={onClose}
@@ -25,10 +31,37 @@ export function Modal({ title, children, onClose, width = 460 }: ModalProps) {
       style={{ background: 'rgba(4,9,18,.55)' }}
     >
       <div
+        ref={panel}
+        tabIndex={-1}
         role="dialog"
+        aria-modal="true"
         aria-label={title}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            onClose();
+          }
+          if (event.key !== 'Tab') return;
+          const controls = [
+            ...event.currentTarget.querySelectorAll<HTMLElement>(
+              'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]',
+            ),
+          ];
+          const first = controls[0];
+          const last = controls.at(-1);
+          if (
+            event.shiftKey &&
+            (document.activeElement === first || document.activeElement === panel.current)
+          ) {
+            event.preventDefault();
+            last?.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first?.focus();
+          }
+        }}
         onClick={(event) => event.stopPropagation()}
-        className="hs-modal overflow-hidden rounded-(--r-card) border"
+        className="hs-modal relative rounded-(--r-card) border"
         style={{
           width,
           maxWidth: 'calc(100% - 32px)',

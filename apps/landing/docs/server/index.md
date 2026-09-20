@@ -5,11 +5,7 @@ description: Run models on your computer and make them available to the apps you
 
 Hearthscale Server manages local models and the engines that run them. Use it with the Hearthscale desktop app, connect another application through its local API, or share models with another Hearthscale computer.
 
-The dashboard is where you download models, adjust how they load and see who is using them.
-
-:::figure{caption="The Server dashboard keeps downloads, model loading and runtime settings in one place."}
-![Hearthscale Server’s My models page showing downloaded chat and vision models and their Start controls.](/docs/images/server-library.jpg)
-:::
+The dashboard is where you download models, configure their defaults, try local text, image and speech inference and see who is using the Server. Supported model layouts and available runtime builds determine what can run on each computer.
 
 ::::cards
 :::card{title="Set up Server" href="/docs/server/start" icon="computer-line"}
@@ -38,4 +34,4 @@ They can run on the same computer or on different computers. A Server serves mod
 
 ## Find your way around
 
-**Explore** finds models. **My models** holds the library. **Loaded** shows memory residency and active work. **Runtime** manages engines and hardware. **Local API** holds the endpoint and loading policy. **Surfaces** shows requesting computers. **Account** links this Server to your device directory.
+**Explore** finds models. **My models** holds the library. **Loaded** shows memory residency and active work. **Runtime** manages engine builds, hardware and loading policy. **Local API** provides the endpoint and access token. **Surfaces** shows requesting computers. **Account** links this Server to your device directory.

@@ -56,6 +56,8 @@ interface Window {
     }>;
     serverRetry(): Promise<void>;
     showServer(): void;
+    serverAutomatic(): Promise<boolean>;
+    setServerAutomatic(on: boolean): Promise<boolean>;
     updateState(): Promise<UpdateState>;
     updateCheck(): Promise<UpdateState>;
     updateDownload(): Promise<UpdateState>;

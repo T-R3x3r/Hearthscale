@@ -59,6 +59,23 @@ export interface ImageGenerationRequest {
   prompt: string;
 }
 
+/** Speech or music request; the response body is WAV audio. */
+export interface AudioSpeechRequest {
+  model: string;
+  /** Speech text, or music lyrics; empty lyrics request instrumental music. */
+  input: string;
+  voice?: string;
+  speed?: number;
+  response_format?: string;
+  /** Required musical description for music models. */
+  instructions?: string;
+  /** Music duration upper bound in seconds, from 1 to 300. */
+  duration?: number;
+  seed?: number;
+  steps?: number;
+  guidance_scale?: number;
+}
+
 export interface ImageGenerationResponse {
   created: number;
   data: { b64Json: string }[];

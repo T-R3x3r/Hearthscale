@@ -66,19 +66,19 @@ impl Write for Writer {
 }
 
 /// Installs the subscriber: the file always, stdout when asked. The
-/// `RUST_LOG` filter applies to both; its default is info for the daemon
-/// and the shell.
+/// dashboard verbosity setting applies to the file, live viewer and console.
 pub fn init(stdout: bool) -> std::io::Result<()> {
     let writer = Writer(Arc::new(Mutex::new(open()?)));
-    let filter = || {
-        tracing_subscriber::EnvFilter::try_from_default_env()
-            .unwrap_or_else(|_| "hearthd=info,hearthscale_inference=info".into())
-    };
+    let settings = crate::settings::load().map_err(std::io::Error::other)?;
+    crate::diagnostics::configure(settings.verbose_logs, settings.redact_logs);
+    let filter = || tracing_subscriber::filter::filter_fn(crate::diagnostics::enabled);
     let file_layer = tracing_subscriber::fmt::layer()
         .with_ansi(false)
         .with_writer(move || writer.clone())
         .with_filter(filter());
-    let registry = tracing_subscriber::registry().with(file_layer);
+    let registry = tracing_subscriber::registry()
+        .with(file_layer)
+        .with(crate::diagnostics::Capture.with_filter(filter()));
     if stdout {
         registry
             .with(tracing_subscriber::fmt::layer().with_filter(filter()))

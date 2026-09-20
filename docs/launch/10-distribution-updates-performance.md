@@ -745,6 +745,31 @@ moves. Plan 03 slice 6 adds the three entries that make this work in the source
 tree (`apps/desktop/package.json`, the rollup external, and the `?asset`
 import); this plan's slice 4 proves the packaged installer carries them.
 
+### Local Server automatic startup and an independent dashboard lifetime
+
+**Decided 2026-09-20.** General settings has **Start Server automatically**,
+enabled by default. It starts the local Server with the desktop and restarts
+it after shutdown while the desktop owns it. Turning it off leaves a running
+Server alone, but disables automatic starts and restarts. The preference is
+stored with the client's machine-wide settings and takes effect immediately.
+Turning it on starts a stopped local Server. An independent Server remains
+independent of the desktop's lifetime.
+
+The Server window's **Shutdown server** stops inference and its listeners,
+without closing the dashboard. Its bottom-left action then becomes **Start
+Server**; both use Remix `shut-down-line`. The desktop's Server button opens
+this dashboard even when inference is stopped. Closing the window hides it;
+the standalone tray's Quit still exits the Server application. Starting again
+reloads the saved library and settings. Each embedded daemon owns a separate
+async runtime, which is dropped after engine shutdown so listeners, streams
+and background tasks cannot survive into the next start.
+
+The desktop ownership pipe carries the automatic-start preference as JSON
+lines. Its EOF still stops the owned Server application. Process crash
+restarts retain the bounded backoff below only when automatic startup is on.
+This decision replaces full application exit for dashboard `/local/quit` and
+unconditional startup/restart in the following lifecycle decisions.
+
 ### `hearthd` is supervised by the Server app, which the client starts
 
 **Decided 2026-09-06.** Every install carries the Tauri Server app of slice 13.
@@ -815,6 +840,14 @@ what plan 01's "a first run must work offline" requires.
 _2026-09-15:_ the engine binaries left the installer too. The daemon fetches
 them on first boot, and the installer's set-up watches that fetch and then
 offers the tier's models (plan 01, 2026-09-15).
+
+_2026-09-20:_ plan 01's **Server model controls and downloadable runtimes**
+adds runtime release discovery independent of the application release. The
+bundled engine set remains the first-run recommendation. Optional builds are
+fetched from their upstream releases, checked against published SHA-256 digests,
+and kept in versioned installed manifests. App updates do not delete installed
+builds or silently change the user's selected runtime. Speech adapters are
+downloaded through the same mechanism; no speech binary is bundled.
 
 ### The feed is a public releases repository on GitHub
 

@@ -11,6 +11,7 @@ import {
   Modal,
   MonoLabel,
   SettingsButton,
+  SettingsCard,
   SettingsSection,
 } from '@hearthscale/ui';
 import { post } from '../daemon.ts';
@@ -33,66 +34,68 @@ export function SurfacesPage({
 
   return (
     <>
-      <SettingsSection first>Surfaces</SettingsSection>
-      {surfaces.length === 0 && (
-        <InfoRow
-          title="Nothing uses this engine yet."
-          sub="A device you approve appears here while it holds a model."
-          value={null}
-        />
-      )}
-      {surfaces.map((s) => (
-        <InfoRow
-          key={s.id}
-          id={s.id}
-          title={
-            s.kind === 'platform' ? (
-              'The Hearthscale app on this computer'
-            ) : (
-              <MonoLabel size={11}>{shortKey(s.id)}</MonoLabel>
-            )
-          }
-          sub={[
-            s.connected ? 'connected' : 'granted, not connected',
-            ...(s.since ? [`since ${new Date(s.since * 1000).toLocaleTimeString()}`] : []),
-            holding(s),
-          ].join(' · ')}
-          value={
-            s.kind === 'peer' ? (
-              <SettingsButton
-                label="Revoke"
-                danger
-                onClick={() => void post('/local/revoke', { id: s.id }).then(onChanged)}
-              />
-            ) : null
-          }
-        />
-      ))}
-
-      <SettingsSection>This device</SettingsSection>
-      <InfoRow
-        id="endpoint-id"
-        title={
-          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            Endpoint id
-            <span onClick={() => setHelp(true)} style={{ cursor: 'pointer' }}>
-              <HelpTip text="This device's address and key in one. Open it for what a device can do with it." />
-            </span>
-          </span>
-        }
-        sub={host.endpointId}
-        value={
-          <SettingsButton
-            label={copied ? 'Copied' : 'Copy'}
-            onClick={() => {
-              void navigator.clipboard.writeText(host.endpointId);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
+      <SettingsSection>Connected surfaces</SettingsSection>
+      <SettingsCard>
+        {surfaces.length === 0 && (
+          <InfoRow
+            title="Nothing uses this engine yet."
+            sub="A device you approve appears here while it holds a model."
+            value={null}
           />
-        }
-      />
-
+        )}
+        {surfaces.map((s) => (
+          <InfoRow
+            key={s.id}
+            id={s.id}
+            title={
+              s.kind === 'platform' ? (
+                'The Hearthscale app on this computer'
+              ) : (
+                <MonoLabel size={11}>{shortKey(s.id)}</MonoLabel>
+              )
+            }
+            sub={[
+              s.connected ? 'connected' : 'granted, not connected',
+              ...(s.since ? [`since ${new Date(s.since * 1000).toLocaleTimeString()}`] : []),
+              holding(s),
+            ].join(' · ')}
+            value={
+              s.kind === 'peer' ? (
+                <SettingsButton
+                  label="Revoke"
+                  danger
+                  onClick={() => void post('/local/revoke', { id: s.id }).then(onChanged)}
+                />
+              ) : null
+            }
+          />
+        ))}
+      </SettingsCard>
+      <SettingsSection>This device</SettingsSection>
+      <SettingsCard>
+        <InfoRow
+          id="endpoint-id"
+          title={
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              Endpoint id
+              <span onClick={() => setHelp(true)} style={{ cursor: 'pointer' }}>
+                <HelpTip text="This device's address and key in one. Open it for what a device can do with it." />
+              </span>
+            </span>
+          }
+          sub={host.endpointId}
+          value={
+            <SettingsButton
+              label={copied ? 'Copied' : 'Copy'}
+              onClick={() => {
+                void navigator.clipboard.writeText(host.endpointId);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+            />
+          }
+        />
+      </SettingsCard>
       {help && (
         <Modal title="What this device serves" onClose={() => setHelp(false)} width={500}>
           <div

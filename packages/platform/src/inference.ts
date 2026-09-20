@@ -161,9 +161,8 @@ interface ProviderState {
   /** The card id of the engine's first `utility` row, which seeds the
    *  `utility` role. */
   utilityRow: string | null;
-  /** The row this engine names as its image describer, and the
-   *  `role: "vision"` rows it can run. A vision row raises no card, so it
-   *  is held here rather than among the models. */
+  /** The row this engine names as its image describer, and the rows with
+   *  vision support it can run. A dedicated vision row raises no card. */
   visionModel: string | null;
   visionRows: Set<string>;
   status: ProviderStatus['status'];
@@ -949,7 +948,7 @@ export class ProviderRegistry {
     state.visionModel = catalog.visionModel;
     state.visionRows.clear();
     for (const row of catalog.models) {
-      if (row.role === 'vision') {
+      if (row.capabilities.vision) {
         if (row.state !== 'absent' && row.state !== 'unavailable') state.visionRows.add(row.id);
       }
       const kind = cardKind(row.role);
@@ -962,6 +961,7 @@ export class ProviderRegistry {
         id,
         provider: state.record.id,
         name: row.name,
+        identity: row.identity,
         kind,
         location: place,
         ...(window && { contextTokens: window }),
@@ -1123,7 +1123,17 @@ function cardKind(role: CatalogModel['role']): ModelCard['kind'] | null {
       return 'chat';
     case 'image':
       return 'image';
+    case 'embedding':
+      return 'embedding';
     case 'vision':
+    case 'transcription':
+    case 'speech':
+    case 'music':
+    case 'rerank':
+    case 'draft-eagle3':
+    case 'draft-dflash':
+    case 'draft-dspark':
+    case 'draft-mtp':
       return null;
   }
 }
@@ -1855,6 +1865,8 @@ export async function readInferenceToken(): Promise<string> {
  *  states is one of these. */
 const CONTRACT_CODES: Record<InferenceErrorCode, true> = {
   contract_version: true,
+  invalid_request: true,
+  invalid_config: true,
   model_unknown: true,
   model_unavailable: true,
   context_overflow: true,

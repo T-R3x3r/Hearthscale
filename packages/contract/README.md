@@ -11,6 +11,13 @@ wire vocabulary between the platform and every surface.
   shape cannot say: installed tier bundle and versions, model download and
   progress, load state and residency, per-model capability metadata, health,
   usage, cancellation.
+  Contract major 4 carries resolved publisher identity alongside independent
+  vision, tool-calling and reasoning flags, the declared Hub tasks and music role.
+  The platform forwards catalogue identity into model cards without guessing
+  publisher artwork from architecture or a display name.
+- **Model settings** (`src/model-settings.ts`) — saved load, generation, prompt,
+  image, audio and music defaults, their resolved values, and runtime option support.
+  The Server editor and daemon use the same field names and validation bounds.
 - **Platform** (`src/platform.ts`) — the session API's vocabulary:
   `PLATFORM_API`, principals, grants, the permission level, asks and their
   answers, the turn and platform events, the session shape, the `GET /hello`

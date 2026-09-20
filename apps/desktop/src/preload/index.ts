@@ -139,6 +139,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
   serverRetry: (): Promise<void> => ipcRenderer.invoke('hs:server:retry'),
   /** Shows the Server window: the title bar's press. */
   showServer: (): void => ipcRenderer.send('hs:server:show'),
+  serverAutomatic: (): Promise<boolean> => ipcRenderer.invoke('hs:server:automatic'),
+  setServerAutomatic: (on: boolean): Promise<boolean> =>
+    ipcRenderer.invoke('hs:server:set-automatic', on),
   /** The update flow, whose whole state the main process holds: the
    *  standing answer, the three actions, and the automatic check's
    *  toggle. Each action answers with the state it left behind; an

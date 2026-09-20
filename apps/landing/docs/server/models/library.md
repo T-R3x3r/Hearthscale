@@ -1,44 +1,52 @@
 ---
 title: Manage your models
-description: Start models, inspect their state and remove downloads you no longer need.
+description: Load models, change their defaults and remove downloads you no longer need.
 ---
 
-Open **My models** to see Server's model library. A row includes the model's state, format or quantization, file size, capabilities and location.
+Open **My models** to see the library. Each row shows the model's name, task, format or quantization, size and state. Hover over a row or focus it to reveal settings and removal controls. Detailed file and runtime information is in the gear's **Info** tab.
 
-:::figure{caption="My models lists each model’s state, capabilities and downloaded files."}
-![My models showing model types, local file paths, current states and Start controls.](/docs/images/server-library.jpg)
-:::
+Use **Import model** to select GGUF weights already on this computer, with an optional matching vision projector. Server copies supported files into its library and leaves the originals untouched. See [local file import](/docs/server/models/download#import-a-gguf-from-this-computer) for the steps.
 
-## Start a model
+## Load a language model
 
-Choose **Start** on a downloaded chat model. Loading moves it into memory so it can answer requests. Use **Loaded** to inspect models that are running.
+Choose **Load** on a downloaded chat, embedding or reranking model. Loading moves it into memory so it can answer requests. Open **Loaded** to inspect resident models, keep one loaded or open its settings. **Unload** releases a resident model's memory while keeping its files.
 
-When automatic loading is enabled in Local API, a request can load a downloaded model for you. Downloading and loading are separate operations: a file can stay on disk without occupying model memory.
+When **Load models on demand** is enabled in **Runtime**, a request can load a downloaded language model for you. A download can remain on disk without occupying model memory.
+
+Image, transcription and speech models run when a request or preview uses them. They do not need to be loaded as resident chat models.
+
+Auxiliary draft models are supporting weights for another model's speculative decoding settings. They show their method in the library and can be inspected or removed, but have no standalone **Load** or **Try model** action. Clear a main model's draft selection before removing the weights it uses.
 
 ## Understand the state
 
-| State                 | What to do                                  |
-| --------------------- | ------------------------------------------- |
-| Available to download | Choose **Download** to obtain its files.    |
-| Downloading           | Wait for completion or use **Cancel**.      |
-| Downloaded            | Choose **Start**, or let a request load it. |
-| Loading or loaded     | Inspect it in **Loaded**.                   |
-| Failed or unavailable | Read the reason on the row before retrying. |
+| State                | What to do                                                                      |
+| -------------------- | ------------------------------------------------------------------------------- |
+| Downloading          | Wait for completion or use **Cancel**.                                          |
+| Importing            | Wait for the local copy to complete or use **Cancel**.                          |
+| Finishing…           | The downloaded files are being verified or unpacked.                            |
+| Paused               | Choose **Resume download** or **Resume import** to continue.                    |
+| Download interrupted | Read the reason and choose **Retry download** when it is resolved.              |
+| Import interrupted   | Read the reason, keep the source files available, then choose **Retry import**. |
+| Ready on disk        | Choose **Load** for a resident model, or open **Try model**.                    |
+| Starting or running  | Inspect the resident model in **Loaded**.                                       |
+| Failed               | Read the reason, then use **Retry load** when the cause is resolved.            |
+| Unavailable          | Read the reason and resolve the missing model or runtime requirement.           |
 
-The exact state message is more useful than the status dot alone.
+## Change settings and try a model
 
-## Change load settings
-
-Select the gear beside a downloaded model. Its settings control context length, GPU offload and other runtime options. See [Load settings](/docs/server/models/loading).
+Select the gear to open the tabs for that model's task. Save defaults for loading, generation, prompting or audio, then open **Try model** to exercise them locally. See [Model settings](/docs/server/models/loading).
 
 ## Describe pictures
 
-The **Pictures → Describes pictures** setting chooses a model that can describe images for text-only conversations. Choose an available vision-capable model.
-
-This is separate from selecting a conversation's main model.
+Under **Image understanding**, **Describe images for text models** chooses a model that can describe images for text-only conversations. Choose an available vision-capable model. This is separate from selecting a conversation's main model.
 
 ## Remove a download
 
-Choose **Delete** on the model's row and confirm only when you want to remove its downloaded files. Stop using the model before deleting it; an active model operation may prevent removal.
+Use the trash control and confirm when you want to remove downloaded files. Finish or cancel work using the model first; an active operation prevents removal.
 
-Use **Stop** in Loaded when you only want to free memory. That keeps the downloaded files.
+For a model imported from this computer, removal deletes the managed library copy. It does not delete the original file you selected.
+
+Paused and interrupted downloads also have a trash control. It removes their partial files and saved download request, so they do not return after restarting Server.
+Paused imports can also be removed; their source files stay untouched.
+
+Use **Unload** in My models or Loaded when you only want to release a resident model's memory. Both keep its downloaded files.

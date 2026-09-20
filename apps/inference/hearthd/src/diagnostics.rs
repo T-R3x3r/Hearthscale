@@ -1,0 +1,303 @@
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{
+    atomic::{AtomicBool, AtomicU64, Ordering},
+    Mutex, OnceLock,
+};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+use axum::{
+    body::Body,
+    extract::{Request, State},
+    middleware::Next,
+    response::Response,
+};
+use futures_util::StreamExt;
+use serde::Serialize;
+use tracing::Instrument;
+use tracing_subscriber::{layer::Context, registry::LookupSpan, Layer};
+
+static VERBOSE: AtomicBool = AtomicBool::new(false);
+static REDACT: AtomicBool = AtomicBool::new(true);
+static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+static ENTRIES: OnceLock<Mutex<VecDeque<Entry>>> = OnceLock::new();
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    sequence: u64,
+    time: u64,
+    level: String,
+    target: String,
+    fields: BTreeMap<String, String>,
+}
+
+pub fn configure(verbose: bool, redact: bool) {
+    VERBOSE.store(verbose, Ordering::Release);
+    REDACT.store(redact, Ordering::Release);
+    tracing::callsite::rebuild_interest_cache();
+}
+
+pub fn enabled(metadata: &tracing::Metadata<'_>) -> bool {
+    (metadata.target().starts_with("hearthd")
+        || metadata.target().starts_with("hearthscale_server"))
+        && (*metadata.level() <= tracing::Level::INFO || VERBOSE.load(Ordering::Acquire))
+}
+
+pub fn read(after: u64) -> serde_json::Value {
+    let entries = ENTRIES.get_or_init(Default::default).lock().unwrap();
+    serde_json::json!({"cursor": SEQUENCE.load(Ordering::Acquire), "entries": entries.iter().filter(|entry| entry.sequence > after).collect::<Vec<_>>()})
+}
+
+pub fn clear() {
+    ENTRIES
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap()
+        .clear();
+}
+
+#[derive(Default)]
+struct Fields(BTreeMap<String, String>);
+impl tracing::field::Visit for Fields {
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.0.insert(
+            field.name().into(),
+            format!("{value:?}").chars().take(8192).collect(),
+        );
+    }
+    fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+        self.0
+            .insert(field.name().into(), value.chars().take(8192).collect());
+    }
+}
+
+pub struct Capture;
+impl<S: tracing::Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Capture {
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        id: &tracing::Id,
+        ctx: Context<'_, S>,
+    ) {
+        if let Some(span) = ctx.span(id) {
+            let mut fields = Fields::default();
+            attrs.record(&mut fields);
+            span.extensions_mut().insert(fields);
+        }
+    }
+    fn on_event(&self, event: &tracing::Event<'_>, ctx: Context<'_, S>) {
+        let mut fields = Fields::default();
+        if let Some(scope) = ctx.event_scope(event) {
+            for span in scope.from_root() {
+                if let Some(parent) = span.extensions().get::<Fields>() {
+                    fields.0.extend(parent.0.clone());
+                }
+            }
+        }
+        event.record(&mut fields);
+        let mut entries = ENTRIES.get_or_init(Default::default).lock().unwrap();
+        if entries.len() == 1000 {
+            entries.pop_front();
+        }
+        entries.push_back(Entry {
+            sequence: SEQUENCE.fetch_add(1, Ordering::AcqRel) + 1,
+            time: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_millis() as u64,
+            level: event.metadata().level().to_string(),
+            target: event.metadata().target().to_owned(),
+            fields: fields.0,
+        });
+    }
+}
+
+/// Unstructured runtime output may echo prompts; it is available only with content logging enabled.
+pub fn runtime(runtime: &str, line: &str) {
+    if VERBOSE.load(Ordering::Acquire) && !REDACT.load(Ordering::Acquire) {
+        let lower = line.to_ascii_lowercase();
+        if [
+            "api-key",
+            "api_key",
+            "authorization",
+            "bearer",
+            "access_token",
+        ]
+        .iter()
+        .any(|key| lower.contains(key))
+        {
+            return;
+        }
+        let output: String = line.chars().take(4096).collect();
+        tracing::debug!(runtime, output, "Runtime output");
+    }
+}
+
+fn payload(value: &serde_json::Value) -> serde_json::Value {
+    match value {
+        serde_json::Value::Object(map) => serde_json::Value::Object(
+            map.iter()
+                .map(|(key, value)| {
+                    let lower = key.to_ascii_lowercase();
+                    let sensitive = [
+                        "key",
+                        "token",
+                        "secret",
+                        "password",
+                        "authorization",
+                        "image",
+                        "audio",
+                        "b64",
+                    ]
+                    .iter()
+                    .any(|word| lower.contains(word));
+                    (
+                        key.clone(),
+                        if sensitive {
+                            serde_json::json!("[redacted]")
+                        } else {
+                            payload(value)
+                        },
+                    )
+                })
+                .collect(),
+        ),
+        serde_json::Value::Array(values) => values.iter().take(32).map(payload).collect(),
+        serde_json::Value::String(text) => serde_json::json!(if text.starts_with("data:") {
+            "[binary content]".into()
+        } else {
+            text.chars().take(4096).collect::<String>()
+        }),
+        other => other.clone(),
+    }
+}
+
+struct RequestLifetime {
+    id: String,
+    start: Instant,
+    complete: bool,
+    failed: bool,
+    bytes: u64,
+}
+impl Drop for RequestLifetime {
+    fn drop(&mut self) {
+        tracing::info!(
+            request_id = self.id,
+            elapsed_ms = self.start.elapsed().as_millis() as u64,
+            response_bytes = self.bytes,
+            outcome = if self.failed {
+                "failed"
+            } else if self.complete {
+                "completed"
+            } else {
+                "disconnected"
+            },
+            "Request ended"
+        );
+    }
+}
+
+pub async fn audit(
+    State(_state): State<crate::state::SharedState>,
+    mut req: Request,
+    next: Next,
+) -> Response {
+    if req.method() != axum::http::Method::POST
+        || !(req.uri().path().starts_with("/v1/") || req.uri().path() == "/local/preview/music")
+    {
+        return next.run(req).await;
+    }
+    let id = req
+        .headers()
+        .get("x-hearthscale-request-id")
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| {
+            !value.is_empty()
+                && value.len() <= 64
+                && value
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+        .map(str::to_owned)
+        .unwrap_or_else(|| hex::encode(rand::random::<[u8; 12]>()));
+    let transport = if req.extensions().get::<crate::server::Peer>().is_some() {
+        "iroh"
+    } else {
+        "loopback"
+    };
+    let span = tracing::info_span!(
+        "request",
+        request_id = id,
+        transport,
+        path = req.uri().path()
+    );
+    let lifetime = RequestLifetime {
+        id: id.clone(),
+        start: Instant::now(),
+        complete: false,
+        failed: false,
+        bytes: 0,
+    };
+    async {
+        tracing::info!("Request accepted");
+        let json = req
+            .headers()
+            .get("content-type")
+            .is_some_and(|v| v.to_str().unwrap_or("").starts_with("application/json"));
+        if json {
+            let body = std::mem::replace(req.body_mut(), Body::empty());
+            let bytes = match axum::body::to_bytes(body, 32 * 1024 * 1024).await {
+                Ok(bytes) => bytes,
+                Err(e) => {
+                    return crate::server::error(
+                        axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+                        e.into(),
+                    )
+                }
+            };
+            if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) {
+                if let Some(model) = value["model"]
+                    .as_str()
+                    .filter(|v| v.len() < 200 && v.split('/').all(crate::library::safe_segment))
+                {
+                    tracing::info!(model, "Resolving model and loading required weights");
+                }
+                if !REDACT.load(Ordering::Acquire) {
+                    tracing::info!(payload = %payload(&value), "Request content");
+                }
+            }
+            *req.body_mut() = Body::from(bytes);
+        }
+        let mut response = next.run(req).await;
+        tracing::info!(status = response.status().as_u16(), "Response started");
+        response.headers_mut().insert(
+            "x-hearthscale-request-id",
+            id.parse().expect("validated request id"),
+        );
+        let body = std::mem::replace(response.body_mut(), Body::empty());
+        let stream = futures_util::stream::unfold(
+            (body.into_data_stream(), lifetime),
+            |(mut body, mut guard)| async move {
+                match body.next().await {
+                    Some(data) => {
+                        if let Ok(bytes) = &data {
+                            guard.bytes += bytes.len() as u64;
+                        } else {
+                            guard.failed = true;
+                        }
+                        Some((data, (body, guard)))
+                    }
+                    None => {
+                        guard.complete = true;
+                        drop(guard);
+                        None
+                    }
+                }
+            },
+        );
+        *response.body_mut() = Body::from_stream(stream);
+        response
+    }
+    .instrument(span)
+    .await
+}

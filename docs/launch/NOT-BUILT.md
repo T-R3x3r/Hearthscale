@@ -1,5 +1,285 @@
 # What the launch plan did not build (2026-09-09)
 
+## Download fit menu and metadata layout — verification (2026-09-20)
+
+Fit estimates appear in download-variant and projector menu rows through the
+same shared calculation as the selected badge. Each uses a colored icon on the
+right of the two-line row, with a full hover title and accessible label.
+Companion weights count toward
+the estimate; before projector selection, the largest verified option is
+reserved and the tooltip states that assumption. Descriptive tooltips wrap
+within their surface. Download task, runtime and component filenames use the
+compact shared details chips, with separate status text and no dot separators.
+
+Workspace typecheck and lint passed, followed by targeted checks after the
+metadata layout change. Shared UI, Server UI, desktop and optimized native
+Server builds passed. The desktop rebuild used `emptyOutDir: false` after
+Dropbox locked its output directory. Formatting and `git diff --check` passed.
+The staged Server hash matched the release executable, and authenticated
+health returned 200 after restarting the desktop and its Server.
+
+Computer Use verified green full-GPU, blue partial-GPU and red likely-does-not-fit
+labels together in Bonsai's download menu, without selecting those variants.
+Its long hardware/projector explanation remained within the tooltip. Qwen
+Image 2.1 displayed task/runtime chips and separate VAE/text-encoder filename
+chips, with Download enabled. No model download or generation was started.
+The compact follow-up build passed workspace typecheck, changed-file lint,
+formatting, shared UI, Server UI, desktop and native release builds. After
+restart, Computer Use verified all three colored icons aligned at the right of
+Bonsai's two-line menu rows, a separate selected checkmark, and the complete fit
+labels in the accessibility tree. Authenticated Server health returned 200.
+
+## Runtime extensions and app inference dependencies — planned, unbuilt (2026-09-20)
+
+Plan 01 defines the proposed external runtime package/protocol, model dependency
+graph, hardware resolution and immutable installation plans/receipts. Plans 13
+and 05 connect it to hearthp app adoption and local-host approval for remote
+provisioning. None of that extension/provisioning implementation is claimed:
+runtime families remain built into hearthd, the current app manifest has no
+inference dependency slots, and granted iroh peers cannot install runtimes or
+model dependencies. The four Hub relationship lists do not execute adapter
+composition. MLX, vLLM and Prism's custom ternary runtime are not integrated.
+The same proposed installation plan/receipt path now includes standalone model
+downloads from Explore and model imports, with a missing-runtime review and a
+user-library owner instead of an app dependency. Runtime matching uses
+structured metadata and explicit package capabilities; automatic execution of
+model-card install snippets is excluded. This standalone provisioning flow is
+also unbuilt.
+
+## Inline converted downloads — verification (2026-09-20)
+
+Explore's Download options now combine the original repository and its declared
+quantization sources with their actual variants, companion files, byte totals,
+installation status and Download action. Selecting a source retains the original
+model's header and breadcrumbs. Source discovery shares the model tree's
+pagination and reports failed reads; obsolete requests are cancelled. Quantization
+labels recognize underscores in filenames such as `qwen_image_2.1_Q4_K_M.gguf`.
+
+Workspace typecheck and lint, Rust workspace check, Server UI and optimized
+hearthd/Server builds passed. The documentation build passed with output-directory
+cleanup disabled because Dropbox locked the existing directory. Changed-file
+formatting and `git diff --check` passed. The staged Server hash matched the
+release executable; the restarted desktop-owned Server answered authenticated
+health requests.
+
+Computer Use verified Qwen Image 2.1 on its original page with Abiray's Q4_K_M
+selected and Download enabled. Selecting leejet in Download source retained the
+Qwen header and breadcrumb, loaded its Q4_K variant, showed the VAE and text
+encoder companions, and kept Download enabled. Its variant menu listed Q2_K
+through Q8_0 with real sizes; the source menu also exposed the declared MLX and
+other conversions without promising runtime compatibility. No model download or
+generation was started for this verification. Standalone runtime provisioning
+remains planned and unbuilt as recorded above.
+
+## Publisher artwork and structured model details — verification (2026-09-20)
+
+Plan 01's publisher identity and details layout are implemented. Inference
+contract major 4 carries resolved identities through the catalogue to the
+platform model picker; Server discovery, library and detail views share the
+same avatar component. Installer offers and download events also carry that
+identity instead of guessing artwork from a model name.
+Hub metadata supplies Parameters, Architecture, Formats
+and labeled capability chips. GGUF metadata and Safetensors/config metadata
+both contribute real facts; unknown values remain absent.
+
+Workspace typecheck and lint, Rust workspace check, shared UI, Server UI,
+desktop and optimized native builds passed. The rebuilt desktop and Server were
+restarted and authenticated catalogue reads returned resolved Qwen identities.
+Computer Use verified Prism artwork on the Bonsai Explore row and detail header,
+Qwen artwork on repackaged quantizations, publisher avatars in My models, and
+the structured details card with separate capability and context/ancestry rows.
+The main app's Providers page reported this device ready with 10 models.
+The installer UI build, lint and Rust checks for production and preview passed.
+Its native no-install rehearsal displayed the same publisher artwork in dark
+mode. No model download, package installation or inference was started for this
+verification.
+
+Hub lineage has no universal distinct-brand field. Quantization inheritance
+requires a declared parent and preservation of its model name; distinct names
+keep their own publisher and ambiguous multi-parent relationships select none.
+This is metadata-based inference, not an authoritative Hub branding guarantee.
+The identity cache persists on disk, while renderer images use normal HTTP
+caching. The runtime-extension system above remains unbuilt.
+
+## Server model tree and diagnostics verification — 2026-09-20
+
+The Server startup size, shared Marketplace/lifecycle sidebar action, settings
+buttons throughout Server, Hub relationship browser with pagination, Qwen Image
+2.1 GGUF companion resolution, memory-fit estimates, API & access consolidation,
+redacted/verbose logs and streaming preview feedback are implemented. Bionic's
+Local Model API controls and full-GPU badge were inspected through Computer Use.
+The original Qwen repository and its related-model API were read from the live
+Hub; its official native-runtime instructions specify the encoder and VAE used.
+
+Workspace typecheck and lint, Rust workspace check, optimized hearthd and
+Server release builds, shared UI, Server UI, desktop and documentation builds
+passed. Changed-file formatting and
+`git diff --check` passed. The repository-wide format check reports 54 existing
+formatting issues in untouched research/plan/component files and generated
+Tauri/Vite files; these were not reformatted as part of this change.
+
+The rebuilt desktop and Server were subsequently restarted. The staged Server
+hash matched the optimized release, authenticated health and diagnostics
+answered 200, and Computer Use verified the larger window, API & access entry
+and full-width Shutdown server action. A complete native walkthrough remains
+pending. Qwen Image 2.1 has not been downloaded or
+rendered end to end on this machine. Its original Diffusers pipeline is not in
+the managed 0.40.0 dependency lock; the implemented route uses the supported
+GGUF quantizations with stable-diffusion.cpp. A model-tree entry alone does not
+claim compatibility for arbitrary finetunes, LoRAs, INT4 or other formats.
+
+## Local Server startup and shutdown — verification (2026-09-20)
+
+Plan 10's **Local Server automatic startup and an independent dashboard
+lifetime** is implemented. The General switch was checked in the native
+Windows desktop: enabled with no preference file, saved when disabled,
+discoverable through settings search, and did not stop independent inference.
+Workspace typecheck/lint, Rust workspace check, Server release, shared UI,
+dashboard, desktop and documentation builds passed. The native shutdown/start
+walkthrough is pending: Computer Use remained stopped by physical Escape after
+the active music job ended. Automatic startup was restored to its default on.
+The desktop launched its owned Server with that preference and authenticated
+health answered 200. The music-runtime probe inherited the desktop ownership
+pipe and exceeded its deadline in desktop-owned launches. Engine children now
+receive null stdin. The rebuilt owned Server reported Diffusers compatible.
+Pipeline imports happen at generation time; the hardware-only probe identified
+the RTX 3080 in 9.2 seconds.
+
+## Server models and downloadable runtimes — verification (2026-09-20)
+
+Plan 01's **Server model controls and downloadable runtimes** is implemented
+for llama.cpp, stable-diffusion.cpp, whisper.cpp, sherpa-onnx and the managed
+Diffusers adapter for MiniMax-Music3. The running
+Bionic Windows application supplied the comparison for Explore, Library, the
+model gear, load defaults and runtime pickers. The Server uses Hearthscale's
+shared components and actual selected-runtime option metadata.
+
+The follow-up native Windows walkthrough verified inner-window model settings,
+the My models breadcrumb return, glass category tabs, matching numeric and
+dropdown control heights, runtime menus at least as wide as their triggers,
+and the shared glass file chooser opening and cancelling the native picker.
+Explore's search, filters and rows align, with a 38% results pane. Search rows
+showed vision, tools and reasoning together; installed Qwen rows showed both
+tools and reasoning. Opening `Qwen/Qwen3-4B` offered declared GGUF conversion
+repositories; choosing `Qwen/Qwen3-4B-GGUF` exposed Q4_K_M and an enabled
+Download action. A new download was not submitted during this follow-up.
+The mixed Qwen3.8 GGUF repository exposed an MTP draft before its main weights;
+the initial variant selection now prefers main Q4_K_M weights and labels draft
+options separately. The download and like counts have icons and share a row
+with the Hugging Face link, whose brand mark and external arrow flank its label.
+Narrow panes wrap that row.
+The rebuilt native UI selected Qwen3.8's 15.3 GB Q4_K_M main weights; selecting
+the F16 vision projector enabled Download and displayed 16.2 GB combined.
+Inference contract major 3 carries the Hub task vocabulary and music model
+settings on both the TypeScript and Rust sides. The rebuilt desktop and Server
+are running that version; Providers reports this device ready. Workspace
+typecheck/lint, changed-file formatting, the Rust workspace
+check, and UI, native release, desktop, CLI and landing builds passed. The
+staged Server executable's SHA-256 matches the native release executable.
+
+The follow-up styling walkthrough compared Server directly with the main
+desktop Settings page. Buttons and dropdowns use the same flat shared tokens;
+the numeric steppers were exercised in both light and dark themes. Notes align
+with card content, and the Explore breadcrumb includes the selected model.
+Trending and Most downloaded returned different live rankings without the
+three curated speech packs prepended. Direct repository links displayed the
+repository's actual downloads, likes and task icons.
+
+The managed Windows Diffusers runtime installed its pinned, hash-verified
+Python and CUDA dependencies and passed the import/device probe on an RTX 3080
+with 10 GB VRAM. The complete MiniMax-Music3 download is 26.6 GiB; the upstream
+8 GB figure describes GPU memory with group offload. Its large-file download
+resumed from saved bytes after two normal Server restarts. Bounded 32 MiB HTTP
+ranges and a 60-second response/idle timeout avoid indefinitely stalled reads.
+The native preview generated a 2.995-second instrumental WAV with 44.1 kHz
+stereo, 16-bit PCM output. Playback reached the end and Save audio wrote the
+file to Downloads. Qwen 0.6B remained resident throughout the music job. A second
+request was cancelled in the preview; both the environment launcher and its
+Python child exited, and Loaded showed only Qwen with no active media job.
+The temporary model overrides were reset and the final staged Server restarted
+successfully; the desktop Providers page reports this device ready.
+The walkthrough corrected the instrumental lyrics marker and removed pinned
+host-memory copies from low-memory offloading. The three-second request took
+roughly eight minutes on this busy 32 GB RAM / 10 GB VRAM machine; low-memory
+music generation is not real-time. Long songs, vocals and sustained workloads
+still need their own verification.
+
+Manual Windows verification completed model-default save/read/reset, runtime
+discovery and installation, selecting the x64 CPU speech and transcription
+builds, importing an Amy voice pack, a Stable Diffusion 1.5 checkpoint and
+Whisper tiny English. Qwen 0.6B generated a reply; Stable Diffusion generated
+a 512×512 image while Qwen stayed resident; Amy generated a playable WAV and
+saved it; Whisper transcribed that WAV. Whisper recognized the sentence with
+a phonetic substitution for the product name. Nomic returned 768-dimensional
+embeddings; Jina ranked three documents in the expected order. Qwen2.5-VL
+described the saved generated PNG. Saved JSON-schema and thinking defaults
+produced the constrained response, and the temporary overrides were reset.
+Invalid numeric inputs are rejected before saving. No automated tests were added.
+
+The runtime architecture filter was corrected after a discovered ARM64 package
+was offered on this x64 host; its unselected installation was removed through
+Runtime. Checksum verification reports **Finishing…** and remains cancellable.
+A partially downloaded Whisper model stayed paused across restart, resumed
+its saved bytes and automatically resumed after a second shutdown during
+downloading. Shared file downloads serialize by hash and retain partials needed
+by other download intents. The selected whisper runtime was removed, reinstalled
+and selected again through Runtime. Cancellation specifically during checksum
+verification still needs a manual walkthrough.
+
+The final native walkthrough corrected modal dropdown stacking and stale
+Explore download status. Runtime-provided image samplers, memory controls,
+tab scroll reset and the desktop Server entry point were checked in the UI.
+SmolVLM's repository exposed two projectors; downloading required an explicit
+selection, and the Q8 pairing correctly described the generated image. The F16
+projector pairing installed separately and reused the verified shared weights,
+confirmed by the daemon's local-asset reuse log;
+Explore showed installed status for each selected pair. DSpark
+weights imported as an auxiliary model with Info-only library controls. Qwen3
+4B generated a correct reply with those weights and the selected DSpark mode;
+the temporary model settings were reset. Workspace typecheck/lint, the Rust workspace check,
+optimized native builds, desktop, shared UI, Server UI and landing builds pass.
+The site prerendered 47 documentation pages. Dropbox file locks required
+non-clearing build retries; the usual build commands encountered EBUSY.
+The running desktop's Providers page recognized the Server and its ready chat
+models. Its chat picker included Qwen and SmolVLM while excluding auxiliary,
+audio and vector models. Retry reattached a desktop showing an old stopped
+state to the current Server.
+
+This host does not verify macOS, Linux, Metal, the native C++ CUDA builds, multi-GPU placement,
+every speculative decoding method, every speech language or each upstream
+model architecture. MLX and ExecuTorch/PTE adapters, multiple simultaneous
+instances of the same weights with different configurations, video, image
+editing and OS microphone/dictation integration are not implemented. The
+supported adapters and task layouts are explicit; arbitrary models cannot
+be promised solely from their file extension. The separate direct-model SDK
+capability below remains unbuilt.
+
+Plan 01's **Import GGUF files from this computer** passed a native Windows
+import and inference walkthrough. The picker selected the existing
+2,497,280,256-byte `Qwen3-4B-Q4_K_M.gguf`; the library displayed its GGUF name,
+**Qwen3 4B Instruct Awq**, under **Local files**. The committed manifest's
+SHA-256 matched the source, whose length and modification time remained
+unchanged. With context 4,096, two concurrent requests and unified KV disabled,
+the imported model answered **ready** and Loaded reported the expected
+2,048-token per-request context at 105.8 tokens/s.
+The temporary overrides were reset, and the saved settings document was empty.
+
+The image-describer helper picker included SmolVLM's vision-capable chat model
+alongside Qwen2.5-VL. Selecting SmolVLM's F16-projector variant persisted the
+chosen model, and selecting **None** cleared it again.
+
+The native local-import dialog also selected existing SmolVLM Q8 weights and
+its optional Q8 projector together. My models showed **Importing 5%**; the
+completed manifest contained both verified files, image-input capability and
+an 8,192-token model context. Info showed 266 MB. The source files stayed
+unchanged. The desktop's Providers page reported nine ready models, and its
+chat picker allowed selecting both local Qwen copies and the local SmolVLM
+without a missing-context error.
+
+Both local Qwen imports completed before cancellation could be exercised, so
+local-import cancellation/resume and split-file imports remain unverified
+through the native UI.
+
 ## Passwordless email sign-in — verification (2026-09-19)
 
 Simon verified the centered text and digits, pasting a code into the six-slot
@@ -301,7 +581,7 @@ source, and this section is the index into them.
 
 | Plan                           | What it defers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Where the trigger is                                                                             |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| 01 inference engine            | Voice dictation and its engine; MLX on Apple silicon; macOS x64 and Linux arm64; speculative decoding and RoPE overrides; video generation; speech output and hands-free conversation; several loaded instances of one model; embeddings and `POST /v1/embeddings`; a Hearthscale cloud row on the enable card; a datacenter engine; `model.yaml` adoption; per-app load settings; Parakeet; a global voice keyboard; serving the engine on the local network (never)                                                                                                                                | [`01-inference-engine.md`](01-inference-engine.md) `## Deferred`                                 |
+| 01 inference engine            | Client voice dictation; MLX on Apple silicon; macOS x64 and Linux arm64; video generation; hands-free conversation; several loaded instances of one model; a Hearthscale cloud row on the enable card; a datacenter engine; `model.yaml` adoption; per-app load settings; Parakeet; a global voice keyboard; serving the engine on the local network (never)                                                                                                                                                                                                                                         | [`01-inference-engine.md`](01-inference-engine.md) `## Deferred`                                 |
 | 02 cloud and the picker        | The Claude subscription as a provider; a first-party cloud endpoint; per-model options; refreshing the model table from a URL; several accounts per subscription provider; non-chat model kinds beyond image; Anthropic as a plain API key; load settings for another vendor's runtime; the router as an app                                                                                                                                                                                                                                                                                         | [`02-cloud-subscriptions-model-picker.md`](02-cloud-subscriptions-model-picker.md) `## Deferred` |
 | 03 account and pairing         | Apple sign-in; paid plans and billing; signed directory reads; linked-device expiry and pruning; `hearthd`'s secrets in the OS keychain; our own iroh relays and DNS origin; pairing a second desktop as a remote surface; the directory offering a ticket; `GET /surface/pair` and the surface list; an operator console; cross-machine verification of the remote engine; persisting a link in flight across a restart; an account avatar or page                                                                                                                                                  | [`03-account-and-pairing.md`](03-account-and-pairing.md) `## Deferred`                           |
 | 04 Ash and the harness         | An artifact calling the model; `render_chart` as a validated tool; a named harness-level enum; a smaller tool set for a cloud model; `@` outside the workspace and on folders; built-in slash commands; permanent nesting of child sessions; a control over the artifact budget; `ctx.files.read`; removing the `packages/harness` and `packages/protocol` leftovers                                                                                                                                                                                                                                 | [`04-ash-agent-harness.md`](04-ash-agent-harness.md) `## Deferred`                               |

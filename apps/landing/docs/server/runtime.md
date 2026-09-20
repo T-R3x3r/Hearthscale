@@ -1,30 +1,48 @@
 ---
-title: Engines and hardware
-description: Inspect the runtime that runs your models and the hardware it can see.
+title: Runtimes and hardware
+description: Choose and update the engines that run your local models.
 ---
 
-Open **Runtime** in Hearthscale Server. An engine is the program that runs a model; downloading weights does not install every engine or make every model format compatible.
+Open **Runtime** in Hearthscale Server. A runtime is the program that runs a model. Model files and runtime builds are separate downloads.
 
-:::figure{caption="Runtime shows the selected engines, installable packs and detected hardware."}
-![Runtime settings listing llama.cpp and stable-diffusion.cpp engine packs and the detected graphics card.](/docs/images/server-runtime.jpg)
-:::
+## Choose a runtime
 
-## Read the engine list
+Server manages these runtime families:
 
-Each engine row shows its build, installation state and compatibility result. The selected engine is marked **selected**.
+| Family                    | Engine               | Supported work                                                  |
+| ------------------------- | -------------------- | --------------------------------------------------------------- |
+| Language, vision & search | llama.cpp            | GGUF chat, reasoning, vision, embedding and reranking models.   |
+| Image generation          | stable-diffusion.cpp | Supported diffusion checkpoints and complete component bundles. |
+| Transcription             | whisper.cpp          | Whisper GGML models.                                            |
+| Speech                    | sherpa-onnx          | Whisper ONNX transcription and supported Kokoro or VITS voices. |
+| Music generation          | Diffusers            | MiniMax Music 3 on Windows or Linux x64 with NVIDIA CUDA.       |
 
-Use **Install** for an available engine pack you need. Use **Select** to choose an installed engine for its model kind. Read any compatibility reason before trying to load a model.
+Choose **Check for updates** to read release information from the engines' upstream repositories. **Acceleration** selects a backend, such as CPU or Vulkan; **Build** selects a release. Choices depend on your operating system, architecture and available upstream packages.
 
-Engine builds are pinned to the Hearthscale release. Runtime is not a general installer for arbitrary engine versions.
+Choose **Install** to download a build. Server checks its published SHA-256 before installing it. Choose **Use this build** to activate an installed, compatible build for that family. Each family has its own selection, so installing a speech runtime does not replace the language runtime.
+
+Server installs its recommended default runtimes when they are missing on first startup. Additional builds download when you request them. Runtime releases can be discovered independently of a Hearthscale update. A failed upstream request leaves previously read catalogue entries available; read the displayed error before assuming you have the latest releases.
+
+The music runtime downloads managed Python, PyTorch and its reviewed Diffusers
+packages. The Build label identifies an exact dependency lock; installing it
+requires several gigabytes in addition to the model. No system Python changes
+are required. New Diffusers integrations require a reviewed Server adapter and
+lock, while native engine builds are discovered directly from upstream releases.
+
+## Keep or remove builds
+
+Several builds of a family can stay installed. Only one is active for that family. Select an installed build in **Build**, then use the trash icon in that runtime's header to remove it.
+
+Finish or cancel work using a runtime before switching or removing it. Removing the active build clears that family's selection; Server does not reinstall it on restart. Model files remain in the library. Select another installed, compatible build or install one before using that family's models again.
+
+## Configure model defaults
+
+The defaults section controls loading on demand, idle unloading, the number of loaded language models and memory reserved for the engine. **Run media and language models** chooses **In parallel** or **One at a time**.
+
+Parallel execution requires enough memory for both workloads. CPU transcription and speech synthesis use separate processes and do not evict a language model. See [Memory and loaded models](/docs/server/models/memory).
 
 ## Check the hardware
 
-Under **This computer**, inspect the devices found by the engine. The memory numbers are the values seen during the hardware survey.
+Under **This computer**, inspect the devices and memory reported by the engine. Choose **Refresh** after a driver or hardware change.
 
-Choose **Survey again** after a driver or hardware change. If no device answers the text engine, inspect the engine state and its reported reason.
-
-## If an engine is incompatible
-
-A selected engine that cannot run is reported explicitly. Select a compatible installed engine, install a suitable offered pack, or address the reason reported by the survey.
-
-A successful download does not imply compatibility with every GPU, driver or model architecture. The Runtime page and the model's load error describe what this installation can actually run.
+A successful download does not guarantee compatibility with every GPU, driver or model architecture. Read the runtime's compatibility result or the model's error before trying another build. Model settings are unavailable when the selected executable does not expose the required option.

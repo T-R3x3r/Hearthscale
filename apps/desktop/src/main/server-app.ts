@@ -7,7 +7,7 @@
  * itself.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
 import { inferenceDataRoot, readInferenceToken } from '@hearthscale/platform';
@@ -79,14 +79,68 @@ export class ServerApp {
   private stopped: ServerAppStatus['stopped'] = null;
   private backoff: NodeJS.Timeout | null = null;
   private quitting = false;
+  private automatic = true;
 
-  constructor(private readonly exePath: string) {}
+  constructor(
+    private readonly exePath: string,
+    private readonly preferencesFile: string,
+  ) {}
+
+  async initialize(): Promise<void> {
+    try {
+      const value: unknown = JSON.parse(await readFile(this.preferencesFile, 'utf8'));
+      if (
+        !value ||
+        typeof value !== 'object' ||
+        !('automatic' in value) ||
+        typeof value.automatic !== 'boolean'
+      )
+        throw new Error('Server startup preferences are invalid.');
+      this.automatic = value.automatic;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    await this.start();
+  }
+
+  getAutomatic(): boolean {
+    return this.automatic;
+  }
+
+  async setAutomatic(on: boolean): Promise<boolean> {
+    if (typeof on !== 'boolean') throw new Error('Automatic startup must be a boolean.');
+    await writeFile(this.preferencesFile, `${JSON.stringify({ automatic: on }, null, 2)}\n`);
+    this.automatic = on;
+    if (!on && this.backoff) {
+      clearTimeout(this.backoff);
+      this.backoff = null;
+    }
+    if (this.child?.stdin?.writable) {
+      this.child.stdin.write(`${JSON.stringify({ automatic: on })}\n`);
+    } else if (on) {
+      await this.retry();
+    }
+    return on;
+  }
 
   /** The boot probe, and the hidden launch a silent port calls for. */
-  async start(): Promise<void> {
+  async start(show = false): Promise<void> {
+    if (this.quitting) return;
+    if (this.child) {
+      if (show) this.showWindow();
+      return;
+    }
     const answer = await probe();
+    if (this.quitting) return;
+    if (this.child) {
+      if (show) this.showWindow();
+      return;
+    }
     if (answer === 'hearthd') {
+      this.conflict = null;
+      this.stopped = null;
       console.log(`server app: an engine answers on ${LOOPBACK_PORT}; attaching`);
+      if (show) this.showWindow();
       return;
     }
     if (answer === 'other') {
@@ -94,7 +148,7 @@ export class ServerApp {
       console.log(`server app: ${PORT_CONFLICT}`);
       return;
     }
-    this.launch();
+    this.launch(show);
   }
 
   status(): ServerAppStatus {
@@ -108,13 +162,26 @@ export class ServerApp {
     this.restarts = [];
     this.stopped = null;
     this.conflict = null;
+    if (this.child) {
+      this.sendStart();
+      return;
+    }
     await this.start();
+    this.sendStart();
+  }
+
+  private sendStart(): void {
+    this.child?.stdin?.write(`${JSON.stringify({ start: true })}\n`);
   }
 
   /** Brings the Server window up. The running copy's single-instance
    *  plugin takes the argument, so nothing starts a second one. */
   show(): void {
-    const child = spawn(this.exePath, ['--show'], {
+    void this.start(true);
+  }
+
+  private showWindow(): void {
+    const child = spawn(this.exePath, ['--show', ...(!this.automatic ? ['--start-stopped'] : [])], {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
@@ -147,8 +214,15 @@ export class ServerApp {
     );
   }
 
-  private launch(): void {
-    const child = spawn(this.exePath, ['--no-tray'], {
+  private launch(show: boolean): void {
+    this.conflict = null;
+    this.stopped = null;
+    const args = [
+      '--no-tray',
+      ...(this.automatic ? ['--automatic'] : ['--start-stopped']),
+      ...(show ? ['--show'] : []),
+    ];
+    const child = spawn(this.exePath, args, {
       stdio: ['pipe', 'ignore', 'ignore'],
       windowsHide: true,
     });
@@ -163,11 +237,18 @@ export class ServerApp {
     };
     child.on('error', (e) => end(null, `the Server app could not be launched: ${e.message}`));
     child.on('exit', (code) => end(code, null));
-    console.log(`server app: launched ${this.exePath} --no-tray`);
+    console.log(`server app: launched ${this.exePath} ${args.join(' ')}`);
   }
 
   private async restartOrStop(exitCode: number | null, reason: string | null): Promise<void> {
     if (this.quitting) return;
+    // A single-instance handoff exits successfully; the independent shell
+    // it reached is not an owned process to restart.
+    if (exitCode === 0) return;
+    if (!this.automatic) {
+      this.stopped = { exitCode, lastLine: reason ?? (await lastLogLine()) };
+      return;
+    }
     const now = Date.now();
     this.restarts = this.restarts.filter((at) => now - at < CAP_WINDOW_MS);
     const wait = BACKOFF_MS[this.restarts.length];
@@ -180,6 +261,9 @@ export class ServerApp {
     }
     this.restarts.push(now);
     console.log(`server app: exited with ${exitCode}; restarting in ${wait / 1000}s`);
-    this.backoff = setTimeout(() => this.launch(), wait);
+    this.backoff = setTimeout(() => {
+      this.backoff = null;
+      void this.start();
+    }, wait);
   }
 }

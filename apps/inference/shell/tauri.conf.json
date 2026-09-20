@@ -11,10 +11,10 @@
       {
         "label": "main",
         "title": "Hearthscale Server",
-        "width": 1000,
-        "height": 720,
-        "minWidth": 760,
-        "minHeight": 520,
+        "width": 1360,
+        "height": 860,
+        "minWidth": 860,
+        "minHeight": 560,
         "visible": false,
         "decorations": false,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-http-cache"

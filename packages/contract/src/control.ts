@@ -39,8 +39,21 @@ export interface EngineState {
   reason?: string;
 }
 
-/** The task a model serves. Four values, and no surface admits a fifth. */
-export type CatalogRole = 'chat' | 'utility' | 'vision' | 'image';
+/** The task served by the model's runtime adapter. */
+export type CatalogRole =
+  | 'chat'
+  | 'utility'
+  | 'vision'
+  | 'image'
+  | 'transcription'
+  | 'speech'
+  | 'music'
+  | 'embedding'
+  | 'rerank'
+  | 'draft-eagle3'
+  | 'draft-dflash'
+  | 'draft-dspark'
+  | 'draft-mtp';
 
 export type CatalogModelState =
   'absent' | 'downloading' | 'present' | 'loading' | 'resident' | 'failed' | 'unavailable';
@@ -69,12 +82,19 @@ export interface ModelInstance {
   tokensPerSecond?: number;
 }
 
-/** One row of the catalogue: a model this engine serves, in every state
- *  from absent to resident. */
+/** Resolved publisher identity, independent of the model architecture. */
+export interface ModelIdentity {
+  publisher: string;
+  /** The Hub repository whose publisher supplies the artwork; null for other sources. */
+  repository: string | null;
+}
+
+/** One model this engine serves, in every state from absent to resident. */
 export interface CatalogModel {
   /** `<publisher>/<model>` on this device. */
   id: string;
   name: string;
+  identity: ModelIdentity;
   role: CatalogRole;
   engine: string;
   format: string;
@@ -86,7 +106,7 @@ export interface CatalogModel {
   maxContextLength: number | null;
   /** The load config the host resolved and will ask the engine for. */
   plannedContextLength: number | null;
-  capabilities: { vision: boolean; tools: boolean };
+  capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };
   /** Every row this engine serves is on its own device. */
   location: 'device';
   /** The provider id recorded on every turn that runs here. */
@@ -136,6 +156,8 @@ export interface ModelCard {
   id: string;
   provider: string;
   name: string;
+  /** Publisher identity supplied by a model catalogue, when known. */
+  identity?: ModelIdentity;
   /** The endpoint shape. An app declares the kind its agent needs. */
   kind: ModelKind;
   /** Derived from the resolved host: `127.0.0.1`, `::1` and `localhost`
@@ -204,6 +226,8 @@ export interface InferenceCatalog {
 
 export type InferenceErrorCode =
   | 'contract_version'
+  | 'invalid_request'
+  | 'invalid_config'
   | 'model_unknown'
   | 'model_unavailable'
   | 'context_overflow'

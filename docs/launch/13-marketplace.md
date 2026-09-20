@@ -12,6 +12,53 @@ schedules section stand. Where the two disagree, this plan wins.
 
 ---
 
+## App inference dependencies — planned 2026-09-20
+
+Plan 01, **Runtime extensions and app inference dependencies**, owns the proposed
+runtime protocol and immutable dependency plan/receipt. The following install
+behavior is decided: hearthp coordinates the app and its inference dependencies;
+hearthd installs them on the selected inference host. A separate inference host
+requires approval in that host's Server UI, in addition to the app install.
+
+The Marketplace entry and verified app manifest disclose required/optional
+inference slots and exact recipes or allowed variants as consented facts.
+`consentedFacts`, manifest validation, the SDK schema, pack/publish, registry scan
+and rendered installation review all use the same declarations. Merely listing
+a model under `agent.model.models` remains a preference and installs nothing.
+
+Install preparation resolves actual target-specific runtime/model downloads
+before the final Install action, showing provider/device, new bytes, reused
+assets and executable runtime code. The plan is bound to the verified app
+artifact, not an editable caller-supplied app name. The local authenticated
+platform can commit its disclosed local plan as part of Install. The remote
+case submits a proposal and shows “Waiting for approval on <device>”; it never
+relays `/local/*` through iroh or treats platform pairing as host install consent.
+
+Extend `market/install` phases and persisted app setup state to include resolving,
+awaiting host approval, provisioning and readiness. Required dependencies are
+fulfilled before enabling dependent execution. An installed app stays visible
+with a precise setup action while pending/denied/offline/failed; optional slots
+do not block unrelated features. Developer-linked, direct and bundled apps use
+the same dependency resolver and consent boundary, not a Marketplace-only path.
+
+Auto-update cannot add runtime code, model bytes or widened permissions under
+an old remote approval. Verify and stage an updated app separately, prepare its
+dependency delta and retain the working app/binding until required new receipts
+exist. Swapping into the watched app directory remains the final adoption step.
+Uninstall releases dependency references on the named host; it cannot delete
+shared models, stop another app's jobs or authorize remote storage cleanup.
+
+Runtime packages are a separate artifact kind with their own versioned manifest
+and host compatibility data. They may reuse the existing release scanning and
+publisher provenance machinery, but are installed by hearthd and execute through
+its runtime protocol. They are not platform apps, connectors or app plugins, and
+gain none of those authorities. The Server runtime catalogue can expose packages
+without placing every package in the ordinary app store browse list.
+
+This extends D8's install-and-enable transaction: enablement waits for required
+inference readiness instead of launching an app with an unusable dependency.
+Implementation remains unbuilt and is tracked in `NOT-BUILT.md`.
+
 ## The ask
 
 > the marketplace, similar to the docs, has a web version as well as is in the

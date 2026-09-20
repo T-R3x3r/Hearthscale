@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { InfoRow, SettingsButton, SettingsSection, ToggleRow } from '@hearthscale/ui';
 import { useUpdates } from '../../updates.tsx';
 
@@ -27,10 +28,31 @@ function ReleaseLink({ version }: { version: string }) {
   );
 }
 
-/** The desktop client's own behaviour: the two autostart rows are designed
- *  and not yet built, and the Updates section carries what the title bar's
- *  mark cannot say. */
+/** Startup preferences and the desktop client's update controls. */
 export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void }) {
+  const [automatic, setAutomatic] = useState<boolean | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  useEffect(() => {
+    void window.hearthscale
+      .serverAutomatic()
+      .then(setAutomatic)
+      .catch((error: unknown) => {
+        setServerError(error instanceof Error ? error.message : String(error));
+      });
+  }, []);
+  const flipAutomatic = () => {
+    if (automatic === null || saving) return;
+    setSaving(true);
+    setServerError(null);
+    void window.hearthscale
+      .setServerAutomatic(!automatic)
+      .then(setAutomatic)
+      .catch((error: unknown) => {
+        setServerError(error instanceof Error ? error.message : String(error));
+      })
+      .finally(() => setSaving(false));
+  };
   const updates = useUpdates();
   const state = updates.state;
   const draining = state?.draining ?? 0;
@@ -45,6 +67,18 @@ export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void
       <SettingsSection first>Startup</SettingsSection>
       <ToggleRow id="launch" title="Launch at startup" on={false} comingSoon />
       <ToggleRow id="minimized" title="Start minimized" on={false} comingSoon />
+      <ToggleRow
+        id="server-startup"
+        title="Start Server automatically"
+        sub="Start the local Server with Hearthscale and restart it after shutdown."
+        on={automatic === true}
+        {...(automatic !== null && !saving && { onFlip: flipAutomatic })}
+      />
+      {serverError && (
+        <p className="hs-settings-note hs-model-error" role="alert">
+          {serverError}
+        </p>
+      )}
       <InfoRow
         id="onboarding"
         title="Show onboarding"

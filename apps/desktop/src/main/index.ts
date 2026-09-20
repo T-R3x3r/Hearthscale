@@ -224,11 +224,16 @@ async function start(): Promise<void> {
       : process.platform === 'darwin'
         ? join('Hearthscale Server.app', 'Contents', 'MacOS', 'hearthscale-server')
         : 'hearthscale-server';
-  const serverApp = new ServerApp(join(RESOURCES, 'inference', serverProgram));
-  await serverApp.start();
+  const serverApp = new ServerApp(
+    join(RESOURCES, 'inference', serverProgram),
+    join(sharedDir, 'server-startup.json'),
+  );
+  await serverApp.initialize();
   ipcMain.handle('hs:server:status', () => serverApp.status());
   ipcMain.handle('hs:server:retry', () => serverApp.retry());
   ipcMain.on('hs:server:show', () => serverApp.show());
+  ipcMain.handle('hs:server:automatic', () => serverApp.getAutomatic());
+  ipcMain.handle('hs:server:set-automatic', (_event, on: boolean) => serverApp.setAutomatic(on));
 
   // The preload script re-reads appearance from these paths. They travel as
   // environment variables because Windows re-parses a child's command line,

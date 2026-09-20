@@ -65,20 +65,36 @@ pub struct Router {
 
 /// `hearthscale.ini`: one section per present llama.cpp model, carrying
 /// the file paths and the load config resolved for it.
-pub fn preset_text(models: &[(ModelRecord, LoadConfig)]) -> Result<String> {
+pub fn preset_text(
+    models: &[(ModelRecord, LoadConfig, crate::model_settings::PromptConfig)],
+) -> Result<String> {
     let mut ini = String::new();
-    for (m, config) in models {
-        if m.engine != "llama.cpp" || !library::present(m) {
+    for (m, config, prompt) in models {
+        if m.engine != "llama.cpp" || library::is_draft(m) || !library::present(m) {
             continue;
         }
         let Some(weights) = library::weights_path(m) else {
             continue;
         };
-        ini.push_str(&format!("[{}]\nmodel = {}\n", m.id, weights.display()));
+        if m.id.contains(['[', ']', '\r', '\n', '\0']) {
+            return Err(crate::fail::fail(
+                "invalid_config",
+                "Model ID cannot be represented in a runtime preset",
+            ));
+        }
+        ini.push_str(&format!("[{}]\n", m.id));
+        ini.push_str(&crate::load::preset_line(
+            "model",
+            &weights.to_string_lossy(),
+        )?);
         if let Some(projector) = library::projector_path(m) {
-            ini.push_str(&format!("mmproj = {}\n", projector.display()));
+            ini.push_str(&crate::load::preset_line(
+                "mmproj",
+                &projector.to_string_lossy(),
+            )?);
         }
         ini.push_str(&crate::load::preset_lines(config, m)?);
+        ini.push_str(&prompt.preset_lines()?);
         ini.push('\n');
     }
     Ok(ini)
@@ -87,7 +103,9 @@ pub fn preset_text(models: &[(ModelRecord, LoadConfig)]) -> Result<String> {
 /// Whether the preset on disk — the one the router read — says something
 /// other than this.
 pub fn preset_differs(text: &str) -> bool {
-    std::fs::read_to_string(paths::preset_file()).map(|old| old != text).unwrap_or(true)
+    std::fs::read_to_string(paths::preset_file())
+        .map(|old| old != text)
+        .unwrap_or(true)
 }
 
 /// Writes the preset where it says something new, and answers whether it
@@ -108,14 +126,18 @@ impl Router {
         preset: &Path,
         max_loaded: u32,
         cache_ram_mib: u32,
+        fit_target_mib: u32,
+        fit_min_context: u32,
         http: reqwest::Client,
         events: tokio::sync::broadcast::Sender<ControlEvent>,
     ) -> Result<Router> {
-        let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+        let port = std::net::TcpListener::bind("127.0.0.1:0")?
+            .local_addr()?
+            .port();
         let api_key = hex::encode(rand::random::<[u8; 16]>());
         let mut command = Command::new(exe);
         crate::supervise::group(&mut command);
-        let child = command
+        let mut child = command
             .current_dir(exe.parent().unwrap_or(Path::new(".")))
             .args([
                 "--models-preset",
@@ -133,14 +155,24 @@ impl Router {
                 "--fit",
                 "on",
                 "--fit-target",
-                "1536",
+                &fit_target_mib.to_string(),
+                "--fit-ctx",
+                &fit_min_context.to_string(),
                 "--cache-ram",
                 &cache_ram_mib.to_string(),
             ])
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .context("spawning llama-server in router mode")?;
+        if let Some(stderr) = child.stderr.take() {
+            std::thread::spawn(move || {
+                use std::io::{BufRead, BufReader};
+                for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                    crate::diagnostics::runtime("llama.cpp", &line);
+                }
+            });
+        }
         crate::supervise::adopt(&child);
         let mut router = Router {
             child,
@@ -207,7 +239,11 @@ impl Router {
         struct List {
             data: Vec<Row>,
         }
-        let url = if reload { self.url("/models?reload=1") } else { self.url("/models") };
+        let url = if reload {
+            self.url("/models?reload=1")
+        } else {
+            self.url("/models")
+        };
         let list: List = self
             .http
             .get(url)
@@ -345,9 +381,15 @@ impl Router {
                     let event = buffer[..cut].to_string();
                     buffer.drain(..cut + 2);
                     for line in event.lines() {
-                        let Some(data) = line.strip_prefix("data: ") else { continue };
-                        let Ok(v) = serde_json::from_str::<serde_json::Value>(data) else { continue };
-                        let Some(id) = v.get("model").and_then(|m| m.as_str()) else { continue };
+                        let Some(data) = line.strip_prefix("data: ") else {
+                            continue;
+                        };
+                        let Ok(v) = serde_json::from_str::<serde_json::Value>(data) else {
+                            continue;
+                        };
+                        let Some(id) = v.get("model").and_then(|m| m.as_str()) else {
+                            continue;
+                        };
                         let payload = &v["data"];
                         let Some(status) = payload.get("status").and_then(|s| s.as_str()) else {
                             continue;

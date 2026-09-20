@@ -1,35 +1,19 @@
-//! The Tauri shell: the daemon with a tray and a window. A start that
-//! finds a daemon already answering on the well-known port attaches to it
-//! instead of embedding a second one. The tray shows model states, a
-//! pending knock raises a native dialog whose answer goes through the
-//! daemon's one knock answer, and quitting stops the engines, then the
-//! daemon, then this process.
-//!
-//! Two arguments shape a start. `--no-tray` runs with no tray and no
-//! window, which is how the client starts the copy it owns, so one install
-//! shows one tray. Its stdin pipe closes when that owner exits. `--show`
-//! raises the window; a second launch hands its arguments to the copy
-//! already running rather than starting another.
+//! The Server dashboard and tray. Closing the window hides it; shutting
+//! down inference leaves the dashboard available to start it again. The
+//! desktop owns a hidden `--no-tray` shell through its stdin pipe.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use hearthd::contract::{CatalogModelState, ModelCatalog};
-use hearthd::daemon::Daemon;
 use hearthd::events::LocalEvent;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager};
 
-/// The daemon this process embeds, or the one it attached to over loopback.
-enum Host {
-    Embedded(Daemon),
-    Attached,
-}
-
-static HOST: OnceLock<Host> = OnceLock::new();
+mod lifecycle;
 
 const TRAY_ID: &str = "hearthscale";
 
@@ -42,29 +26,6 @@ const TRAY_QUIET: Duration = Duration::from_secs(15);
 const OPEN_LABEL: &str = "Open Hearthscale Server";
 const QUIT_LABEL: &str = "Quit Hearthscale Server";
 
-fn daemon() -> Option<&'static Daemon> {
-    match HOST.get() {
-        Some(Host::Embedded(daemon)) => Some(daemon),
-        _ => None,
-    }
-}
-
-/// Stops the engines and the daemon, then exits.
-async fn quit(app: AppHandle) {
-    match HOST.get() {
-        Some(Host::Embedded(daemon)) => daemon.shutdown().await,
-        Some(Host::Attached) => {
-            if let Err(e) =
-                hearthd::client::loopback("POST", "/local/quit", serde_json::Value::Null).await
-            {
-                tracing::error!("quit request failed: {e}");
-            }
-        }
-        None => {}
-    }
-    app.exit(0);
-}
-
 /// The install's bearer token, for the dashboard's requests to the daemon
 /// this process embeds.
 #[tauri::command]
@@ -72,15 +33,18 @@ fn inference_token() -> Result<String, String> {
     hearthd::token::token().map_err(|e| e.to_string())
 }
 
-async fn owner_exited() {
-    let result = tauri::async_runtime::spawn_blocking(|| {
-        std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink())
-    })
-    .await;
-    match result {
-        Ok(Ok(_)) => tracing::info!("desktop ownership pipe closed"),
-        other => tracing::warn!(?other, "desktop ownership pipe failed"),
-    }
+#[tauri::command]
+fn pick_model_file(window: tauri::Window, projector: bool) -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title(if projector {
+            "Choose a vision projector"
+        } else {
+            "Choose a GGUF model"
+        })
+        .add_filter("GGUF files", &["gguf"])
+        .set_parent(&window)
+        .pick_file()
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 fn main() {
@@ -95,65 +59,34 @@ fn main() {
 
     let no_tray = std::env::args().any(|a| a == "--no-tray");
     let show = std::env::args().any(|a| a == "--show");
+    let start_stopped = std::env::args().any(|a| a == "--start-stopped");
+    let automatic = std::env::args().any(|a| a == "--automatic");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if argv.iter().any(|a| a == "--show") {
                 show_window(app);
             }
+            if argv.iter().any(|a| a == "--automatic") {
+                if let Some(host) = app.try_state::<Arc<lifecycle::Lifecycle>>() {
+                    let _ = host.start();
+                }
+            }
         }))
-        .invoke_handler(tauri::generate_handler![inference_token])
+        .invoke_handler(tauri::generate_handler![
+            inference_token,
+            pick_model_file,
+            lifecycle::server_status,
+            lifecycle::start_server,
+            lifecycle::shutdown_server
+        ])
         .setup(move |app| {
-            let handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                if hearthd::client::running().await {
-                    tracing::info!("attached to the running daemon");
-                    let _ = HOST.set(Host::Attached);
-                    if no_tray {
-                        owner_exited().await;
-                        handle.exit(0);
-                    }
-                    return;
-                }
-                match hearthd::daemon::start().await {
-                    Ok(daemon) => {
-                        let knocks = daemon.state.events.local.subscribe();
-                        tauri::async_runtime::spawn(answer_knocks(knocks));
-                        let _ = HOST.set(Host::Embedded(daemon));
-                        // The UI's Stop button fires the daemon's quit
-                        // signal; honor it as a full application exit.
-                        if let Some(daemon) = self::daemon() {
-                            if no_tray {
-                                tokio::select! {
-                                    _ = daemon.state.quit.notified() => {}
-                                    _ = owner_exited() => {}
-                                }
-                                if tokio::time::timeout(
-                                    Duration::from_secs(5),
-                                    quit(handle.clone()),
-                                )
-                                .await
-                                .is_err()
-                                {
-                                    tracing::error!("owned Server shutdown exceeded five seconds");
-                                    handle.exit(1);
-                                }
-                            } else {
-                                daemon.state.quit.notified().await;
-                                quit(handle).await;
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        rfd::MessageDialog::new()
-                            .set_title("Hearthscale Server")
-                            .set_description(format!("The inference daemon failed to start:\n{e}"))
-                            .set_level(rfd::MessageLevel::Error)
-                            .show();
-                        handle.exit(1);
-                    }
-                }
-            });
+            app.manage(lifecycle::Lifecycle::launch(
+                app.handle().clone(),
+                no_tray,
+                automatic,
+                !start_stopped,
+            ));
 
             if !no_tray {
                 let menu = Menu::with_items(
@@ -187,7 +120,9 @@ fn main() {
                 ))?)?;
             }
 
-            tauri::async_runtime::spawn(refresh_tray(app.handle().clone()));
+            if !no_tray {
+                tauri::async_runtime::spawn(refresh_tray(app.handle().clone()));
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -215,7 +150,8 @@ fn show_window(app: &AppHandle) {
 /// Each pending knock becomes a native yes/no dialog; the answer is the
 /// daemon's one answer to that knock. A knock already answered raises
 /// nothing.
-async fn answer_knocks(mut rx: tokio::sync::broadcast::Receiver<LocalEvent>) {
+async fn answer_knocks(state: hearthd::state::SharedState) {
+    let mut rx = state.events.local.subscribe();
     loop {
         let event = match rx.recv().await {
             Ok(event) => event,
@@ -227,7 +163,7 @@ async fn answer_knocks(mut rx: tokio::sync::broadcast::Receiver<LocalEvent>) {
             continue;
         }
         let peer = knock.endpoint_id.clone();
-        let approved = tokio::task::spawn_blocking(move || {
+        let approved = tauri::async_runtime::spawn_blocking(move || {
             rfd::MessageDialog::new()
                 .set_title("Hearthscale Server")
                 .set_description(format!(
@@ -241,12 +177,9 @@ async fn answer_knocks(mut rx: tokio::sync::broadcast::Receiver<LocalEvent>) {
         .unwrap_or(false);
         match hearthd::knocks::answer(&knock.endpoint_id, approved) {
             Ok(answered) => {
-                if let Some(daemon) = daemon() {
-                    daemon
-                        .state
-                        .events
-                        .local(LocalEvent::PeerKnock { knock: answered });
-                }
+                state
+                    .events
+                    .local(LocalEvent::PeerKnock { knock: answered });
             }
             Err(e) => tracing::error!("answering knock failed: {e}"),
         }
@@ -257,20 +190,14 @@ fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     match event.id.as_ref() {
         "open" => show_window(app),
         "quit" => {
-            tauri::async_runtime::spawn(quit(app.clone()));
+            app.state::<Arc<lifecycle::Lifecycle>>().exit();
         }
         "copy-id" => {
             tauri::async_runtime::spawn(async {
-                let id = match HOST.get() {
-                    Some(Host::Embedded(daemon)) => Some(daemon.endpoint.id().to_string()),
-                    Some(Host::Attached) => {
-                        hearthd::client::loopback("GET", "/local/host", serde_json::Value::Null)
-                            .await
-                            .ok()
-                            .and_then(|host| host["endpointId"].as_str().map(String::from))
-                    }
-                    None => None,
-                };
+                let id = hearthd::client::loopback("GET", "/local/host", serde_json::Value::Null)
+                    .await
+                    .ok()
+                    .and_then(|host| host["endpointId"].as_str().map(String::from));
                 if let Some(id) = id {
                     if let Ok(mut clipboard) = arboard::Clipboard::new() {
                         let _ = clipboard.set_text(id);
@@ -290,26 +217,18 @@ async fn refresh_tray(handle: AppHandle) {
     let mut shown: Vec<String> = Vec::new();
     loop {
         tokio::time::sleep(Duration::from_secs(3)).await;
-        let catalog: ModelCatalog = match HOST.get() {
-            Some(Host::Embedded(daemon)) => daemon.state.catalog_document().await,
-            Some(Host::Attached) => {
-                let answer =
-                    hearthd::client::loopback("GET", "/control/models", serde_json::Value::Null)
-                        .await
-                        .and_then(|v| Ok(serde_json::from_value(v)?));
-                match answer {
-                    Ok(catalog) => catalog,
-                    Err(e) => {
-                        tracing::info!("the attached daemon is gone: {e}");
-                        handle.exit(0);
-                        return;
-                    }
-                }
-            }
-            None => continue,
+        let phase = handle.state::<Arc<lifecycle::Lifecycle>>().snapshot().phase;
+        let running = phase == lifecycle::Phase::Running;
+        let catalog = if running {
+            hearthd::client::loopback("GET", "/control/models", serde_json::Value::Null)
+                .await
+                .ok()
+                .and_then(|value| serde_json::from_value::<ModelCatalog>(value).ok())
+        } else {
+            None
         };
-        let lines: Vec<String> = catalog
-            .models
+        let models = catalog.map(|catalog| catalog.models).unwrap_or_default();
+        let mut lines: Vec<String> = models
             .iter()
             .map(|m| {
                 let label = if m.role == "image" {
@@ -323,6 +242,18 @@ async fn refresh_tray(handle: AppHandle) {
                 format!("{} — {label}", m.name)
             })
             .collect();
+        if models.is_empty() {
+            lines.push(
+                match phase {
+                    lifecycle::Phase::Starting => "Starting Server…",
+                    lifecycle::Phase::Stopping => "Shutting down Server…",
+                    lifecycle::Phase::Stopped => "Server is shut down",
+                    lifecycle::Phase::Failed => "Server needs attention",
+                    lifecycle::Phase::Running => "No models available",
+                }
+                .into(),
+            );
+        }
         let reading = TRAY_TOUCHED
             .lock()
             .unwrap()
@@ -331,8 +262,7 @@ async fn refresh_tray(handle: AppHandle) {
             continue;
         }
         shown = lines.clone();
-        let resident = catalog
-            .models
+        let resident = models
             .iter()
             .filter(|m| m.state == CatalogModelState::Resident)
             .count();
@@ -354,8 +284,13 @@ async fn refresh_tray(handle: AppHandle) {
                         None::<&str>,
                     )?);
                 }
-                let copy =
-                    MenuItem::with_id(&handle2, "copy-id", "Copy endpoint id", true, None::<&str>)?;
+                let copy = MenuItem::with_id(
+                    &handle2,
+                    "copy-id",
+                    "Copy endpoint id",
+                    running,
+                    None::<&str>,
+                )?;
                 let quit = MenuItem::with_id(&handle2, "quit", QUIT_LABEL, true, None::<&str>)?;
                 let sep = PredefinedMenuItem::separator(&handle2)?;
                 let sep2 = PredefinedMenuItem::separator(&handle2)?;

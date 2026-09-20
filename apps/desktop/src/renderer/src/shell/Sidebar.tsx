@@ -23,6 +23,7 @@ import {
   ProjectGlyph,
   SessionStatusGlyph,
   SidebarRowMetrics,
+  SidebarAction,
 } from '@hearthscale/ui';
 
 export interface ShellApp {
@@ -948,12 +949,9 @@ export function Sidebar(props: SidebarProps) {
         })}
       </div>
       <div className="hs-sidebar-footer">
-        <div className="hs-glassbtn hs-sidebar-market" onClick={props.onMarketplace}>
-          <span className="hs-sidebar-market-mark">
-            <MarketGlyph size={18} />
-          </span>
+        <SidebarAction icon={<MarketGlyph size={18} />} onClick={props.onMarketplace}>
           Marketplace
-        </div>
+        </SidebarAction>
       </div>
       {appDrag && <div ref={plateRef} className="hs-sidebar-lift" />}
       {drag && (

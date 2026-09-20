@@ -1,109 +1,191 @@
-/**
- * Local API: the loopback endpoint any OpenAI-compatible tool on this
- * machine can use, the one bearer token that opens it, and the three
- * settings that decide what stays loaded.
- */
-import { useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import {
   InfoRow,
   SettingsButton,
+  SettingsCard,
   SettingsSection,
-  SettingsSelect,
+  SettingsSearch,
   ToggleRow,
+  ServerLog,
+  type ServerLogEntry,
 } from '@hearthscale/ui';
-import { BASE, patch, token } from '../daemon.ts';
-import type { DaemonSettings, Host } from '../types.ts';
+import { BASE, token, get, post, patch, request } from '../daemon.ts';
 
-const KEEP_ALIVE = [
-  { value: '60', label: '1 minute' },
-  { value: '300', label: '5 minutes' },
-  { value: '600', label: '10 minutes' },
-  { value: '1800', label: '30 minutes' },
-  { value: '3600', label: '1 hour' },
-];
+import { SurfacesPage } from './Surfaces.tsx';
+import type { Host, SurfaceRow, DaemonSettings } from '../types.ts';
 
 export function LocalApiPage({
   host,
+  surfaces,
   settings,
   onChanged,
 }: {
   host: Host;
+  surfaces: SurfaceRow[];
   settings: DaemonSettings;
   onChanged: () => void;
 }) {
-  const [copied, setCopied] = useState<string | null>(null);
-  const copy = (what: string, text: string) => {
-    void navigator.clipboard.writeText(text);
-    setCopied(what);
-    setTimeout(() => setCopied(null), 1500);
+  const [logs, setLogs] = useState<ServerLogEntry[]>([]);
+  const [filter, setFilter] = useState('');
+  const [follow, setFollow] = useState(true);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const result = await get<{ entries: ServerLogEntry[] }>('/local/logs');
+        if (live) setLogs(result.entries);
+      } catch (e) {
+        if (live) setFailure(String(e));
+      } finally {
+        if (live) timer = setTimeout(() => void poll(), 1000);
+      }
+    };
+    void poll();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, []);
+  const change = async (key: 'jit' | 'verboseLogs' | 'redactLogs', value: boolean) => {
+    setSaving(true);
+    setFailure(null);
+    try {
+      const result = await patch('/local/settings', { [key]: value });
+      if (!result.ok)
+        throw new Error((await result.json()).error?.message ?? 'Settings could not be saved');
+      onChanged();
+    } catch (e) {
+      setFailure(String(e));
+    } finally {
+      setSaving(false);
+    }
   };
-  const write = (fields: Partial<DaemonSettings>) =>
-    void patch('/local/settings', fields).then(onChanged);
-
+  const [copied, setCopied] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const copy = async (what: string, value: string) => {
+    setFailure(null);
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(what);
+      setTimeout(() => setCopied(null), 1500);
+    } catch {
+      setFailure('The clipboard could not be written. Try copying again.');
+    }
+  };
   return (
     <>
       <SettingsSection first>Local API</SettingsSection>
-      <InfoRow
-        id="endpoint"
-        title={`${BASE}/v1`}
-        sub="Chat, images and the model list, in the OpenAI shape. This machine only: nothing outside it reaches this address."
-        value={
-          <SettingsButton
-            label={copied === 'endpoint' ? 'Copied' : 'Copy'}
-            onClick={() => copy('endpoint', `${BASE}/v1`)}
+      <SettingsCard>
+        <InfoRow
+          title={`${BASE}/v1`}
+          sub="Chat, images and audio through an OpenAI-compatible API on this computer."
+          value={
+            <SettingsButton
+              label={copied === 'endpoint' ? 'Copied' : 'Copy address'}
+              onClick={() => void copy('endpoint', `${BASE}/v1`)}
+            />
+          }
+        />
+        <InfoRow
+          title="Access token"
+          sub="Include this token as the Bearer authorization header."
+          value={
+            <SettingsButton
+              label={copied === 'token' ? 'Copied' : 'Copy token'}
+              onClick={() => void copy('token', token())}
+            />
+          }
+        />
+        <InfoRow
+          title="Connected to Hearthscale"
+          sub="Applications connected through Hearthscale can use these models through its own API."
+          value={null}
+        />
+      </SettingsCard>
+      <SurfacesPage host={host} surfaces={surfaces} onChanged={onChanged} />
+      <SettingsSection>API behavior</SettingsSection>
+      <SettingsCard>
+        <ToggleRow
+          title="Just-in-time model loading"
+          sub="Load an installed model when a request needs it. With this off, load text models explicitly in My models."
+          on={settings.jit}
+          {...(!saving && { onFlip: () => void change('jit', !settings.jit) })}
+        />
+        <InfoRow
+          title="Authenticated access"
+          sub="Loopback clients use the access token. Remote devices connect over encrypted iroh connections with a standing grant. Management routes are local only."
+          value={null}
+        />
+      </SettingsCard>
+      <SettingsSection>Logs</SettingsSection>
+      <SettingsCard>
+        <ToggleRow
+          title="Verbose logs"
+          sub="Include debug diagnostics. Raw runtime output is included only when request-content redaction is off."
+          on={settings.verboseLogs}
+          {...(!saving && { onFlip: () => void change('verboseLogs', !settings.verboseLogs) })}
+        />
+        <ToggleRow
+          title="Redact request content in logs"
+          sub="Hide prompts, lyrics, request payloads and raw runtime output. Authentication headers are never recorded."
+          on={settings.redactLogs}
+          {...(!saving && { onFlip: () => void change('redactLogs', !settings.redactLogs) })}
+        />
+        <ToggleRow
+          title="Follow latest events"
+          on={follow}
+          onFlip={() => setFollow((value) => !value)}
+        />
+        <InfoRow
+          title="Server logs"
+          sub="Recent events from this Server session, including local and remote requests."
+          value={
+            <div className="hs-settings-actions">
+              <SettingsButton
+                label="Open logs folder"
+                onClick={() =>
+                  void post('/local/logs/open')
+                    .then((result) => {
+                      if (!result.ok) throw new Error('Could not open logs folder');
+                    })
+                    .catch((e) => setFailure(String(e)))
+                }
+              />
+              <SettingsButton
+                label="Clear view"
+                onClick={() =>
+                  void request('/local/logs', { method: 'DELETE' })
+                    .then((result) => {
+                      if (!result.ok) throw new Error('Could not clear logs');
+                      setLogs([]);
+                    })
+                    .catch((e) => setFailure(String(e)))
+                }
+              />
+            </div>
+          }
+        />
+        <div className="hs-settings-textarea">
+          <SettingsSearch
+            value={filter}
+            onChange={setFilter}
+            placeholder="Filter events, model or request ID"
           />
-        }
-      />
-      <InfoRow
-        id="token"
-        title="Bearer token"
-        sub="Every request from this machine carries it. It is this install's one token, held by the operating system."
-        value={
-          <SettingsButton
-            label={copied === 'token' ? 'Copied' : 'Copy'}
-            onClick={() => copy('token', token())}
-          />
-        }
-      />
-      <InfoRow
-        id="platform"
-        title="The Hearthscale app serves the same models"
-        sub={`On its own OpenAI endpoint, with its own token, at the port its discovery file names — ${host.platformDiscoveryFile}.`}
-        value={null}
-      />
-
-      <SettingsSection>What stays loaded</SettingsSection>
-      <ToggleRow
-        id="jit"
-        title="Load a model when a request names it"
-        sub="With this off, a request for a model that is not loaded is refused, and this host serves only what someone loaded here."
-        on={settings.jit}
-        onFlip={() => write({ jit: !settings.jit })}
-      />
-      <InfoRow
-        id="keep-alive"
-        title="Keep a model loaded for"
-        sub="After its last request. A pinned model ignores this."
-        value={
-          <SettingsSelect
-            value={String(settings.keepAliveSeconds)}
-            options={KEEP_ALIVE}
-            onPick={(value) => write({ keepAliveSeconds: Number(value) })}
-          />
-        }
-      />
-      <InfoRow
-        id="max-loaded"
-        title="Models loaded at once"
-        sub="Reached, the least recently used idle model makes room."
-        value={
-          <SettingsSelect
-            value={String(settings.maxLoaded)}
-            options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))}
-            onPick={(value) => write({ maxLoaded: Number(value) })}
-          />
-        }
-      />
+        </div>
+        <ServerLog
+          entries={logs.filter((entry) =>
+            JSON.stringify(entry).toLowerCase().includes(filter.toLowerCase()),
+          )}
+          follow={follow}
+        />
+      </SettingsCard>
+      {failure && (
+        <p className="hs-model-error" role="alert">
+          {failure}
+        </p>
+      )}
     </>
   );
 }

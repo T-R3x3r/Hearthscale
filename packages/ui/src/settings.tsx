@@ -15,7 +15,7 @@ import {
 import { createPortal } from 'react-dom';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { HelpGlyph, ChevronDownGlyph, SearchGlyph } from './shell-icons.js';
-import { anchorFrom, MenuSurface, MItem, Tip, type MenuAnchor } from './ShellMenu.js';
+import { anchorFrom, MenuSurface, MItem, popupRoot, Tip, type MenuAnchor } from './ShellMenu.js';
 import { Toggle } from './Toggle.js';
 
 /** A settings navigation group label. @category Settings */
@@ -174,7 +174,7 @@ function FloatingTip({ anchor, text }: { anchor: HTMLElement; text: string }) {
         title={text}
       />
     </div>,
-    anchor.closest('.hs-shell')!,
+    popupRoot(anchor),
   );
 }
 
@@ -217,23 +217,32 @@ export function SettingsSelect<T extends string>({
   minWidth = 180,
   menuHeight,
   placeholder,
+  disabled,
+  label,
 }: {
   value: T;
   /** `disabled` keeps an entry visible and inert, so the reason it cannot
    *  be picked is readable where the pick is made. */
-  options: { value: T; label: string; sub?: string; disabled?: boolean }[];
+  options: { value: T; label: string; sub?: string; trailing?: ReactNode; disabled?: boolean }[];
   onPick: (value: T) => void;
   minWidth?: number;
   /** Caps the menu of a long list, which then scrolls. */
   menuHeight?: number;
   placeholder?: string;
+  disabled?: boolean;
+  label?: string;
 }) {
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   const current = options.find((o) => o.value === value);
   return (
     <span className="hs-select-wrap">
-      <span
+      <button
+        type="button"
         className="hs-glassbtn hs-hovink hs-inktext hs-select"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        disabled={disabled}
         data-open={anchor ? 'true' : 'false'}
         onClick={(e) => {
           const next = anchorFrom('select', e);
@@ -242,10 +251,11 @@ export function SettingsSelect<T extends string>({
       >
         {current?.label ?? (value || placeholder)}
         <ChevronDownGlyph size={11} style={{ color: 'var(--dim)', flex: 'none' }} />
-      </span>
+      </button>
       {anchor &&
         createPortal(
           <MenuSurface
+            keyboard
             anchor={anchor}
             onDismiss={() => setAnchor(null)}
             minWidth={minWidth}
@@ -256,16 +266,18 @@ export function SettingsSelect<T extends string>({
                 key={option.value}
                 label={option.label}
                 {...(option.sub && { sub: option.sub })}
+                {...(option.trailing && { trailing: option.trailing })}
                 {...(option.disabled && { disabled: true })}
                 checked={option.value === value}
                 onClick={() => {
+                  anchor.element.focus();
                   setAnchor(null);
                   onPick(option.value);
                 }}
               />
             ))}
           </MenuSurface>,
-          anchor.element.closest('.hs-shell')!,
+          popupRoot(anchor.element),
         )}
     </span>
   );
@@ -371,28 +383,39 @@ export function ModeChip({
 /** A glass action button on a settings page; `strong` is the primary. @category Settings */
 export function SettingsButton({
   label,
+  children,
+  type = 'button',
   icon,
+  trailingIcon,
   strong,
   danger,
   onClick,
+  disabled,
 }: {
-  label: string;
+  label?: string;
+  children?: ReactNode;
+  type?: 'button' | 'submit' | 'reset';
   /** A mark before the label; every destructive action carries one. */
   icon?: ReactNode;
+  trailingIcon?: ReactNode;
   strong?: boolean;
   /** Painted in the destructive colour. */
   danger?: boolean;
-  onClick: (event: MouseEvent<HTMLElement>) => void;
+  disabled?: boolean;
+  onClick?: (event: MouseEvent<HTMLElement>) => void;
 }) {
   return (
-    <span
+    <button
+      type={type}
       className={`hs-glassbtn hs-settings-button ${danger ? 'hs-inkbad' : 'hs-inktext'}${strong ? ' hs-hovink' : ''}`}
+      disabled={disabled}
       onClick={onClick}
       data-strong={strong ? 'true' : 'false'}
       data-danger={danger ? 'true' : 'false'}
     >
       {icon}
-      {label}
-    </span>
+      {label ?? children}
+      {trailingIcon}
+    </button>
   );
 }

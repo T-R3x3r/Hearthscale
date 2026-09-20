@@ -239,7 +239,7 @@ export function ProvidersPage({
   const supervision = server?.conflict
     ? server.conflict
     : stopped
-      ? `Stopped after five restarts · exit code ${stopped.exitCode ?? 'none'} · ${stopped.lastLine}`
+      ? `Server stopped · exit code ${stopped.exitCode ?? 'none'} · ${stopped.lastLine}`
       : null;
   const sub = supervision ?? (device?.message ? quoted(device.message) : null);
 

@@ -3,14 +3,29 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const CONTRACT_VERSION: &str = "0.1.0";
+pub const CONTRACT_VERSION: &str = "4.0.0";
 
 /// Well-known loopback port for same-machine discovery. Never the directory
 /// service: local use must work with no account and no internet.
 pub const LOOPBACK_PORT: u16 = 7283;
 
 /// ALPN for the identical protocol served over iroh streams.
-pub const IROH_ALPN: &[u8] = b"hearthscale/contract/0";
+pub const IROH_ALPN: &[u8] = b"hearthscale/contract/4";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AudioSpeechRequest {
+    pub model: String,
+    pub input: String,
+    pub voice: Option<String>,
+    pub speed: Option<f32>,
+    pub response_format: Option<String>,
+    pub instructions: Option<String>,
+    pub duration: Option<f64>,
+    pub seed: Option<u32>,
+    pub steps: Option<u32>,
+    pub guidance_scale: Option<f64>,
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,11 +33,11 @@ pub struct HelloRequest {
     pub contract_version: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HelloResponse {
-    pub contract_version: &'static str,
-    /// Set when the requester's major version is older than the server's.
+    pub contract_version: String,
+    /// Set when the requester's major version differs from the server's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub outdated: Option<String>,
 }
@@ -95,8 +110,10 @@ pub struct ModelInstance {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogCapabilities {
+    pub tasks: Vec<String>,
     pub vision: bool,
     pub tools: bool,
+    pub reasoning: bool,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -106,11 +123,47 @@ pub struct DownloadProgressBytes {
     pub total_bytes: u64,
 }
 
+pub fn deserialize_catalog_role<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    let role = String::deserialize(deserializer)?;
+    if !matches!(
+        role.as_str(),
+        "chat"
+            | "utility"
+            | "vision"
+            | "image"
+            | "transcription"
+            | "speech"
+            | "music"
+            | "embedding"
+            | "rerank"
+            | "draft-eagle3"
+            | "draft-dflash"
+            | "draft-dspark"
+            | "draft-mtp"
+    ) {
+        return Err(serde::de::Error::custom(format!(
+            "Unknown model role: {role}"
+        )));
+    }
+    Ok(role)
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelIdentity {
+    pub publisher: String,
+    pub repository: Option<String>,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogModel {
     pub id: String,
     pub name: String,
+    pub identity: ModelIdentity,
+    #[serde(deserialize_with = "deserialize_catalog_role")]
     pub role: String,
     pub engine: String,
     pub format: String,

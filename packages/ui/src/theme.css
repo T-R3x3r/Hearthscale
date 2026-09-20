@@ -183,6 +183,7 @@
     --subagent-row-height: 27px;
     --project-row-height: 31px;
     --selection-bar-height: 28px;
+    --info: #58a6ff;
     --bad: #d5573f;
     --ok: #3fb950;
     --warn: #d29922;
@@ -373,6 +374,7 @@
     --hov: rgba(120, 127, 145, 0.12);
     --act: rgba(255, 255, 255, 0.55);
     --accent: #ff9d2e;
+    --info: #1867c0;
     --bad: #c2452e;
     --ok: #2f9e44;
     --warn: #b7791f;

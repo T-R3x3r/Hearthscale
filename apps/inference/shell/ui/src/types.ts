@@ -3,7 +3,7 @@
  * dashboard puts on them. The catalogue's own shapes come from
  * `@hearthscale/contract`; everything here is local-plane only.
  */
-import type { CatalogModel, GpuOffload, RenderState } from '@hearthscale/contract';
+import type { CatalogModel, ModelIdentity, RenderState } from '@hearthscale/contract';
 
 export interface Host {
   endpointId: string;
@@ -27,6 +27,12 @@ export interface Account {
   linking: string | null;
 }
 
+export interface LibraryFiles {
+  ids: string[];
+  pendingIds: string[];
+  importIds: string[];
+}
+
 export interface DirectoryDevice {
   endpointId: string;
   name: string;
@@ -41,11 +47,18 @@ export interface EngineRow {
    *  every other row is a pack. */
   default: boolean;
   gpu: { make: string | null; framework: string };
+  cpu: { arch: string };
+  platform: string;
+  formats: string[];
+  roles: string[];
   installed: boolean;
   /** What an install would download here. */
   fetchBytes: number;
   status: { state: string; reason?: string };
-  installing?: { receivedBytes: number; totalBytes: number };
+  installing?: { receivedBytes: number; totalBytes: number; phase: string | null };
+  installError?: string;
+  supportedOptions: string[];
+  supportedValues: Record<string, string[]>;
 }
 
 export interface EngineSet {
@@ -65,6 +78,11 @@ export interface DaemonSettings {
   renderGateSeconds: number;
   visionModel: string | null;
   jit: boolean;
+  verboseLogs: boolean;
+  redactLogs: boolean;
+  renderMode: 'parallel' | 'exclusive';
+  fitTargetMib: number;
+  fitMinContext: number;
 }
 
 /** One consumer of this engine, as `GET /local/surfaces` lists it. */
@@ -81,6 +99,9 @@ export interface SurfaceRow {
 /** One repository a Hugging Face listing named, with what the hub states
  *  about it and what its GGUF header says. */
 export interface Found {
+  identity: ModelIdentity;
+  formats: string[];
+  tasks: string[];
   repo: string;
   author: string;
   /** The repository the weights were quantised from, where the card
@@ -101,40 +122,26 @@ export interface Found {
 
 /** One file of a repository a pull can name. */
 export interface Candidate {
+  components: string[];
+  id: string;
   path: string;
   quantization: string;
   sizeBytes: number;
   engine: string;
   verifiable: boolean;
   projector: boolean;
+  projectorOptions: { path: string; id: string; sizeBytes: number; verifiable: boolean }[];
+  role: string;
+  format: string;
+  reason?: string;
 }
 
 export interface Listing {
   repo: string;
+  model: Found;
   files: number;
   candidates: Candidate[];
-}
-
-/** A KV cache element type llama.cpp accepts. */
-export type CacheType =
-  'f32' | 'f16' | 'bf16' | 'q8_0' | 'q5_1' | 'q5_0' | 'q4_1' | 'q4_0' | 'iq4_nl';
-
-/** The load settings: the public five, then the advanced seven. A field
- *  left out is one no layer of the resolution order states, so the
- *  engine's own default decides it. */
-export interface LoadConfig {
-  contextLength?: number;
-  gpuOffload?: GpuOffload;
-  flashAttention?: boolean;
-  kvCacheOnGpu?: boolean;
-  evalBatchSize?: number;
-  kCacheQuant?: CacheType;
-  vCacheQuant?: CacheType;
-  cpuThreads?: number;
-  parallel?: number;
-  keepInMemory?: boolean;
-  mmap?: boolean;
-  seed?: number;
+  capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };
 }
 
 /** What `POST /local/models/estimate` projects: the engine's own fit tool,
@@ -145,7 +152,50 @@ export interface Estimate {
   freeBytes: number | null;
 }
 
-export const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+export const gb = (bytes: number) =>
+  bytes < 1024 ** 3
+    ? `${(bytes / 1024 ** 2).toFixed(bytes >= 100 * 1024 ** 2 ? 0 : 1)} MB`
+    : `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+
+export const formatLabel = (format: string): string =>
+  ({
+    gguf: 'GGUF',
+    mlx: 'MLX',
+    pytorch: 'PyTorch',
+    tf: 'TensorFlow',
+    flax: 'Flax',
+    coreml: 'Core ML',
+    tflite: 'TensorFlow Lite',
+    ggml: 'GGML',
+    bin: 'GGML',
+    onnx: 'ONNX',
+    safetensors: 'Safetensors',
+    diffusers: 'Diffusers',
+    ckpt: 'Checkpoint',
+  })[format] ?? format.toUpperCase();
+
+export const roleLabel = (role: string): string =>
+  ({
+    chat: 'Chat',
+    utility: 'Utility',
+    vision: 'Vision',
+    image: 'Image generation',
+    music: 'Music generation',
+    transcription: 'Transcription',
+    speech: 'Speech synthesis',
+    embedding: 'Embeddings',
+    rerank: 'Reranking',
+    'draft-eagle3': 'EAGLE 3 draft',
+    'draft-dflash': 'DFlash draft',
+    'draft-dspark': 'DSpark draft',
+    'draft-mtp': 'MTP draft',
+  })[role] ?? role;
+
+export const isDraftRole = (role: string): boolean =>
+  role === 'draft-eagle3' ||
+  role === 'draft-dflash' ||
+  role === 'draft-dspark' ||
+  role === 'draft-mtp';
 
 export const shortKey = (id: string) => `${id.slice(0, 8)}…${id.slice(-8)}`;
 
@@ -165,7 +215,7 @@ export function countdown(seconds: number): string {
   return minutes > 0 ? `${minutes}m ${whole % 60}s` : `${whole}s`;
 }
 
-export function stateLabel(m: CatalogModel): string {
+export function stateLabel(m: CatalogModel, operation: 'download' | 'import' = 'download'): string {
   switch (m.state) {
     case 'resident':
       return 'running';
@@ -175,10 +225,14 @@ export function stateLabel(m: CatalogModel): string {
       return 'not running';
     case 'downloading':
       return m.progress?.totalBytes
-        ? `downloading ${Math.round((100 * m.progress.receivedBytes) / m.progress.totalBytes)}%`
-        : 'downloading';
+        ? m.progress.receivedBytes >= m.progress.totalBytes
+          ? 'Finishing…'
+          : `${operation === 'import' ? 'importing' : 'downloading'} ${Math.round((100 * m.progress.receivedBytes) / m.progress.totalBytes)}%`
+        : operation === 'import'
+          ? 'importing'
+          : 'downloading';
     case 'absent':
-      return 'not downloaded';
+      return operation === 'import' ? 'not imported' : 'not downloaded';
     case 'failed':
       return 'failed';
     case 'unavailable':

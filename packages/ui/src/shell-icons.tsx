@@ -302,6 +302,20 @@ export const SkillsGlyph = remix('skills', 'receipt-fill');
 export const UpdateGlyph = remix('update', 'download-2-fill');
 /** Take a catalogue entry onto this machine. @category Icons */
 export const DownloadGlyph = remix('download', 'download-2-line');
+/** Remix `heart-line`. */
+export const HeartGlyph = remix('heart', 'heart-line');
+/** Remix `mic-line`. */
+export const MicrophoneGlyph = remix('microphone', 'mic-line');
+/** Remix `music-2-line`. */
+export const MusicGlyph = remix('music', 'music-2-line');
+/** Remix `video-line`. */
+export const VideoGlyph = remix('video', 'video-line');
+/** Remix `robot-2-line`. */
+export const RobotGlyph = remix('robot', 'robot-2-line');
+/** Remix `box-3-line`. */
+export const CubeGlyph = remix('cube', 'box-3-line');
+/** Remix `translate-2`. */
+export const TranslateGlyph = remix('translate', 'translate-2');
 /** A link to a place on the page. @category Icons */
 export const LinkGlyph = remix('link', 'link');
 /** An email address, or a message sent to one. @category Icons */
@@ -331,6 +345,7 @@ export function ProgressGlyph({ eighth, size, style, className }: GlyphProps & {
 export const RestartGlyph = remix('restart', 'refresh-fill');
 /** Hearthscale Server's window. @category Icons */
 export const ServerGlyph = remix('server', 'cpu-line');
+export const PowerGlyph = remix('power', 'shut-down-line');
 /** Close cross, as the tab closers draw it. @category Icons */
 export const CloseGlyph = remix('close', 'close-line', 12);
 export const MenuGlyph = remix('menu', 'menu-line');

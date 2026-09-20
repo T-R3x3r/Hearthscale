@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -14,12 +14,13 @@ use crate::contract::{
     CatalogCapabilities, CatalogModel, CatalogModelState, ControlEvent, DownloadProgressBytes,
     EngineRunState, EngineState, HealthStatus, ModelCatalog, ModelInstance,
 };
+use crate::download::Fetched;
 use crate::engines::{Compat, EngineSpec, Engines, Progress};
 use crate::events::Events;
-use crate::download::Fetched;
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::load::{self, LoadConfig};
+use crate::model_settings::{self, ModelSettings, ModelSettingsDocument, PromptConfig};
 use crate::router::{Router, RouterStatus};
 use crate::settings::Settings;
 
@@ -35,6 +36,7 @@ pub struct Runtime {
     /// The load config the resident instance was asked for, with the
     /// context length the engine answered with.
     pub loaded_config: Option<LoadConfig>,
+    pub loaded_prompt: Option<PromptConfig>,
     /// The engine's own `predicted_per_second` from the last completion.
     pub tokens_per_second: Option<f64>,
     /// Bytes received and expected while a pull runs.
@@ -47,6 +49,14 @@ pub struct Runtime {
     /// Raised to stop the running pull at its next chunk, which leaves the
     /// part file for the next pull to carry on from.
     pub cancel: Option<Arc<AtomicBool>>,
+}
+
+impl Runtime {
+    fn unloaded(&mut self) {
+        self.loaded_at = None;
+        self.loaded_config = None;
+        self.loaded_prompt = None;
+    }
 }
 
 fn unix_now() -> u64 {
@@ -74,12 +84,13 @@ pub struct AppState {
     pub curated: Vec<String>,
     pub models: std::sync::RwLock<Vec<ModelRecord>>,
     pub runtime: std::sync::Mutex<HashMap<String, Runtime>>,
+    download_intents: std::sync::Mutex<HashMap<String, crate::download_intents::Intent>>,
+    asset_downloads: std::sync::Mutex<HashMap<String, Weak<tokio::sync::Mutex<()>>>>,
     /// The engine set, its survey and the selection the spawns use.
     pub engines: std::sync::Mutex<Engines>,
     pub settings: std::sync::RwLock<Settings>,
-    /// The user's per-model load defaults: model id → the settings that
-    /// model loads with, over the catalogue's own.
-    pub model_defaults: std::sync::RwLock<HashMap<String, LoadConfig>>,
+    /// Per-model overrides above the catalogue's settings.
+    pub model_settings: std::sync::RwLock<HashMap<String, ModelSettings>>,
     /// The router child, once the selected text engine could start it.
     pub router: tokio::sync::Mutex<Option<Router>>,
     /// Why the router is not running, while it is not.
@@ -100,6 +111,8 @@ pub struct AppState {
     pub surfaces: std::sync::Mutex<HashMap<String, Surface>>,
     /// The render queue and the device gate it drives.
     pub renders: crate::render::Renders,
+    pub audio: crate::audio::Workers,
+    stopping: AtomicBool,
     /// Fired by /local/quit; whoever runs the daemon shuts down on it.
     pub quit: tokio::sync::Notify,
     /// The device keypair; account linking signs with it.
@@ -113,21 +126,44 @@ pub type SharedState = Arc<AppState>;
 impl AppState {
     pub fn new(
         catalog: &library::Catalog,
-        models: Vec<ModelRecord>,
+        mut models: Vec<ModelRecord>,
         engines: Engines,
         settings: Settings,
         token: String,
         key: iroh::SecretKey,
-    ) -> SharedState {
-        Arc::new(AppState {
+    ) -> Result<SharedState> {
+        let download_intents = crate::download_intents::read()?;
+        let mut runtime = HashMap::new();
+        for intent in download_intents.values() {
+            match models.iter_mut().find(|model| model.id == intent.model.id) {
+                Some(model) => *model = intent.model.clone(),
+                None => models.push(intent.model.clone()),
+            }
+            runtime.insert(
+                intent.model.id.clone(),
+                Runtime {
+                    failed: intent.error.clone(),
+                    ..Default::default()
+                },
+            );
+        }
+        let model_settings = model_settings::read()?;
+        for model in &models {
+            if let Some(overrides) = model_settings.get(&model.id) {
+                model.defaults.with(overrides).validate()?;
+            }
+        }
+        Ok(Arc::new(AppState {
             catalog_version: catalog.catalog_version.clone(),
             tiers: catalog.tiers.clone(),
             curated: catalog.models.iter().map(|m| m.id.clone()).collect(),
             models: std::sync::RwLock::new(models),
-            runtime: std::sync::Mutex::new(HashMap::new()),
+            runtime: std::sync::Mutex::new(runtime),
+            download_intents: std::sync::Mutex::new(download_intents),
+            asset_downloads: std::sync::Mutex::new(HashMap::new()),
             engines: std::sync::Mutex::new(engines),
             settings: std::sync::RwLock::new(settings),
-            model_defaults: std::sync::RwLock::new(load::read_defaults()),
+            model_settings: std::sync::RwLock::new(model_settings),
             router: tokio::sync::Mutex::new(None),
             router_error: std::sync::Mutex::new(None),
             residency: tokio::sync::Mutex::new(()),
@@ -138,14 +174,21 @@ impl AppState {
             peers: std::sync::Mutex::new(HashMap::new()),
             surfaces: std::sync::Mutex::new(HashMap::new()),
             renders: crate::render::Renders::new(),
+            audio: crate::audio::Workers::new(),
+            stopping: AtomicBool::new(false),
             quit: tokio::sync::Notify::new(),
             key,
             linking: std::sync::Mutex::new(None),
-        })
+        }))
     }
 
     pub fn model(&self, id: &str) -> Option<ModelRecord> {
-        self.models.read().unwrap().iter().find(|m| m.id == id).cloned()
+        self.models
+            .read()
+            .unwrap()
+            .iter()
+            .find(|m| m.id == id)
+            .cloned()
     }
 
     pub fn models(&self) -> Vec<ModelRecord> {
@@ -195,38 +238,73 @@ impl AppState {
     /// engine, so the tier follows. Answers whether the row is on disk at
     /// the end.
     pub async fn install_engine(&self, spec: EngineSpec) -> bool {
-        let name = spec.name.clone();
+        let name = crate::engines::selection_name(&spec);
         {
             let mut engines = self.engines.lock().unwrap();
-            if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
+            if let Some(row) = engines
+                .rows
+                .iter_mut()
+                .find(|r| crate::engines::selection_name(&r.spec) == name)
+            {
+                row.install_error = None;
                 row.installing = Some(Progress {
                     received_bytes: 0,
                     total_bytes: crate::engines::fetch_bytes(&spec),
+                    phase: None,
                 });
             }
         }
-        let result = crate::engines::install(&self.http, &spec, |got| {
+        let result = crate::engines::install(&self.http, &spec, |got, phase| {
             let mut engines = self.engines.lock().unwrap();
-            if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
+            if let Some(row) = engines
+                .rows
+                .iter_mut()
+                .find(|r| crate::engines::selection_name(&r.spec) == name)
+            {
                 if let Some(p) = row.installing.as_mut() {
                     p.received_bytes = got;
+                    p.phase = phase.map(str::to_owned);
                 }
             }
         })
         .await;
         let (status, devices) = crate::engines::survey(&spec).await;
         let installed = crate::engines::binary(&spec).exists();
+        let inspected = if installed {
+            crate::engines::inspect_capabilities(&spec).await
+        } else {
+            Ok(Default::default())
+        };
         {
             let mut engines = self.engines.lock().unwrap();
-            if let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == name) {
+            if let Some(row) = engines
+                .rows
+                .iter_mut()
+                .find(|r| crate::engines::selection_name(&r.spec) == name)
+            {
                 row.installing = None;
                 row.installed = installed;
                 row.status = status;
+                row.install_error = result
+                    .as_ref()
+                    .err()
+                    .or_else(|| inspected.as_ref().err())
+                    .map(|e| format!("{e:#}"));
+                if let Ok((options, values)) = &inspected {
+                    row.supported_options = options.clone();
+                    row.supported_values = values.clone();
+                }
             }
-            if installed && engines.selected_row("llama.cpp").is_some_and(|r| r.spec.name == name) {
+            if installed
+                && engines
+                    .selected_row("llama.cpp")
+                    .is_some_and(|r| crate::engines::selection_name(&r.spec) == name)
+            {
                 engines.devices = devices;
             }
-            engines.save();
+            if let Err(e) = engines.save() {
+                tracing::error!("Saving runtime installation failed: {e:#}");
+            }
         }
         match result {
             Ok(()) => tracing::info!("engine {name} installed"),
@@ -247,35 +325,46 @@ impl AppState {
     /// defaults for every field nobody states, then the catalogue's
     /// `defaults.load`, then the user's per-model default, then what the
     /// request asks for.
-    pub fn resolved_config(&self, model: &ModelRecord, request: &LoadConfig) -> LoadConfig {
+    pub fn resolved_settings(&self, model: &ModelRecord) -> ModelSettings {
         let user = self
-            .model_defaults
+            .model_settings
             .read()
             .unwrap()
             .get(&model.id)
             .cloned()
             .unwrap_or_default();
-        model.defaults.load.with(&user).with(request)
+        model.defaults.with(&user)
+    }
+
+    pub fn resolved_config(&self, model: &ModelRecord, request: &LoadConfig) -> LoadConfig {
+        self.resolved_settings(model).load.with(request)
     }
 
     /// The preset the library and these settings state. A model the
     /// router holds keeps the settings it was loaded with, so a preset
     /// written for another model does not restate it; `over` carries the
     /// config of the one model a load is about to ask for.
-    fn preset_text(&self, over: Option<(&str, &LoadConfig)>) -> Result<String> {
+    fn preset_text(&self, over: Option<(&str, &LoadConfig, &PromptConfig)>) -> Result<String> {
         let runtime = self.runtime.lock().unwrap();
-        let rows: Vec<(ModelRecord, LoadConfig)> = self
+        let rows: Vec<(ModelRecord, LoadConfig, PromptConfig)> = self
             .models()
             .into_iter()
             .map(|m| {
                 let config = match over {
-                    Some((id, config)) if id == m.id => config.clone(),
+                    Some((id, config, _)) if id == m.id => config.clone(),
                     _ => runtime
                         .get(&m.id)
                         .and_then(|r| r.loaded_config.clone())
                         .unwrap_or_else(|| self.resolved_config(&m, &LoadConfig::default())),
                 };
-                (m, config)
+                let prompt = match over {
+                    Some((id, _, prompt)) if id == m.id => prompt.clone(),
+                    _ => runtime
+                        .get(&m.id)
+                        .and_then(|r| r.loaded_prompt.clone())
+                        .unwrap_or_else(|| self.resolved_settings(&m).prompt),
+                };
+                (m, config, prompt)
             })
             .collect();
         drop(runtime);
@@ -284,27 +373,159 @@ impl AppState {
 
     /// Requests streaming through a model right now.
     fn active(&self, id: &str) -> u32 {
-        self.runtime.lock().unwrap().get(id).map(|r| r.active).unwrap_or(0)
+        self.runtime
+            .lock()
+            .unwrap()
+            .get(id)
+            .map(|r| r.active)
+            .unwrap_or(0)
     }
 
     /// Writes the per-model defaults and puts them in front of the
     /// catalogue's. A model already resident keeps the settings it was
     /// loaded with until its next load, which is the load that asks the
     /// engine for these.
-    pub fn set_defaults(&self, id: &str, config: LoadConfig) -> Result<()> {
+    pub fn settings_document(&self, id: &str) -> Result<ModelSettingsDocument> {
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
-        load::validate(&model.defaults.load.with(&config))?;
+        let overrides = self
+            .model_settings
+            .read()
+            .unwrap()
+            .get(id)
+            .cloned()
+            .unwrap_or_default();
+        let mut unavailable_settings = HashMap::new();
+        let mut unavailable_values = HashMap::new();
+        let mut supported_values = BTreeMap::new();
+        if model.engine == "llama.cpp"
+            && matches!(model.role.as_str(), "chat" | "utility" | "vision")
         {
-            let mut defaults = self.model_defaults.write().unwrap();
-            match config == LoadConfig::default() {
-                true => defaults.remove(id),
-                false => defaults.insert(id.to_string(), config),
-            };
-            load::write_defaults(&defaults)?;
+            let values = self.engines.lock().unwrap().selected_values(&model.engine);
+            if let Some(choices) = values.get("--spec-type") {
+                supported_values.insert("load.speculativeType".to_owned(), choices.clone());
+            } else {
+                unavailable_settings.insert("load.speculativeType".to_owned(), "The selected runtime did not publish speculative decoding methods. Use its default or select another runtime.".to_owned());
+            }
         }
+        if matches!(model.role.as_str(), "embedding" | "rerank") {
+            for field in [
+                "contextShift",
+                "speculativeType",
+                "draftModel",
+                "draftProbability",
+                "draftMaxTokens",
+                "draftMinTokens",
+                "draftGpuLayers",
+            ] {
+                unavailable_settings.insert(
+                    format!("load.{field}"),
+                    "This setting requires a generative language model.".to_owned(),
+                );
+            }
+        }
+        if model.engine == "stable-diffusion.cpp" {
+            let values = self.engines.lock().unwrap().selected_values(&model.engine);
+            for (field, option) in [
+                ("image.sampler", "--sampling-method"),
+                ("image.scheduler", "--scheduler"),
+            ] {
+                if let Some(choices) = values.get(option) {
+                    supported_values.insert(field.to_owned(), choices.clone());
+                } else {
+                    unavailable_settings.insert(field.to_owned(), "The selected runtime did not publish these choices. Use its default or select another runtime.".to_owned());
+                }
+            }
+        }
+        if model.role == "speech" && !model.files.iter().any(|file| file.part == "kokoro") {
+            unavailable_settings.insert("audio.language".to_owned(), "This voice has one fixed language. Language selection is available for Kokoro voices.".to_owned());
+        }
+        if library::projector_path(&model).is_some() {
+            unavailable_values.insert("load.contextShift".to_owned(), HashMap::from([
+                ("true".to_owned(), "Context shifting is not supported with a multimodal projector. Use Stop at limit.".to_owned())
+            ]));
+        }
+        Ok(ModelSettingsDocument {
+            files: model
+                .files
+                .iter()
+                .map(|file| crate::model_settings::ModelFileInfo {
+                    filename: file.path.clone(),
+                    size_bytes: file.size_bytes,
+                    part: file.part.clone(),
+                })
+                .collect(),
+            effective: model.defaults.with(&overrides),
+            catalog: model.defaults,
+            overrides,
+            loaded: self
+                .runtime
+                .lock()
+                .unwrap()
+                .get(id)
+                .and_then(|r| r.loaded_config.clone()),
+            supported_options: self.engines.lock().unwrap().selected_options(&model.engine),
+            supported_values,
+            unavailable_settings,
+            unavailable_values,
+        })
+    }
+
+    pub fn set_model_settings(
+        &self,
+        id: &str,
+        settings: ModelSettings,
+    ) -> Result<ModelSettingsDocument> {
+        let model = self
+            .model(id)
+            .ok_or_else(|| fail("model_unknown", format!("no model named {id}")))?;
+        let effective = model.defaults.with(&settings);
+        if settings != ModelSettings::default() {
+            let engines = self.engines.lock().unwrap();
+            effective.validate_for(
+                &model,
+                &engines.selected_options(&model.engine),
+                &engines.selected_values(&model.engine),
+            )?;
+        }
+        let mut stored = self.model_settings.write().unwrap();
+        let mut next = stored.clone();
+        if settings == ModelSettings::default() {
+            next.remove(id);
+        } else {
+            next.insert(id.to_string(), settings);
+        }
+        model_settings::write(&next)?;
+        *stored = next;
+        drop(stored);
         self.events.control(ControlEvent::CatalogChanged);
+        self.settings_document(id)
+    }
+
+    pub fn ensure_runtime_idle(&self, kind: &str) -> Result<()> {
+        let model_ids: Vec<String> = self
+            .models()
+            .into_iter()
+            .filter(|m| m.engine == kind)
+            .map(|m| m.id)
+            .collect();
+        let active: u32 = self
+            .runtime
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(id, _)| model_ids.contains(id))
+            .map(|(_, r)| r.active)
+            .sum();
+        let rendering = self
+            .renders
+            .active()
+            .iter()
+            .any(|job| model_ids.contains(&job.model));
+        if active > 0 || rendering {
+            return Err(fail("no_capacity", format!("{kind} is in use. Wait for its requests to finish before changing its runtime.")));
+        }
         Ok(())
     }
 
@@ -328,11 +549,11 @@ impl AppState {
         let Some(mut model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
+        if library::is_draft(&model) {
+            return Err(fail("invalid_request", "Auxiliary draft weights follow their target model's residency and cannot be pinned independently"));
+        }
         if !library::present(&model) {
-            return Err(fail(
-                "model_unavailable",
-                format!("{id} is not downloaded"),
-            ));
+            return Err(fail("model_unavailable", format!("{id} is not downloaded")));
         }
         model.pinned = pinned;
         self.put(library::write_record(model)?);
@@ -345,6 +566,9 @@ impl AppState {
     /// process has ended is replaced by the next load rather than served.
     pub async fn router_start(&self) -> Result<()> {
         let mut slot = self.router.lock().await;
+        if self.stopping.load(Ordering::Acquire) {
+            return Err(fail("no_capacity", "The inference server is shutting down"));
+        }
         if let Some(router) = slot.as_mut() {
             match router.exited() {
                 None => return Ok(()),
@@ -358,15 +582,22 @@ impl AppState {
             let exe = self.engines.lock().unwrap().selected_binary("llama.cpp")?;
             crate::router::write_preset(&self.preset_text(None)?)?;
             let preset = crate::paths::preset_file();
-            let (max_loaded, cache_ram) = {
+            let (max_loaded, cache_ram, fit_target, fit_context) = {
                 let s = self.settings.read().unwrap();
-                (s.max_loaded, s.cache_ram_mib)
+                (
+                    s.max_loaded,
+                    s.cache_ram_mib,
+                    s.fit_target_mib,
+                    s.fit_min_context,
+                )
             };
             let router = Router::start(
                 &exe,
                 &preset,
                 max_loaded,
                 cache_ram,
+                fit_target,
+                fit_context,
                 self.http.clone(),
                 self.events.control.clone(),
             )
@@ -412,8 +643,7 @@ impl AppState {
         let mut runtime = self.runtime.lock().unwrap();
         for (id, r) in runtime.iter_mut() {
             if !resident.contains(id) {
-                r.loaded_at = None;
-                r.loaded_config = None;
+                r.unloaded();
             }
         }
         Ok(())
@@ -426,8 +656,7 @@ impl AppState {
         }
         let mut runtime = self.runtime.lock().unwrap();
         for r in runtime.values_mut() {
-            r.loaded_at = None;
-            r.loaded_config = None;
+            r.unloaded();
         }
     }
 
@@ -443,7 +672,10 @@ impl AppState {
                 let row = engines.selected_row(kind);
                 let version = row.map(|r| r.spec.build.clone()).unwrap_or_default();
                 let (state, reason) = match row {
-                    None => (EngineRunState::Stopped, Some(format!("no {kind} engine on this machine"))),
+                    None => (
+                        EngineRunState::Stopped,
+                        Some(format!("no {kind} engine on this machine")),
+                    ),
                     Some(row) if row.status.state != Compat::Compatible => (
                         EngineRunState::Failed,
                         Some(format!(
@@ -457,10 +689,9 @@ impl AppState {
                                 .unwrap_or_default()
                         )),
                     ),
-                    Some(_) if kind == "llama.cpp" && !router_up => (
-                        EngineRunState::Failed,
-                        router_error.clone(),
-                    ),
+                    Some(_) if kind == "llama.cpp" && !router_up => {
+                        (EngineRunState::Failed, router_error.clone())
+                    }
                     Some(_) => (EngineRunState::Running, None),
                 };
                 EngineState {
@@ -490,6 +721,7 @@ impl AppState {
         let router = self.router.lock().await;
         let keep_alive = self.settings.read().unwrap().keep_alive_seconds;
         let vision_model = self.settings.read().unwrap().vision_model.clone();
+        let fit_min_context = self.settings.read().unwrap().fit_min_context;
         let engine_kinds: Vec<String> = {
             let engines = self.engines.lock().unwrap();
             engines
@@ -524,19 +756,20 @@ impl AppState {
                         }),
                         None,
                     )
-                } else if !engine_kinds.contains(&m.engine) {
-                    (
-                        CatalogModelState::Unavailable,
-                        Some(format!("engine_absent: no {} engine on this machine", m.engine)),
-                        None,
-                        None,
-                    )
                 } else if !library::present(&m) {
-                    // A download that did not finish leaves nothing on
-                    // disk, so the row is absent and carries why.
                     (
                         CatalogModelState::Absent,
                         rt.and_then(|r| r.failed.clone()),
+                        None,
+                        None,
+                    )
+                } else if !engine_kinds.contains(&m.engine) {
+                    (
+                        CatalogModelState::Unavailable,
+                        Some(format!(
+                            "engine_absent: no {} engine on this machine",
+                            m.engine
+                        )),
                         None,
                         None,
                     )
@@ -573,22 +806,61 @@ impl AppState {
                         },
                     }
                 };
+                let (name, quantization) =
+                    whisper_labels(&m).unwrap_or_else(|| (m.name.clone(), m.quantization.clone()));
+                let config = self.resolved_config(&m, &LoadConfig::default());
+                let streams = if config.unified_kv == Some(true) {
+                    1
+                } else {
+                    config.parallel.unwrap_or(1).max(1)
+                };
+                // Explicit context is a total pool; the auto-fit minimum is per sequence.
+                let planned_context_length = config
+                    .context_length
+                    .map(|context| {
+                        let context = context / streams;
+                        m.max_context_length
+                            .map_or(context, |maximum| context.min(maximum))
+                    })
+                    .or_else(|| {
+                        m.max_context_length.map(|maximum| {
+                            if config.fit == Some(false) {
+                                maximum / streams
+                            } else {
+                                maximum.min(fit_min_context)
+                            }
+                        })
+                    })
+                    .filter(|context| *context > 0);
                 CatalogModel {
                     id: m.id.clone(),
-                    name: m.name.clone(),
+                    name,
+                    identity: crate::model_identity::for_model(&m),
                     role: m.role.clone(),
                     engine: m.engine.clone(),
                     format: m.format.clone(),
-                    quantization: m.quantization.clone(),
+                    quantization,
                     size_bytes: m.files.iter().map(|f| f.size_bytes).sum(),
                     params: m.params,
                     max_context_length: m.max_context_length,
-                    planned_context_length: self
-                        .resolved_config(&m, &LoadConfig::default())
-                        .context_length,
+                    planned_context_length,
                     capabilities: CatalogCapabilities {
+                        tasks: {
+                            let mut tasks = m.capabilities.tasks.clone();
+                            if let Some(task) = crate::model_tasks::supported(&m.role) {
+                                if !tasks.iter().any(|value| value == task) {
+                                    tasks.push(task.to_owned());
+                                }
+                            }
+                            tasks
+                        },
                         vision: m.capabilities.vision,
                         tools: m.capabilities.tools,
+                        reasoning: m
+                            .capabilities
+                            .reasoning
+                            .as_deref()
+                            .is_some_and(|value| value != "off"),
                     },
                     location: "device".into(),
                     provider: "hearthd".into(),
@@ -640,12 +912,19 @@ impl AppState {
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
+        if library::is_draft(&model) {
+            return Err(fail("invalid_request", "Auxiliary draft weights are selected through a target model's speculative decoding settings"));
+        }
         if model.engine != "llama.cpp" {
-            return Err(fail("model_unavailable", format!("{id} does not serve chat")));
+            return Err(fail(
+                "model_unavailable",
+                format!("{id} does not use the language runtime"),
+            ));
         }
         if !library::present(&model) {
             return Err(fail("model_unavailable", format!("{id} is not downloaded")));
         }
+        let _plan = self.residency.lock().await;
         if let Some((job, job_state)) = self.renders.holder() {
             let progress = match job_state {
                 crate::render::JobState::Running { progress } => {
@@ -658,12 +937,20 @@ impl AppState {
                 format!("render {job} holds the device{progress}"),
             ));
         }
-        let config = self.resolved_config(&model, request);
-        load::validate(&config)?;
-
-        let _plan = self.residency.lock().await;
+        let settings = self.resolved_settings(&model);
+        let config = settings.load.with(request);
+        let prompt = settings.prompt;
+        {
+            let engines = self.engines.lock().unwrap();
+            load::validate_supported(
+                &config,
+                &model,
+                &engines.selected_options("llama.cpp"),
+                &engines.selected_values("llama.cpp"),
+            )?;
+        }
         self.router_start().await?;
-        let preset = self.preset_text(Some((id, &config)))?;
+        let preset = self.preset_text(Some((id, &config, &prompt)))?;
         if crate::router::preset_differs(&preset) {
             // A model the router holds keeps in the preset the settings it
             // was loaded with, so the re-read below drops this model and no
@@ -704,7 +991,7 @@ impl AppState {
                 };
                 tracing::info!("unloading {victim} to make room for {id}");
                 router.unload(&victim).await?;
-                self.touch(&victim, |r| r.loaded_at = None);
+                self.touch(&victim, Runtime::unloaded);
             }
             tracing::info!("loading {id}");
             let mut outcome = router.load(id).await?;
@@ -713,7 +1000,7 @@ impl AppState {
                 for (other, active, _, pinned) in self.resident(router) {
                     if active == 0 && !pinned {
                         router.unload(&other).await?;
-                        self.touch(&other, |r| r.loaded_at = None);
+                        self.touch(&other, Runtime::unloaded);
                     }
                 }
                 outcome = router.load(id).await?;
@@ -736,6 +1023,7 @@ impl AppState {
             r.last_used = Some(Instant::now());
             r.failed = None;
             r.loaded_config = Some(config.clone());
+            r.loaded_prompt = Some(prompt);
             if r.loaded_at.is_none() {
                 r.loaded_at = Some(unix_now());
             }
@@ -754,12 +1042,13 @@ impl AppState {
         });
     }
 
-    /// Unloads a resident model; refused while a request streams through
-    /// it unless forced.
+    /// Explicitly unloads and unpins a model; refused while a request
+    /// streams through it unless forced.
     pub async fn unload(&self, id: &str, force: bool) -> Result<()> {
-        if self.model(id).is_none() {
-            return Err(fail("model_unknown", format!("no model named {id}")));
-        }
+        let _plan = self.residency.lock().await;
+        let model = self
+            .model(id)
+            .ok_or_else(|| fail("model_unknown", format!("no model named {id}")))?;
         let active = self.active(id);
         if active > 0 && !force {
             return Err(fail(
@@ -767,32 +1056,33 @@ impl AppState {
                 format!("{id} is answering {active} request(s); it unloads when they end"),
             ));
         }
-        let _plan = self.residency.lock().await;
         if let Some(router) = self.router.lock().await.as_ref() {
             router.unload(id).await?;
         }
         self.touch(id, |r| {
-            r.loaded_at = None;
-            r.loaded_config = None;
+            r.unloaded();
         });
+        if model.pinned {
+            self.set_pinned(id, false)?;
+        }
         Ok(())
     }
 
     /// Unloads every resident model; a render takes the whole device.
-    pub async fn unload_all(&self) {
+    pub async fn unload_all(&self) -> Result<()> {
         let _plan = self.residency.lock().await;
         let router = self.router.lock().await;
-        let Some(router) = router.as_ref() else { return };
+        let Some(router) = router.as_ref() else {
+            return Ok(());
+        };
         for id in router.loaded_ids() {
             tracing::info!("unloading {id} for a render");
-            if let Err(e) = router.unload(&id).await {
-                tracing::warn!("could not unload {id}: {e:#}");
-            }
+            router.unload(&id).await?;
             self.touch(&id, |r| {
-                r.loaded_at = None;
-                r.loaded_config = None;
+                r.unloaded();
             });
         }
+        Ok(())
     }
 
     /// A `model.json` that arrived under the models directory is a library
@@ -809,7 +1099,13 @@ impl AppState {
         {
             return;
         }
-        let known: Vec<String> = self.models.read().unwrap().iter().map(|m| m.id.clone()).collect();
+        let known: Vec<String> = self
+            .models
+            .read()
+            .unwrap()
+            .iter()
+            .map(|m| m.id.clone())
+            .collect();
         if library::scan().iter().all(|r| known.contains(&r.id)) {
             return;
         }
@@ -822,12 +1118,14 @@ impl AppState {
     /// Unloads every idle, unpinned model past the keep-alive.
     pub async fn sweep(&self) {
         self.rescan_library();
+        let _plan = self.residency.lock().await;
         let keep_alive = Duration::from_secs(self.settings.read().unwrap().keep_alive_seconds);
-        let resident = match self.router.lock().await.as_ref() {
-            Some(router) => self.resident(router),
-            None => return,
+        let router = self.router.lock().await;
+        let Some(router) = router.as_ref() else {
+            return;
         };
-        let expired: Vec<String> = resident
+        let expired: Vec<String> = self
+            .resident(router)
             .into_iter()
             .filter(|(_, active, last_used, pinned)| {
                 *active == 0 && !pinned && last_used.is_some_and(|t| t.elapsed() > keep_alive)
@@ -836,34 +1134,110 @@ impl AppState {
             .collect();
         for id in expired {
             tracing::info!("{id} idle past keep-alive; unloading");
-            if let Err(e) = self.unload(&id, false).await {
-                tracing::warn!("sweeper could not unload {id}: {e:#}");
+            match router.unload(&id).await {
+                Ok(()) => self.touch(&id, Runtime::unloaded),
+                Err(e) => tracing::warn!("sweeper could not unload {id}: {e:#}"),
             }
         }
     }
 
     /// Starts a pull and answers at once; progress rides the residency
     /// frame.
-    pub fn pull(self: &Arc<Self>, model: ModelRecord) {
-        let st = self.clone();
-        tokio::spawn(async move { st.pull_row(model).await });
+    pub fn pull(self: &Arc<Self>, model: ModelRecord) -> Result<()> {
+        let local = self
+            .download_intents
+            .lock()
+            .unwrap()
+            .get(&model.id)
+            .and_then(|intent| intent.local.clone());
+        self.start_pull(model, local)
     }
 
-    /// Downloads every file of a model, then writes its record and tells
-    /// the router. The record joins the library as the pull starts, so a
-    /// model discovered on Hugging Face has a row while it arrives. The
-    /// caller awaits the whole file set, which is how a tier fetches its
-    /// rows one after another rather than all at once.
-    pub async fn pull_row(self: &Arc<Self>, model: ModelRecord) {
+    pub fn import(
+        self: &Arc<Self>,
+        model: ModelRecord,
+        sources: crate::local_import::Sources,
+    ) -> Result<()> {
+        self.start_pull(model, Some(sources))
+    }
+
+    fn start_pull(
+        self: &Arc<Self>,
+        model: ModelRecord,
+        local: Option<crate::local_import::Sources>,
+    ) -> Result<()> {
+        let Some(cancel) = self.begin_pull(&model, local.as_ref())? else {
+            return Ok(());
+        };
+        let st = self.clone();
+        tokio::spawn(async move { st.pull_reserved(model, cancel, local).await });
+        Ok(())
+    }
+
+    pub fn pending_download_ids(&self) -> Vec<String> {
+        self.download_intents
+            .lock()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect()
+    }
+
+    pub fn resume_downloads(self: &Arc<Self>) -> Result<()> {
+        let models: Vec<ModelRecord> = self
+            .download_intents
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|intent| intent.resume)
+            .map(|intent| intent.model.clone())
+            .collect();
+        for model in models {
+            tracing::info!("{}: resuming interrupted download", model.id);
+            self.pull(model)?;
+        }
+        Ok(())
+    }
+
+    fn begin_pull(
+        &self,
+        model: &ModelRecord,
+        local: Option<&crate::local_import::Sources>,
+    ) -> Result<Option<Arc<AtomicBool>>> {
+        if let Some(local) = local {
+            local.validate(model)?;
+        } else {
+            if model.source.kind == "local" {
+                return Err(fail("model_unavailable", "The source for this local import is unavailable. Choose the original file again"));
+            }
+            library::validate(model)?;
+        }
         let total: u64 = model.files.iter().map(|f| f.size_bytes).sum();
         let cancel = Arc::new(AtomicBool::new(false));
-        self.put(model.clone());
-        self.touch(&model.id, |r| {
+        {
+            let mut runtime = self.runtime.lock().unwrap();
+            if self.stopping.load(Ordering::Acquire) {
+                return Err(fail("no_capacity", "The inference server is shutting down"));
+            }
+            let r = runtime.entry(model.id.clone()).or_default();
+            if r.downloading.is_some() {
+                return Ok(None);
+            }
+            self.update_download_intent(
+                &model.id,
+                Some(crate::download_intents::Intent {
+                    model: model.clone(),
+                    resume: true,
+                    error: None,
+                    local: local.cloned(),
+                }),
+            )?;
             r.downloading = Some((0, total));
             r.failed = None;
             r.last_frame = None;
             r.cancel = Some(cancel.clone());
-        });
+            self.put(model.clone());
+        }
         self.events.control(ControlEvent::ModelResidency {
             model_id: model.id.clone(),
             state: CatalogModelState::Downloading,
@@ -872,66 +1246,197 @@ impl AppState {
                 total_bytes: total,
             }),
         });
+        Ok(Some(cancel))
+    }
+
+    fn update_download_intent(
+        &self,
+        id: &str,
+        intent: Option<crate::download_intents::Intent>,
+    ) -> Result<()> {
+        let mut stored = self.download_intents.lock().unwrap();
+        let mut next = stored.clone();
+        match intent {
+            Some(intent) => {
+                next.insert(id.to_owned(), intent);
+            }
+            None => {
+                next.remove(id);
+            }
+        }
+        crate::download_intents::write(&next)?;
+        *stored = next;
+        Ok(())
+    }
+
+    fn asset_download(&self, sha256: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut assets = self.asset_downloads.lock().unwrap();
+        assets.retain(|_, lock| lock.strong_count() > 0);
+        let key = sha256.to_ascii_lowercase();
+        if let Some(lock) = assets.get(&key).and_then(Weak::upgrade) {
+            return lock;
+        }
+        let lock = Arc::new(tokio::sync::Mutex::new(()));
+        assets.insert(key, Arc::downgrade(&lock));
+        lock
+    }
+
+    async fn pull_reserved(
+        self: &Arc<Self>,
+        mut model: ModelRecord,
+        cancel: Arc<AtomicBool>,
+        local: Option<crate::local_import::Sources>,
+    ) {
+        let total: u64 = model.files.iter().map(|f| f.size_bytes).sum();
         let st = self.clone();
         {
             let id = model.id.clone();
             let mut done_before = 0u64;
             let mut ended = Ok(Fetched::Landed);
-            for file in &model.files {
-                let url = match library::file_url(&model, file) {
-                    Ok(url) => url,
-                    Err(e) => {
-                        ended = Err(e);
+            if let Some(local) = local {
+                let outcome = tokio::task::block_in_place(|| {
+                    crate::local_import::copy(model.clone(), &local, &cancel, |received| {
+                        self.pull_progress(&id, received, total);
+                    })
+                });
+                match outcome {
+                    Ok(Some(imported)) => model = imported,
+                    Ok(None) => ended = Ok(Fetched::Cancelled),
+                    Err(error) => ended = Err(error),
+                }
+            } else {
+                for file in &model.files {
+                    let url = match library::file_url(&model, file) {
+                        Ok(url) => url,
+                        Err(e) => {
+                            ended = Err(e);
+                            break;
+                        }
+                    };
+                    let dest = library::file_path(&id, file);
+                    let part = library::part_path(file).expect("download assets were validated");
+                    let sha256 = file
+                        .sha256
+                        .as_deref()
+                        .expect("download assets were validated");
+                    let asset = st.asset_download(sha256);
+                    let _asset = tokio::select! {
+                        biased;
+                        _ = crate::download::cancelled(&cancel) => {
+                            ended = Ok(Fetched::Cancelled);
+                            break;
+                        }
+                        lock = asset.lock() => lock,
+                    };
+                    let st2 = st.clone();
+                    let id2 = id.clone();
+                    let report = |got: u64| {
+                        let received = done_before + got;
+                        let mut due = false;
+                        st2.touch(&id2, |r| {
+                            r.downloading = Some((received, total));
+                            due = r
+                                .last_frame
+                                .is_none_or(|t| t.elapsed() > Duration::from_millis(500));
+                            if due {
+                                r.last_frame = Some(Instant::now());
+                            }
+                        });
+                        if due {
+                            st2.events.control(ControlEvent::ModelResidency {
+                                model_id: id2.clone(),
+                                state: CatalogModelState::Downloading,
+                                progress: Some(DownloadProgressBytes {
+                                    received_bytes: received,
+                                    total_bytes: total,
+                                }),
+                            });
+                        }
+                    };
+                    let reusable = if dest.exists() {
+                        None
+                    } else {
+                        self.models()
+                            .iter()
+                            .filter(|other| other.id != id && library::present(other))
+                            .flat_map(|other| other.files.iter().map(move |asset| (other, asset)))
+                            .find(|(_, asset)| {
+                                asset.sha256 == file.sha256 && asset.size_bytes == file.size_bytes
+                            })
+                            .map(|(other, asset)| library::file_path(&other.id, asset))
+                    };
+                    if let Some(source) = reusable {
+                        match tokio::task::block_in_place(|| {
+                            crate::download::reuse(&source, &dest, sha256, &cancel, &report)
+                        }) {
+                            Ok(Fetched::Landed) => {
+                                tracing::info!("{id}: reused local asset {}", file.path);
+                                done_before += file.size_bytes;
+                                continue;
+                            }
+                            Ok(Fetched::Cancelled) => {
+                                ended = Ok(Fetched::Cancelled);
+                                break;
+                            }
+                            Err(error) => {
+                                tracing::warn!(
+                                    "Local asset reuse for {id} was unavailable: {error:#}"
+                                )
+                            }
+                        }
+                    }
+                    ended = crate::download::fetch(
+                        &st.http,
+                        &url,
+                        &dest,
+                        &part,
+                        sha256,
+                        if model.source.kind == "huggingface" {
+                            crate::huggingface::stored_token()
+                        } else {
+                            None
+                        }
+                        .as_deref(),
+                        &cancel,
+                        report,
+                    )
+                    .await;
+                    if !matches!(ended, Ok(Fetched::Landed)) {
                         break;
                     }
-                };
-                let dest = library::file_path(&id, file);
-                let part = library::part_path(file);
-                let st2 = st.clone();
-                let id2 = id.clone();
-                let report = |got: u64| {
-                    let received = done_before + got;
-                    let mut due = false;
-                    st2.touch(&id2, |r| {
-                        r.downloading = Some((received, total));
-                        due = r
-                            .last_frame
-                            .is_none_or(|t| t.elapsed() > Duration::from_millis(500));
-                        if due {
-                            r.last_frame = Some(Instant::now());
-                        }
-                    });
-                    if due {
-                        st2.events.control(ControlEvent::ModelResidency {
-                            model_id: id2.clone(),
-                            state: CatalogModelState::Downloading,
-                            progress: Some(DownloadProgressBytes {
-                                received_bytes: received,
-                                total_bytes: total,
-                            }),
-                        });
-                    }
-                };
-                ended = crate::download::fetch(
-                    &st.http,
-                    &url,
-                    &dest,
-                    &part,
-                    &file.sha256,
-                    crate::huggingface::stored_token().as_deref(),
-                    &cancel,
-                    report,
-                )
-                .await;
-                if !matches!(ended, Ok(Fetched::Landed)) {
-                    break;
+                    done_before += file.size_bytes;
                 }
-                done_before += file.size_bytes;
+            }
+            if cancel.load(Ordering::Acquire) {
+                ended = Ok(Fetched::Cancelled);
+            }
+            if matches!(ended, Ok(Fetched::Landed)) && model.source.kind == "github-release" {
+                let packed = model.clone();
+                let cancel = cancel.clone();
+                match tokio::task::spawn_blocking(move || {
+                    crate::model_packs::unpack(packed, &cancel)
+                })
+                .await
+                {
+                    Ok(Ok(Some(unpacked))) => model = unpacked,
+                    Ok(Ok(None)) => ended = Ok(Fetched::Cancelled),
+                    Ok(Err(e)) => ended = Err(e),
+                    Err(e) => ended = Err(e.into()),
+                }
+            }
+            if cancel.load(Ordering::Acquire) {
+                ended = Ok(Fetched::Cancelled);
             }
             let (state, failure) = match ended {
                 Ok(Fetched::Landed) => match library::write_record(model.clone()) {
                     Ok(record) => {
                         st.put(record);
+                        if let Err(error) = st.update_download_intent(&id, None) {
+                            tracing::error!(
+                                "Removing completed download intent for {id} failed: {error:#}"
+                            );
+                            st.download_intents.lock().unwrap().remove(&id);
+                        }
                         (CatalogModelState::Present, None)
                     }
                     Err(e) => (CatalogModelState::Absent, Some(format!("{e:#}"))),
@@ -939,6 +1444,16 @@ impl AppState {
                 Ok(Fetched::Cancelled) => (CatalogModelState::Absent, None),
                 Err(e) => (CatalogModelState::Absent, Some(format!("{e:#}"))),
             };
+            if let Some(reason) = &failure {
+                let intent = st.download_intents.lock().unwrap().get(&id).cloned();
+                if let Some(mut intent) = intent {
+                    intent.resume = false;
+                    intent.error = Some(reason.clone());
+                    if let Err(error) = st.update_download_intent(&id, Some(intent)) {
+                        tracing::error!("Saving failed download intent for {id} failed: {error:#}");
+                    }
+                }
+            }
             st.touch(&id, |r| {
                 r.downloading = None;
                 r.cancel = None;
@@ -963,24 +1478,83 @@ impl AppState {
         }
     }
 
+    fn pull_progress(&self, id: &str, received: u64, total: u64) {
+        let mut due = false;
+        self.touch(id, |runtime| {
+            runtime.downloading = Some((received, total));
+            due = runtime
+                .last_frame
+                .is_none_or(|time| time.elapsed() > Duration::from_millis(500));
+            if due {
+                runtime.last_frame = Some(Instant::now());
+            }
+        });
+        if due {
+            self.events.control(ControlEvent::ModelResidency {
+                model_id: id.to_owned(),
+                state: CatalogModelState::Downloading,
+                progress: Some(DownloadProgressBytes {
+                    received_bytes: received,
+                    total_bytes: total,
+                }),
+            });
+        }
+    }
+
     /// Stops the running pull. Its part files stay, so the next pull of
     /// the same model carries on from where this one stopped.
-    pub fn cancel_pull(&self, id: &str) {
-        let flag = self
-            .runtime
-            .lock()
-            .unwrap()
-            .get(id)
-            .and_then(|r| r.cancel.clone());
-        if let Some(flag) = flag {
-            flag.store(true, Ordering::Relaxed);
+    pub fn cancel_pull(&self, id: &str) -> Result<()> {
+        let runtime = self.runtime.lock().unwrap();
+        let flag = runtime.get(id).and_then(|r| r.cancel.clone());
+        let intent = self.download_intents.lock().unwrap().get(id).cloned();
+        if let Some(mut intent) = intent {
+            intent.resume = false;
+            intent.error = None;
+            self.update_download_intent(id, Some(intent))?;
         }
+        if let Some(flag) = flag {
+            flag.store(true, Ordering::Release);
+        }
+        Ok(())
     }
 
     /// Removes a model's files, its record and its part files, then reads
     /// the library again. A curated model goes back to being an offer the
     /// catalogue names; a discovered one leaves the library.
     pub async fn delete(&self, id: &str) -> Result<()> {
+        let _plan = self.residency.lock().await;
+        let loaded_parent = self
+            .runtime
+            .lock()
+            .unwrap()
+            .iter()
+            .find_map(|(parent, runtime)| {
+                runtime
+                    .loaded_config
+                    .as_ref()
+                    .is_some_and(|config| config.draft_model.as_deref() == Some(id))
+                    .then(|| parent.clone())
+            });
+        if let Some(parent) = loaded_parent {
+            let name = self
+                .model(&parent)
+                .map(|model| model.name)
+                .unwrap_or(parent);
+            return Err(fail("no_capacity", format!("{name} is loaded with this draft model. Unload it before deleting these weights.")));
+        }
+        if let Some(parent) = self
+            .models()
+            .iter()
+            .find(|model| self.resolved_settings(model).load.draft_model.as_deref() == Some(id))
+        {
+            return Err(fail("no_capacity", format!("{} uses this model for speculative decoding. Clear its draft model setting first.", parent.name)));
+        }
+        if self.renders.active().iter().any(|job| job.model == id) {
+            return Err(fail(
+                "no_capacity",
+                "Cancel this model's media jobs before deleting it",
+            ));
+        }
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
@@ -1013,7 +1587,9 @@ impl AppState {
             .map(|m| m.status)
             == Some(RouterStatus::Loaded);
         if resident {
-            self.unload(id, false).await?;
+            if let Some(router) = self.router.lock().await.as_ref() {
+                router.unload(id).await?;
+            }
         }
         let dir = library::dir(id);
         if dir.exists() {
@@ -1024,16 +1600,41 @@ impl AppState {
             let _ = std::fs::remove_dir(publisher);
         }
         for file in &model.files {
-            let part = library::part_path(file);
+            if model.source.kind == "local" {
+                continue;
+            }
+            let Some(sha256) = file.sha256.as_deref() else {
+                continue;
+            };
+            let shared = self
+                .download_intents
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(other, intent)| {
+                    other != id
+                        && intent.model.files.iter().any(|asset| {
+                            asset
+                                .sha256
+                                .as_deref()
+                                .is_some_and(|sha| sha.eq_ignore_ascii_case(sha256))
+                        })
+                });
+            if shared {
+                continue;
+            }
+            let Some(part) = library::part_path(file) else {
+                continue;
+            };
             if part.exists() {
                 std::fs::remove_file(part)?;
             }
         }
+        self.update_download_intent(id, None)?;
         self.reload_library()?;
         self.touch(id, |r| {
             r.failed = None;
-            r.loaded_at = None;
-            r.loaded_config = None;
+            r.unloaded();
             r.tokens_per_second = None;
         });
         tracing::info!("deleted {id}");
@@ -1059,7 +1660,14 @@ impl AppState {
     /// records on disk.
     fn reload_library(&self) -> Result<()> {
         let catalog = library::catalog()?;
-        *self.models.write().unwrap() = library::load(&catalog);
+        let mut models = library::load(&catalog);
+        for intent in self.download_intents.lock().unwrap().values() {
+            match models.iter_mut().find(|model| model.id == intent.model.id) {
+                Some(model) => *model = intent.model.clone(),
+                None => models.push(intent.model.clone()),
+            }
+        }
+        *self.models.write().unwrap() = models;
         Ok(())
     }
 
@@ -1075,17 +1683,62 @@ impl AppState {
 
     /// Ends the running render, then the router.
     pub async fn shutdown(&self) {
-        let running = self
-            .renders
-            .jobs
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|(_, j)| matches!(j.state, crate::render::JobState::Running { .. }))
-            .map(|(id, _)| id.clone());
-        if let Some(id) = running {
-            self.renders.cancel(&id);
+        self.stopping.store(true, Ordering::Release);
+        for runtime in self.runtime.lock().unwrap().values() {
+            if let Some(cancel) = &runtime.cancel {
+                cancel.store(true, Ordering::Release);
+            }
         }
+        tokio::join!(self.audio.shutdown(), self.renders.shutdown());
         self.router_stop().await;
     }
+}
+
+fn whisper_labels(model: &ModelRecord) -> Option<(String, String)> {
+    if model.engine != "whisper.cpp" {
+        return None;
+    }
+    let file = model.files.iter().find(|file| file.part == "weights")?;
+    let filename = file.path.rsplit('/').next()?.to_ascii_lowercase();
+    let stem = filename.strip_prefix("ggml-")?.strip_suffix(".bin")?;
+    let (stem, quantization) = match stem.rsplit_once('-') {
+        Some((name, quant))
+            if quant.starts_with('q')
+                && quant.len() > 1
+                && quant[1..]
+                    .bytes()
+                    .all(|ch| ch.is_ascii_digit() || ch == b'_') =>
+        {
+            (name, quant.to_ascii_uppercase())
+        }
+        _ => (stem, model.quantization.clone()),
+    };
+    let (stem, diarization) = stem
+        .strip_suffix("-tdrz")
+        .map(|name| (name, true))
+        .unwrap_or((stem, false));
+    let (stem, english) = stem
+        .strip_suffix(".en")
+        .map(|name| (name, true))
+        .unwrap_or((stem, false));
+    let variant = match stem {
+        "tiny" => "Tiny",
+        "base" => "Base",
+        "small" => "Small",
+        "medium" => "Medium",
+        "large" => "Large",
+        "large-v1" => "Large v1",
+        "large-v2" => "Large v2",
+        "large-v3" => "Large v3",
+        "large-v3-turbo" => "Large v3 Turbo",
+        _ => return None,
+    };
+    let mut name = format!("Whisper {variant}");
+    if english {
+        name.push_str(" English");
+    }
+    if diarization {
+        name.push_str(" TinyDiarize");
+    }
+    Some((name, quantization))
 }

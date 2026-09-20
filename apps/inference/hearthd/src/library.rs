@@ -15,11 +15,14 @@ use crate::paths;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelFile {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
     pub path: String,
     /// `weights`, `projector` or `shard`.
     pub part: String,
     pub size_bytes: u64,
-    pub sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -34,19 +37,14 @@ pub struct Source {
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Capabilities {
+    pub tasks: Vec<String>,
     pub vision: bool,
     pub tools: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<String>,
 }
 
-/// The catalogue's own load settings for a model: the layer under the
-/// user's per-model default and above the engine's own defaults.
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct Defaults {
-    pub load: crate::load::LoadConfig,
-}
+pub type Defaults = crate::model_settings::ModelSettings;
 
 /// One model as `model.json` records it.
 #[derive(Clone, Serialize, Deserialize)]
@@ -56,7 +54,8 @@ pub struct ModelRecord {
     pub id: String,
     pub name: String,
     pub publisher: String,
-    /// `chat`, `utility`, `vision` or `image`.
+    /// The task served by the engine adapter.
+    #[serde(deserialize_with = "crate::contract::deserialize_catalog_role")]
     pub role: String,
     pub engine: String,
     pub format: String,
@@ -108,27 +107,54 @@ pub fn file_path(id: &str, file: &ModelFile) -> PathBuf {
     dir(id).join(&file.path)
 }
 
-fn record_file(id: &str) -> PathBuf {
+pub(crate) fn record_file(id: &str) -> PathBuf {
     dir(id).join("model.json")
 }
 
 /// The URL a file is fetched from, derived from the record's source.
 pub fn file_url(record: &ModelRecord, file: &ModelFile) -> Result<String> {
-    match record.source.kind.as_str() {
-        "huggingface" => Ok(format!(
-            "https://huggingface.co/{}/resolve/{}/{}",
-            record.source.repo, record.source.revision, file.path
-        )),
+    let source = file.source.as_ref().unwrap_or(&record.source);
+    match source.kind.as_str() {
+        "huggingface" => {
+            let mut url = reqwest::Url::parse("https://huggingface.co/")?;
+            {
+                let mut segments = url
+                    .path_segments_mut()
+                    .map_err(|_| anyhow::anyhow!("invalid Hugging Face URL"))?;
+                for segment in source.repo.split('/') {
+                    segments.push(segment);
+                }
+                segments.push("resolve").push(&source.revision);
+                for segment in file.path.split('/') {
+                    segments.push(segment);
+                }
+            }
+            Ok(url.into())
+        }
+        "github-release"
+            if record.source.repo == "k2-fsa/sherpa-onnx"
+                && record.source.revision == "tts-models"
+                && file.part == "archive"
+                && safe_segment(&file.path) =>
+        {
+            Ok(format!(
+                "https://github.com/{}/releases/download/{}/{}",
+                record.source.repo, record.source.revision, file.path
+            ))
+        }
         other => bail!("source type {other} has no download rule"),
     }
 }
 
-/// Whether every file of the record is on disk.
+/// Whether the model record is committed and every asset is on disk.
 pub fn present(record: &ModelRecord) -> bool {
-    record
-        .files
-        .iter()
-        .all(|f| file_path(&record.id, f).exists())
+    record_file(&record.id).is_file()
+        && !record.files.is_empty()
+        && !record.files.iter().any(|file| file.part == "archive")
+        && record
+            .files
+            .iter()
+            .all(|f| file_path(&record.id, f).exists())
 }
 
 /// The weights file: the first shard of a shard set, or the one `weights`
@@ -137,7 +163,7 @@ pub fn weights_path(record: &ModelRecord) -> Option<PathBuf> {
     record
         .files
         .iter()
-        .find(|f| f.part == "weights" || f.part == "shard")
+        .find(|f| matches!(f.part.as_str(), "weights" | "shard" | "diffusion_model"))
         .map(|f| file_path(&record.id, f))
 }
 
@@ -149,14 +175,136 @@ pub fn projector_path(record: &ModelRecord) -> Option<PathBuf> {
         .map(|f| file_path(&record.id, f))
 }
 
+pub fn gguf_info(record: &ModelRecord) -> Result<crate::gguf::GgufInfo> {
+    let paths: Vec<PathBuf> = record
+        .files
+        .iter()
+        .filter(|file| matches!(file.part.as_str(), "weights" | "shard"))
+        .map(|file| file_path(&record.id, file))
+        .collect();
+    crate::gguf::inspect_files(&paths)
+}
+
+pub fn is_draft(record: &ModelRecord) -> bool {
+    matches!(
+        record.role.as_str(),
+        "draft-eagle3" | "draft-dflash" | "draft-dspark" | "draft-mtp"
+    )
+}
+
+pub fn asset_path(record: &ModelRecord, part: &str) -> Option<PathBuf> {
+    record
+        .files
+        .iter()
+        .find(|file| file.part == part)
+        .map(|file| file_path(&record.id, file))
+}
+
+pub fn validate(record: &ModelRecord) -> Result<()> {
+    validate_structure(record, true)
+}
+
+pub(crate) fn validate_pending_import(record: &ModelRecord) -> Result<()> {
+    anyhow::ensure!(
+        record.source.kind == "local",
+        "Import intent requires a local source"
+    );
+    validate_structure(record, false)
+}
+
+fn validate_structure(record: &ModelRecord, checksummed: bool) -> Result<()> {
+    if is_draft(record)
+        && (record.engine != "llama.cpp"
+            || record.format != "gguf"
+            || projector_path(record).is_some())
+    {
+        bail!("Auxiliary draft models require GGUF language weights without a projector");
+    }
+    let segments: Vec<_> = record.id.split('/').collect();
+    if segments.len() != 2 || segments.iter().any(|segment| !safe_segment(segment)) {
+        bail!("invalid model identifier {}", record.id);
+    }
+    if record.files.is_empty() {
+        bail!("{} has no model assets", record.id);
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for file in &record.files {
+        if let Some(source) = &file.source {
+            anyhow::ensure!(
+                source.kind == "huggingface"
+                    && source.repo.split('/').count() == 2
+                    && source.repo.split('/').all(safe_segment)
+                    && source.revision.len() == 40
+                    && source.revision.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                "Invalid component source"
+            );
+        }
+        if file.path.split('/').any(|segment| !safe_segment(segment))
+            || !seen.insert(file.path.to_lowercase())
+            || (checksummed && file.sha256.is_none())
+            || file.sha256.as_ref().is_some_and(|sha| {
+                sha.len() != 64 || !sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+        {
+            bail!("invalid or duplicate asset {} in {}", file.path, record.id);
+        }
+    }
+    Ok(())
+}
+
+pub fn safe_segment(segment: &str) -> bool {
+    let stem = segment
+        .split('.')
+        .next()
+        .unwrap_or(segment)
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
+    let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|number| matches!(number.as_bytes(), [b'1'..=b'9']));
+    !segment.is_empty()
+        && !device
+        && segment != "."
+        && segment != ".."
+        && !segment.ends_with(['.', ' '])
+        && !segment.chars().any(|c| {
+            c.is_control() || matches!(c, '\\' | '/' | ':' | '<' | '>' | '"' | '|' | '?' | '*')
+        })
+}
+
 /// Writes `model.json` for a record whose files are on disk, with the
 /// numbers a GGUF states about itself filled in from the file.
 pub fn write_record(mut record: ModelRecord) -> Result<ModelRecord> {
-    if record.format == "gguf" {
-        if let Some(weights) = weights_path(&record) {
-            let info = crate::gguf::inspect(&weights)?;
+    validate(&record)?;
+    if record.format == "gguf" && record.engine == "llama.cpp" {
+        if weights_path(&record).is_some() {
+            let info = gguf_info(&record)?;
+            if is_draft(&record) {
+                anyhow::ensure!(
+                    info.draft_type == Some(record.role.as_str()),
+                    "GGUF metadata does not identify the declared {} auxiliary model",
+                    record.role
+                );
+            } else if matches!(
+                info.draft_type,
+                Some("draft-eagle3" | "draft-dflash" | "draft-dspark")
+            ) {
+                bail!("These auxiliary GGUF weights cannot be imported as a standalone model");
+            }
+            let vector_role = match info.pooling_type {
+                Some(4) => Some("rerank"),
+                Some(1..=3) if record.role != "rerank" => Some("embedding"),
+                _ if info.architecture == "gemma-embedding" => Some("embedding"),
+                _ => None,
+            };
+            if let Some(role) = vector_role {
+                anyhow::ensure!(record.role == role, "GGUF metadata identifies {role} weights, but the repository identifies {}; choose a correctly labelled model repository", record.role);
+            }
             record.max_context_length = info.context_length;
             record.params = Some(info.params);
+            enrich_capabilities(&mut record, &info);
         }
     }
     if record.added_at == 0 {
@@ -166,10 +314,22 @@ pub fn write_record(mut record: ModelRecord) -> Result<ModelRecord> {
             .unwrap_or(0);
     }
     std::fs::create_dir_all(dir(&record.id))?;
-    std::fs::write(
-        record_file(&record.id),
-        serde_json::to_string_pretty(&record).expect("record serialises"),
-    )?;
+    use std::io::Write;
+    let destination = record_file(&record.id);
+    let temporary =
+        destination.with_extension(format!("{}.tmp", hex::encode(rand::random::<[u8; 8]>())));
+    let result = (|| -> Result<()> {
+        let mut file = std::fs::File::create(&temporary)?;
+        file.write_all(&serde_json::to_vec_pretty(&record)?)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temporary, destination)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(temporary);
+    }
+    result?;
     Ok(record)
 }
 
@@ -192,7 +352,10 @@ pub fn scan() -> Vec<ModelRecord> {
             // A record written by hand on Windows often starts with a byte
             // order mark, which is not JSON.
             match serde_json::from_str::<ModelRecord>(text.trim_start_matches('\u{feff}')) {
-                Ok(record) => out.push(record),
+                Ok(record) => match validate(&record) {
+                    Ok(()) => out.push(record),
+                    Err(e) => tracing::warn!("{}: {e}", path.display()),
+                },
                 Err(e) => tracing::warn!("{}: {e}", path.display()),
             }
         }
@@ -225,9 +388,31 @@ pub fn load(catalog: &Catalog) -> Vec<ModelRecord> {
             rows.push(record);
         }
     }
+    for record in &mut rows {
+        if record.engine == "llama.cpp" && record.format == "gguf" && present(record) {
+            match gguf_info(record) {
+                Ok(info) => enrich_capabilities(record, &info),
+                Err(error) => {
+                    tracing::warn!(model = %record.id, "Reading model capabilities: {error}")
+                }
+            }
+        }
+    }
     rows
 }
 
-pub fn part_path(file: &ModelFile) -> PathBuf {
-    paths::partial_dir().join(format!("{}.part", file.sha256))
+fn enrich_capabilities(record: &mut ModelRecord, info: &crate::gguf::GgufInfo) {
+    if !matches!(record.role.as_str(), "chat" | "utility" | "vision") {
+        return;
+    }
+    record.capabilities.tools |= info.tools;
+    if info.reasoning {
+        record.capabilities.reasoning = Some("on".to_owned());
+    }
+}
+
+pub fn part_path(file: &ModelFile) -> Option<PathBuf> {
+    file.sha256
+        .as_ref()
+        .map(|sha| paths::partial_dir().join(format!("{sha}.part")))
 }

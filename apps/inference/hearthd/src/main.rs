@@ -56,7 +56,7 @@ async fn main() -> Result<()> {
 
     match Cli::parse().command.unwrap_or(Command::Run) {
         Command::Run => {
-            if client::running().await {
+            if client::running().await? {
                 println!(
                     "hearthd is already running on http://127.0.0.1:{}",
                     hearthd::contract::LOOPBACK_PORT

@@ -5,10 +5,13 @@
 //! platform each child's pid is recorded in `children.json` and, at the
 //! next start, a recorded pid that still runs an engine binary is killed
 //! before anything else is spawned, so a daemon killed hard leaves no
-//! `llama-server` holding the device.
+//! `llama-server` holding the device. Engine children receive null stdin:
+//! the shell's stdin pipe carries commands from its desktop owner.
 
 use std::path::PathBuf;
 use std::process::Child;
+
+static CHILDREN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Windows gives a console child of a windowed process a console window of
 /// its own unless the spawn forbids one; the daemon runs inside the
@@ -45,9 +48,20 @@ fn image_of(pid: u32) -> Option<String> {
             .ok()?;
         let text = String::from_utf8_lossy(&out.stdout);
         let line = text.lines().find(|l| l.starts_with('"'))?;
-        Some(line.trim_start_matches('"').split('"').next()?.to_lowercase())
+        Some(
+            line.trim_start_matches('"')
+                .split('"')
+                .next()?
+                .to_lowercase(),
+        )
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        std::fs::read_link(format!("/proc/{pid}/exe"))
+            .ok()
+            .map(|path| path.to_string_lossy().into_owned())
+    }
+    #[cfg(all(not(windows), not(target_os = "linux")))]
     {
         let out = std::process::Command::new("ps")
             .args(["-p", &pid.to_string(), "-o", "comm="])
@@ -58,12 +72,12 @@ fn image_of(pid: u32) -> Option<String> {
     }
 }
 
-/// Ends a spawned engine child.
+/// Ends a spawned engine child and its descendants.
 #[cfg(windows)]
 pub fn kill(pid: u32) {
     use std::os::windows::process::CommandExt;
     let _ = std::process::Command::new("taskkill")
-        .args(["/F", "/PID", &pid.to_string()])
+        .args(["/F", "/T", "/PID", &pid.to_string()])
         .creation_flags(NO_WINDOW)
         .output();
 }
@@ -81,33 +95,57 @@ pub fn kill(pid: u32) {
 #[cfg(windows)]
 pub fn group(command: &mut std::process::Command) {
     use std::os::windows::process::CommandExt;
+    command.stdin(std::process::Stdio::null());
     command.creation_flags(NO_WINDOW);
 }
 
 /// Prepares a one-shot engine run whose output is read back.
 #[cfg(windows)]
 pub fn hidden(command: &mut tokio::process::Command) {
+    command.stdin(std::process::Stdio::null());
     command.creation_flags(NO_WINDOW);
 }
 
 /// Prepares a one-shot engine run whose output is read back.
 #[cfg(unix)]
-pub fn hidden(_command: &mut tokio::process::Command) {}
+pub fn hidden(command: &mut tokio::process::Command) {
+    command.stdin(std::process::Stdio::null());
+}
 
 /// Prepares an engine spawn: the child leads a process group of its own,
 /// so one signal reaches the processes it spawns in turn.
 #[cfg(unix)]
 pub fn group(command: &mut std::process::Command) {
     use std::os::unix::process::CommandExt;
+    command.stdin(std::process::Stdio::null());
     command.process_group(0);
 }
 
 /// Kills every recorded child that still runs an engine binary, then
 /// empties the record.
 pub fn sweep() {
+    let _lock = CHILDREN.lock().unwrap();
     for pid in read() {
         if let Some(image) = image_of(pid) {
-            if image.starts_with("llama-server") || image.starts_with("sd-cli") {
+            let name = std::path::Path::new(&image)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or(&image);
+            let managed_python = cfg!(target_os = "linux")
+                && std::path::Path::new(&image)
+                    .starts_with(crate::paths::data_dir().join("python"))
+                && name.starts_with("python");
+            if managed_python
+                || [
+                    "llama-server",
+                    "sd-cli",
+                    "whisper-cli",
+                    "whisper-server",
+                    "sherpa-onnx-offline",
+                ]
+                .iter()
+                .any(|engine| name.starts_with(engine))
+            {
                 tracing::warn!("sweeping stray engine child {image} (pid {pid})");
                 kill(pid);
             }
@@ -118,6 +156,7 @@ pub fn sweep() {
 
 /// Records a spawned engine child and, on Windows, binds it to the job.
 pub fn adopt(child: &Child) {
+    let _lock = CHILDREN.lock().unwrap();
     let mut pids = read();
     pids.push(child.id());
     write(&pids);
@@ -127,6 +166,7 @@ pub fn adopt(child: &Child) {
 
 /// Forgets a child that has exited.
 pub fn release(pid: u32) {
+    let _lock = CHILDREN.lock().unwrap();
     let pids: Vec<u32> = read().into_iter().filter(|p| *p != pid).collect();
     write(&pids);
 }

@@ -1,0 +1,307 @@
+use anyhow::{bail, Context, Result};
+use serde::{Deserialize, Serialize};
+
+use crate::engines::{Asset, Cpu, EngineSpec, Gpu};
+
+const SOURCES: [(&str, &str); 4] = [
+    ("llama.cpp", "ggml-org/llama.cpp"),
+    ("stable-diffusion.cpp", "leejet/stable-diffusion.cpp"),
+    ("whisper.cpp", "ggml-org/whisper.cpp"),
+    ("sherpa-onnx", "k2-fsa/sherpa-onnx"),
+];
+
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    draft: bool,
+    assets: Vec<ReleaseAsset>,
+}
+
+#[derive(Deserialize)]
+struct ReleaseAsset {
+    name: String,
+    browser_download_url: String,
+    size: u64,
+    digest: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+pub struct CatalogFailure {
+    pub engine: String,
+    pub error: String,
+}
+
+pub struct CatalogRefresh {
+    pub engines: Vec<EngineSpec>,
+    pub failures: Vec<CatalogFailure>,
+}
+
+#[derive(Serialize)]
+pub struct RefreshSummary {
+    pub added: usize,
+    pub total: usize,
+    pub failures: Vec<CatalogFailure>,
+}
+
+pub async fn discover(client: &reqwest::Client) -> CatalogRefresh {
+    let futures = SOURCES.iter().map(|(engine, repo)| async move {
+        let result = releases(client, engine, repo).await;
+        (*engine, result)
+    });
+    let mut engines = Vec::new();
+    let mut failures = Vec::new();
+    for (engine, result) in futures_util::future::join_all(futures).await {
+        match result {
+            Ok(rows) => engines.extend(rows),
+            Err(error) => failures.push(CatalogFailure {
+                engine: engine.into(),
+                error: format!("{error:#}"),
+            }),
+        }
+    }
+    match crate::managed_python::discover(client).await {
+        Ok(rows) => engines.extend(rows),
+        Err(error) => failures.push(CatalogFailure {
+            engine: "diffusers".into(),
+            error: format!("{error:#}"),
+        }),
+    }
+    CatalogRefresh { engines, failures }
+}
+
+async fn releases(client: &reqwest::Client, engine: &str, repo: &str) -> Result<Vec<EngineSpec>> {
+    let response = client
+        .get(format!(
+            "https://api.github.com/repos/{repo}/releases?per_page=12"
+        ))
+        .header(reqwest::header::USER_AGENT, "Hearthscale")
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+        .timeout(std::time::Duration::from_secs(30))
+        .send()
+        .await?
+        .error_for_status()
+        .with_context(|| format!("reading {engine} releases"))?;
+    let releases: Vec<Release> = response.json().await?;
+    let mut rows = Vec::new();
+    let mut builds = 0;
+    for release in releases.into_iter().filter(|release| !release.draft) {
+        if !valid_tag(&release.tag_name) {
+            continue;
+        }
+        let before = rows.len();
+        for asset in &release.assets {
+            let Some((platform, arch, backend)) = classify(engine, &asset.name) else {
+                continue;
+            };
+            if (platform, arch) != crate::engines::host() {
+                continue;
+            }
+            let Ok(primary) = verified_asset(asset, repo, &release.tag_name) else {
+                continue;
+            };
+            let mut assets = vec![primary];
+            if engine == "llama.cpp" && backend.starts_with("cuda-") {
+                let Some(suffix) = asset.name.split_once("-bin-").map(|(_, suffix)| suffix) else {
+                    continue;
+                };
+                let companion = release.assets.iter().find(|candidate| {
+                    candidate.name.starts_with("cudart-llama-")
+                        && candidate.name.ends_with(&format!("-bin-{suffix}"))
+                });
+                let Some(companion) = companion else {
+                    continue;
+                };
+                let Ok(companion) = verified_asset(companion, repo, &release.tag_name) else {
+                    continue;
+                };
+                assets.push(companion);
+            }
+            if engine == "stable-diffusion.cpp" && backend == "cuda12" {
+                let Some(companion) = release
+                    .assets
+                    .iter()
+                    .find(|candidate| candidate.name == "cudart-sd-bin-win-cu12-x64.zip")
+                else {
+                    continue;
+                };
+                let Ok(companion) = verified_asset(companion, repo, &release.tag_name) else {
+                    continue;
+                };
+                assets.push(companion);
+            }
+            let framework = if backend.starts_with("cuda") {
+                "CUDA"
+            } else if backend.starts_with("rocm") {
+                "ROCm"
+            } else {
+                match backend.as_str() {
+                    "vulkan" => "Vulkan",
+                    "metal" => "Metal",
+                    _ => "CPU",
+                }
+            };
+            let (formats, roles) = match engine {
+                "llama.cpp" => (vec!["gguf"], vec!["text", "vision"]),
+                "stable-diffusion.cpp" => (vec!["gguf", "safetensors"], vec!["image"]),
+                "whisper.cpp" => (vec!["ggml"], vec!["transcription"]),
+                "sherpa-onnx" => (vec!["onnx"], vec!["transcription", "speech"]),
+                _ => unreachable!(),
+            };
+            rows.push(EngineSpec {
+                name: format!("{engine}-{platform}-{arch}-{backend}"),
+                engine: engine.into(),
+                build: release.tag_name.clone(),
+                upstream_tag: release.tag_name.clone(),
+                platform: platform.into(),
+                cpu: Cpu { arch: arch.into() },
+                gpu: Gpu {
+                    make: match framework {
+                        "CUDA" => Some("NVIDIA".into()),
+                        "ROCm" => Some("AMD".into()),
+                        _ => None,
+                    },
+                    framework: framework.into(),
+                },
+                formats: formats.into_iter().map(str::to_owned).collect(),
+                roles: roles.into_iter().map(str::to_owned).collect(),
+                is_default: false,
+                path: format!("{engine}-{}-{platform}-{arch}-{backend}", release.tag_name),
+                assets,
+            });
+        }
+        if rows.len() > before {
+            builds += 1;
+            if builds == 3 {
+                break;
+            }
+        }
+    }
+    Ok(rows)
+}
+
+fn valid_tag(tag: &str) -> bool {
+    !tag.is_empty()
+        && tag.len() <= 100
+        && tag
+            .bytes()
+            .all(|ch| ch.is_ascii_alphanumeric() || b".-_".contains(&ch))
+}
+
+fn verified_asset(asset: &ReleaseAsset, repo: &str, tag: &str) -> Result<Asset> {
+    let expected = format!("https://github.com/{repo}/releases/download/{tag}/");
+    if !asset.browser_download_url.starts_with(&expected)
+        || asset.browser_download_url[expected.len()..] != asset.name
+        || asset.size == 0
+    {
+        bail!("release asset has an invalid download address or length");
+    }
+    let hash = asset
+        .digest
+        .as_deref()
+        .and_then(|digest| digest.strip_prefix("sha256:"));
+    let Some(hash) =
+        hash.filter(|hash| hash.len() == 64 && hash.bytes().all(|ch| ch.is_ascii_hexdigit()))
+    else {
+        bail!("release asset has no published SHA-256 digest");
+    };
+    Ok(Asset {
+        url: asset.browser_download_url.clone(),
+        sha256: hash.to_ascii_lowercase(),
+        bytes: asset.size,
+        libraries: Vec::new(),
+    })
+}
+
+fn classify(engine: &str, name: &str) -> Option<(&'static str, &'static str, String)> {
+    match engine {
+        "llama.cpp" => {
+            if !name.starts_with("llama-b") {
+                return None;
+            }
+            let (_, tail) = name.split_once("-bin-")?;
+            if tail == "macos-arm64.tar.gz" {
+                return Some(("darwin", "arm64", "metal".into()));
+            }
+            let (platform, tail, extension) = if let Some(tail) = tail.strip_prefix("win-") {
+                ("win32", tail, ".zip")
+            } else if let Some(tail) = tail.strip_prefix("ubuntu-") {
+                ("linux", tail, ".tar.gz")
+            } else {
+                return None;
+            };
+            let tail = tail.strip_suffix(extension)?;
+            let (backend, arch) = match tail.rsplit_once('-') {
+                Some((backend, "x64")) => (backend, "x64"),
+                Some((backend, "arm64")) => (backend, "arm64"),
+                None if tail == "x64" => ("cpu", "x64"),
+                _ => return None,
+            };
+            if platform == "linux" && arch != "x64" {
+                return None;
+            }
+            if !matches!(backend, "cpu" | "vulkan")
+                && !backend.strip_prefix("cuda-").is_some_and(version)
+                && !backend.strip_prefix("rocm-").is_some_and(version)
+            {
+                return None;
+            }
+            Some((platform, arch, backend.into()))
+        }
+        "stable-diffusion.cpp" => {
+            if !name.starts_with("sd-master-") {
+                return None;
+            }
+            let (_, tail) = name.split_once("-bin-")?;
+            if tail.starts_with("Darwin-") && tail.ends_with("-arm64.zip") {
+                return Some(("darwin", "arm64", "metal".into()));
+            }
+            if let Some(tail) = tail.strip_prefix("win-") {
+                let backend = tail.strip_suffix("-x64.zip")?;
+                if !matches!(backend, "cpu" | "vulkan" | "cuda12")
+                    && !backend.strip_prefix("rocm-").is_some_and(version)
+                {
+                    return None;
+                }
+                return Some(("win32", "x64", backend.into()));
+            }
+            if tail.starts_with("Linux-Ubuntu-") {
+                let (_, backend) = tail.split_once("-x86_64")?;
+                let backend = backend.strip_suffix(".zip")?.trim_start_matches('-');
+                return match backend {
+                    "" => Some(("linux", "x64", "cpu".into())),
+                    "vulkan" => Some(("linux", "x64", "vulkan".into())),
+                    other if other.strip_prefix("rocm-").is_some_and(version) => {
+                        Some(("linux", "x64", other.into()))
+                    }
+                    _ => None,
+                };
+            }
+            None
+        }
+        "whisper.cpp" => match name {
+            "whisper-bin-x64.zip" => Some(("win32", "x64", "cpu".into())),
+            "whisper-bin-win-cpu-arm64.zip" => Some(("win32", "arm64", "cpu".into())),
+            "whisper-bin-ubuntu-x64.tar.gz" => Some(("linux", "x64", "cpu".into())),
+            _ => None,
+        },
+        "sherpa-onnx" => {
+            let tail = name.strip_prefix("sherpa-onnx-v")?;
+            let (release, tail) = tail.split_once('-')?;
+            if !version(release) {
+                return None;
+            }
+            match tail {
+                "win-x64-shared-MD-Release.tar.bz2" => Some(("win32", "x64", "cpu".into())),
+                "win-arm64-shared-MD-Release.tar.bz2" => Some(("win32", "arm64", "cpu".into())),
+                "osx-arm64-shared.tar.bz2" => Some(("darwin", "arm64", "cpu".into())),
+                "linux-x64-shared.tar.bz2" => Some(("linux", "x64", "cpu".into())),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn version(value: &str) -> bool {
+    !value.is_empty() && value.bytes().all(|ch| ch.is_ascii_digit() || ch == b'.')
+}

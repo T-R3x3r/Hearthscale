@@ -12,7 +12,7 @@ use hyper_util::rt::TokioIo;
 use iroh::{Endpoint, EndpointId};
 use serde_json::json;
 
-use crate::contract::{CONTRACT_VERSION, IROH_ALPN, LOOPBACK_PORT};
+use crate::contract::{HelloResponse, CONTRACT_VERSION, IROH_ALPN, LOOPBACK_PORT};
 
 /// One HTTP/1.1 request over a fresh iroh bi-stream; returns the response
 /// body as a byte stream.
@@ -68,6 +68,11 @@ async fn loopback_request(
         _ => client.get(url),
     }
     .bearer_auth(crate::token::token()?);
+    let req = if path == "/hello" {
+        req.timeout(std::time::Duration::from_secs(5))
+    } else {
+        req
+    };
     let resp = req.send().await?;
     if !resp.status().is_success() {
         let status = resp.status();
@@ -76,15 +81,30 @@ async fn loopback_request(
     Ok(resp.bytes_stream().map(|r| r.map_err(Into::into)))
 }
 
-/// Whether a daemon already answers on the well-known port.
-pub async fn running() -> bool {
-    loopback("POST", "/hello", json!({ "contractVersion": CONTRACT_VERSION }))
-        .await
-        .is_ok()
+/// Whether a compatible daemon answers on the well-known port. A listener
+/// with a different contract or a failed handshake is an error, not absence.
+pub async fn running() -> Result<bool> {
+    match handshake(None).await {
+        Ok(_) => Ok(true),
+        Err(error)
+            if error.chain().any(|cause| {
+                cause
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|io| io.kind() == std::io::ErrorKind::ConnectionRefused)
+            }) =>
+        {
+            Ok(false)
+        }
+        Err(error) => Err(error.context("Cannot attach to the running inference server")),
+    }
 }
 
 /// One loopback request answered as JSON.
-pub async fn loopback(method: &str, path: &str, body: serde_json::Value) -> Result<serde_json::Value> {
+pub async fn loopback(
+    method: &str,
+    path: &str,
+    body: serde_json::Value,
+) -> Result<serde_json::Value> {
     let bytes = request(None, method, path, body).await?;
     if bytes.is_empty() {
         return Ok(serde_json::Value::Null);
@@ -116,15 +136,28 @@ async fn request(
     Ok(out)
 }
 
-pub async fn hello(node: Option<&str>) -> Result<()> {
+async fn handshake(node: Option<&str>) -> Result<HelloResponse> {
     let body = json!({ "contractVersion": CONTRACT_VERSION });
     let resp = request(node, "POST", "/hello", body).await?;
-    println!("{}", String::from_utf8_lossy(&resp));
+    let response: HelloResponse = serde_json::from_slice(&resp)
+        .context("The inference server returned an invalid handshake")?;
+    if response.contract_version.split('.').next() != CONTRACT_VERSION.split('.').next()
+        || response.outdated.is_some()
+    {
+        return Err(crate::fail::fail("contract_version", format!("The running inference server uses contract {}; this requester uses {CONTRACT_VERSION}. Update the server and requester to matching versions, then restart them.", response.contract_version)));
+    }
+    Ok(response)
+}
+
+pub async fn hello(node: Option<&str>) -> Result<()> {
+    let response = handshake(node).await?;
+    println!("{}", serde_json::to_string(&response)?);
     Ok(())
 }
 
 /// Stream a chat completion, printing content deltas as they arrive.
 pub async fn chat(node: Option<&str>, model: &str, prompt: &str) -> Result<()> {
+    handshake(node).await?;
     let body = json!({
         "model": model,
         "messages": [{ "role": "user", "content": prompt }],

@@ -1,44 +1,35 @@
-/**
- * Loaded: what holds the device right now. Each resident model states the
- * context the engine allocated, the engine's own tokens per second, the
- * settings it was loaded with and how long it has left before the
- * keep-alive takes it. Stop never forces: a model a request is streaming
- * through answers with the refusal instead of killing that stream. Any
- * render holding the device is a row here too.
- */
-import { useEffect, useRef, useState } from 'react';
-import { InfoRow, SettingsButton, SettingsSection, Toggle } from '@hearthscale/ui';
+﻿import { useEffect, useRef, useState } from 'react';
+import {
+  SettingsButton,
+  GearGlyph,
+  IconButton,
+  ModelLibraryRow,
+  ModelCapabilities,
+  SettingsCard,
+  SettingsSection,
+  Toggle,
+  Tip,
+} from '@hearthscale/ui';
 import type { CatalogModel } from '@hearthscale/contract';
 import { post } from '../daemon.ts';
 import { ModelMark } from '../ModelMark.tsx';
-import { StateDot } from '../StateDot.tsx';
 import { countdown, renderLabel, tokens, type DaemonSettings, type RenderRow } from '../types.ts';
-
-/** What a loaded instance says about itself. */
-function instanceFacts(m: CatalogModel): string {
-  const i = m.instance;
-  if (!i) return '';
-  const parts = [`${tokens(i.contextLength)} tokens allocated`];
-  if (i.tokensPerSecond) parts.push(`${i.tokensPerSecond.toFixed(1)} tokens/s`);
-  if (i.gpuOffload !== undefined) parts.push(`GPU offload ${i.gpuOffload}`);
-  if (i.flashAttention !== undefined) {
-    parts.push(`flash attention ${i.flashAttention ? 'on' : 'off'}`);
-  }
-  return parts.join(' · ');
-}
 
 export function LoadedPage({
   models,
   renders,
   settings,
+  onModelSettings,
+  onChanged,
 }: {
   models: CatalogModel[];
   renders: RenderRow[];
   settings: DaemonSettings;
+  onModelSettings: (id: string) => void;
+  onChanged: () => void;
 }) {
   const [refused, setRefused] = useState<{ id: string; message: string } | null>(null);
-  // The daemon states the idle seconds at each read of the catalogue; the
-  // seconds since that read carry the countdown between them.
+  const [pending, setPending] = useState<string | null>(null);
   const readAt = useRef(Date.now());
   useEffect(() => {
     readAt.current = Date.now();
@@ -49,77 +40,131 @@ export function LoadedPage({
     return () => clearInterval(timer);
   }, []);
 
-  const loaded = models.filter((m) => m.state === 'resident' || m.state === 'loading');
-
-  const life = (m: CatalogModel): string => {
-    const i = m.instance;
-    if (!i) return 'starting…';
-    if (i.pinned) return 'pinned — it stays';
-    if (i.idleSeconds === null) return 'answering a request';
-    const idle = i.idleSeconds + (Date.now() - readAt.current) / 1000;
-    return `unloads in ${countdown(settings.keepAliveSeconds - idle)}`;
+  const loaded = models.filter((model) => model.state === 'resident' || model.state === 'loading');
+  const life = (model: CatalogModel): string => {
+    const instance = model.instance;
+    if (!instance) return 'Starting…';
+    if (instance.idleSeconds === null) return 'In use';
+    if (instance.pinned) return 'Kept loaded';
+    const idle = instance.idleSeconds + (Date.now() - readAt.current) / 1000;
+    return `Unloads in ${countdown(settings.keepAliveSeconds - idle)}`;
+  };
+  const run = async (id: string, path: string, body?: unknown) => {
+    setPending(id);
+    setRefused(null);
+    try {
+      const response = await post(path, body);
+      if (!response.ok) {
+        const content = await response.text();
+        let parsed;
+        try {
+          parsed = JSON.parse(content);
+        } catch {
+          parsed = null;
+        }
+        throw new Error(
+          typeof parsed?.error?.message === 'string'
+            ? parsed.error.message
+            : content || `Request failed (${response.status}).`,
+        );
+      }
+      onChanged();
+    } catch (error) {
+      setRefused({ id, message: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setPending(null);
+    }
   };
 
   return (
     <>
       <SettingsSection first>Loaded models</SettingsSection>
-      {loaded.length === 0 && (
-        <InfoRow
-          title="Nothing is loaded."
-          sub="A model loads when a request names it, or from Start on My models."
-          value={null}
-        />
-      )}
-      {loaded.map((m) => (
-        <InfoRow
-          key={m.id}
-          id={m.id}
-          title={
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <StateDot state={m.state} />
-              <ModelMark model={m} />
-              {m.name}
-            </span>
-          }
-          sub={refused?.id === m.id ? refused.message : `${life(m)} · ${instanceFacts(m)}`}
-          value={
-            <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Toggle
-                aria-label={`Keep ${m.name} loaded`}
-                checked={m.instance?.pinned ?? false}
-                onChange={(pinned) => void post(`/local/models/${m.id}/pin`, { pinned })}
-              />
-              <SettingsButton
-                label="Stop"
-                onClick={() =>
-                  void post('/local/models/unload', { id: m.id }).then(async (r) => {
-                    if (r.ok || r.status === 204) return setRefused(null);
-                    const body = await r.json().catch(() => null);
-                    setRefused({ id: m.id, message: String(body?.error?.message ?? r.status) });
-                  })
-                }
-              />
-            </span>
-          }
-        />
-      ))}
-
+      <SettingsCard>
+        {loaded.length === 0 && (
+          <p className="hs-settings-note">
+            Nothing is loaded. Choose Load in My models, or let a request load its model on demand.
+          </p>
+        )}
+        {loaded.map((model) => (
+          <ModelLibraryRow
+            key={model.id}
+            name={model.name}
+            mark={<ModelMark model={model} size={24} />}
+            facts={
+              <>
+                <span>{life(model)}</span>
+                <ModelCapabilities capabilities={model.capabilities} />
+                {model.instance && <span>{tokens(model.instance.contextLength)} context</span>}
+                {!!model.instance?.tokensPerSecond && (
+                  <span>{model.instance.tokensPerSecond.toFixed(1)} tokens/s</span>
+                )}
+              </>
+            }
+            {...(refused?.id === model.id ? { error: refused.message } : {})}
+            actions={
+              <>
+                <IconButton
+                  className="hs-model-hover-action"
+                  aria-label={`Settings for ${model.name}`}
+                  size="sm"
+                  onClick={() => onModelSettings(model.id)}
+                >
+                  <GearGlyph size={15} />
+                </IconButton>
+                <span className="hs-tipwrap">
+                  <Toggle
+                    aria-label={`Keep ${model.name} loaded`}
+                    checked={model.instance?.pinned ?? false}
+                    disabled={pending !== null || model.state === 'loading'}
+                    onChange={(pinned) =>
+                      void run(model.id, `/local/models/${model.id}/pin`, { pinned })
+                    }
+                  />
+                  <Tip title="Keep loaded" sub="Prevent automatic unloading when idle." />
+                </span>
+                <SettingsButton
+                  disabled={pending !== null || model.state === 'loading'}
+                  onClick={() => void run(model.id, '/local/models/unload', { id: model.id })}
+                >
+                  Unload
+                </SettingsButton>
+              </>
+            }
+          />
+        ))}
+      </SettingsCard>
       {renders.length > 0 && (
         <>
-          <SettingsSection>Renders</SettingsSection>
-          {renders.map((r) => (
-            <InfoRow
-              key={r.jobId}
-              title={r.prompt}
-              sub={`${r.model} · ${renderLabel(r)}`}
-              value={
-                <SettingsButton
-                  label="Cancel"
-                  onClick={() => void post(`/control/renders/${r.jobId}/cancel`)}
+          <SettingsSection>Media jobs</SettingsSection>
+          <SettingsCard>
+            {renders.map((render) => {
+              const model = models.find((candidate) => candidate.id === render.model);
+              return (
+                <ModelLibraryRow
+                  key={render.jobId}
+                  name={render.prompt}
+                  mark={model ? <ModelMark model={model} size={24} /> : null}
+                  facts={
+                    <>
+                      {model && <span>{model.name}</span>}
+                      <span>{renderLabel(render)}</span>
+                    </>
+                  }
+                  {...(refused?.id === render.jobId ? { error: refused.message } : {})}
+                  actions={
+                    <SettingsButton
+                      disabled={pending !== null}
+                      onClick={() =>
+                        void run(render.jobId, `/control/renders/${render.jobId}/cancel`)
+                      }
+                    >
+                      Cancel
+                    </SettingsButton>
+                  }
                 />
-              }
-            />
-          ))}
+              );
+            })}
+          </SettingsCard>
         </>
       )}
     </>

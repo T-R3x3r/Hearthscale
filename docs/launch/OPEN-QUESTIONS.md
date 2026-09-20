@@ -1,5 +1,104 @@
 # Hearthscale — the open questions (2026-09-06)
 
+## Download fit indicators and metadata layout — 2026-09-20
+
+Confirmed: fit estimates belong in each download variant's menu row, visible
+before selection. Plan 01 keeps them consistent with the selected estimate,
+including companion weights, and requires wrapped descriptive tooltips.
+The fit indicator is a small colored icon on the right, keeping each menu row
+to its variant label and filename; hover and accessible text carry its meaning.
+Download component and runtime metadata use subtle shared detail chips instead
+of dot separators. The design conventions prohibit dot-separated metadata.
+
+## Standalone runtime provisioning and inline downloads — 2026-09-20
+
+Confirmed: runtime/model dependency installation must also work directly from
+Explore without an app. Plan 01 extends the proposed resolver/approval/receipt
+flow to user-library installs and defines structured metadata matching against
+explicit runtime capabilities. A missing runtime prompts for its installation
+with the model; model-card prose cannot itself authorize or define executable
+installation. Plan 05 applies the same remote-host approval boundary.
+
+Build now: original and declared quantized download sources belong together in
+Explore's Download options, preserving the inspected model page and exposing
+the selected publisher, variant and complete supported download. The broader
+runtime provisioning system remains planned.
+
+## Runtime extensions, app dependencies and publisher identity — 2026-09-20
+
+Requested: plan a runtime-extension interface and model dependency manifests
+integrated with existing hearthd and hearthp installations. Plan 01 contains the
+architecture proposal, implementation seams, durable plan/receipt flow, build
+order and manual acceptance. Plans 13 and 05 contain the app adoption and
+approval changes. Implementation of that extension system has not been requested.
+
+Confirmed: same-host dependencies belong to the app's disclosed Install action;
+a separate inference host requires an extra approval in its own Server UI.
+Existing iroh grants and platform tool-approval skips do not authorize it.
+Confirmed: distinct models retain their own publisher's identity (Prism for
+Bonsai); repackaged quantizations and adapters inherit the main model's artwork.
+Explore details use the supplied Bionic layout with labeled parameter,
+architecture/format and capability chips, populated from actual Hub metadata.
+
+## Model families, fit and Server diagnostics — 2026-09-20
+
+Plan 01 records the requested Hub model tree, hardware fit guidance, live preview
+feedback and combined API & access page with redacted/verbose logs. The Server
+uses the desktop startup size and the shared Marketplace sidebar action.
+
+## Local Server startup and shutdown — 2026-09-20
+
+Plan 10 records the enabled-by-default General setting **Start Server
+automatically**, a shutdown that keeps the dashboard open, and the bottom-left
+**Start Server** / **Shutdown server** action using Remix `shut-down-line`.
+With automatic startup off, the desktop opens the stopped dashboard and the
+user starts inference explicitly. This is a local machine preference.
+
+## Server model controls and downloadable runtimes — 2026-09-20
+
+**Hub tasks and managed Python inference — 2026-09-20.** Plan 01 records
+the flat control styling, statistics/action alignment, navigable Explore model
+breadcrumbs and full Hub task marks. It also records the requested MiniMax
+Music 3 support through an isolated, downloadable Diffusers/PyTorch runtime,
+with real model assets, audio requests, cancellation and shared GPU scheduling.
+Task metadata and the music role are part of inference contract major 3.
+
+**Model settings occupy the inner window — 2026-09-20.** Plan 01 records the
+requested model detail page with breadcrumbs, glass selection tabs without
+underlines, body-size dropdown labels, menus at least as wide as their trigger,
+and equal-height controls using the desktop settings tokens.
+
+**Complete capability marks and runnable discovery — 2026-09-20.** Plan 01
+records independent vision/tools/reasoning marks, runtime-relevant discovery,
+explicit GGUF conversion repository selection for original model pages, and
+the wider aligned results pane. The reasoning flag and Hub task list are part of contract major 3.
+
+Requested: build the Server to match Bionic's local-model controls and cleaner
+Library/Explore structure, with downloadable runtime choices and parallel
+support for text, images and speech. Plan 01, **Server model controls and
+downloadable runtimes**, owns the replacement of its twelve-setting ceiling,
+app-release-bound engine catalogue, exclusive-only rendering and voice deferral.
+The runtime adapter remains trusted code; online release metadata supplies
+verified builds. No change is made to inference/action separation or local-only
+administration. Unverified runtime/platform behavior stays in `NOT-BUILT.md`.
+The same decision includes task-specific embedding and reranking models, their
+authenticated routes and Server previews, plus image memory controls supported
+by the selected runtime. These replace the earlier embeddings deferral; no
+memory-provider or chat-picker behavior is implied by exposing these tasks.
+Vision imports include explicit projector selection when several companions
+exist. Auxiliary draft models have their own task and decoding-method metadata,
+with a complete download-to-draft-picker path and no standalone chat behavior.
+
+## Import GGUF files from this computer — 2026-09-20
+
+Plan 01, **Import GGUF files from this computer**, adds the remaining local
+library import workflow: a native picker selects existing GGUF weights and
+an optional projector. Authenticated loopback administration inspects the
+actual model metadata, copies and verifies it in managed storage, and commits
+the manifest only after success. Sources remain untouched; progress, errors
+and cancellation are visible. Auxiliary weights retain their draft-only task.
+This grants no filesystem access to remote inference peers.
+
 **2026-09-19 — Authentication review (plan 03).** Per-IP limits use the client
 address resolved by the local trusted proxy. Device approval requires a trusted
 origin and is not replaceable or cacheable. Queued email wakes the worker

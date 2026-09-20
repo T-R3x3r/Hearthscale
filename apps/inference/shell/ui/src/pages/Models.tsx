@@ -1,171 +1,318 @@
-/**
- * My models: the library on this device, whatever put it there — a row per
- * model with what the file states about itself, where it sits on disk, its
- * load settings behind the gear, and Delete. The one control that sets the
- * model which describes pictures sits at the foot, because a setting
- * nothing can reach is a setting nobody has.
- */
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import {
+  SettingsButton,
   GearGlyph,
   IconButton,
-  InfoRow,
-  MonoLabel,
-  SettingsButton,
+  ModelLibraryRow,
+  ModelCapabilities,
+  Modal,
+  SettingsCard,
+  SettingsSearch,
   SettingsSection,
   SettingsSelect,
   TrashGlyph,
 } from '@hearthscale/ui';
 import type { CatalogModel } from '@hearthscale/contract';
 import { del, patch, post } from '../daemon.ts';
-import { LoadDefaults } from '../LoadDefaults.tsx';
+import { ModelImport } from '../ModelImport.tsx';
 import { ModelMark } from '../ModelMark.tsx';
-import { StateDot } from '../StateDot.tsx';
-import { gb, params, stateLabel, tokens } from '../types.ts';
-
-/** What the row says about the file itself, in one line. */
-function facts(m: CatalogModel, modelsDir: string): string {
-  const parts = [m.id.split('/')[0], m.quantization || m.format];
-  if (m.sizeBytes) parts.push(gb(m.sizeBytes));
-  if (m.params) parts.push(params(m.params));
-  if (m.maxContextLength) parts.push(`${tokens(m.maxContextLength)} tokens`);
-  if (m.capabilities.tools) parts.push('tools');
-  if (m.capabilities.vision) parts.push('sees images');
-  const sep = modelsDir.includes('\\') ? '\\' : '/';
-  parts.push([modelsDir, ...m.id.split('/')].join(sep));
-  return parts.join(' · ');
-}
+import { formatLabel, gb, isDraftRole, roleLabel, stateLabel } from '../types.ts';
 
 export function ModelsPage({
   models,
+  installedIds,
+  pendingIds,
+  importIds,
   visionModel,
-  modelsDir,
+  onModelSettings,
   onChanged,
 }: {
   models: CatalogModel[];
+  installedIds: string[];
+  pendingIds: string[];
+  importIds: string[];
   visionModel: string | null;
-  modelsDir: string;
+  onModelSettings: (id: string) => void;
   onChanged: () => void;
 }) {
-  const [gear, setGear] = useState<string | null>(null);
-  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [remove, setRemove] = useState<CatalogModel | null>(null);
+  const [query, setQuery] = useState('');
+  const [kind, setKind] = useState('all');
+  const [pending, setPending] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ id: string; message: string } | null>(null);
-  const geared = models.find((m) => m.id === gear);
-
-  const refuse = async (id: string, response: Response) => {
-    if (response.ok || response.status === 204) {
-      setRefusal(null);
+  const installed = new Set(installedIds);
+  const incomplete = new Set(pendingIds);
+  const imports = new Set(importIds);
+  const visionModels = models.filter(
+    (model) =>
+      model.capabilities.vision && (model.state === 'present' || model.state === 'resident'),
+  );
+  const library = models.filter(
+    (model) =>
+      installed.has(model.id) ||
+      incomplete.has(model.id) ||
+      model.state === 'downloading' ||
+      (!!model.reason && model.state === 'absent'),
+  );
+  const visible = library
+    .filter(
+      (model) =>
+        (kind === 'all' || (kind === 'draft' ? isDraftRole(model.role) : model.role === kind)) &&
+        `${model.name} ${model.id}`.toLowerCase().includes(query.toLowerCase()),
+    )
+    .sort((a, b) => Number(b.state === 'downloading') - Number(a.state === 'downloading'));
+  const run = async (id: string, action: () => Promise<Response>) => {
+    setPending(id);
+    setRefusal(null);
+    try {
+      const response = await action();
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(String(body?.error?.message ?? `Request failed (${response.status}).`));
+      }
+      setRemove(null);
       onChanged();
-      return;
+    } catch (error) {
+      setRefusal({ id, message: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setPending(null);
     }
-    const body = await response.json().catch(() => null);
-    setRefusal({ id, message: String(body?.error?.message ?? response.status) });
   };
 
   return (
     <>
-      <SettingsSection first>My models</SettingsSection>
-      {models.length === 0 && <InfoRow title="No model is on this device yet." value={null} />}
-      {models.map((m) => (
-        <InfoRow
-          key={m.id}
-          id={m.id}
-          title={
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <StateDot state={m.state} />
-              <ModelMark model={m} />
-              {m.name}
-              <MonoLabel size={10}>{m.role}</MonoLabel>
-            </span>
-          }
-          sub={
-            refusal?.id === m.id
-              ? refusal.message
-              : m.reason
-                ? `${stateLabel(m)} — ${m.reason}`
-                : `${stateLabel(m)} · ${facts(m, modelsDir)}`
-          }
-          value={
-            <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {(m.state === 'present' || m.state === 'resident') && (
-                <IconButton
-                  aria-label={`Load settings for ${m.name}`}
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setGear(m.id)}
-                >
-                  <GearGlyph size={14} />
-                </IconButton>
-              )}
-              {m.state === 'present' && m.role !== 'image' && (
-                <SettingsButton
-                  label="Start"
-                  onClick={() =>
-                    void post('/local/models/load', { id: m.id }).then((r) => refuse(m.id, r))
-                  }
-                />
-              )}
-              {(m.state === 'absent' || m.state === 'failed') && (
-                <SettingsButton
-                  label="Download"
-                  strong
-                  onClick={() =>
-                    void post('/local/models/pull', { catalogue: m.id }).then((r) =>
-                      refuse(m.id, r),
-                    )
-                  }
-                />
-              )}
-              {m.state === 'downloading' && (
-                <SettingsButton
-                  label="Cancel"
-                  onClick={() =>
-                    void post('/local/models/cancel', { id: m.id }).then((r) => refuse(m.id, r))
-                  }
-                />
-              )}
-              {(m.state === 'present' || m.state === 'resident') && (
-                <SettingsButton
-                  label={confirmed === m.id ? 'Delete for good?' : 'Delete'}
-                  danger
-                  icon={<TrashGlyph size={13} />}
-                  onClick={() => {
-                    if (confirmed !== m.id) {
-                      setConfirmed(m.id);
-                      return;
-                    }
-                    setConfirmed(null);
-                    void del(`/local/models/${m.id}`).then((r) => refuse(m.id, r));
-                  }}
-                />
-              )}
-            </span>
-          }
-        />
-      ))}
-
-      <SettingsSection>Pictures</SettingsSection>
-      <InfoRow
-        id="vision-model"
-        title="Describes pictures"
-        sub="What reads a picture for a chat model that cannot see one. With None, a picture reaches such a model as a stated gap."
-        value={
+      <SettingsSection
+        first
+        action={<SettingsButton onClick={() => setImporting(true)}>Import model</SettingsButton>}
+      >
+        My models
+      </SettingsSection>
+      {library.length > 0 && (
+        <div className="hs-model-library-toolbar">
+          <SettingsSearch value={query} placeholder="Search your models" onChange={setQuery} />
           <SettingsSelect
-            value={visionModel ?? ''}
+            label="Model type"
+            value={kind}
+            onPick={setKind}
             options={[
-              { value: '', label: 'None' },
-              ...models
-                .filter((m) => m.role === 'vision')
-                .map((m) => ({ value: m.id, label: m.name })),
+              { value: 'all', label: 'All models' },
+              ...[
+                ...new Set(
+                  library.map((model) => (isDraftRole(model.role) ? 'draft' : model.role)),
+                ),
+              ].map((role) => ({
+                value: role,
+                label: role === 'draft' ? 'Draft weights' : roleLabel(role),
+              })),
             ]}
-            onPick={(id) =>
-              void patch('/local/settings', { visionModel: id || null }).then(onChanged)
+          />
+        </div>
+      )}
+      <SettingsCard>
+        {visible.length === 0 && (
+          <p className="hs-settings-note">
+            {library.length === 0
+              ? 'Your models appear here. Find one in Explore or import a local GGUF file.'
+              : 'No models match this search.'}
+          </p>
+        )}
+        {visible.map((model) => (
+          <ModelLibraryRow
+            key={model.id}
+            name={model.name}
+            mark={<ModelMark model={model} size={24} />}
+            facts={
+              <>
+                <span>{roleLabel(model.role)}</span>
+                <span>{model.quantization || formatLabel(model.format)}</span>
+                {model.sizeBytes > 0 && <span>{gb(model.sizeBytes)}</span>}
+                <ModelCapabilities capabilities={model.capabilities} />
+              </>
+            }
+            status={
+              model.state === 'present'
+                ? undefined
+                : model.state === 'absent' && incomplete.has(model.id)
+                  ? model.reason
+                    ? imports.has(model.id)
+                      ? 'Import interrupted'
+                      : 'Download interrupted'
+                    : 'Paused'
+                  : stateLabel(model, imports.has(model.id) ? 'import' : 'download')
+            }
+            {...(refusal?.id === model.id
+              ? { error: refusal.message }
+              : model.reason
+                ? { error: model.reason }
+                : {})}
+            actions={
+              <>
+                {installed.has(model.id) && (
+                  <IconButton
+                    className="hs-model-hover-action"
+                    aria-label={`${isDraftRole(model.role) ? 'Info' : 'Settings'} for ${model.name}`}
+                    size="sm"
+                    onClick={() => onModelSettings(model.id)}
+                  >
+                    <GearGlyph size={15} />
+                  </IconButton>
+                )}
+                {(installed.has(model.id) ||
+                  (incomplete.has(model.id) && model.state !== 'downloading')) && (
+                  <IconButton
+                    className="hs-model-hover-action"
+                    aria-label={`Delete ${model.name}`}
+                    size="sm"
+                    disabled={pending !== null}
+                    onClick={() => setRemove(model)}
+                  >
+                    <TrashGlyph size={15} />
+                  </IconButton>
+                )}
+                {(model.state === 'present' || model.state === 'failed') &&
+                  model.engine === 'llama.cpp' &&
+                  !isDraftRole(model.role) && (
+                    <SettingsButton
+                      disabled={pending !== null}
+                      onClick={() =>
+                        void run(model.id, () => post('/local/models/load', { id: model.id }))
+                      }
+                    >
+                      {pending === model.id
+                        ? 'Loading…'
+                        : model.state === 'failed'
+                          ? 'Retry load'
+                          : 'Load'}
+                    </SettingsButton>
+                  )}
+                {model.state === 'resident' && (
+                  <SettingsButton
+                    disabled={pending !== null}
+                    onClick={() =>
+                      void run(model.id, () => post('/local/models/unload', { id: model.id }))
+                    }
+                  >
+                    {pending === model.id ? 'Unloading…' : 'Unload'}
+                  </SettingsButton>
+                )}
+                {model.state === 'absent' && (
+                  <SettingsButton
+                    disabled={pending !== null}
+                    onClick={() =>
+                      void run(model.id, () => post('/local/models/pull', { catalogue: model.id }))
+                    }
+                  >
+                    {imports.has(model.id)
+                      ? model.reason
+                        ? 'Retry import'
+                        : 'Resume import'
+                      : model.reason
+                        ? 'Retry download'
+                        : 'Resume download'}
+                  </SettingsButton>
+                )}
+                {model.state === 'downloading' && (
+                  <SettingsButton
+                    disabled={pending !== null}
+                    onClick={() =>
+                      void run(model.id, () => post('/local/models/cancel', { id: model.id }))
+                    }
+                  >
+                    Cancel
+                  </SettingsButton>
+                )}
+              </>
             }
           />
-        }
-      />
+        ))}
+      </SettingsCard>
+      {(visionModels.length > 0 || visionModel !== null) && (
+        <>
+          <SettingsSection>Image understanding</SettingsSection>
+          <SettingsCard>
+            <div className="hs-settings-actions">
+              <span className="hs-setting-label">
+                <span className="hs-setting-title">Describe images for text models</span>
+                <span className="hs-setting-sub">
+                  Use a vision model when the selected chat model cannot see images.
+                </span>
+              </span>
+              <SettingsSelect
+                label="Image description model"
+                value={visionModel ?? ''}
+                disabled={pending !== null}
+                options={[
+                  { value: '', label: 'None' },
+                  ...visionModels.map((model) => ({ value: model.id, label: model.name })),
+                  ...(visionModel && !visionModels.some((model) => model.id === visionModel)
+                    ? [
+                        {
+                          value: visionModel,
+                          label:
+                            models.find((model) => model.id === visionModel)?.name ??
+                            'Unavailable model',
+                          disabled: true,
+                        },
+                      ]
+                    : []),
+                ]}
+                onPick={(id) =>
+                  void run('vision-model', () =>
+                    patch('/local/settings', { visionModel: id || null }),
+                  )
+                }
+              />
+            </div>
+            {refusal?.id === 'vision-model' && (
+              <p className="hs-settings-note hs-model-error" role="alert">
+                {refusal.message}
+              </p>
+            )}
+          </SettingsCard>
+        </>
+      )}
+      {importing && (
+        <ModelImport
+          onClose={() => setImporting(false)}
+          onImported={() => {
+            setQuery('');
+            setKind('all');
+            onChanged();
+          }}
+        />
+      )}
 
-      {geared && <LoadDefaults model={geared} onClose={() => setGear(null)} />}
+      {remove && (
+        <Modal
+          title={`Delete ${remove.name}?`}
+          onClose={() => {
+            if (!pending) setRemove(null);
+          }}
+        >
+          <p className="hs-settings-note">
+            {imports.has(remove.id)
+              ? 'This removes the imported copies from your library. Your original files stay unchanged and can be imported again.'
+              : 'This removes the downloaded files from this computer. You can download the model again from Explore.'}
+          </p>
+          {refusal?.id === remove.id && (
+            <p className="hs-settings-note hs-model-error" role="alert">
+              {refusal.message}
+            </p>
+          )}
+          <div className="hs-model-settings-footer">
+            <SettingsButton disabled={pending !== null} onClick={() => setRemove(null)}>
+              Cancel
+            </SettingsButton>
+            <SettingsButton
+              disabled={pending !== null}
+              onClick={() => void run(remove.id, () => del(`/local/models/${remove.id}`))}
+            >
+              {pending ? 'Deleting…' : 'Delete model'}
+            </SettingsButton>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

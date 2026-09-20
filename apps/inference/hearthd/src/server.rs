@@ -47,6 +47,12 @@ pub fn router(state: SharedState) -> Router {
         .route("/control/renders", get(render_list))
         .route("/control/renders/{job_id}", get(render_status))
         .route("/control/renders/{job_id}/cancel", post(render_cancel))
+        .merge(crate::audio::router())
+        .merge(crate::vectors::router())
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::diagnostics::audit,
+        ))
         .with_state(state)
 }
 
@@ -56,13 +62,21 @@ pub fn router(state: SharedState) -> Router {
 pub fn local_router(state: SharedState) -> Router {
     Router::new()
         .route("/local/host", get(host))
+        .route("/local/logs", get(local_logs).delete(local_logs_clear))
+        .route("/local/logs/open", post(local_logs_open))
+        .route("/local/preview/music", post(local_music_preview))
+        .route("/local/renders/{job_id}/audio", get(local_render_audio))
         .route("/local/survey", get(local_survey))
         .route("/local/engines", get(local_engines))
         .route("/local/engines/install", post(local_engines_install))
         .route("/local/engines/select", post(local_engines_select))
+        .route("/local/engines/refresh", post(local_engines_refresh))
+        .route("/local/engines/remove", post(local_engines_remove))
         .route("/local/models/load", post(local_models_load))
+        .route("/local/models/installed", get(local_models_installed))
         .route("/local/models/unload", post(local_models_unload))
         .route("/local/models/pull", post(local_models_pull))
+        .route("/local/models/import", post(local_models_import))
         .route("/local/models/cancel", post(local_models_cancel))
         .route(
             "/local/models/{publisher}/{model}",
@@ -70,15 +84,20 @@ pub fn local_router(state: SharedState) -> Router {
         )
         .route("/local/models/estimate", post(local_models_estimate))
         .route(
-            "/local/models/{publisher}/{model}/defaults",
-            get(local_models_defaults_read).put(local_models_defaults),
+            "/local/models/{publisher}/{model}/settings",
+            get(local_model_settings)
+                .put(local_model_settings_put)
+                .delete(local_model_settings_reset),
         )
         .route(
             "/local/models/{publisher}/{model}/pin",
             post(local_models_pin),
         )
         .route("/local/discover", get(local_discover))
+        .route("/local/model-packs", get(local_model_packs))
+        .route("/local/model-packs/pull", post(local_model_pack_pull))
         .route("/local/discover/{owner}/{repo}", get(local_discover_repo))
+        .route("/local/discover/{owner}/{repo}/related", get(local_related))
         .route(
             "/local/discover/{owner}/{repo}/readme",
             get(local_discover_readme),
@@ -86,7 +105,10 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/open", post(local_open))
         .route("/local/hf-token", post(local_hf_token))
         .route("/local/surfaces", get(local_surfaces))
-        .route("/local/settings", get(local_settings).patch(local_settings_patch))
+        .route(
+            "/local/settings",
+            get(local_settings).patch(local_settings_patch),
+        )
         .route("/local/knocks", get(local_knocks))
         .route("/local/knocks/{endpoint_id}", post(local_knock_answer))
         .route("/local/events", get(local_events))
@@ -99,20 +121,23 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/link", post(local_link))
         .route("/local/unlink", post(local_unlink))
         .route("/local/directory", get(local_directory))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::diagnostics::audit,
+        ))
         .with_state(state)
 }
 
 async fn hello(Json(req): Json<HelloRequest>) -> Json<HelloResponse> {
-    let outdated = (req.contract_version.split('.').next()
-        != CONTRACT_VERSION.split('.').next())
-    .then(|| {
-        format!(
-            "contract {} is not {}; update this requester",
-            req.contract_version, CONTRACT_VERSION
-        )
-    });
+    let outdated = (req.contract_version.split('.').next() != CONTRACT_VERSION.split('.').next())
+        .then(|| {
+            format!(
+                "contract {} is not {}; update this requester",
+                req.contract_version, CONTRACT_VERSION
+            )
+        });
     Json(HelloResponse {
-        contract_version: CONTRACT_VERSION,
+        contract_version: CONTRACT_VERSION.to_owned(),
         outdated,
     })
 }
@@ -138,7 +163,9 @@ fn sse_of<T: serde::Serialize + Clone + Send + 'static>(
             }
         }
     });
-    Sse::new(stream).keep_alive(KeepAlive::default()).into_response()
+    Sse::new(stream)
+        .keep_alive(KeepAlive::default())
+        .into_response()
 }
 
 async fn control_events(State(state): State<SharedState>) -> Response {
@@ -169,49 +196,106 @@ struct LoadRequest {
     config: LoadConfig,
 }
 
-/// Loads a model the way a turn would, and lets it go at once; the sweeper
-/// unloads it after the keep-alive like any turn-loaded model. Answers the
-/// settings the resolution order gave the load, whose context length is
-/// what the engine allocated.
+/// The model files installed independently of runtime availability.
+async fn local_models_installed(State(state): State<SharedState>) -> Response {
+    let ids: Vec<String> = state
+        .models()
+        .into_iter()
+        .filter(crate::library::present)
+        .map(|model| model.id)
+        .collect();
+    let import_ids: Vec<String> = state
+        .models()
+        .into_iter()
+        .filter(|model| model.source.kind == "local")
+        .map(|model| model.id)
+        .collect();
+    Json(json!({ "ids": ids, "pendingIds": state.pending_download_ids(), "importIds": import_ids }))
+        .into_response()
+}
+
+async fn local_models_import(
+    State(state): State<SharedState>,
+    Json(request): Json<crate::local_import::Request>,
+) -> Response {
+    let (model, sources) =
+        match tokio::task::spawn_blocking(move || crate::local_import::prepare(request)).await {
+            Ok(Ok(prepared)) => prepared,
+            Ok(Err(error_value)) => return error(StatusCode::BAD_REQUEST, error_value),
+            Err(error_value) => {
+                return error(StatusCode::INTERNAL_SERVER_ERROR, error_value.into())
+            }
+        };
+    let _plan = state.residency.lock().await;
+    let needed = remaining_bytes(&model);
+    if let Ok(free) = fs4::available_space(crate::paths::models_dir()) {
+        if free < needed {
+            return error(
+                StatusCode::INSUFFICIENT_STORAGE,
+                fail(
+                    "disk_full",
+                    format!("This import needs {needed} bytes; {free} free"),
+                ),
+            );
+        }
+    }
+    let id = model.id.clone();
+    match state.import(model, sources) {
+        Ok(()) => (StatusCode::ACCEPTED, Json(json!({ "id": id }))).into_response(),
+        Err(error_value) => error(refusal_status(&error_value), error_value),
+    }
+}
+
+/// Loads and pins a model, returning the effective configuration.
 async fn local_models_load(
     State(state): State<SharedState>,
     Json(req): Json<LoadRequest>,
 ) -> Response {
     match state.ensure_loaded(&req.id, &req.config).await {
         Ok(resolved) => {
+            let _plan = state.residency.lock().await;
+            let pinned = state.set_pinned(&req.id, true);
             state.release(&req.id);
-            Json(resolved).into_response()
+            match pinned {
+                Ok(()) => Json(resolved).into_response(),
+                Err(e) => error(refusal_status(&e), e),
+            }
         }
         Err(e) => error(refusal_status(&e), e),
     }
 }
 
-/// The user's per-model load defaults as they stand, so the surface that
-/// replaces them starts from what is set rather than from nothing.
-async fn local_models_defaults_read(
+/// Model overrides with their inherited and currently loaded settings.
+async fn local_model_settings(
     State(state): State<SharedState>,
     axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
 ) -> Response {
-    let stored = state
-        .model_defaults
-        .read()
-        .unwrap()
-        .get(&format!("{publisher}/{model}"))
-        .cloned()
-        .unwrap_or_default();
-    Json(stored).into_response()
+    match state.settings_document(&format!("{publisher}/{model}")) {
+        Ok(document) => Json(document).into_response(),
+        Err(e) => error(refusal_status(&e), e),
+    }
 }
 
-/// Replaces the user's per-model load defaults, the layer above the
-/// catalogue's own and below the request's. The id is the two segments of
-/// `<publisher>/<model>`.
-async fn local_models_defaults(
+/// Replaces the model's overrides after validating their effective values.
+async fn local_model_settings_put(
     State(state): State<SharedState>,
     axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
-    Json(config): Json<LoadConfig>,
+    Json(config): Json<crate::model_settings::ModelSettings>,
 ) -> Response {
-    match state.set_defaults(&format!("{publisher}/{model}"), config) {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+    let _plan = state.residency.lock().await;
+    match state.set_model_settings(&format!("{publisher}/{model}"), config) {
+        Ok(document) => Json(document).into_response(),
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+async fn local_model_settings_reset(
+    State(state): State<SharedState>,
+    axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
+) -> Response {
+    let _plan = state.residency.lock().await;
+    match state.set_model_settings(&format!("{publisher}/{model}"), Default::default()) {
+        Ok(document) => Json(document).into_response(),
         Err(e) => error(refusal_status(&e), e),
     }
 }
@@ -227,6 +311,7 @@ async fn local_models_pin(
     axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
     Json(req): Json<PinRequest>,
 ) -> Response {
+    let _plan = state.residency.lock().await;
     match state.set_pinned(&format!("{publisher}/{model}"), req.pinned) {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(refusal_status(&e), e),
@@ -260,13 +345,13 @@ struct PullRequest {
 struct HuggingFaceRef {
     repo: String,
     file: String,
+    projector: Option<String>,
 }
 
 /// Starts downloading a catalogue row or a Hugging Face file. Answers the
 /// row the catalogue document carries, as soon as the task is spawned;
-/// progress rides the residency frame. The gates before a byte is written
-/// are the engine that would run it, a published checksum for every file,
-/// and free disk space.
+/// Progress rides the residency frame. Every file requires a published
+/// checksum and enough free disk space before its download starts.
 async fn local_models_pull(
     State(state): State<SharedState>,
     Json(req): Json<PullRequest>,
@@ -282,7 +367,14 @@ async fn local_models_pull(
             }
         },
         (None, Some(hf)) => {
-            match crate::huggingface::record(&state.http, &hf.repo, &hf.file).await {
+            match crate::huggingface::record(
+                &state.http,
+                &hf.repo,
+                &hf.file,
+                hf.projector.as_deref(),
+            )
+            .await
+            {
                 Ok(model) => model,
                 Err(e) => return error(refusal_status(&e), e),
             }
@@ -297,24 +389,48 @@ async fn local_models_pull(
             )
         }
     };
-    let engines_present: Vec<String> = {
-        let engines = state.engines.lock().unwrap();
-        engines
-            .rows
-            .iter()
-            .filter(|r| r.installed)
-            .map(|r| r.spec.engine.clone())
-            .collect()
-    };
-    if !engines_present.contains(&model.engine) {
-        return error(
-            StatusCode::CONFLICT,
-            fail(
-                "engine_absent",
-                format!("no {} engine on this machine runs {}", model.engine, model.id),
-            ),
-        );
+    if model.source.kind == "github-release"
+        && !model.files.iter().any(|file| file.part == "archive")
+    {
+        match crate::model_packs::record(&state.http, &model.id).await {
+            Ok(packed) => start_model_pull(&state, packed).await,
+            Err(e) => error(refusal_status(&e), e),
+        }
+    } else {
+        start_model_pull(&state, model).await
     }
+}
+
+async fn local_model_packs(State(state): State<SharedState>) -> Response {
+    match crate::model_packs::list(&state.http).await {
+        Ok(packs) => Json(json!({ "packs": packs })).into_response(),
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct PackRequest {
+    id: String,
+}
+
+async fn local_model_pack_pull(
+    State(state): State<SharedState>,
+    Json(req): Json<PackRequest>,
+) -> Response {
+    if state
+        .model(&req.id)
+        .is_some_and(|m| crate::library::present(&m))
+    {
+        return row_of(&state, &req.id, StatusCode::OK).await;
+    }
+    match crate::model_packs::record(&state.http, &req.id).await {
+        Ok(model) => start_model_pull(&state, model).await,
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+async fn start_model_pull(state: &SharedState, model: crate::library::ModelRecord) -> Response {
+    let _plan = state.residency.lock().await;
     if crate::library::present(&model) {
         return row_of(&state, &model.id, StatusCode::OK).await;
     }
@@ -340,20 +456,25 @@ async fn local_models_pull(
         }
     }
     let id = model.id.clone();
-    state.pull(model);
+    if let Err(e) = state.pull(model) {
+        return error(refusal_status(&e), e);
+    }
     row_of(&state, &id, StatusCode::ACCEPTED).await
 }
 
 /// What a pull still has to write: every file not yet on disk, less the
 /// bytes its part file already holds.
 fn remaining_bytes(model: &crate::library::ModelRecord) -> u64 {
+    if model.source.kind == "local" {
+        return model.files.iter().map(|file| file.size_bytes).sum();
+    }
     model
         .files
         .iter()
         .filter(|f| !crate::library::file_path(&model.id, f).exists())
         .map(|f| {
             let part = crate::library::part_path(f)
-                .metadata()
+                .and_then(|path| path.metadata().ok())
                 .map(|m| m.len())
                 .unwrap_or(0);
             f.size_bytes.saturating_sub(part)
@@ -363,15 +484,20 @@ fn remaining_bytes(model: &crate::library::ModelRecord) -> u64 {
 
 /// Stops a running download. Its part files stay, so the next pull of the
 /// same model carries on from where this one stopped.
-async fn local_models_cancel(State(state): State<SharedState>, Json(m): Json<ModelRef>) -> Response {
+async fn local_models_cancel(
+    State(state): State<SharedState>,
+    Json(m): Json<ModelRef>,
+) -> Response {
     if state.model(&m.id).is_none() {
         return error(
             StatusCode::NOT_FOUND,
             fail("model_unknown", format!("no model named {}", m.id)),
         );
     }
-    state.cancel_pull(&m.id);
-    StatusCode::NO_CONTENT.into_response()
+    match state.cancel_pull(&m.id) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(refusal_status(&e), e),
+    }
 }
 
 /// Removes a model's weights from disk. A model id is
@@ -400,7 +526,7 @@ async fn row_of(state: &SharedState, id: &str, status: StatusCode) -> Response {
 }
 
 /// The status a refusal answers with, keyed on the code it carries.
-fn refusal_status(e: &anyhow::Error) -> StatusCode {
+pub(crate) fn refusal_status(e: &anyhow::Error) -> StatusCode {
     match e.downcast_ref::<crate::fail::Fail>().map(|f| f.code) {
         Some("model_unknown") => StatusCode::NOT_FOUND,
         Some("checksum_unavailable") | Some("invalid_config") => StatusCode::BAD_REQUEST,
@@ -413,6 +539,7 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
     let data: Vec<_> = state
         .models()
         .iter()
+        .filter(|model| !crate::library::is_draft(model))
         .map(|m| json!({ "id": m.id, "object": "model", "owned_by": "hearthscale" }))
         .collect();
     Json(json!({ "object": "list", "data": data })).into_response()
@@ -428,12 +555,36 @@ async fn chat(
     peer: Option<axum::Extension<Peer>>,
     body: axum::body::Bytes,
 ) -> Response {
-    let Ok(req) = serde_json::from_slice::<serde_json::Value>(&body) else {
+    let Ok(mut req) = serde_json::from_slice::<serde_json::Value>(&body) else {
         return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("body is not JSON"));
     };
     let Some(model) = req.get("model").and_then(|m| m.as_str()).map(String::from) else {
-        return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("missing model field"));
+        return error(
+            StatusCode::BAD_REQUEST,
+            anyhow::anyhow!("missing model field"),
+        );
     };
+    let Some(record) = state.model(&model) else {
+        return error(
+            StatusCode::NOT_FOUND,
+            fail("model_unknown", format!("no model named {model}")),
+        );
+    };
+    if !matches!(record.role.as_str(), "chat" | "utility" | "vision") {
+        return error(
+            StatusCode::BAD_REQUEST,
+            fail(
+                "invalid_request",
+                format!("{model} does not serve chat completions"),
+            ),
+        );
+    }
+    let settings = state.resolved_settings(&record);
+    let request = req.as_object_mut().expect("model field requires an object");
+    settings.generation.apply(request);
+    if let Err(e) = settings.prompt.apply(request) {
+        return error(StatusCode::BAD_REQUEST, e);
+    }
 
     if !state.settings.read().unwrap().jit
         && !state
@@ -471,7 +622,7 @@ async fn chat(
         .post(url)
         .header("content-type", "application/json")
         .header("authorization", bearer)
-        .body(body)
+        .json(&req)
         .send()
         .await;
 
@@ -484,7 +635,10 @@ async fn chat(
     if !status.is_success() {
         let text = resp.text().await.unwrap_or_default();
         let engine: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-        let kind = engine.pointer("/error/type").and_then(|t| t.as_str()).unwrap_or("");
+        let kind = engine
+            .pointer("/error/type")
+            .and_then(|t| t.as_str())
+            .unwrap_or("");
         let message = engine
             .pointer("/error/message")
             .and_then(|m| m.as_str())
@@ -503,14 +657,15 @@ async fn chat(
         .unwrap_or("application/json")
         .to_string();
 
-    let stream = futures_util::stream::unfold(
-        (resp, Some(guard)),
-        |(mut resp, guard)| async move {
+    let stream =
+        futures_util::stream::unfold((resp, Some(guard)), |(mut resp, guard)| async move {
             match resp.chunk().await {
                 Ok(Some(chunk)) => {
                     if let Some(guard) = guard.as_ref() {
                         if let Some(tps) = predicted_per_second(&chunk) {
-                            guard.state.touch(&guard.model, |r| r.tokens_per_second = Some(tps));
+                            guard
+                                .state
+                                .touch(&guard.model, |r| r.tokens_per_second = Some(tps));
                         }
                     }
                     Some((Ok::<_, std::io::Error>(chunk), (resp, guard)))
@@ -520,8 +675,7 @@ async fn chat(
                     None
                 }
             }
-        },
-    );
+        });
 
     Response::builder()
         .status(status)
@@ -534,13 +688,13 @@ async fn chat(
 /// final timings.
 fn predicted_per_second(chunk: &[u8]) -> Option<f64> {
     let text = std::str::from_utf8(chunk).ok()?;
-    let rest = &text[text.rfind("\"predicted_per_second\":")? + "\"predicted_per_second\":".len()..];
+    let rest =
+        &text[text.rfind("\"predicted_per_second\":")? + "\"predicted_per_second\":".len()..];
     let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == 'e' || c == '-'))?;
     rest[..end].parse().ok()
 }
 
 #[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct ImageRequest {
     #[serde(default)]
     model: Option<String>,
@@ -553,46 +707,109 @@ struct ImageRequest {
     steps: Option<u32>,
     #[serde(default)]
     seed: Option<i64>,
+    #[serde(default)]
+    cfg_scale: Option<f64>,
+    #[serde(default)]
+    sampler: Option<String>,
+    #[serde(default)]
+    scheduler: Option<String>,
 }
 
 /// OpenAI images shape, answered with a job id at once; the render runs
 /// from the queue and `/control/renders/:jobId` carries its outcome.
 async fn images(State(state): State<SharedState>, Json(req): Json<ImageRequest>) -> Response {
+    let _plan = state.residency.lock().await;
     let model = match req.model.as_deref() {
         Some(id) => state.model(id),
         None => state.models().into_iter().find(|m| m.role == "image"),
     };
     let Some(model) = model.filter(|m| m.engine == "stable-diffusion.cpp") else {
-        return error(StatusCode::BAD_REQUEST, fail("model_unknown", "no image model"));
+        return error(
+            StatusCode::BAD_REQUEST,
+            fail("model_unknown", "no image model"),
+        );
     };
     if !crate::library::present(&model) {
         return error(
             StatusCode::CONFLICT,
-            fail("model_unavailable", format!("{} is not downloaded", model.id)),
+            fail(
+                "model_unavailable",
+                format!("{} is not downloaded", model.id),
+            ),
         );
     }
-    if let Err(e) = state.engines.lock().unwrap().selected_binary("stable-diffusion.cpp") {
+    if let Err(e) = state
+        .engines
+        .lock()
+        .unwrap()
+        .selected_binary("stable-diffusion.cpp")
+    {
         return error(StatusCode::CONFLICT, e);
     }
-    let (width, height) = req
-        .size
-        .as_deref()
-        .and_then(|s| s.split_once('x'))
-        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
-        .unwrap_or((512, 512));
-    let job_id = state.renders.submit(crate::render::Job {
+    let size = match req.size.as_deref() {
+        Some(size) => match size
+            .split_once('x')
+            .and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))
+        {
+            Some(size) => Some(size),
+            None => {
+                return error(
+                    StatusCode::BAD_REQUEST,
+                    fail("invalid_config", "Image size must be WIDTHxHEIGHT"),
+                )
+            }
+        },
+        None => None,
+    };
+    let config = state
+        .resolved_settings(&model)
+        .image
+        .with(&crate::model_settings::ImageConfig {
+            width: size.map(|s| s.0),
+            height: size.map(|s| s.1),
+            steps: req.steps,
+            seed: req.seed,
+            negative_prompt: req.negative_prompt,
+            cfg_scale: req.cfg_scale,
+            sampler: req.sampler,
+            scheduler: req.scheduler,
+            ..Default::default()
+        });
+    let validation = {
+        let engines = state.engines.lock().unwrap();
+        config.validate_supported(
+            &engines.selected_options("stable-diffusion.cpp"),
+            &engines.selected_values("stable-diffusion.cpp"),
+        )
+    };
+    if let Err(e) = validation {
+        return error(StatusCode::BAD_REQUEST, e);
+    }
+    let job_id = match state.renders.submit(crate::render::Job {
         submitted: 0,
         model: model.id,
         prompt: req.prompt,
-        negative: req.negative_prompt.unwrap_or_default(),
-        width,
-        height,
-        steps: req.steps.unwrap_or(20),
-        seed: req.seed.unwrap_or(-1),
+        input: crate::render::Input::Image(crate::render::ImageInput {
+            negative: config.negative_prompt.unwrap_or_default(),
+            width: config.width.unwrap_or(512),
+            height: config.height.unwrap_or(512),
+            steps: config.steps.unwrap_or(20),
+            seed: config.seed.unwrap_or(-1),
+            cfg_scale: config.cfg_scale,
+            sampler: config.sampler,
+            scheduler: config.scheduler,
+            offload_to_cpu: config.offload_to_cpu.unwrap_or(false),
+            clip_on_cpu: config.clip_on_cpu.unwrap_or(false),
+            vae_on_cpu: config.vae_on_cpu.unwrap_or(false),
+            vae_tiling: config.vae_tiling.unwrap_or(false),
+        }),
         state: crate::render::JobState::Queued,
-        png: None,
+        output: None,
         cancel: false,
-    });
+    }) {
+        Ok(id) => id,
+        Err(e) => return error(refusal_status(&e), e),
+    };
     Json(json!({ "jobId": job_id })).into_response()
 }
 
@@ -608,12 +825,16 @@ async fn render_status(
 ) -> Response {
     let jobs = state.renders.jobs.lock().unwrap();
     let Some(job) = jobs.get(&job_id) else {
-        return error(StatusCode::NOT_FOUND, fail("invalid_request", format!("no render {job_id}")));
+        return error(
+            StatusCode::NOT_FOUND,
+            fail("invalid_request", format!("no render {job_id}")),
+        );
     };
     let mut body = serde_json::to_value(&job.state).unwrap_or_default();
-    if let Some(png) = &job.png {
+    if let (crate::render::Input::Image(_), Some(png)) = (&job.input, &job.output) {
         use base64::Engine;
-        body["data"] = json!([{ "b64Json": base64::engine::general_purpose::STANDARD.encode(png) }]);
+        body["data"] =
+            json!([{ "b64Json": base64::engine::general_purpose::STANDARD.encode(png) }]);
     }
     Json(body).into_response()
 }
@@ -624,7 +845,10 @@ async fn render_cancel(
 ) -> Response {
     match state.renders.cancel(&job_id) {
         Some(cancelled) => Json(json!({ "cancelled": cancelled })).into_response(),
-        None => error(StatusCode::NOT_FOUND, fail("invalid_request", format!("no render {job_id}"))),
+        None => error(
+            StatusCode::NOT_FOUND,
+            fail("invalid_request", format!("no render {job_id}")),
+        ),
     }
 }
 
@@ -648,8 +872,7 @@ async fn host(State(state): State<SharedState>) -> Response {
 /// The engine set as this install holds it, with the selection per kind.
 async fn local_engines(State(state): State<SharedState>) -> Response {
     let engines = state.engines.lock().unwrap();
-    Json(json!({ "engines": engines.rows, "selected": engines.selected }))
-        .into_response()
+    Json(json!({ "engines": engines.rows, "selected": engines.selected })).into_response()
 }
 
 /// Re-runs the hardware survey and answers the devices and each row's
@@ -678,9 +901,20 @@ async fn local_survey(State(state): State<SharedState>) -> Response {
     });
     {
         let mut guard = state.engines.lock().unwrap();
-        guard.rows = engines.rows;
+        for surveyed in engines.rows {
+            if let Some(row) = guard.rows.iter_mut().find(|r| {
+                crate::engines::selection_name(&r.spec)
+                    == crate::engines::selection_name(&surveyed.spec)
+            }) {
+                row.status = surveyed.status;
+                row.supported_options = surveyed.supported_options;
+                row.supported_values = surveyed.supported_values;
+            }
+        }
         guard.devices = engines.devices;
-        guard.save();
+        if let Err(e) = guard.save() {
+            return error(StatusCode::INTERNAL_SERVER_ERROR, e);
+        }
     }
     state.events.control(ControlEvent::EngineState {
         engines: state.engine_states().await,
@@ -700,14 +934,45 @@ async fn local_engines_select(
     State(state): State<SharedState>,
     Json(pick): Json<EngineSelect>,
 ) -> Response {
-    let result = state.engines.lock().unwrap().select(&pick.engine, &pick.name);
+    let _plan = state.residency.lock().await;
+    if let Err(e) = state.ensure_runtime_idle(&pick.engine) {
+        return error(refusal_status(&e), e);
+    }
+    {
+        let (supported, values) = state
+            .engines
+            .lock()
+            .unwrap()
+            .rows
+            .iter()
+            .find(|r| crate::engines::selection_name(&r.spec) == pick.name)
+            .map(|r| (r.supported_options.clone(), r.supported_values.clone()))
+            .unwrap_or_default();
+        for model in state
+            .models()
+            .iter()
+            .filter(|m| m.engine == pick.engine && crate::library::present(m))
+        {
+            if let Err(e) = state
+                .resolved_settings(model)
+                .validate_for(model, &supported, &values)
+            {
+                return error(StatusCode::BAD_REQUEST, e);
+            }
+        }
+    }
+    let result = state
+        .engines
+        .lock()
+        .unwrap()
+        .select(&pick.engine, &pick.name);
     if let Err(e) = result {
         return error(StatusCode::BAD_REQUEST, e);
     }
     if pick.engine == "llama.cpp" {
         state.router_stop().await;
         if let Err(e) = state.router_start().await {
-            tracing::warn!("text engine not started: {e:#}");
+            return error(refusal_status(&e), e);
         }
     } else {
         state.events.control(ControlEvent::EngineState {
@@ -715,6 +980,50 @@ async fn local_engines_select(
         });
     }
     StatusCode::NO_CONTENT.into_response()
+}
+
+async fn local_engines_refresh(State(state): State<SharedState>) -> Response {
+    let discovered = crate::runtime_catalog::discover(&state.http).await;
+    let result = state.engines.lock().unwrap().merge_catalog(discovered);
+    match result {
+        Ok(summary) => {
+            state.events.control(ControlEvent::CatalogChanged);
+            Json(summary).into_response()
+        }
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+async fn local_engines_remove(
+    State(state): State<SharedState>,
+    Json(pick): Json<EngineSelect>,
+) -> Response {
+    let _plan = state.residency.lock().await;
+    if let Err(e) = state.ensure_runtime_idle(&pick.engine) {
+        return error(refusal_status(&e), e);
+    }
+    let selected = state
+        .engines
+        .lock()
+        .unwrap()
+        .selected
+        .get(&pick.engine)
+        .is_some_and(|s| s == &pick.name);
+    if selected && pick.engine == "llama.cpp" {
+        state.router_stop().await;
+    }
+    match state
+        .engines
+        .lock()
+        .unwrap()
+        .remove(&pick.engine, &pick.name)
+    {
+        Ok(()) => {
+            state.events.control(ControlEvent::CatalogChanged);
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(e) => error(refusal_status(&e), e),
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -731,19 +1040,48 @@ async fn local_engines_install(
 ) -> Response {
     let spec = {
         let mut engines = state.engines.lock().unwrap();
-        let Some(row) = engines.rows.iter_mut().find(|r| r.spec.name == pick.name) else {
-            return error(StatusCode::NOT_FOUND, anyhow::anyhow!("no engine named {}", pick.name));
+        let Some(row) = engines
+            .rows
+            .iter_mut()
+            .find(|r| crate::engines::selection_name(&r.spec) == pick.name)
+        else {
+            return error(
+                StatusCode::NOT_FOUND,
+                anyhow::anyhow!("no engine named {}", pick.name),
+            );
         };
+        if let Err(e) = crate::engines::ensure_host(&row.spec) {
+            return error(StatusCode::BAD_REQUEST, e);
+        }
         if row.installing.is_some() {
             return StatusCode::ACCEPTED.into_response();
         }
+        if row.installed {
+            return StatusCode::NO_CONTENT.into_response();
+        }
+        let previous_error = row.install_error.take();
         row.installing = Some(crate::engines::Progress {
             received_bytes: 0,
             total_bytes: crate::engines::fetch_bytes(&row.spec),
+            phase: None,
         });
         let spec = row.spec.clone();
-        engines.wanted.insert(spec.name.clone());
-        engines.save();
+        let key = crate::engines::selection_name(&spec);
+        let added = engines.wanted.insert(key.clone());
+        if let Err(e) = engines.save() {
+            if added {
+                engines.wanted.remove(&key);
+            }
+            if let Some(row) = engines
+                .rows
+                .iter_mut()
+                .find(|row| crate::engines::selection_name(&row.spec) == key)
+            {
+                row.installing = None;
+                row.install_error = previous_error;
+            }
+            return error(StatusCode::INTERNAL_SERVER_ERROR, e);
+        }
         spec
     };
     let st = state.clone();
@@ -762,12 +1100,18 @@ async fn local_models_estimate(
     Json(req): Json<LoadRequest>,
 ) -> Response {
     let Some(model) = state.model(&req.id) else {
-        return error(StatusCode::NOT_FOUND, fail("model_unknown", format!("no model named {}", req.id)));
+        return error(
+            StatusCode::NOT_FOUND,
+            fail("model_unknown", format!("no model named {}", req.id)),
+        );
     };
     let Some(weights) = crate::library::weights_path(&model).filter(|p| p.exists()) else {
         return error(
             StatusCode::CONFLICT,
-            fail("model_unavailable", format!("{} is not downloaded", model.id)),
+            fail(
+                "model_unavailable",
+                format!("{} is not downloaded", model.id),
+            ),
         );
     };
     let exe = match state.engines.lock().unwrap().selected_binary("llama.cpp") {
@@ -775,21 +1119,50 @@ async fn local_models_estimate(
         Err(e) => return error(StatusCode::CONFLICT, e),
     };
     let config = state.resolved_config(&model, &req.config);
-    if let Err(e) = crate::load::validate(&config) {
+    let validation = {
+        let engines = state.engines.lock().unwrap();
+        crate::load::validate_supported(
+            &config,
+            &model,
+            &engines.selected_options("llama.cpp"),
+            &engines.selected_values("llama.cpp"),
+        )
+    };
+    if let Err(e) = validation {
         return error(refusal_status(&e), e);
+    }
+    if config.draft_model.is_some() {
+        return error(
+            StatusCode::BAD_REQUEST,
+            fail(
+                "invalid_config",
+                "This runtime's fit tool cannot estimate the target and draft models together",
+            ),
+        );
     }
     let settings = match crate::load::estimate_args(&config, &model) {
         Ok(args) => args,
         Err(e) => return error(StatusCode::CONFLICT, e),
     };
     let mut command = tokio::process::Command::new(&exe);
+    let reserve = state.settings.read().unwrap().fit_target_mib;
     command
+        .kill_on_drop(true)
         .current_dir(exe.parent().unwrap_or(std::path::Path::new(".")))
         .args(["-m", weights.to_str().unwrap_or("")])
         .args(settings)
-        .args(["--fit-target", "1536", "--verbose"]);
+        .args(["--fit-target", &reserve.to_string(), "--verbose"]);
     crate::supervise::hidden(&mut command);
-    let output = command.output().await;
+    let output =
+        match tokio::time::timeout(std::time::Duration::from_secs(30), command.output()).await {
+            Ok(result) => result,
+            Err(_) => {
+                return error(
+                    StatusCode::GATEWAY_TIMEOUT,
+                    fail("engine_failed", "The memory estimate exceeded 30 seconds"),
+                )
+            }
+        };
     let output = match output {
         Ok(output) => output,
         Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
@@ -821,25 +1194,31 @@ async fn local_settings(State(state): State<SharedState>) -> Response {
     Json(state.settings.read().unwrap().clone()).into_response()
 }
 
-/// Merges the given fields into the settings and writes them. The
-/// resident count and the cache size reach the router at its next start.
-/// The catalogue document states the vision model and each row's
-/// keep-alive, so a settings change is a catalogue change and says so on
-/// the stream.
+/// Applies settings immediately, restarting an idle router when necessary.
 async fn local_settings_patch(
     State(state): State<SharedState>,
     Json(patch): Json<serde_json::Value>,
 ) -> Response {
+    let _plan = state.residency.lock().await;
+    let previous = state.settings.read().unwrap().clone();
     let merged = {
         let current = state.settings.read().unwrap().clone();
         let mut value = serde_json::to_value(&current).expect("settings serialise");
-        let Some(object) = value.as_object_mut() else { unreachable!() };
+        let Some(object) = value.as_object_mut() else {
+            unreachable!()
+        };
         let Some(fields) = patch.as_object() else {
-            return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("body is not an object"));
+            return error(
+                StatusCode::BAD_REQUEST,
+                anyhow::anyhow!("body is not an object"),
+            );
         };
         for (k, v) in fields {
             if !object.contains_key(k) {
-                return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("no setting named {k}"));
+                return error(
+                    StatusCode::BAD_REQUEST,
+                    anyhow::anyhow!("no setting named {k}"),
+                );
             }
             object.insert(k.clone(), v.clone());
         }
@@ -848,8 +1227,49 @@ async fn local_settings_patch(
             Err(e) => return error(StatusCode::BAD_REQUEST, e.into()),
         }
     };
-    crate::settings::save(&merged);
+    if let Err(e) = merged.validate() {
+        return error(StatusCode::BAD_REQUEST, e);
+    }
+    if let Some(id) = &merged.vision_model {
+        if !state.model(id).is_some_and(|m| m.capabilities.vision) {
+            return error(
+                StatusCode::BAD_REQUEST,
+                fail(
+                    "invalid_config",
+                    "Vision model must name a model with vision support",
+                ),
+            );
+        }
+    }
+    let restart = previous.max_loaded != merged.max_loaded
+        || previous.cache_ram_mib != merged.cache_ram_mib
+        || previous.fit_target_mib != merged.fit_target_mib
+        || previous.fit_min_context != merged.fit_min_context;
+    if restart {
+        if let Err(e) = state.ensure_runtime_idle("llama.cpp") {
+            return error(refusal_status(&e), e);
+        }
+    }
+    if previous.render_mode != merged.render_mode && !state.renders.active().is_empty() {
+        return error(
+            StatusCode::CONFLICT,
+            fail(
+                "no_capacity",
+                "Wait for media jobs to finish before changing concurrency",
+            ),
+        );
+    }
+    if let Err(e) = crate::settings::save(&merged) {
+        return error(StatusCode::INTERNAL_SERVER_ERROR, e);
+    }
+    crate::diagnostics::configure(merged.verbose_logs, merged.redact_logs);
     *state.settings.write().unwrap() = merged.clone();
+    if restart {
+        state.router_stop().await;
+        if let Err(e) = state.router_start().await {
+            return error(refusal_status(&e), e);
+        }
+    }
     state.events.control(ControlEvent::CatalogChanged);
     Json(merged).into_response()
 }
@@ -860,6 +1280,12 @@ struct DiscoverQuery {
     q: String,
     #[serde(default)]
     sort: String,
+    #[serde(default = "default_discover_task")]
+    task: String,
+}
+
+fn default_discover_task() -> String {
+    "text".into()
 }
 
 /// The repositories a Hugging Face listing names: a search where `q` has
@@ -870,7 +1296,7 @@ async fn local_discover(
     State(state): State<SharedState>,
     axum::extract::Query(query): axum::extract::Query<DiscoverQuery>,
 ) -> Response {
-    match crate::huggingface::search(&state.http, query.q.trim(), &query.sort).await {
+    match crate::huggingface::search(&state.http, query.q.trim(), &query.sort, &query.task).await {
         Ok(found) => Json(found).into_response(),
         Err(e) => error(refusal_status(&e), e),
     }
@@ -883,7 +1309,10 @@ async fn local_discover_readme(
 ) -> Response {
     match crate::huggingface::readme(&state.http, &format!("{owner}/{repo}")).await {
         Ok(text) => (
-            [(axum::http::header::CONTENT_TYPE, "text/markdown; charset=utf-8")],
+            [(
+                axum::http::header::CONTENT_TYPE,
+                "text/markdown; charset=utf-8",
+            )],
             text,
         )
             .into_response(),
@@ -901,10 +1330,12 @@ struct OpenBody {
 async fn local_open(Json(body): Json<OpenBody>) -> Response {
     let url = match reqwest::Url::parse(&body.url) {
         Ok(url) if url.scheme() == "https" && url.host_str().is_some() => url,
-        _ => return error(
-            StatusCode::BAD_REQUEST,
-            anyhow::anyhow!("only an https: address is opened"),
-        ),
+        _ => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                anyhow::anyhow!("only an https: address is opened"),
+            )
+        }
     };
     match open::that(url.as_str()) {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
@@ -920,6 +1351,30 @@ async fn local_discover_repo(
 ) -> Response {
     match crate::huggingface::candidates(&state.http, &format!("{owner}/{repo}")).await {
         Ok(listing) => Json(listing).into_response(),
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct RelatedQuery {
+    relation: String,
+    cursor: Option<String>,
+}
+
+async fn local_related(
+    State(state): State<SharedState>,
+    axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
+    axum::extract::Query(query): axum::extract::Query<RelatedQuery>,
+) -> Response {
+    match crate::huggingface::related(
+        &state.http,
+        &format!("{owner}/{repo}"),
+        &query.relation,
+        query.cursor.as_deref(),
+    )
+    .await
+    {
+        Ok(rows) => Json(rows).into_response(),
         Err(e) => error(refusal_status(&e), e),
     }
 }
@@ -1005,7 +1460,9 @@ async fn local_knock_answer(
 ) -> Response {
     match crate::knocks::answer(&endpoint_id, answer.approve) {
         Ok(knock) => {
-            state.events.local(LocalEvent::PeerKnock { knock: knock.clone() });
+            state.events.local(LocalEvent::PeerKnock {
+                knock: knock.clone(),
+            });
             Json(knock).into_response()
         }
         Err(e) => error(StatusCode::BAD_REQUEST, e),
@@ -1049,7 +1506,9 @@ async fn local_appearance() -> Response {
     // Each scheme wears its own colourway's sheet for that scheme.
     let sheet = |folder: Option<String>, file: &str| -> Option<String> {
         let dir = shared.join("themes").join(folder?);
-        read_json_file(&dir.join("manifest.json")).get("name")?.as_str()?;
+        read_json_file(&dir.join("manifest.json"))
+            .get("name")?
+            .as_str()?;
         std::fs::read_to_string(dir.join(file)).ok()
     };
     let light = sheet(light_name, "light.css");
@@ -1159,7 +1618,7 @@ impl Drop for ReleaseGuard {
 
 /// `{ error: { code, message } }`: the code a `Fail` carries, or the one
 /// the status implies for an error raised without one.
-fn error(status: StatusCode, e: anyhow::Error) -> Response {
+pub(crate) fn error(status: StatusCode, e: anyhow::Error) -> Response {
     let (code, message) = match e.downcast_ref::<crate::fail::Fail>() {
         Some(fail) => (fail.code, fail.message.clone()),
         None => (
@@ -1172,5 +1631,78 @@ fn error(status: StatusCode, e: anyhow::Error) -> Response {
             e.to_string(),
         ),
     };
-    (status, Json(json!({ "error": { "code": code, "message": message } }))).into_response()
+    (
+        status,
+        Json(json!({ "error": { "code": code, "message": message } })),
+    )
+        .into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct LogQuery {
+    #[serde(default)]
+    after: u64,
+}
+async fn local_logs(
+    axum::extract::Query(query): axum::extract::Query<LogQuery>,
+) -> Json<serde_json::Value> {
+    Json(crate::diagnostics::read(query.after))
+}
+async fn local_logs_clear() -> StatusCode {
+    crate::diagnostics::clear();
+    StatusCode::NO_CONTENT
+}
+async fn local_logs_open() -> Response {
+    match open::that(crate::log::dir()) {
+        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct MusicPreview {
+    model: String,
+    lyrics: String,
+    instructions: String,
+}
+async fn local_music_preview(
+    State(state): State<SharedState>,
+    Json(req): Json<MusicPreview>,
+) -> Response {
+    match crate::music::submit(
+        &state,
+        &req.model,
+        req.lyrics,
+        req.instructions,
+        Default::default(),
+    )
+    .await
+    {
+        Ok(id) => {
+            tracing::info!(job_id = id, model = req.model, "Music preview queued");
+            Json(json!({"jobId":id})).into_response()
+        }
+        Err(e) => error(refusal_status(&e), e),
+    }
+}
+async fn local_render_audio(
+    State(state): State<SharedState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+) -> Response {
+    let mut jobs = state.renders.jobs.lock().unwrap();
+    match jobs.get_mut(&id) {
+        Some(job)
+            if matches!(job.input, crate::render::Input::Music { .. })
+                && matches!(job.state, crate::render::JobState::Done) =>
+        {
+            match job.output.take() {
+                Some(wav) => {
+                    ([(axum::http::header::CONTENT_TYPE, "audio/wav")], wav).into_response()
+                }
+                None => StatusCode::GONE.into_response(),
+            }
+        }
+        Some(_) => StatusCode::CONFLICT.into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }

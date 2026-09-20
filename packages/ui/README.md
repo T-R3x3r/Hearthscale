@@ -189,8 +189,10 @@ Use `hs-settings-note` for empty states and descriptions, and
 `hs-settings-management` places app and connector management below cards,
 aligned to their right edge. `MenuSurface` anchors to the triggering element
 through Floating UI, flips and shifts within the window, and scrolls long
-lists. Settings pickers portal into the shell so control colours and scroll
-containers cannot obscure the popup or its selected and hovered rows.
+lists. Settings pickers and help tips portal into the nearest modal panel,
+or the shell outside a dialog. The modal panel permits popup overflow while
+its content owns scrolling; menus stay above dialog content and inside its
+focus scope.
 
 Every settings group starts with `SettingsSection`. Its minimum 30px height
 keeps headings aligned with and without actions. `hs-settings-scroll` reserves
@@ -222,3 +224,53 @@ DocsMarkdown accepts a `:::figure{caption="…"}` container around a Markdown
 image. It renders a semantic figure and caption, with theme-aware spacing and
 a keyboard-accessible link to the full-size image. The same renderer serves
 the website and desktop Help.
+
+## Model management
+
+`ModelLibraryRow` keeps a model's name, facts and state readable while showing
+management actions on hover and keyboard focus. Use `SettingsTabs`,
+`SettingsInput`, `SettingsFileInput` and `SettingsTextArea` for model settings and previews.
+`SettingsBreadcrumbs` names an inner-window detail page and its parent navigation.
+Settings tabs select with glass buttons. Dropdowns, numeric fields and file
+pickers share the 30 px control height; menus cannot be narrower than their trigger.
+Settings controls use the desktop's existing flat tokens. Numeric inputs hide
+native spinners and provide accessible theme-aware step buttons. Notes outside
+cards align with the card text inset. Model capability marks cover declared Hub
+tasks independently of vision, tools and reasoning.
+`ModelMediaOutput` presents a generated image or audio clip with a save link;
+audio playback uses the browser's native controls.
+
+Settings selects are buttons with keyboard-operable menus: arrows navigate,
+Enter selects and Escape returns focus to the trigger. `SettingsTabs.panelRef`
+resets a linked scroll panel to its heading when the category changes. `MenuSurface.keyboard`
+enables this behavior for other pickers. `Modal` traps focus, closes on Escape
+and restores the opening control's focus. Text inputs retain the design system's
+caret-only focus treatment.
+
+`ModelRuntimeRow` groups a runtime family's readable identity and model formats
+with adjacent acceleration/build selectors. Its controls stack when the card's
+own width is narrow; actions occupy a footer only when an action is available.
+
+`ModelHeader` keeps its tile and title in one grid row and places its action
+on a separate full-width row. Repository subtitles truncate on one line so
+long identifiers cannot squeeze the model name. `ModelBrowser` reserves about
+35% for the list, bounded between 240px and 360px, leaving the remaining width
+for model details.
+
+`SidebarAction` draws the full-width Marketplace and Server lifecycle action.
+`SettingsButton` accepts a label or children and supports form submission.
+`ModelAvatar` renders the catalogue's publisher identity on every model surface;
+Hub identities use the publisher avatar, not an architecture-based brand guess.
+`ModelDetails` groups labeled values into chips and places labeled capability
+marks on their own row. `ModelCapabilities` supports both compact icon-only rows
+and that labeled detail presentation.
+Its `compact` variant reuses the same chips inside download cards, without
+adding another card's inset; capabilities are optional for artifact metadata.
+
+`ModelFit`, `ModelExecution` and `ServerLog` provide shared memory estimates,
+live inference progress and bounded diagnostic views. Unknown progress does
+not acquire a percentage. The semantic `--info` color marks partial GPU fit.
+`ModelFit`'s `icon` variant shares the badge's calculation and colors, with
+accessible text and a hover title. `SettingsSelect` options accept a noninteractive
+`trailing` node at the right of the row for these estimates. Descriptive
+tooltips wrap, including unbroken device names.

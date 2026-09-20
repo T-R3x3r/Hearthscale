@@ -35,6 +35,7 @@ import {
   ArchiveGlyph,
   AttachPlusGlyph,
   BrandMark,
+  ModelAvatar,
   brandOfModel,
   ChevronDownGlyph,
   CompactGlyph,
@@ -150,14 +151,17 @@ function PlaceGlyph({ place, size = 16 }: { place?: ModelCard['location']; size?
   return <LaptopGlyph size={size} style={style} />;
 }
 
-/** Where a card runs, then its maker: the place mark first, and the
- *  maker's own mark beside the name where the card's name states one. */
+/** The execution location and the catalogue's publisher identity. */
 function ModelMarks({ card, size = 16 }: { card?: ModelCard; size?: number }) {
   const brand = card ? brandOfModel(card.name) : null;
   return (
     <>
       <PlaceGlyph place={card?.location} size={size} />
-      {brand && <BrandMark brand={brand} size={size} />}
+      {card?.identity ? (
+        <ModelAvatar identity={card.identity} size={size} />
+      ) : (
+        brand && <BrandMark brand={brand} size={size} />
+      )}
     </>
   );
 }

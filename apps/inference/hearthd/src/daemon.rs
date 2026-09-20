@@ -34,11 +34,11 @@ pub async fn start() -> Result<Daemon> {
     crate::supervise::sweep();
     let key = iroh_srv::secret_key()?;
     let token = token::token().context("the install's bearer token")?;
-    let settings = settings::load();
-    let engines = engines::load().await;
+    let settings = settings::load()?;
+    let engines = engines::load().await?;
     let catalog = library::catalog().context("the release's catalogue")?;
     let models = library::load(&catalog);
-    let state = state::AppState::new(&catalog, models, engines, settings, token, key.clone());
+    let state = state::AppState::new(&catalog, models, engines, settings, token, key.clone())?;
 
     // What was started is finished. A first boot has no engine on disk:
     // this machine's default rows are fetched into the data root first,
@@ -58,7 +58,15 @@ pub async fn start() -> Result<Daemon> {
             let mut started = !defaults_missing;
             for spec in pending {
                 st.install_engine(spec).await;
-                if !started && !st.engines.lock().unwrap().pending().iter().any(|s| s.is_default) {
+                if !started
+                    && !st
+                        .engines
+                        .lock()
+                        .unwrap()
+                        .pending()
+                        .iter()
+                        .any(|s| s.is_default)
+                {
                     started = true;
                     if let Err(e) = st.router_start().await {
                         tracing::warn!("text engine not started: {e:#}");
@@ -67,12 +75,7 @@ pub async fn start() -> Result<Daemon> {
             }
         });
     }
-    for model in state.models() {
-        if !library::present(&model) && model.files.iter().any(|f| library::part_path(f).exists()) {
-            tracing::info!("{}: resuming the pull its part file names", model.id);
-            state.pull(model);
-        }
-    }
+    state.resume_downloads()?;
     let st = state.clone();
     tokio::spawn(async move {
         loop {
@@ -81,6 +84,7 @@ pub async fn start() -> Result<Daemon> {
         }
     });
     tokio::spawn(crate::render::worker(state.clone()));
+    tokio::spawn(crate::model_identity::refresh_models(state.clone()));
 
     let router = server::router(state.clone());
     let cors = CorsLayer::new()

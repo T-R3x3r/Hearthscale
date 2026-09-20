@@ -1,74 +1,156 @@
-# Hearthscale inference client
+# Hearthscale Server
 
-The inference plane as its own program, in Rust. It is a separate project from
-the platform daemon and the desktop client (`docs/archive/PLATFORM.md` §1) and is
-shelved while the platform is rebuilt; only its contract matters to the
-platform. It ships in the **server app** download together with its own
-dashboard UI, and in the default download beside the desktop app.
+The Rust inference plane, owned by `hearthd`, and its Tauri dashboard in
+`shell`. The desktop and platform use its authenticated inference contract;
+the server runs independently and never executes model-generated tools.
+The plan of record is `docs/launch/01-inference-engine.md`.
 
-- **`hearthd`** — the daemon: model catalog, checksummed resumable downloads,
-  the engine set (`engine-set.json`: one pinned build of llama.cpp and
-  stable-diffusion.cpp per platform, surveyed for compatibility, one selected
-  per engine kind, recorded in `<data>/engines/engines.json`), the model
-  library (`<data>/models/<publisher>/<model>/model.json`, the release's
-  `catalog.json` in the bundle root), one `llama-server` in router mode driven
-  through `hearthscale.ini` with autoload off, the residency plan (LRU at
-  `maxLoaded`, keep-alive sweeper, unload refused while a request streams),
-  `stable-diffusion.cpp` per image request, the inference contract in two
-  planes — the contract plane (`/hello`, `/control/models`, `/control/events`,
-  `/control/health`, `/v1/*`) on loopback and to granted iroh peers, the local
-  plane (`/local/*`: engines, loads, pulls, settings, grants, knocks) on
-  loopback only — one bearer token per install on every loopback request
-  (keychain `hearthscale` / `inference-token`; a file under the data root on
-  Linux), a CORS allowlist of the dashboard's origin, pending knocks in
-  `knocks.json` answered by the dashboard's dialog or `hearthd grant`, and
-  account linking against the device directory.
-- **`shell`** — the Tauri shell: tray, the knock dialog, a dashboard that
-  reads the catalogue and follows the daemon's event streams (models, the
-  Runtime section with the engine set, grants, the account card), and the
-  one Tauri command that hands the dashboard the install's token.
+The dashboard stays open when inference shuts down. `shell/src/lifecycle.rs`
+owns each daemon's async runtime, drops it after engine shutdown, and exposes
+start/status/shutdown commands to the UI. A stopped dashboard keeps a native
+control channel even though the inference HTTP listener is gone. The desktop's
+ownership pipe carries automatic-start preferences; EOF exits the owned shell.
+Closing the window hides it; the standalone tray's Quit exits it.
+Engine children receive null stdin so probes and workers cannot inherit or
+consume the desktop ownership channel.
 
-It serves requesters exclusively through `packages/contract`. Same-machine
-discovery uses the well-known loopback port, never the directory service, and
-no online sign-in gates local use. It never executes tools: a model emitting
-tool-call syntax is output format, not authority.
+The library gear opens `ModelSettingsPage` in the inner window, with breadcrumbs
+and glass category tabs. Explore reads the Hub's declared quantization, finetune,
+adapter and merge relationships with pagination. Related repositories keep their
+own verified download options. `HubDownloads` brings the original and quantized
+sources into the same page's Download options; the selected source owns variant
+IDs, companions and pull requests. `useHubRelations` shares quantization pages
+with the model tree and aborts stale metadata requests. Qwen Image 2.1 GGUF downloads include its VAE and
+Qwen3-VL encoder, each with an independently pinned source and checksum. Fit
+badges include companion weights and explain RAM/VRAM estimates.
+Variant and projector menu rows share those estimates; before projector
+selection they reserve the largest verified option. Download metadata uses
+the compact shared details chips, and descriptive fit tooltips wrap.
 
-## Build
+`model_identity.rs` resolves publisher artwork from declared Hub lineage, keeps
+distinct model names with their publisher, and caches identities independently
+of weight manifests. The same identity travels through the catalogue to the
+platform model picker. Explore details read GGUF, config and Safetensors Hub
+metadata and actual repository formats; missing facts are not inferred from a
+model's display name. Runtime-extension packages, standalone runtime-install
+reviews and app dependency receipts
+are planned in plan 01, not implemented by this metadata layer.
 
-This is its own Cargo workspace. Always redirect the target directory — the
-repo lives in Dropbox, whose file locks break builds in place:
+API & access combines loopback credentials, iroh identity, connected surfaces,
+grants and diagnostics. `diagnostics.rs` correlates requests on both transports;
+its 1,000-event buffer is local-only, alongside the rotating file log. Content
+is redacted by default. Raw engine output requires verbose logging and redaction
+to be off. The preview streams text, tracks media jobs by ID, shows elapsed time
+and runtime progress, and exposes matching diagnostics. Unknown progress is
+indeterminate. The dashboard's music jobs return audio through a local route;
+the public speech API retains its WAV response and disconnect cancellation.
 
+## Runtimes and models
+
+Runtime builds download into the inference data root. `engine-set.json`
+provides initial recommendations; Runtime refreshes the catalogue from the
+official GitHub releases for llama.cpp, stable-diffusion.cpp, whisper.cpp and
+sherpa-onnx. Each family has an independent selected build. Installs verify
+published SHA-256 digests, unpack into a staging directory and inspect the
+executable before it can be selected. Removing a selected build clears that
+selection; restarting does not reinstall it.
+
+- llama.cpp runs in router mode, with one managed child per loaded text,
+  vision, embedding or reranking model. `hearthd` owns loading, idle expiry, pinning and eviction.
+  Typed model settings become supported runtime options and generation
+  defaults; unsupported options fail visibly. Defaults include JSON output or
+  grammar constraints, logit bias and probabilities, thinking and template
+  parameters, vision token limits and sliding-window caches. Request values
+  override saved defaults. Grammar syntax and model-specific template behavior
+  are evaluated by the selected runtime when a prediction runs.
+- stable-diffusion.cpp runs queued image jobs with progress and cancellation.
+- Diffusers runs MiniMax Music 3 through a managed Python/PyTorch CUDA environment.
+  The reviewed dependency locks and worker are under `hearthd/runtimes`; Python
+  and packages install on demand. Music uses the shared media queue, returns WAV
+  through `/v1/audio/speech`, and cancels on disconnect. Model files remain local
+  and repository Python is never executed.
+  Parallel mode preserves language residency. Exclusive mode waits for active
+  llama requests and unloads those models before rendering; CPU audio runs independently.
+- whisper.cpp and sherpa-onnx transcribe mono 16-bit PCM WAV files. sherpa-onnx
+  also synthesizes WAV speech using complete Kokoro or VITS model bundles.
+  Two CPU speech workers can run alongside text and image inference. A
+  disconnected request or daemon shutdown cancels its worker process.
+
+Explore reads Hugging Face model tasks, variants and model cards. Repository
+downloads pin a commit and verify LFS digests or small Git blobs. Projectors and
+importance matrices are not standalone variants. Auxiliary draft weights have
+explicit method-specific roles and enter only compatible speculative-decoding
+pickers. Multi-file models require complete companions; multiple vision
+projectors expose an explicit choice that contributes to the variant identity.
+Speech packs fetch complete
+official sherpa-onnx archives, including phoneme resources, with published
+checksums. Unsupported layouts show the missing requirement.
+
+My models imports existing GGUF weights through a native file picker, with an
+explicit optional projector. The authenticated loopback administration plane
+inspects actual model metadata, copies and hashes the selected files into
+managed storage, and publishes the manifest only after successful validation.
+Progress and cancellation are visible; the original source files remain
+untouched. Split imports require the complete sibling set. Auxiliary weights
+retain their method-specific draft roles. Local source paths stay in durable
+administrative import intents; they never become remote download URLs. Active
+imports resume after restart, while explicitly cancelled imports wait for
+Resume. Retrying copies all selected files again and verifies that the sources
+have not changed.
+
+Each installed model has a record under
+`<data>/models/<publisher>/<model>/model.json`. Download progress, cancellation
+and errors share the model residency event stream. Per-model overrides live
+in `model-settings.json`; the model record holds its catalogue defaults.
+`download-intents.json` retains pinned descriptors and pause/error state across
+restarts. Active downloads resume at startup; explicitly paused downloads wait
+for Resume. Shared file hashes serialize download/verification, and removing
+one paused model preserves partial files another download still needs.
+
+## Interfaces
+
+The contract plane serves `/hello`, `/control/*` and `/v1/*` over authenticated
+loopback and to granted iroh peers. Contract version 4.0.0 and ALPN
+`hearthscale/contract/4` require matching peers. It includes chat, queued image generation,
+audio transcription, speech and music generation, `/v1/embeddings` and `/v1/rerank`.
+Embedding and reranking use separate catalogue roles and runtime modes, with
+task-specific previews; they cannot be sent to chat completion. The rerank
+endpoint accepts a query and string documents, with optional `top_n` and
+`return_documents`. Management under `/local/*` is
+loopback only: model and runtime installation, settings, grants and account
+linking. Every loopback request requires the install token. The dashboard
+receives that token through its Tauri command and follows event streams.
+
+Local use requires no account. Same-machine discovery uses the fixed
+loopback port; remote access uses paired iroh endpoints. External vendor
+servers belong to the platform's provider registry, outside `hearthd`.
+
+## Development
+
+This is a separate Cargo workspace. Always keep build output outside Dropbox:
+
+```powershell
+$env:CARGO_TARGET_DIR = Join-Path $env:LOCALAPPDATA 'hearthscale-target'
+cargo check --workspace
+node scripts/stage.mjs
 ```
-CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
-```
 
-`shell/ui` is the one pnpm member inside this folder.
+Run these from `apps/inference`. Staging copies the model catalogue beside
+the executable and into the Tauri resource directory; it ships no runtime
+binaries. `shell/ui` is the pnpm member `@hearthscale/inference-ui` and renders
+the shared `packages/ui` components.
 
-The desktop launches the Server with `--no-tray` and a piped stdin. EOF or a
-read error shuts down its engines and daemon, including when the desktop
-crashes. Running the Server independently keeps its tray and lifetime; a
-manual `--no-tray` launch requires an owner that holds stdin open.
+The desktop launches Server with `--no-tray` and holds its stdin open. EOF
+shuts down the daemon and engines. An independent Server keeps its tray and
+lifetime; a manual `--no-tray` launch requires an owner for stdin.
 
-The engines the release ships live beside the executable, in
-`<exe dir>/engines/<engine folder>/`; the installer places that tree inside the
-app bundle, at `resources\inference`, and a source checkout stages it into the
-target directory once:
+## Verification
 
-```
-CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" node scripts/stage.mjs [--release]
-```
+Run checks manually; this workspace has no programmatic test suite. Verify
+installation, settings, generation and cancellation through the real Server
+window. `docs/launch/NOT-BUILT.md` records outstanding machine checks.
 
-Optional packs (CUDA on Windows, ROCm on Linux) are not staged; the Runtime
-section of the dashboard installs them into the data root on request.
-
-## Verified on real hardware
-
-Streamed chat and image generation on loopback with multi-model residency; a
-laptop with only `hearthd.exe` dialing the desktop's GPU over iroh, approved
-through the shell's consent dialog, on one Wi-Fi and across networks; grant
-revocation closing the connection; the linking flow against a local api and
-Postgres. Not yet verified: offline LAN with mDNS only; the macOS build.
-
-Explore reads sorted GGUF listings, download candidates and sanitised model cards
-from Hugging Face. Direct repository links show metadata only when it was read
-from the listing. Download and token-save failures are shown in the page.
+The Windows sherpa-onnx v1.13.8 executable and the official Amy int8 pack have
+generated a real WAV on the development machine. Cross-platform package
+layouts were inspected; macOS and Linux runtime execution still require
+their own machine checks.

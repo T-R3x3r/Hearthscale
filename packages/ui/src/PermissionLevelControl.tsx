@@ -13,7 +13,7 @@ import {
   LevelManualGlyph,
   LevelSkipGlyph,
 } from './shell-icons.js';
-import { anchorFrom, MenuSurface, MItem, type MenuAnchor } from './ShellMenu.js';
+import { anchorFrom, MenuSurface, MItem, popupRoot, type MenuAnchor } from './ShellMenu.js';
 
 export type PermissionLevel = 'manual' | 'auto' | 'skip';
 
@@ -81,9 +81,7 @@ export function PermissionLevelControl({
         className={menu ? 'hs-glassbtn' : 'hs-hovink'}
         onClick={(e) =>
           setMenu(
-            menu
-              ? null
-              : { anchor: anchorFrom('level', e), root: e.currentTarget.closest('.hs-shell')! },
+            menu ? null : { anchor: anchorFrom('level', e), root: popupRoot(e.currentTarget) },
           )
         }
         style={{
