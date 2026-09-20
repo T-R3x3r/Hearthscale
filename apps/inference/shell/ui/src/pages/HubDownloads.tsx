@@ -19,14 +19,51 @@ import {
   stateLabel,
   type Candidate,
   type CompanionFile,
+  type CompanionOption,
   type Host,
   type Listing,
 } from '../types.ts';
 
-/** A companion the user chose for a role: a weights file in any repository. */
+/** A companion chosen for a role: a weights file in any repository. */
 interface Chosen {
   repo: string;
   file: CompanionFile;
+}
+
+const OTHER = 'other';
+const optionKey = (option: { repo: string; path: string }) => `${option.repo}\n${option.path}`;
+const fromOption = (option: CompanionOption): Chosen => ({
+  repo: option.repo,
+  file: {
+    path: option.path,
+    sizeBytes: option.sizeBytes,
+    verifiable: option.verifiable,
+    suits: true,
+  },
+});
+
+/** The companion a candidate takes for a role unless the user chooses
+ *  another: the verifiable file in the weights' own quantisation, else the
+ *  largest verifiable file, since a bigger companion is a more precise one. */
+function defaultCompanion(candidate: Candidate, options: CompanionOption[]): Chosen | undefined {
+  const quant = candidate.quantization.toLowerCase();
+  const usable = options.filter((option) => option.verifiable);
+  const chosen =
+    (quant && usable.find((option) => option.path.toLowerCase().includes(quant))) ??
+    usable.reduce<CompanionOption | undefined>(
+      (best, option) => (best && best.sizeBytes >= option.sizeBytes ? best : option),
+      undefined,
+    );
+  return chosen ? fromOption(chosen) : undefined;
+}
+
+function defaultCompanions(candidate: Candidate): Record<string, Chosen> {
+  return Object.fromEntries(
+    candidate.requires.flatMap((need) => {
+      const chosen = defaultCompanion(candidate, need.options);
+      return chosen ? [[need.role, chosen]] : [];
+    }),
+  );
 }
 
 function repoOf(text: string): string | null {
@@ -40,21 +77,29 @@ function repoOf(text: string): string | null {
     : null;
 }
 
-/** One required companion: the repository it comes from and the file. */
+/** One required companion: a file found in the model's family, or the
+ *  repository and file the user names instead. */
 function CompanionPicker({
   role,
   label,
+  options,
+  fallback,
   chosen,
   disabled,
   onPick,
 }: {
   role: string;
   label: string;
+  options: CompanionOption[];
+  /** The found file the role goes back to when the user leaves the
+   *  manual choice. */
+  fallback: Chosen | undefined;
   chosen: Chosen | undefined;
   disabled: boolean;
   onPick: (chosen: Chosen | undefined) => void;
 }) {
-  const [repoText, setRepoText] = useState(chosen?.repo ?? '');
+  const [other, setOther] = useState(options.length === 0);
+  const [repoText, setRepoText] = useState('');
   const [files, setFiles] = useState<CompanionFile[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -80,6 +125,37 @@ function CompanionPicker({
       });
     return () => controller.abort();
   }, [repo, role]);
+  if (!other) {
+    return (
+      <div className="hs-model-download-controls">
+        <span className="hs-model-companion-label">{label}</span>
+        <SettingsSelect
+          label={label}
+          disabled={disabled}
+          value={chosen ? optionKey({ repo: chosen.repo, path: chosen.file.path }) : ''}
+          menuHeight={280}
+          options={[
+            ...options.map((option) => ({
+              value: optionKey(option),
+              label: `${option.repo} · ${option.path.split('/').at(-1) ?? option.path}`,
+              sub: option.verifiable ? gb(option.sizeBytes) : 'No verifiable download is published',
+              disabled: !option.verifiable,
+            })),
+            { value: OTHER, label: 'Another repository…' },
+          ]}
+          onPick={(value) => {
+            if (value === OTHER) {
+              setOther(true);
+              onPick(undefined);
+              return;
+            }
+            const option = options.find((entry) => optionKey(entry) === value);
+            onPick(option ? fromOption(option) : undefined);
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <div className="hs-model-download-controls">
       <span className="hs-model-companion-label">{label}</span>
@@ -120,6 +196,17 @@ function CompanionPicker({
           onPick(file && repo ? { repo, file } : undefined);
         }}
       />
+      {options.length > 0 && (
+        <SettingsButton
+          label="Found files"
+          disabled={disabled}
+          onClick={() => {
+            setOther(false);
+            setRepoText('');
+            onPick(fallback);
+          }}
+        />
+      )}
       {failure && (
         <span className="hs-model-download-facts" role="alert">
           {failure}
@@ -227,7 +314,6 @@ export function HubDownloads({
     setFailure(null);
     setVariant('');
     setProjector('');
-    setCompanions({});
     if (source === original.repo) {
       setResolved(original);
       setVariant(preferredVariant(original.candidates));
@@ -246,6 +332,9 @@ export function HubDownloads({
   }, [source, original, revision]);
   const downloadListing = resolved?.repo === source ? resolved : null;
   const selected = downloadListing?.candidates.find((candidate) => candidate.path === variant);
+  useEffect(() => {
+    setCompanions(selected ? defaultCompanions(selected) : {});
+  }, [selected]);
   const needsProjector = !!selected?.projectorOptions.length;
   const selectedProjector = selected?.projectorOptions.find((option) => option.path === projector);
   const selectedId = needsProjector ? selectedProjector?.id : selected?.id;
@@ -369,7 +458,6 @@ export function HubDownloads({
               onPick={(value) => {
                 setVariant(value);
                 setProjector('');
-                setCompanions({});
               }}
             />
             <SettingsButton
@@ -450,6 +538,8 @@ export function HubDownloads({
               key={`${selected.path}:${need.role}`}
               role={need.role}
               label={need.label}
+              options={need.options}
+              fallback={defaultCompanion(selected, need.options)}
               chosen={companions[need.role]}
               disabled={downloading}
               onPick={(chosen) =>

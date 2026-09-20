@@ -5,7 +5,9 @@
 **2026-09-20 — No model recipes in the Server.** Decided: the daemon carries
 no knowledge of any particular model — no repository names, component lists,
 pipeline class names, display names or per-model default settings in code.
-Companions a repository lacks are chosen by the user in Explore; a Diffusers
+Companions a repository lacks are found in the model's family (the Hub's
+declared base model and its quantisations) and offered with one chosen, or
+named by the user in Explore; a Diffusers
 repository loads by the class its own index names when the installed
 runtime lists it; names derive from the repository and file. This replaces
 the Qwen Image 2.1 companion recipe and the MiniMax Music 3 adapter of the

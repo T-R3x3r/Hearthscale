@@ -6,6 +6,8 @@
 //! An adapter is chosen from the repository task and its asset layout.
 //! Downloads pin a repository commit and verify LFS hashes or Git blobs.
 
+use std::collections::HashMap;
+
 use anyhow::{Context, Result};
 use futures_util::StreamExt;
 use serde::Deserialize;
@@ -1524,8 +1526,78 @@ pub struct Candidate {
 
 #[derive(serde::Serialize)]
 pub struct Requirement {
-    pub role: String,
+    pub role: &'static str,
     pub label: &'static str,
+    /// Files that fill the role, found in the model's family; the first
+    /// is the one a pull takes unless the user chooses another.
+    pub options: Vec<CompanionOption>,
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanionOption {
+    pub repo: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub verifiable: bool,
+}
+
+/// The repositories a model's companions are looked for in: the base
+/// model its card names, then the most downloaded quantisations of that
+/// base, since a family that shares one set of weights shares their
+/// companions. The model's own repository is not among them.
+async fn family(http: &reqwest::Client, repo: &str, tags: &[String]) -> Vec<String> {
+    let Some(base) = tags
+        .iter()
+        .filter_map(|t| t.strip_prefix("base_model:"))
+        .find(|rest| !rest.contains(':'))
+    else {
+        return Vec::new();
+    };
+    let mut repos = vec![base.to_owned()];
+    if let Ok(related) = related(http, base, "quantized", None).await {
+        repos.extend(related.models.into_iter().map(|found| found.repo));
+    }
+    repos.retain(|candidate| candidate != repo);
+    repos.truncate(8);
+    repos
+}
+
+/// The files of the family that fill each of the roles, in the family's
+/// order, with verifiable files first within a repository.
+async fn companion_options(
+    http: &reqwest::Client,
+    repo: &str,
+    tags: &[String],
+    roles: &[&'static str],
+) -> HashMap<&'static str, Vec<CompanionOption>> {
+    let mut options: HashMap<&'static str, Vec<CompanionOption>> = HashMap::new();
+    if roles.is_empty() {
+        return options;
+    }
+    let repos = family(http, repo, tags).await;
+    let listings =
+        futures_util::future::join_all(repos.iter().map(|member| listing(http, member))).await;
+    for (member, listed) in repos.iter().zip(listings) {
+        let Ok((_, entries)) = listed else {
+            continue;
+        };
+        for role in roles {
+            let mut found: Vec<CompanionOption> = entries
+                .iter()
+                .filter(|entry| weights_file(&entry.path) && suits(role, name_of(&entry.path)))
+                .map(|entry| CompanionOption {
+                    repo: member.clone(),
+                    path: entry.path.clone(),
+                    size_bytes: entry.size,
+                    verifiable: verifiable(entry),
+                })
+                .collect();
+            found.sort_by_key(|option| (!option.verifiable, option.path.clone()));
+            options.entry(role).or_default().extend(found);
+        }
+    }
+    options
 }
 
 #[derive(serde::Serialize)]
@@ -1636,8 +1708,9 @@ pub async fn candidates(
             requires: missing
                 .iter()
                 .map(|role| Requirement {
-                    role: (*role).to_owned(),
+                    role,
                     label: role_label(role),
+                    options: Vec::new(),
                 })
                 .collect(),
             engine: engine.to_string(),
@@ -1650,6 +1723,21 @@ pub async fn candidates(
         });
     }
     candidates.sort_by_key(|candidate| candidate.size_bytes);
+    let roles: Vec<&'static str> = {
+        let mut roles: Vec<&'static str> = candidates
+            .iter()
+            .flat_map(|candidate| candidate.requires.iter().map(|need| need.role))
+            .collect();
+        roles.sort_unstable();
+        roles.dedup();
+        roles
+    };
+    let options = companion_options(http, repo, &metadata.hub.tags, &roles).await;
+    for candidate in &mut candidates {
+        for need in &mut candidate.requires {
+            need.options = options.get(need.role).cloned().unwrap_or_default();
+        }
+    }
     let (vision, tools, reasoning) = features(
         metadata.hub.gguf.as_ref(),
         &metadata.hub.config,

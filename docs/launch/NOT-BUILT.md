@@ -4,15 +4,20 @@
 
 The daemon carries no model recipe any more: the Qwen Image 2.1 companion
 list and the MiniMax Music 3 adapter are replaced by a general companion
-picker (a role the repository lacks is filled from a repository and file the
-user names in Explore, pinned to that repository's commit and checksum) and a
+picker (a role the repository lacks is filled from the model's family — the
+Hub's declared base model and its quantisations — with one file chosen per
+role, or from a repository and file the user names in Explore, pinned to that
+repository's commit and checksum) and a
 generic Diffusers worker that loads whatever modular pipeline a repository's
 own index names, when the installed runtime's probe lists that class. The
 companion picker was verified through the API on `city96/FLUX.1-schnell-gguf`
-(three roles required) and `second-state/FLUX.1-schnell-GGUF` (the VAE found
-beside the weights, CLIP-L and T5-XXL chosen, one from
-`comfyanonymous/flux_text_encoders`), and on screen; the pull's manifest
-carried both pinned sources and was then cancelled and deleted. No FLUX or
+(three roles required; the family search offers 2 VAE, 5 CLIP-L and 13
+T5-XXL files from `second-state` and `Green-Sky`, and the page pre-selects
+one per role, with "Another repository…" and "Found files" as the way out and
+back, verified on screen) and `second-state/FLUX.1-schnell-GGUF` (the VAE
+found beside the weights, CLIP-L and T5-XXL chosen, one from
+`comfyanonymous/flux_text_encoders`); the pull's manifest carried both pinned
+sources and was then cancelled and deleted. No FLUX or
 Qwen Image weights were downloaded or rendered. The dashboard's field-to-option
 tables are gone; the settings document names every unavailable setting itself,
 and the page was compared pixel for pixel before and after on Qwen3 4B. The one

@@ -22,8 +22,10 @@ sources into the same page's Download options; the selected source owns variant
 IDs, companions and pull requests. `useHubRelations` shares quantization pages
 with the model tree and aborts stale metadata requests. Diffusion weights that
 load beside companions take them from the same repository where a file's name
-fits the role, and otherwise from a repository and file the user chooses per
-role; each companion is pinned to its own source and checksum. Fit
+fits the role, otherwise from the model's family (the declared base model and
+its quantizations), whose fitting files are offered per role with one chosen,
+and otherwise from a repository and file the user names per role; each
+companion is pinned to its own source and checksum. Fit
 badges include companion weights and explain RAM/VRAM estimates.
 Variant and projector menu rows share those estimates; before projector
 selection they reserve the largest verified option. Download metadata uses

@@ -374,10 +374,15 @@ pipeline class names, display names or default settings for one model. What
 it knows is what a runtime accepts. Diffusion weights whose tensor layout
 loads beside separate companions (a VAE, CLIP, T5 or language-model text
 encoder, in stable-diffusion.cpp's vocabulary) take those companions from
-the same repository where a file's name says which role it fills, and
-otherwise from wherever the user chooses in Explore: a repository and one of
-its weights files per missing role, pinned to that repository's commit and
-checksum in the model's manifest. A Diffusers repository is loaded by the
+the same repository where a file's name says which role it fills, otherwise
+from the model's family — the base model the card names and the most
+downloaded quantisations of that base, whose files that fit each role are
+offered with one chosen (the weights' own quantisation, else the largest) —
+and otherwise from wherever the user chooses in Explore: a repository and one
+of its weights files per missing role. Every companion is pinned to its
+repository's commit and checksum in the model's manifest. The Hub's declared
+base-model relation, not a list in code, defines the family. A Diffusers
+repository is loaded by the
 pipeline class its own `modular_model_index.json` names, when the installed
 runtime's probe lists that class; every component must come from the same
 repository, and repository Python is never run. The runtime, not the

@@ -123,7 +123,7 @@ export interface Candidate {
   /** The files the repository supplies beside the weights. */
   components: { role: string; label: string; path: string }[];
   /** The companion roles the repository lacks; a pull names a file for each. */
-  requires: { role: string; label: string }[];
+  requires: { role: string; label: string; options: CompanionOption[] }[];
   id: string;
   path: string;
   quantization: string;
@@ -135,6 +135,14 @@ export interface Candidate {
   role: string;
   format: string;
   reason?: string;
+}
+
+/** A file that fills a companion role, found in the model's family. */
+export interface CompanionOption {
+  repo: string;
+  path: string;
+  sizeBytes: number;
+  verifiable: boolean;
 }
 
 /** One weights file of a repository, as a companion picker lists it. */

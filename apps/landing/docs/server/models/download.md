@@ -90,10 +90,16 @@ can be executed by an installed runtime.
 Some image models load separate weights beside their own: a VAE, CLIP or T5
 text encoders, or a language-model text encoder. When the repository holds a
 file whose name says which role it fills, the download includes it. When it
-does not, the download options ask you to choose that companion: name the
-repository that publishes it and pick the file. The chosen file is pinned to
-its repository's commit and checksum in the model's manifest, and the
-displayed size includes every companion.
+does not, Server looks through the model's family — the base model the
+repository's card names and the most downloaded quantizations of that base,
+which share the same companions — and offers what it finds in a menu per
+role, with one file chosen: the file in the same quantization as the weights
+you picked, or else the largest one. Change it in the menu, or choose
+**Another repository…** to name any repository and pick a file from it;
+**Found files** returns to the menu. The chosen file is pinned to its
+repository's commit and checksum in the model's manifest, and the displayed
+size includes every companion. A companion that does not fit the model fails
+at render time with the runtime's own message.
 
 Download options show green for estimated full GPU offload, blue for partial
 GPU offload, and red when the model likely does not fit. Hover the indicator to
