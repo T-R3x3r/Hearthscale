@@ -4,10 +4,10 @@
 //! A music model answers the speech route too, through the render queue.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::extract::{DefaultBodyLimit, Multipart, State};
@@ -23,7 +23,6 @@ use crate::library::{self, ModelRecord};
 use crate::model_settings::AudioConfig;
 use crate::server::{principal_of, refuse};
 use crate::state::SharedState;
-use crate::supervise;
 
 const MAX_AUDIO_BYTES: usize = 25 * 1024 * 1024;
 
@@ -541,11 +540,6 @@ fn audio_command(binary: &Path) -> Command {
         command.current_dir(directory);
     }
     command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    supervise::group(&mut command);
-    command
 }
 
 /// Runs the process to its end on a blocking thread, which keeps the run
@@ -554,7 +548,7 @@ fn audio_command(binary: &Path) -> Command {
 /// the process wrote to stdout and to stderr.
 async fn execute(
     engine: &str,
-    mut command: Command,
+    command: Command,
     run: Run,
     directory: Arc<tempfile::TempDir>,
 ) -> Result<(String, String)> {
@@ -563,55 +557,15 @@ async fn execute(
     let engine = engine.to_owned();
     tokio::task::spawn_blocking(move || {
         let _keepalive = (held, directory);
-        anyhow::ensure!(
-            !cancelled.load(Ordering::Acquire),
-            "speech request was cancelled"
-        );
-        let mut child = command.spawn().context("starting speech runtime")?;
-        supervise::adopt(&child);
-        let pid = child.id();
-        let stdout = child.stdout.take().context("speech stdout unavailable")?;
-        let stderr = child.stderr.take().context("speech stderr unavailable")?;
-        let out = {
-            let engine = engine.clone();
-            std::thread::spawn(move || crate::diagnostics::relay(&engine, stdout, |_| {}))
-        };
-        let err = std::thread::spawn(move || crate::diagnostics::relay(&engine, stderr, |_| {}));
-        let started = Instant::now();
-        let result = loop {
-            if cancelled.load(Ordering::Acquire) || started.elapsed() > Duration::from_secs(600) {
-                supervise::kill(pid);
-                let _ = child.wait();
-                break Err(fail(
-                    "engine_failed",
-                    "speech request cancelled or exceeded ten minutes",
-                ));
-            }
-            match child.try_wait() {
-                Ok(Some(status)) => break Ok(status),
-                Ok(None) => std::thread::sleep(Duration::from_millis(25)),
-                Err(error) => {
-                    supervise::kill(pid);
-                    let _ = child.wait();
-                    break Err(error.into());
-                }
-            }
-        };
-        supervise::release(pid);
-        let stdout = out
-            .join()
-            .map_err(|_| anyhow::anyhow!("speech output reader failed"))?;
-        let stderr = err
-            .join()
-            .map_err(|_| anyhow::anyhow!("speech error reader failed"))?;
-        let status = result?;
-        if !status.success() {
-            return Err(fail(
-                "engine_failed",
-                format!("speech runtime exited {status}: {stderr}"),
-            ));
-        }
-        Ok((stdout, stderr))
+        let output = crate::job::run(
+            &engine,
+            command,
+            Some(Duration::from_secs(600)),
+            || cancelled.load(Ordering::Acquire),
+            |_| {},
+            |_| {},
+        )?;
+        Ok((output.stdout, output.stderr))
     })
     .await
     .context("speech worker failed")?

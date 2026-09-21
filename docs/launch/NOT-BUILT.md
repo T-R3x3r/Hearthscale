@@ -1,5 +1,35 @@
 # What the launch plan did not build (2026-09-09)
 
+## Two shapes, five families — slice 4 verification (2026-09-21)
+
+Built: `job.rs`, the job shape as one runner — a process per request,
+grouped and recorded for the sweep, stderr to the log, each stdout line to
+the family, a cancel or a passed deadline ending the process tree, a
+non-zero exit failing with the line that says why — and stable-diffusion.cpp,
+whisper.cpp, sherpa-onnx and the Diffusers worker moved to it, each keeping
+only its command line and what it reads back; the three spawn-relay-wait
+copies they had are gone. llama.cpp keeps the server shape it had. The
+engine set gained no `shape` field: nothing in the daemon reads one while
+every family's shape is fixed by its name, so the field waits for the first
+package whose shape the manifest decides, in slice 5.
+
+Verified on this machine through the rebuilt Server: a sentence synthesized
+by sherpa-onnx to a WAV, transcribed back by whisper.cpp to the same words;
+a 30-step render cancelled at 13 % with its `sd-cli` gone two seconds
+later; an unload of the 4B model refused with 409 while a 500-token turn
+streamed through it and accepted after; a chat turn answered while a
+render ran in parallel mode and the render finished; a Server killed hard
+with a render running and two model children resident left no `sd-cli`,
+`llama-server` or `hearthd` behind. The music piece did not run to its
+end: the Diffusers worker died with an access violation while loading the
+weight shards into RAM, twice, with 23 GB of the machine's 32 GB free and
+the 26.5 GiB the low-memory mode needs not there; the runner reported the
+exit with the worker's last line and left no Python process behind, which
+is the job shape doing its part, and the family's generation on the new
+runner is the one run this machine could not give. A request whose lyrics
+carried no section line of their own was refused by the worker's input
+check before any weight loaded.
+
 ## Remote approval — slice 3 verification (2026-09-21)
 
 Built: `awaiting_approval` and `denied` on the plan record; the contract

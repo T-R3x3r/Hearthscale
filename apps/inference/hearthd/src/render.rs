@@ -354,7 +354,7 @@ pub async fn worker(state: SharedState) {
                 JobState::Done
             }
             Err(e) => JobState::Failed {
-                error: format!("{e:#}"),
+                error: crate::fail::message(&e),
             },
         };
         match &final_state {
@@ -420,15 +420,24 @@ async fn run(state: &SharedState, id: &str) -> anyhow::Result<Vec<u8>> {
     let state = state.clone();
     let id = id.to_string();
     tokio::task::spawn_blocking(move || {
+        let cancel_state = state.clone();
+        let cancel_id = id.clone();
+        let progress_state = state.clone();
+        let progress_id = id.clone();
         crate::sd::generate(
             args,
+            move || cancel_state.renders.cancelled(&cancel_id),
             |pid| {
                 *state.renders.child.lock().unwrap() = Some((id.clone(), pid));
                 if state.renders.cancelled(&id) {
                     crate::supervise::kill(pid);
                 }
             },
-            |progress| state.renders.progress(&state, &id, progress),
+            move |progress| {
+                progress_state
+                    .renders
+                    .progress(&progress_state, &progress_id, progress)
+            },
         )
     })
     .await?

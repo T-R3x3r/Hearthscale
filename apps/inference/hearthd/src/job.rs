@@ -1,0 +1,101 @@
+//! The job shape: one engine process per request, run to its end on the
+//! calling thread. The process leads its own group and is recorded for
+//! the sweep, its stderr goes to the Server log, each line of its stdout
+//! goes to the caller, a cancel or a passed deadline ends it with its
+//! process tree, and a non-zero exit fails with the line that says why.
+//! What a family puts on the command line and reads from the output is
+//! that family's own.
+
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result};
+
+use crate::fail::fail;
+
+/// What the process wrote, as the tails of its two streams.
+pub struct Output {
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// Runs the process and waits for it. `cancelled` is read before the spawn
+/// and while the process runs; `on_spawn` receives the pid, so a cancel
+/// can end the process at once rather than at the next poll; `on_line`
+/// receives each line of stdout as it arrives.
+pub fn run(
+    engine: &str,
+    mut command: Command,
+    deadline: Option<Duration>,
+    cancelled: impl Fn() -> bool,
+    on_spawn: impl FnOnce(u32),
+    on_line: impl FnMut(&str) + Send + 'static,
+) -> Result<Output> {
+    if cancelled() {
+        return Err(fail("cancelled", format!("{engine} request was cancelled")));
+    }
+    crate::supervise::group(&mut command);
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .with_context(|| format!("starting {engine}"))?;
+    crate::supervise::adopt(&child);
+    let pid = child.id();
+    on_spawn(pid);
+    let stdout = child
+        .stdout
+        .take()
+        .with_context(|| format!("{engine} stdout"))?;
+    let stderr = child
+        .stderr
+        .take()
+        .with_context(|| format!("{engine} stderr"))?;
+    let label = engine.to_owned();
+    let out = std::thread::spawn(move || crate::diagnostics::relay(&label, stdout, on_line));
+    let label = engine.to_owned();
+    let err = std::thread::spawn(move || crate::diagnostics::relay(&label, stderr, |_| {}));
+    let started = Instant::now();
+    let waited = loop {
+        let timed_out = deadline.is_some_and(|limit| started.elapsed() > limit);
+        if cancelled() || timed_out {
+            crate::supervise::kill(pid);
+            let _ = child.wait();
+            break Err(if timed_out {
+                fail(
+                    "engine_failed",
+                    format!("{engine} did not finish within its deadline"),
+                )
+            } else {
+                fail("cancelled", format!("{engine} request was cancelled"))
+            });
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+            Err(error) => {
+                crate::supervise::kill(pid);
+                let _ = child.wait();
+                break Err(error.into());
+            }
+        }
+    };
+    crate::supervise::release(pid);
+    let stdout = out
+        .join()
+        .map_err(|_| anyhow::anyhow!("{engine} output reader failed"))?;
+    let stderr = err
+        .join()
+        .map_err(|_| anyhow::anyhow!("{engine} error reader failed"))?;
+    let status = waited?;
+    if !status.success() {
+        return Err(fail(
+            "engine_failed",
+            format!(
+                "{engine} exited with {status}: {}",
+                crate::diagnostics::reason(&format!("{stderr}\n{stdout}"))
+            ),
+        ));
+    }
+    Ok(Output { stdout, stderr })
+}

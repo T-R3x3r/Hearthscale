@@ -91,6 +91,15 @@ its engine row. Build labels combine the backend, runtime, OS, architecture and
 exact build ID; CUDA/ROCm versions come from the verified asset name or catalogue
 variant, not from the host driver. The current rows carry no release date.
 
+Every family runs in one of two shapes. llama.cpp is a server: one child
+started on a loopback port with a per-start key, driven over its own HTTP.
+stable-diffusion.cpp, whisper.cpp, sherpa-onnx and the Diffusers worker are
+jobs: `job.rs` runs one process per request — grouped, recorded for the
+sweep, stderr to the log, each stdout line to the family, a cancel or a
+passed deadline ending the process tree, a non-zero exit failing with the
+line that says why — and each family keeps only what it puts on the command
+line and reads from the output.
+
 - llama.cpp runs in router mode, with one managed child per loaded text,
   vision, embedding or reranking model. `hearthd` owns loading, idle expiry, pinning and eviction.
   Typed model settings become supported runtime options and generation

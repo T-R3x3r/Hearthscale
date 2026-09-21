@@ -23,3 +23,11 @@ pub fn fail(code: &'static str, message: impl Into<String>) -> anyhow::Error {
         message: message.into(),
     })
 }
+
+/// The words of a failure, without the code a coded one carries in front.
+pub fn message(error: &anyhow::Error) -> String {
+    match error.downcast_ref::<Fail>() {
+        Some(failure) => failure.message.clone(),
+        None => format!("{error:#}"),
+    }
+}

@@ -1,9 +1,8 @@
-//! The stable-diffusion.cpp engine: the selected `sd-cli` run once per
-//! render. No resident process — the model loads, renders, exits. Its
-//! sampling progress is read off its own output as it runs.
+//! The stable-diffusion.cpp family on the job shape: the selected `sd-cli`
+//! run once per render — the model loads, renders, exits — with its
+//! sampling progress read off its own output as it runs.
 
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 use anyhow::{Context, Result};
 
@@ -21,8 +20,9 @@ pub struct RenderArgs {
 /// blocking task.
 pub fn generate(
     args: RenderArgs,
+    cancelled: impl Fn() -> bool,
     on_spawn: impl FnOnce(u32),
-    mut on_progress: impl FnMut(f64),
+    mut on_progress: impl FnMut(f64) + Send + 'static,
 ) -> Result<Vec<u8>> {
     let out = std::env::temp_dir().join(format!(
         "hearthscale-render-{}.png",
@@ -30,7 +30,6 @@ pub fn generate(
     ));
     let input = &args.input;
     let mut command = std::process::Command::new(&args.exe);
-    crate::supervise::group(&mut command);
     let weight_arg = if args.files.iter().any(|(part, _)| part == "diffusion_model") {
         "--diffusion-model"
     } else {
@@ -71,7 +70,7 @@ pub fn generate(
     if !placements.is_empty() {
         command.arg("--backend").arg(placements.join(","));
     }
-    let mut child = command
+    command
         .current_dir(args.exe.parent().unwrap_or(Path::new(".")))
         .args([
             weight_arg,
@@ -90,40 +89,25 @@ pub fn generate(
             &input.steps.to_string(),
             "-s",
             &input.seed.to_string(),
-        ])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("spawning sd-cli")?;
-    crate::supervise::adopt(&child);
-    let pid = child.id();
-    on_spawn(pid);
-    let stderr = child.stderr.take().context("sd-cli stderr")?;
-    let errors = std::thread::spawn(move || {
-        crate::diagnostics::relay("stable-diffusion.cpp", stderr, |_| {})
-    });
+        ]);
     // Progress lines look like `|=====>    | 6/20 - 4.9it/s`, separated by
     // carriage returns while a bar is redrawn. Loading draws bars of its
     // own in MB/s whose totals can equal the step count; only the bar in
     // iterations counting the sampling steps is progress.
-    let stdout = child.stdout.take().context("sd-cli stdout")?;
-    let output = crate::diagnostics::relay("stable-diffusion.cpp", stdout, |line| {
-        if let Some(fraction) = progress_of(line, input.steps) {
-            on_progress(fraction);
-        }
-    });
-    let status = child.wait();
-    let stderr = errors.join().unwrap_or_default();
-    crate::supervise::release(pid);
-    let png = match status {
-        Ok(status) if status.success() => std::fs::read(&out).context("reading the rendered image"),
-        Ok(status) => Err(anyhow::anyhow!(
-            "sd-cli exited with {status}: {}\n{}",
-            output.trim(),
-            stderr.trim()
-        )),
-        Err(error) => Err(error).context("waiting for sd-cli"),
-    };
+    let steps = input.steps;
+    let finished = crate::job::run(
+        "stable-diffusion.cpp",
+        command,
+        None,
+        cancelled,
+        on_spawn,
+        move |line| {
+            if let Some(fraction) = progress_of(line, steps) {
+                on_progress(fraction);
+            }
+        },
+    );
+    let png = finished.and_then(|_| std::fs::read(&out).context("reading the rendered image"));
     let _ = std::fs::remove_file(&out);
     png
 }

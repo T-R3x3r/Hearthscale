@@ -16,6 +16,7 @@ pub mod gguf;
 pub mod grants;
 pub mod huggingface;
 pub mod iroh_srv;
+pub mod job;
 pub mod knocks;
 pub mod library;
 pub mod link;

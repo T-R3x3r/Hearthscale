@@ -176,15 +176,17 @@ async fn execute(mut command: tokio::process::Command, operation: &str) -> Resul
     Ok(())
 }
 
+/// Runs the worker once for one request: the request as a file, the
+/// audio as a file, progress and phase as JSON lines on stdout. Blocks on
+/// the child; call it from a blocking task.
 pub fn generate(
     spec: &EngineSpec,
     mut request: serde_json::Value,
+    cancelled: impl Fn() -> bool,
     on_spawn: impl FnOnce(u32),
-    mut on_progress: impl FnMut(f64),
-    mut on_phase: impl FnMut(&str),
+    mut on_progress: impl FnMut(f64) + Send + 'static,
+    mut on_phase: impl FnMut(&str) + Send + 'static,
 ) -> Result<Vec<u8>> {
-    use std::io::BufRead;
-    use std::process::Stdio;
     let folder = tempfile::Builder::new()
         .prefix("hearthscale-music-")
         .tempdir()?;
@@ -193,31 +195,24 @@ pub fn generate(
     let input = folder.path().join("request.json");
     std::fs::write(&input, serde_json::to_vec(&request)?)?;
     let mut command = std::process::Command::new(crate::engines::binary(spec));
-    crate::supervise::group(&mut command);
-    let mut child = command
-        .args(["-I", "-c", WORKER])
-        .arg(input)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .context("Starting Diffusers")?;
-    let pid = child.id();
-    crate::supervise::adopt(&child);
-    on_spawn(pid);
-    let stderr = child.stderr.take().context("Diffusers stderr")?;
-    let errors = std::thread::spawn(move || crate::diagnostics::relay("diffusers", stderr, |_| {}));
-    let mut worker_error = None;
-    let result = (|| -> Result<std::process::ExitStatus> {
-        let stdout = child.stdout.take().context("Diffusers stdout")?;
-        for line in std::io::BufReader::new(stdout).lines() {
-            let line = line?;
-            if let Ok(value) = serde_json::from_str::<serde_json::Value>(&line) {
+    command.args(["-I", "-c", WORKER]).arg(input);
+    // The worker names its own failure on a JSON line before it exits,
+    // which is a better account than the exit code.
+    let worker_error = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+    let reported = worker_error.clone();
+    let finished = crate::job::run(
+        "diffusers",
+        command,
+        None,
+        cancelled,
+        on_spawn,
+        move |line| {
+            if let Ok(value) = serde_json::from_str::<serde_json::Value>(line) {
                 if let Some(phase) = value["phase"].as_str() {
                     on_phase(phase);
                 }
                 if let Some(error) = value["error"].as_str() {
-                    worker_error = Some(error.chars().take(4096).collect::<String>());
+                    *reported.lock().unwrap() = Some(error.chars().take(4096).collect());
                 }
                 if let Some(progress) = value["progress"]
                     .as_f64()
@@ -226,24 +221,16 @@ pub fn generate(
                     on_progress(progress);
                 }
             }
-        }
-        Ok(child.wait()?)
-    })();
-    if result.is_err() {
-        crate::supervise::kill(pid);
-        let _ = child.wait();
-    }
-    let error = errors.join().unwrap_or_default();
-    crate::supervise::release(pid);
-    let status = result?;
-    if !status.success() {
-        anyhow::bail!(
-            "Diffusers failed: {}",
-            worker_error.unwrap_or_else(|| format!(
-                "The music worker exited with {status}: {}",
-                crate::diagnostics::reason(&error)
-            ))
-        );
+        },
+    );
+    if let Err(error) = finished {
+        let named = worker_error.lock().unwrap().take();
+        return Err(match named {
+            Some(reason) => {
+                crate::fail::fail("engine_failed", format!("Diffusers failed: {reason}"))
+            }
+            None => error,
+        });
     }
     anyhow::ensure!(
         std::fs::metadata(&output)?.len() <= 64 * 1024 * 1024,
