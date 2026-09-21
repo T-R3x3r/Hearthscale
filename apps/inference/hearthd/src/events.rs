@@ -13,6 +13,9 @@ use crate::knocks::Knock;
 pub enum LocalEvent {
     #[serde(rename = "peer/knock")]
     PeerKnock { knock: Knock },
+    /// A plan record was written or removed; readers fetch the plans.
+    #[serde(rename = "plan/changed")]
+    PlanChanged { digest: String },
 }
 
 pub struct Events {

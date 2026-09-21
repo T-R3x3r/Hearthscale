@@ -35,7 +35,7 @@ Four decisions, each recorded in the plan under its own dated heading:
   package needed.
 - **One plan record, and the receipt is its `ready` state.** A JSON file per
   plan digest, written by atomic replacement, whose `state` moves through
-  prepared, awaiting approval, approved, installing, ready, failed, cancelled,
+  prepared, awaiting approval, installing, ready, failed, cancelled,
   denied and expired. Downloads and engine installs stay in the durable paths
   they have; nothing is reference-counted; uninstall deletes the owner's
   records and no file. The draft's ledger, receipt documents, owner references

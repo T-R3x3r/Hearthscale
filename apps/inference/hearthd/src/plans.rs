@@ -1,0 +1,623 @@
+//! Installation plans: one record per plan, named by its digest, kept as
+//! a file under the plans directory and moved through its states here
+//! and nowhere else. A plan names a model to download and the runtime
+//! that will run it, with the runtime's install as part of the plan when
+//! this machine lacks it. Resolution reads snapshots and decides; the
+//! downloads and installs themselves are the library's and the engine
+//! set's existing work, which a plan starts and then watches.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::engines::{self, Compat, EngineSpec, Engines, Status};
+use crate::events::LocalEvent;
+use crate::fail::fail;
+use crate::library::{self, ModelRecord};
+use crate::paths;
+use crate::state::SharedState;
+
+/// How long a prepared plan waits for its approval.
+const PREPARED_FOR: Duration = Duration::from_secs(60 * 60);
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Owner {
+    /// The user's own library: an install made from Explore.
+    Library,
+}
+
+/// Whether the runtime will run here: verified by its survey when it is
+/// installed, declared by its manifest for this platform when it is not.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Compatibility {
+    pub state: Compat,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub verified: bool,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cost {
+    /// Bytes the plan fetches: the model's files not yet on disk, less
+    /// what their part files hold, and the runtime's archives.
+    pub fetch_bytes: u64,
+    /// Bytes the plan leaves on disk once complete.
+    pub store_bytes: u64,
+    /// Bytes of the model already on disk that the plan keeps.
+    pub reused_bytes: u64,
+    /// Free bytes of the data root when the plan was prepared.
+    pub free_bytes: u64,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum PlanState {
+    Prepared,
+    Installing,
+    Ready { probe: Status },
+    Failed { reason: String },
+    Cancelled,
+    Expired,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Plan {
+    pub digest: String,
+    pub owner: Owner,
+    /// The principal the channel named when the plan was prepared.
+    pub requester: String,
+    /// The endpoint id of the Server the plan installs on.
+    pub target: String,
+    pub runtime: EngineSpec,
+    /// Whether the plan installs the runtime, or only uses it.
+    pub install: bool,
+    pub compatibility: Compatibility,
+    pub model: ModelRecord,
+    pub cost: Cost,
+    #[serde(flatten)]
+    pub state: PlanState,
+    pub expires_at: u64,
+    pub created_at: u64,
+    pub updated_at: u64,
+}
+
+/// A file as the plan identity names it: its path and its digest.
+type FileIdentity<'a> = (&'a str, Option<&'a str>);
+
+/// What names a plan: the owner, the target, the runtime's build and
+/// archive digests, and the model's source revision and file digests.
+/// Two preparations of the same work on the same Server share a digest.
+#[derive(Serialize)]
+struct Identity<'a> {
+    owner: &'a Owner,
+    target: &'a str,
+    runtime: (&'a str, &'a str, Vec<&'a str>),
+    model: (&'a str, &'a str, &'a str, Vec<FileIdentity<'a>>),
+}
+
+fn digest(owner: &Owner, target: &str, runtime: &EngineSpec, model: &ModelRecord) -> String {
+    let identity = Identity {
+        owner,
+        target,
+        runtime: (
+            &runtime.name,
+            &runtime.build,
+            runtime.assets.iter().map(|a| a.sha256.as_str()).collect(),
+        ),
+        model: (
+            &model.id,
+            &model.source.repo,
+            &model.source.revision,
+            model
+                .files
+                .iter()
+                .map(|f| (f.path.as_str(), f.sha256.as_deref()))
+                .collect(),
+        ),
+    };
+    let bytes = serde_json::to_vec(&identity).expect("a plan identity serialises");
+    hex::encode(Sha256::digest(bytes))
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn file(digest: &str) -> std::path::PathBuf {
+    paths::plans_dir().join(format!("{digest}.json"))
+}
+
+/// Every plan on disk. A record that does not parse is logged and left
+/// where it is; it is never read as an empty installation.
+pub fn read_all() -> BTreeMap<String, Plan> {
+    let mut plans = BTreeMap::new();
+    let Ok(entries) = std::fs::read_dir(paths::plans_dir()) else {
+        return plans;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().is_none_or(|ext| ext != "json") {
+            continue;
+        }
+        match std::fs::read(&path)
+            .map_err(anyhow::Error::from)
+            .and_then(|bytes| serde_json::from_slice::<Plan>(&bytes).map_err(Into::into))
+        {
+            Ok(plan) => {
+                plans.insert(plan.digest.clone(), plan);
+            }
+            Err(error) => tracing::error!("plan {} does not read: {error:#}", path.display()),
+        }
+    }
+    plans
+}
+
+/// The bytes a model's files still need: every file not yet on disk,
+/// less what its part file already holds.
+pub fn needed_bytes(model: &ModelRecord) -> u64 {
+    model
+        .files
+        .iter()
+        .filter(|f| !library::file_path(&model.id, f).exists())
+        .map(|f| {
+            let part = library::part_path(f)
+                .and_then(|path| path.metadata().ok())
+                .map(|m| m.len())
+                .unwrap_or(0);
+            f.size_bytes.saturating_sub(part)
+        })
+        .sum()
+}
+
+/// The runtime that runs a model here and whether it must be installed:
+/// the selected build of the model's engine kind, else the build this
+/// host takes by default. A build on disk that the survey found unusable
+/// refuses rather than being swapped for another, and a kind with no
+/// build published for this host refuses with the platform it needs.
+fn resolve(model: &ModelRecord, engines: &Engines) -> Result<(EngineSpec, bool, Compatibility)> {
+    let (platform, arch) = engines::host();
+    let row = engines
+        .selected_row(&model.engine)
+        .filter(|row| engines::ensure_host(&row.spec).is_ok())
+        .or_else(|| {
+            engines
+                .rows
+                .iter()
+                .filter(|r| r.spec.engine == model.engine && engines::ensure_host(&r.spec).is_ok())
+                .find(|r| r.spec.is_default)
+        })
+        .ok_or_else(|| {
+            fail(
+                "engine_absent",
+                format!(
+                    "No {} build is published for {platform} {arch}, which this model needs",
+                    model.engine
+                ),
+            )
+        })?;
+    if !row.installed {
+        return Ok((
+            row.spec.clone(),
+            true,
+            Compatibility {
+                state: Compat::Compatible,
+                reason: None,
+                verified: false,
+            },
+        ));
+    }
+    if row.status.state != Compat::Compatible {
+        return Err(fail(
+            "engine_failed",
+            format!(
+                "{} is installed but not usable on this computer: {}",
+                row.spec.name,
+                row.status.reason.as_deref().unwrap_or("its survey failed")
+            ),
+        ));
+    }
+    Ok((
+        row.spec.clone(),
+        false,
+        Compatibility {
+            state: Compat::Compatible,
+            reason: None,
+            verified: true,
+        },
+    ))
+}
+
+/// Records a plan, under the lock every writer takes, so a transition
+/// that read the record sees no other write between its read and its own.
+fn write(state: &SharedState, plans: &mut BTreeMap<String, Plan>, plan: Plan) -> Result<Plan> {
+    crate::atomic::write_json(&file(&plan.digest), &plan)?;
+    plans.insert(plan.digest.clone(), plan.clone());
+    state.events.local(LocalEvent::PlanChanged {
+        digest: plan.digest.clone(),
+    });
+    Ok(plan)
+}
+
+/// Moves a plan into a state and records it, answering the record. The
+/// move happens only from a state `from` accepts; a worker whose plan was
+/// cancelled or decided otherwise while it ran is refused here and writes
+/// nothing.
+fn transition(
+    state: &SharedState,
+    digest: &str,
+    from: impl Fn(&PlanState) -> bool,
+    next: PlanState,
+) -> Result<Plan> {
+    let mut plans = state.plans.lock().unwrap();
+    let mut plan = plans
+        .get(digest)
+        .cloned()
+        .ok_or_else(|| fail("model_unknown", format!("no plan {digest}")))?;
+    if !from(&plan.state) {
+        return Err(fail(
+            "invalid_request",
+            "This plan moved on while the change was under way",
+        ));
+    }
+    plan.state = next;
+    plan.updated_at = unix_now();
+    write(state, &mut plans, plan)
+}
+
+fn prepared(state: &PlanState) -> bool {
+    matches!(state, PlanState::Prepared)
+}
+
+fn installing(state: &PlanState) -> bool {
+    matches!(state, PlanState::Installing)
+}
+
+/// Every plan, with prepared plans past their expiry marked expired.
+pub fn list(state: &SharedState) -> Vec<Plan> {
+    let now = unix_now();
+    let expired: Vec<String> = state
+        .plans
+        .lock()
+        .unwrap()
+        .values()
+        .filter(|p| matches!(p.state, PlanState::Prepared) && p.expires_at <= now)
+        .map(|p| p.digest.clone())
+        .collect();
+    for digest in expired {
+        if let Err(error) = transition(state, &digest, prepared, PlanState::Expired) {
+            tracing::error!("plan {digest}: recording expiry failed: {error:#}");
+        }
+    }
+    let mut plans: Vec<Plan> = state.plans.lock().unwrap().values().cloned().collect();
+    plans.sort_by_key(|plan| std::cmp::Reverse(plan.created_at));
+    plans
+}
+
+/// Resolves a model against this machine and records the plan in
+/// `prepared`, without writing a byte of it. A plan for the same work
+/// that is already under way or done is answered as it stands.
+pub fn prepare(state: &SharedState, requester: &str, model: ModelRecord) -> Result<Plan> {
+    library::validate(&model)?;
+    if library::present(&model) {
+        return Err(fail(
+            "invalid_request",
+            format!("{} is already installed", model.id),
+        ));
+    }
+    let (runtime, install, compatibility) = {
+        let engines = state.engines.lock().unwrap();
+        resolve(&model, &engines)?
+    };
+    let owner = Owner::Library;
+    let target = state.endpoint_id.to_string();
+    let digest = digest(&owner, &target, &runtime, &model);
+    if let Some(existing) = state.plans.lock().unwrap().get(&digest) {
+        if matches!(
+            existing.state,
+            PlanState::Installing | PlanState::Ready { .. }
+        ) {
+            return Ok(existing.clone());
+        }
+    }
+    let model_total: u64 = model.files.iter().map(|f| f.size_bytes).sum();
+    let model_needed = needed_bytes(&model);
+    let runtime_bytes = if install {
+        engines::fetch_bytes(&runtime)
+    } else {
+        0
+    };
+    let now = unix_now();
+    let mut plans = state.plans.lock().unwrap();
+    write(
+        state,
+        &mut plans,
+        Plan {
+            digest,
+            owner,
+            requester: requester.to_owned(),
+            target,
+            runtime,
+            install,
+            compatibility,
+            cost: Cost {
+                fetch_bytes: model_needed + runtime_bytes,
+                store_bytes: model_total + runtime_bytes,
+                reused_bytes: model_total - model_needed.min(model_total),
+                free_bytes: fs4::available_space(paths::data_dir()).unwrap_or(0),
+            },
+            model,
+            state: PlanState::Prepared,
+            expires_at: now + PREPARED_FOR.as_secs(),
+            created_at: now,
+            updated_at: now,
+        },
+    )
+}
+
+/// Commits a prepared plan, or retries a failed one: the host is checked
+/// again, the runtime's install and the model's download start, and the
+/// plan is `installing` until both have landed and the runtime's survey
+/// has passed. An expired plan refuses; preparing again is the way back.
+pub async fn approve(state: &SharedState, digest: &str) -> Result<Plan> {
+    let plan = state
+        .plans
+        .lock()
+        .unwrap()
+        .get(digest)
+        .cloned()
+        .ok_or_else(|| fail("model_unknown", format!("no plan {digest}")))?;
+    match plan.state {
+        PlanState::Prepared if plan.expires_at <= unix_now() => {
+            transition(state, digest, prepared, PlanState::Expired)?;
+            return Err(fail(
+                "invalid_request",
+                "This plan has expired; prepare it again",
+            ));
+        }
+        PlanState::Prepared | PlanState::Failed { .. } => {}
+        PlanState::Installing | PlanState::Ready { .. } => return Ok(plan),
+        PlanState::Cancelled | PlanState::Expired => {
+            return Err(fail(
+                "invalid_request",
+                "This plan is no longer open; prepare it again",
+            ))
+        }
+    }
+    engines::ensure_host(&plan.runtime)?;
+    let needed = needed_bytes(&plan.model)
+        + if plan.install && !engines::binary(&plan.runtime).is_file() {
+            engines::fetch_bytes(&plan.runtime)
+        } else {
+            0
+        };
+    match fs4::available_space(paths::data_dir()) {
+        Ok(free) if free < needed => {
+            return Err(fail(
+                "disk_full",
+                format!("This plan needs {needed} bytes; {free} free"),
+            ))
+        }
+        _ => {}
+    }
+    let plan = transition(
+        state,
+        digest,
+        |from| matches!(from, PlanState::Prepared | PlanState::Failed { .. }),
+        PlanState::Installing,
+    )?;
+    if plan.install {
+        state.request_engine(plan.runtime.clone())?;
+    }
+    state.start_download(plan.model.clone())?;
+    let st = state.clone();
+    let digest = digest.to_owned();
+    tokio::spawn(async move { watch(st, digest).await });
+    Ok(plan)
+}
+
+/// Withdraws a plan. The record is cancelled first, so the watcher that
+/// wakes on the stopped download finds nothing to decide; the download
+/// then stops at its next chunk and keeps its part files. A runtime
+/// install under way finishes, since an archive half extracted is
+/// nothing, but it is no longer wanted at the next start.
+pub fn cancel(state: &SharedState, digest: &str) -> Result<Plan> {
+    let plan = state
+        .plans
+        .lock()
+        .unwrap()
+        .get(digest)
+        .cloned()
+        .ok_or_else(|| fail("model_unknown", format!("no plan {digest}")))?;
+    let was_installing = match plan.state {
+        PlanState::Prepared => false,
+        PlanState::Installing => true,
+        _ => return Ok(plan),
+    };
+    let plan = transition(
+        state,
+        digest,
+        |from| matches!(from, PlanState::Prepared | PlanState::Installing),
+        PlanState::Cancelled,
+    )?;
+    if was_installing {
+        if !library::present(&plan.model) {
+            state.cancel_pull(&plan.model.id)?;
+        }
+        if plan.install {
+            let mut engines = state.engines.lock().unwrap();
+            if engines
+                .wanted
+                .remove(&engines::selection_name(&plan.runtime))
+            {
+                engines.save()?;
+            }
+        }
+    }
+    Ok(plan)
+}
+
+/// Removes a plan's record. What it installed stays in the library.
+pub fn discard(state: &SharedState, digest: &str) -> Result<()> {
+    let mut plans = state.plans.lock().unwrap();
+    if plans.remove(digest).is_none() {
+        return Err(fail("model_unknown", format!("no plan {digest}")));
+    }
+    match std::fs::remove_file(file(digest)) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
+    state.events.local(LocalEvent::PlanChanged {
+        digest: digest.to_owned(),
+    });
+    Ok(())
+}
+
+/// Picks up every plan that was installing when the daemon last ran. The
+/// downloads and installs resume through their own records; the watcher
+/// follows them again.
+pub fn resume(state: &SharedState) {
+    let installing: Vec<String> = state
+        .plans
+        .lock()
+        .unwrap()
+        .values()
+        .filter(|p| matches!(p.state, PlanState::Installing))
+        .map(|p| p.digest.clone())
+        .collect();
+    for digest in installing {
+        let st = state.clone();
+        tokio::spawn(async move { watch(st, digest).await });
+    }
+}
+
+enum Progress {
+    Waiting,
+    Done(Status),
+    Failed(String),
+}
+
+/// Where the runtime's install stands: the survey it passed, the reason
+/// it failed, or still under way.
+fn runtime_progress(state: &SharedState, plan: &Plan) -> Progress {
+    let engines = state.engines.lock().unwrap();
+    let name = engines::selection_name(&plan.runtime);
+    let Some(row) = engines
+        .rows
+        .iter()
+        .find(|r| engines::selection_name(&r.spec) == name)
+    else {
+        return Progress::Failed(format!("{name} is no longer in the runtime catalogue"));
+    };
+    if row.installing.is_some() {
+        return Progress::Waiting;
+    }
+    if !row.installed {
+        return match &row.install_error {
+            Some(error) => Progress::Failed(error.clone()),
+            None if engines.wanted.contains(&name) => Progress::Waiting,
+            None => Progress::Failed(format!("{name} was removed before it finished installing")),
+        };
+    }
+    if row.status.state != Compat::Compatible {
+        return Progress::Failed(format!(
+            "{} installed but is not usable on this computer: {}",
+            row.spec.name,
+            row.status.reason.as_deref().unwrap_or("its survey failed")
+        ));
+    }
+    if plan.model.engine == "diffusers" {
+        if let Err(error) = pipeline_supported(&plan.model, row.supported_values.get("pipelines")) {
+            return Progress::Failed(error.to_string());
+        }
+    }
+    Progress::Done(row.status.clone())
+}
+
+/// A Diffusers model runs only when the installed runtime exports the
+/// pipeline class its own index names.
+fn pipeline_supported(model: &ModelRecord, pipelines: Option<&Vec<String>>) -> Result<()> {
+    let index =
+        library::asset_path(model, "pipeline").context("The model has no pipeline index")?;
+    let index: serde_json::Value = serde_json::from_slice(&std::fs::read(index)?)?;
+    let class = index["_class_name"]
+        .as_str()
+        .context("The pipeline index names no pipeline class")?;
+    anyhow::ensure!(
+        pipelines.is_some_and(|names| names.iter().any(|name| name == class)),
+        "The installed runtime has no {class} pipeline"
+    );
+    Ok(())
+}
+
+/// Where the model's download stands.
+fn model_progress(state: &SharedState, plan: &Plan) -> Progress {
+    let Some(model) = state.model(&plan.model.id) else {
+        return Progress::Failed(format!("{} left the library", plan.model.id));
+    };
+    if library::present(&model) {
+        return Progress::Done(Status {
+            state: Compat::Compatible,
+            reason: None,
+        });
+    }
+    let runtime = state.runtime.lock().unwrap();
+    match runtime.get(&model.id) {
+        Some(r) if r.downloading.is_some() => Progress::Waiting,
+        Some(r) if r.failed.is_some() => Progress::Failed(r.failed.clone().unwrap_or_default()),
+        _ if state.download_paused(&model.id) => {
+            Progress::Failed("The download was paused in My models".to_owned())
+        }
+        _ => Progress::Waiting,
+    }
+}
+
+/// Follows a plan's runtime install and model download until both have
+/// landed, then records the outcome. A plan cancelled meanwhile is left
+/// as it is.
+async fn watch(state: SharedState, digest: String) {
+    let mut events = state.events.control.subscribe();
+    loop {
+        let Some(plan) = state.plans.lock().unwrap().get(&digest).cloned() else {
+            return;
+        };
+        if !matches!(plan.state, PlanState::Installing) {
+            return;
+        }
+        let outcome = match (
+            model_progress(&state, &plan),
+            runtime_progress(&state, &plan),
+        ) {
+            (Progress::Failed(reason), _) | (_, Progress::Failed(reason)) => {
+                Some(PlanState::Failed { reason })
+            }
+            (Progress::Done(_), Progress::Done(probe)) => Some(PlanState::Ready { probe }),
+            _ => None,
+        };
+        if let Some(next) = outcome {
+            let ready = matches!(next, PlanState::Ready { .. });
+            match transition(&state, &digest, installing, next) {
+                Ok(_) if ready => state.adopt_runtime(&plan.runtime).await,
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::info!("plan {digest}: outcome not recorded: {error:#}");
+                }
+            }
+            return;
+        }
+        match events.recv().await {
+            Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+        }
+    }
+}

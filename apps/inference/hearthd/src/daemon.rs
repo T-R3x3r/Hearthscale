@@ -76,6 +76,7 @@ pub async fn start() -> Result<Daemon> {
         });
     }
     state.resume_downloads()?;
+    crate::plans::resume(&state);
     let st = state.clone();
     tokio::spawn(async move {
         loop {

@@ -39,7 +39,8 @@ export interface DirectoryDevice {
   self: boolean;
 }
 
-export interface EngineRow {
+/** One runtime build as the engine set names it. */
+export interface RuntimeSpec {
   name: string;
   engine: string;
   build: string;
@@ -52,6 +53,9 @@ export interface EngineRow {
   platform: string;
   formats: string[];
   roles: string[];
+}
+
+export interface EngineRow extends RuntimeSpec {
   installed: boolean;
   /** What an install would download here. */
   fetchBytes: number;
@@ -64,6 +68,32 @@ export interface EngineSet {
   engines: EngineRow[];
   /** Engine kind -> `<name>@<build>`. */
   selected: Record<string, string>;
+}
+
+/** One installation plan, as `GET /local/plans` lists it: the model it
+ *  downloads, the runtime that runs it, and where the work stands. */
+export interface Plan {
+  digest: string;
+  owner: { kind: 'library' };
+  requester: string;
+  target: string;
+  runtime: RuntimeSpec;
+  install: boolean;
+  compatibility: { state: string; reason?: string; verified: boolean };
+  model: {
+    id: string;
+    name: string;
+    role: string;
+    engine: string;
+    quantization: string;
+    files: { path: string; part: string; sizeBytes: number }[];
+  };
+  cost: { fetchBytes: number; storeBytes: number; reusedBytes: number; freeBytes: number };
+  state: 'prepared' | 'installing' | 'ready' | 'failed' | 'cancelled' | 'expired';
+  reason?: string;
+  expiresAt: number;
+  createdAt: number;
+  updatedAt: number;
 }
 
 /** A render that has not ended, as `GET /control/renders` lists it. */
@@ -184,6 +214,45 @@ export const formatLabel = (format: string): string =>
     diffusers: 'Diffusers',
     ckpt: 'Checkpoint',
   })[format] ?? format.toUpperCase();
+
+export const runtimeName = (engine: string) => (engine === 'diffusers' ? 'Diffusers' : engine);
+
+export const accelerationName = (framework: string) =>
+  ({ cpu: 'CPU', none: 'CPU', cuda: 'CUDA', vulkan: 'Vulkan', metal: 'Metal', rocm: 'ROCm' })[
+    framework.toLowerCase()
+  ] ?? framework;
+
+/** A build named whole: acceleration and its version where the archive's
+ *  name states one, runtime, operating system, architecture and release. */
+export function buildLabel(runtime: RuntimeSpec): string {
+  let acceleration = accelerationName(runtime.gpu.framework);
+  if (acceleration === 'CUDA' || acceleration === 'ROCm') {
+    const names = [
+      ...runtime.assets.map((asset) => new URL(asset.url).pathname.split('/').at(-1) ?? ''),
+      runtime.name,
+    ];
+    const pattern =
+      acceleration === 'CUDA'
+        ? /(?:cuda[-_]?|cu)(\d+(?:\.\d+)*)(?=[-_.]|$)/i
+        : /rocm[-_]?(\d+(?:\.\d+)*)(?=[-_.]|$)/i;
+    const version = names.map((name) => pattern.exec(name)?.[1]).find(Boolean);
+    if (version) {
+      const readable =
+        acceleration === 'CUDA' && /^\d{3}$/.test(version)
+          ? `${version.slice(0, -1)}.${version.slice(-1)}`
+          : version;
+      acceleration += ` ${readable}`;
+    }
+  }
+  return `${acceleration} ${runtimeName(runtime.engine)} (${hostLabel(runtime)}), ${runtime.build}`;
+}
+
+/** The operating system and architecture a build is made for. */
+export function hostLabel(runtime: { platform: string; cpu: { arch: string } }): string {
+  const os =
+    { win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[runtime.platform] ?? runtime.platform;
+  return `${os} ${runtime.cpu.arch === 'arm64' ? 'ARM64' : runtime.cpu.arch}`;
+}
 
 export const roleLabel = (role: string): string =>
   ({

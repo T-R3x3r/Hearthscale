@@ -39,6 +39,7 @@ import type {
   Account,
   DaemonSettings,
   EngineSet,
+  Plan,
   Host,
   LibraryFiles,
   RenderRow,
@@ -82,6 +83,7 @@ export function App() {
   const [surfaces, setSurfaces] = useState<SurfaceRow[]>([]);
   const [account, setAccount] = useState<Account>({ linked: false, linking: null });
   const [engines, setEngines] = useState<EngineSet>({ engines: [], selected: {} });
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [renders, setRenders] = useState<RenderRow[]>([]);
   const [settings, setSettings] = useState<DaemonSettings | null>(null);
   const [page, setPage] = useState<string>('models');
@@ -143,7 +145,7 @@ export function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [h, m, s, a, e, r, c, i] = await Promise.all([
+      const [h, m, s, a, e, r, c, i, p] = await Promise.all([
         get<Host>('/local/host'),
         get<ModelCatalog>('/control/models'),
         get<SurfaceRow[]>('/local/surfaces'),
@@ -152,7 +154,9 @@ export function App() {
         get<RenderRow[]>('/control/renders'),
         get<DaemonSettings>('/local/settings'),
         get<LibraryFiles>('/local/models/installed'),
+        get<{ plans: Plan[] }>('/local/plans'),
       ]);
+      setPlans(p.plans);
       setHost(h);
       setModels(m.models);
       setInstalledIds(i.ids);
@@ -432,6 +436,7 @@ export function App() {
               <ExplorePage
                 host={host}
                 models={models}
+                plans={plans}
                 installedIds={installedIds}
                 pendingIds={pendingIds}
                 onChanged={() => void refresh()}

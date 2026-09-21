@@ -69,6 +69,11 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/engines/select", post(local_engines_select))
         .route("/local/engines/refresh", post(local_engines_refresh))
         .route("/local/engines/remove", post(local_engines_remove))
+        .route("/local/plans", get(local_plans))
+        .route("/local/plans/prepare", post(local_plans_prepare))
+        .route("/local/plans/{digest}/approve", post(local_plans_approve))
+        .route("/local/plans/{digest}/cancel", post(local_plans_cancel))
+        .route("/local/plans/{digest}", delete(local_plans_discard))
         .route("/local/models/load", post(local_models_load))
         .route("/local/models/installed", get(local_models_installed))
         .route("/local/models/unload", post(local_models_unload))
@@ -222,7 +227,7 @@ async fn local_models_import(
             Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
         };
     let _plan = state.residency.lock().await;
-    if let Err(e) = ensure_space(&model) {
+    if let Err(e) = crate::state::ensure_space(&model) {
         return refuse(e);
     }
     let id = model.id.clone();
@@ -421,54 +426,17 @@ async fn local_model_pack_pull(
 
 async fn start_model_pull(state: &SharedState, model: crate::library::ModelRecord) -> Response {
     let _plan = state.residency.lock().await;
-    if crate::library::present(&model) {
-        return row_of(state, &model.id, StatusCode::OK).await;
-    }
-    if state
-        .runtime
-        .lock()
-        .unwrap()
-        .get(&model.id)
-        .is_some_and(|r| r.downloading.is_some())
-    {
-        return row_of(state, &model.id, StatusCode::ACCEPTED).await;
-    }
-    if let Err(e) = ensure_space(&model) {
-        return refuse(e);
-    }
     let id = model.id.clone();
-    if let Err(e) = state.pull(model) {
+    let present = crate::library::present(&model);
+    if let Err(e) = state.start_download(model) {
         return refuse(e);
     }
-    row_of(state, &id, StatusCode::ACCEPTED).await
-}
-
-/// Refuses a pull the models directory has no room for: every file not
-/// yet on disk, less the bytes its part file already holds, must fit.
-fn ensure_space(model: &crate::library::ModelRecord) -> anyhow::Result<()> {
-    let needed: u64 = if model.source.kind == "local" {
-        model.files.iter().map(|file| file.size_bytes).sum()
+    let status = if present {
+        StatusCode::OK
     } else {
-        model
-            .files
-            .iter()
-            .filter(|f| !crate::library::file_path(&model.id, f).exists())
-            .map(|f| {
-                let part = crate::library::part_path(f)
-                    .and_then(|path| path.metadata().ok())
-                    .map(|m| m.len())
-                    .unwrap_or(0);
-                f.size_bytes.saturating_sub(part)
-            })
-            .sum()
+        StatusCode::ACCEPTED
     };
-    match fs4::available_space(crate::paths::models_dir()) {
-        Ok(free) if free < needed => Err(fail(
-            "disk_full",
-            format!("{} needs {needed} bytes; {free} free", model.id),
-        )),
-        _ => Ok(()),
-    }
+    row_of(state, &id, status).await
 }
 
 /// Stops a running download. Its part files stay, so the next pull of the
@@ -1013,57 +981,84 @@ async fn local_engines_install(
     State(state): State<SharedState>,
     Json(pick): Json<EngineRef>,
 ) -> Response {
-    let spec = {
-        let mut engines = state.engines.lock().unwrap();
-        let Some(row) = engines
-            .rows
-            .iter_mut()
-            .find(|r| crate::engines::selection_name(&r.spec) == pick.name)
-        else {
-            return error(
-                StatusCode::NOT_FOUND,
-                anyhow::anyhow!("no engine named {}", pick.name),
-            );
-        };
-        if let Err(e) = crate::engines::ensure_host(&row.spec) {
-            return error(StatusCode::BAD_REQUEST, e);
-        }
-        if row.installing.is_some() {
-            return StatusCode::ACCEPTED.into_response();
-        }
-        if row.installed {
-            return StatusCode::NO_CONTENT.into_response();
-        }
-        let previous_error = row.install_error.take();
-        row.installing = Some(crate::engines::Progress {
-            received_bytes: 0,
-            total_bytes: crate::engines::fetch_bytes(&row.spec),
-            phase: None,
-        });
-        let spec = row.spec.clone();
-        let key = crate::engines::selection_name(&spec);
-        let added = engines.wanted.insert(key.clone());
-        if let Err(e) = engines.save() {
-            if added {
-                engines.wanted.remove(&key);
-            }
-            if let Some(row) = engines
-                .rows
-                .iter_mut()
-                .find(|row| crate::engines::selection_name(&row.spec) == key)
-            {
-                row.installing = None;
-                row.install_error = previous_error;
-            }
-            return error(StatusCode::INTERNAL_SERVER_ERROR, e);
-        }
-        spec
+    let spec = state
+        .engines
+        .lock()
+        .unwrap()
+        .rows
+        .iter()
+        .find(|r| crate::engines::selection_name(&r.spec) == pick.name)
+        .map(|r| r.spec.clone());
+    let Some(spec) = spec else {
+        return error(
+            StatusCode::NOT_FOUND,
+            anyhow::anyhow!("no engine named {}", pick.name),
+        );
     };
-    let st = state.clone();
-    tokio::spawn(async move {
-        st.install_engine(spec).await;
-    });
-    StatusCode::ACCEPTED.into_response()
+    match state.request_engine(spec) {
+        Ok(()) => StatusCode::ACCEPTED.into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+/// The plan for a Hugging Face file on this machine: the runtime that
+/// runs it, whether that runtime must be installed, and what the whole
+/// of it costs. Nothing is written until the plan is approved.
+async fn local_plans_prepare(
+    State(state): State<SharedState>,
+    Json(hf): Json<HuggingFaceRef>,
+) -> Response {
+    let model = match crate::huggingface::record(
+        &state.http,
+        &hf.repo,
+        &hf.file,
+        hf.projector.as_deref(),
+        &hf.companions,
+        pipelines(&state).as_deref(),
+    )
+    .await
+    {
+        Ok(model) => model,
+        Err(e) => return refuse(e),
+    };
+    match crate::plans::prepare(&state, "loopback", model) {
+        Ok(plan) => Json(plan).into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+async fn local_plans(State(state): State<SharedState>) -> Response {
+    Json(json!({ "plans": crate::plans::list(&state) })).into_response()
+}
+
+async fn local_plans_approve(
+    State(state): State<SharedState>,
+    axum::extract::Path(digest): axum::extract::Path<String>,
+) -> Response {
+    match crate::plans::approve(&state, &digest).await {
+        Ok(plan) => Json(plan).into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+async fn local_plans_cancel(
+    State(state): State<SharedState>,
+    axum::extract::Path(digest): axum::extract::Path<String>,
+) -> Response {
+    match crate::plans::cancel(&state, &digest) {
+        Ok(plan) => Json(plan).into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+async fn local_plans_discard(
+    State(state): State<SharedState>,
+    axum::extract::Path(digest): axum::extract::Path<String>,
+) -> Response {
+    match crate::plans::discard(&state, &digest) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => refuse(e),
+    }
 }
 
 /// Runs the engine's own fit estimator for a model under the settings the

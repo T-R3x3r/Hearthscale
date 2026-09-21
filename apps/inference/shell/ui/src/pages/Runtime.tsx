@@ -12,9 +12,12 @@ import {
 } from '@hearthscale/ui';
 import { get, patch, post } from '../daemon.ts';
 import {
+  accelerationName,
+  buildLabel,
   formatLabel,
   gb,
   roleLabel,
+  runtimeName,
   type DaemonSettings,
   type EngineRow,
   type EngineSet,
@@ -22,37 +25,6 @@ import {
 } from '../types.ts';
 
 const key = (engine: EngineRow) => `${engine.name}@${engine.build}`;
-const runtimeName = (engine: string) => (engine === 'diffusers' ? 'Diffusers' : engine);
-const backend = (engine: EngineRow) =>
-  ({ cpu: 'CPU', none: 'CPU', cuda: 'CUDA', vulkan: 'Vulkan', metal: 'Metal', rocm: 'ROCm' })[
-    engine.gpu.framework.toLowerCase()
-  ] ?? engine.gpu.framework;
-
-function buildLabel(engine: EngineRow): string {
-  let acceleration = backend(engine);
-  if (acceleration === 'CUDA' || acceleration === 'ROCm') {
-    const names = [
-      ...engine.assets.map((asset) => new URL(asset.url).pathname.split('/').at(-1) ?? ''),
-      engine.name,
-    ];
-    const pattern =
-      acceleration === 'CUDA'
-        ? /(?:cuda[-_]?|cu)(\d+(?:\.\d+)*)(?=[-_.]|$)/i
-        : /rocm[-_]?(\d+(?:\.\d+)*)(?=[-_.]|$)/i;
-    const version = names.map((name) => pattern.exec(name)?.[1]).find(Boolean);
-    if (version) {
-      const readable =
-        acceleration === 'CUDA' && /^\d{3}$/.test(version)
-          ? `${version.slice(0, -1)}.${version.slice(-1)}`
-          : version;
-      acceleration += ` ${readable}`;
-    }
-  }
-  const os =
-    { win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[engine.platform] ?? engine.platform;
-  const arch = engine.cpu.arch === 'arm64' ? 'ARM64' : engine.cpu.arch;
-  return `${acceleration} ${runtimeName(engine.engine)} (${os} ${arch}), ${engine.build}`;
-}
 
 export function RuntimePage({
   host,
@@ -207,7 +179,7 @@ export function RuntimePage({
                     placeholder="Choose acceleration"
                     options={frameworks.map((framework) => ({
                       value: framework,
-                      label: backend(rows.find((engine) => engine.gpu.framework === framework)!),
+                      label: accelerationName(framework),
                     }))}
                     onPick={pickBackend}
                   />

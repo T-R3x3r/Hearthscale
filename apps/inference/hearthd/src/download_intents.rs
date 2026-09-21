@@ -2,7 +2,6 @@
 //! work from downloads the user paused.
 
 use std::collections::HashMap;
-use std::io::Write;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -57,18 +56,5 @@ pub fn read() -> Result<HashMap<String, Intent>> {
 }
 
 pub fn write(intents: &HashMap<String, Intent>) -> Result<()> {
-    let path = paths::download_intents_file();
-    let temporary = path.with_extension(format!("{}.tmp", hex::encode(rand::random::<[u8; 8]>())));
-    let result = (|| -> Result<()> {
-        let mut file = std::fs::File::create(&temporary)?;
-        file.write_all(&serde_json::to_vec_pretty(intents)?)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&temporary, &path).context("Committing download intents")?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(temporary);
-    }
-    result
+    crate::atomic::write_json(&paths::download_intents_file(), intents)
 }

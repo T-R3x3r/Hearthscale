@@ -454,7 +454,7 @@ atomic replacement as `engines.json` and `download-intents.json` are written
 today, and read whole at start. It holds what was prepared — the owner, the
 requester as the channel named it, the target, the pinned packages and model
 artifacts, the costs, the compatibility result, the expiry — and one `state`:
-`prepared`, `awaiting_approval`, `approved`, `installing`, `ready`, `failed`,
+`prepared`, `awaiting_approval`, `installing`, `ready`, `failed`,
 `cancelled`, `denied` or `expired`, with the structured reason where there is
 one and the probe result once there is one. **The receipt is the record in
 `ready`.** There is no second document, no ledger, no separate approval store
@@ -463,16 +463,15 @@ surface reads it through `GET /local/plans` or the owner-scoped contract read.
 A corrupt file is a `failed` record with that reason, never an empty
 installation.
 
-| Transition                            | Rule                                                                                                                                 |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| prepared → approved                   | Same-host: the authenticated local commit. Remote: the local Server decision, recorded before anything else moves                    |
-| prepared → awaiting_approval          | A remote submit; expiry runs from here, and a plan past it is `expired`                                                              |
-| approved → installing                 | Recheck the host requirements, then start the existing engine install and model pulls the plan names                                 |
-| installing → ready                    | Every named package installed and probed, every model `present`; the record takes the probe result in the same write                 |
-| installing → failed                   | The structured reason from the install or pull that failed; what landed stays for reuse, as a cancelled pull's part file stays today |
-| failed → installing                   | An explicit retry of the same digest; a changed set is a new plan                                                                    |
-| any → cancelled                       | The owner's cancel or the host's; the running pull is cancelled through its existing flag, and a late completion writes nothing      |
-| awaiting_approval → denied or expired | No effect on disk; a later attempt is a new plan                                                                                     |
+| Transition                            | Rule                                                                                                                                                                                                              |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| prepared → installing                 | The authenticated local commit, or the local Server decision on a remote submit: recheck the host requirements and free space, then start the existing engine install and model pull the plan names, in one write |
+| prepared → awaiting_approval          | A remote submit; expiry runs from here, and a plan past it is `expired`                                                                                                                                           |
+| installing → ready                    | Every named package installed and probed, every model `present`; the record takes the probe result in the same write                                                                                              |
+| installing → failed                   | The structured reason from the install or pull that failed; what landed stays for reuse, as a cancelled pull's part file stays today                                                                              |
+| failed → installing                   | An explicit retry of the same digest; a changed set is a new plan                                                                                                                                                 |
+| any → cancelled                       | The owner's cancel or the host's; the running pull is cancelled through its existing flag, and a late completion writes nothing                                                                                   |
+| awaiting_approval → denied or expired | No effect on disk; a later attempt is a new plan                                                                                                                                                                  |
 
 Downloads and installs are not a new machinery. A plan in `installing` asks
 the existing durable paths for their work — the engine install with its

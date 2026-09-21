@@ -158,7 +158,9 @@ async fn answer_knocks(state: hearthd::state::SharedState) {
             Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
             Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
         };
-        let LocalEvent::PeerKnock { knock } = event;
+        let LocalEvent::PeerKnock { knock } = event else {
+            continue;
+        };
         if knock.approved.is_some() {
             continue;
         }

@@ -1,6 +1,7 @@
 //! The inference supervisor as a library: the CLI binary and the Tauri
 //! shell both embed the same daemon.
 
+pub mod atomic;
 pub mod audio;
 pub mod client;
 pub mod contract;
@@ -28,6 +29,7 @@ pub mod model_settings;
 pub mod model_tasks;
 pub mod music;
 pub mod paths;
+pub mod plans;
 pub mod render;
 pub mod router;
 pub mod runtime_catalog;

@@ -1,5 +1,42 @@
 # What the launch plan did not build (2026-09-09)
 
+## Explore installs a runtime and a model — slice 1 verification (2026-09-21)
+
+Built: `plans.rs` in the daemon, the plan routes on the local plane, the
+`plan/changed` frame on the local stream, the dashboard's install review and
+the Download button's prepare-then-approve flow. `EngineSpec` did not grow a
+publisher field: every row in the engine set and the discovered catalogue is
+published by Hearthscale by construction, so a field that always holds one
+value and a check that can never fail were not added; the plan's publisher
+rule is the catalogue's own until a second publisher can exist. The plan's
+`approved` state does not exist in the record: the local commit moves a plan
+from `prepared` to `installing` in one write, and the remote decision of
+slice 3 will do the same once the inbox records it. Local GGUF imports keep
+their own route and do not write a plan record.
+
+Verified on this machine. On an empty scratch data root with the bare
+daemon: llama.cpp removed, a 253 MB Gemma 3 270M GGUF prepared a plan with
+the runtime's install and the whole cost; approving it installed the Vulkan
+build, downloaded the model, surveyed the runtime and reached `ready`, and
+the install became the text selection, so a chat turn on the model answered
+through it. A second variant approved and cancelled two seconds in kept its
+part file and its record said `cancelled`; approving it again reused those
+16.8 MB and reached `ready`. A third variant approved and the daemon killed
+two seconds in resumed after restart and reached `ready`. Preparing a
+present model refuses with `invalid_request`. On the real root through the
+Server window: Download on the Gemma repository ran a plan with no review
+and My models showed the download; with stable-diffusion.cpp removed, the
+DreamShaper page read **Install runtime and download**, the review showed the
+Vulkan build from leejet, the 2.0 GB file, the bytes against the free space
+and the declared host, and Install and download reinstalled the runtime,
+selected it again, downloaded the model and reached `ready`. Interrupting at
+the engine staging step was not exercised separately from the daemon kill.
+Preparing a Diffusers repository whose pipeline class the installed probe
+does not list was not reached: the modular repositories tried on the Hub are
+refused earlier, by discovery, as files no engine runs, and Music3's class is
+listed. Plan expiry after an hour was not waited for; the record carries the
+expiry the approve route checks.
+
 ## Runtime names and build labels — verification (2026-09-21)
 
 Runtime cards are headed by the engine name, with separate shared task and

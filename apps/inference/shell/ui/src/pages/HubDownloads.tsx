@@ -11,6 +11,7 @@ import {
 } from '@hearthscale/ui';
 import { get, post } from '../daemon.ts';
 import type { HubRelations } from '../hub-discovery.ts';
+import { InstallReview } from '../InstallReview.tsx';
 import {
   formatLabel,
   gb,
@@ -21,6 +22,8 @@ import {
   type CompanionOption,
   type Host,
   type Listing,
+  type Plan,
+  runtimeName,
 } from '../types.ts';
 
 const OTHER = 'other';
@@ -256,6 +259,7 @@ export function HubDownloads({
   quantizations,
   host,
   models,
+  plans,
   installedIds,
   pendingIds,
   onChanged,
@@ -265,6 +269,7 @@ export function HubDownloads({
   quantizations: HubRelations;
   host: Host;
   models: CatalogModel[];
+  plans: Plan[];
   installedIds: string[];
   pendingIds: string[];
   onChanged: () => void;
@@ -282,6 +287,7 @@ export function HubDownloads({
   const [projector, setProjector] = useState('');
   const [companions, setCompanions] = useState<Record<string, CompanionOption>>({});
   const [downloading, setDownloading] = useState(false);
+  const [review, setReview] = useState<Plan | null>(null);
   useEffect(() => {
     if (source === null && !quantizations.busy) {
       setSource(
@@ -334,6 +340,13 @@ export function HubDownloads({
   const installed = !!selectedId && installedIds.includes(selectedId);
   const incomplete = !!selectedId && pendingIds.includes(selectedId);
   const queued = model?.state === 'downloading';
+  const plan = plans.find((entry) => entry.model.id === selectedId && entry.state !== 'expired');
+  const runtimeMissing =
+    !!selected && !host.engines.some((engine) => engine.name === selected.engine);
+  const approve = (prepared: Plan) =>
+    post(`/local/plans/${prepared.digest}/approve`)
+      .then(onChanged)
+      .catch((error: Error) => onDownloadFailure(error.message));
   const sources = [
     original.model,
     ...quantizations.rows.filter((row) => row.repo !== original.repo),
@@ -461,25 +474,26 @@ export function HubDownloads({
               }
               onClick={() => {
                 setDownloading(true);
-                void post('/local/models/pull', {
-                  hf: {
-                    repo: downloadListing!.repo,
-                    file: selected.path,
-                    ...(selectedProjector ? { projector: selectedProjector.path } : {}),
-                    companions: selected.requires.map((need) => ({
-                      role: need.role,
-                      repo: companions[need.role]!.repo,
-                      file: companions[need.role]!.path,
-                    })),
-                  },
+                void post<Plan>('/local/plans/prepare', {
+                  repo: downloadListing!.repo,
+                  file: selected.path,
+                  ...(selectedProjector ? { projector: selectedProjector.path } : {}),
+                  companions: selected.requires.map((need) => ({
+                    role: need.role,
+                    repo: companions[need.role]!.repo,
+                    file: companions[need.role]!.path,
+                  })),
                 })
-                  .then(onChanged)
+                  .then((prepared) => {
+                    if (prepared.install) setReview(prepared);
+                    else return approve(prepared);
+                  })
                   .catch((error: Error) => onDownloadFailure(error.message))
                   .finally(() => setDownloading(false));
               }}
             >
               {downloading
-                ? 'Starting…'
+                ? 'Preparing…'
                 : installed
                   ? 'Installed'
                   : queued
@@ -488,7 +502,9 @@ export function HubDownloads({
                       ? model?.reason
                         ? 'Retry download'
                         : 'Resume download'
-                      : 'Download'}
+                      : runtimeMissing
+                        ? 'Install runtime and download'
+                        : 'Download'}
             </SettingsButton>
           </div>
           {needsProjector && (
@@ -575,6 +591,9 @@ export function HubDownloads({
               ? 'Auxiliary weights for a compatible model’s speculative decoding'
               : null,
             queued ? 'View progress in My models' : null,
+            plan?.state === 'installing' && plan.install
+              ? `Installing ${runtimeName(plan.runtime.engine)} ${plan.runtime.build} beside the download.`
+              : null,
             selected.reason ??
               (!selected.verifiable ? 'No verifiable download is published' : null),
           ]
@@ -589,7 +608,25 @@ export function HubDownloads({
               {model.reason}
             </p>
           )}
+          {!installed && plan?.state === 'failed' && (
+            <div className="hs-model-download-controls">
+              <p className="hs-model-error" role="alert">
+                {plan.reason}
+              </p>
+              <SettingsButton disabled={downloading} onClick={() => void approve(plan)}>
+                Retry
+              </SettingsButton>
+            </div>
+          )}
         </div>
+      )}
+      {review && (
+        <InstallReview
+          plan={review}
+          host={host}
+          onClose={() => setReview(null)}
+          onApproved={onChanged}
+        />
       )}
     </SettingsCard>
   );

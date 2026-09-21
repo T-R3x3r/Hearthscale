@@ -38,6 +38,7 @@ import {
   type Host,
   type Found,
   type Listing,
+  type Plan,
 } from '../types.ts';
 
 type Sort = 'trending' | 'downloads' | 'likes' | 'updated';
@@ -116,6 +117,7 @@ function HubDetail({
   host,
   f: searchModel,
   models,
+  plans,
   installedIds,
   pendingIds,
   onFailure,
@@ -127,6 +129,7 @@ function HubDetail({
   host: Host;
   f: Found | undefined;
   models: CatalogModel[];
+  plans: Plan[];
   installedIds: string[];
   pendingIds: string[];
   onFailure: (message: string) => void;
@@ -255,6 +258,7 @@ function HubDetail({
           quantizations={quantizations}
           host={host}
           models={models}
+          plans={plans}
           installedIds={installedIds}
           pendingIds={pendingIds}
           onChanged={onChanged}
@@ -409,6 +413,7 @@ function PackDetail({
 
 export function ExplorePage({
   models,
+  plans,
   host,
   installedIds,
   pendingIds,
@@ -416,6 +421,7 @@ export function ExplorePage({
   onDownloadFailure,
 }: {
   models: CatalogModel[];
+  plans: Plan[];
   host: Host;
   installedIds: string[];
   pendingIds: string[];
@@ -636,6 +642,7 @@ export function ExplorePage({
               repo={pick}
               f={found.find((row) => row.repo === pick)}
               models={models}
+              plans={plans}
               installedIds={installedIds}
               pendingIds={pendingIds}
               onRepositoryPick={(repository) => {

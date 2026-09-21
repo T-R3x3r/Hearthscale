@@ -119,6 +119,8 @@ pub struct AppState {
     /// The render queue and the device gate it drives.
     pub renders: crate::render::Renders,
     pub audio: crate::audio::Workers,
+    /// Every installation plan, by digest; `plans` is its only writer.
+    pub plans: std::sync::Mutex<BTreeMap<String, crate::plans::Plan>>,
     stopping: AtomicBool,
     /// Fired by /local/quit; whoever runs the daemon shuts down on it.
     pub quit: tokio::sync::Notify,
@@ -140,6 +142,24 @@ pub struct Lease {
 impl Drop for Lease {
     fn drop(&mut self) {
         self.state.release(&self.model);
+    }
+}
+
+/// Refuses a pull the models directory has no room for: every file not
+/// yet on disk, less the bytes its part file already holds, must fit. A
+/// local import copies every file, so all of them must.
+pub fn ensure_space(model: &ModelRecord) -> Result<()> {
+    let needed = if model.source.kind == "local" {
+        model.files.iter().map(|file| file.size_bytes).sum()
+    } else {
+        crate::plans::needed_bytes(model)
+    };
+    match fs4::available_space(crate::paths::models_dir()) {
+        Ok(free) if free < needed => Err(fail(
+            "disk_full",
+            format!("{} needs {needed} bytes; {free} free", model.id),
+        )),
+        _ => Ok(()),
     }
 }
 
@@ -209,6 +229,7 @@ impl AppState {
             surfaces: std::sync::Mutex::new(HashMap::new()),
             renders: crate::render::Renders::default(),
             audio: crate::audio::Workers::default(),
+            plans: std::sync::Mutex::new(crate::plans::read_all()),
             stopping: AtomicBool::new(false),
             quit: tokio::sync::Notify::new(),
             key,
@@ -1255,6 +1276,100 @@ impl AppState {
 
     /// Starts a pull and answers at once; progress rides the residency
     /// frame.
+    /// Starts a model's download unless it is on disk or under way, once
+    /// the models directory has room for what it still needs.
+    pub fn start_download(self: &Arc<Self>, model: ModelRecord) -> Result<()> {
+        if library::present(&model) {
+            return Ok(());
+        }
+        if self
+            .runtime
+            .lock()
+            .unwrap()
+            .get(&model.id)
+            .is_some_and(|r| r.downloading.is_some())
+        {
+            return Ok(());
+        }
+        ensure_space(&model)?;
+        self.pull(model)
+    }
+
+    /// Makes an installed build the selection for its kind where the kind
+    /// has none, and starts the text engine on it, so a runtime a plan
+    /// installed serves its model without a visit to the Runtime page. A
+    /// kind with a selection keeps it.
+    pub async fn adopt_runtime(&self, spec: &EngineSpec) {
+        let adopted = {
+            let mut engines = self.engines.lock().unwrap();
+            if engines.selected.contains_key(&spec.engine) {
+                false
+            } else {
+                match engines.select(&spec.engine, &crate::engines::selection_name(spec)) {
+                    Ok(()) => true,
+                    Err(error) => {
+                        tracing::error!("{}: selecting it failed: {error:#}", spec.name);
+                        false
+                    }
+                }
+            }
+        };
+        if adopted && spec.engine == "llama.cpp" {
+            if let Err(error) = self.router_start().await {
+                tracing::warn!("text engine not started: {error:#}");
+            }
+        }
+        if adopted {
+            self.events.control(ControlEvent::EngineState {
+                engines: self.engine_states().await,
+            });
+        }
+    }
+
+    /// Whether a model's download was stopped by hand and waits for a
+    /// resume, as opposed to running or never started.
+    pub fn download_paused(&self, id: &str) -> bool {
+        self.download_intents
+            .lock()
+            .unwrap()
+            .get(id)
+            .is_some_and(|intent| !intent.resume)
+    }
+
+    /// Marks a runtime row wanted and starts its download unless it is on
+    /// disk or under way. A wanted row is fetched again at the next start
+    /// if this one is cut off.
+    pub fn request_engine(self: &Arc<Self>, spec: EngineSpec) -> Result<()> {
+        crate::engines::ensure_host(&spec)?;
+        {
+            let mut engines = self.engines.lock().unwrap();
+            let name = crate::engines::selection_name(&spec);
+            let Some(row) = engines
+                .rows
+                .iter_mut()
+                .find(|r| crate::engines::selection_name(&r.spec) == name)
+            else {
+                return Err(fail("engine_absent", format!("no engine named {name}")));
+            };
+            if row.installing.is_some() || row.installed {
+                return Ok(());
+            }
+            row.install_error = None;
+            row.installing = Some(Progress {
+                received_bytes: 0,
+                total_bytes: crate::engines::fetch_bytes(&row.spec),
+                phase: None,
+            });
+            engines.wanted.insert(name);
+            engines.save()?;
+        }
+        let st = self.clone();
+        tokio::spawn(async move {
+            st.install_engine(spec).await;
+        });
+        Ok(())
+    }
+
     pub fn pull(self: &Arc<Self>, model: ModelRecord) -> Result<()> {
         let local = self
             .download_intents

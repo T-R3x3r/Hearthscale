@@ -92,6 +92,11 @@ pub fn engines_file() -> PathBuf {
     engines_dir().join("engines.json")
 }
 
+/// One record per installation plan, named by the plan's digest.
+pub fn plans_dir() -> PathBuf {
+    data_dir().join("plans")
+}
+
 /// The daemon's own directory, which carries the release's catalogue: the
 /// Cargo profile directory in a checkout, and
 /// `resources/inference` in an installed tree — inside
@@ -151,5 +156,6 @@ pub fn knocks_file() -> PathBuf {
 pub fn ensure_dirs() -> std::io::Result<()> {
     std::fs::create_dir_all(partial_dir())?;
     std::fs::create_dir_all(engines_dir())?;
+    std::fs::create_dir_all(plans_dir())?;
     Ok(())
 }

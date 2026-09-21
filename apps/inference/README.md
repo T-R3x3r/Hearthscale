@@ -59,6 +59,22 @@ published SHA-256 digests, unpack into a staging directory and inspect the
 executable before it can be selected. Removing a selected build clears that
 selection; restarting does not reinstall it.
 
+An Explore download is an installation plan. `plans.rs` resolves a Hub file
+against the engine set — the selected build of its kind, else this host's
+default build, with an install when that build is absent — and records one
+file per plan under `<data>/plans/<digest>.json`, named by a digest of the
+owner, the target, the runtime's archives and the model's files. A plan is
+`prepared` until it is approved, `installing` while the engine install and
+the model pull it started run, then `ready` with the runtime's survey as its
+probe, or `failed` with the reason; `cancelled` and `expired` end it. The
+record moves only through that module, under one lock, so a worker whose plan
+was cancelled while it ran writes nothing. Downloads and installs stay in
+their own durable paths; the plan watches them and follows them across a
+restart. A runtime a plan installs becomes its kind's selection where the kind
+had none. The dashboard shows an **Install runtime and download model** review
+before a plan that installs a runtime, and approves a plan that only
+downloads on the Download click itself.
+
 The Runtime page names each engine directly and reads task/format chips from
 its engine row. Build labels combine the backend, runtime, OS, architecture and
 exact build ID; CUDA/ROCm versions come from the verified asset name or catalogue

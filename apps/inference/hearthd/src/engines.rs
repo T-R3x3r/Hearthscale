@@ -83,7 +83,7 @@ pub struct EngineSpec {
     pub assets: Vec<Asset>,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Compat {
     Compatible,
@@ -96,7 +96,7 @@ pub enum Compat {
     ErrorSurveyingHardware,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Status {
     pub state: Compat,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -613,11 +613,11 @@ impl Engines {
         let doc =
             json!({ "installed": installed, "selected": self.selected, "wanted": self.wanted });
         self.save_catalog()?;
-        atomic_json(&paths::engines_file(), &doc)
+        crate::atomic::write_json(&paths::engines_file(), &doc)
     }
 
     fn save_catalog(&self) -> Result<()> {
-        atomic_json(
+        crate::atomic::write_json(
             &paths::engines_dir().join("runtime-catalog.json"),
             &self.rows.iter().map(|row| &row.spec).collect::<Vec<_>>(),
         )
@@ -913,17 +913,6 @@ fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) ->
     }
     survey.options = options.into_iter().collect();
     survey.values = values;
-    Ok(())
-}
-
-fn atomic_json(path: &Path, value: &impl Serialize) -> Result<()> {
-    let temporary = path.with_extension(format!("{}.tmp", hex::encode(rand::random::<[u8; 8]>())));
-    let bytes = serde_json::to_vec_pretty(value)?;
-    std::fs::write(&temporary, bytes)?;
-    if let Err(error) = std::fs::rename(&temporary, path) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(error.into());
-    }
     Ok(())
 }
 
