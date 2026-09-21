@@ -627,11 +627,11 @@ fn draft_model_path(
     }
     let draft = library
         .iter()
-        .find(|m| &m.id == id && m.engine == "llama.cpp" && library::present(m))
+        .find(|m| &m.id == id && m.engine == model.engine && library::present(m))
         .ok_or_else(|| {
             fail(
                 "invalid_config",
-                "Draft model must be an installed llama.cpp model",
+                format!("Draft model must be an installed {} model", model.engine),
             )
         })?;
     let required_role = match config

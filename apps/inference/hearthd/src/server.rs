@@ -316,12 +316,16 @@ async fn local_models_import(
     State(state): State<SharedState>,
     Json(request): Json<crate::local_import::Request>,
 ) -> Response {
-    let (model, sources) =
-        match tokio::task::spawn_blocking(move || crate::local_import::prepare(request)).await {
-            Ok(Ok(prepared)) => prepared,
-            Ok(Err(e)) => return error(StatusCode::BAD_REQUEST, e),
-            Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
-        };
+    let discovery = discovery(&state);
+    let (model, sources) = match tokio::task::spawn_blocking(move || {
+        crate::local_import::prepare(request, &discovery)
+    })
+    .await
+    {
+        Ok(Ok(prepared)) => prepared,
+        Ok(Err(e)) => return error(StatusCode::BAD_REQUEST, e),
+        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+    };
     let _plan = state.residency.lock().await;
     if let Err(e) = crate::state::ensure_space(&model) {
         return refuse(e);
@@ -462,7 +466,7 @@ async fn local_models_pull(
                 &hf.file,
                 hf.projector.as_deref(),
                 &hf.companions,
-                pipelines(&state).as_deref(),
+                &discovery(&state),
             )
             .await
             {
@@ -652,10 +656,12 @@ async fn chat(
     };
     let (principal, kind) = principal_of(&peer);
     state.note_surface(principal, kind, &model);
-    let (url, bearer) = {
-        let router = state.router.lock().await;
-        let router = router.as_ref().expect("ensure_loaded started the router");
-        (router.url("/v1/chat/completions"), router.bearer())
+    let (url, bearer) = match state
+        .router_target(&record.engine, "/v1/chat/completions")
+        .await
+    {
+        Ok(target) => target,
+        Err(e) => return refuse(e),
     };
 
     let upstream = state
@@ -1008,9 +1014,11 @@ async fn local_engines_select(
     if let Err(e) = result {
         return error(StatusCode::BAD_REQUEST, e);
     }
-    if pick.engine == "llama.cpp" {
-        state.router_stop().await;
-        if let Err(e) = state.router_start().await {
+    let server =
+        state.engines.lock().unwrap().shape_of(&pick.engine) == Some(crate::engines::Shape::Server);
+    if server {
+        state.router_stop(&pick.engine).await;
+        if let Err(e) = state.router_start(&pick.engine).await {
             return refuse(e);
         }
     } else {
@@ -1048,8 +1056,8 @@ async fn local_engines_remove(
         .selected
         .get(&pick.engine)
         .is_some_and(|s| s == &pick.name);
-    if selected && pick.engine == "llama.cpp" {
-        state.router_stop().await;
+    if selected {
+        state.router_stop(&pick.engine).await;
     }
     match state
         .engines
@@ -1123,7 +1131,7 @@ async fn prepare_plan(state: &SharedState, requester: &str, req: PrepareRequest)
         &hf.file,
         hf.projector.as_deref(),
         &hf.companions,
-        pipelines(state).as_deref(),
+        &discovery(state),
     )
     .await
     {
@@ -1204,7 +1212,7 @@ async fn local_models_estimate(
             ),
         );
     };
-    let exe = match state.engines.lock().unwrap().selected_binary("llama.cpp") {
+    let exe = match state.engines.lock().unwrap().selected_binary(&model.engine) {
         Ok(exe) => exe.with_file_name(format!("llama-fit-params{}", std::env::consts::EXE_SUFFIX)),
         Err(e) => return error(StatusCode::CONFLICT, e),
     };
@@ -1216,8 +1224,8 @@ async fn local_models_estimate(
             &config,
             &model,
             &library,
-            &engines.selected_options("llama.cpp"),
-            &engines.selected_values("llama.cpp"),
+            &engines.selected_options(&model.engine),
+            &engines.selected_values(&model.engine),
         )
     };
     if let Err(e) = validation {
@@ -1352,9 +1360,12 @@ async fn local_settings_patch(
         || previous.cache_ram_mib != merged.cache_ram_mib
         || previous.fit_target_mib != merged.fit_target_mib
         || previous.fit_min_context != merged.fit_min_context;
+    let server_kinds = state.engines.lock().unwrap().server_kinds();
     if restart {
-        if let Err(e) = state.ensure_runtime_idle("llama.cpp") {
-            return refuse(e);
+        for kind in &server_kinds {
+            if let Err(e) = state.ensure_runtime_idle(kind) {
+                return refuse(e);
+            }
         }
     }
     if previous.render_mode != merged.render_mode && !state.renders.active().is_empty() {
@@ -1372,9 +1383,12 @@ async fn local_settings_patch(
     crate::diagnostics::configure(merged.verbose_logs, merged.redact_logs);
     *state.settings.write().unwrap() = merged.clone();
     if restart {
-        state.router_stop().await;
-        if let Err(e) = state.router_start().await {
-            return refuse(e);
+        let running: Vec<String> = state.routers.lock().await.keys().cloned().collect();
+        for kind in running {
+            state.router_stop(&kind).await;
+            if let Err(e) = state.router_start(&kind).await {
+                return refuse(e);
+            }
         }
     }
     state.events.control(ControlEvent::CatalogChanged);
@@ -1452,13 +1466,15 @@ async fn local_open(Json(body): Json<OpenBody>) -> Response {
 
 /// The modular pipelines the selected Python runtime exports, as its
 /// probe listed them; none while no such runtime is installed.
-fn pipelines(state: &SharedState) -> Option<Vec<String>> {
-    state
-        .engines
-        .lock()
-        .unwrap()
-        .selected_values("diffusers")
-        .remove("pipelines")
+/// What discovery knows of this machine's packages: the pipelines the
+/// selected Python runtime exports, and the families that run
+/// quantizations of their own.
+fn discovery(state: &SharedState) -> crate::huggingface::Discovery {
+    let engines = state.engines.lock().unwrap();
+    crate::huggingface::Discovery {
+        pipelines: engines.selected_values("diffusers").remove("pipelines"),
+        quantized: engines.quantized_families(),
+    }
 }
 
 /// The files of one repository a pull could name, each with the bytes it
@@ -1470,7 +1486,7 @@ async fn local_discover_repo(
     match crate::huggingface::candidates(
         &state.http,
         &format!("{owner}/{repo}"),
-        pipelines(&state).as_deref(),
+        &discovery(&state),
     )
     .await
     {
@@ -1543,10 +1559,7 @@ async fn local_hf_token(Json(body): Json<HfToken>) -> Response {
 /// has asked for nothing is a row all the same, because it is the row its
 /// revoke sits on.
 async fn local_surfaces(State(state): State<SharedState>) -> Response {
-    let resident = match state.router.lock().await.as_ref() {
-        Some(router) => router.loaded_ids(),
-        None => Vec::new(),
-    };
+    let resident = state.resident_ids().await;
     let connected: HashMap<String, u64> = state
         .peers
         .lock()

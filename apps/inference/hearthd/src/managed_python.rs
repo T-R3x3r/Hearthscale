@@ -79,6 +79,7 @@ pub async fn discover(client: &reqwest::Client) -> Result<Vec<EngineSpec>> {
     Ok(vec![EngineSpec {
         name: format!("diffusers-{platform}-{arch}-cuda130"),
         engine: "diffusers".into(),
+        shape: crate::engines::Shape::Job,
         build: build.clone(),
         upstream_tag: "0.40.0".into(),
         platform: platform.into(),
@@ -89,6 +90,7 @@ pub async fn discover(client: &reqwest::Client) -> Result<Vec<EngineSpec>> {
         },
         formats: vec!["diffusers".into()],
         roles: vec!["music".into()],
+        quantizations: Vec::new(),
         is_default: false,
         path: format!("diffusers-{build}-{platform}-{arch}-cuda130"),
         assets: vec![Asset {

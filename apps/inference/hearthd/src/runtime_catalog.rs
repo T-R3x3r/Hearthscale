@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::engines::{release_repo, Asset, Cpu, EngineSpec, Gpu};
 
-const NATIVE: [&str; 4] = [
+const NATIVE: [&str; 5] = [
     "llama.cpp",
+    "prism-llama.cpp",
     "stable-diffusion.cpp",
     "whisper.cpp",
     "sherpa-onnx",
@@ -74,6 +75,8 @@ pub async fn discover(client: &reqwest::Client) -> CatalogRefresh {
 }
 
 async fn releases(client: &reqwest::Client, engine: &str, repo: &str) -> Result<Vec<EngineSpec>> {
+    let template = crate::engines::family_template(engine)
+        .with_context(|| format!("the release ships no {engine} row"))?;
     let response = client
         .get(format!(
             "https://api.github.com/repos/{repo}/releases?per_page=12"
@@ -104,7 +107,7 @@ async fn releases(client: &reqwest::Client, engine: &str, repo: &str) -> Result<
                 continue;
             };
             let mut assets = vec![primary];
-            if engine == "llama.cpp" && backend.starts_with("cuda-") {
+            if matches!(engine, "llama.cpp" | "prism-llama.cpp") && backend.starts_with("cuda-") {
                 let Some(suffix) = asset.name.split_once("-bin-").map(|(_, suffix)| suffix) else {
                     continue;
                 };
@@ -144,16 +147,10 @@ async fn releases(client: &reqwest::Client, engine: &str, repo: &str) -> Result<
                     _ => "CPU",
                 }
             };
-            let (formats, roles) = match engine {
-                "llama.cpp" => (vec!["gguf"], vec!["text", "vision"]),
-                "stable-diffusion.cpp" => (vec!["gguf", "safetensors"], vec!["image"]),
-                "whisper.cpp" => (vec!["ggml"], vec!["transcription"]),
-                "sherpa-onnx" => (vec!["onnx"], vec!["transcription", "speech"]),
-                _ => unreachable!(),
-            };
             rows.push(EngineSpec {
                 name: format!("{engine}-{platform}-{arch}-{backend}"),
                 engine: engine.into(),
+                shape: template.shape,
                 build: release.tag_name.clone(),
                 upstream_tag: release.tag_name.clone(),
                 platform: platform.into(),
@@ -166,8 +163,9 @@ async fn releases(client: &reqwest::Client, engine: &str, repo: &str) -> Result<
                     },
                     framework: framework.into(),
                 },
-                formats: formats.into_iter().map(str::to_owned).collect(),
-                roles: roles.into_iter().map(str::to_owned).collect(),
+                formats: template.formats.clone(),
+                roles: template.roles.clone(),
+                quantizations: template.quantizations.clone(),
                 is_default: false,
                 path: format!("{engine}-{}-{platform}-{arch}-{backend}", release.tag_name),
                 assets,
@@ -218,8 +216,13 @@ fn verified_asset(asset: &ReleaseAsset, repo: &str, tag: &str) -> Result<Asset> 
 
 fn classify(engine: &str, name: &str) -> Option<(&'static str, &'static str, String)> {
     match engine {
-        "llama.cpp" => {
-            if !name.starts_with("llama-b") {
+        "llama.cpp" | "prism-llama.cpp" => {
+            let prefix = if engine == "llama.cpp" {
+                "llama-b"
+            } else {
+                "llama-prism-"
+            };
+            if !name.starts_with(prefix) {
                 return None;
             }
             let (_, tail) = name.split_once("-bin-")?;

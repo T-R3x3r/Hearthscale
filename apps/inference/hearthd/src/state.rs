@@ -15,7 +15,7 @@ use crate::contract::{
     EngineRunState, EngineState, HealthStatus, ModelCatalog, ModelInstance,
 };
 use crate::download::Fetched;
-use crate::engines::{Compat, EngineSpec, Engines, Progress};
+use crate::engines::{Compat, EngineSpec, Engines, Progress, Shape};
 use crate::events::Events;
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
@@ -98,10 +98,11 @@ pub struct AppState {
     pub settings: std::sync::RwLock<Settings>,
     /// Per-model overrides above the catalogue's settings.
     pub model_settings: std::sync::RwLock<HashMap<String, ModelSettings>>,
-    /// The router child, once the selected text engine could start it.
-    pub router: tokio::sync::Mutex<Option<Router>>,
-    /// Why the router is not running, while it is not.
-    pub router_error: std::sync::Mutex<Option<String>>,
+    /// One router child per server family, once its selected build could
+    /// start it, by family.
+    pub routers: tokio::sync::Mutex<HashMap<String, Router>>,
+    /// Why a family's router is not running, while it is not, by family.
+    pub router_errors: std::sync::Mutex<HashMap<String, String>>,
     /// Serialises loads and unloads, so two cold loads never race the
     /// resident count.
     pub residency: tokio::sync::Mutex<()>,
@@ -226,8 +227,8 @@ impl AppState {
             engines: std::sync::Mutex::new(engines),
             settings: std::sync::RwLock::new(settings),
             model_settings: std::sync::RwLock::new(model_settings),
-            router: tokio::sync::Mutex::new(None),
-            router_error: std::sync::Mutex::new(None),
+            routers: tokio::sync::Mutex::new(HashMap::new()),
+            router_errors: std::sync::Mutex::new(HashMap::new()),
             residency: tokio::sync::Mutex::new(()),
             events: Events::default(),
             token,
@@ -396,7 +397,11 @@ impl AppState {
     /// router holds keeps the settings it was loaded with, so a preset
     /// written for another model does not restate it; `over` carries the
     /// config of the one model a load is about to ask for.
-    fn preset_text(&self, over: Option<(&str, &LoadConfig, &PromptConfig)>) -> Result<String> {
+    fn preset_text(
+        &self,
+        kind: &str,
+        over: Option<(&str, &LoadConfig, &PromptConfig)>,
+    ) -> Result<String> {
         let runtime = self.runtime.lock().unwrap();
         let library = self.models();
         let rows: Vec<(ModelRecord, LoadConfig, PromptConfig)> = library
@@ -422,7 +427,7 @@ impl AppState {
             .collect();
         drop(runtime);
         let settings = self.settings.read().unwrap().clone();
-        crate::router::preset_text(&rows, &library, &settings)
+        crate::router::preset_text(kind, &rows, &library, &settings)
     }
 
     /// Requests streaming through a model right now.
@@ -464,7 +469,7 @@ impl AppState {
         // unavailable whatever its value; a more specific reason below
         // replaces this one.
         const RUNTIME_LACKS: &str = "Choose a runtime build that supports this setting.";
-        if model.engine == "llama.cpp" {
+        if library::text_role(&model.role) {
             for field in load::unsupported(&supported_options) {
                 unavailable_settings.insert(format!("load.{field}"), RUNTIME_LACKS.to_owned());
             }
@@ -496,7 +501,7 @@ impl AppState {
         // A setting chosen from a list takes the choices the runtime
         // publishes for its option.
         let listed: &[(&str, &str)] = match model.engine.as_str() {
-            "llama.cpp" if matches!(model.role.as_str(), "chat" | "utility" | "vision") => {
+            _ if matches!(model.role.as_str(), "chat" | "utility" | "vision") => {
                 &[("load.speculativeType", "--spec-type")]
             }
             "stable-diffusion.cpp" => &[
@@ -660,29 +665,31 @@ impl AppState {
         Ok(())
     }
 
-    /// Starts the router on the selected text engine, or records why it
-    /// cannot. Called at boot and again by every load, so a router whose
-    /// process has ended is replaced by the next load rather than served.
-    pub async fn router_start(&self) -> Result<()> {
-        let mut slot = self.router.lock().await;
+    /// Starts a server family's router on its selected build, or records
+    /// why it cannot. Called at boot and again by every load, so a router
+    /// whose process has ended is replaced by the next load rather than
+    /// served.
+    pub async fn router_start(&self, kind: &str) -> Result<()> {
+        let mut routers = self.routers.lock().await;
         if self.stopping.load(Ordering::Acquire) {
             return Err(fail("no_capacity", "The inference server is shutting down"));
         }
-        if let Some(router) = slot.as_mut() {
+        if let Some(router) = routers.get_mut(kind) {
             match router.exited() {
                 None => return Ok(()),
                 Some(status) => {
-                    tracing::warn!("llama-server ended with {status}; starting it again");
-                    *slot = None;
+                    tracing::warn!("{kind} router ended with {status}; starting it again");
+                    routers.remove(kind);
                 }
             }
         }
         let started: Result<Router> = async {
-            let exe = self.engines.lock().unwrap().selected_binary("llama.cpp")?;
-            crate::router::write_preset(&self.preset_text(None)?)?;
-            let preset = crate::paths::preset_file();
+            let exe = self.engines.lock().unwrap().selected_binary(kind)?;
+            crate::router::write_preset(kind, &self.preset_text(kind, None)?)?;
+            let preset = crate::paths::preset_file(kind);
             let max_loaded = self.settings.read().unwrap().max_loaded;
             let router = Router::start(
+                kind,
                 &exe,
                 &preset,
                 max_loaded,
@@ -690,68 +697,139 @@ impl AppState {
                 self.events.control.clone(),
             )
             .await?;
-            tracing::info!("router on port {} with {}", router.port, exe.display());
+            tracing::info!(
+                "{kind} router on port {} with {}",
+                router.port,
+                exe.display()
+            );
             Ok(router)
         }
         .await;
         match started {
             Ok(router) => {
-                *slot = Some(router);
-                *self.router_error.lock().unwrap() = None;
+                routers.insert(kind.to_owned(), router);
+                self.router_errors.lock().unwrap().remove(kind);
             }
             Err(e) => {
-                *self.router_error.lock().unwrap() = Some(format!("{e:#}"));
-                drop(slot);
+                self.router_errors
+                    .lock()
+                    .unwrap()
+                    .insert(kind.to_owned(), format!("{e:#}"));
+                drop(routers);
                 self.events.control(ControlEvent::EngineState {
                     engines: self.engine_states().await,
                 });
                 return Err(e);
             }
         }
-        drop(slot);
+        drop(routers);
         self.events.control(ControlEvent::EngineState {
             engines: self.engine_states().await,
         });
         Ok(())
     }
 
-    /// Puts a preset in front of the router where it says something the
-    /// router has not read. The re-read is how the engine takes new load
-    /// settings, and it unloads the models whose settings changed, so the
-    /// residency plan forgets whatever the router no longer holds.
-    async fn preset_apply(&self, text: &str) -> Result<()> {
-        if !crate::router::write_preset(text)? {
+    /// Puts a preset in front of a family's router where it says something
+    /// the router has not read. The re-read is how the engine takes new
+    /// load settings, and it unloads the models whose settings changed, so
+    /// the residency plan forgets whatever the router no longer holds.
+    async fn preset_apply(&self, kind: &str, text: &str) -> Result<()> {
+        if !crate::router::write_preset(kind, text)? {
             return Ok(());
         }
         let mut resident = Vec::new();
-        if let Some(router) = self.router.lock().await.as_ref() {
+        if let Some(router) = self.routers.lock().await.get(kind) {
             router.reload().await?;
             resident = router.loaded_ids();
         }
+        let family: Vec<String> = self
+            .models()
+            .into_iter()
+            .filter(|m| m.engine == kind)
+            .map(|m| m.id)
+            .collect();
         let mut runtime = self.runtime.lock().unwrap();
         for (id, r) in runtime.iter_mut() {
-            if !resident.contains(id) {
+            if family.contains(id) && !resident.contains(id) {
                 r.unloaded();
             }
         }
         Ok(())
     }
 
-    /// Stops the router; every resident model goes with it.
-    pub async fn router_stop(&self) {
-        if let Some(mut router) = self.router.lock().await.take() {
+    /// Stops a family's router; every resident model of the family goes
+    /// with it.
+    pub async fn router_stop(&self, kind: &str) {
+        if let Some(mut router) = self.routers.lock().await.remove(kind) {
             router.kill();
         }
+        let family: Vec<String> = self
+            .models()
+            .into_iter()
+            .filter(|m| m.engine == kind)
+            .map(|m| m.id)
+            .collect();
         let mut runtime = self.runtime.lock().unwrap();
-        for r in runtime.values_mut() {
-            r.unloaded();
+        for (id, r) in runtime.iter_mut() {
+            if family.contains(id) {
+                r.unloaded();
+            }
         }
+    }
+
+    /// Starts the router of every server family that has a selected build;
+    /// a family that cannot start is logged and left to the next load.
+    pub async fn router_start_all(&self) {
+        let kinds: Vec<String> = {
+            let engines = self.engines.lock().unwrap();
+            engines
+                .server_kinds()
+                .into_iter()
+                .filter(|kind| engines.selected_row(kind).is_some())
+                .collect()
+        };
+        for kind in kinds {
+            if let Err(e) = self.router_start(&kind).await {
+                tracing::warn!("{kind} not started: {e:#}");
+            }
+        }
+    }
+
+    /// Stops every router.
+    pub async fn router_stop_all(&self) {
+        let kinds: Vec<String> = self.routers.lock().await.keys().cloned().collect();
+        for kind in kinds {
+            self.router_stop(&kind).await;
+        }
+    }
+
+    /// The address and bearer of the router that serves a family, for a
+    /// request proxied to it.
+    pub async fn router_target(&self, kind: &str, path: &str) -> Result<(String, String)> {
+        let routers = self.routers.lock().await;
+        let router = routers.get(kind).ok_or_else(|| {
+            fail(
+                "engine_absent",
+                format!("the {kind} runtime is not running"),
+            )
+        })?;
+        Ok((router.url(path), router.bearer()))
+    }
+
+    /// Every model resident on any router.
+    pub async fn resident_ids(&self) -> Vec<String> {
+        self.routers
+            .lock()
+            .await
+            .values()
+            .flat_map(|router| router.loaded_ids())
+            .collect()
     }
 
     /// Each engine kind the host knows, with the state of its selection.
     pub async fn engine_states(&self) -> Vec<EngineState> {
-        let router_up = self.router.lock().await.is_some();
-        let router_error = self.router_error.lock().unwrap().clone();
+        let routers_up: Vec<String> = self.routers.lock().await.keys().cloned().collect();
+        let router_errors = self.router_errors.lock().unwrap().clone();
         let engines = self.engines.lock().unwrap();
         engines
             .selected
@@ -777,8 +855,8 @@ impl AppState {
                                 .unwrap_or_default()
                         )),
                     ),
-                    Some(_) if kind == "llama.cpp" && !router_up => {
-                        (EngineRunState::Failed, router_error.clone())
+                    Some(row) if row.spec.shape == Shape::Server && !routers_up.contains(kind) => {
+                        (EngineRunState::Failed, router_errors.get(kind).cloned())
                     }
                     Some(_) => (EngineRunState::Running, None),
                 };
@@ -806,7 +884,7 @@ impl AppState {
 
     /// The library and what is loaded, in one document.
     pub async fn catalog_document(&self) -> ModelCatalog {
-        let router = self.router.lock().await;
+        let routers = self.routers.lock().await;
         let (keep_alive, vision_model, fit_min_context) = {
             let settings = self.settings.read().unwrap();
             (
@@ -836,7 +914,7 @@ impl AppState {
             .into_iter()
             .map(|m| {
                 let rt = runtime.get(&m.id);
-                let routed = router.as_ref().and_then(|r| r.status(&m.id));
+                let routed = routers.get(&m.engine).and_then(|r| r.status(&m.id));
                 let (state, reason, progress, instance) = if let Some((got, total)) =
                     rt.and_then(|r| r.downloading)
                 {
@@ -1004,10 +1082,11 @@ impl AppState {
         if library::is_draft(&model) {
             return Err(fail("invalid_request", "Auxiliary draft weights are selected through a target model's speculative decoding settings"));
         }
-        if model.engine != "llama.cpp" {
+        let kind = model.engine.clone();
+        if self.engines.lock().unwrap().shape_of(&kind) != Some(Shape::Server) {
             return Err(fail(
                 "model_unavailable",
-                format!("{id} does not use the language runtime"),
+                format!("{id} does not use a language runtime"),
             ));
         }
         if !library::present(&model) {
@@ -1024,13 +1103,13 @@ impl AppState {
                 &config,
                 &model,
                 &self.models(),
-                &engines.selected_options("llama.cpp"),
-                &engines.selected_values("llama.cpp"),
+                &engines.selected_options(&kind),
+                &engines.selected_values(&kind),
             )?;
         }
-        self.router_start().await?;
-        let preset = self.preset_text(Some((id, &config, &prompt)))?;
-        if crate::router::preset_differs(&preset) {
+        self.router_start(&kind).await?;
+        let preset = self.preset_text(&kind, Some((id, &config, &prompt)))?;
+        if crate::router::preset_differs(&kind, &preset) {
             // A model the router holds keeps in the preset the settings it
             // was loaded with, so the re-read below drops this model and no
             // other; a request streaming through it would die with it.
@@ -1046,9 +1125,9 @@ impl AppState {
             }
             tracing::info!("{id} loads under settings the router has not read");
         }
-        self.preset_apply(&preset).await?;
-        let router = self.router.lock().await;
-        let router = router.as_ref().expect("router started above");
+        self.preset_apply(&kind, &preset).await?;
+        let routers = self.routers.lock().await;
+        let router = routers.get(&kind).expect("router started above");
 
         if router.status(id).map(|m| m.status) != Some(RouterStatus::Loaded) {
             let max_loaded = self.settings.read().unwrap().max_loaded as usize;
@@ -1149,12 +1228,20 @@ impl AppState {
     /// loaded with; changed settings wait for its next load. A model not
     /// resident is loaded first, unless just-in-time loading is off.
     pub async fn serve(self: &Arc<Self>, id: &str) -> Result<Lease> {
+        let Some(model) = self.model(id) else {
+            return Err(fail("model_unknown", format!("no model named {id}")));
+        };
         let resident = {
             let _plan = self.residency.lock().await;
             self.admit()?;
-            let held = self.router.lock().await.as_ref().is_some_and(|router| {
-                router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded)
-            });
+            let held = self
+                .routers
+                .lock()
+                .await
+                .get(&model.engine)
+                .is_some_and(|router| {
+                    router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded)
+                });
             if held {
                 self.touch(id, |r| {
                     r.active += 1;
@@ -1200,9 +1287,9 @@ impl AppState {
     /// streams through it unless forced.
     pub async fn unload(&self, id: &str, force: bool) -> Result<()> {
         let _plan = self.residency.lock().await;
-        if self.model(id).is_none() {
+        let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
-        }
+        };
         let active = self.active(id);
         if active > 0 && !force {
             return Err(fail(
@@ -1210,7 +1297,7 @@ impl AppState {
                 format!("{id} is answering {active} request(s); it unloads when they end"),
             ));
         }
-        if let Some(router) = self.router.lock().await.as_ref() {
+        if let Some(router) = self.routers.lock().await.get(&model.engine) {
             router.unload(id).await?;
         }
         self.touch(id, |r| {
@@ -1222,16 +1309,15 @@ impl AppState {
     /// Unloads every resident model; a render takes the whole device.
     pub async fn unload_all(&self) -> Result<()> {
         let _plan = self.residency.lock().await;
-        let router = self.router.lock().await;
-        let Some(router) = router.as_ref() else {
-            return Ok(());
-        };
-        for id in router.loaded_ids() {
-            tracing::info!("unloading {id} for a render");
-            router.unload(&id).await?;
-            self.touch(&id, |r| {
-                r.unloaded();
-            });
+        let routers = self.routers.lock().await;
+        for router in routers.values() {
+            for id in router.loaded_ids() {
+                tracing::info!("unloading {id} for a render");
+                router.unload(&id).await?;
+                self.touch(&id, |r| {
+                    r.unloaded();
+                });
+            }
         }
         Ok(())
     }
@@ -1271,23 +1357,22 @@ impl AppState {
         self.rescan_library();
         let _plan = self.residency.lock().await;
         let keep_alive = Duration::from_secs(self.settings.read().unwrap().keep_alive_seconds);
-        let router = self.router.lock().await;
-        let Some(router) = router.as_ref() else {
-            return;
-        };
-        let expired: Vec<String> = self
-            .resident(router)
-            .into_iter()
-            .filter(|(_, active, last_used, pinned)| {
-                *active == 0 && !pinned && last_used.is_some_and(|t| t.elapsed() > keep_alive)
-            })
-            .map(|(id, ..)| id)
-            .collect();
-        for id in expired {
-            tracing::info!("{id} idle past keep-alive; unloading");
-            match router.unload(&id).await {
-                Ok(()) => self.touch(&id, Runtime::unloaded),
-                Err(e) => tracing::warn!("sweeper could not unload {id}: {e:#}"),
+        let routers = self.routers.lock().await;
+        for router in routers.values() {
+            let expired: Vec<String> = self
+                .resident(router)
+                .into_iter()
+                .filter(|(_, active, last_used, pinned)| {
+                    *active == 0 && !pinned && last_used.is_some_and(|t| t.elapsed() > keep_alive)
+                })
+                .map(|(id, ..)| id)
+                .collect();
+            for id in expired {
+                tracing::info!("{id} idle past keep-alive; unloading");
+                match router.unload(&id).await {
+                    Ok(()) => self.touch(&id, Runtime::unloaded),
+                    Err(e) => tracing::warn!("sweeper could not unload {id}: {e:#}"),
+                }
             }
         }
     }
@@ -1332,9 +1417,9 @@ impl AppState {
                 }
             }
         };
-        if adopted && spec.engine == "llama.cpp" {
-            if let Err(error) = self.router_start().await {
-                tracing::warn!("text engine not started: {error:#}");
+        if adopted && spec.shape == Shape::Server {
+            if let Err(error) = self.router_start(&spec.engine).await {
+                tracing::warn!("{} not started: {error:#}", spec.engine);
             }
         }
         if adopted {
@@ -1794,7 +1879,7 @@ impl AppState {
                 format!("{id} is downloading; cancel the download first"),
             ));
         }
-        if let Some(router) = self.router.lock().await.as_ref() {
+        if let Some(router) = self.routers.lock().await.get(&model.engine) {
             if router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded) {
                 router.unload(id).await?;
             }
@@ -1895,6 +1980,6 @@ impl AppState {
             }
         }
         tokio::join!(self.audio.shutdown(), self.renders.shutdown());
-        self.router_stop().await;
+        self.router_stop_all().await;
     }
 }

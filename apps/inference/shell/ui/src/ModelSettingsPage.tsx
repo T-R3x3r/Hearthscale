@@ -15,6 +15,7 @@ import {
   formatLabel,
   gb,
   isDraftRole,
+  isTextRole,
   params,
   roleLabel,
   tokens,
@@ -47,7 +48,7 @@ export function ModelSettingsPage({
   onClose: () => void;
 }) {
   const auxiliary = isDraftRole(model.role);
-  const text = model.engine === 'llama.cpp' && !auxiliary;
+  const text = isTextRole(model.role) && !auxiliary;
   const generative = text && model.role !== 'embedding' && model.role !== 'rerank';
   const image = model.role === 'image';
   const music = model.role === 'music';
@@ -495,7 +496,7 @@ export function ModelSettingsPage({
   const draftOptions = models.filter(
     (entry) =>
       entry.id !== model.id &&
-      entry.engine === 'llama.cpp' &&
+      entry.engine === model.engine &&
       installedIds.includes(entry.id) &&
       draftMatchesMode(entry, speculativeMode),
   );

@@ -1,9 +1,10 @@
-//! The one `llama-server` in router mode: started without a model on an
-//! ephemeral loopback port, told which models exist by the preset this
-//! module writes from the library, and driven through `/models`,
-//! `/models/load`, `/models/unload` and `/models/sse`. With autoload off,
-//! a request naming a model that is not loaded is refused by the router,
-//! so every load goes through the residency plan.
+//! One `llama-server` in router mode per server family — stock
+//! llama.cpp, and each fork that is a package of its own: started without
+//! a model on an ephemeral loopback port, told which models exist by the
+//! preset this module writes from the library, and driven through
+//! `/models`, `/models/load`, `/models/unload` and `/models/sse`. With
+//! autoload off, a request naming a model that is not loaded is refused
+//! by the router, so every load goes through the residency plan.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -63,13 +64,14 @@ pub struct Router {
     events: tokio::sync::broadcast::Sender<ControlEvent>,
 }
 
-/// `hearthscale.ini`: the host's fitting and cache settings in the `[*]`
-/// section every model inherits, then one section per present llama.cpp
-/// model, carrying the file paths and the load config resolved for it. A
-/// model's section wins over `[*]`; an argument on the router's own
+/// A family's preset: the host's fitting and cache settings in the `[*]`
+/// section every model inherits, then one section per present model of
+/// the family, carrying the file paths and the load config resolved for
+/// it. A model's section wins over `[*]`; an argument on the router's own
 /// command line would win over every section, so none of these go there.
 /// `library` is every row, where a section's draft model is looked up.
 pub fn preset_text(
+    kind: &str,
     models: &[(ModelRecord, LoadConfig, crate::model_settings::PromptConfig)],
     library: &[ModelRecord],
     settings: &crate::settings::Settings,
@@ -89,7 +91,7 @@ pub fn preset_text(
     )?);
     ini.push('\n');
     for (m, config, prompt) in models {
-        if m.engine != "llama.cpp" || library::is_draft(m) || !library::present(m) {
+        if m.engine != kind || library::is_draft(m) || !library::present(m) {
             continue;
         }
         let Some(weights) = library::weights_path(m) else {
@@ -121,8 +123,8 @@ pub fn preset_text(
 
 /// Whether the preset on disk — the one the router read — says something
 /// other than this.
-pub fn preset_differs(text: &str) -> bool {
-    std::fs::read_to_string(paths::preset_file())
+pub fn preset_differs(kind: &str, text: &str) -> bool {
+    std::fs::read_to_string(paths::preset_file(kind))
         .map(|old| old != text)
         .unwrap_or(true)
 }
@@ -130,11 +132,11 @@ pub fn preset_differs(text: &str) -> bool {
 /// Writes the preset where it says something new, and answers whether it
 /// did. The file mirrors what the router last read, so an unchanged
 /// preset costs the router no re-read.
-pub fn write_preset(text: &str) -> Result<bool> {
-    if !preset_differs(text) {
+pub fn write_preset(kind: &str, text: &str) -> Result<bool> {
+    if !preset_differs(kind, text) {
         return Ok(false);
     }
-    std::fs::write(paths::preset_file(), text)?;
+    std::fs::write(paths::preset_file(kind), text)?;
     Ok(true)
 }
 
@@ -143,6 +145,7 @@ impl Router {
     /// router's own arguments go on its command line; what a model child
     /// runs with comes from the preset.
     pub async fn start(
+        kind: &str,
         exe: &Path,
         preset: &Path,
         max_loaded: u32,
@@ -190,7 +193,8 @@ impl Router {
         .into_iter()
         .flatten()
         {
-            std::thread::spawn(move || crate::diagnostics::relay("llama.cpp", stream, |_| {}));
+            let label = kind.to_owned();
+            std::thread::spawn(move || crate::diagnostics::relay(&label, stream, |_| {}));
         }
         crate::supervise::adopt(&child);
         let mut router = Router {

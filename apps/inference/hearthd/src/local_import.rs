@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::gguf::{self, GgufInfo};
+use crate::huggingface::Discovery;
 use crate::library::{self, Capabilities, ModelFile, ModelRecord, Source};
 
 #[derive(Deserialize)]
@@ -80,7 +81,9 @@ fn selected(path: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
+/// The role a GGUF plays, read from its metadata; an image checkpoint is
+/// told from a language model by its tensor layout.
+fn task(info: &GgufInfo, path: &Path) -> Result<&'static str> {
     anyhow::ensure!(
         info.general_type
             .as_deref()
@@ -91,20 +94,20 @@ fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
         bail!("This file is a multimodal projector. Choose its language model first and add this file as the projector");
     }
     if let Some(role @ ("draft-eagle3" | "draft-dflash" | "draft-dspark")) = info.draft_type {
-        return Ok(("llama.cpp", role));
+        return Ok(role);
     }
     if info.mtp_sidecar {
-        return Ok(("llama.cpp", "draft-mtp"));
+        return Ok("draft-mtp");
     }
     if let Some(outputs) = info.classifier_outputs {
         anyhow::ensure!(
             outputs == 1,
             "This GGUF is a multi-label classifier, which is not a reranker or chat model"
         );
-        return Ok(("llama.cpp", "rerank"));
+        return Ok("rerank");
     }
     if info.pooling_type == Some(4) {
-        return Ok(("llama.cpp", "rerank"));
+        return Ok("rerank");
     }
     if matches!(info.pooling_type, Some(1..=3))
         || info.causal_attention == Some(false)
@@ -113,16 +116,16 @@ fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
             "bert" | "nomic-bert" | "nomic-bert-moe" | "jina-bert-v2" | "gemma-embedding"
         )
     {
-        return Ok(("llama.cpp", "embedding"));
+        return Ok("embedding");
     }
     if !info.architecture.is_empty()
         && info.has_token_embeddings
         && info.block_count.is_some_and(|count| count > 0)
     {
-        return Ok(("llama.cpp", "chat"));
+        return Ok("chat");
     }
     match gguf::image_layout_file(path) {
-        Ok(gguf::ImageLayout::Complete) => Ok(("stable-diffusion.cpp", "image")),
+        Ok(gguf::ImageLayout::Complete) => Ok("image"),
         Ok(_) => bail!("This diffusion GGUF requires separate encoder and VAE files. Import a complete image checkpoint"),
         Err(_) => bail!("The GGUF metadata does not identify a supported language model, draft, embedding, reranker, or complete image checkpoint"),
     }
@@ -165,12 +168,35 @@ fn shards(path: &Path, info: &GgufInfo) -> Result<Vec<PathBuf>> {
     Ok(files)
 }
 
-pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
+/// The family that runs a GGUF of this role and quantization.
+fn engine_of(role: &str, quantization: &str, discovery: &Discovery) -> String {
+    if role == "image" {
+        "stable-diffusion.cpp".to_owned()
+    } else {
+        discovery.gguf_family(quantization)
+    }
+}
+
+/// A GGUF's quantization: what its metadata declares, else what its file
+/// name says.
+fn quantization_of(info: &GgufInfo, path: &Path) -> String {
+    gguf::quantization(info.file_type)
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            crate::huggingface::quantization(
+                &path.file_name().unwrap_or_default().to_string_lossy(),
+            )
+        })
+}
+
+pub fn prepare(request: Request, discovery: &Discovery) -> Result<(ModelRecord, Sources)> {
     let path = selected(&request.path)?;
     let first = gguf::inspect(&path).context("Reading selected GGUF metadata")?;
     let sources = shards(&path, &first)?;
     let info = gguf::inspect_files(&sources).context("Reading complete GGUF metadata")?;
-    let (engine, role) = task(&info, &path)?;
+    let role = task(&info, &path)?;
+    let quantization = quantization_of(&info, &path);
+    let engine = engine_of(role, &quantization, discovery);
     let split = sources.len() > 1;
     let mut paths: Vec<(PathBuf, &str)> = sources
         .into_iter()
@@ -178,7 +204,7 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
         .collect();
     if let Some(projector) = request.projector {
         anyhow::ensure!(
-            engine == "llama.cpp" && role == "chat",
+            role == "chat",
             "A projector can only accompany a language model"
         );
         let projector = selected(&projector)?;
@@ -248,11 +274,9 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
         name,
         publisher: "Local files".to_owned(),
         role: role.to_owned(),
-        engine: engine.to_owned(),
+        engine,
         format: "gguf".to_owned(),
-        quantization: gguf::quantization(info.file_type)
-            .unwrap_or_default()
-            .to_owned(),
+        quantization,
         capabilities: Capabilities {
             vision: files.iter().any(|file| file.part == "projector"),
             ..Default::default()
@@ -347,9 +371,9 @@ pub fn copy(
     }
     let info = library::gguf_info(&model)?;
     let weights = library::weights_path(&model).context("Imported model has no weights")?;
-    let (engine, role) = task(&info, &weights)?;
+    let role = task(&info, &weights)?;
     anyhow::ensure!(
-        engine == model.engine && role == model.role,
+        role == model.role && quantization_of(&info, &weights) == model.quantization,
         "The GGUF model changed during import. Choose its source again"
     );
     Ok(Some(model))

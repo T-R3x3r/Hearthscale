@@ -67,9 +67,10 @@ pub fn download_intents_file() -> PathBuf {
     data_dir().join("download-intents.json")
 }
 
-/// The router preset, written from the library before the router starts.
-pub fn preset_file() -> PathBuf {
-    data_dir().join("hearthscale.ini")
+/// A server family's router preset, written from the library before its
+/// router starts.
+pub fn preset_file(kind: &str) -> PathBuf {
+    data_dir().join(format!("hearthscale-{kind}.ini"))
 }
 
 /// The machine-shared root: themes and plugins install once for the whole

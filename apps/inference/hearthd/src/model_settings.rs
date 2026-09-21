@@ -308,7 +308,7 @@ impl ModelSettings {
             }
             return Ok(());
         }
-        if model.engine == "llama.cpp" {
+        if crate::library::text_role(&model.role) {
             if matches!(model.role.as_str(), "embedding" | "rerank")
                 && (!self.generation.is_empty() || !self.prompt.is_empty())
             {

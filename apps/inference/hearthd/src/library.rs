@@ -189,6 +189,13 @@ pub fn is_draft(record: &ModelRecord) -> bool {
     record.role.starts_with("draft-")
 }
 
+/// Whether a role is served by a language runtime: the chat roles, the
+/// vector roles and the draft weights beside them.
+pub fn text_role(role: &str) -> bool {
+    matches!(role, "chat" | "utility" | "vision" | "embedding" | "rerank")
+        || role.starts_with("draft-")
+}
+
 pub fn asset_path(record: &ModelRecord, part: &str) -> Option<PathBuf> {
     record
         .files
@@ -210,11 +217,7 @@ pub(crate) fn validate_pending_import(record: &ModelRecord) -> Result<()> {
 }
 
 fn validate_structure(record: &ModelRecord, checksummed: bool) -> Result<()> {
-    if is_draft(record)
-        && (record.engine != "llama.cpp"
-            || record.format != "gguf"
-            || projector_path(record).is_some())
-    {
+    if is_draft(record) && (record.format != "gguf" || projector_path(record).is_some()) {
         bail!("Auxiliary draft models require GGUF language weights without a projector");
     }
     let segments: Vec<_> = record.id.split('/').collect();
@@ -275,7 +278,7 @@ pub fn safe_segment(segment: &str) -> bool {
 /// numbers a GGUF states about itself filled in from the file.
 pub fn write_record(mut record: ModelRecord) -> Result<ModelRecord> {
     validate(&record)?;
-    if record.format == "gguf" && record.engine == "llama.cpp" && weights_path(&record).is_some() {
+    if record.format == "gguf" && text_role(&record.role) && weights_path(&record).is_some() {
         let info = gguf_info(&record)?;
         if is_draft(&record) {
             anyhow::ensure!(
@@ -384,7 +387,7 @@ pub fn load(catalog: &Catalog) -> Vec<ModelRecord> {
         }
     }
     for record in &mut rows {
-        if record.engine == "llama.cpp" && record.format == "gguf" && present(record) {
+        if text_role(&record.role) && record.format == "gguf" && present(record) {
             match gguf_info(record) {
                 Ok(info) => enrich_capabilities(record, &info),
                 Err(error) => {

@@ -6,10 +6,20 @@
       "build": "b10825",
       "upstreamTag": "v0.4.0",
       "platform": "win32",
-      "cpu": { "arch": "x64" },
-      "gpu": { "make": null, "framework": "Vulkan" },
-      "formats": ["gguf"],
-      "roles": ["text", "vision"],
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "Vulkan"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
       "default": true,
       "path": "llama.cpp-b10825-win32-x64-vulkan",
       "assets": [
@@ -18,7 +28,8 @@
           "sha256": "8907e5f3b74cb57d93fd94e187a87d85be24dc64e3b0ff2bc1b287da17b31446",
           "bytes": 35227898
         }
-      ]
+      ],
+      "shape": "server"
     },
     {
       "name": "llama.cpp-win32-x64-cuda",
@@ -26,10 +37,20 @@
       "build": "b10825",
       "upstreamTag": "v0.4.0",
       "platform": "win32",
-      "cpu": { "arch": "x64" },
-      "gpu": { "make": "NVIDIA", "framework": "CUDA" },
-      "formats": ["gguf"],
-      "roles": ["text", "vision"],
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": "NVIDIA",
+        "framework": "CUDA"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
       "default": false,
       "path": "llama.cpp-b10825-win32-x64-cuda",
       "assets": [
@@ -42,9 +63,14 @@
           "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10825/cudart-llama-bin-win-cuda-12.4-x64.zip",
           "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
           "bytes": 391443627,
-          "libraries": ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"]
+          "libraries": [
+            "cudart64_12.dll",
+            "cublas64_12.dll",
+            "cublasLt64_12.dll"
+          ]
         }
-      ]
+      ],
+      "shape": "server"
     },
     {
       "name": "llama.cpp-win32-arm64-cpu",
@@ -52,10 +78,20 @@
       "build": "b10825",
       "upstreamTag": "v0.4.0",
       "platform": "win32",
-      "cpu": { "arch": "arm64" },
-      "gpu": { "make": null, "framework": "CPU" },
-      "formats": ["gguf"],
-      "roles": ["text", "vision"],
+      "cpu": {
+        "arch": "arm64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "CPU"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
       "default": true,
       "path": "llama.cpp-b10825-win32-arm64-cpu",
       "assets": [
@@ -64,7 +100,8 @@
           "sha256": "f630d0030e80ff33626ea836fc56ff025124207bfd07bf8078cc5b4c89a864c1",
           "bytes": 11979705
         }
-      ]
+      ],
+      "shape": "server"
     },
     {
       "name": "llama.cpp-darwin-arm64-metal",
@@ -72,10 +109,20 @@
       "build": "b10825",
       "upstreamTag": "v0.4.0",
       "platform": "darwin",
-      "cpu": { "arch": "arm64" },
-      "gpu": { "make": "Apple", "framework": "Metal" },
-      "formats": ["gguf"],
-      "roles": ["text", "vision"],
+      "cpu": {
+        "arch": "arm64"
+      },
+      "gpu": {
+        "make": "Apple",
+        "framework": "Metal"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
       "default": true,
       "path": "llama.cpp-b10825-darwin-arm64-metal",
       "assets": [
@@ -84,7 +131,8 @@
           "sha256": "b02b75823042b8d94375fc7be583a170c02e0c9d7bbe021ce440e5daa1322978",
           "bytes": 11130897
         }
-      ]
+      ],
+      "shape": "server"
     },
     {
       "name": "llama.cpp-linux-x64-vulkan",
@@ -92,10 +140,20 @@
       "build": "b10825",
       "upstreamTag": "v0.4.0",
       "platform": "linux",
-      "cpu": { "arch": "x64" },
-      "gpu": { "make": null, "framework": "Vulkan" },
-      "formats": ["gguf"],
-      "roles": ["text", "vision"],
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "Vulkan"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
       "default": true,
       "path": "llama.cpp-b10825-linux-x64-vulkan",
       "assets": [
@@ -104,7 +162,8 @@
           "sha256": "4d0f4e351f1ed53a8d5076fb9aacc6effae15ff4d09d37453404ce8a5e447de5",
           "bytes": 33804455
         }
-      ]
+      ],
+      "shape": "server"
     },
     {
       "name": "llama.cpp-linux-x64-rocm",
@@ -112,10 +171,20 @@
       "build": "b10825",
       "upstreamTag": "v0.4.0",
       "platform": "linux",
-      "cpu": { "arch": "x64" },
-      "gpu": { "make": "AMD", "framework": "ROCm" },
-      "formats": ["gguf"],
-      "roles": ["text", "vision"],
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": "AMD",
+        "framework": "ROCm"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
       "default": false,
       "path": "llama.cpp-b10825-linux-x64-rocm",
       "assets": [
@@ -124,7 +193,8 @@
           "sha256": "8ef31f2381b8962268d1c924ac3c0c9dc94f2b85901867155dc06e86794be6df",
           "bytes": 218373031
         }
-      ]
+      ],
+      "shape": "server"
     },
     {
       "name": "stable-diffusion.cpp-win32-x64-vulkan",
@@ -132,10 +202,20 @@
       "build": "master-841-6b3edaa",
       "upstreamTag": "master-841-6b3edaa",
       "platform": "win32",
-      "cpu": { "arch": "x64" },
-      "gpu": { "make": null, "framework": "Vulkan" },
-      "formats": ["safetensors", "ckpt"],
-      "roles": ["image"],
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "Vulkan"
+      },
+      "formats": [
+        "safetensors",
+        "ckpt"
+      ],
+      "roles": [
+        "image"
+      ],
       "default": true,
       "path": "stable-diffusion.cpp-master-841-6b3edaa-win32-x64-vulkan",
       "assets": [
@@ -144,7 +224,8 @@
           "sha256": "b8640b12fd708a2d26a5e31d73861a50ede73f1b3d6132a4dbe037692b68c0f2",
           "bytes": 38834787
         }
-      ]
+      ],
+      "shape": "job"
     },
     {
       "name": "stable-diffusion.cpp-darwin-arm64-metal",
@@ -152,10 +233,20 @@
       "build": "master-841-6b3edaa",
       "upstreamTag": "master-841-6b3edaa",
       "platform": "darwin",
-      "cpu": { "arch": "arm64" },
-      "gpu": { "make": "Apple", "framework": "Metal" },
-      "formats": ["safetensors", "ckpt"],
-      "roles": ["image"],
+      "cpu": {
+        "arch": "arm64"
+      },
+      "gpu": {
+        "make": "Apple",
+        "framework": "Metal"
+      },
+      "formats": [
+        "safetensors",
+        "ckpt"
+      ],
+      "roles": [
+        "image"
+      ],
       "default": true,
       "path": "stable-diffusion.cpp-master-841-6b3edaa-darwin-arm64-metal",
       "assets": [
@@ -164,7 +255,8 @@
           "sha256": "1c7d0ddc18752cd88c084e0a636444697a0caea96763dcebdc08089ecf57b72f",
           "bytes": 49954861
         }
-      ]
+      ],
+      "shape": "job"
     },
     {
       "name": "stable-diffusion.cpp-linux-x64-vulkan",
@@ -172,10 +264,20 @@
       "build": "master-841-6b3edaa",
       "upstreamTag": "master-841-6b3edaa",
       "platform": "linux",
-      "cpu": { "arch": "x64" },
-      "gpu": { "make": null, "framework": "Vulkan" },
-      "formats": ["safetensors", "ckpt"],
-      "roles": ["image"],
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "Vulkan"
+      },
+      "formats": [
+        "safetensors",
+        "ckpt"
+      ],
+      "roles": [
+        "image"
+      ],
       "default": true,
       "path": "stable-diffusion.cpp-master-841-6b3edaa-linux-x64-vulkan",
       "assets": [
@@ -183,6 +285,227 @@
           "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-841-6b3edaa/sd-master-6b3edaa-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip",
           "sha256": "abf07bb51605a647fd874d766d71ad2bbd21b01a26fafd2c30d63259c1e34f44",
           "bytes": 46107791
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "prism-llama.cpp-win32-x64-vulkan",
+      "engine": "prism-llama.cpp",
+      "shape": "server",
+      "build": "prism-b10709-9a9394a",
+      "upstreamTag": "prism-b10709-9a9394a",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "Vulkan"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
+      "quantizations": [
+        "PQ2_0",
+        "PTQ1_0"
+      ],
+      "default": false,
+      "path": "prism-llama.cpp-prism-b10709-9a9394a-win32-x64-vulkan",
+      "assets": [
+        {
+          "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b10709-9a9394a/llama-prism-b10709-9a9394a-bin-win-vulkan-x64.zip",
+          "sha256": "fabef609b588cbbed85b5f10b45809c46088f0a63caca7976054034e24b40836",
+          "bytes": 29908460
+        }
+      ]
+    },
+    {
+      "name": "prism-llama.cpp-win32-x64-cuda",
+      "engine": "prism-llama.cpp",
+      "shape": "server",
+      "build": "prism-b10709-9a9394a",
+      "upstreamTag": "prism-b10709-9a9394a",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": "NVIDIA",
+        "framework": "CUDA"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
+      "quantizations": [
+        "PQ2_0",
+        "PTQ1_0"
+      ],
+      "default": false,
+      "path": "prism-llama.cpp-prism-b10709-9a9394a-win32-x64-cuda",
+      "assets": [
+        {
+          "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b10709-9a9394a/llama-prism-b10709-9a9394a-bin-win-cuda-12.4-x64.zip",
+          "sha256": "f565c8428c1f108311f65ed97f02425188b3aa3c745c2bc597521bbd24bcbbc9",
+          "bytes": 253442371
+        },
+        {
+          "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b10709-9a9394a/cudart-llama-bin-win-cuda-12.4-x64.zip",
+          "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
+          "bytes": 391443627,
+          "libraries": [
+            "cudart64_12.dll",
+            "cublas64_12.dll",
+            "cublasLt64_12.dll"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "prism-llama.cpp-win32-x64-cpu",
+      "engine": "prism-llama.cpp",
+      "shape": "server",
+      "build": "prism-b10709-9a9394a",
+      "upstreamTag": "prism-b10709-9a9394a",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "CPU"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
+      "quantizations": [
+        "PQ2_0",
+        "PTQ1_0"
+      ],
+      "default": false,
+      "path": "prism-llama.cpp-prism-b10709-9a9394a-win32-x64-cpu",
+      "assets": [
+        {
+          "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b10709-9a9394a/llama-prism-b10709-9a9394a-bin-win-cpu-x64.zip",
+          "sha256": "92cd4d1cee11107593ff87d77eb57b02d804c86dd4b13224e18ba963a4271ad8",
+          "bytes": 18785841
+        }
+      ]
+    },
+    {
+      "name": "prism-llama.cpp-darwin-arm64-metal",
+      "engine": "prism-llama.cpp",
+      "shape": "server",
+      "build": "prism-b10709-9a9394a",
+      "upstreamTag": "prism-b10709-9a9394a",
+      "platform": "darwin",
+      "cpu": {
+        "arch": "arm64"
+      },
+      "gpu": {
+        "make": "Apple",
+        "framework": "Metal"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
+      "quantizations": [
+        "PQ2_0",
+        "PTQ1_0"
+      ],
+      "default": false,
+      "path": "prism-llama.cpp-prism-b10709-9a9394a-darwin-arm64-metal",
+      "assets": [
+        {
+          "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b10709-9a9394a/llama-prism-b10709-9a9394a-bin-macos-arm64.tar.gz",
+          "sha256": "f9cdf245fb7b832f1996dd776b321d4ae1f23b6d88c380100f636742c3a980ff",
+          "bytes": 11500187
+        }
+      ]
+    },
+    {
+      "name": "prism-llama.cpp-linux-x64-vulkan",
+      "engine": "prism-llama.cpp",
+      "shape": "server",
+      "build": "prism-b10709-9a9394a",
+      "upstreamTag": "prism-b10709-9a9394a",
+      "platform": "linux",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "Vulkan"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
+      "quantizations": [
+        "PQ2_0",
+        "PTQ1_0"
+      ],
+      "default": false,
+      "path": "prism-llama.cpp-prism-b10709-9a9394a-linux-x64-vulkan",
+      "assets": [
+        {
+          "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b10709-9a9394a/llama-prism-b10709-9a9394a-bin-ubuntu-vulkan-x64.tar.gz",
+          "sha256": "4d7f858539d0207cf64e90beb83fcb7e076580d52856580f223cbecdd3ef6d03",
+          "bytes": 34248149
+        }
+      ]
+    },
+    {
+      "name": "prism-llama.cpp-linux-x64-cuda",
+      "engine": "prism-llama.cpp",
+      "shape": "server",
+      "build": "prism-b10709-9a9394a",
+      "upstreamTag": "prism-b10709-9a9394a",
+      "platform": "linux",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": "NVIDIA",
+        "framework": "CUDA"
+      },
+      "formats": [
+        "gguf"
+      ],
+      "roles": [
+        "text",
+        "vision"
+      ],
+      "quantizations": [
+        "PQ2_0",
+        "PTQ1_0"
+      ],
+      "default": false,
+      "path": "prism-llama.cpp-prism-b10709-9a9394a-linux-x64-cuda",
+      "assets": [
+        {
+          "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b10709-9a9394a/llama-prism-b10709-9a9394a-bin-linux-cuda-12.4-x64.tar.gz",
+          "sha256": "f542fdcc818562359e947db65e0b11c4658dd5ca3bd240490448252e817d8e7a",
+          "bytes": 260869644
         }
       ]
     }

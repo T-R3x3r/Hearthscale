@@ -1,7 +1,7 @@
 //! Embedding and document-ranking requests use the managed llama router,
 //! sharing its load policy, residency limit and active-request accounting.
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -180,7 +180,7 @@ async fn upstream(
     let model = state
         .model(id)
         .ok_or_else(|| fail("model_unknown", format!("no model named {id}")))?;
-    if model.engine != "llama.cpp" || model.role != role {
+    if model.role != role {
         return Err(fail(
             "invalid_request",
             format!("{id} does not provide {role}"),
@@ -189,13 +189,7 @@ async fn upstream(
     let lease = state.serve(id).await?;
     let (principal, kind) = principal_of(peer);
     state.note_surface(principal, kind, id);
-    let (url, bearer) = {
-        let router = state.router.lock().await;
-        let router = router
-            .as_ref()
-            .context("the language runtime is unavailable")?;
-        (router.url(path), router.bearer())
-    };
+    let (url, bearer) = state.router_target(&model.engine, path).await?;
     let response = state
         .http
         .post(url)

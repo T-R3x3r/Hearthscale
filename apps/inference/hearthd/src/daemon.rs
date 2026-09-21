@@ -42,15 +42,13 @@ pub async fn start() -> Result<Daemon> {
 
     // What was started is finished. A first boot has no engine on disk:
     // this machine's default rows are fetched into the data root first,
-    // and the text engine starts on them; a pack asked for and cut off
+    // and the server families start on them; a pack asked for and cut off
     // part way follows. A model pull cut off part way resumes from the
     // part files it left.
     let pending = state.engines.lock().unwrap().pending();
     let defaults_missing = pending.iter().any(|s| s.is_default);
     if !defaults_missing {
-        if let Err(e) = state.router_start().await {
-            tracing::warn!("text engine not started: {e:#}");
-        }
+        state.router_start_all().await;
     }
     if !pending.is_empty() {
         let st = state.clone();
@@ -68,9 +66,7 @@ pub async fn start() -> Result<Daemon> {
                         .any(|s| s.is_default)
                 {
                     started = true;
-                    if let Err(e) = st.router_start().await {
-                        tracing::warn!("text engine not started: {e:#}");
-                    }
+                    st.router_start_all().await;
                 }
             }
         });

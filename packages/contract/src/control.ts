@@ -279,12 +279,17 @@ export type RenderJob = RenderState & { data?: { b64Json: string }[] };
 export interface RuntimeSpec {
   name: string;
   engine: string;
+  /** How the runtime executes: one server child driven over HTTP, or one
+   *  job process per request. */
+  shape: 'server' | 'job';
   build: string;
   platform: string;
   cpu: { arch: string };
   gpu: { make: string | null; framework: string };
   formats: string[];
   roles: string[];
+  /** The quantization schemes only this package runs. */
+  quantizations?: string[];
   /** The build a host of this platform takes for the kind when nothing
    *  names another. */
   default: boolean;

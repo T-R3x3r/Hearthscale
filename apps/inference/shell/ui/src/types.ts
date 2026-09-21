@@ -175,7 +175,12 @@ export const formatLabel = (format: string): string =>
     ckpt: 'Checkpoint',
   })[format] ?? format.toUpperCase();
 
-export const runtimeName = (engine: string) => (engine === 'diffusers' ? 'Diffusers' : engine);
+export const runtimeName = (engine: string) =>
+  ({ diffusers: 'Diffusers', 'prism-llama.cpp': 'Prism llama.cpp' })[engine] ?? engine;
+
+/** Whether a role is served by a language runtime. */
+export const isTextRole = (role: string) =>
+  ['chat', 'utility', 'vision', 'embedding', 'rerank'].includes(role) || isDraftRole(role);
 
 export const accelerationName = (framework: string) =>
   ({ cpu: 'CPU', none: 'CPU', cuda: 'CUDA', vulkan: 'Vulkan', metal: 'Metal', rocm: 'ROCm' })[

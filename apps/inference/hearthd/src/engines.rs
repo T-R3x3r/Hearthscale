@@ -60,12 +60,23 @@ pub struct Gpu {
     pub framework: String,
 }
 
+/// How a package runs. A server is started once on a loopback port and
+/// driven over its own HTTP for as long as it serves; a job is one
+/// process per request.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Shape {
+    Server,
+    Job,
+}
+
 /// One row of the release's engine set.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineSpec {
     pub name: String,
     pub engine: String,
+    pub shape: Shape,
     pub build: String,
     pub upstream_tag: String,
     pub platform: String,
@@ -73,6 +84,11 @@ pub struct EngineSpec {
     pub gpu: Gpu,
     pub formats: Vec<String>,
     pub roles: Vec<String>,
+    /// The quantization schemes only this package runs: a GGUF whose
+    /// quantization is one of them is this package's model, not the stock
+    /// family's. Empty for a package that adds none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub quantizations: Vec<String>,
     /// The row a machine of this architecture takes for the kind when
     /// nothing names another, fetched on first boot; every other row is a
     /// pack the user chooses.
@@ -245,13 +261,27 @@ pub fn host() -> (&'static str, &'static str) {
 /// installs, the release's engine set and the discovered catalogue, the
 /// first row of a name winning. A row of another architecture stays only
 /// while its binary is on disk.
+#[derive(Deserialize)]
+struct Set {
+    engines: Vec<EngineSpec>,
+}
+
+fn shipped() -> Set {
+    serde_json::from_str(include_str!("../../engine-set.json")).expect("engine set is valid")
+}
+
+/// The release's first row of a family: what a build discovered upstream
+/// shares with it — the shape, the formats, the roles and the
+/// quantizations only the family runs.
+pub fn family_template(engine: &str) -> Option<EngineSpec> {
+    shipped()
+        .engines
+        .into_iter()
+        .find(|spec| spec.engine == engine)
+}
+
 fn set(installed: Vec<EngineSpec>) -> Result<Vec<EngineSpec>> {
-    #[derive(Deserialize)]
-    struct Set {
-        engines: Vec<EngineSpec>,
-    }
-    let set: Set =
-        serde_json::from_str(include_str!("../../engine-set.json")).expect("engine set is valid");
+    let set = shipped();
     for spec in installed.iter().chain(&set.engines) {
         valid_spec(spec)?;
     }
@@ -311,7 +341,7 @@ pub fn binary(spec: &EngineSpec) -> PathBuf {
         return crate::managed_python::python(&dir(spec));
     }
     let stem = match spec.engine.as_str() {
-        "llama.cpp" => "llama-server",
+        "llama.cpp" | "prism-llama.cpp" => "llama-server",
         "stable-diffusion.cpp" => "sd-cli",
         "whisper.cpp" => "whisper-server",
         "sherpa-onnx" => "sherpa-onnx-offline-tts",
@@ -443,6 +473,14 @@ impl Engines {
 
     /// The executable the daemon runs for an engine kind, or the coded
     /// failure that says why it cannot.
+    /// The acceleration this machine runs on: that of the selected stock
+    /// llama.cpp build, the row every machine fetches first and surveys
+    /// for its devices.
+    pub fn machine_acceleration(&self) -> Option<&str> {
+        self.selected_row("llama.cpp")
+            .map(|row| row.spec.gpu.framework.as_str())
+    }
+
     pub fn selected_binary(&self, kind: &str) -> Result<PathBuf> {
         let Some(row) = self.selected_row(kind) else {
             return Err(fail(
@@ -511,6 +549,42 @@ impl Engines {
             return Err(error);
         }
         Ok(())
+    }
+
+    /// The shape of a family the set knows.
+    pub fn shape_of(&self, kind: &str) -> Option<Shape> {
+        self.rows
+            .iter()
+            .find(|row| row.spec.engine == kind)
+            .map(|row| row.spec.shape)
+    }
+
+    /// Every family that runs as a server.
+    pub fn server_kinds(&self) -> Vec<String> {
+        let mut kinds: Vec<String> = self
+            .rows
+            .iter()
+            .filter(|row| row.spec.shape == Shape::Server)
+            .map(|row| row.spec.engine.clone())
+            .collect();
+        kinds.sort();
+        kinds.dedup();
+        kinds
+    }
+
+    /// The families whose packages run quantizations of their own, with
+    /// those quantizations, for discovery to assign a file to its package.
+    pub fn quantized_families(&self) -> Vec<(String, Vec<String>)> {
+        let mut families: Vec<(String, Vec<String>)> = Vec::new();
+        for row in &self.rows {
+            if row.spec.quantizations.is_empty()
+                || families.iter().any(|(kind, _)| *kind == row.spec.engine)
+            {
+                continue;
+            }
+            families.push((row.spec.engine.clone(), row.spec.quantizations.clone()));
+        }
+        families
     }
 
     pub fn selected_options(&self, kind: &str) -> Vec<String> {
@@ -749,7 +823,7 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
             );
         }
     }
-    if spec.engine != "llama.cpp" {
+    if spec.shape != Shape::Server {
         survey.status = Status {
             state: Compat::Compatible,
             reason: None,
@@ -921,6 +995,7 @@ fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) ->
 pub fn release_repo(engine: &str) -> Option<&'static str> {
     match engine {
         "llama.cpp" => Some("ggml-org/llama.cpp"),
+        "prism-llama.cpp" => Some("PrismML-Eng/llama.cpp"),
         "stable-diffusion.cpp" => Some("leejet/stable-diffusion.cpp"),
         "whisper.cpp" => Some("ggml-org/whisper.cpp"),
         "sherpa-onnx" => Some("k2-fsa/sherpa-onnx"),

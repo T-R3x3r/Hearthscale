@@ -91,8 +91,12 @@ its engine row. Build labels combine the backend, runtime, OS, architecture and
 exact build ID; CUDA/ROCm versions come from the verified asset name or catalogue
 variant, not from the host driver. The current rows carry no release date.
 
-Every family runs in one of two shapes. llama.cpp is a server: one child
-started on a loopback port with a per-start key, driven over its own HTTP.
+Every family runs in one of two shapes, declared by its engine-set row.
+llama.cpp and the Prism llama.cpp fork are servers: one router child per
+family, started on a loopback port with a per-start key, driven over its own
+HTTP. A GGUF belongs to the package that declares its quantization scheme —
+`PQ2_0` and `PTQ1_0` are Prism's — and to stock llama.cpp otherwise, so a
+Prism model and a stock GGUF are resident on two routers at once.
 stable-diffusion.cpp, whisper.cpp, sherpa-onnx and the Diffusers worker are
 jobs: `job.rs` runs one process per request — grouped, recorded for the
 sweep, stderr to the log, each stdout line to the family, a cancel or a
@@ -100,8 +104,8 @@ passed deadline ending the process tree, a non-zero exit failing with the
 line that says why — and each family keeps only what it puts on the command
 line and reads from the output.
 
-- llama.cpp runs in router mode, with one managed child per loaded text,
-  vision, embedding or reranking model. `hearthd` owns loading, idle expiry, pinning and eviction.
+- llama.cpp and its Prism fork each run in router mode, with one managed
+  child per loaded text, vision, embedding or reranking model. `hearthd` owns loading, idle expiry, pinning and eviction.
   Typed model settings become supported runtime options and generation
   defaults; unsupported options fail visibly. Defaults include JSON output or
   grammar constraints, logit bias and probabilities, thinking and template

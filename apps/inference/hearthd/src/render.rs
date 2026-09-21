@@ -256,7 +256,7 @@ fn announce(state: &SharedState, id: &str) {
     }
 }
 
-/// Requests streaming through the text runtime right now.
+/// Requests streaming through a language runtime right now.
 fn turns_running(state: &SharedState) -> u32 {
     let models = state.models();
     state
@@ -267,7 +267,7 @@ fn turns_running(state: &SharedState) -> u32 {
         .filter(|(id, _)| {
             models
                 .iter()
-                .any(|model| model.id == **id && model.engine == "llama.cpp")
+                .any(|model| model.id == **id && crate::library::text_role(&model.role))
         })
         .map(|(_, r)| r.active)
         .sum()

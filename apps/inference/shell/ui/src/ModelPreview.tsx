@@ -1,3 +1,4 @@
+import { isTextRole } from './types.ts';
 import { useEffect, useRef, useState } from 'react';
 import {
   SettingsButton,
@@ -52,7 +53,7 @@ export function ModelPreview({
   const music = model.role === 'music';
   const embeds = model.role === 'embedding';
   const reranks = model.role === 'rerank';
-  const chat = model.engine === 'llama.cpp' && !embeds && !reranks;
+  const chat = isTextRole(model.role) && !embeds && !reranks;
   const vision = chat && model.capabilities.vision;
   const textInput = chat || image || speech || music || embeds || reranks;
   const documentLines = documents

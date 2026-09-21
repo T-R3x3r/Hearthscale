@@ -17,7 +17,7 @@ import type { CatalogModel, InstallPlan } from '@hearthscale/contract';
 import { del, patch, post } from '../daemon.ts';
 import { ModelImport } from '../ModelImport.tsx';
 import { PlanInbox } from '../PlanInbox.tsx';
-import { formatLabel, gb, isDraftRole, roleLabel, stateLabel } from '../types.ts';
+import { formatLabel, gb, isDraftRole, isTextRole, roleLabel, stateLabel } from '../types.ts';
 
 export function ModelsPage({
   models,
@@ -171,7 +171,7 @@ export function ModelsPage({
                   </IconButton>
                 )}
                 {(model.state === 'present' || model.state === 'failed') &&
-                  model.engine === 'llama.cpp' &&
+                  isTextRole(model.role) &&
                   !isDraftRole(model.role) && (
                     <SettingsButton
                       disabled={pending !== null}

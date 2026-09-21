@@ -1,5 +1,56 @@
 # What the launch plan did not build (2026-09-09)
 
+## A fork as its own package — slice 5 verification (2026-09-21)
+
+Built: the engine set declares each row's execution shape, and the
+Prism llama.cpp fork is a second server family, `prism-llama.cpp`, with
+its release tag `prism-b10709-9a9394a` on Windows, macOS and Linux and the
+quantization schemes only it runs, `PQ2_0` and `PTQ1_0`. The daemon keeps
+one router per server family, started for every family with a selected
+build at boot and again on the first load of one of its models; residency,
+the sweep, unload, delete, the preset re-read, a build selection and shutdown
+each act on the family a model names, so a Prism model and a stock GGUF are
+resident on two children of two routers at once. Discovery and the local
+import place a GGUF by its quantization: a scheme a package declares, with
+or without a group-size suffix, is that package's model, and every other
+GGUF is stock llama.cpp's. A family with neither a selection nor a default
+row resolves to its build for this host on the acceleration the selected
+stock llama.cpp build established, which is what the Prism plan took here.
+The dashboard's text-model checks read the model's role rather than the
+name `llama.cpp`, and the Runtime card reads **Prism llama.cpp**.
+
+Verified on this machine through the rebuilt Server: Explore on
+`prism-ml/Ternary-Bonsai-1.7B-gguf` lists the `PQ2_0`, `Q2_0` and
+`Q2_0_g64` files on Prism and the `F16` file on stock llama.cpp; the plan
+for the `PQ2_0` file named the Vulkan Prism build with an install; approved,
+it installed the 30 MB build, downloaded the 463 MB file, became `ready`
+and selected the build for its family; a chat turn on it answered
+"Jupiter." from Prism's router while Qwen3 0.6B stayed resident on the
+stock router, four `llama-server` processes in all; the Loaded page showed
+both; unloading the Prism model left the stock model resident; a copy of
+the file imported through the local picker landed on Prism with its
+quantization read from the file name and answered a turn; re-selecting the
+Prism build restarted only Prism's router, with the stock router's two
+processes kept and Qwen3 still resident; a hard kill of the Server left no
+`llama-server` behind, and the next boot started both routers.
+
+Learned on the way, and folded in: Prism's current build reads `Q2_0` as
+upstream's official group-64 format and refuses the repository's legacy
+`Q2_0` file (group 128, ggml type 42), which `PQ2_0` (type 142) replaces;
+the first plan on that legacy file installed and downloaded cleanly and then
+failed to load with the fork's own message. Nothing in the file name tells
+that legacy file from the group-64 one, so Explore offers it and the load
+reports the fork's refusal. `Q2_0` left the fork's scheme list because
+stock llama.cpp b10825 carries it.
+
+Not built: vLLM and MLX as managed-Python server packages. Neither runs on
+this Windows machine, and their servers have no model routes, so the plan's
+one-process-per-model arm of the server shape has no runtime here to shape
+it against; both wait for a Linux host with an NVIDIA GPU and for Simon's
+Mac, and the D4 defaults of 2026-09-21 (MLX on Apple silicon, vLLM on Linux
+with an NVIDIA GPU) stay decided and unbuilt. The Runtime card's **Unused**
+badge is not built either; it goes with slice 6.
+
 ## Two shapes, five families — slice 4 verification (2026-09-21)
 
 Built: `job.rs`, the job shape as one runner — a process per request,
