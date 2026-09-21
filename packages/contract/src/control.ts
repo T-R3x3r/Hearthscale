@@ -258,7 +258,8 @@ export type ControlEvent =
     }
   | ({ type: 'render/progress'; jobId: string } & RenderState)
   | { type: 'engine/state'; engines: EngineState[] }
-  | { type: 'catalog/changed' };
+  | { type: 'catalog/changed' }
+  | { type: 'plan/changed'; digest: string };
 
 /** A render job as `GET /control/renders/:jobId` and the progress frame
  *  state it: `waiting` is a job at the head that stepped back because
@@ -318,7 +319,15 @@ export interface InstallPlan {
     files: { path: string; part: string; sizeBytes: number }[];
   };
   cost: { fetchBytes: number; storeBytes: number; reusedBytes: number; freeBytes: number };
-  state: 'prepared' | 'installing' | 'ready' | 'failed' | 'cancelled' | 'expired';
+  state:
+    | 'prepared'
+    | 'awaiting_approval'
+    | 'installing'
+    | 'ready'
+    | 'failed'
+    | 'cancelled'
+    | 'denied'
+    | 'expired';
   reason?: string;
   expiresAt: number;
   createdAt: number;

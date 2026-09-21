@@ -253,6 +253,7 @@ export function App() {
         return (
           <ModelsPage
             models={models}
+            plans={plans}
             installedIds={installedIds}
             pendingIds={pendingIds}
             importIds={importIds}

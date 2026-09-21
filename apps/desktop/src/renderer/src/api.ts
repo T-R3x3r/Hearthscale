@@ -6,7 +6,7 @@
  * missed, so the transcript completes itself after a network drop.
  */
 import type {
-  AppInferenceState,
+  AppInference,
   AccountDirectory,
   AccountState,
   AppCatalogEntry,
@@ -232,19 +232,25 @@ export async function pullModel(model: string): Promise<CatalogModel> {
 export const enableApp = (id: string) =>
   api<AppCatalogEntry>(`/app/${id}/enable`, { method: 'POST' });
 
-/** The app's inference slots as the Server holds them. */
-export const getAppInference = (id: string) =>
-  api<Record<string, AppInferenceState>>(`/app/${id}/inference`);
+/** The app's inference slots as their Server holds them. */
+export const getAppInference = (id: string) => api<AppInference>(`/app/${id}/inference`);
 
-/** Asks the Server to prepare a plan for each slot, so the enable card
- *  can show what enabling installs. */
+/** Asks the app's Server to prepare a plan for each slot, so the enable
+ *  card can show what enabling installs. */
 export const prepareAppInference = (id: string) =>
-  api<Record<string, AppInferenceState>>(`/app/${id}/inference/prepare`, { method: 'POST' });
+  api<AppInference>(`/app/${id}/inference/prepare`, { method: 'POST' });
 
-/** Prepares and approves every slot with no plan, and approves again
- *  every slot whose plan failed. */
+/** Prepares and commits every slot with no plan, and commits again every
+ *  slot whose plan failed, was denied or expired. */
 export const repairAppInference = (id: string) =>
-  api<Record<string, AppInferenceState>>(`/app/${id}/inference/repair`, { method: 'POST' });
+  api<AppInference>(`/app/${id}/inference/repair`, { method: 'POST' });
+
+/** Moves the app's slots to another Server: a provider record id. */
+export const setAppInferenceTarget = (id: string, provider: string) =>
+  api<AppInference>(`/app/${id}/inference/target`, {
+    method: 'PUT',
+    body: JSON.stringify({ provider }),
+  });
 
 export const disableApp = (id: string) =>
   api<AppCatalogEntry>(`/app/${id}/disable`, { method: 'POST' });

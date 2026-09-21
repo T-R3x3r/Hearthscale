@@ -200,12 +200,33 @@ export interface AppInferenceSlot {
   };
 }
 
-/** Where one slot of an installed app stands, as `GET /app/:id/inference`
- *  answers it: the plan the Server holds for it, or none yet. */
+/** An app's inference slots as `GET /app/:id/inference` answers them:
+ *  the provider record of the Server that holds their plans — this
+ *  computer's engine, or a paired machine — and where each slot stands. */
+export interface AppInference {
+  target: string;
+  /** Whether the target is this computer's own engine, whose installs the
+   *  local administrator commits, rather than a paired machine, whose own
+   *  window decides. */
+  local: boolean;
+  slots: Record<string, AppInferenceState>;
+}
+
+/** Where one slot of an installed app stands: the plan the Server holds
+ *  for it, or none yet. */
 export interface AppInferenceState {
   task: InferenceTask;
   required: boolean;
-  state: 'unplanned' | 'prepared' | 'installing' | 'ready' | 'failed' | 'cancelled' | 'expired';
+  state:
+    | 'unplanned'
+    | 'prepared'
+    | 'awaiting_approval'
+    | 'installing'
+    | 'ready'
+    | 'failed'
+    | 'cancelled'
+    | 'denied'
+    | 'expired';
   digest?: string;
   reason?: string;
   model?: { id: string; name: string; quantization: string };

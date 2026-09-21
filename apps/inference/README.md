@@ -75,6 +75,17 @@ had none. The dashboard shows an **Install runtime and download model** review
 before a plan that installs a runtime, and approves a plan that only
 downloads on the Download click itself.
 
+A plan's owner is the user's library or one inference slot of an app, and its
+requester is the principal the channel named: `loopback` for this computer's
+platform, the endpoint id for a granted peer. The contract plane serves
+`/control/plans` — prepare, read, submit, cancel and delete, each a
+requester's own — so a paired platform can ask this Server to install for an
+app; `submit` puts the plan in `awaiting_approval`, and only the local plane's
+approve and deny routes decide it. My models lists submitted plans under
+**Requests from other computers**. The `plan/changed` frame on the contract
+stream reaches the requester that made the plan and nobody else; the local
+stream carries every plan's frame.
+
 The Runtime page names each engine directly and reads task/format chips from
 its engine row. Build labels combine the backend, runtime, OS, architecture and
 exact build ID; CUDA/ROCm versions come from the verified asset name or catalogue

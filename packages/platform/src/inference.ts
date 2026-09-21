@@ -399,11 +399,26 @@ export class ProviderRegistry {
   /** This machine's engine: the record the OpenAI-compatible relay and
    *  the download route speak to, and the only one either may reach. */
   engine(): HttpProvider {
-    const state = this.states.get(LOCAL_ENGINE_ID);
-    if (!(state?.provider instanceof HttpProvider)) {
-      throw new Error('this computer has no inference engine record');
+    return this.provider(LOCAL_ENGINE_ID);
+  }
+
+  /** One Server's record — this computer's engine or a paired machine —
+   *  as the client that speaks its contract plane. */
+  provider(id: string): HttpProvider {
+    const state = this.states.get(id);
+    if (state?.record.kind !== 'hearthd' || !(state.provider instanceof HttpProvider)) {
+      throw new Error(
+        id === LOCAL_ENGINE_ID
+          ? 'this computer has no inference engine record'
+          : `"${id}" is not a Server on this computer's providers`,
+      );
     }
     return state.provider;
+  }
+
+  /** The id of this computer's own engine record. */
+  localEngineId(): string {
+    return LOCAL_ENGINE_ID;
   }
 
   /** The reason a turn nobody is watching may not run on a record, or

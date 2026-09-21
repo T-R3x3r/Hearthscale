@@ -13,6 +13,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::contract::ControlEvent;
 use crate::engines::{self, Compat, EngineSpec, Engines, Status};
 use crate::events::LocalEvent;
 use crate::fail::fail;
@@ -69,10 +70,18 @@ pub struct Cost {
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum PlanState {
     Prepared,
+    /// Submitted by another computer; the answer is given in this
+    /// Server's own window.
+    AwaitingApproval,
     Installing,
-    Ready { probe: Status },
-    Failed { reason: String },
+    Ready {
+        probe: Status,
+    },
+    Failed {
+        reason: String,
+    },
     Cancelled,
+    Denied,
     Expired,
 }
 
@@ -255,6 +264,10 @@ fn write(state: &SharedState, plans: &mut BTreeMap<String, Plan>, plan: Plan) ->
     state.events.local(LocalEvent::PlanChanged {
         digest: plan.digest.clone(),
     });
+    state.events.control(ControlEvent::PlanChanged {
+        digest: plan.digest.clone(),
+        requester: plan.requester.clone(),
+    });
     Ok(plan)
 }
 
@@ -292,7 +305,13 @@ fn installing(state: &PlanState) -> bool {
     matches!(state, PlanState::Installing)
 }
 
-/// Every plan, with prepared plans past their expiry marked expired.
+/// Whether a plan still waits for a decision: prepared, or submitted by
+/// another computer.
+fn open(state: &PlanState) -> bool {
+    matches!(state, PlanState::Prepared | PlanState::AwaitingApproval)
+}
+
+/// Every plan, with open plans past their expiry marked expired.
 pub fn list(state: &SharedState) -> Vec<Plan> {
     let now = unix_now();
     let expired: Vec<String> = state
@@ -300,17 +319,65 @@ pub fn list(state: &SharedState) -> Vec<Plan> {
         .lock()
         .unwrap()
         .values()
-        .filter(|p| matches!(p.state, PlanState::Prepared) && p.expires_at <= now)
+        .filter(|p| open(&p.state) && p.expires_at <= now)
         .map(|p| p.digest.clone())
         .collect();
     for digest in expired {
-        if let Err(error) = transition(state, &digest, prepared, PlanState::Expired) {
+        if let Err(error) = transition(state, &digest, open, PlanState::Expired) {
             tracing::error!("plan {digest}: recording expiry failed: {error:#}");
         }
     }
     let mut plans: Vec<Plan> = state.plans.lock().unwrap().values().cloned().collect();
     plans.sort_by_key(|plan| std::cmp::Reverse(plan.created_at));
     plans
+}
+
+/// The plans one requester made, as the channel named it.
+pub fn list_for(state: &SharedState, requester: &str) -> Vec<Plan> {
+    list(state)
+        .into_iter()
+        .filter(|plan| plan.requester == requester)
+        .collect()
+}
+
+/// One plan, when the requester owns it.
+pub fn owned(state: &SharedState, requester: &str, digest: &str) -> Result<Plan> {
+    state
+        .plans
+        .lock()
+        .unwrap()
+        .get(digest)
+        .filter(|plan| plan.requester == requester)
+        .cloned()
+        .ok_or_else(|| fail("model_unknown", format!("no plan {digest}")))
+}
+
+/// Hands a prepared plan to this Server's own window for its decision. A
+/// plan already decided is answered as it stands.
+pub fn submit(state: &SharedState, requester: &str, digest: &str) -> Result<Plan> {
+    let plan = owned(state, requester, digest)?;
+    if !matches!(plan.state, PlanState::Prepared) {
+        return Ok(plan);
+    }
+    if plan.expires_at <= unix_now() {
+        transition(state, digest, prepared, PlanState::Expired)?;
+        return Err(fail(
+            "invalid_request",
+            "This plan has expired; prepare it again",
+        ));
+    }
+    transition(state, digest, prepared, PlanState::AwaitingApproval)
+}
+
+/// The local decision against a submitted plan: nothing was written for
+/// it, and a later attempt is a new plan.
+pub fn deny(state: &SharedState, digest: &str) -> Result<Plan> {
+    transition(
+        state,
+        digest,
+        |from| matches!(from, PlanState::AwaitingApproval),
+        PlanState::Denied,
+    )
 }
 
 /// Resolves a model against this machine and records the plan in
@@ -386,16 +453,16 @@ pub async fn approve(state: &SharedState, digest: &str) -> Result<Plan> {
         .cloned()
         .ok_or_else(|| fail("model_unknown", format!("no plan {digest}")))?;
     match plan.state {
-        PlanState::Prepared if plan.expires_at <= unix_now() => {
-            transition(state, digest, prepared, PlanState::Expired)?;
+        PlanState::Prepared | PlanState::AwaitingApproval if plan.expires_at <= unix_now() => {
+            transition(state, digest, open, PlanState::Expired)?;
             return Err(fail(
                 "invalid_request",
                 "This plan has expired; prepare it again",
             ));
         }
-        PlanState::Prepared | PlanState::Failed { .. } => {}
+        PlanState::Prepared | PlanState::AwaitingApproval | PlanState::Failed { .. } => {}
         PlanState::Installing | PlanState::Ready { .. } => return Ok(plan),
-        PlanState::Cancelled | PlanState::Expired => {
+        PlanState::Cancelled | PlanState::Denied | PlanState::Expired => {
             return Err(fail(
                 "invalid_request",
                 "This plan is no longer open; prepare it again",
@@ -421,7 +488,7 @@ pub async fn approve(state: &SharedState, digest: &str) -> Result<Plan> {
     let plan = transition(
         state,
         digest,
-        |from| matches!(from, PlanState::Prepared | PlanState::Failed { .. }),
+        |from| open(from) || matches!(from, PlanState::Failed { .. }),
         PlanState::Installing,
     )?;
     if plan.install {
@@ -448,14 +515,14 @@ pub fn cancel(state: &SharedState, digest: &str) -> Result<Plan> {
         .cloned()
         .ok_or_else(|| fail("model_unknown", format!("no plan {digest}")))?;
     let was_installing = match plan.state {
-        PlanState::Prepared => false,
+        PlanState::Prepared | PlanState::AwaitingApproval => false,
         PlanState::Installing => true,
         _ => return Ok(plan),
     };
     let plan = transition(
         state,
         digest,
-        |from| matches!(from, PlanState::Prepared | PlanState::Installing),
+        |from| open(from) || matches!(from, PlanState::Installing),
         PlanState::Cancelled,
     )?;
     if was_installing {
@@ -475,12 +542,32 @@ pub fn cancel(state: &SharedState, digest: &str) -> Result<Plan> {
     Ok(plan)
 }
 
+/// Cancels every open or installing plan a requester made, once its
+/// grant is gone. A plan already ready is what was installed and stays.
+pub fn revoke_requester(state: &SharedState, requester: &str) {
+    let digests: Vec<String> = state
+        .plans
+        .lock()
+        .unwrap()
+        .values()
+        .filter(|p| p.requester == requester)
+        .filter(|p| open(&p.state) || matches!(p.state, PlanState::Installing))
+        .map(|p| p.digest.clone())
+        .collect();
+    for digest in digests {
+        if let Err(error) = cancel(state, &digest) {
+            tracing::error!("plan {digest}: cancelling on revocation failed: {error:#}");
+        }
+    }
+}
+
 /// Removes a plan's record. What it installed stays in the library.
 pub fn discard(state: &SharedState, digest: &str) -> Result<()> {
     let mut plans = state.plans.lock().unwrap();
-    if plans.remove(digest).is_none() {
+    let Some(removed) = plans.remove(digest) else {
         return Err(fail("model_unknown", format!("no plan {digest}")));
-    }
+    };
+    let requester_of_removed = removed.requester;
     match std::fs::remove_file(file(digest)) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -488,6 +575,10 @@ pub fn discard(state: &SharedState, digest: &str) -> Result<()> {
     }
     state.events.local(LocalEvent::PlanChanged {
         digest: digest.to_owned(),
+    });
+    state.events.control(ControlEvent::PlanChanged {
+        digest: digest.to_owned(),
+        requester: requester_of_removed,
     });
     Ok(())
 }

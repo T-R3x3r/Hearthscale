@@ -218,4 +218,12 @@ pub enum ControlEvent {
     EngineState { engines: Vec<EngineState> },
     #[serde(rename = "catalog/changed")]
     CatalogChanged,
+    /// A plan record moved. The frame reaches only the requester that
+    /// made the plan; the digest is what it reads next.
+    #[serde(rename = "plan/changed")]
+    PlanChanged {
+        digest: String,
+        #[serde(skip)]
+        requester: String,
+    },
 }

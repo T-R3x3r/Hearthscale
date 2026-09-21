@@ -40,6 +40,10 @@ Return to the desktop app. Once the provider is ready, choose one of its models 
 :::
 ::::
 
+## Requests to install on this Server
+
+An app on a paired computer can ask this Server to install a model, and the runtime that runs it, for one of the app's own functions. The request appears under **Requests from other computers** at the top of **My models**, with the app and slot it is for, the requesting computer, the model, the runtime build, and the bytes to download and keep. Choose **Approve** to install it here, or **Deny** to refuse; nothing is downloaded before your answer, and a request left unanswered for an hour expires. A request from an app that did not come from the Marketplace says so. A paired computer's grant lets it use models and ask; only this window installs.
+
 ## What is shared?
 
 An approved computer can use the Server's inference interface, including its available model list and model requests. The dashboard's administrative controls remain local to the Server.

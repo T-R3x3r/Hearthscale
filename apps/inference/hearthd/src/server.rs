@@ -3,6 +3,7 @@
 //! loopback only — changes the host: engines, loads, pulls, settings,
 //! grants, knocks.
 
+use std::collections::HashMap;
 use std::convert::Infallible;
 
 use axum::body::Body;
@@ -47,6 +48,14 @@ pub fn router(state: SharedState) -> Router {
         .route("/control/renders", get(render_list))
         .route("/control/renders/{job_id}", get(render_status))
         .route("/control/renders/{job_id}/cancel", post(render_cancel))
+        .route("/control/plans", get(control_plans))
+        .route("/control/plans/prepare", post(control_plans_prepare))
+        .route(
+            "/control/plans/{digest}",
+            get(control_plan).delete(control_plan_discard),
+        )
+        .route("/control/plans/{digest}/submit", post(control_plan_submit))
+        .route("/control/plans/{digest}/cancel", post(control_plan_cancel))
         .merge(crate::audio::router())
         .merge(crate::vectors::router())
         .layer(axum::middleware::from_fn(crate::diagnostics::audit))
@@ -73,6 +82,7 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/plans/prepare", post(local_plans_prepare))
         .route("/local/plans/{digest}/approve", post(local_plans_approve))
         .route("/local/plans/{digest}/cancel", post(local_plans_cancel))
+        .route("/local/plans/{digest}/deny", post(local_plans_deny))
         .route("/local/plans/{digest}", delete(local_plans_discard))
         .route("/local/models/load", post(local_models_load))
         .route("/local/models/installed", get(local_models_installed))
@@ -149,19 +159,23 @@ async fn control_models(State(state): State<SharedState>) -> Response {
     Json(state.catalog_document().await).into_response()
 }
 
-/// One SSE frame per broadcast event; a subscriber that falls behind
-/// misses frames and refetches the document.
+/// One SSE frame per broadcast event the reader admits; a subscriber that
+/// falls behind misses frames and refetches the document.
 fn sse_of<T: serde::Serialize + Clone + Send + 'static>(
     rx: tokio::sync::broadcast::Receiver<T>,
+    admits: impl Fn(&T) -> bool + Send + 'static,
 ) -> Response {
-    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+    let stream = futures_util::stream::unfold((rx, admits), |(mut rx, admits)| async move {
         loop {
             match rx.recv().await {
-                Ok(event) => {
+                Ok(event) if admits(&event) => {
                     let data = serde_json::to_string(&event).expect("event serialises");
-                    return Some((Ok::<Event, Infallible>(Event::default().data(data)), rx));
+                    return Some((
+                        Ok::<Event, Infallible>(Event::default().data(data)),
+                        (rx, admits),
+                    ));
                 }
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
             }
         }
@@ -171,12 +185,94 @@ fn sse_of<T: serde::Serialize + Clone + Send + 'static>(
         .into_response()
 }
 
-async fn control_events(State(state): State<SharedState>) -> Response {
-    sse_of(state.events.control.subscribe())
+/// The contract stream. A plan's frame reaches the requester that made
+/// the plan and nobody else, so a peer learns nothing of another's work.
+async fn control_events(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+) -> Response {
+    let principal = principal_of(&peer).0.to_owned();
+    sse_of(state.events.control.subscribe(), move |event| match event {
+        ControlEvent::PlanChanged { requester, .. } => *requester == principal,
+        _ => true,
+    })
 }
 
 async fn local_events(State(state): State<SharedState>) -> Response {
-    sse_of(state.events.local.subscribe())
+    sse_of(state.events.local.subscribe(), |_| true)
+}
+
+// ---- Plans on the contract plane: a requester's own, by the channel ----
+
+async fn control_plans(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+) -> Response {
+    let requester = principal_of(&peer).0;
+    Json(json!({ "plans": crate::plans::list_for(&state, requester) })).into_response()
+}
+
+/// Prepares a plan for the caller, who is the requester the channel
+/// names. Nothing is installed by this: a plan is committed on loopback by
+/// the local administrator, and from another computer by this Server's
+/// own window once it is submitted.
+async fn control_plans_prepare(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+    Json(req): Json<PrepareRequest>,
+) -> Response {
+    let requester = principal_of(&peer).0.to_owned();
+    prepare_plan(&state, &requester, req).await
+}
+
+async fn control_plan(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+    axum::extract::Path(digest): axum::extract::Path<String>,
+) -> Response {
+    match crate::plans::owned(&state, principal_of(&peer).0, &digest) {
+        Ok(plan) => Json(plan).into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+async fn control_plan_submit(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+    axum::extract::Path(digest): axum::extract::Path<String>,
+) -> Response {
+    match crate::plans::submit(&state, principal_of(&peer).0, &digest) {
+        Ok(plan) => Json(plan).into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+async fn control_plan_cancel(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+    axum::extract::Path(digest): axum::extract::Path<String>,
+) -> Response {
+    if let Err(e) = crate::plans::owned(&state, principal_of(&peer).0, &digest) {
+        return refuse(e);
+    }
+    match crate::plans::cancel(&state, &digest) {
+        Ok(plan) => Json(plan).into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+async fn control_plan_discard(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+    axum::extract::Path(digest): axum::extract::Path<String>,
+) -> Response {
+    if let Err(e) = crate::plans::owned(&state, principal_of(&peer).0, &digest) {
+        return refuse(e);
+    }
+    match crate::plans::discard(&state, &digest) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => refuse(e),
+    }
 }
 
 async fn health(State(state): State<SharedState>) -> Response {
@@ -1016,6 +1112,10 @@ async fn local_plans_prepare(
     State(state): State<SharedState>,
     Json(req): Json<PrepareRequest>,
 ) -> Response {
+    prepare_plan(&state, "loopback", req).await
+}
+
+async fn prepare_plan(state: &SharedState, requester: &str, req: PrepareRequest) -> Response {
     let hf = req.hf;
     let model = match crate::huggingface::record(
         &state.http,
@@ -1023,7 +1123,7 @@ async fn local_plans_prepare(
         &hf.file,
         hf.projector.as_deref(),
         &hf.companions,
-        pipelines(&state).as_deref(),
+        pipelines(state).as_deref(),
     )
     .await
     {
@@ -1031,7 +1131,17 @@ async fn local_plans_prepare(
         Err(e) => return refuse(e),
     };
     let owner = req.owner.unwrap_or(crate::plans::Owner::Library);
-    match crate::plans::prepare(&state, "loopback", owner, model) {
+    match crate::plans::prepare(state, requester, owner, model) {
+        Ok(plan) => Json(plan).into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+async fn local_plans_deny(
+    State(state): State<SharedState>,
+    axum::extract::Path(digest): axum::extract::Path<String>,
+) -> Response {
+    match crate::plans::deny(&state, &digest) {
         Ok(plan) => Json(plan).into_response(),
         Err(e) => refuse(e),
     }
@@ -1437,7 +1547,13 @@ async fn local_surfaces(State(state): State<SharedState>) -> Response {
         Some(router) => router.loaded_ids(),
         None => Vec::new(),
     };
-    let connected = state.peers.lock().unwrap().clone();
+    let connected: HashMap<String, u64> = state
+        .peers
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|(id, link)| (id.clone(), link.since))
+        .collect();
     let surfaces = state.surfaces.lock().unwrap();
     let holding = |principal: &str| -> Vec<String> {
         surfaces
@@ -1559,9 +1675,13 @@ struct GrantRef {
     id: String,
 }
 
-async fn local_revoke(Json(g): Json<GrantRef>) -> Response {
+/// Revokes a grant and ends the peer's connection with it.
+async fn local_revoke(State(state): State<SharedState>, Json(g): Json<GrantRef>) -> Response {
     match crate::grants::remove(&g.id) {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(()) => {
+            state.drop_peer(&g.id);
+            StatusCode::NO_CONTENT.into_response()
+        }
         Err(e) => error(StatusCode::BAD_REQUEST, e),
     }
 }
@@ -1572,7 +1692,7 @@ async fn local_peers(State(state): State<SharedState>) -> Response {
         .lock()
         .unwrap()
         .iter()
-        .map(|(id, connected)| json!({ "id": id, "connectedAt": connected }))
+        .map(|(id, link)| json!({ "id": id, "connectedAt": link.since }))
         .collect();
     Json(peers).into_response()
 }

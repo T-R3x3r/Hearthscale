@@ -9,10 +9,12 @@ import { isPlugin, meetsModelRequirement, modelRequirementWords } from '@hearths
 import type {
   AppAgent,
   AppCatalogEntry,
+  AppInference,
   AppInferenceState,
   ConnectorInfo,
   Grant,
   InferenceCatalog,
+  ProviderStatus,
   SessionSummary,
 } from '@hearthscale/contract';
 import {
@@ -40,6 +42,7 @@ import {
   enableApp,
   getAppInference,
   getMarket,
+  listProviders,
   listApps,
   type MarketListing,
   listGrants,
@@ -48,6 +51,7 @@ import {
   pullModel,
   removeApp,
   repairAppInference,
+  setAppInferenceTarget,
   revokeApp,
   revokeGrant,
   setAppModel,
@@ -578,10 +582,12 @@ function engineRow(cardId: string): string {
 const SLOT_STATE: Record<AppInferenceState['state'], string> = {
   unplanned: 'Not planned',
   prepared: 'Prepared',
+  awaiting_approval: 'Waiting for approval',
   installing: 'Installing',
   ready: 'Ready',
   failed: 'Failed',
   cancelled: 'Cancelled',
+  denied: 'Denied',
   expired: 'Expired',
 };
 
@@ -595,41 +601,81 @@ const TASK_WORDS: Record<AppInferenceState['task'], string> = {
   rerank: 'Reranking',
 };
 
-/** The models the app's own operations need, one row per slot: what the
- *  Server installs for it and where that stands. An app not yet enabled
- *  has its plans prepared here, so the card above says what enabling
- *  installs; an enabled app's rows follow the Server's records. */
+/** The models the app's own operations need, one row per slot: the
+ *  Server they are installed on, what it installs for each and where that
+ *  stands. An app not yet enabled has its plans prepared here, so the
+ *  card above says what enabling installs; an enabled app's rows follow
+ *  the Server's records. */
 function InferenceSection({ appId, state }: { appId: string; state: AppCatalogEntry['state'] }) {
   const subscribe = useContext(PlatformEvents);
-  const [slots, setSlots] = useState<Record<string, AppInferenceState> | null>(null);
+  const [inference, setInference] = useState<AppInference | null>(null);
+  const [servers, setServers] = useState<ProviderStatus[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const read = (prepare: boolean) =>
     (prepare ? prepareAppInference(appId) : getAppInference(appId))
       .then((rows) => {
-        setSlots(rows);
+        setInference(rows);
         setFailure(null);
       })
       .catch((e: Error) => setFailure(e.message));
   useEffect(() => {
     void read(state === 'found');
   }, [appId, state]);
+  useEffect(() => {
+    void listProviders().then((rows) => setServers(rows.filter((p) => p.kind === 'hearthd')));
+  }, [appId]);
   useEffect(
     () =>
       subscribe((event) => {
         if (event.type === 'model/residency' || event.type === 'app/changed') void read(false);
+        if (event.type === 'provider/changed') {
+          void listProviders().then((rows) => setServers(rows.filter((p) => p.kind === 'hearthd')));
+        }
       }),
     [subscribe, appId],
   );
+  const slots = inference?.slots ?? null;
   useEffect(() => {
-    if (!slots || !Object.values(slots).some((s) => s.state === 'installing')) return;
+    if (
+      !slots ||
+      !Object.values(slots).some((s) => s.state === 'installing' || s.state === 'awaiting_approval')
+    ) {
+      return;
+    }
     const timer = setInterval(() => void read(false), 3000);
     return () => clearInterval(timer);
   }, [slots, appId]);
   const rows = Object.entries(slots ?? {});
+  const target = servers.find((p) => p.id === inference?.target);
+  const remote = inference !== null && !inference.local;
   return (
     <>
       <SettingsSection>Models this app installs</SettingsSection>
       <SettingsCard>
+        <InfoRow
+          title="Installed on"
+          sub={
+            remote
+              ? `A paired machine installs them and approves each install in its own Server window.`
+              : 'This computer\u2019s Server installs them.'
+          }
+          value={
+            <SettingsSelect
+              label="Server"
+              value={inference?.target ?? ''}
+              disabled={inference === null}
+              options={servers.map((p) => ({ value: p.id, label: p.label }))}
+              onPick={(provider) =>
+                void setAppInferenceTarget(appId, provider)
+                  .then((rows) => {
+                    setInference(rows);
+                    setFailure(null);
+                  })
+                  .catch((e: Error) => setFailure(e.message))
+              }
+            />
+          }
+        />
         {rows.map(([slot, row]) => (
           <InfoRow
             key={slot}
@@ -643,6 +689,9 @@ function InferenceSection({ appId, state }: { appId: string; state: AppCatalogEn
                 ? row.cost.fetchBytes === 0
                   ? `already on this computer, ${formatBytes(row.cost.storeBytes)} on disk`
                   : `${formatBytes(row.cost.fetchBytes)} to download, ${formatBytes(row.cost.storeBytes)} on disk`
+                : null,
+              row.state === 'awaiting_approval' && target
+                ? `Approve it in the Server window on ${target.label}.`
                 : null,
               row.reason ?? null,
             ]
@@ -665,17 +714,21 @@ function InferenceSection({ appId, state }: { appId: string; state: AppCatalogEn
           />
         ))}
         {state === 'enabled' &&
-          rows.some(([, row]) => row.state === 'failed' || row.state === 'unplanned') && (
+          rows.some(([, row]) =>
+            ['failed', 'unplanned', 'denied', 'expired'].includes(row.state),
+          ) && (
             <div className="hs-settings-actions">
               <SettingsButton
                 label={
                   rows.some(([, row]) => row.state === 'failed')
                     ? 'Retry installation'
-                    : 'Install the models'
+                    : rows.some(([, row]) => row.state === 'denied' || row.state === 'expired')
+                      ? 'Ask again'
+                      : 'Install the models'
                 }
                 onClick={() =>
                   void repairAppInference(appId)
-                    .then(setSlots)
+                    .then(setInference)
                     .catch((e: Error) => setFailure(e.message))
                 }
               />

@@ -78,7 +78,13 @@ async fn serve_connection(conn: Connection, router: Router, state: crate::state:
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    state.peers.lock().unwrap().insert(remote.to_string(), now);
+    state.peers.lock().unwrap().insert(
+        remote.to_string(),
+        crate::state::PeerLink {
+            since: now,
+            conn: conn.clone(),
+        },
+    );
 
     // Every request of this connection carries the peer it came from, so
     // the surfaces list can say which models each granted peer holds.
@@ -92,6 +98,14 @@ async fn serve_connection(conn: Connection, router: Router, state: crate::state:
             }
         });
     }
-    state.peers.lock().unwrap().remove(&remote.to_string());
+    let held = state
+        .peers
+        .lock()
+        .unwrap()
+        .get(&remote.to_string())
+        .is_some_and(|link| link.conn.stable_id() == conn.stable_id());
+    if held {
+        state.peers.lock().unwrap().remove(&remote.to_string());
+    }
     tracing::info!("peer {remote} disconnected");
 }

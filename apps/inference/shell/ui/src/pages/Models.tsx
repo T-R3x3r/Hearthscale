@@ -13,13 +13,15 @@ import {
   SettingsSelect,
   TrashGlyph,
 } from '@hearthscale/ui';
-import type { CatalogModel } from '@hearthscale/contract';
+import type { CatalogModel, InstallPlan } from '@hearthscale/contract';
 import { del, patch, post } from '../daemon.ts';
 import { ModelImport } from '../ModelImport.tsx';
+import { PlanInbox } from '../PlanInbox.tsx';
 import { formatLabel, gb, isDraftRole, roleLabel, stateLabel } from '../types.ts';
 
 export function ModelsPage({
   models,
+  plans,
   installedIds,
   pendingIds,
   importIds,
@@ -28,6 +30,7 @@ export function ModelsPage({
   onChanged,
 }: {
   models: CatalogModel[];
+  plans: InstallPlan[];
   installedIds: string[];
   pendingIds: string[];
   importIds: string[];
@@ -78,8 +81,9 @@ export function ModelsPage({
 
   return (
     <>
+      <PlanInbox plans={plans} onChanged={onChanged} />
       <SettingsSection
-        first
+        first={!plans.some((plan) => plan.state === 'awaiting_approval')}
         action={<SettingsButton onClick={() => setImporting(true)}>Import model</SettingsButton>}
       >
         My models

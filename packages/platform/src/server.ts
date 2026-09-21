@@ -1457,6 +1457,18 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }
   });
 
+  app.put('/app/:id/inference/target', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { provider?: unknown };
+    if (typeof body.provider !== 'string' || !body.provider) {
+      return c.json({ error: 'provider is required' }, 400);
+    }
+    try {
+      return c.json(await apps.setInferenceTarget(c.req.param('id'), body.provider));
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
   app.post('/app/:id/inference/repair', async (c) => {
     try {
       return c.json(await apps.repairInference(c.req.param('id')));

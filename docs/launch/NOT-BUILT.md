@@ -1,5 +1,43 @@
 # What the launch plan did not build (2026-09-09)
 
+## Remote approval — slice 3 verification (2026-09-21)
+
+Built: `awaiting_approval` and `denied` on the plan record; the contract
+plane's `/control/plans` routes — prepare, read, submit, cancel, delete —
+each scoped to the requester the channel names, with `submit` the only way
+a plan reaches this Server's decision and the local plane's approve and
+deny routes the only ones that decide it; the `plan/changed` frame filtered
+to its requester on the contract stream; the **Requests from other
+computers** inbox at the top of My models; the app's Server as a choice on
+its page, with a paired machine's plans committed by submission and read
+back over the same connection; and the repair action asking again after a
+denial or an expiry.
+
+Verified on this machine with two endpoint identities: a paired-machine
+provider record that dials this Server's own endpoint id over iroh from the
+platform's own iroh key. The dial left a knock; approving it made the
+record ready. Pointing the test app at that record prepared both slots over
+iroh with the peer as requester, and enabling submitted them: the app page
+read waiting for approval and the Server's inbox listed both requests with
+the app, the slot, the requesting computer, the model, the build and the
+bytes. Approving the chat request made it ready and the app's `write` ran
+through the paired record; denying the image request left the app's
+`paint` refused as denied; asking again submitted a fresh request, its
+approval downloaded 2.0 GB and rendered an image over iroh. On the loopback
+channel the peer's plans were invisible to `GET /control/plans` and its
+digest answered 404. A loopback-owned plan moved through submit, cancel and
+delete on the contract plane, and a cancelled plan could not be submitted
+again. Revoking the peer's grant closed its live connection at once — the
+grant file alone had left an established connection serving — cancelled
+the plan a second app had just submitted from it, left the ready plans as
+they were, and made the app's runs refuse and the provider record
+unreachable. Not verified: two physical machines,
+which the plan requires before this slice is called done; a Windows desktop
+requesting a Linux-only package on a Linux Server, and the same package
+refused on a Windows Server, which wait for slice 5's packages and a Linux
+machine; an expiry after an hour; a wrong-digest or replayed submission
+beyond the ownership check, since a submission carries no body.
+
 ## An app declares what it needs — slice 2 verification (2026-09-21)
 
 Built: the manifest's `inference` slots in the contract, the SDK schema and
