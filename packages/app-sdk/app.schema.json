@@ -282,7 +282,6 @@
           "items": { "enum": ["browser", "files", "diff", "terminal"] }
         },
         "statusItems": { "type": "array" },
-        "settings": { "type": "object" },
         "partKinds": { "type": "array", "items": { "type": "string" } },
         "askKinds": { "type": "array" },
         "schedules": {

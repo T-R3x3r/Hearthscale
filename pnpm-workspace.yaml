@@ -1,11 +1,10 @@
 # Hearthscale monorepo. apps/* are the programs (desktop = the Electron
 # client, hearthp = the `hearthscale` CLI, inference = the Rust inference
-# client, installer = the Windows bootstrapper, api = the device directory,
+# Server, installer = the Windows bootstrapper, api = the cloud service,
 # landing = the site); packages/* are the shared libraries (ui = the design
 # system, contract = the shared contracts, agent = the engine, platform =
 # identity/consent/the session API, app-sdk = the app contract, db = the
-# Postgres layer); tools/* are the developer scaffolds. The plan is
-# docs/launch/.
+# Postgres layer).
 #
 # `apps/inference` and `apps/installer` are separate Cargo workspaces; pnpm's
 # only business inside them is `shell/ui` and `ui`, the two Tauri programs'
@@ -16,7 +15,6 @@ packages:
   - apps/inference/shell/ui
   - apps/installer/ui
   - packages/*
-  - tools/*
   # A bundled app's page, built with Vite into the `ui.js` and `ui.css`
   # beside its manifest.
   - bundled/*/ui

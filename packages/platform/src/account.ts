@@ -48,7 +48,7 @@ export interface AccountOptions {
 
 export type LinkResult =
   | { ok: true; linking: string }
-  | { ok: false; error: 'already-linked' | 'no-api-base' | 'secret-store-unavailable' }
+  | { ok: false; error: 'already-linked' | 'secret-store-unavailable' }
   | { ok: false; error: 'start-failed'; detail: string };
 
 export type DirectoryResult =

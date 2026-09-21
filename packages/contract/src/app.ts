@@ -102,7 +102,6 @@ export interface AppContributes {
   /** Core panels the app places; host-drawn. */
   corePanels?: ('browser' | 'files' | 'diff' | 'terminal')[];
   statusItems?: { id: string; title: string }[];
-  settings?: { title: string; fields?: unknown[] };
   /** Transcript part kinds the app writes and renders. */
   partKinds?: string[];
   /** App-defined asks, declared as data and drawn by the client. */

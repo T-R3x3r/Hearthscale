@@ -412,7 +412,9 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       setAccountProblem(
         started.status === 502
           ? 'The account service did not answer.'
-          : 'This computer names no account service.',
+          : started.status === 503
+            ? 'This computer has no keychain to keep the account token in.'
+            : started.error,
       );
     }
     readAccount();

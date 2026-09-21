@@ -49,7 +49,7 @@ tokens:
 | Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline`                                                                                                  |
 | Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--capt` (caption symbols)                                                                                                        |
 | States       | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                                                                                             |
-| Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow`, `--mark-hi` / `--mark-lo` (the mark's two gradient stops) |
+| Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow` |
 | Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                        |
 | Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                               |
 | Bubbles      | `--bubu` / `--bubut` (the user bubble and its text), `--buba` / `--bubat` (the assistant's)                                                                                                           |

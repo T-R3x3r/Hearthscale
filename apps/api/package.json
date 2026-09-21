@@ -12,8 +12,7 @@
     "dev:session": "node --env-file-if-exists=../../.env scripts/dev-session.mjs",
     "build": "tsc -p tsconfig.build.json",
     "start": "node --experimental-strip-types dist/server.js",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "^1.6.25",
@@ -32,7 +31,6 @@
     "@types/node": "^22.8.0",
     "@types/react": "^19.3.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.6.3",
-    "vitest": "^3.0.0"
+    "typescript": "^5.6.3"
   }
 }

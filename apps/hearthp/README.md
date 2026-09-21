@@ -1,14 +1,17 @@
 # hearthp — the `hearthscale` CLI
 
-The developer loop and the person-run checks of `docs/archive/PLATFORM.md` §7.6. It
+The developer loop and the person-run checks. It
 finds the running daemon through the discovery file and the keychain token;
 `dev` starts a scratch daemon under the OS temp path when none runs.
 
 ```
 hearthscale dev [dir]     dev-link an app folder; rebuild and re-link on change
-hearthscale pack [dir]    the distributable folder, its sha256 manifest, the import list
+hearthscale pack [dir]    the distributable zip and the import list
+hearthscale publish       release the packed app on GitHub for the Marketplace's watch
 hearthscale doctor        the catalog: states, majors, capabilities, budgets
 hearthscale logs [app]    tail the daemon's local log, optionally one app's lines
+hearthscale account       link, list and unlink this computer's account
+hearthscale pair|unpair   pair a remote surface
 hearthscale connector login <id>   host the OAuth loopback listener on this machine
 hearthscale sandbox status|setup   the provider's capabilities; the one elevated Windows step
 hearthscale fsck          check every session log and the index; repairs nothing

@@ -38,7 +38,7 @@ export default tseslint.config(
   {
     // App backend halves and the forked app host: plain CommonJS that Node
     // loads directly — no bundler, no TypeScript.
-    files: ['bundled/*/backend.js', 'examples/*/backend.js', 'packages/platform/host/*.cjs'],
+    files: ['bundled/*/backend.js', 'packages/platform/host/*.cjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'commonjs',
@@ -50,7 +50,7 @@ export default tseslint.config(
   },
   {
     // App client halves: ES modules a realm document imports.
-    files: ['bundled/*/ui.js', 'examples/*/ui.js'],
+    files: ['bundled/*/ui.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -58,9 +58,9 @@ export default tseslint.config(
     },
   },
   {
-    // The CLI's bin wrapper and its bundle step, the scaffolder and the
-    // release tools: plain Node ES modules.
-    files: ['apps/*/bin/*.mjs', 'apps/*/build.mjs', 'tools/*/*.mjs'],
+    // The CLI's bin wrapper and its bundle step, and the tools folder's
+    // scripts: plain Node ES modules.
+    files: ['apps/*/bin/*.mjs', 'apps/*/build.mjs', 'tools/*.mjs', 'tools/*/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

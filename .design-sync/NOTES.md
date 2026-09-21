@@ -7,10 +7,10 @@ type is fixed at creation — so this sync has its own project.)
 
 ## Where the library came from
 
-`packages/ui` was created for this sync (2026-07-31). It is an extraction of
-the shipped markup in `apps/web/src/app/**`, not a reimplementation: every
-component's classes and inline styles were lifted from the running app. Two
-deliberate decouplings so the DS has no app dependencies:
+`packages/ui` was created for this sync (2026-07-31) as an extraction of the
+shipped markup of the earlier web app, since deleted; every component's
+classes and inline styles were lifted from the running app. Two deliberate
+decouplings so the DS has no app dependencies:
 
 - `GoldLink` takes `href` instead of react-router's `to`.
 - `PageHeader` / `RelayIndicator` take a `relayStatus` prop instead of reading
@@ -30,7 +30,7 @@ are deleted for a redesign from a clean sheet; the components only the site
 rendered (`ChatBubble`, `HearthAvatar` and its rig, `StatusDot`, `MenuGlyph`,
 `ChevronUpGlyph`) went with it, and the remote project still holds their cards
 until the next upload. `packages/ui` is the sole source of UI components for
-every surface (`docs/archive/PLATFORM.md` §2, rule 13), and this folder is the
+every surface, and this folder is the
 source of truth for the design vocabulary the package implements.
 
 ## Repo-specific gotchas

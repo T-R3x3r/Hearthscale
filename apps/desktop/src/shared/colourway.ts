@@ -192,7 +192,6 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
   // The ink that sits on the accent fill: the accent's hue dropped almost to
   // black, so a label on it reads in either scheme.
   const accentInk = { ...seed, s: seed.s * 0.7, l: 8 };
-  const stops = accentStops(seed);
   const status = STATUS[scheme];
 
   const lines = [
@@ -225,8 +224,6 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
     `--accent-grad-off: ${accentGradient(seed, true)};`,
     `--accent-shadow:\n    inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),\n    0 2px 8px ${rgba(accent, 0.35)};`,
     `--accent-ink: ${hex(accentInk)};`,
-    `--mark-hi: ${hex(stops[1])};`,
-    `--mark-lo: ${hex(stops[3])};`,
     `--bubu: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 11 : 96 })};`,
     `--bubut: ${hex({ ...seed, s: seed.s * 0.4, l: light ? 97 : 7 })};`,
     `--buba: ${hex({ ...seed, s: seed.s * 0.45, l: light ? 93 : 10 })};`,

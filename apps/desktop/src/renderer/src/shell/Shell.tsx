@@ -1291,12 +1291,12 @@ export function Shell() {
 
   // A prompt handed in from outside the conversation — a
   // `hearthscale://prompt?text=…` link from elsewhere on the machine, or
-  // the documentation's Ask Ash — starts a session in Ash, or in the open
-  // app where Ash is not installed, with the text as its draft, over any
-  // mode that was on screen.
+  // the documentation's Ask — starts a session in the open app, else the
+  // first one, with the text as its draft, over any mode that was on
+  // screen.
   const openPrompt = useRef<(text: string) => void>(() => {});
   openPrompt.current = (text) => {
-    const app = shellApps.some((p) => p.id === 'ash') ? 'ash' : (selAppId ?? shellApps[0]?.id);
+    const app = selAppId ?? shellApps[0]?.id;
     if (!app) return;
     setDocs(null);
     setSettings(null);

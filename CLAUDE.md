@@ -1,74 +1,225 @@
-# CLAUDE.md
+# Working in this repo
 
-See [`AGENTS.md`](AGENTS.md) for the full guide: the layout, the commands and
-the decided canon. The plan is [`docs/launch/`](docs/launch/). The
-rules below are the ones that must never be missed.
+For humans and coding agents. Read this before making changes. `CLAUDE.md`
+is a copy of this file.
+
+## Where you are
+
+Hearthscale is local AI for people who know nothing about AI: three programs
+— the Electron desktop client, the `hearthp` platform daemon that hosts apps
+and keeps every conversation, and the `hearthd` inference Server — in two
+downloads, any of which may run on a different machine. `main` carries the
+product. [`docs/BACKLOG.md`](docs/BACKLOG.md) is the one list of what is not
+built; there are no other planning documents.
+
+Two workflows: `.github/workflows/deploy.yml` ships the site and the api only
+when it is dispatched by hand — a push to `main` deploys nothing — and
+`.github/workflows/release.yml` builds and publishes a release when a
+`v*.*.*` tag is pushed. **Neither runs tests.** Nothing is checked
+automatically; run the commands below yourself.
 
 ## Code principles
 
-**1. Comments describe the code, and nothing else.** Every comment must stand
-alone. Never refer to the conversation, the request, a review, or the change
-history — no "as discussed", "per the user", "new behavior", "previously", "no
-longer", "for now". A reader who sees only the file, with no knowledge of any
-chat, must fully understand the comment. Keep comments to an absolute minimum;
-a comment states a constraint the code cannot show, and is never an excuse for
-a shortcut or a workaround.
+These are hard rules. They bind architecture, not just style.
 
-**2. No dead code.** No unused exports, unreachable branches, orphaned files,
-commented-out blocks, or code left stranded by another change. No stubs for
-capabilities nothing calls. If a change makes something pointless, delete it in
-the same change.
+### 1. Comments describe the code, and nothing else
 
-**3. No backwards compatibility, no graceful fallbacks.** Anything that no
-longer matches the main idea gets deleted and replaced. No compatibility shims,
-no aliases kept so old callers keep compiling, no migration code for old
-formats, no fallback branch keeping an old design alive, no invented default
-hiding a missing input. Ordinary runtime error handling is not a fallback.
+Every comment must stand alone. Never refer to the conversation, the request,
+a review, or the change history — no "as discussed", "per the user", "new
+behavior", "previously", "no longer", "used to", "for now". A reader who sees
+only the file, with no knowledge of any chat, must fully understand the
+comment.
 
-**4. No programmatic tests.** No unit, integration, or browser tests.
-Verification is by hand, on the real machine, through the real UI. The vitest
-suites in `apps/api` and `packages/db` are frozen pre-greenfield code — do not
-extend them.
+Keep comments to an absolute minimum. A comment states a constraint the code
+cannot show. It is never an excuse for a shortcut or a workaround.
 
-**5. Simplest wins.** Choose the simplest implementation that fully meets the
-current requirement. No speculative abstraction. Grow the system in layers on
-top of something that already works. Reach for the dependencies already in the
-project before adding or writing your own.
+### 2. No dead code
 
-## Context
+No unused exports, unreachable branches, orphaned files, commented-out blocks,
+or code left stranded by another change. No stubs for capabilities nothing
+calls. The codebase stays clean and well organized. If you change something,
+remove what your change made pointless.
 
-Branch **`main`** carries the product: the solo rebuild that ran on
-`feat/greenfield` from 2026-08-16, fast-forwarded into `main` on 2026-09-14 with
-the launch plan in `docs/launch/` partly built. Nothing of the earlier product
-remains. A push to `main` deploys nothing: the site and the api ship only when
-`deploy.yml` is dispatched by hand, and a `v*.*.*` tag publishes a release.
-Neither workflow runs tests, so nothing is checked automatically.
+### 3. No backwards compatibility, no graceful fallbacks
+
+Anything that no longer matches the main idea gets **deleted and replaced**.
+No compatibility shims, no aliases kept so old callers keep compiling, no
+migration code for old on-disk formats, no fallback branch that keeps an old
+design alive, no invented default that hides a missing input.
+
+Ordinary runtime error handling is not a fallback. Handling an unreachable
+host or an unparseable file is correct; keeping a superseded design working
+beside its replacement is not.
+
+The `packages/contract` boundary follows this too. It is versioned and it
+breaks **loudly**: a peer on an older major is told so in the handshake and
+must fail visibly. Required fields are never added to existing messages. Do
+not add capability negotiation or optional-field gates to accommodate a peer
+nobody is running.
+
+### 4. No programmatic tests
+
+Do not write unit, integration, or browser tests, and do not add test
+runners. Verification is done by hand, on the real machine, through the real
+UI. Tools a person runs (`hearthscale fsck`, the release scripts under
+`tools/`) are not tests.
+
+### 5. And the rest
+
+- Choose the simplest implementation that fully meets the current requirement.
+  Avoid speculative abstraction, configuration, and indirection.
+- Grow the system in layers. Start from the smallest version that works end to
+  end, then add each capability on top of a product that already works. Never
+  trade a working product for unfinished complexity.
+- Keep components modular and concerns clearly separated; reuse a function
+  that exists before writing a second one.
+- Lean on the dependencies already in the project before writing your own
+  implementation or adding a package. Do not assume a library lacks a
+  capability without checking its documentation and types.
+- Prefer an established, well-maintained library when it reduces overall
+  complexity. Do not reimplement common functionality without a clear reason.
+- Make architectural decisions for the long term. Do not accept a stopgap that
+  only works for now and is meant to be replaced later. Do not defer a
+  foundational seam behind a trigger; build it properly the first time.
+
+## What is decided
+
+Respect these. Do not re-open them; do not invent the rest.
+
+1. **Name** — **Hearthscale**, everywhere a user or a developer can see it.
+   Only the two daemon binaries keep the `hearth` stem (`hearthd`, `hearthp`).
+   Environment variables are `HEARTHSCALE_*`.
+2. **Design** — every surface renders from [`packages/ui`](packages/ui/src),
+   whose vocabulary is defined in [`.design-sync/`](.design-sync/). **Every UI
+   element starts from that package**; add reusable product UI there, never
+   as a one-off in an app. The brand assets are in `web/brand/`. **Every
+   interface and transcript icon comes from Remix Icon**
+   (https://remixicon.com/, Apache-2.0) through two role tables,
+   `packages/ui/src/shell-icons.tsx` for the interface and
+   `packages/ui/src/chat-icons.tsx` for the transcript's tool marks, where
+   each glyph names its icon by its remixicon.com name; a new mark is picked
+   there and named, never drawn by hand. Two exceptions: the four caption and
+   window rectangles in `shell-icons.tsx`, which must stroke a whole device
+   pixel, and the vendor brand marks of `BrandMark` (LobeHub and Simple
+   Icons).
+3. **Inference and action are separate concerns**: providing a model never
+   makes a device's filesystem, processes or credentials remotely
+   controllable.
+4. **Runtimes are curated.** One runtime family per major model type, shipped
+   in `apps/inference/engine-set.json`; a new kind of runtime comes with a
+   release. A fork of a family is a source of builds for that family, added
+   by repository on the family's Runtime card. Nothing in code names a
+   specific fork or model.
+5. **Permission levels never ask at Auto or Full access.** Only Supervised
+   raises a card; Auto reviews commands and out-of-reach file access and
+   refuses what fails the review.
+6. **Pricing, as the site states it**: Hearthscale and Ash are free; a
+   Supporter plan at 5 USD a month; a licence for organisations at 20 USD per
+   user a month or 200 USD per user a year. Cloud models and every other paid
+   service are undecided, and nothing invents a price for them.
+
+**Everything else is open and must not be assumed.** If a task needs a choice
+in an open area, surface it for a human decision instead of guessing.
+
+## Layout
+
+```
+apps/
+  desktop/     The Electron client. It attaches to a running platform through
+               the discovery file, otherwise starts it in-process. One realm
+               (WebContentsView) per app draws that app's UI.
+  hearthp/     The `hearthscale` CLI: dev, pack, publish, doctor, logs, pair,
+               unpair, account, connector login, sandbox, fsck.
+  inference/   The Rust inference Server — its own Cargo workspace.
+    hearthd/     The daemon: engines, models, plans, iroh, the contract.
+    shell/       The Tauri shell (tray, dashboard); shell/ui is the pnpm member.
+  installer/   The Windows bootstrapper — its own Cargo workspace; `ui` is
+               the pnpm member.
+  api/         Express — the cloud service: sign-in and the account, the
+               device directory and link approval, the Marketplace's
+               registry, scan, verified builds and catalogue, the enterprise
+               and feedback inboxes, and the site from `FRONTEND_DIST` with
+               the store's pages rendered live.
+  landing/     hearthscale.com and the documentation under `landing/docs/`
+               (a root folder per documentation, `meta.json` the order),
+               prerendered to HTML with Markdown twins.
+packages/
+  ui/          @hearthscale/ui — the design system: theme + components.
+  contract/    The shared contracts: inference, the session API, the app
+               manifest, the Marketplace's entries.
+  agent/       @hearthscale/agent — the engine: the loop, the session store,
+               compaction, the core tools. No listener, no consent decisions.
+  platform/    @hearthscale/platform — identity, grants, the consent broker,
+               the session API, the app supervisor and its forked host, the
+               boot sequence.
+  app-sdk/     @hearthscale/app — the app contract: the published types, the
+               runtime the host serves, and app.schema.json.
+  db/          The Drizzle/Postgres layer behind apps/api.
+bundled/       First-party apps installed into <data>/apps at boot: browser
+               (publishes the `browser` connector) and schedules.
+tools/         Person-run scripts: release/ (the version stamp, the resources
+               staging, the Windows package, the mock update server, a local
+               release rehearsal) and seed-registry.mjs (the offline
+               catalogue seed).
+docs/          BACKLOG.md only.
+web/brand/     Brand assets and the scripts that regenerate them.
+infra/caddy/   The public router container for the site and the api.
+.design-sync/  The design system's vocabulary and conventions.
+```
+
+Each app and package keeps a short README of what it holds and the traps that
+have already cost a day. A stale note is worse than none.
+
+## Commands
 
 **Three workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
-`apps/installer/ui`, `bundled/*/ui`, `packages/*` and `tools/*`.
-`apps/inference` and `apps/installer` are separate Cargo workspaces that no
-pnpm command touches — use `cargo` there, and always set `CARGO_TARGET_DIR`
-outside the repo, because Dropbox's file locks break builds in place.
+`apps/installer/ui`, `bundled/*/ui` and `packages/*`. `apps/inference` and
+`apps/installer` are **separate Cargo workspaces** that no pnpm command
+touches.
 
-`web/brand/` holds the brand assets; the shipped site is `apps/landing`. The
-design vocabulary's source of truth is `.design-sync/`; `packages/ui`
-implements it and is the only source of UI components. Every icon comes from
-Remix Icon (https://remixicon.com/), named in `packages/ui/src/shell-icons.tsx`
-or `chat-icons.tsx`, never drawn by hand; the two named exceptions are the four
-caption rectangles and `BrandMark`'s vendor logos.
+```
+pnpm install
+pnpm typecheck · pnpm lint · pnpm build · pnpm format
+pnpm --filter @hearthscale/desktop dev      # the Electron app
+pnpm --filter @hearthscale/platform serve   # the platform dev runner (scratch root, token `dev`)
+pnpm --filter hearthp cli doctor            # the `hearthscale` CLI against the running daemon
+```
 
-**The plan of record is `docs/launch/`**: its `README.md` is the build order,
-`01-…` to `13-…` are the category plans, `OPEN-QUESTIONS.md` records every
-decision with its date, and `NOT-BUILT.md` is the register of what was not
-built, not built as the plan wrote it, or not verified.
-`docs/SOMEDAY.md` holds deferred ideas with their
-triggers. `docs/archive/` holds `PLATFORM.md` and `DESKTOP.md`, replaced on
-2026-09-06; nothing in the archive binds a slice, and nothing is written back
-into it. A decision that is in no plan is not decided. Nothing else in `docs/`
-exists.
+For the Rust side, **always redirect the Cargo target directory** — the repo
+lives in Dropbox, and Dropbox's file locks break builds in place:
 
-**Pricing** is decided as the site states it (`OPEN-QUESTIONS.md`,
-2026-09-18: free, a 5 USD Supporter plan, a 20 USD / 200 USD licence for
-organisations); cloud models and every other paid service stay undecided and
-must not be assumed. There are no legal gates. Everything a launch plan
-decides is settled — follow it rather than re-deciding.
+```
+cd apps/inference
+CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-target" cargo check --workspace
+cd apps/installer
+CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo check
+```
+
+The daemon runs inside the Server shell, so a daemon change needs a release
+build of `hearthscale-server` copied into `apps/desktop/resources/inference`
+before the dev desktop shows it (`tools/release/stage-resources.mjs`).
+
+The installer's window can be worked on without installing anything: its
+`preview` feature rehearses every step on a clock, and the window loads the
+page from Vite so edits hot-reload. `pnpm --filter @hearthscale/installer-ui dev`
+first, then in `apps/installer`:
+
+```
+TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' \
+CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo run --features preview
+```
+
+## Conventions
+
+- **`packages/contract` is hand-mirrored in Rust.** The TypeScript shapes in
+  `packages/contract/src/` have their counterpart in
+  `apps/inference/hearthd/src/contract.rs`. Change both sides in the same
+  commit, or they drift silently.
+- **Brand changes go through `web/brand/`**: everything visual is regenerable
+  from `web/brand/mark.svg` plus the two gradient stops.
+- **Write in the design system.** If a component does not exist in
+  `packages/ui`, add it there rather than inlining styles in an app. The
+  `hs-*` class names in `packages/ui/CLASSES.md` are public API that themes
+  select on; renaming one is a break.
+- **Something not built goes into `docs/BACKLOG.md`**, one line, standalone.
+  Nothing else in `docs/` is created.

@@ -1,9 +1,8 @@
 # @hearthscale/ui
 
 The design system every Hearthscale surface is built from — and nothing
-else: apps compose these components and add no visual elements of their own
-(`docs/archive/PLATFORM.md` §2, rule 13). The vocabulary it implements is defined in
-`.design-sync/`.
+else: apps compose these components and add no visual elements of their own.
+The vocabulary it implements is defined in `.design-sync/`.
 
 Everything renders inside a single `<ThemeRoot>`, which provides the
 `.hs-shell` scope that all tokens live on:

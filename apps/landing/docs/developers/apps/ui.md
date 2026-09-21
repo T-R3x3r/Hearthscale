@@ -87,13 +87,7 @@ The generated **ui.js** is an ES module. The backend remains CommonJS.
 
 ## Use a separate UI build
 
-For a larger app, the source scaffolder provides a **ui/** folder with React and Vite. Run it from the repository root:
-
-```sh
-node tools/create-hearthscale-app/index.mjs my-app
-```
-
-The generated **ui/package.json** names SDK dependencies with package versions. To develop it inside this repository, add that UI folder to **pnpm-workspace.yaml**, change its **@hearthscale/app** and **@hearthscale/ui** dependencies to **workspace:***, then run **pnpm install** from the repository root. Build the UI with its **build** script before linking the app. Those SDK packages are private workspace packages; these instructions do not depend on an npm release.
+For a larger app, give it a **ui/** folder with its own React and Vite build that emits one **ui.js** and **ui.css** beside the manifest. To develop it inside this repository, add that UI folder to **pnpm-workspace.yaml**, name **@hearthscale/app** and **@hearthscale/ui** as **workspace:*** dependencies, then run **pnpm install** from the repository root. Build the UI with its **build** script before linking the app. Those SDK packages are private workspace packages; these instructions do not depend on an npm release.
 
 **bundled/schedules/ui** is the working in-repository example. Its Vite build emits one **ui.js** and **ui.css** beside the manifest, preserves the entry's default export and leaves the manifest and backend in place. When using a separate UI build, rebuild that UI after edits; the app watcher does not run its nested Vite build for you.
 

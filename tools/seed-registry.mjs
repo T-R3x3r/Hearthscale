@@ -3,7 +3,7 @@
 // command line, with each icon fetched and inlined as a `data:` URL so a
 // machine with no network still draws the cards.
 //
-//   node scripts/seed-registry.mjs [catalogue url] id [id …]
+//   node tools/seed-registry.mjs [catalogue url] id [id …]
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 

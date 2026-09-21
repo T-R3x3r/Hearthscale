@@ -1,6 +1,6 @@
 # @hearthscale/agent — the engine
 
-The agent engine (`docs/archive/PLATFORM.md` §12): the loop, the session log,
+The agent engine: the loop, the session log,
 compaction and the core tools. No listener, no identity, no consent
 decisions — who may do what is decided in `@hearthscale/platform`, behind
 the `ToolGate` seam this package defines.
@@ -13,7 +13,7 @@ the `ToolGate` seam this package defines.
 | `src/types.ts`      | `Tool` (with `mutating`, `outbound` and the publishing `connector`), `ToolRun` (with the `consent` seam a tool body records through), `Harness`, `ToolGate`, `InferenceProvider`, `ImageProvider` |
 | `src/session/`      | the append-only log: ids, the global sequence, the JSONL file with its tail scan, the disposable index, the store with repairs and fork                                                           |
 | `src/compaction.ts` | `maybeCompact`: a compaction entry once the leaf path outgrows the window; the stored transcript never shrinks                                                                                    |
-| `src/tools/`        | `read` (paths and `file:` tokens), `write`, `edit`, `bash` (spills through `run.file`), `create_image`; `edit-match.ts` is edit's matcher                                                         |
+| `src/tools/`        | `read` (paths and `file:` tokens), `write`, `edit`, `bash` (spills through `run.file`), `find`, `create_image`; `edit-match.ts` is edit's matcher                                                 |
 
 ## Non-negotiables carried here
 

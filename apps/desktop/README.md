@@ -6,10 +6,8 @@ running platform through the discovery file (`hearthp.json` plus an
 in-process; the renderer is a client of the session API, reached with the
 keychain token handed over IPC. Every app's UI runs in its own realm: a
 `WebContentsView` per app (`src/main/realms.ts`), whose preload exposes the
-§7.4 bridge and whose requests the main process stamps with the app — the
-token never enters an app's document. `docs/archive/PLATFORM.md` finishes the move:
-the client reaches a platform on another machine over iroh with no renderer
-change beyond the URL (Slice 6).
+app bridge and whose requests the main process stamps with the app — the
+token never enters an app's document.
 
 It talks to an inference client — same machine or a paired device — only
 through `@hearthscale/contract`. It never runs models itself.
@@ -87,9 +85,9 @@ The bundled themes are the folders under `resources/themes`, read-only, and
 the runtime reads them and the user's themes folder without network access.
 Cupertino is a community theme developed and released in
 [T-R3x3r/hearthscale-cupertino](https://github.com/T-R3x3r/hearthscale-cupertino);
-it is not bundled. A person installs it by extracting its release folder
-into Appearance's Themes folder. Marketplace installation for themes is
-mapped in launch plan 07, but is not implemented.
+it is not bundled. A theme installs from the Marketplace
+(`src/main/theme-install.ts`) or by extracting a release folder into
+Appearance's Themes folder.
 
 `shared/worn-appearance.ts` resolves the independent appearance axes for the
 shell and app realms. `shared/realm-appearance.ts` carries the rendered theme,

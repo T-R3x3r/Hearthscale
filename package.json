@@ -11,7 +11,6 @@
     "build": "pnpm -r run build",
     "start": "node apps/api/dist/server.js",
     "typecheck": "pnpm -r run typecheck",
-    "test": "pnpm -r run test",
     "dev:session": "pnpm --filter @hearthscale/api dev:session",
     "lint": "eslint .",
     "format": "prettier --write .",

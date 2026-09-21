@@ -1,6 +1,6 @@
 'use strict';
 /**
- * The iroh endpoint, in its own worker (`docs/PLATFORM.md` §6.5). The
+ * The iroh endpoint, in its own worker. The
  * N-API binding hands byte payloads as `Array<number>`, ~74 MB of heap
  * per 2 MB, so the endpoint lives off the main thread and every frame is
  * capped at 64 KB in both directions. The worker speaks a tiny message

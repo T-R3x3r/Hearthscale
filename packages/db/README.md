@@ -1,7 +1,7 @@
 # `@hearthscale/db`
 
-The Postgres schema behind `apps/api` — the device directory (`docs/archive/PLATFORM.md`
-§11) — plus the pool factory and the migrator.
+The Postgres schema behind `apps/api` — accounts, the device directory and
+the marketplace — plus the pool factory and the migrator.
 
 ## Tables
 
@@ -15,6 +15,8 @@ migrations — without it `drizzle-kit` would offer to drop their tables.
 | -------------------------------------------- | ----------- | -------------------------------------------------------------------------------- |
 | `user`, `session`, `account`, `verification` | Better Auth | Email OTP and configured social providers                                        |
 | `linked_device`                              | api         | one row per iroh device linked to an account; `token_hash` only, never the token |
+| `sign_in_request`, `sign_in_mail`            | api         | email-code rate limits and the encrypted, expiring mail queue                    |
+| `market_*`                                   | api         | the Marketplace's entries, versions, scans and verified builds                   |
 
 ## Migrations
 

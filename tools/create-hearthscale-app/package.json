@@ -1,9 +1,0 @@
-{
-  "name": "create-hearthscale-app",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "bin": {
-    "create-hearthscale-app": "./index.mjs"
-  }
-}

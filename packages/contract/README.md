@@ -22,9 +22,11 @@ wire vocabulary between the platform and every surface.
   `PLATFORM_API`, principals, grants, the permission level, asks and their
   answers, the turn and platform events, the session shape, the `GET /hello`
   payload. Node-free, so browser renderers import it directly.
-- **App** (`src/app.ts`) — the app contract of `docs/archive/PLATFORM.md` §7: the
-  manifest schema (`parseAppManifest`), the consented facts, the catalog
+- **App** (`src/app.ts`) — the app contract: the manifest schema
+  (`parseAppManifest`), the inference slots, the consented facts, the catalog
   entry, the core-tool names.
+- **Market** (`src/market.ts`) — the Marketplace's entries, the archive caps
+  and the theme lint.
 
 One protocol, two transports: loopback HTTP on one machine, the identical
 protocol over an iroh stream between paired devices. Requesters must not know

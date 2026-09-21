@@ -245,6 +245,7 @@ const CORE: Record<string, ToolWords> = {
   write: { doing: 'Writing', done: 'Wrote', icon: 'pen' },
   edit: { doing: 'Editing', done: 'Edited', icon: 'pen' },
   bash: { doing: 'Running', done: 'Ran', icon: 'terminal' },
+  find: { doing: 'Finding', done: 'Found', icon: 'search' },
   create_image: { doing: 'Creating', done: 'Created', icon: 'image' },
 };
 
