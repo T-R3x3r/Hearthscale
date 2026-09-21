@@ -333,18 +333,20 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       accepting: () => accepting,
       artifactDigest: (id: string): string | null => {
         const entry = market.entry(id);
-        return entry && entry.kind !== 'connector' && market.list().installed.includes(id)
+        return entry &&
+          (entry.kind === 'app' || entry.kind === 'plugin') &&
+          market.list().installed.includes(id)
           ? entry.sha256
           : null;
       },
     });
     appsRef = apps;
-    // A connector's state change reaches every app bound to it, so a
-    // `ctx.connectors.onChange` hook fires without polling.
     // A plan moving on a Server settles the app updates waiting on it.
     bus.subscribe((event) => {
       if (event.type === 'plan/changed') void apps.settlePlan(event.provider, event.digest);
     });
+    // A connector's state change reaches every app bound to it, so a
+    // `ctx.connectors.onChange` hook fires without polling.
     bus.subscribe((event) => {
       if (event.type !== 'connector/status') return;
       for (const binding of connectors.bindingsOf(event.connector)) {

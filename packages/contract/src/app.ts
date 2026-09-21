@@ -13,7 +13,7 @@
  * and registration cannot lower them.
  */
 
-import type { ModelCard, ModelKind } from './control.ts';
+import type { ModelCard, ModelKind, PlanState } from './control.ts';
 import { checkListingFields, type Category, type PaymentKind } from './market.ts';
 import type { PermissionLevel } from './platform.ts';
 
@@ -174,7 +174,7 @@ export const INFERENCE_TASKS = [
 
 export type InferenceTask = (typeof INFERENCE_TASKS)[number];
 
-export const INFERENCE_SLOT_PATTERN = /^[a-z][a-z0-9-]*$/;
+const INFERENCE_SLOT_PATTERN = /^[a-z][a-z0-9-]*$/;
 
 /** One companion file a slot's repository does not supply itself. */
 export interface InferenceCompanion {
@@ -224,21 +224,12 @@ export interface AppInference {
 }
 
 /** Where one slot of an installed app stands: the plan the Server holds
- *  for it, or none yet. */
+ *  for it, or none, with the reason where the Server refused every model
+ *  the slot lists. */
 export interface AppInferenceState {
   task: InferenceTask;
   required: boolean;
-  state:
-    | 'unplanned'
-    | 'prepared'
-    | 'awaiting_approval'
-    | 'installing'
-    | 'ready'
-    | 'failed'
-    | 'cancelled'
-    | 'denied'
-    | 'expired';
-  digest?: string;
+  state: 'unplanned' | PlanState;
   reason?: string;
   model?: { id: string; name: string; quantization: string };
   runtime?: {
@@ -639,6 +630,9 @@ export function parseAppManifest(value: unknown): AppManifest {
           throw new Error(
             `inference slot "${slot}" has a "runtime" that is not a GitHub "repo" as owner/name with a release "build" tag`,
           );
+        }
+        if (model.companions !== undefined && !Array.isArray(model.companions)) {
+          throw new Error(`inference slot "${slot}" has "companions" that is not a list`);
         }
         for (const companion of model.companions ?? []) {
           if (

@@ -3,7 +3,7 @@
 //! loopback only — changes the host: engines, loads, pulls, settings,
 //! grants, knocks.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 
 use axum::body::Body;
@@ -257,10 +257,7 @@ async fn control_plan_cancel(
     peer: Option<axum::Extension<Peer>>,
     axum::extract::Path(digest): axum::extract::Path<String>,
 ) -> Response {
-    if let Err(e) = crate::plans::owned(&state, principal_of(&peer).0, &digest) {
-        return refuse(e);
-    }
-    match crate::plans::cancel(&state, &digest) {
+    match crate::plans::cancel(&state, &digest, Some(principal_of(&peer).0)) {
         Ok(plan) => Json(plan).into_response(),
         Err(e) => refuse(e),
     }
@@ -271,10 +268,7 @@ async fn control_plan_discard(
     peer: Option<axum::Extension<Peer>>,
     axum::extract::Path(digest): axum::extract::Path<String>,
 ) -> Response {
-    if let Err(e) = crate::plans::owned(&state, principal_of(&peer).0, &digest) {
-        return refuse(e);
-    }
-    match crate::plans::discard(&state, &digest) {
+    match crate::plans::discard(&state, &digest, Some(principal_of(&peer).0)) {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => refuse(e),
     }
@@ -328,7 +322,7 @@ async fn local_models_import(
             Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
         };
     let _plan = state.residency.lock().await;
-    if let Err(e) = crate::state::ensure_space(&model) {
+    if let Err(e) = crate::state::ensure_space(&model, 0) {
         return refuse(e);
     }
     let id = model.id.clone();
@@ -588,7 +582,7 @@ async fn row_of(state: &SharedState, id: &str, status: StatusCode) -> Response {
 /// state.
 pub(crate) fn refuse(e: anyhow::Error) -> Response {
     let status = match e.downcast_ref::<crate::fail::Fail>().map(|f| f.code) {
-        Some("model_unknown") => StatusCode::NOT_FOUND,
+        Some("model_unknown" | "plan_unknown") => StatusCode::NOT_FOUND,
         Some("invalid_request" | "invalid_config" | "checksum_unavailable") => {
             StatusCode::BAD_REQUEST
         }
@@ -915,34 +909,53 @@ async fn host(State(state): State<SharedState>) -> Response {
     .into_response()
 }
 
-/// The engine set as this install holds it, with the selection per kind.
-/// The engine set, each row with what an install of it holds on disk and
-/// whether its family is unused: installed, recommended to no host by a
-/// default row, and named by no model record and no plan.
+/// An engine row as the Runtime page lists it: with what its install
+/// holds on disk, and whether its family is unused — installed,
+/// recommended to this host by no default row, and named by no model
+/// record and no live plan.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EngineListing<'a> {
+    #[serde(flatten)]
+    row: &'a crate::engines::EngineRow,
+    unused: bool,
+    installed_bytes: u64,
+}
+
 async fn local_engines(State(state): State<SharedState>) -> Response {
     let plans = crate::plans::list(&state);
     let models = state.models();
     let engines = state.engines.lock().unwrap();
-    let rows: Vec<serde_json::Value> = engines
+    let named: HashSet<&str> = models
+        .iter()
+        .map(|m| m.engine.as_str())
+        .chain(
+            plans
+                .iter()
+                .filter(|p| p.state.live())
+                .map(|p| p.runtime.engine.as_str()),
+        )
+        .collect();
+    let recommended: HashSet<&str> = engines
+        .rows
+        .iter()
+        .filter(|r| r.spec.is_default && crate::engines::ensure_host(&r.spec).is_ok())
+        .map(|r| r.spec.engine.as_str())
+        .collect();
+    let rows: Vec<EngineListing> = engines
         .rows
         .iter()
         .map(|row| {
-            let kind = &row.spec.engine;
-            let named = models.iter().any(|m| &m.engine == kind)
-                || plans.iter().any(|p| &p.runtime.engine == kind);
-            let recommended = engines.rows.iter().any(|r| {
-                &r.spec.engine == kind
-                    && r.spec.is_default
-                    && crate::engines::ensure_host(&r.spec).is_ok()
-            });
-            let mut value = serde_json::to_value(row).expect("engine row serializes");
-            value["unused"] = json!(row.installed && !named && !recommended);
-            value["installedBytes"] = json!(if row.installed {
-                crate::engines::installed_bytes(&row.spec)
-            } else {
-                0
-            });
-            value
+            let kind = row.spec.engine.as_str();
+            EngineListing {
+                row,
+                unused: row.installed && !named.contains(kind) && !recommended.contains(kind),
+                installed_bytes: if row.installed {
+                    crate::engines::installed_bytes(&row.spec)
+                } else {
+                    0
+                },
+            }
         })
         .collect();
     Json(json!({
@@ -960,23 +973,40 @@ struct ForkRef {
     repo: String,
 }
 
+/// The upstream repository of a family that takes forks, for a
+/// repository named in the form GitHub uses.
+fn fork_family(kind: &str, repo: &str) -> Result<String, anyhow::Error> {
+    if !crate::engines::valid_repo(repo) {
+        return Err(fail(
+            "invalid_request",
+            "Enter the repository as owner/name",
+        ));
+    }
+    crate::engines::Engines::upstreams()
+        .remove(kind)
+        .ok_or_else(|| {
+            fail(
+                "invalid_request",
+                format!("{kind} is not a runtime family that takes forks"),
+            )
+        })
+}
+
 /// Adds a fork of a family: its repository's releases are read in the
 /// family's layout and the builds for this host join the family's list.
 async fn local_engines_fork_add(
     State(state): State<SharedState>,
     Json(fork): Json<ForkRef>,
 ) -> Response {
-    if !crate::engines::valid_repo(&fork.repo) {
-        return error(
-            StatusCode::BAD_REQUEST,
-            anyhow::anyhow!("Enter the repository as owner/name"),
-        );
-    }
-    if crate::engines::family_template(&fork.engine).is_none() {
-        return error(
-            StatusCode::BAD_REQUEST,
-            anyhow::anyhow!("{} is not a runtime family", fork.engine),
-        );
+    match fork_family(&fork.engine, &fork.repo) {
+        Ok(upstream) if upstream == fork.repo => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                anyhow::anyhow!("{} is the upstream of {}", fork.repo, fork.engine),
+            )
+        }
+        Ok(_) => {}
+        Err(e) => return refuse(e),
     }
     let rows = match crate::runtime_catalog::releases(&state.http, &fork.engine, &fork.repo).await {
         Ok(rows) => rows,
@@ -1256,22 +1286,15 @@ async fn prepare_plan(state: &SharedState, requester: &str, req: PrepareRequest)
 }
 
 /// Lists a build an owner names where the family does not list it yet:
-/// the repository's releases are read in the family's layout, and a
-/// repository other than the family's upstream is recorded as a fork.
+/// the repository's releases are read in the family's layout and its
+/// builds for this host join the list. The repository is recorded as a
+/// fork only by the approval that installs from it.
 async fn list_build(
     state: &SharedState,
     kind: &str,
     runtime: &crate::plans::RuntimeRef,
 ) -> Result<(), anyhow::Error> {
-    if !crate::engines::valid_repo(&runtime.repo) {
-        return Err(fail(
-            "invalid_request",
-            "Enter the runtime repository as owner/name",
-        ));
-    }
-    let upstream = crate::engines::family_template(kind)
-        .map(|template| template.repo)
-        .ok_or_else(|| fail("invalid_request", format!("{kind} is not a runtime family")))?;
+    fork_family(kind, &runtime.repo)?;
     let listed = state.engines.lock().unwrap().rows.iter().any(|row| {
         row.spec.engine == kind && row.spec.repo == runtime.repo && row.spec.build == runtime.build
     });
@@ -1281,20 +1304,7 @@ async fn list_build(
     let rows = crate::runtime_catalog::releases(&state.http, kind, &runtime.repo)
         .await
         .map_err(|e| fail("engine_absent", format!("{}: {e:#}", runtime.repo)))?;
-    let mut engines = state.engines.lock().unwrap();
-    let known = runtime.repo == upstream
-        || engines
-            .forks
-            .get(kind)
-            .is_some_and(|repos| repos.contains(&runtime.repo));
-    if known {
-        engines.merge_catalog(crate::runtime_catalog::CatalogRefresh {
-            engines: rows,
-            failures: Vec::new(),
-        })?;
-    } else {
-        engines.add_fork(kind, &runtime.repo, rows)?;
-    }
+    state.engines.lock().unwrap().list_rows(rows)?;
     Ok(())
 }
 
@@ -1326,7 +1336,7 @@ async fn local_plans_cancel(
     State(state): State<SharedState>,
     axum::extract::Path(digest): axum::extract::Path<String>,
 ) -> Response {
-    match crate::plans::cancel(&state, &digest) {
+    match crate::plans::cancel(&state, &digest, None) {
         Ok(plan) => Json(plan).into_response(),
         Err(e) => refuse(e),
     }
@@ -1336,7 +1346,7 @@ async fn local_plans_discard(
     State(state): State<SharedState>,
     axum::extract::Path(digest): axum::extract::Path<String>,
 ) -> Response {
-    match crate::plans::discard(&state, &digest) {
+    match crate::plans::discard(&state, &digest, None) {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => refuse(e),
     }
@@ -1513,10 +1523,9 @@ async fn local_settings_patch(
         || previous.cache_ram_mib != merged.cache_ram_mib
         || previous.fit_target_mib != merged.fit_target_mib
         || previous.fit_min_context != merged.fit_min_context;
-    let server_kinds = state.engines.lock().unwrap().server_kinds();
     if restart {
-        for kind in &server_kinds {
-            if let Err(e) = state.ensure_runtime_idle(kind) {
+        for kind in state.engines.lock().unwrap().server_kinds() {
+            if let Err(e) = state.ensure_runtime_idle(&kind) {
                 return refuse(e);
             }
         }
@@ -1617,10 +1626,9 @@ async fn local_open(Json(body): Json<OpenBody>) -> Response {
     }
 }
 
-/// The modular pipelines the selected Python runtime exports, as its
-/// probe listed them; none while no such runtime is installed.
 /// The pipelines the selected Python runtime exports, which decide the
-/// Diffusers repositories Explore offers.
+/// Diffusers repositories Explore offers; none while no such runtime is
+/// installed.
 fn pipelines(state: &SharedState) -> Option<Vec<String>> {
     state
         .engines

@@ -1,5 +1,45 @@
 # What the launch plan did not build (2026-09-09)
 
+## Review pass over the runtime-extension slices (2026-09-21)
+
+The six slices were read again against the ground rules and reworked in
+one commit. On the daemon: one plan record shape (`verified` in place of a
+compatibility block and a probe field, an identity with named fields, no
+run-once clone of the base row), one `job::run` that owns the process on a
+scoped thread, a shared `clock::unix_now`, a shared `fork_family` for the
+two routes that read a fork, one `list_rows` for every catalogue write,
+`ensure_space` that counts the runtime's bytes, and an engine listing built
+from precomputed sets rather than a scan per row. On the platform: one
+`prepareSlot` per slot whose refusal is a reason rather than a throw, so an
+optional slot with no installable model stays unplanned with its reason on
+the row while a required one refuses the enable; `holdInference` for every
+write of the held plans; `declaredHeld`, which both the approve and the
+repair start from, so a refused update keeps the plan the slot served from
+and a slot the manifest dropped has its records deleted rather than
+forgotten; a settle that persists on every move, not only when the old
+record was still there; and a `PlanState` type the contract shares. A
+version bump alone no longer prepares anything; only a changed slot does.
+
+Verified on this machine after the rebuild, through the platform API and
+the Server's local plane: the test app's held plan answered a chat; an
+update to a file the repository does not publish beside a published one
+passed the first over in the app log and installed the second; a shrink to
+the unpublished file alone warned in the log and the slot kept serving its
+held plan, with no record left behind on the Server; an update to another
+file installed beside the held plan, moved the slot when ready, deleted
+the old record and answered on the new model; removing the fork removed
+its build and cleared the selection, adding it back listed twelve builds,
+the build installed and selected, and a plan on it served Bonsai; a plan
+for a download was cancelled one second after its approval, refused a
+second approval, prepared afresh under the same digest and discarded with
+no partial file; the desktop's app page read the slot's model, build and
+source with `Ready`.
+
+Known and left: the `artifact` digest a peer supplies in a plan's owner
+is carried, not verified, so a paired machine's inbox shows "not from the
+Marketplace" only on the requester's word. The three plan records on this
+machine were rewritten by hand into the new shape; there is no migration.
+
 ## Updates, admission and the Unused badge — slice 6 verification (2026-09-21)
 
 Built: an app update keeps the plan a slot serves from and installs the

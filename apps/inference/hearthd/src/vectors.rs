@@ -1,4 +1,4 @@
-//! Embedding and document-ranking requests use the managed llama router,
+//! Embedding and document-ranking requests use their family's router,
 //! sharing its load policy, residency limit and active-request accounting.
 
 use anyhow::Result;

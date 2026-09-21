@@ -14,15 +14,13 @@ pub struct RenderArgs {
     pub input: crate::render::ImageInput,
 }
 
-/// Renders one image and answers PNG bytes. `on_spawn` receives the
-/// child's pid so a cancel can end it; `on_progress` receives the sampling
-/// fraction as the engine prints it. Blocks on the child; call it from a
-/// blocking task.
+/// Renders one image and answers PNG bytes. `on_progress` receives the
+/// sampling fraction as the engine prints it. Blocks on the child; call
+/// it from a blocking task.
 pub fn generate(
     args: RenderArgs,
     cancelled: impl Fn() -> bool,
-    on_spawn: impl FnOnce(u32),
-    mut on_progress: impl FnMut(f64) + Send + 'static,
+    mut on_progress: impl FnMut(f64) + Send,
 ) -> Result<Vec<u8>> {
     let out = std::env::temp_dir().join(format!(
         "hearthscale-render-{}.png",
@@ -100,7 +98,6 @@ pub fn generate(
         command,
         None,
         cancelled,
-        on_spawn,
         move |line| {
             if let Some(fraction) = progress_of(line, steps) {
                 on_progress(fraction);

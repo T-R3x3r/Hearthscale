@@ -20,16 +20,14 @@ pub struct Output {
 }
 
 /// Runs the process and waits for it. `cancelled` is read before the spawn
-/// and while the process runs; `on_spawn` receives the pid, so a cancel
-/// can end the process at once rather than at the next poll; `on_line`
-/// receives each line of stdout as it arrives.
+/// and while the process runs; `on_line` receives each line of stdout as
+/// it arrives.
 pub fn run(
     engine: &str,
     mut command: Command,
     deadline: Option<Duration>,
     cancelled: impl Fn() -> bool,
-    on_spawn: impl FnOnce(u32),
-    on_line: impl FnMut(&str) + Send + 'static,
+    on_line: impl FnMut(&str) + Send,
 ) -> Result<Output> {
     if cancelled() {
         return Err(fail("cancelled", format!("{engine} request was cancelled")));
@@ -42,7 +40,6 @@ pub fn run(
         .with_context(|| format!("starting {engine}"))?;
     crate::supervise::adopt(&child);
     let pid = child.id();
-    on_spawn(pid);
     let stdout = child
         .stdout
         .take()
@@ -51,42 +48,39 @@ pub fn run(
         .stderr
         .take()
         .with_context(|| format!("{engine} stderr"))?;
-    let label = engine.to_owned();
-    let out = std::thread::spawn(move || crate::diagnostics::relay(&label, stdout, on_line));
-    let label = engine.to_owned();
-    let err = std::thread::spawn(move || crate::diagnostics::relay(&label, stderr, |_| {}));
-    let started = Instant::now();
-    let waited = loop {
-        let timed_out = deadline.is_some_and(|limit| started.elapsed() > limit);
-        if cancelled() || timed_out {
-            crate::supervise::kill(pid);
-            let _ = child.wait();
-            break Err(if timed_out {
-                fail(
-                    "engine_failed",
-                    format!("{engine} did not finish within its deadline"),
-                )
-            } else {
-                fail("cancelled", format!("{engine} request was cancelled"))
-            });
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => break Ok(status),
-            Ok(None) => std::thread::sleep(Duration::from_millis(25)),
-            Err(error) => {
+    let (waited, out, err) = std::thread::scope(|scope| {
+        let out = scope.spawn(|| crate::diagnostics::relay(engine, stdout, on_line));
+        let err = scope.spawn(|| crate::diagnostics::relay(engine, stderr, |_| {}));
+        let started = Instant::now();
+        let waited = loop {
+            let timed_out = deadline.is_some_and(|limit| started.elapsed() > limit);
+            if cancelled() || timed_out {
                 crate::supervise::kill(pid);
                 let _ = child.wait();
-                break Err(error.into());
+                break Err(if timed_out {
+                    fail(
+                        "engine_failed",
+                        format!("{engine} did not finish within its deadline"),
+                    )
+                } else {
+                    fail("cancelled", format!("{engine} request was cancelled"))
+                });
             }
-        }
-    };
+            match child.try_wait() {
+                Ok(Some(status)) => break Ok(status),
+                Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+                Err(error) => {
+                    crate::supervise::kill(pid);
+                    let _ = child.wait();
+                    break Err(error.into());
+                }
+            }
+        };
+        (waited, out.join(), err.join())
+    });
     crate::supervise::release(pid);
-    let stdout = out
-        .join()
-        .map_err(|_| anyhow::anyhow!("{engine} output reader failed"))?;
-    let stderr = err
-        .join()
-        .map_err(|_| anyhow::anyhow!("{engine} error reader failed"))?;
+    let stdout = out.map_err(|_| anyhow::anyhow!("{engine} output reader failed"))?;
+    let stderr = err.map_err(|_| anyhow::anyhow!("{engine} error reader failed"))?;
     let status = waited?;
     if !status.success() {
         return Err(fail(

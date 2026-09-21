@@ -218,6 +218,15 @@ fn verified_asset(asset: &ReleaseAsset, repo: &str, tag: &str) -> Result<Asset> 
 /// The host and backend an asset is built for, read from its name in the
 /// family's release layout; a llama.cpp asset is `llama-<tag>-bin-<host>`
 /// whatever the tag, which is what lets a fork's release read the same.
+/// Whether a family's builds are GitHub releases in a layout `classify`
+/// reads.
+pub fn native(engine: &str) -> bool {
+    matches!(
+        engine,
+        "llama.cpp" | "stable-diffusion.cpp" | "whisper.cpp" | "sherpa-onnx"
+    )
+}
+
 fn classify(engine: &str, tag: &str, name: &str) -> Option<(&'static str, &'static str, String)> {
     match engine {
         "llama.cpp" => {

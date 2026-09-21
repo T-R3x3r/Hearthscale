@@ -74,10 +74,7 @@ async fn serve_connection(conn: Connection, router: Router, state: crate::state:
         return;
     }
     tracing::info!("peer {remote} connected");
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let now = crate::clock::unix_now();
     state.peers.lock().unwrap().insert(
         remote.to_string(),
         crate::state::PeerLink {

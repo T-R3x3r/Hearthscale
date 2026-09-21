@@ -92,7 +92,7 @@ export function InstallReview({
           <InfoRow
             title="Compatibility"
             sub={
-              plan.compatibility.verified
+              plan.verified
                 ? 'The installed runtime passed its hardware survey.'
                 : `Published for ${hostLabel(plan.runtime)}; checked on this computer after install.`
             }

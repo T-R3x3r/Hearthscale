@@ -4,6 +4,7 @@
 pub mod atomic;
 pub mod audio;
 pub mod client;
+pub mod clock;
 pub mod contract;
 pub mod daemon;
 pub mod diagnostics;

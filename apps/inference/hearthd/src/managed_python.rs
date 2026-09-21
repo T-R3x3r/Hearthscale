@@ -184,9 +184,8 @@ pub fn generate(
     spec: &EngineSpec,
     mut request: serde_json::Value,
     cancelled: impl Fn() -> bool,
-    on_spawn: impl FnOnce(u32),
-    mut on_progress: impl FnMut(f64) + Send + 'static,
-    mut on_phase: impl FnMut(&str) + Send + 'static,
+    mut on_progress: impl FnMut(f64) + Send,
+    mut on_phase: impl FnMut(&str) + Send,
 ) -> Result<Vec<u8>> {
     let folder = tempfile::Builder::new()
         .prefix("hearthscale-music-")
@@ -199,34 +198,25 @@ pub fn generate(
     command.args(["-I", "-c", WORKER]).arg(input);
     // The worker names its own failure on a JSON line before it exits,
     // which is a better account than the exit code.
-    let worker_error = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
-    let reported = worker_error.clone();
-    let finished = crate::job::run(
-        "diffusers",
-        command,
-        None,
-        cancelled,
-        on_spawn,
-        move |line| {
-            if let Ok(value) = serde_json::from_str::<serde_json::Value>(line) {
-                if let Some(phase) = value["phase"].as_str() {
-                    on_phase(phase);
-                }
-                if let Some(error) = value["error"].as_str() {
-                    *reported.lock().unwrap() = Some(error.chars().take(4096).collect());
-                }
-                if let Some(progress) = value["progress"]
-                    .as_f64()
-                    .filter(|p| (0.0..=1.0).contains(p))
-                {
-                    on_progress(progress);
-                }
+    let mut worker_error = None::<String>;
+    let finished = crate::job::run("diffusers", command, None, cancelled, |line| {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(line) {
+            if let Some(phase) = value["phase"].as_str() {
+                on_phase(phase);
             }
-        },
-    );
+            if let Some(error) = value["error"].as_str() {
+                worker_error = Some(error.chars().take(4096).collect());
+            }
+            if let Some(progress) = value["progress"]
+                .as_f64()
+                .filter(|p| (0.0..=1.0).contains(p))
+            {
+                on_progress(progress);
+            }
+        }
+    });
     if let Err(error) = finished {
-        let named = worker_error.lock().unwrap().take();
-        return Err(match named {
+        return Err(match worker_error {
             Some(reason) => {
                 crate::fail::fail("engine_failed", format!("Diffusers failed: {reason}"))
             }

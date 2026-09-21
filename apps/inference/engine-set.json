@@ -13,13 +13,8 @@
         "make": null,
         "framework": "Vulkan"
       },
-      "formats": [
-        "gguf"
-      ],
-      "roles": [
-        "text",
-        "vision"
-      ],
+      "formats": ["gguf"],
+      "roles": ["text", "vision"],
       "default": true,
       "path": "llama.cpp-b10825-win32-x64-vulkan",
       "assets": [
@@ -44,13 +39,8 @@
         "make": "NVIDIA",
         "framework": "CUDA"
       },
-      "formats": [
-        "gguf"
-      ],
-      "roles": [
-        "text",
-        "vision"
-      ],
+      "formats": ["gguf"],
+      "roles": ["text", "vision"],
       "default": false,
       "path": "llama.cpp-b10825-win32-x64-cuda",
       "assets": [
@@ -63,11 +53,7 @@
           "url": "https://github.com/ggml-org/llama.cpp/releases/download/b10825/cudart-llama-bin-win-cuda-12.4-x64.zip",
           "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
           "bytes": 391443627,
-          "libraries": [
-            "cudart64_12.dll",
-            "cublas64_12.dll",
-            "cublasLt64_12.dll"
-          ]
+          "libraries": ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"]
         }
       ],
       "shape": "server"
@@ -85,13 +71,8 @@
         "make": null,
         "framework": "CPU"
       },
-      "formats": [
-        "gguf"
-      ],
-      "roles": [
-        "text",
-        "vision"
-      ],
+      "formats": ["gguf"],
+      "roles": ["text", "vision"],
       "default": true,
       "path": "llama.cpp-b10825-win32-arm64-cpu",
       "assets": [
@@ -116,13 +97,8 @@
         "make": "Apple",
         "framework": "Metal"
       },
-      "formats": [
-        "gguf"
-      ],
-      "roles": [
-        "text",
-        "vision"
-      ],
+      "formats": ["gguf"],
+      "roles": ["text", "vision"],
       "default": true,
       "path": "llama.cpp-b10825-darwin-arm64-metal",
       "assets": [
@@ -147,13 +123,8 @@
         "make": null,
         "framework": "Vulkan"
       },
-      "formats": [
-        "gguf"
-      ],
-      "roles": [
-        "text",
-        "vision"
-      ],
+      "formats": ["gguf"],
+      "roles": ["text", "vision"],
       "default": true,
       "path": "llama.cpp-b10825-linux-x64-vulkan",
       "assets": [
@@ -178,13 +149,8 @@
         "make": "AMD",
         "framework": "ROCm"
       },
-      "formats": [
-        "gguf"
-      ],
-      "roles": [
-        "text",
-        "vision"
-      ],
+      "formats": ["gguf"],
+      "roles": ["text", "vision"],
       "default": false,
       "path": "llama.cpp-b10825-linux-x64-rocm",
       "assets": [
@@ -209,13 +175,8 @@
         "make": null,
         "framework": "Vulkan"
       },
-      "formats": [
-        "safetensors",
-        "ckpt"
-      ],
-      "roles": [
-        "image"
-      ],
+      "formats": ["safetensors", "ckpt"],
+      "roles": ["image"],
       "default": true,
       "path": "stable-diffusion.cpp-master-841-6b3edaa-win32-x64-vulkan",
       "assets": [
@@ -240,13 +201,8 @@
         "make": "Apple",
         "framework": "Metal"
       },
-      "formats": [
-        "safetensors",
-        "ckpt"
-      ],
-      "roles": [
-        "image"
-      ],
+      "formats": ["safetensors", "ckpt"],
+      "roles": ["image"],
       "default": true,
       "path": "stable-diffusion.cpp-master-841-6b3edaa-darwin-arm64-metal",
       "assets": [
@@ -271,13 +227,8 @@
         "make": null,
         "framework": "Vulkan"
       },
-      "formats": [
-        "safetensors",
-        "ckpt"
-      ],
-      "roles": [
-        "image"
-      ],
+      "formats": ["safetensors", "ckpt"],
+      "roles": ["image"],
       "default": true,
       "path": "stable-diffusion.cpp-master-841-6b3edaa-linux-x64-vulkan",
       "assets": [
@@ -285,6 +236,188 @@
           "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-841-6b3edaa/sd-master-6b3edaa-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip",
           "sha256": "abf07bb51605a647fd874d766d71ad2bbd21b01a26fafd2c30d63259c1e34f44",
           "bytes": 46107791
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "whisper.cpp-win32-x64-cpu",
+      "engine": "whisper.cpp",
+      "build": "b5130",
+      "repo": "ggml-org/whisper.cpp",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "CPU"
+      },
+      "formats": ["ggml"],
+      "roles": ["transcription"],
+      "default": true,
+      "path": "whisper.cpp-b5130-win32-x64-cpu",
+      "assets": [
+        {
+          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5130/whisper-bin-x64.zip",
+          "sha256": "f9ec6c52a2e949b62ab51fa21d0d497958f9e41c3010c157c4e42932d5316f3c",
+          "bytes": 8573270
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "whisper.cpp-win32-arm64-cpu",
+      "engine": "whisper.cpp",
+      "build": "b5130",
+      "repo": "ggml-org/whisper.cpp",
+      "platform": "win32",
+      "cpu": {
+        "arch": "arm64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "CPU"
+      },
+      "formats": ["ggml"],
+      "roles": ["transcription"],
+      "default": true,
+      "path": "whisper.cpp-b5130-win32-arm64-cpu",
+      "assets": [
+        {
+          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5130/whisper-bin-win-cpu-arm64.zip",
+          "sha256": "799543b926ab5b6c2d60cab269a2092e0ae8d27820e9e15429e59de3699546fc",
+          "bytes": 4361895
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "whisper.cpp-linux-x64-cpu",
+      "engine": "whisper.cpp",
+      "build": "b5130",
+      "repo": "ggml-org/whisper.cpp",
+      "platform": "linux",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "CPU"
+      },
+      "formats": ["ggml"],
+      "roles": ["transcription"],
+      "default": true,
+      "path": "whisper.cpp-b5130-linux-x64-cpu",
+      "assets": [
+        {
+          "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5130/whisper-bin-ubuntu-x64.tar.gz",
+          "sha256": "53e7fd8b5764edad916b8848dd0af6abb1ff1d3b86c899e79c78652412536c32",
+          "bytes": 9793438
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "sherpa-onnx-win32-x64-cpu",
+      "engine": "sherpa-onnx",
+      "build": "v1.13.8",
+      "repo": "k2-fsa/sherpa-onnx",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "CPU"
+      },
+      "formats": ["onnx"],
+      "roles": ["transcription", "speech"],
+      "default": true,
+      "path": "sherpa-onnx-v1.13.8-win32-x64-cpu",
+      "assets": [
+        {
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-shared-MD-Release.tar.bz2",
+          "sha256": "3e971a04b2e0ba4dfa53d381a006367ce8c9f5f09b4ae00043e9845c2baded22",
+          "bytes": 20494724
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "sherpa-onnx-win32-arm64-cpu",
+      "engine": "sherpa-onnx",
+      "build": "v1.13.8",
+      "repo": "k2-fsa/sherpa-onnx",
+      "platform": "win32",
+      "cpu": {
+        "arch": "arm64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "CPU"
+      },
+      "formats": ["onnx"],
+      "roles": ["transcription", "speech"],
+      "default": true,
+      "path": "sherpa-onnx-v1.13.8-win32-arm64-cpu",
+      "assets": [
+        {
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-arm64-shared-MD-Release.tar.bz2",
+          "sha256": "40fd749779c41e357c4a1382b071970999d4828ceb50b133b1643878ca08ead8",
+          "bytes": 19715599
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "sherpa-onnx-darwin-arm64-cpu",
+      "engine": "sherpa-onnx",
+      "build": "v1.13.8",
+      "repo": "k2-fsa/sherpa-onnx",
+      "platform": "darwin",
+      "cpu": {
+        "arch": "arm64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "CPU"
+      },
+      "formats": ["onnx"],
+      "roles": ["transcription", "speech"],
+      "default": true,
+      "path": "sherpa-onnx-v1.13.8-darwin-arm64-cpu",
+      "assets": [
+        {
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-osx-arm64-shared.tar.bz2",
+          "sha256": "b10e5c7e2c30ea03de9c442655d14860d9edc475c6251d58a8f5f06e913a1d56",
+          "bytes": 20314448
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "sherpa-onnx-linux-x64-cpu",
+      "engine": "sherpa-onnx",
+      "build": "v1.13.8",
+      "repo": "k2-fsa/sherpa-onnx",
+      "platform": "linux",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": null,
+        "framework": "CPU"
+      },
+      "formats": ["onnx"],
+      "roles": ["transcription", "speech"],
+      "default": true,
+      "path": "sherpa-onnx-v1.13.8-linux-x64-cpu",
+      "assets": [
+        {
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-linux-x64-shared.tar.bz2",
+          "sha256": "c0bdb7907d3a74bba1d55d22bf4d9fa75586cf1530614ebe88a27b9118e015c4",
+          "bytes": 28156791
         }
       ],
       "shape": "job"

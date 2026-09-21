@@ -57,6 +57,8 @@ export interface ToolDefinition {
 
 export interface ImageGenerationRequest {
   prompt: string;
+  /** The image model to render with; the host's selected one when absent. */
+  model?: string;
 }
 
 /** Speech or music request; the response body is WAV audio. */

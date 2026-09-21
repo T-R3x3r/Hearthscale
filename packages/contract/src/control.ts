@@ -306,10 +306,20 @@ export interface RuntimeSpec {
 export type PlanOwner =
   { kind: 'library' } | { kind: 'app'; app: string; slot: string; artifact?: string };
 
+/** Where an installation plan stands. */
+export type PlanState =
+  | 'prepared'
+  | 'awaiting_approval'
+  | 'installing'
+  | 'ready'
+  | 'failed'
+  | 'cancelled'
+  | 'denied'
+  | 'expired';
+
 /** One installation plan on the Server's local plane: the model it
  *  downloads, the runtime that runs it, what the whole of it costs, and
- *  where the work stands. The digest names the plan; the state moves
- *  through prepared, installing, ready, failed, cancelled and expired. */
+ *  where the work stands. The digest names the plan. */
 export interface InstallPlan {
   digest: string;
   owner: PlanOwner;
@@ -319,9 +329,11 @@ export interface InstallPlan {
   /** Whether the plan installs the runtime, or only uses it. */
   install: boolean;
   /** Whether the plan makes its build the family's active build once it
-   *  is ready, because the slot named that build. */
+   *  is ready, because the owner named that build. */
   select: boolean;
-  compatibility: { state: string; reason?: string; verified: boolean };
+  /** Whether the runtime's survey has passed on the Server; a build the
+   *  plan installs is checked once it is on disk. */
+  verified: boolean;
   model: {
     id: string;
     name: string;
@@ -331,15 +343,7 @@ export interface InstallPlan {
     files: { path: string; part: string; sizeBytes: number }[];
   };
   cost: { fetchBytes: number; storeBytes: number; reusedBytes: number; freeBytes: number };
-  state:
-    | 'prepared'
-    | 'awaiting_approval'
-    | 'installing'
-    | 'ready'
-    | 'failed'
-    | 'cancelled'
-    | 'denied'
-    | 'expired';
+  state: PlanState;
   reason?: string;
   expiresAt: number;
   createdAt: number;

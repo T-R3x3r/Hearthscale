@@ -575,10 +575,6 @@ function engineRow(cardId: string): string {
   return cardId.slice(cardId.indexOf('/') + 1);
 }
 
-/** What this app's next turn runs on, and what the user may take instead:
- *  every card on this machine its agent can use, the automatic pick under
- *  the first option, and — where the platform resolves to none — its
- *  answer in words with the rows this device's engine could pull. */
 const SLOT_STATE: Record<AppInferenceState['state'], string> = {
   unplanned: 'Not planned',
   prepared: 'Prepared',
@@ -755,6 +751,10 @@ function InferenceSection({ appId, state }: { appId: string; state: AppCatalogEn
   );
 }
 
+/** What this app's next turn runs on, and what the user may take instead:
+ *  every card on this machine its agent can use, the automatic pick under
+ *  the first option, and — where the platform resolves to none — its
+ *  answer in words with the rows this device's engine could pull. */
 function ModelSection({
   appId,
   agent,

@@ -596,11 +596,22 @@ impl Engines {
             .unwrap_or_default()
     }
 
-    /// Each family's upstream repository, as the engine set names it.
+    /// The row of a build, by its selection name.
+    pub fn row(&self, name: &str) -> Option<&EngineRow> {
+        self.rows
+            .iter()
+            .find(|row| selection_name(&row.spec) == name)
+    }
+
+    /// The families whose builds are GitHub releases in a layout the
+    /// catalogue reads, each with the upstream repository the engine set
+    /// names. A fork is one more repository of such a family.
     pub fn upstreams() -> BTreeMap<String, String> {
         let mut upstreams = BTreeMap::new();
         for spec in shipped().engines {
-            upstreams.entry(spec.engine).or_insert(spec.repo);
+            if crate::runtime_catalog::native(&spec.engine) {
+                upstreams.entry(spec.engine).or_insert(spec.repo);
+            }
         }
         upstreams
     }
@@ -609,13 +620,10 @@ impl Engines {
     /// the upstream the engine set names, then the forks the user added.
     pub fn sources(&self) -> Vec<(String, String)> {
         let mut sources = Vec::new();
-        for spec in shipped().engines {
-            if spec.engine == "diffusers" || sources.iter().any(|(kind, _)| *kind == spec.engine) {
-                continue;
-            }
-            let forks = self.forks.get(&spec.engine).cloned().unwrap_or_default();
-            sources.push((spec.engine.clone(), spec.repo));
-            sources.extend(forks.into_iter().map(|repo| (spec.engine.clone(), repo)));
+        for (kind, upstream) in Self::upstreams() {
+            let forks = self.forks.get(&kind).cloned().unwrap_or_default();
+            sources.push((kind.clone(), upstream));
+            sources.extend(forks.into_iter().map(|repo| (kind.clone(), repo)));
         }
         sources
     }
@@ -624,17 +632,24 @@ impl Engines {
         &mut self,
         refresh: crate::runtime_catalog::CatalogRefresh,
     ) -> Result<crate::runtime_catalog::RefreshSummary> {
-        let previous_len = self.rows.len();
-        let added = self.add_rows(refresh.engines)?;
-        if let Err(error) = self.save_catalog() {
-            self.rows.truncate(previous_len);
-            return Err(error);
-        }
+        let added = self.list_rows(refresh.engines)?;
         Ok(crate::runtime_catalog::RefreshSummary {
             added,
             total: self.rows.len(),
             failures: refresh.failures,
         })
+    }
+
+    /// Lists discovered rows and records the catalogue; a record that
+    /// cannot be written leaves the list as it was.
+    pub fn list_rows(&mut self, specs: Vec<EngineSpec>) -> Result<usize> {
+        let previous_len = self.rows.len();
+        let added = self.add_rows(specs)?;
+        if let Err(error) = self.save_catalog() {
+            self.rows.truncate(previous_len);
+            return Err(error);
+        }
+        Ok(added)
     }
 
     /// Adds the discovered rows this host can take; a row whose selection
@@ -675,9 +690,6 @@ impl Engines {
     /// layout, or whose every build carries a tag the family already
     /// lists, is refused and not recorded.
     pub fn add_fork(&mut self, kind: &str, repo: &str, rows: Vec<EngineSpec>) -> Result<usize> {
-        if family_template(kind).is_none_or(|template| template.repo == repo) {
-            bail!("{repo} is the upstream of {kind}");
-        }
         if rows.is_empty() {
             bail!("No release of {repo} has the {kind} layout for this computer");
         }
@@ -692,10 +704,30 @@ impl Engines {
             .insert(repo.to_owned());
         if let Err(error) = self.save() {
             self.rows.truncate(previous_len);
-            self.forks.get_mut(kind).map(|repos| repos.remove(repo));
+            if let Some(repos) = self.forks.get_mut(kind) {
+                repos.remove(repo);
+            }
             return Err(error);
         }
         Ok(added)
+    }
+
+    /// Records the repository a build comes from as a fork of its family
+    /// where it is not the upstream and not recorded yet.
+    pub fn record_fork(&mut self, kind: &str, repo: &str) -> Result<()> {
+        let upstream = Self::upstreams().remove(kind);
+        if upstream.as_deref() == Some(repo) || upstream.is_none() {
+            return Ok(());
+        }
+        if self
+            .forks
+            .entry(kind.to_owned())
+            .or_default()
+            .insert(repo.to_owned())
+        {
+            self.save()?;
+        }
+        Ok(())
     }
 
     /// Whether a fork's build is the family's selection.
@@ -758,7 +790,9 @@ impl Engines {
         }
         self.rows
             .retain(|row| row.spec.engine != kind || row.spec.repo != repo);
-        self.forks.get_mut(kind).map(|repos| repos.remove(repo));
+        if let Some(repos) = self.forks.get_mut(kind) {
+            repos.remove(repo);
+        }
         self.save()
     }
 

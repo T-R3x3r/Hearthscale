@@ -99,8 +99,6 @@ pub struct Renders {
     pub jobs: Mutex<HashMap<String, Job>>,
     pub queue: Mutex<VecDeque<String>>,
     pub gate: Mutex<(Gate, Option<String>)>,
-    /// The job and process ID of the running media worker, for cancellation.
-    pub child: Mutex<Option<(String, u32)>>,
     pub wake: tokio::sync::Notify,
     stopping: AtomicBool,
     stopped: AtomicBool,
@@ -206,13 +204,7 @@ impl Renders {
         job.cancel = true;
         let running = matches!(job.state, JobState::Running { .. });
         drop(jobs);
-        if running {
-            if let Some((job, pid)) = self.child.lock().unwrap().as_ref() {
-                if job == id {
-                    crate::supervise::kill(*pid);
-                }
-            }
-        } else {
+        if !running {
             self.queue.lock().unwrap().retain(|q| q != id);
             self.set(id, JobState::Cancelled);
         }
@@ -344,7 +336,6 @@ pub async fn worker(state: SharedState) {
 
         tracing::info!(job_id = id, "Media worker started; loading model weights");
         let outcome = run(&state, &id).await;
-        *state.renders.child.lock().unwrap() = None;
         let final_state = match outcome {
             _ if state.renders.cancelled(&id) => JobState::Cancelled,
             Ok(output) => {
@@ -420,24 +411,10 @@ async fn run(state: &SharedState, id: &str) -> anyhow::Result<Vec<u8>> {
     let state = state.clone();
     let id = id.to_string();
     tokio::task::spawn_blocking(move || {
-        let cancel_state = state.clone();
-        let cancel_id = id.clone();
-        let progress_state = state.clone();
-        let progress_id = id.clone();
         crate::sd::generate(
             args,
-            move || cancel_state.renders.cancelled(&cancel_id),
-            |pid| {
-                *state.renders.child.lock().unwrap() = Some((id.clone(), pid));
-                if state.renders.cancelled(&id) {
-                    crate::supervise::kill(pid);
-                }
-            },
-            move |progress| {
-                progress_state
-                    .renders
-                    .progress(&progress_state, &progress_id, progress)
-            },
+            || state.renders.cancelled(&id),
+            |progress| state.renders.progress(&state, &id, progress),
         )
     })
     .await?

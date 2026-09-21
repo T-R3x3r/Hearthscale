@@ -3,13 +3,14 @@
 //! by the engine's `--fit` — the counts a request holds while it runs, and
 //! the one catalogue document every surface reads.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
 
+use crate::clock::unix_now;
 use crate::contract::{
     CatalogCapabilities, CatalogModel, CatalogModelState, ControlEvent, DownloadProgressBytes,
     EngineRunState, EngineState, HealthStatus, ModelCatalog, ModelInstance,
@@ -64,13 +65,6 @@ impl Runtime {
         self.context_length = None;
         self.pinned = false;
     }
-}
-
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 /// One consumer of this engine, as `GET /local/surfaces` reports it: when
@@ -154,16 +148,18 @@ impl Drop for Lease {
     }
 }
 
-/// Refuses a pull the models directory has no room for: every file not
-/// yet on disk, less the bytes its part file already holds, must fit. A
-/// local import copies every file, so all of them must.
-pub fn ensure_space(model: &ModelRecord) -> Result<()> {
-    let needed = if model.source.kind == "local" {
-        model.files.iter().map(|file| file.size_bytes).sum()
-    } else {
-        crate::plans::needed_bytes(model)
-    };
-    match fs4::available_space(crate::paths::models_dir()) {
+/// Refuses a pull the data root has no room for: every file not yet on
+/// disk, less the bytes its part file already holds, plus the runtime
+/// archives fetched beside it, must fit. A local import copies every
+/// file, so all of them must.
+pub fn ensure_space(model: &ModelRecord, runtime_bytes: u64) -> Result<()> {
+    let needed = runtime_bytes
+        + if model.source.kind == "local" {
+            model.files.iter().map(|file| file.size_bytes).sum()
+        } else {
+            crate::plans::needed_bytes(model)
+        };
+    match fs4::available_space(crate::paths::data_dir()) {
         Ok(free) if free < needed => Err(fail(
             "disk_full",
             format!("{} needs {needed} bytes; {free} free", model.id),
@@ -500,16 +496,17 @@ impl AppState {
         }
         // A setting chosen from a list takes the choices the runtime
         // publishes for its option.
-        let listed: &[(&str, &str)] = match model.engine.as_str() {
-            _ if matches!(model.role.as_str(), "chat" | "utility" | "vision") => {
+        let listed: &[(&str, &str)] =
+            if matches!(model.role.as_str(), "chat" | "utility" | "vision") {
                 &[("load.speculativeType", "--spec-type")]
-            }
-            "stable-diffusion.cpp" => &[
-                ("image.sampler", "--sampling-method"),
-                ("image.scheduler", "--scheduler"),
-            ],
-            _ => &[],
-        };
+            } else if model.engine == "stable-diffusion.cpp" {
+                &[
+                    ("image.sampler", "--sampling-method"),
+                    ("image.scheduler", "--scheduler"),
+                ]
+            } else {
+                &[]
+            };
         for (field, option) in listed {
             match runtime_choices.get(*option) {
                 Some(choices) => {
@@ -592,19 +589,23 @@ impl AppState {
         self.settings_document(id)
     }
 
-    pub fn ensure_runtime_idle(&self, kind: &str) -> Result<()> {
-        let model_ids: Vec<String> = self
-            .models()
+    /// The ids of every library model a family serves.
+    fn family_ids(&self, kind: &str) -> HashSet<String> {
+        self.models()
             .into_iter()
             .filter(|m| m.engine == kind)
             .map(|m| m.id)
-            .collect();
+            .collect()
+    }
+
+    pub fn ensure_runtime_idle(&self, kind: &str) -> Result<()> {
+        let model_ids = self.family_ids(kind);
         let active: u32 = self
             .runtime
             .lock()
             .unwrap()
             .iter()
-            .filter(|(id, _)| model_ids.contains(id))
+            .filter(|(id, _)| model_ids.contains(*id))
             .map(|(_, r)| r.active)
             .sum();
         let rendering = self
@@ -618,9 +619,6 @@ impl AppState {
         Ok(())
     }
 
-    /// Records that a surface asked this engine for a model. The principal
-    /// is the channel's: `loopback` for the platform on this machine, the
-    /// granted endpoint id for a peer.
     /// Ends a peer's live connection, so a grant revoked while it is
     /// connected takes effect now and not at its next dial. Its open plans
     /// are cancelled with it; what is ready stays.
@@ -631,6 +629,9 @@ impl AppState {
         crate::plans::revoke_requester(self, endpoint_id);
     }
 
+    /// Records that a surface asked this engine for a model. The principal
+    /// is the channel's: `loopback` for the platform on this machine, the
+    /// granted endpoint id for a peer.
     pub fn note_surface(&self, principal: &str, kind: &'static str, model: &str) {
         let now = unix_now();
         let mut surfaces = self.surfaces.lock().unwrap();
@@ -742,12 +743,7 @@ impl AppState {
             router.reload().await?;
             resident = router.loaded_ids();
         }
-        let family: Vec<String> = self
-            .models()
-            .into_iter()
-            .filter(|m| m.engine == kind)
-            .map(|m| m.id)
-            .collect();
+        let family = self.family_ids(kind);
         let mut runtime = self.runtime.lock().unwrap();
         for (id, r) in runtime.iter_mut() {
             if family.contains(id) && !resident.contains(id) {
@@ -763,12 +759,7 @@ impl AppState {
         if let Some(mut router) = self.routers.lock().await.remove(kind) {
             router.kill();
         }
-        let family: Vec<String> = self
-            .models()
-            .into_iter()
-            .filter(|m| m.engine == kind)
-            .map(|m| m.id)
-            .collect();
+        let family = self.family_ids(kind);
         let mut runtime = self.runtime.lock().unwrap();
         for (id, r) in runtime.iter_mut() {
             if family.contains(id) {
@@ -885,11 +876,12 @@ impl AppState {
     /// The library and what is loaded, in one document.
     pub async fn catalog_document(&self) -> ModelCatalog {
         let routers = self.routers.lock().await;
-        let planned: std::collections::HashSet<String> = self
+        let planned: HashSet<String> = self
             .plans
             .lock()
             .unwrap()
             .values()
+            .filter(|plan| plan.state.live())
             .map(|plan| plan.model.id.clone())
             .collect();
         let (keep_alive, vision_model, fit_min_context) = {
@@ -1061,8 +1053,6 @@ impl AppState {
         }
     }
 
-    /// The models resident right now with what the plan knows about each:
-    /// `(id, active, last_used, pinned)`.
     /// Every resident model on every router, with the family that holds
     /// it, so admission counts the host's processes rather than one
     /// family's.
@@ -1082,6 +1072,8 @@ impl AppState {
             .collect()
     }
 
+    /// The models resident on one router with what the plan knows about
+    /// each: `(id, active, last_used, pinned)`.
     fn resident(&self, router: &Router) -> Vec<(String, u32, Option<Instant>, bool)> {
         let ids = router.loaded_ids();
         let runtime = self.runtime.lock().unwrap();
@@ -1410,10 +1402,8 @@ impl AppState {
         }
     }
 
-    /// Starts a pull and answers at once; progress rides the residency
-    /// frame.
     /// Starts a model's download unless it is on disk or under way, once
-    /// the models directory has room for what it still needs.
+    /// the data root has room for what it still needs.
     pub fn start_download(self: &Arc<Self>, model: ModelRecord) -> Result<()> {
         if library::present(&model) {
             return Ok(());
@@ -1427,22 +1417,23 @@ impl AppState {
         {
             return Ok(());
         }
-        ensure_space(&model)?;
+        ensure_space(&model, 0)?;
         self.pull(model)
     }
 
-    /// Makes an installed build the selection for its kind where the kind
-    /// has none, and starts the text engine on it, so a runtime a plan
-    /// installed serves its model without a visit to the Runtime page. A
-    /// kind with a selection keeps it.
+    /// Makes an installed build the selection for its family, and starts
+    /// the family's router on it where the family is a server, so a
+    /// runtime a plan installed serves its model without a visit to the
+    /// Runtime page. Unasked, a family with a selection keeps it; asked,
+    /// the build takes over once the family's requests have ended.
     pub async fn adopt_runtime(&self, spec: &EngineSpec, select: bool) {
-        let _plan = self.residency.lock().await;
         if select {
             while let Err(error) = self.ensure_runtime_idle(&spec.engine) {
                 tracing::info!("{}: waits to become the active build: {error:#}", spec.name);
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }
         }
+        let _plan = self.residency.lock().await;
         let adopted = {
             let mut engines = self.engines.lock().unwrap();
             if !select && engines.selected.contains_key(&spec.engine) {
@@ -1488,24 +1479,28 @@ impl AppState {
         {
             let mut engines = self.engines.lock().unwrap();
             let name = crate::engines::selection_name(&spec);
-            let Some(row) = engines
+            let Some(index) = engines
                 .rows
-                .iter_mut()
-                .find(|r| crate::engines::selection_name(&r.spec) == name)
+                .iter()
+                .position(|r| crate::engines::selection_name(&r.spec) == name)
             else {
                 return Err(fail("engine_absent", format!("no engine named {name}")));
             };
-            if row.installing.is_some() || row.installed {
+            if engines.rows[index].installing.is_some() || engines.rows[index].installed {
                 return Ok(());
             }
+            engines.wanted.insert(name.clone());
+            if let Err(error) = engines.save() {
+                engines.wanted.remove(&name);
+                return Err(error);
+            }
+            let row = &mut engines.rows[index];
             row.install_error = None;
             row.installing = Some(Progress {
                 received_bytes: 0,
                 total_bytes: crate::engines::fetch_bytes(&row.spec),
                 phase: None,
             });
-            engines.wanted.insert(name);
-            engines.save()?;
         }
         let st = self.clone();
         tokio::spawn(async move {
@@ -1514,6 +1509,8 @@ impl AppState {
         Ok(())
     }
 
+    /// Starts a pull and answers at once; progress rides the residency
+    /// frame.
     pub fn pull(self: &Arc<Self>, model: ModelRecord) -> Result<()> {
         let local = self
             .download_intents

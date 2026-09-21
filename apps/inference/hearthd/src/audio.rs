@@ -563,7 +563,6 @@ async fn execute(
             Some(Duration::from_secs(600)),
             || cancelled.load(Ordering::Acquire),
             |_| {},
-            |_| {},
         )?;
         Ok((output.stdout, output.stderr))
     })

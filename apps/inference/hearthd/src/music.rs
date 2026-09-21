@@ -196,29 +196,12 @@ pub async fn generate(
     let id = id.to_owned();
     let model = model.to_owned();
     tokio::task::spawn_blocking(move || {
-        let cancel_state = state.clone();
-        let cancel_id = id.clone();
-        let progress_state = state.clone();
-        let progress_id = id.clone();
-        let phase_id = id.clone();
         crate::managed_python::generate(
             &spec,
             request,
-            move || cancel_state.renders.cancelled(&cancel_id),
-            |pid| {
-                *state.renders.child.lock().unwrap() = Some((id.clone(), pid));
-                if state.renders.cancelled(&id) {
-                    crate::supervise::kill(pid);
-                }
-            },
-            move |progress| {
-                progress_state
-                    .renders
-                    .progress(&progress_state, &progress_id, progress)
-            },
-            move |phase| {
-                tracing::info!(job_id = phase_id, model, phase, "Music worker");
-            },
+            || state.renders.cancelled(&id),
+            |progress| state.renders.progress(&state, &id, progress),
+            |phase| tracing::info!(job_id = id, model, phase, "Music worker"),
         )
     })
     .await?

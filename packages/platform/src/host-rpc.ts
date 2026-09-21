@@ -74,7 +74,7 @@ export class HostRpc {
   /** Writes one message to the host. A channel the host has closed hands
    *  the error to the callback, where a send without one would raise it on
    *  the child as an unhandled event and take the process down with it. */
-  private send(message: WireRequest | WireResponse, onError: (error: Error) => void): void {
+  private send(message: WireRequest | WireResponse, onError: (error: Error) => void = () => {}) {
     this.child.send(message, (error) => {
       if (error) onError(error);
     });
@@ -95,17 +95,14 @@ export class HostRpc {
     try {
       if (!handler) throw new Error(`capability.denied: no method ${message.method}`);
       const value = await handler(message.params as never);
-      this.send({ hs: 'res', id: message.id, ok: true, value: value ?? null }, () => {});
+      this.send({ hs: 'res', id: message.id, ok: true, value: value ?? null });
     } catch (e) {
-      this.send(
-        {
-          hs: 'res',
-          id: message.id,
-          ok: false,
-          error: e instanceof Error ? e.message : String(e),
-        },
-        () => {},
-      );
+      this.send({
+        hs: 'res',
+        id: message.id,
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      });
     }
   }
 }

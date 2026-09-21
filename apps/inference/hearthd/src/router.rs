@@ -1,5 +1,4 @@
-//! One `llama-server` in router mode per server family — stock
-//! llama.cpp, and each fork that is a package of its own: started without
+//! One `llama-server` in router mode per server family: started without
 //! a model on an ephemeral loopback port, told which models exist by the
 //! preset this module writes from the library, and driven through
 //! `/models`, `/models/load`, `/models/unload` and `/models/sse`. With
