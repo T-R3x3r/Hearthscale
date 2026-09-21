@@ -823,6 +823,8 @@ export class ProviderRegistry {
           state: frame.state,
           ...(frame.progress && { progress: frame.progress }),
         }),
+      onPlan: (digest) =>
+        this.options.emit({ type: 'plan/changed', provider: state.record.id, digest }),
     });
     await state.link.start();
   }
@@ -1779,6 +1781,7 @@ class EngineLink {
       onCatalog: (catalog: ModelCatalog) => void;
       onLost: (message: string) => void;
       onResidency: (frame: ResidencyFrame) => void;
+      onPlan: (digest: string) => void;
     },
   ) {}
 
@@ -1845,6 +1848,10 @@ class EngineLink {
   private notice(event: ControlEvent): void {
     if (event.type === 'catalog/changed') {
       void this.refresh().catch(() => {});
+      return;
+    }
+    if (event.type === 'plan/changed') {
+      this.on.onPlan(event.digest);
       return;
     }
     if (event.type !== 'model/residency') return;

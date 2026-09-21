@@ -885,6 +885,13 @@ impl AppState {
     /// The library and what is loaded, in one document.
     pub async fn catalog_document(&self) -> ModelCatalog {
         let routers = self.routers.lock().await;
+        let planned: std::collections::HashSet<String> = self
+            .plans
+            .lock()
+            .unwrap()
+            .values()
+            .map(|plan| plan.model.id.clone())
+            .collect();
         let (keep_alive, vision_model, fit_min_context) = {
             let settings = self.settings.read().unwrap();
             (
@@ -1038,6 +1045,9 @@ impl AppState {
                     progress,
                     instance,
                     curated: self.curated.contains(&m.id),
+                    unused: m.source.kind == "huggingface"
+                        && !self.curated.contains(&m.id)
+                        && !planned.contains(&m.id),
                 }
             })
             .collect();
@@ -1053,6 +1063,25 @@ impl AppState {
 
     /// The models resident right now with what the plan knows about each:
     /// `(id, active, last_used, pinned)`.
+    /// Every resident model on every router, with the family that holds
+    /// it, so admission counts the host's processes rather than one
+    /// family's.
+    fn resident_all(
+        &self,
+        routers: &HashMap<String, Router>,
+    ) -> Vec<(String, String, u32, Option<Instant>, bool)> {
+        routers
+            .iter()
+            .flat_map(|(kind, router)| {
+                self.resident(router)
+                    .into_iter()
+                    .map(|(id, active, last_used, pinned)| {
+                        (id, kind.clone(), active, last_used, pinned)
+                    })
+            })
+            .collect()
+    }
+
     fn resident(&self, router: &Router) -> Vec<(String, u32, Option<Instant>, bool)> {
         let ids = router.loaded_ids();
         let runtime = self.runtime.lock().unwrap();
@@ -1132,23 +1161,27 @@ impl AppState {
         if router.status(id).map(|m| m.status) != Some(RouterStatus::Loaded) {
             let max_loaded = self.settings.read().unwrap().max_loaded as usize;
             loop {
-                let resident = self.resident(router);
+                let resident = self.resident_all(&routers);
                 if resident.len() < max_loaded {
                     break;
                 }
                 let victim = resident
                     .iter()
-                    .filter(|(_, active, _, pinned)| *active == 0 && !pinned)
-                    .min_by_key(|(_, _, last_used, _)| *last_used)
-                    .map(|(id, ..)| id.clone());
-                let Some(victim) = victim else {
+                    .filter(|(_, _, active, _, pinned)| *active == 0 && !pinned)
+                    .min_by_key(|(_, _, _, last_used, _)| *last_used)
+                    .map(|(id, kind, ..)| (id.clone(), kind.clone()));
+                let Some((victim, victim_kind)) = victim else {
                     return Err(fail(
                         "no_capacity",
                         "every loaded model is busy or pinned".to_string(),
                     ));
                 };
                 tracing::info!("unloading {victim} to make room for {id}");
-                router.unload(&victim).await?;
+                routers
+                    .get(&victim_kind)
+                    .expect("a resident model's router is running")
+                    .unload(&victim)
+                    .await?;
                 self.touch(&victim, Runtime::unloaded);
             }
             tracing::info!("loading {id}");

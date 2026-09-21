@@ -331,6 +331,24 @@ pub fn ensure_host(spec: &EngineSpec) -> Result<()> {
     Ok(())
 }
 
+/// The bytes an installed build holds under its folder.
+pub fn installed_bytes(spec: &EngineSpec) -> u64 {
+    fn walk(path: &Path) -> u64 {
+        let Ok(entries) = std::fs::read_dir(path) else {
+            return 0;
+        };
+        entries
+            .flatten()
+            .map(|entry| match entry.metadata() {
+                Ok(meta) if meta.is_dir() => walk(&entry.path()),
+                Ok(meta) => meta.len(),
+                Err(_) => 0,
+            })
+            .sum()
+    }
+    walk(&dir(spec))
+}
+
 pub fn dir(spec: &EngineSpec) -> PathBuf {
     paths::engines_dir().join(&spec.path)
 }

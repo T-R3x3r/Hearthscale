@@ -546,6 +546,9 @@ export type PlatformEvent =
   /** A provider record was added, removed, or moved to another status:
    *  the picker and the Providers page refetch the merged catalogue. */
   | { type: 'provider/changed'; provider: string }
+  /** An installation plan on a Server moved, relayed from the engine's
+   *  own stream: an app whose update waits on it reads it again. */
+  | { type: 'plan/changed'; provider: string; digest: string }
   /** An install-wide reader promotion changed: the readers settings row
    *  refetches which app serves which extension. */
   | { type: 'reader/changed' }

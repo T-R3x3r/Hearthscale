@@ -1,5 +1,59 @@
 # What the launch plan did not build (2026-09-09)
 
+## Updates, admission and the Unused badge — slice 6 verification (2026-09-21)
+
+Built: an app update keeps the plan a slot serves from and installs the
+new one beside it. A changed manifest on an enabled app — a version or a
+slot — prepares the new plans and commits them; a slot that already serves
+holds the new digest as `next`, and the platform moves the slot the moment
+that plan is `ready`, deletes the record it served from, and names in one
+notice each runtime the app stopped using. The move runs on the Server's
+own `plan/changed` frame, relayed by the engine link as a platform event,
+and again after a repair; the app's page shows the update's state on
+the slot's row and the repair button follows it. Host admission counts
+every router: the load cap is the host's, and the least recently used
+idle model leaves whichever family holds it. The Server marks what nothing
+names: a runtime family that is installed, recommended to this host by no
+default row and named by no model record and no plan reads **Unused** with
+its bytes on disk beside its Remove; a Hub download outside the curated set
+that no plan names reads **Unused** on its row.
+
+Verified on this machine through the desktop in dev mode and the rebuilt
+Server, with a test app whose one chat slot moved through five files: an
+update from `Q4_K_M` to `Q8_0` parked the app for the new fact, the
+accept committed the new plan, the row read the held plan `ready` with the
+update `installing`, a call during the download answered on the held
+model, and when the plan became ready the slot moved, the old record went
+and the platform stayed on llama.cpp with no notice; an update to the Prism
+model settled at once on the file already there and the notice read "It no
+longer uses llama.cpp"; an update back to a gemma file downloaded, the
+desktop's app page read "Update: gemma-3-270m-it-GGUF Q3_K_M is
+installing" on the slot's row, and the notice named prism-llama.cpp; an
+update to a file the repository does not publish refused at the enable
+and the app kept answering on its held plan. With the cap at two, a stock
+model and the Prism model resident on two routers, a third load evicted the
+Prism model as the least recently used and the stock pair served. The Prism
+plan record kept `prism-b10709-9a9394a` through a catalogue refresh that
+listed newer and older Prism builds. With the Prism model and every plan
+naming it deleted, the Runtime card read "Unused · 88.0 MB on disk", and
+the gemma files the app's earlier plans installed read Unused in My models.
+
+Two defects found and fixed on the way, both older than the slice: a host
+whose IPC channel had closed took the whole platform down — `child.send`
+without a callback raises an unhandled `error` on the child, and Electron
+answers an uncaught main-process exception with a modal dialog that stops
+every request until it is dismissed — so every host send now hands its
+error to a callback and a host that cannot spawn logs rather than raises;
+and a manifest change that parked an app for review stopped the host on the
+previous record while the new record kept the dead handle, so the next
+call sent into a closed channel. The badge marks this machine's
+pre-plan Hub downloads Unused as well, which is the rule reading history it
+was not written for; a fresh install has no such rows.
+
+Not verified here: two physical hosts of different size, and Music3's
+low-memory configuration, which this machine's memory does not reach
+(slice 4).
+
 ## A fork as its own package — slice 5 verification (2026-09-21)
 
 Built: the engine set declares each row's execution shape, and the
@@ -48,8 +102,7 @@ this Windows machine, and their servers have no model routes, so the plan's
 one-process-per-model arm of the server shape has no runtime here to shape
 it against; both wait for a Linux host with an NVIDIA GPU and for Simon's
 Mac, and the D4 defaults of 2026-09-21 (MLX on Apple silicon, vLLM on Linux
-with an NVIDIA GPU) stay decided and unbuilt. The Runtime card's **Unused**
-badge is not built either; it goes with slice 6.
+with an NVIDIA GPU) stay decided and unbuilt.
 
 ## Two shapes, five families — slice 4 verification (2026-09-21)
 

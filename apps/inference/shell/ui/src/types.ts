@@ -48,6 +48,10 @@ export interface EngineRow extends RuntimeSpec {
   status: { state: string; reason?: string };
   installing?: { receivedBytes: number; totalBytes: number; phase: string | null };
   installError?: string;
+  /** Installed, recommended by no default row, and named by no model
+   *  record and no plan. */
+  unused: boolean;
+  installedBytes: number;
 }
 
 export interface EngineSet {

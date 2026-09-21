@@ -84,7 +84,9 @@ app; `submit` puts the plan in `awaiting_approval`, and only the local plane's
 approve and deny routes decide it. My models lists submitted plans under
 **Requests from other computers**. The `plan/changed` frame on the contract
 stream reaches the requester that made the plan and nobody else; the local
-stream carries every plan's frame.
+stream carries every plan's frame. An app update keeps the plan a slot
+serves from until the plan it prepared for the new manifest is `ready`, then
+moves the slot and deletes the old record.
 
 The Runtime page names each engine directly and reads task/format chips from
 its engine row. Build labels combine the backend, runtime, OS, architecture and
@@ -96,7 +98,11 @@ llama.cpp and the Prism llama.cpp fork are servers: one router child per
 family, started on a loopback port with a per-start key, driven over its own
 HTTP. A GGUF belongs to the package that declares its quantization scheme —
 `PQ2_0` and `PTQ1_0` are Prism's — and to stock llama.cpp otherwise, so a
-Prism model and a stock GGUF are resident on two routers at once.
+Prism model and a stock GGUF are resident on two routers at once. The load
+cap counts every router, and the least recently used idle model leaves
+whichever family holds it. The Runtime page marks a family **Unused** when it
+is installed, recommended by no default row and named by no model record and
+no plan; My models marks a Hub download no plan names the same way.
 stable-diffusion.cpp, whisper.cpp, sherpa-onnx and the Diffusers worker are
 jobs: `job.rs` runs one process per request — grouped, recorded for the
 sweep, stderr to the log, each stdout line to the family, a cancel or a

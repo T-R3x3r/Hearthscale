@@ -132,7 +132,9 @@ export function ModelsPage({
             }
             status={
               model.state === 'present'
-                ? undefined
+                ? model.unused
+                  ? 'Unused'
+                  : undefined
                 : model.state === 'absent' && incomplete.has(model.id)
                   ? model.reason
                     ? imports.has(model.id)

@@ -119,6 +119,9 @@ export interface CatalogModel {
   progress?: DownloadProgressBytes;
   instance?: ModelInstance;
   curated: boolean;
+  /** A Hub download outside the curated set that no plan names: nothing
+   *  installed through a plan still counts on it. */
+  unused: boolean;
 }
 
 export interface DownloadProgressBytes {

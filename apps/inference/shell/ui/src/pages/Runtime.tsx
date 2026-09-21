@@ -145,11 +145,13 @@ export function RuntimePage({
               current
                 ? installing
                   ? 'Installing'
-                  : selected && current.installed && current.status.state === 'compatible'
-                    ? 'Active'
-                    : current.installed
-                      ? 'Installed'
-                      : 'Available'
+                  : current.unused
+                    ? `Unused · ${gb(current.installedBytes)} on disk`
+                    : selected && current.installed && current.status.state === 'compatible'
+                      ? 'Active'
+                      : current.installed
+                        ? 'Installed'
+                        : 'Available'
                 : undefined
             }
             headerAction={

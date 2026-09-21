@@ -183,6 +183,9 @@ pub struct CatalogModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub instance: Option<ModelInstance>,
     pub curated: bool,
+    /// A Hub download outside the curated set that no plan names: nothing
+    /// installed through a plan still counts on it.
+    pub unused: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

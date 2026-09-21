@@ -915,9 +915,36 @@ async fn host(State(state): State<SharedState>) -> Response {
 }
 
 /// The engine set as this install holds it, with the selection per kind.
+/// The engine set, each row with what an install of it holds on disk and
+/// whether its family is unused: installed, recommended to no host by a
+/// default row, and named by no model record and no plan.
 async fn local_engines(State(state): State<SharedState>) -> Response {
+    let plans = crate::plans::list(&state);
+    let models = state.models();
     let engines = state.engines.lock().unwrap();
-    Json(json!({ "engines": engines.rows, "selected": engines.selected })).into_response()
+    let rows: Vec<serde_json::Value> = engines
+        .rows
+        .iter()
+        .map(|row| {
+            let kind = &row.spec.engine;
+            let named = models.iter().any(|m| &m.engine == kind)
+                || plans.iter().any(|p| &p.runtime.engine == kind);
+            let recommended = engines.rows.iter().any(|r| {
+                &r.spec.engine == kind
+                    && r.spec.is_default
+                    && crate::engines::ensure_host(&r.spec).is_ok()
+            });
+            let mut value = serde_json::to_value(row).expect("engine row serializes");
+            value["unused"] = json!(row.installed && !named && !recommended);
+            value["installedBytes"] = json!(if row.installed {
+                crate::engines::installed_bytes(&row.spec)
+            } else {
+                0
+            });
+            value
+        })
+        .collect();
+    Json(json!({ "engines": rows, "selected": engines.selected })).into_response()
 }
 
 /// Re-runs the hardware survey and answers the devices and each row's

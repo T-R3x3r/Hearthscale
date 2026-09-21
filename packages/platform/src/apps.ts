@@ -159,20 +159,22 @@ interface PersistedState {
      *  detachment the user made is not undone by the next enable. */
     recommended?: string[];
     /** The Server the app's inference slots are installed on — a
-     *  provider record id — and the plan it holds for each slot. */
-    inference?: { target: string; slots: Record<string, { digest: string }> };
+     *  provider record id — and the plan it holds for each slot, with the
+     *  plan an update is installing for it while the held one serves. */
+    inference?: { target: string; slots: Record<string, HeldPlan> };
   };
 }
 
 /** One slot's plan as the settings page and the enable card read it. */
-function slotState(
-  decl: AppManifest['inference'] extends Record<string, infer S> | undefined ? S : never,
-  plan: InstallPlan | undefined,
-): AppInferenceState {
-  if (!plan) return { task: decl.task, required: decl.required, state: 'unplanned' };
+/** The plan a slot holds on its Server, and the one an update is
+ *  installing for it while the held one serves. */
+interface HeldPlan {
+  digest: string;
+  next?: string;
+}
+
+function planState(plan: InstallPlan): Omit<AppInferenceState, 'task' | 'required'> {
   return {
-    task: decl.task,
-    required: decl.required,
     state: plan.state,
     digest: plan.digest,
     ...(plan.reason !== undefined && { reason: plan.reason }),
@@ -184,6 +186,20 @@ function slotState(
       install: plan.install,
     },
     cost: plan.cost,
+  };
+}
+
+function slotState(
+  decl: AppManifest['inference'] extends Record<string, infer S> | undefined ? S : never,
+  plan: InstallPlan | undefined,
+  next?: InstallPlan,
+): AppInferenceState {
+  if (!plan) return { task: decl.task, required: decl.required, state: 'unplanned' };
+  return {
+    task: decl.task,
+    required: decl.required,
+    ...planState(plan),
+    ...(next && { next: planState(next) }),
   };
 }
 
@@ -406,6 +422,7 @@ export class AppSupervisor {
         if (additions.length > 0) {
           record.review = additions;
           await this.stopHost(folder, 'manifest.changed');
+          record.host = null;
         } else if (now.length !== record.facts.length) {
           record.facts = now;
           this.state[folder] = { ...this.state[folder], enabled: true, facts: now };
@@ -413,6 +430,26 @@ export class AppSupervisor {
         }
       }
       this.records.set(folder, record);
+      // An update that widened nothing keeps running; where its version or
+      // its slots changed, the new plans install beside the held ones.
+      if (
+        previous &&
+        record.enabled &&
+        !record.review &&
+        manifest.inference &&
+        (previous.manifest.version !== manifest.version ||
+          JSON.stringify(previous.manifest.inference) !== JSON.stringify(manifest.inference))
+      ) {
+        record.prepared = undefined;
+        await this.approveInference(record).catch(async (e: unknown) => {
+          await this.options.log.write(
+            `app:${folder}`,
+            'warn',
+            `the update's models are not installing: ${e instanceof Error ? e.message : String(e)}`,
+          );
+        });
+        await this.persist();
+      }
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       if (previous) {
@@ -720,16 +757,25 @@ export class AppSupervisor {
       local,
       slots: Object.fromEntries(
         slots.map(([slot, decl]) => {
-          const digest =
-            this.state[id]?.inference?.slots[slot]?.digest ?? record.prepared?.[slot]?.digest;
-          return [slot, slotState(decl, digest ? plans.get(digest) : undefined)];
+          const held = this.state[id]?.inference?.slots[slot];
+          const digest = held?.digest ?? record.prepared?.[slot]?.digest;
+          return [
+            slot,
+            slotState(
+              decl,
+              digest ? plans.get(digest) : undefined,
+              held?.next ? plans.get(held.next) : undefined,
+            ),
+          ];
         }),
       ),
     };
   }
 
   /** Commits the plan each slot holds. A slot with no prepared plan is
-   *  prepared first; a plan already under way or ready is left as it is. */
+   *  prepared first; a plan already under way or ready is left as it is.
+   *  A slot that already serves from another plan keeps serving from it
+   *  and takes the new one once it is ready. */
   private async approveInference(record: AppRecord): Promise<void> {
     const id = record.manifest.id;
     const slots = Object.keys(record.manifest.inference ?? {});
@@ -738,7 +784,9 @@ export class AppSupervisor {
     if (!record.prepared || slots.some((slot) => !record.prepared?.[slot])) {
       await this.prepareInference(id);
     }
-    const held: Record<string, { digest: string }> = {};
+    const before =
+      this.state[id]?.inference?.target === target ? this.state[id]!.inference!.slots : {};
+    const held: Record<string, HeldPlan> = {};
     for (const slot of slots) {
       const digest = record.prepared![slot]!.digest;
       try {
@@ -746,7 +794,8 @@ export class AppSupervisor {
       } catch (e) {
         throw new Error(`slot "${slot}": ${e instanceof Error ? e.message : String(e)}`);
       }
-      held[slot] = { digest };
+      const serving = before[slot]?.digest;
+      held[slot] = serving && serving !== digest ? { digest: serving, next: digest } : { digest };
     }
     this.state[id] = {
       ...this.state[id],
@@ -755,6 +804,63 @@ export class AppSupervisor {
       inference: { target, slots: held },
     };
     record.prepared = undefined;
+    await this.settleInference(id);
+  }
+
+  /** Moves every slot whose update is ready onto its new plan and lets
+   *  the plan it served from go; a plan that is not ready leaves the slot
+   *  serving as it was. The notice names each runtime the app stopped
+   *  using. */
+  async settleInference(id: string): Promise<void> {
+    const record = this.records.get(id);
+    const held = this.state[id]?.inference;
+    if (!record || !held) return;
+    const waiting = Object.entries(held.slots).filter(([, plan]) => plan.next);
+    if (waiting.length === 0) return;
+    const plans = await this.plans(held.target);
+    const retired: InstallPlan[] = [];
+    for (const [slot, plan] of waiting) {
+      const next = plans.get(plan.next!);
+      if (next?.state !== 'ready') continue;
+      const served = plans.get(plan.digest);
+      if (served) retired.push(served);
+      // The slot moves before the old record goes: the deletion's own frame
+      // finds nothing left to settle.
+      held.slots[slot] = { digest: plan.next! };
+      await this.deletePlan(id, held.target, slot, plan.digest);
+    }
+    if (retired.length === 0) return;
+    await this.persist();
+    this.options.emit({ type: 'app/changed', app: id });
+    const kept = new Set(
+      Object.values(held.slots).map((plan) => plans.get(plan.digest)?.runtime.engine),
+    );
+    const released = [...new Set(retired.map((plan) => plan.runtime.engine))].filter(
+      (engine) => !kept.has(engine),
+    );
+    if (released.length > 0) {
+      this.options.emit({
+        type: 'notify',
+        title: `${record.manifest.name} updated`,
+        body: `It no longer uses ${released.join(', ')}. The Server's Runtime page shows whether anything else does.`,
+      });
+    }
+  }
+
+  /** Reads again every app whose update waits on a plan that moved. */
+  async settlePlan(provider: string, digest: string): Promise<void> {
+    for (const [id, state] of Object.entries(this.state)) {
+      const slots = state.inference?.target === provider ? state.inference.slots : {};
+      if (Object.values(slots).some((plan) => plan.next === digest)) {
+        await this.settleInference(id).catch(async (e: unknown) => {
+          await this.options.log.write(
+            `app:${id}`,
+            'warn',
+            `the update is not settled: ${e instanceof Error ? e.message : String(e)}`,
+          );
+        });
+      }
+    }
   }
 
   /** Puts every slot back on its way: a slot with no plan on the Server
@@ -774,8 +880,14 @@ export class AppSupervisor {
       for (const slot of missing) held[slot] = { digest: record.prepared![slot]!.digest };
       record.prepared = undefined;
     }
-    for (const [slot, { digest }] of Object.entries(held)) {
-      const plan = plans.get(digest);
+    // The plan a slot answers for: the one an update is installing, else
+    // the one it serves from.
+    const pending = (slot: string) => held[slot]!.next ?? held[slot]!.digest;
+    const take = (slot: string, digest: string) => {
+      held[slot] = held[slot]!.next ? { digest: held[slot]!.digest, next: digest } : { digest };
+    };
+    for (const slot of Object.keys(held)) {
+      const plan = plans.get(pending(slot));
       if (
         plan &&
         !missing.includes(slot) &&
@@ -787,17 +899,18 @@ export class AppSupervisor {
       }
       if (plan && (plan.state === 'denied' || plan.state === 'expired')) {
         await this.prepareInference(id);
-        held[slot] = { digest: record.prepared![slot]!.digest };
+        take(slot, record.prepared![slot]!.digest);
         record.prepared = undefined;
       }
       try {
-        await this.commit(target, held[slot]!.digest);
+        await this.commit(target, pending(slot));
       } catch (e) {
         throw new Error(`slot "${slot}": ${e instanceof Error ? e.message : String(e)}`);
       }
     }
     this.state[id] = { ...this.state[id]!, inference: { target, slots: held } };
     await this.persist();
+    await this.settleInference(id);
     return this.inferenceStates(id);
   }
 
@@ -808,22 +921,27 @@ export class AppSupervisor {
   async releaseInference(id: string): Promise<void> {
     const held = this.state[id]?.inference;
     if (!held) return;
-    for (const [slot, { digest }] of Object.entries(held.slots)) {
-      try {
-        const res = await this.plane(held.target, `/control/plans/${digest}`, {
-          method: 'DELETE',
-        });
-        if (!res.ok && res.status !== 404) throw await this.planeError(res);
-      } catch (e) {
-        await this.options.log.write(
-          `app:${id}`,
-          'warn',
-          `the plan for slot "${slot}" stays on ${held.target}: ${e instanceof Error ? e.message : String(e)}`,
-        );
-      }
+    for (const [slot, plan] of Object.entries(held.slots)) {
+      await this.deletePlan(id, held.target, slot, plan.digest);
+      if (plan.next) await this.deletePlan(id, held.target, slot, plan.next);
     }
     delete this.state[id]!.inference;
     await this.persist();
+  }
+
+  /** Deletes one plan record on a Server; a Server that does not answer
+   *  keeps it, logged, as its own user's to remove. */
+  private async deletePlan(id: string, target: string, slot: string, digest: string) {
+    try {
+      const res = await this.plane(target, `/control/plans/${digest}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) throw await this.planeError(res);
+    } catch (e) {
+      await this.options.log.write(
+        `app:${id}`,
+        'warn',
+        `the plan for slot "${slot}" stays on ${target}: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
   }
 
   /** Runs one of the app's own model operations on a slot, through the
@@ -1166,6 +1284,11 @@ export class AppSupervisor {
     });
     child.stderr?.on('data', (chunk: Buffer) => {
       void this.options.log.write(`app:${id}`, 'error', chunk.toString().trimEnd());
+    });
+    // A host that could not be spawned raises on the child; unheard, that
+    // takes the platform down.
+    child.on('error', (error: Error) => {
+      void this.options.log.write(`app:${id}`, 'error', `host could not start: ${error.message}`);
     });
 
     const host: HostHandle = {

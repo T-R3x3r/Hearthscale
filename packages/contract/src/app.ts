@@ -232,6 +232,9 @@ export interface AppInferenceState {
   model?: { id: string; name: string; quantization: string };
   runtime?: { name: string; build: string; engine: string; install: boolean };
   cost?: { fetchBytes: number; storeBytes: number; reusedBytes: number; freeBytes: number };
+  /** The plan an update is installing for the slot while the plan above
+   *  keeps serving it; the slot moves to it once it is ready. */
+  next?: Omit<AppInferenceState, 'next' | 'task' | 'required'>;
 }
 
 /** One app, one agent. The `model` block is required: an invented default

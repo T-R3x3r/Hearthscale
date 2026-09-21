@@ -341,6 +341,10 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     appsRef = apps;
     // A connector's state change reaches every app bound to it, so a
     // `ctx.connectors.onChange` hook fires without polling.
+    // A plan moving on a Server settles the app updates waiting on it.
+    bus.subscribe((event) => {
+      if (event.type === 'plan/changed') void apps.settlePlan(event.provider, event.digest);
+    });
     bus.subscribe((event) => {
       if (event.type !== 'connector/status') return;
       for (const binding of connectors.bindingsOf(event.connector)) {

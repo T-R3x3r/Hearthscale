@@ -638,7 +638,13 @@ function InferenceSection({ appId, state }: { appId: string; state: AppCatalogEn
   useEffect(() => {
     if (
       !slots ||
-      !Object.values(slots).some((s) => s.state === 'installing' || s.state === 'awaiting_approval')
+      !Object.values(slots).some(
+        (s) =>
+          s.state === 'installing' ||
+          s.state === 'awaiting_approval' ||
+          s.next?.state === 'installing' ||
+          s.next?.state === 'awaiting_approval',
+      )
     ) {
       return;
     }
@@ -694,6 +700,9 @@ function InferenceSection({ appId, state }: { appId: string; state: AppCatalogEn
                 ? `Approve it in the Server window on ${target.label}.`
                 : null,
               row.reason ?? null,
+              row.next
+                ? `Update: ${row.next.model ? `${row.next.model.name} ${row.next.model.quantization}`.trim() : 'a new model'} is ${SLOT_STATE[row.next.state].toLowerCase()}${row.next.reason ? `: ${row.next.reason}` : ''}`
+                : null,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -715,14 +724,16 @@ function InferenceSection({ appId, state }: { appId: string; state: AppCatalogEn
         ))}
         {state === 'enabled' &&
           rows.some(([, row]) =>
-            ['failed', 'unplanned', 'denied', 'expired'].includes(row.state),
+            ['failed', 'unplanned', 'denied', 'expired'].includes(row.next?.state ?? row.state),
           ) && (
             <div className="hs-settings-actions">
               <SettingsButton
                 label={
-                  rows.some(([, row]) => row.state === 'failed')
+                  rows.some(([, row]) => (row.next?.state ?? row.state) === 'failed')
                     ? 'Retry installation'
-                    : rows.some(([, row]) => row.state === 'denied' || row.state === 'expired')
+                    : rows.some(([, row]) =>
+                          ['denied', 'expired'].includes(row.next?.state ?? row.state),
+                        )
                       ? 'Ask again'
                       : 'Install the models'
                 }
