@@ -698,18 +698,67 @@ impl Engines {
         Ok(added)
     }
 
-    /// Forgets a fork and drops the builds of it that are not installed;
-    /// an installed build stays until it is removed by name.
+    /// Whether a fork's build is the family's selection.
+    pub fn fork_selected(&self, kind: &str, repo: &str) -> bool {
+        self.rows.iter().any(|row| {
+            row.spec.engine == kind
+                && row.spec.repo == repo
+                && self
+                    .selected
+                    .get(kind)
+                    .is_some_and(|name| *name == selection_name(&row.spec))
+        })
+    }
+
+    /// Forgets a fork and removes every build it brought, installed or
+    /// not; a selected build clears the family's selection as removing
+    /// it by name does.
     pub fn remove_fork(&mut self, kind: &str, repo: &str) -> Result<()> {
-        let known = self
+        if !self
             .forks
-            .get_mut(kind)
-            .is_some_and(|repos| repos.remove(repo));
-        if !known {
+            .get(kind)
+            .is_some_and(|repos| repos.contains(repo))
+        {
             bail!("{repo} is not a fork of {kind}");
         }
+        let names: Vec<String> = self
+            .rows
+            .iter()
+            .filter(|row| row.spec.engine == kind && row.spec.repo == repo)
+            .map(|row| selection_name(&row.spec))
+            .collect();
+        for name in &names {
+            if self
+                .rows
+                .iter()
+                .any(|row| selection_name(&row.spec) == *name && row.installing.is_some())
+            {
+                bail!("Wait for the runtime download to finish before removing the fork");
+            }
+        }
+        for row in self
+            .rows
+            .iter()
+            .filter(|row| row.installed && row.spec.engine == kind && row.spec.repo == repo)
+        {
+            let target = dir(&row.spec);
+            if target.exists() {
+                remove_runtime_dir(&target)?;
+            }
+        }
+        for name in &names {
+            self.wanted.remove(name);
+            if self
+                .selected
+                .get(kind)
+                .is_some_and(|selected| selected == name)
+            {
+                self.selected.remove(kind);
+            }
+        }
         self.rows
-            .retain(|row| row.installed || row.spec.engine != kind || row.spec.repo != repo);
+            .retain(|row| row.spec.engine != kind || row.spec.repo != repo);
+        self.forks.get_mut(kind).map(|repos| repos.remove(repo));
         self.save()
     }
 

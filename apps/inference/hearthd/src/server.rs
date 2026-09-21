@@ -996,15 +996,21 @@ async fn local_engines_fork_add(
     }
 }
 
+/// Removes a fork and every build it brought; the family's router stops
+/// first when it runs on one of them.
 async fn local_engines_fork_remove(
     State(state): State<SharedState>,
     axum::extract::Path((engine, owner, name)): axum::extract::Path<(String, String, String)>,
 ) -> Response {
-    let result = state
-        .engines
-        .lock()
-        .unwrap()
-        .remove_fork(&engine, &format!("{owner}/{name}"));
+    let repo = format!("{owner}/{name}");
+    let _plan = state.residency.lock().await;
+    if let Err(e) = state.ensure_runtime_idle(&engine) {
+        return refuse(e);
+    }
+    if state.engines.lock().unwrap().fork_selected(&engine, &repo) {
+        state.router_stop(&engine).await;
+    }
+    let result = state.engines.lock().unwrap().remove_fork(&engine, &repo);
     match result {
         Ok(()) => {
             state.events.control(ControlEvent::CatalogChanged);

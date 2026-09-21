@@ -65,8 +65,9 @@ its releases with the family's layout rules — a llama.cpp asset is
 `llama-<tag>-bin-<host>` whatever the tag — lists the builds for this host
 in the family's dropdown labelled with their source, and refuses a
 repository that is the family's upstream, has no release in the family's
-layout, or carries only tags the family already lists. Removing a fork drops
-its uninstalled builds and keeps an installed one. One build runs per
+layout, or carries only tags the family already lists. Removing a fork
+removes every build it brought, installed or not, and clears the family's
+selection when it ran on one. One build runs per
 family, a fork's build like any other, and a model record's `engine`
 names the family. Nothing in the code or the engine set names a fork.
 
@@ -81,7 +82,9 @@ no install, and after the download the file answered "Jupiter" on it while
 Qwen3 0.6B served on the same router; selecting the stock b10825 build again
 made the Bonsai file refuse to load, with the build's own reason, while
 Qwen3 kept serving; a catalogue refresh kept the fork's rows; removing the
-fork dropped its eleven uninstalled rows and kept the installed one.
+fork dropped all twelve of its rows, the installed one with its folder, and
+the family's selection with it, so the stock build was selected again by
+hand.
 
 Not built: vLLM and MLX as managed-Python server families. Neither runs on
 this Windows machine, and their servers have no model routes, so the plan's
