@@ -1,5 +1,15 @@
 # 09 — Design system, themes and appearance
 
+## State against the code — 2026-09-21
+
+Built: every slice; slice 13's DesignSync upload has not run and twelve mapped
+components have no preview. Since the glass-only sync of 2026-09-17 there is
+one token vocabulary, `.hs-shell`; the `.hs-app` scope this plan describes is
+gone, and the landing's hand-drawn `icons.tsx` went with the site, so one
+exception remains beside `BrandMark`: the four caption rectangles. The focus
+ring is `var(--btnhov)`; `--mark-hi`/`--mark-lo` are read by nothing since
+`TurnMark` left; the theme gallery is plan 13's slice 12. In full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21".
+
 Date: 2026-09-05, revised 2026-09-06 when the last questions were answered.
 Branch `feat/greenfield`, HEAD `0002c8d`. No code is written here.
 

@@ -1,5 +1,14 @@
 # 04 — Ash: the chat agent and its harness
 
+## State against the code — 2026-09-21
+
+Built: every slice. Against D-a, `Shell.tsx` prefers the app id `ash` in the
+`hearthscale://prompt` handler, and the transcript has no row for the `find`
+core tool. `ctx.files.read` is built (the readers slice, `8fe25173`) and
+`packages/harness` and `packages/protocol` are gone, so both Deferred rows are
+done. Slice 7's `NATIVE_VIEW_EXTS` is `.svg` and `.png`, as D-g decides. In
+full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21".
+
 Plan date: 2026-09-05, revised 2026-09-06. Repository
 `C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`, branch `feat/greenfield`, HEAD
 `0002c8d`. Every decision below was taken on 2026-09-05, or on 2026-09-06 where the text
@@ -371,7 +380,7 @@ few thousand files, so principle 5 says use `readdir`.
 
 ## Design
 
-*Corrected 2026-09-11.* The realm's client surface is typed in
+_Corrected 2026-09-11._ The realm's client surface is typed in
 `packages/app-sdk` as `AppClient`; its five stubs are deleted; `open` takes
 a session as well as a URL; and an app's UI is React with the components of
 `packages/ui`, bundled by vite into its one `ui.js` (plan 07, **Schedules as

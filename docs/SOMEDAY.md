@@ -37,9 +37,10 @@ technically readable, and reading it is the same act `PLATFORM.md` §1 rules
 out for other products' on-disk tokens. _Trigger:_ a supported, documented
 export from the user's main browser.
 
-**Deep-link routes beyond the prompt.** The client registers `hearthscale://`
-and answers one route, `prompt?text=…`, which the documentation's "Open in
-Hearthscale" uses. A link that opens the client at a session, a settings
+**Deep-link routes beyond the prompt and the install.** The client registers
+`hearthscale://` and answers two routes: `prompt?text=…`, which the
+documentation's "Open in Hearthscale" uses, and `install`, which the store's
+"Open in Hearthscale" uses (2026-09-19, launch plan 13). A link that opens the client at a session, a settings
 section or an app view, and routes an app registers for its own views, are
 not built. The notification click of `PLATFORM.md` Slice 7 opens a session
 through the client directly and needs no scheme. _Trigger:_ an emitter that
@@ -186,16 +187,16 @@ and their triggers are not lost.
 01's build order (2026-09-21), no longer deferred; MLX becomes the Apple
 silicon default only if it measurably beats llama.cpp's Metal backend, prefill
 included, on a Mac in the reference set. **SGLang** waits for a user on a GPU
-server who asks for it. A **1–4B thin-laptop tier** if demand shows up;
-**detecting and tunneling existing runtimes** (Ollama, LM Studio) rather than
-shipping our own engine.
+server who asks for it. A **1–4B thin-laptop tier** if demand shows up.
+Detecting Ollama and LM Studio is built (launch plan 02, slice 4); tunneling
+them is not, and waits on a user who asks.
 
 ## Release engineering
 
-CI for build, packaging and signing only (not tests); "should this run" and
-"did it pass" are two jobs, never one trigger filter. The family installer's
-design pass. Payload hosting. The signing purchases are in
-[`launch/NOT-BUILT.md`](launch/NOT-BUILT.md), section 1.
+The build and packaging workflows and the payload hosting exist (`release.yml`
+to `T-R3x3r/hearthscale-releases`, v0.1.0 published 2026-09-14). What waits:
+the signing purchases, in [`launch/NOT-BUILT.md`](launch/NOT-BUILT.md), "The
+register against the tree", and the family installer's design pass.
 
 ## Record
 

@@ -19,8 +19,12 @@ Simon answered Q01 to Q102 on 2026-09-05 and Q103 to Q131 on 2026-09-06, and the
 plans are written against all five rounds: what was a proposal is now a decision,
 stated by title inside the plan that owns it. **Nothing is open.** Every question
 across the set is answered, every plan's list of open questions reads None, and
-Simon approved the plan on 2026-09-06 with coding held until he has read it
-whole. A gap found in a plan from here on is closed by that plan's own best
+Simon approved the plan on 2026-09-06. **The plan is built** (2026-09-06 to
+2026-09-21): every `[agent]` slice is in the tree, and what stands outside the
+tree — the blocked slices, the partial ones, the two design passes and the
+verifications this machine cannot run — is the top section of
+[`NOT-BUILT.md`](NOT-BUILT.md), which a reader trusts over any slice text below.
+A gap found in a plan from here on is closed by that plan's own best
 recommendation and recorded as a dated decision, in the plan and in
 [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md); it is not put to him. A slice tagged
 `[needs Simon]`
@@ -31,24 +35,30 @@ alone; `[needs Simon]` means a product or design judgement inside the slice is
 open; `[blocked]` means something outside this repository is missing — a machine,
 an account, a certificate or a live origin. No slice carries two.
 
-There are **120 slices**: 102 `[agent]`, 1 `[needs Simon]`, 17 `[blocked]`, and
-**168 questions**, none of them open. The sixth round of 2026-09-06 put one
+The tables under "Within each category" hold **137 slices**: the 120 the
+approval counted, plus plan 13's fourteen, plan 01's six runtime-extension
+slices (2026-09-20) and its slice 15, and plan 10's slice 14. Two are
+`[needs Simon]` — 12-1 and 13-14, both design passes — and a `[blocked]` tag
+names what was missing at planning time, not what is built; the register is the
+account of that. **168 numbered questions** were answered, and every decision
+after the approval is a dated section in `OPEN-QUESTIONS.md` with no number.
+The sixth round of 2026-09-06 put one
 Server program in every install — the Tauri Server app, its window, its tray, its
 knock popup and `hearthd` under it — which the desktop client starts hidden and
 shows from a new CPU mark in its title bar. That removed 05-10, the client's
 approval card, and added 08-9, the title bar's Server button, so the total is
-unchanged. 07-13 became `[blocked]` in the same pass, because every artefact it
-writes lives in the registry repository 07-8 creates. The one `[needs Simon]`
-slice is 12-1, and what it waits on is his own design pass rather than an
-answer.
+unchanged. 07-13 became `[blocked]` in the same pass, and plan 13 superseded
+it with 07-8 on 2026-09-19.
 
-**macOS and Linux are built now, from this Windows machine, and Simon verifies
-them on his own machines afterwards** (Q103). Every slice for those two platforms
-is `[agent]`, and each names in its Verified paragraph what is checked here —
-under WSL2, in the Hyper-V Ubuntu 24.04 guest Windows 11 Pro provides, or on a
-GitHub Actions runner — and what Simon checks on the real machine later. The one
-half that still waits on the outside world is macOS code signing and
-notarisation, which needs the Apple Developer ID.
+**macOS and Linux are written from this Windows machine, and Simon verifies
+them on his own machines afterwards** (Q103). Each platform slice names in its
+Verified paragraph what is checked here — under WSL2 or on a GitHub Actions
+runner — and what Simon checks on the real machine later. Linux ships: the
+release workflow builds the Windows and Linux legs and v0.1.0 is on the feed.
+**The macOS leg is out of `release.yml`** (its last form is at commit
+`c9ee158`): the packaging configuration and the signing hook are in the tree,
+but no runner builds, signs or notarises a Mac artefact, and nothing macOS has
+run at runtime.
 
 ## The rules every slice follows
 
@@ -105,12 +115,13 @@ And, in the same standing:
   allow-list, a weight-licence review or a licence review of copied work. A
   licence notice travels beside the artefact it covers, and that is the whole
   obligation.
-- **The branch merges to `main` once the launch plan is built.** The merge is a
-  fast-forward, and `apps/api` and the site reach the internet through main's
-  existing pipeline — `deploy.yml` to a Lightsail container service in
-  eu-west-2, behind Caddy and a Cloudflare Tunnel, over PlanetScale. There is no
-  CI on this branch until plan 10 slice 8 adds the release workflow and slice 9
-  restores the deploy workflow; neither runs tests.
+- **`main` carries the product.** The rebuild ran on `feat/greenfield` and
+  fast-forwarded into `main` on 2026-09-14 (`OPEN-QUESTIONS.md`, "The merge
+  before the plan is complete"). A push to `main` deploys nothing:
+  `deploy.yml` is `workflow_dispatch` only and ships `apps/api` and the site to
+  the Lightsail container service in eu-west-2, behind Caddy and a Cloudflare
+  Tunnel, over PlanetScale, when Simon dispatches it; a `v*.*.*` tag runs
+  `release.yml`. Neither workflow runs tests.
 - **`docs/launch/` is the plan of record, and the older documents are
   archived.** On 2026-09-06 `PLATFORM.md` and `DESKTOP.md` moved under
   `docs/archive/`, the canon rule in `AGENTS.md` and `CLAUDE.md` was rewritten to
@@ -124,7 +135,7 @@ And, in the same standing:
 
 ## Build order across categories
 
-Thirteen phases. The order is set by dependency first: nothing sits before the
+Fourteen phases. The order is set by dependency first: nothing sits before the
 thing it reads. Inside that constraint, work an agent can finish alone comes
 early, and work that needs Simon's judgement or an outside prerequisite sits as
 late as its dependents allow. Every phase names the slices it holds, why it sits
@@ -147,6 +158,7 @@ Read `A → B` as "A needs something from B".
 | 09 design and themes          | **10** (`resources/themes` and `dist/fonts` in the artifact; the two other platforms' packaging) · 11 (`.hs-doc` ordering against the deleted `.chat-markdown`) · 08 (the Appearance page keeps its nav slot) · 04 (`AppToolDecl.icon`, the role name an app declares against this plan's closed list)                                                                                                                                                                                                               |
 | 10 distribution               | **01** (`hearthd`, the Tauri Server app that supervises it in every install, the survey, the three engine sets) · **05** (the macOS and Linux fences the two new platforms depend on) · 03 (the live origin; the drop list its cutover runs; the api's `@hearthscale/ui` dependency) · 08 (the General page's other two rows) · **12** (the steps the installer's own window draws)                                                                                                                                  |
 | 11 documentation              | 02, 03, 04, 05, 06, 07, 08, 09, 10, 12 — every page waits on the plan that freezes the surface it describes, and the publish slice waits on the merge and plan 10's deploy slice                                                                                                                                                                                                                                                                                                                                     |
+| 13 marketplace                | 10 (the packaged install, the `hearthscale://` scheme) · 07 (D3's installer, the connector row) · 11 (the docs root and the policies) · 09 (the store components' vocabulary) · 03 (the sign-in the submission rides on)                                                                                                                                                                                                                                                                                             |
 | 12 onboarding                 | 01 (the survey and the tier bundle) · 03 (the account step's routes and pages) · 04 (Ash outside the tree, and its enable card) · 05 (the level on a fresh install; the sandbox control) · 07 (the seed, the install path, the Marketplace surface and the recommended rows) · 08 (a General row that re-opens the flow; pages that read with zero apps) · **10** (the signed installer program whose window draws the first steps)                                                                                  |
 
 The graph has cycles at plan level; every one is broken at slice level by the
@@ -188,7 +200,7 @@ picture `[agent]` · 08-5 The breadcrumb learns two-level pages `[agent]`.
 deletes something dead, repairs a written statement that is already false, or
 produces a number the later phases are measured against. The two icon
 vocabularies land before the seven plans that each add a mark to one of them, and
-09-2 now carries fifteen new interface roles rather than fourteen, because the
+09-2 now carries sixteen new interface roles rather than fourteen, because the
 permission level takes three marks and not two. 04-1 sits here because the shell
 selects `chat` by id today: until the six hard-coded literals are gone, every
 later slice would be written into a folder that then moves. 04-1 **keeps**
@@ -532,11 +544,11 @@ of two blocked ones are in the tree — 10-8's `release.yml` and
 noted beside it in its plan. Blocked and untouched: 10-7 (no Azure Trusted
 Signing account), 07-5, 07-12 (no connector GitHub App), 07-8, 07-13 (no
 `hearthscale/registry` repository, no registry App, no DNS record), 03-7 (no
-verified Google consent screen). Before 10-8 can run: the public
-`T-R3x3r/hearthscale-releases` repository does not exist yet, and the
-fine-grained PAT is stored as `RELEASES_TOKEN`; the first `workflow_dispatch`
-of `release.yml` is also the first run of every runner-side check of 10-10 and
-10-11. There is no Hyper-V guest on this machine, so every Linux check ran under
+verified Google consent screen). _2026-09-14:_ the public
+`T-R3x3r/hearthscale-releases` repository exists, `RELEASES_TOKEN` is set, and
+v0.1.0 was published from a tag run for Windows and Linux; the macOS leg was
+removed from `release.yml` before that run, so the runner-side checks of 10-10
+and 10-11 have never run. There is no Hyper-V guest on this machine, so every Linux check ran under
 WSL2 with WSLg, which has no Vulkan device and no AppArmor; Simon's by-hand Linux
 pass is where those two are first seen.
 
@@ -573,11 +585,15 @@ to replace, and 12-2 is built against it and verified on a scratch profile from
 the bootstrapper to a first reply through Ash installed from the Marketplace.
 11-9 and 11-10 lost their blocks when their sibling plans landed, so all nineteen
 pages exist, the link check is on, and the four sentences that still wait on
-07-8 and 07-13 are listed beside 11-9. 11-12 stays blocked on the merge to
-`main`; until it runs, every Help URL and every `?` lands on the marketing
-page. One conflict between plans was resolved in favour of the decided text:
-the daemon's own tier pull on an empty library (01-13) stands and the models
-step shows its progress (note Seven beside 12-2).
+07-8 and 07-13 are listed beside 11-9. _Since:_ the merge ran on 2026-09-14;
+the site was cleared and rebuilt on 2026-09-17 with the documentation in a new
+shape (plan 11's 2026-09-18 and 2026-09-19 sections), the Help button opens an
+in-app documentation mode rather than a URL, and 11-12's verification on the
+live host waits on a deploy Simon dispatches. The daemon's own tier pull on an
+empty library was reversed on 2026-09-15 (plan 12, "The Server download's two
+steps"): the installer and the onboarding offer the tier, and the daemon starts
+nothing. 12-1's client list is Simon's (2026-09-17, plan 12) and 12-2 is built
+in both hosts; the Server download's list is still the placeholder wording.
 
 ### Phase 14 — The marketplace, live on the site and in the client
 
@@ -609,9 +625,12 @@ Slices in build order, copied from the plans.
 
 ### 01 — Inference engine and models
 
-There is no slice 8, no slice 10 and no slice 15: external-runtime discovery is
-category 02's, dictation does not ship, and speech output is deferred with it.
-The numbers are left where they were so other plans' references still land.
+There is no slice 8 and no slice 10: external-runtime discovery is category
+02's, and dictation does not ship. The numbers are left where they were so other
+plans' references still land. Slice 15 is the 2026-09-15 decision that no
+package carries an engine (plan 10, "Engines leave the installer"). The six
+slices under the table are plan 01's "Runtime extensions and app inference
+dependencies" section, planned 2026-09-20 and built 2026-09-21.
 
 | #   | Slice                                                              | Tag   | Goal                                                                                                                                     |
 | --- | ------------------------------------------------------------------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------------- |
@@ -628,6 +647,12 @@ The numbers are left where they were so other plans' references still land.
 | 13  | Tier bundles                                                       | agent | What a first run actually downloads: small, mid and large by surveyed device memory                                                      |
 | 14  | macOS and Linux                                                    | agent | The daemon stops being Windows-only; both platforms built from Windows and confirmed by Simon later                                      |
 | 15  | Engines fetched on first boot                                      | agent | No engine in any package: the daemon fetches each kind's default row into the data root before its text engine starts, on every platform |
+| R1  | Explore installs a runtime and a model                             | agent | A Hub download that needs a build this computer lacks prepares one plan, reviewed and approved once                                      |
+| R2  | An app declares what it needs                                      | agent | A manifest slot lists models in preference order, each with an optional runtime build; the enable card states it                         |
+| R3  | Remote approval                                                    | agent | A plan for a paired Server is submitted there and approved in that Server's own window                                                   |
+| R4  | Two shapes, five families                                          | agent | A family is a server (router mode) or a job (one process per request); whisper.cpp and sherpa-onnx join the set                          |
+| R5  | Forks as builds of a family                                        | agent | A fork is a source of builds, added by repository on the family's card; one build runs per family. vLLM and MLX are not built            |
+| R6  | Hardware variants, updates and the Unused badge                    | agent | An app update keeps its working slot until the new plan is ready; the Server marks what nothing names                                    |
 
 Slice 7 keeps the Tauri main process, the tray and the native consent dialog
 `apps/inference/shell` already has (Q127, 2026-09-06), and adds the window that
@@ -638,29 +663,29 @@ gains the platform's `POST /inference/models/pull` beside `hearthd`'s own pull
 
 ### 02 — Cloud, subscriptions and the model picker
 
-| #   | Slice                                                                      | Tag     | Goal                                                                                                                     |
-| --- | -------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------ |
-| 1   | The provider registry, the id scheme, the disclosure and the client switch | agent   | One registry, one id scheme, the resolved provider id on every turn                                                      |
-| 2   | Structured failure across providers, and what the log records              | agent   | An error from any provider is a code with a provider on it                                                               |
-| 3   | The app's requirement gates the picker and drives the pick                 | agent   | The picker shows only what the owning app can use, and the best card meeting its requirement runs when nobody picked one |
-| 4   | Ollama and LM Studio                                                       | blocked | The two local runtimes appear without configuration, read-only                                                           |
-| 5   | The Providers page becomes read-write                                      | agent   | Add, check and remove a provider; set the role defaults; every `hearthd` row read-only                                   |
-| 6   | Cloud providers by API key                                                 | blocked | A user-configured OpenAI-compatible endpoint works end to end                                                            |
-| 7   | Codex, text only                                                           | blocked | A ChatGPT subscription answers a turn                                                                                    |
-| 8   | The subscription tool bridge                                               | blocked | A subscription model can call Hearthscale's tools                                                                        |
+| #   | Slice                                                                      | Tag   | Goal                                                                                                                     |
+| --- | -------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------------------------------------------------------ |
+| 1   | The provider registry, the id scheme, the disclosure and the client switch | agent | One registry, one id scheme, the resolved provider id on every turn                                                      |
+| 2   | Structured failure across providers, and what the log records              | agent | An error from any provider is a code with a provider on it                                                               |
+| 3   | The app's requirement gates the picker and drives the pick                 | agent | The picker shows only what the owning app can use, and the best card meeting its requirement runs when nobody picked one |
+| 4   | Ollama and LM Studio                                                       | agent | The two local runtimes appear without configuration, read-only. Built; the Ollama arms are unverified here               |
+| 5   | The Providers page becomes read-write                                      | agent | Add, check and remove a provider; set the role defaults; every `hearthd` row read-only                                   |
+| 6   | Cloud providers by API key                                                 | agent | A user-configured OpenAI-compatible endpoint works end to end. Built; no real key was exercised                          |
+| 7   | Codex, text only                                                           | agent | A ChatGPT subscription answers a turn. Built and verified with the `codex` CLI                                           |
+| 8   | The subscription tool bridge                                               | agent | A subscription model can call Hearthscale's tools. Built                                                                 |
 
 ### 03 — Account and device pairing
 
-| #   | Slice                                          | Tag     | Goal                                                                                    |
-| --- | ---------------------------------------------- | ------- | --------------------------------------------------------------------------------------- |
-| 1   | Confirm the key math and the bare-id dial      | agent   | Prove the two facts the design rests on, before any code                                |
-| 2a  | The database column and the directory response | agent   | The server half's data is complete, with no browser in the loop                         |
-| 2b  | The approval page                              | blocked | A person signs in with Google and approves, on a `packages/ui` page                     |
-| 3   | The platform's account routes and the CLI      | agent   | `hearthp` can link, list, cancel and unlink with no client involved                     |
-| 4   | `hearthd` links as an inference device         | agent   | A GPU box, or this machine's engine, appears in the directory                           |
-| 5   | The profile mark and the account menu          | agent   | The ask, end to end, through the real UI                                                |
-| 6   | A second computer serves models                | agent   | Add one of your computers as a source of compute, with no address typed                 |
-| 7   | The live origin                                | blocked | The flow runs against the deployed api, from an installed build, on the replaced schema |
+| #   | Slice                                          | Tag     | Goal                                                                                                    |
+| --- | ---------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------- |
+| 1   | Confirm the key math and the bare-id dial      | agent   | Prove the two facts the design rests on, before any code                                                |
+| 2a  | The database column and the directory response | agent   | The server half's data is complete, with no browser in the loop                                         |
+| 2b  | The approval page                              | agent   | A person signs in and approves, on a `packages/ui` page; since 2026-09-19 the sign-in is the email code |
+| 3   | The platform's account routes and the CLI      | agent   | `hearthp` can link, list, cancel and unlink with no client involved                                     |
+| 4   | `hearthd` links as an inference device         | agent   | A GPU box, or this machine's engine, appears in the directory                                           |
+| 5   | The profile mark and the account menu          | agent   | The ask, end to end, through the real UI                                                                |
+| 6   | A second computer serves models                | agent   | Add one of your computers as a source of compute, with no address typed                                 |
+| 7   | The live origin                                | blocked | The flow runs against the deployed api, from an installed build, on the replaced schema                 |
 
 ### 04 — Ash: the chat agent and its harness
 
@@ -713,21 +738,21 @@ number.
 
 ### 07 — Plugins, connectors and marketplace
 
-| #   | Slice                                                              | Tag     | Goal                                                                                                 |
-| --- | ------------------------------------------------------------------ | ------- | ---------------------------------------------------------------------------------------------------- |
-| 1   | Per-tool narrowing on the connector page                           | agent   | A 30-tool connector fits a 16k model                                                                 |
-| 2   | The OAuth relay to spec                                            | agent   | A real remote connector discovers correctly; one we cannot authorise says so                         |
-| 3   | The registry client and the seed catalogue                         | agent   | The catalogue is in the daemon, offline and online, with an icon on every row                        |
-| 4   | `headers` and `scope` on the http transport, and connector install | agent   | The GitHub entry can be expressed and installed                                                      |
-| 5   | The device authorization grant                                     | blocked | GitHub authorises without a client secret                                                            |
-| 6   | `pack`, install, update and uninstall                              | agent   | An app arrives and leaves through the product                                                        |
-| 7   | The Marketplace surface                                            | agent   | The sidebar row has a destination, Ash has a way in, and what an entry recommends is offered with it |
-| 8   | The registry repository, the crawler and the compiled catalogue    | blocked | Anyone can publish, from a public or a private repository                                            |
-| 9   | Caller-scoped published calls                                      | agent   | A plugin can reach a core capability on the caller's behalf                                          |
-| 10  | The scheduler finished                                             | agent   | Every schedule can be seen, stopped and trusted                                                      |
-| 11  | The `schedules` plugin and `recommends` as the attachment          | agent   | One central point for schedules, attached by the manifest that recommends it                         |
-| 12  | GitHub as the first registry connector                             | blocked | One click adds GitHub                                                                                |
-| 13  | The publishing page and the developer policies                     | blocked | The store says exactly what it does and does not claim                                               |
+| #   | Slice                                                              | Tag        | Goal                                                                                                      |
+| --- | ------------------------------------------------------------------ | ---------- | --------------------------------------------------------------------------------------------------------- |
+| 1   | Per-tool narrowing on the connector page                           | agent      | A 30-tool connector fits a 16k model                                                                      |
+| 2   | The OAuth relay to spec                                            | agent      | A real remote connector discovers correctly; one we cannot authorise says so                              |
+| 3   | The registry client and the seed catalogue                         | agent      | The catalogue is in the daemon, offline and online, with an icon on every row                             |
+| 4   | `headers` and `scope` on the http transport, and connector install | agent      | The GitHub entry can be expressed and installed                                                           |
+| 5   | The device authorization grant                                     | blocked    | GitHub authorises without a client secret                                                                 |
+| 6   | `pack`, install, update and uninstall                              | agent      | An app arrives and leaves through the product                                                             |
+| 7   | The Marketplace surface                                            | superseded | Plan 13's slice 11: the store is a window mode, not a settings page                                       |
+| 8   | The registry repository, the crawler and the compiled catalogue    | superseded | Plan 13's slices 4 to 8: the api serves the catalogue; no repository, crawler or Pages host               |
+| 9   | Caller-scoped published calls                                      | agent      | A plugin can reach a core capability on the caller's behalf                                               |
+| 10  | The scheduler finished                                             | agent      | Every schedule can be seen, stopped and trusted                                                           |
+| 11  | The `schedules` plugin and `recommends` as the attachment          | agent      | One central point for schedules, attached by the manifest that recommends it                              |
+| 12  | GitHub as the first registry connector                             | blocked    | One click adds GitHub. The admin connector row exists in plan 13; the client id of slice 5's App does not |
+| 13  | The publishing page and the developer policies                     | superseded | Plan 13's slices 7 and 13: `/account/publishing` and `/docs/developers/publish/`                          |
 
 _2026-09-19:_ slices 3 (the address), 7, 8, 12 and 13 are superseded by plan
 13; the connector row of 12 is an admin-written row there.
@@ -738,22 +763,22 @@ Planned 2026-09-19, after the twelve; the store on the site and in the client,
 publishing without a person, and themes.
 [`13-marketplace.md`](13-marketplace.md).
 
-| #   | Slice                                                       | Tag         | Goal                                                                         |
-| --- | ----------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------- |
-| 1   | The entry shape, the category list, and the theme manifest  | agent       | Every reader of the catalogue speaks one shape                               |
-| 2   | Install means enabled, and updates apply themselves         | agent       | One press puts the app in the sidebar; a differing version arrives by itself |
-| 3   | The catalogue address                                       | agent       | The daemon reads `hearthscale.com/api/market`                                |
-| 4   | The tables and the public catalogue                         | agent       | The catalogue answers live from Postgres                                     |
-| 5   | Sign in with GitHub, the submission and the ownership check | agent       | A repository the publisher owns becomes an entry                             |
-| 6   | The release watch and the scan                              | agent       | A release becomes a version, or a finding                                    |
-| 7   | The publisher dashboard                                     | agent       | A publisher reads every finding and presses two buttons                      |
-| 8   | Verified source through GitHub's runners                    | agent       | A build that matches its source carries the mark                             |
-| 9   | The store components                                        | agent       | Browse and detail, host-free, in `packages/ui`                               |
-| 10  | The site's marketplace, rendered live by the api            | agent       | Every listing is a page, indexed, with no deploy                             |
-| 11  | The desktop's store mode                                    | agent       | The foot button opens the same store; the settings page is gone              |
-| 12  | Themes in the store                                         | agent       | A theme installs, updates and leaves from its tile                           |
-| 13  | The documentation and the policies                          | agent       | The docs root says what the store does and asserts                           |
-| 14  | The design pass, both hosts                                 | needs Simon | The store looks like Hearthscale                                             |
+| #   | Slice                                                       | Tag         | Goal                                                                                              |
+| --- | ----------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------- |
+| 1   | The entry shape, the category list, and the theme manifest  | agent       | Every reader of the catalogue speaks one shape                                                    |
+| 2   | Install means enabled, and updates apply themselves         | agent       | One press puts the app in the sidebar; a differing version arrives by itself                      |
+| 3   | The catalogue address                                       | agent       | The daemon reads `hearthscale.com/api/market`                                                     |
+| 4   | The tables and the public catalogue                         | agent       | The catalogue answers live from Postgres                                                          |
+| 5   | Sign in with GitHub, the submission and the ownership check | agent       | A repository the publisher owns becomes an entry                                                  |
+| 6   | The release watch and the scan                              | agent       | A release becomes a version, or a finding                                                         |
+| 7   | The publisher dashboard                                     | agent       | A publisher reads every finding and presses two buttons                                           |
+| 8   | Verified source through GitHub's runners                    | agent       | A build that matches its source carries the mark. Built against the verify repository and the App |
+| 9   | The store components                                        | agent       | Browse and detail, host-free, in `packages/ui`                                                    |
+| 10  | The site's marketplace, rendered live by the api            | agent       | Every listing is a page, indexed, with no deploy                                                  |
+| 11  | The desktop's store mode                                    | agent       | The foot button opens the same store; the settings page is gone                                   |
+| 12  | Themes in the store                                         | agent       | A theme installs, updates and leaves from its tile                                                |
+| 13  | The documentation and the policies                          | agent       | The docs root says what the store does and asserts                                                |
+| 14  | The design pass, both hosts                                 | needs Simon | The store looks like Hearthscale                                                                  |
 
 ### 08 — Settings and UI polish
 
@@ -827,10 +852,10 @@ publishing without a person, and themes.
 
 ### 12 — The installer and onboarding
 
-| #   | Slice                         | Tag         | Goal                                                                                                                                               |
-| --- | ----------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | The design pass, both lists   | needs Simon | Both step lists exist on paper, in Simon's own hand — the client's with the host of each step named, and the Server download's two steps beside it |
-| 2   | The flow, built in both hosts | blocked     | The installer's window and the client's first window draw the same steps, and the last one leaves the user in a chat with Ash                      |
+| #   | Slice                         | Tag         | Goal                                                                                                                                                               |
+| --- | ----------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | The design pass, both lists   | needs Simon | The client's five pages are Simon's (2026-09-17); the Server download's two steps still carry the placeholder wording                                              |
+| 2   | The flow, built in both hosts | agent       | The installer's four cards and the client's six pages are built (2026-09-15, 2026-09-17); the flow ends on the first window, and Ash installs from the Marketplace |
 
 ---
 
@@ -840,11 +865,11 @@ Every question the twelve plans could not answer is answered: Q01 to Q102 on
 2026-09-05 and Q103 to Q131 on 2026-09-06, each with its full text, reasoning and
 consequences in [`OPEN-QUESTIONS.md`](OPEN-QUESTIONS.md), and each stated as a
 dated decision inside the plan that owns it. Simon approved the plan on
-2026-09-06 and asked for no further questions, and **coding has not started**: he
-reads the whole plan first. Every plan's "Open questions for Simon" section reads
-None, and the one slice still tagged `[needs Simon]` is **12-1**, his own design
-pass over the two onboarding step lists — design work, not an unanswered
-question. A gap found from here on is closed by the owning plan's own best
+2026-09-06 and asked for no further questions; the build ran from that day to
+2026-09-21. Every plan's "Open questions for Simon" section reads
+None, and the two slices tagged `[needs Simon]` are **12-1** and **13-14**, his
+own design passes over the onboarding step lists and the store — design work,
+not unanswered questions. A gap found from here on is closed by the owning plan's own best
 recommendation, written into that plan as a dated decision and recorded in
 `OPEN-QUESTIONS.md` under "Answered by recommendation after approval
 (2026-09-06)".
@@ -862,32 +887,27 @@ state it dated.
 
 | What is missing                                                                                                                                                                                                                                                                     | Who obtains it                     | What waits                                                                                                                                              |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An **Apple Developer ID**. §14 records an identity expiring 2027-02-01 whose private key cannot be reissued; enrolment is not instant                                                                                                                                               | Simon                              | 10-11 alone. macOS is packaged, built and enumerated on the runner in 10-10 without it                                                                  |
+| The **macOS leg of the release**: a Developer ID identity was accepted on 2026-09-14, but the leg was removed from `release.yml` (last form at `c9ee158`) and has not returned                                                                                                      | Simon                              | 10-10 and 10-11: nothing builds, signs, notarises or runs a Mac artefact                                                                                |
 | An **Azure Trusted Signing** account in Simon's own name ($9.99/month)                                                                                                                                                                                                              | Simon                              | 10-7, and the elevated Windows sandbox step through it. Unsigned means the installer cannot elevate and the quiet tier is struck from launch in writing |
-| A **public releases repository** — `T-R3x3r/hearthscale-releases` — and its PAT secret                                                                                                                                                                                              | Simon                              | 10-8; the feed's name is baked into every shipped `app-update.yml`, and the installer reads `latest.yml` from it                                        |
 | A **Google OAuth client** with the local redirect URI registered, and an external consent screen Google has verified                                                                                                                                                                | Simon, in the Google Cloud console | 03-2b for local verification, 03-7 for the live origin                                                                                                  |
-| A **connector GitHub App**, registered with the device flow enabled **and with the repository, issue and pull-request permissions the GitHub MCP server's tools need** — the App's own permissions and the repositories the user picks are the only bound on what a token may write | Simon                              | 07-5, 07-12                                                                                                                                             |
-| A **registry GitHub App** and the **`hearthscale/registry`** repository, with the App's private key in that repository's secrets, and the **`apps.hearthscale.com`** CNAME with the Pages custom-domain setting                                                                     | Simon                              | Nothing since 2026-09-19: plan 13 builds none of the three                                                                                              |
+| A **connector GitHub App**, registered with the device flow enabled **and with the repository, issue and pull-request permissions the GitHub MCP server's tools need** — the App's own permissions and the repositories the user picks are the only bound on what a token may write | Simon                              | 07-5, and the client id of plan 13's admin connector row (07-12's remainder)                                                                            |
 | A **GitHub OAuth client** for sign-in on the apex, its id and secret in the api's environment                                                                                                                                                                                       | Simon                              | The live sign-in of 13-5; the submission and the ownership check are verified with a seeded session                                                     |
 | A **`GITHUB_TOKEN`** in the api's environment for the release watch                                                                                                                                                                                                                 | Simon                              | 13-6's cadence on the live api; the unauthenticated limit suffices for verification                                                                     |
 | The **Hearthscale GitHub App** (`Contents: read`, installable by anyone) and the **`hearthscale/verify`** repository with the App's private key and the api's verify secret                                                                                                         | Simon                              | 13-8                                                                                                                                                    |
-| The **merge to `main`**, and the first deploy from the merged tree                                                                                                                                                                                                                  | Simon                              | 10-9's live cutover, 03-7, 11-12                                                                                                                        |
+| The **first deploy of the merged tree** — `deploy.yml` dispatched by hand; the merge itself ran on 2026-09-14                                                                                                                                                                       | Simon                              | 03-7 on the live origin, 11-12, the market migrations `0014` to `0017` and the store's live pages                                                       |
 | A **working API key** for one OpenAI-compatible endpoint                                                                                                                                                                                                                            | Simon                              | 02-6                                                                                                                                                    |
 | **Ollama and LM Studio (0.4.0 or later)** installed and running, each with a model                                                                                                                                                                                                  | Simon's machine                    | 02-4                                                                                                                                                    |
 | The **`codex` CLI** installed and signed in through `codex login`                                                                                                                                                                                                                   | Simon's machine                    | 02-7, 02-8                                                                                                                                              |
 | A **second machine or a GPU box**                                                                                                                                                                                                                                                   | Simon                              | Cross-machine verification of the remote engine; 03-6 verifies by dialling this machine's own `hearthd`                                                 |
 
-**No slice waits on a Mac or on a Linux machine any more.** Both platforms are
-written from Windows and checked as far as this machine reaches — WSL2 for the
-Linux fence and the pty, a Hyper-V Ubuntu 24.04 guest for the daemon, the engine,
-the AppImage's first run and the freedesktop icon set, and a GitHub Actions
-`macos-15` runner for the macOS build, `codesign`, `notarytool` and `spctl`. What
-Simon runs afterwards is named inside each Verified paragraph and holds nothing.
+**Linux is written from Windows and checked as far as this machine reaches** —
+WSL2 for the fence and the pty, and the Linux leg of `release.yml` for the
+AppImage. There was no Hyper-V guest, so the Vulkan verdict, the AppArmor trap
+and the Linux tier wait on Simon's by-hand pass. **macOS waits on the leg's
+return** (the row above): nothing has run on a Mac.
 
-Three slices are blocked inside the repository rather than outside it, and all
-three wait on other work here: 11-9 and 11-10 wait on the surfaces plans 02, 03,
-05, 06, 07, 08, 09, 10 and 12 freeze, and 12-2 waits on 12-1, Simon's design
-pass.
+Nothing is blocked inside the repository any more: 11-9 and 11-10 lost their
+blocks when their sibling plans landed, and 12-2 is built in both hosts.
 
 ## Cross-plan conflicts, settled
 
@@ -1174,16 +1194,14 @@ Nothing here is scheduled; an item cannot be both in a build order and deferred.
 
 | Item                                                                                                              | Trigger                                                                                                                                                                                                               |
 | ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Voice dictation, and the transcription engine it needs                                                            | Simon asking for voice. The design is written; the engine choice is a listening test on twenty of his own recordings, and the winner is one row in `engines.json`, one line in the extension rule and one role        |
-| Speech output and hands-free conversation                                                                         | Dictation shipped, and a hardware tier that answers inside the conversational budget. Kokoro-82M on sherpa-onnx is the pair, and a semantic turn detector a third resident model                                      |
-| MLX on Apple silicon                                                                                              | A measured win over llama.cpp's Metal backend on a Mac in the reference set, prefill included; a Rust binding over `mlx-c` is the only acceptable route                                                               |
+| Voice dictation in the client                                                                                     | Simon asking for voice. The transcription engine is no longer deferred: whisper.cpp and sherpa-onnx are families in the engine set and `/v1/audio/transcriptions` is served (2026-09-20, 2026-09-21)                  |
+| Hands-free conversation                                                                                           | Dictation shipped, and a hardware tier that answers inside the conversational budget. Speech output itself is served on sherpa-onnx (`/v1/audio/speech`, 2026-09-20); a semantic turn detector is the missing piece   |
+| MLX on Apple silicon                                                                                              | A measured win over llama.cpp’s Metal backend on a Mac in the reference set, prefill included. It is a managed-Python runtime package in plan 01’s runtime-extension section (2026-09-21), unbuilt for want of a Mac  |
 | macOS x64 and Linux arm64                                                                                         | A user who asks on hardware we can verify on                                                                                                                                                                          |
-| Speculative decoding and RoPE overrides                                                                           | A bundle model with MTP heads, or a measured 1.5× on the reference machine                                                                                                                                            |
 | Video generation                                                                                                  | A reference machine that renders five seconds in under two minutes, plus a queued job surface                                                                                                                         |
 | Multiple loaded instances of one model                                                                            | Two consumers needing different load configs for the same weights                                                                                                                                                     |
-| Embeddings as a capability, and `POST /v1/embeddings`                                                             | The first memory work                                                                                                                                                                                                 |
 | A Hearthscale cloud row among the enable card's candidates, for the machine that cannot run the capability itself | Pricing decided, and plan 03's account able to mint a key. The candidates are catalogue rows already, so a hosted row costs one more row in the merged catalogue and no new surface; the endpoint itself is plan 02's |
-| A datacenter engine (vLLM, SGLang)                                                                                | The enterprise GPU-server shape, a different product                                                                                                                                                                  |
+| SGLang                                                                                                            | A user on a GPU server who asks for it. vLLM is a managed-Python runtime package in plan 01’s runtime-extension section (2026-09-21), unbuilt for want of a Linux NVIDIA box                                          |
 | `model.yaml` adoption                                                                                             | The LM Studio catalogue becoming worth consuming, and the spec leaving Draft                                                                                                                                          |
 | Per-app _load settings_ for a model                                                                               | Two apps that disagree about how one model is loaded. Which model an app uses is decided and not deferred: the app declares a requirement, the resolver picks a row, and the app's settings page holds the choice     |
 | Parakeet for transcription                                                                                        | A decision that CC-BY-4.0 attribution in an about screen is acceptable                                                                                                                                                |
@@ -1206,36 +1224,34 @@ Nothing here is scheduled; an item cannot be both in a build order and deferred.
 
 ### 03 — account and pairing
 
-| Item                                                          | Trigger                                                                         |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Apple and email sign-in                                       | Post-launch, when Simon wants them                                              |
-| Paid plans, entitlements, seats and billing                   | Pricing and the legal terms being decided                                       |
-| Signed directory reads                                        | A leaked device token, or the first hardening pass on the api                   |
-| Linked-device expiry, and pruning a row from another computer | A user reporting a device list they cannot explain                              |
-| `hearthd`'s secrets in the OS keychain                        | A hardening pass that also answers what a `hearthd` with no Secret Service does |
-| Our own iroh relays and DNS origin                            | The privacy statement being written, or a relay rate limit reached              |
-| Pairing a second desktop as a remote surface                  | A second machine that must drive this platform                                  |
-| The directory offering a pairing ticket                       | Remote surfaces shipping                                                        |
-| `GET /surface/pair` and the surface list                      | The remote-surface plan                                                         |
-| An operator console over other people's accounts              | A support case that cannot be answered without it                               |
-| Cross-machine verification of the remote engine               | A second machine or a GPU box                                                   |
-| Persisting a link in flight across a restart                  | A second api replica, or a deploy that interrupts real users                    |
-| An account avatar or an account page                          | A decision that the product needs more than a name                              |
+| Item                                                          | Trigger                                                                                         |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Apple sign-in                                                 | Post-launch, when Simon wants it. Email codes, GitHub and Hugging Face sign in since 2026-09-19 |
+| Paid plans, entitlements, seats and billing                   | Pricing and the legal terms being decided                                                       |
+| Signed directory reads                                        | A leaked device token, or the first hardening pass on the api                                   |
+| Linked-device expiry, and pruning a row from another computer | A user reporting a device list they cannot explain                                              |
+| `hearthd`'s secrets in the OS keychain                        | A hardening pass that also answers what a `hearthd` with no Secret Service does                 |
+| Our own iroh relays and DNS origin                            | The privacy statement being written, or a relay rate limit reached                              |
+| Pairing a second desktop as a remote surface                  | A second machine that must drive this platform                                                  |
+| The directory offering a pairing ticket                       | Remote surfaces shipping                                                                        |
+| `GET /surface/pair` and the surface list                      | The remote-surface plan                                                                         |
+| An operator console over other people's accounts              | A support case that cannot be answered without it                                               |
+| Cross-machine verification of the remote engine               | A second machine or a GPU box                                                                   |
+| Persisting a link in flight across a restart                  | A second api replica, or a deploy that interrupts real users                                    |
+| An account avatar or an account page                          | A decision that the product needs more than a name                                              |
 
 ### 04 — Ash and the harness
 
-| Item                                                | Trigger                                                                                                                                                                                           |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An artifact calling the model                       | A log record shaped like a turn to put the call in, and an artifact that cannot work without asking                                                                                               |
-| `render_chart` as a validated tool                  | Fenced specs failing often enough to annoy                                                                                                                                                        |
-| A named harness-level enum                          | The measured numbers stop explaining a dropped connector to the person reading them                                                                                                               |
-| A smaller tool set for a cloud model                | The first report that a cloud turn read a file the person did not expect                                                                                                                          |
-| `@` outside the workspace, and `@` on folders       | The same file asked for from outside three times in a week                                                                                                                                        |
-| Built-in slash commands (`/model`, `/plan`)         | A second thing worth a command                                                                                                                                                                    |
-| Permanent nesting of child sessions                 | A person loses a live child when its parent is not the selected row                                                                                                                               |
-| A settings control over the artifact budget         | A person who needs a ceiling other than the shipped one. 04-7 enforces both ceilings                                                                                                              |
-| `ctx.files.read`                                    | Typed in the SDK, built by no host, needed by nothing here. `ctx.models` is not deferred beside it: it is deleted, because an app declares a requirement and never reaches a model outside a turn |
-| Removing `packages/harness` and `packages/protocol` | Housekeeping in whichever slice next touches `packages/`                                                                                                                                          |
+| Item                                          | Trigger                                                                                             |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| An artifact calling the model                 | A log record shaped like a turn to put the call in, and an artifact that cannot work without asking |
+| `render_chart` as a validated tool            | Fenced specs failing often enough to annoy                                                          |
+| A named harness-level enum                    | The measured numbers stop explaining a dropped connector to the person reading them                 |
+| A smaller tool set for a cloud model          | The first report that a cloud turn read a file the person did not expect                            |
+| `@` outside the workspace, and `@` on folders | The same file asked for from outside three times in a week                                          |
+| Built-in slash commands (`/model`, `/plan`)   | A second thing worth a command                                                                      |
+| Permanent nesting of child sessions           | A person loses a live child when its parent is not the selected row                                 |
+| A settings control over the artifact budget   | A person who needs a ceiling other than the shipped one. 04-7 enforces both ceilings                |
 
 ### 05 — permissions
 
@@ -1281,12 +1297,10 @@ Nothing here is scheduled; an item cannot be both in a build order and deferred.
 | Ratings and reviews                                                                              | **Never** at this scale — they need identity, moderation and abuse handling                                    |
 | Paid apps, a `price` field, an install-time licence gate                                         | Pricing decided                                                                                                |
 | A remote kill switch for a de-listed app                                                         | A policy incident a warning line cannot answer                                                                 |
-| `hearthscale publish`                                                                            | The first author who reports that attaching the zip by hand was the step they got wrong                        |
 | `find_tools` deferred loading                                                                    | A curated local model that searches tools well                                                                 |
 | A connector directory from `registry.modelcontextprotocol.io`                                    | More entries than one person can curate                                                                        |
 | Non-time triggers (file watchers, webhooks)                                                      | An app that needs one                                                                                          |
 | Authoring a schedule in settings                                                                 | **Never** — the user lists and revokes, never authors                                                          |
-| A per-entry version history in the registry                                                      | A supported major older than the current one                                                                   |
 | A progress bar in `packages/ui`                                                                  | A second surface that needs one                                                                                |
 | Dynamic client registration verified against a real server                                       | A public MCP server that advertises `registration_endpoint`                                                    |
 | A code scan and an OSV check on submissions                                                      | A bundle rule that allows an import beyond `@hearthscale/app` and Node core                                    |
@@ -1324,8 +1338,6 @@ review queue are restated in plan 13's own Deferred table, which wins.
 | Pasting a picture into the composer                                           | The first time an image lands in the clipboard and the composer ignores it                                                                                                                           |
 | A draft and its attachment list surviving a restart                           | The first time a lost draft costs real work                                                                                                                                                          |
 | A picture for an attachment on Linux                                          | A Linux user asks, and the freedesktop thumbnail cache proves worth reading                                                                                                                          |
-| Removing the duplicated `236`/`60` widths                                     | The sidebar width changes                                                                                                                                                                            |
-| Lifting the 2 s connector poll out of the per-app page                        | Whichever plan owns the client's idle budget                                                                                                                                                         |
 | Making the General page's remaining two rows do something                     | A plan claims Launch at startup and Start minimized                                                                                                                                                  |
 | Group labels in the collapsed rail                                            | **Nothing** — a 60 px rail cannot carry a word                                                                                                                                                       |
 | Splitting `plugin`/`connectors` off `PlugGlyph`, and `app` off `PackageGlyph` | The marketplace fills with apps carrying their own icons, so the role mark becomes the exception and a second mark reads right beside it                                                             |
@@ -1334,20 +1346,18 @@ review queue are restated in plan 13's own Deferred table, which wins.
 
 ### 09 — design system and themes
 
-| Item                                                                      | Trigger                                                                        |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Theme-declared settings                                                   | A theme wants two variants and would otherwise ship twice                      |
-| A snippets folder and a fourth cascade layer                              | A user asks to change one thing and a whole theme is the wrong unit            |
-| A theme gallery, submission and in-app install                            | A theme written outside the project exists                                     |
-| A theme's CSS reaching an app realm                                       | The first app with its own main view ships                                     |
-| An app supplying a transcript mark as a drawing rather than naming a role | The transcript is rendered in a document that does not hold the platform token |
-| `preview.png` gallery images                                              | The gallery                                                                    |
-| Merging the `.hs-app` and `.hs-shell` vocabularies                        | A landing design pass, which no plan in this set owns                          |
-| Icon size and stroke tokens                                               | An icon set whose marks read wrong at 16 px                                    |
-| Contrast and density controls                                             | The accessibility pass                                                         |
-| Interface size as a token scale instead of page zoom                      | A realm that must not scale with the shell                                     |
-| An in-app theme editor                                                    | **Never** — a theme is a folder a person writes                                |
-| Restyling the landing through a theme                                     | A landing design pass                                                          |
+| Item                                                                      | Trigger                                                                                                      |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Theme-declared settings                                                   | A theme wants two variants and would otherwise ship twice                                                    |
+| A snippets folder and a fourth cascade layer                              | A user asks to change one thing and a whole theme is the wrong unit                                          |
+| A theme's CSS reaching an app realm                                       | The first app with its own main view ships                                                                   |
+| An app supplying a transcript mark as a drawing rather than naming a role | The transcript is rendered in a document that does not hold the platform token                               |
+| `preview.png` gallery images                                              | The gallery                                                                                                  |
+| Icon size and stroke tokens                                               | An icon set whose marks read wrong at 16 px                                                                  |
+| Contrast and density controls                                             | The accessibility pass                                                                                       |
+| Interface size as a token scale instead of page zoom                      | A realm that must not scale with the shell                                                                   |
+| An in-app theme editor                                                    | **Never** — a theme is a folder a person writes                                                              |
+| A theme sheet reaching the landing                                        | A landing design pass. The landing wears `.hs-shell` since 2026-09-17, but its `ThemeRoot` is given no theme |
 
 Density is decided against as a token group rather than deferred: the resting
 padding, gap, height and min-height of a themed `hs-*` class move out of the
@@ -1380,19 +1390,15 @@ style prop in 09-4, and a theme reaches them through the class.
 | Item                                                                                                                                            | Trigger                                                                                                                                                                                |
 | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The site's copy pass — the hero, the steps, the FAQ, the Pricing section, the footer's contact line, and the Docs entry in the marketing header | The build is done and Simon redesigns the site, in design and in content. The documentation tree and the download URL are what the origin owes the launch; the marketing words are not |
-| Search across the documentation, and a Pagefind index                                                                                           | About thirty pages                                                                                                                                                                     |
 | A help popover and a `help.open` keybinding                                                                                                     | The same thirty pages                                                                                                                                                                  |
-| A "Copy Markdown" button                                                                                                                        | The deferred search lands, which is the page's first script anyway                                                                                                                     |
 | An offline copy of the documentation                                                                                                            | The installer exists and a support answer needs a page the reader could not reach                                                                                                      |
-| An in-app markdown viewer                                                                                                                       | The offline copy lands                                                                                                                                                                 |
-| A markdown twin for anything outside `/docs/`                                                                                                   | **Never** for `/legal/` — legal copy publishes in one representation only                                                                                                              |
+| A markdown twin for anything outside `/docs/` and `/legal/`                                                                                     | A reader that asks for it; the legal pages have carried a twin since 2026-09-18                                                                                                        |
 | A `?` on `connectors`/`install`                                                                                                                 | **Never** in its present shape — the row has no label                                                                                                                                  |
 | A `?` on a section heading                                                                                                                      | **Never**, while section headings carry no marks                                                                                                                                       |
 | Documentation versioning                                                                                                                        | Two supported client majors at once                                                                                                                                                    |
 | A second language                                                                                                                               | A market decision; the URL shape is reserved now                                                                                                                                       |
-| Developer documentation and `docs.hearthscale.com`                                                                                              | The SDK is published on purpose                                                                                                                                                        |
+| `docs.hearthscale.com` as its own host                                                                                                          | The SDK is published on purpose; the developer pages live under `/docs/developers` since 2026-09-18                                                                                    |
 | A public documentation repository and community contributions                                                                                   | The repository becomes public                                                                                                                                                          |
-| Screenshots and recordings                                                                                                                      | The UI stops moving                                                                                                                                                                    |
 | A "Report a problem" route inside the client                                                                                                    | The feedback entry gets its server, its public list and its moderation answer                                                                                                          |
 | Legal copy under `/legal/`                                                                                                                      | Simon writes it; the namespace is reserved now                                                                                                                                         |
 | A roadmap page                                                                                                                                  | The site redesign has a roadmap worth reading; it returns as a marketing page with content in it, not as chrome                                                                        |
@@ -1407,4 +1413,4 @@ style prop in 09-4, and a theme reaches them through the class.
 | Importing non-credential data from another AI app              | A documented, supported export from a product a real user is leaving. Credentials are never imported                                                                                                                                  |
 | Restoring a profile from another machine                       | The export and import of a data root existing                                                                                                                                                                                         |
 | Any measurement of the flow                                    | **None.** A funnel would be the first telemetry in the product                                                                                                                                                                        |
-| A per-app first-run flow                                       | A shipped app whose enable card cannot state what it needs — at which point the card is what is wrong                                                                                                                                 |
+| A per-app first-run flow                                       | Built 2026-09-09: an app declares onboarding steps and the client walks them (plan 12, "The popup and per-app sequences")                                                                                                             |

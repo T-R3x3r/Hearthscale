@@ -44,17 +44,18 @@ remains. A push to `main` deploys nothing: the site and the api ship only when
 `deploy.yml` is dispatched by hand, and a `v*.*.*` tag publishes a release.
 Neither workflow runs tests, so nothing is checked automatically.
 
-**Two workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui` and
-`packages/*`. `apps/inference` is a separate Cargo workspace that no pnpm
-command touches — use `cargo` there, and always set
-`CARGO_TARGET_DIR` outside the repo, because Dropbox's file locks break builds
-in place.
+**Three workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
+`apps/installer/ui`, `bundled/*/ui`, `packages/*` and `tools/*`.
+`apps/inference` and `apps/installer` are separate Cargo workspaces that no
+pnpm command touches — use `cargo` there, and always set `CARGO_TARGET_DIR`
+outside the repo, because Dropbox's file locks break builds in place.
 
 `web/brand/` holds the brand assets; the shipped site is `apps/landing`. The
 design vocabulary's source of truth is `.design-sync/`; `packages/ui`
 implements it and is the only source of UI components. Every icon comes from
-Remix Icon (https://remixicon.com/), named in `packages/ui/src/shell-icons.tsx`,
-never drawn by hand.
+Remix Icon (https://remixicon.com/), named in `packages/ui/src/shell-icons.tsx`
+or `chat-icons.tsx`, never drawn by hand; the two named exceptions are the four
+caption rectangles and `BrandMark`'s vendor logos.
 
 **The plan of record is `docs/launch/`**: its `README.md` is the build order,
 `01-…` to `13-…` are the category plans, `OPEN-QUESTIONS.md` records every

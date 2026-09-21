@@ -1,5 +1,20 @@
 # 02 — Cloud, subscriptions and the model picker
 
+## State against the code — 2026-09-21
+
+Built: slices 1 to 8; the Ollama arms of slice 4 and a real key in slice 6 are
+unverified here, and `main` carries the product since 2026-09-14. Built
+differently, in full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21": `sessionKey` never landed;
+`InferenceError` and its wider code union live in
+`packages/platform/src/inference.ts` and `packages/contract/src/control.ts`,
+not `generation.ts`; "Direct model operations for apps" is built in substance
+as `ctx.inference.run(slot, request)` by plan 01's runtime-extension slice 2,
+with job and live-stream semantics and a public contract still open; a
+read-only `ctx.models.for(app)` exists where this plan says `ctx.models` is
+deleted; an app's inference slots name exact model files (plan 01,
+2026-09-20), beside this plan's "no app brings a model", which stands for
+agents.
+
 Planned 2026-09-05, revised 2026-09-06. Branch `feat/greenfield`, which merges
 to `main` when the rebuild is done. **Nothing in this plan is open.** The
 decisions dated 2026-09-05 stand as written; the four that were pending an

@@ -177,7 +177,7 @@ infra/caddy/   The public router container for the site and the api.
 ```
 
 **Three workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
-`apps/installer/ui`, `packages/*` and `tools/*`. `apps/inference` and
+`apps/installer/ui`, `bundled/*/ui`, `packages/*` and `tools/*`. `apps/inference` and
 `apps/installer` are **separate Cargo workspaces** that no pnpm command builds
 or tests.
 
@@ -238,11 +238,14 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo run --featur
    whose vocabulary is defined in [`.design-sync/`](.design-sync/). **Every UI
    element starts from that package.** Add reusable product UI there, never as
    a one-off in an app. The brand assets are in `web/brand/`. **Every interface and transcript icon
-   comes from Remix Icon — https://remixicon.com/** (Apache-2.0) — through
-   `packages/ui/src/shell-icons.tsx`, where each glyph names its icon by its
-   remixicon.com name; a new mark is picked there and named, never drawn by
-   hand. Vendor brand marks are the explicit exception: `BrandMark` in
-   `packages/ui` uses LobeHub and Simple Icons (decided 2026-09-10, plan 09).
+   comes from Remix Icon — https://remixicon.com/** (Apache-2.0) — through two
+   role tables, `packages/ui/src/shell-icons.tsx` for the interface and
+   `packages/ui/src/chat-icons.tsx` for the transcript's tool marks, where each
+   glyph names its icon by its remixicon.com name; a new mark is picked there
+   and named, never drawn by hand. Two exceptions are named (plan 09): the four
+   caption and window rectangles in `shell-icons.tsx`, which must stroke a whole
+   device pixel, and the vendor brand marks of `BrandMark`, which uses LobeHub
+   and Simple Icons (decided 2026-09-10).
 4. **Inference and action are separate concerns**: providing a model never
    makes a device's filesystem, processes or credentials remotely
    controllable.

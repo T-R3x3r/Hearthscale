@@ -1,5 +1,16 @@
 # 11 — Documentation and help
 
+## State against the code — 2026-09-21
+
+The design and build order below describe the site deleted on 2026-09-17; the
+2026-09-18 and 2026-09-19 sections describe what ships: 47 pages under five
+roots, slashless URLs, a `<path>.md` twin, `meta.json` ordering, search, Copy
+Markdown, feedback, sixteen captures, and a Help button that opens the client's
+own documentation mode. Not built: `llms-full.txt`, `app.schema.json` at its
+`$id` (the scaffolder's `$schema` URL answers 404), the build-time link check
+over `shell/docs/map.json`, and the publish on the live host since the
+rebuild. Every Help target in `map.json` resolves. In full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21".
+
 Planned 2026-09-05 against `feat/greenfield` at `60e9f49`, revised 2026-09-06 at
 HEAD `0002c8d`. This is a plan. It contains no implementation code. Simon's
 answers of both rounds are folded in: the decisions dated 2026-09-05 are the

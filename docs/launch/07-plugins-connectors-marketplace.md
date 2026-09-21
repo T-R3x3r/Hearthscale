@@ -1,5 +1,15 @@
 # 07 — Plugins, connectors and marketplace
 
+## State against the code — 2026-09-21
+
+Built: slices 1, 2, 3 (the address is plan 13's), 4, 6, 9, 10 and 11. Not
+built: slice 5 (no connector GitHub App) and the client id of slice 12's row,
+which plan 13's admin row carries as a placeholder. Superseded by plan 13:
+slices 7, 8 and 13, D1, D2 and D4. The theme kind and the theme install this
+plan's 2026-09-10 section says do not exist are plan 13's slice 12;
+`hearthscale publish` and the version history are built and leave the
+Deferred table. In full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21".
+
 _2026-09-19:_ **the registry, the hosting and the publishing of this plan are
 superseded by [`13-marketplace.md`](13-marketplace.md)** — D1, D2 and D4, the
 theme section of 2026-09-10, and slices 3 (the address), 7, 8, 12 and 13. D3's

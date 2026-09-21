@@ -1,5 +1,17 @@
 # 10 — Distribution, updates, signing and performance
 
+## State against the code — 2026-09-21
+
+Built: slices 1, 4, 5, 6, 8, 12, 13 and the installer's set-up; slice 9 as a
+`workflow_dispatch`-only `deploy.yml` with no `shippable` job (2026-09-14, a
+push deploys nothing). Blocked: slice 7 (no signing account) and slice 11; the
+macOS leg of slice 10 is out of `release.yml` since before v0.1.0. Partial:
+slice 2's realm eviction and favicon cap have nothing left to act on, slice 3's
+per-entry character cache is a tail measure. The install page carries none of
+the platform lines slices 6, 12 and 13 hand to plan 11. The install layout
+below still prints engines under `resources\inference\engines`, which the
+2026-09-15 note reverses. In full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21".
+
 Date: 2026-09-06. Branch `feat/greenfield` at `0002c8d`. Owner: Simon.
 This is a plan, not code. Nothing here is built.
 

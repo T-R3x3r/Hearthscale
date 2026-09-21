@@ -1,5 +1,18 @@
 # 05 — Permissions and approvals
 
+## State against the code — 2026-09-21
+
+Built: every slice, and the remote inference installation approval of the
+section below (the sentence "not yet implemented" is that section's 2026-09-20
+wording). The 2026-09-11 decision **Levels never ask** (`OPEN-QUESTIONS.md`)
+changed what the body below still describes: Full access answers everything,
+Auto reviews commands and out-of-reach file reads and writes and never asks,
+a review that throws refuses rather than asks, the reviewer runs on the
+session's chat card, the parser is tree-sitter and not `mvdan-sh`, and the
+level names are Supervised, Auto and Full access. "The floor holds", slice 2's
+three-way branch, slice 3's parser and card, and slice 1's search wording read
+as the earlier design. macOS fence unverified. In full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21".
+
 Date: 2026-09-05, revised 2026-09-06. Branch `feat/greenfield`, HEAD `0002c8d`.
 This is a plan, not code. Every path is relative to
 `C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`.

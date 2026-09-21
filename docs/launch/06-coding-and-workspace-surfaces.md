@@ -1,5 +1,11 @@
 # 06 — Coding and workspace surfaces
 
+## State against the code — 2026-09-21
+
+Built: every slice. `examples/coding-app/assets/` survives for the
+onboarding's `intro.svg`, against slice 10's note. `contributes.settings` is
+declared in the contract and read by nothing. In full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21".
+
 Plan owner: Simon. Written 2026-09-05 against `feat/greenfield` at `f7fbde2`,
 revised the same day with Simon's answers, and revised again on 2026-09-06 with
 the second, third and fourth rounds. This plan stands on its own: the statements in the

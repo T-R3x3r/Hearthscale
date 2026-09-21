@@ -1,5 +1,18 @@
 # 03 — Account and device pairing
 
+## State against the code — 2026-09-21
+
+Built: slices 1, 2a, 2b, 4 and 6; slice 3 without `DELETE /account/link` and
+without a Cancel control (four routes are registered); slice 5 as corrected on
+2026-09-11 (no account menu; the title-bar mark opens the account page); the
+email-code, GitHub and Hugging Face sign-in of 2026-09-19. Not built: slice 7's
+verification on the live origin (no deploy has run), and the offline mDNS
+discovery of 2026-09-15. Stale below: the branch line (the product is on
+`main` since 2026-09-14), "The platform half — nothing is built" and its
+defects list, slice 2b's `[blocked]` tag, slice 7's "`/legal/` is reserved and
+empty" (`/legal/privacy` and `/legal/terms` are built), and the Deferred row
+"Apple and email sign-in", which is Apple alone. In full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21".
+
 Planned 2026-09-05 and decided the same day; its last open questions were
 answered on 2026-09-06 — B2a holds the database decision, and section E holds
 the shell's and the approval surface's. Nothing in it is open.

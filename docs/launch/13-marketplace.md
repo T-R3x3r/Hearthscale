@@ -1,5 +1,15 @@
 # 13 — The marketplace: one store on the site and in the client, publishing without a person, and themes
 
+## State against the code — 2026-09-21
+
+Built: slices 1 to 13, slice 8 against the verify repository and the App. Open:
+slice 14, Simon's design pass; the sections "App inference dependencies" and
+"Recoverable app adoption" as they state. Ten screenshots per release, not
+five; the release watch is in `registry.ts`; three market migrations
+(`0014` to `0016`) beside `0017_email_codes`; the flow has no Ash step since
+2026-09-17, so the sentences below that say the onboarding installs Ash from
+the store read as the 2026-09-19 text. In full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21".
+
 Planned 2026-09-19. Branch `main`, HEAD `6721c4d`. Repository
 `C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`. Every path below is
 relative to that root. This is a plan. It contains no implementation code.

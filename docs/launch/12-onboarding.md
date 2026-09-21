@@ -1,5 +1,15 @@
 # 12 — The installer and onboarding, one designed surface
 
+## State against the code — 2026-09-21
+
+Built: the installer's four cards (2026-09-15) and the client's pages
+(2026-09-17), with the per-app sequences of 2026-09-09 that the Deferred row
+still lists. Open: the Server download's list in Simon's hand (the placeholder
+wording is the installer's one card), and the scratch-profile walkthrough on
+three platforms. The placeholder list's "Install Ash" step and README's "the
+daemon's tier pull stands" are reversed by the sections of 2026-09-15 and
+2026-09-17. In full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21".
+
 Planned 2026-09-05, revised 2026-09-06 when the last question was answered.
 Branch `feat/greenfield`, HEAD `0002c8d`; nothing but documents has changed
 since. This is a plan. It contains no implementation code.

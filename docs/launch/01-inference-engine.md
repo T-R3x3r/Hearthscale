@@ -1,5 +1,23 @@
 # 01 — Inference engine and models
 
+## State against the code — 2026-09-21
+
+Built: slices 1 to 7, 9, 12, 14 and 15, and the six runtime-extension slices
+of the section below. Not built or built differently, in full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21":
+slice 11's Windows Job Object (supervision is a recorded-pid sweep and process
+groups, and a router that dies is respawned on the next load while the 15 s
+sweeper still warns); slice 13's daemon tier pull (reversed 2026-09-15, the
+installer and the onboarding offer the tier); vLLM and MLX; the whisper.cpp
+row for `darwin-arm64`, which the engine set lacks. The per-model settings
+route is `/local/models/{publisher}/{model}/settings`, not `/defaults`;
+the pin is residency state, not a `model.json` flag; `supervise.rs` has no
+Job Object where D-sections and slice 11 say it has. `sessionKey` never
+landed (D9's bench). A read-only `ctx.models.for(app)` exists where D13 says
+`ctx.models` is deleted. The sentence below that runtime extensions "remain
+unbuilt" is the section's own 2026-09-20 wording; its six slices were built and
+verified on 2026-09-21. Embeddings, `/v1/rerank`, speech and transcription
+are served and are not deferred.
+
 Date: 2026-09-05, revised 2026-09-06. Category owner: the inference plane —
 `hearthd`, its dashboard, and the TypeScript client `hearthp` uses to reach it.
 

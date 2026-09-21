@@ -1,5 +1,15 @@
 # 08 — Settings and UI polish
 
+## State against the code — 2026-09-21
+
+Built: nine slices (the build order's "eight" predates slice 9). Slice 6's
+group-header marks (decision 16) were removed in the 2026-09-10 card pass and
+`integrations` is no longer an interface role; the thumbnail is asked at
+512 px, not 64; the onboarding row reads "Show onboarding" and "Show";
+decision 2's page list has no Schedules and no Marketplace rows (an app and a
+window mode). The `236`/`60` widths are in `shell.css` alone and the 2 s
+connector poll is gone, so both Deferred rows are done. In full in [`NOT-BUILT.md`](NOT-BUILT.md), "The register against the tree — 2026-09-21".
+
 Category plan for the pre-launch master plan. Written 2026-09-05 against branch
 `feat/greenfield`, HEAD `f7fbde2`. Repository:
 `C:\Users\Bebob\Dropbox\Coding_Projects\Hearthscale`. Every path below is

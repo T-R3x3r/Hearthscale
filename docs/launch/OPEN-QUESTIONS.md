@@ -1,4 +1,4 @@
-# Hearthscale — the open questions (2026-09-06)
+# Hearthscale — the open questions (2026-09-06, decisions since dated at their head)
 
 ## Forks are builds of a family, and no runtime installs unknown — 2026-09-21
 
@@ -255,9 +255,9 @@ Every question in this file is answered. Q01 to Q168 each carry a **Decided**
 line, and Simon approved the launch plan on 2026-09-06 in the same message that
 answered the last two: _"Approved. Hold off on coding, I want to make sure this
 is the full plan first, no more questions."_ Nothing in `docs/launch/` waits on
-him, and no plan's "Open questions for Simon" section holds a question. The one
-slice still tagged `[needs Simon]` is 12-1, which is his own design pass over the
-two onboarding step lists rather than an unanswered question.
+him, and no plan's "Open questions for Simon" section holds a question. The two
+slices tagged `[needs Simon]` are 12-1 and 13-14 (added 2026-09-19), his own
+design passes rather than unanswered questions.
 
 A gap found in a plan after that approval is not put to him. It is closed by the
 plan's own best recommendation, written into that plan as a dated decision, and
