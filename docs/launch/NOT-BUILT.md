@@ -391,6 +391,20 @@ labels in the accessibility tree. Authenticated Server health returned 200.
 
 ## Runtime extensions and app inference dependencies — planned, unbuilt (2026-09-20)
 
+**Superseded 2026-09-21.** The six slice entries above record what of this
+was built and verified: plans for Explore, imports and app slots, remote
+approval, the two execution shapes, the Prism fork as its own package, app
+updates that keep the working slot, host-wide admission and the Unused
+badge. What stays unbuilt is named there: vLLM and MLX as managed-Python
+server packages, adapter composition and model-specific custom code as
+packages, and the verifications this machine cannot give. The text below is
+kept as the register's record of the plan before it was built.
+Of the two gaps the review named, the device list is closed by the plan
+reading compatibility from the installed build's own survey rather than
+from a device list; the wheel sizes are open: a managed-Python package's
+plan counts its lock files, not the wheels they name, so its fetch cost
+reads low until the install runs.
+
 Plan 01 defines the planned external runtime package/protocol, model dependency
 graph, hardware resolution and immutable installation plans/receipts. Plans 13
 and 05 connect it to hearthp app adoption and local-host approval for remote

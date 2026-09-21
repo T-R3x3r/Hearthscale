@@ -36,9 +36,7 @@ distinct model names with their publisher, and caches identities independently
 of weight manifests. The same identity travels through the catalogue to the
 platform model picker. Explore details read GGUF, config and Safetensors Hub
 metadata and actual repository formats; missing facts are not inferred from a
-model's display name. Runtime-extension packages, standalone runtime-install
-reviews and app dependency receipts
-are planned in plan 01, not implemented by this metadata layer.
+model's display name.
 
 API & access combines loopback credentials, iroh identity, connected surfaces,
 grants and diagnostics. `diagnostics.rs` correlates requests on both transports;
