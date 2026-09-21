@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { SettingsButton } from './settings.js';
 import { ChevronDownGlyph } from './shell-icons.js';
+import { ModelDetails } from './ModelBrowser.js';
 
 /** Navigation inside an inner window. @category Settings */
 export function SettingsBreadcrumbs({
@@ -273,17 +274,17 @@ export function ModelMediaOutput({
   );
 }
 
-/** A runtime family with adjacent hardware and build pickers. @category Settings */
+/** A runtime's identity, supported tasks and formats, and build controls. @category Settings */
 export function ModelRuntimeRow({
   name,
-  detail,
+  facts,
   status,
   headerAction,
   controls,
   actions,
 }: {
   name: string;
-  detail: string;
+  facts: { label: string; values: string[] }[];
   status?: ReactNode;
   headerAction?: ReactNode;
   controls: { label: string; content: ReactNode }[];
@@ -294,13 +295,13 @@ export function ModelRuntimeRow({
       <div className="hs-model-runtime-header">
         <div className="hs-model-runtime-label">
           <h3>{name}</h3>
-          <span>{detail}</span>
         </div>
         <div className="hs-model-runtime-summary">
           {status && <span className="hs-model-runtime-status">{status}</span>}
           {headerAction}
         </div>
       </div>
+      <ModelDetails variant="compact" facts={facts} />
       <div className="hs-model-runtime-controls">
         {controls.map((control) => (
           <div className="hs-model-runtime-control" key={control.label}>

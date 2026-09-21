@@ -1,5 +1,23 @@
 # What the launch plan did not build (2026-09-09)
 
+## Runtime names and build labels — verification (2026-09-21)
+
+Runtime cards are headed by the engine name, with separate shared task and
+format chips. Build labels include acceleration, runtime, OS, architecture and
+the exact build identifier. CUDA/ROCm versions are read from source asset names
+or catalogue variant names. Isolated build-number labels and dot separators are
+removed from this page. Publication dates are not present in the current engine
+rows; the extension catalogue plan requires actual upstream publication metadata.
+
+Workspace typecheck, changed-file lint and formatting, shared UI, Server UI,
+desktop and optimized native builds passed. The staged Server hash matched its
+release executable. Computer Use verified the five runtime cards, complete
+Vulkan build choices and download sizes, CUDA 12.4 from llama.cpp's asset name,
+and CUDA 13.0 on the managed Diffusers card. The acceleration picker was returned
+to the active Vulkan build; no runtime was installed, switched or removed.
+The restarted Server answered authenticated health with 200. The runtime
+extension/provisioning system remains planned and unbuilt.
+
 ## Server settings verified on this machine, and no model recipes — 2026-09-20
 
 The daemon carries no model recipe any more: the Qwen Image 2.1 companion
@@ -124,7 +142,7 @@ labels in the accessibility tree. Authenticated Server health returned 200.
 
 ## Runtime extensions and app inference dependencies — planned, unbuilt (2026-09-20)
 
-Plan 01 defines the proposed external runtime package/protocol, model dependency
+Plan 01 defines the planned external runtime package/protocol, model dependency
 graph, hardware resolution and immutable installation plans/receipts. Plans 13
 and 05 connect it to hearthp app adoption and local-host approval for remote
 provisioning. None of that extension/provisioning implementation is claimed:
@@ -132,12 +150,39 @@ runtime families remain built into hearthd, the current app manifest has no
 inference dependency slots, and granted iroh peers cannot install runtimes or
 model dependencies. The four Hub relationship lists do not execute adapter
 composition. MLX, vLLM and Prism's custom ternary runtime are not integrated.
+The 2026-09-21 target-host decision explicitly supports OS-specific packages:
+the inference Server checks its own environment, independently of the requesting
+desktop/platform OS. Windows-to-Linux runtime provisioning, local Server approval
+and package/build compatibility checks remain part of the unbuilt extension flow.
 The same proposed installation plan/receipt path now includes standalone model
 downloads from Explore and model imports, with a missing-runtime review and a
 user-library owner instead of an app dependency. Runtime matching uses
 structured metadata and explicit package capabilities; automatic execution of
 model-card install snippets is excluded. This standalone provisioning flow is
 also unbuilt.
+
+**Plan/code alignment — reviewed 2026-09-21.** Read-only inspection of `61c81d18`
+and the current Runtime UI changes confirmed the plan's ownership and transport
+boundaries still fit. The revised plan preserves the generic companion/pipeline
+discovery, one runtime survey and settings-validation path, request leases,
+media admission, download recovery and centralized diagnostics. Marketplace
+staging must be separable from final adoption for pending host approval. Only
+planning documents changed; this review adds no runtime or machine-verification
+claim to the recorded manual results above.
+
+The architecture review of the same day cut the section to the shape the daemon
+already has: two declared execution shapes (a server that speaks OpenAI HTTP,
+a job that is one process per request) in place of a framed adapter protocol;
+a Hearthscale-only package catalogue in place of a per-package sandbox; one
+plan record per plan, whose `ready` state is the receipt, in place of a ledger,
+reference accounting and an artifact-lock order; and a build order that starts
+with Explore's runtime-and-model install. Nothing of it is built. The two gaps
+the review found and did not close are recorded here: the Server's host facts
+come from the selected text runtime's `--list-devices` today, so a host with no
+text runtime has no device list to prepare a plan against; and the Diffusers
+lock files carry no wheel sizes, so a managed-Python package's full download
+cost is not computable from what the repository holds. Both are slice 1's to
+close. No runtime was started, installed or changed during this planning pass.
 
 ## Inline converted downloads — verification (2026-09-20)
 

@@ -247,9 +247,10 @@ enables this behavior for other pickers. `Modal` traps focus, closes on Escape
 and restores the opening control's focus. Text inputs retain the design system's
 caret-only focus treatment.
 
-`ModelRuntimeRow` groups a runtime family's readable identity and model formats
-with adjacent acceleration/build selectors. Its controls stack when the card's
-own width is narrow; actions occupy a footer only when an action is available.
+`ModelRuntimeRow` leads with the runtime name and uses compact `ModelDetails`
+chips for supported tasks and formats. Acceleration/build labels sit above their
+selectors, with most width assigned to the complete build name. Controls stack
+in narrow cards; actions occupy a footer only when an action is available.
 
 `ModelHeader` keeps its tile and title in one grid row and places its action
 on a separate full-width row. Repository subtitles truncate on one line so

@@ -43,6 +43,7 @@ export interface EngineRow {
   name: string;
   engine: string;
   build: string;
+  assets: { url: string }[];
   /** The row this machine takes for the kind when nothing names another;
    *  every other row is a pack. */
   default: boolean;
@@ -186,6 +187,7 @@ export const formatLabel = (format: string): string =>
 
 export const roleLabel = (role: string): string =>
   ({
+    text: 'Text generation',
     chat: 'Chat',
     utility: 'Utility',
     vision: 'Vision',

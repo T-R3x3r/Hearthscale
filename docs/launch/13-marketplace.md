@@ -21,7 +21,7 @@ hearthd installs them on the selected inference host. A separate inference host
 requires approval in that host's Server UI, in addition to the app install.
 
 The Marketplace entry and verified app manifest disclose required/optional
-inference slots and exact recipes or allowed variants as consented facts.
+inference slots and exact artifact graphs or allowed variants as consented facts.
 `consentedFacts`, manifest validation, the SDK schema, pack/publish, registry scan
 and rendered installation review all use the same declarations. Merely listing
 a model under `agent.model.models` remains a preference and installs nothing.
@@ -45,13 +45,36 @@ Auto-update cannot add runtime code, model bytes or widened permissions under
 an old remote approval. Verify and stage an updated app separately, prepare its
 dependency delta and retain the working app/binding until required new receipts
 exist. Swapping into the watched app directory remains the final adoption step.
-Uninstall releases dependency references on the named host; it cannot delete
+Uninstall deletes the app's plan records on the named host; it cannot delete
 shared models, stop another app's jobs or authorize remote storage cleanup.
+
+**Current installer integration — reviewed 2026-09-21.** `Market.stageAndSwap`
+currently downloads, verifies the manifest/facts, swaps into the watched app
+directory and cleans staging in one transaction; `installArtifact` then adopts
+the app, and automatic updates use that same path. Separate verified staging
+from final adoption so pending remote approval does not stop or replace the
+working version. Retain the existing archive, manifest and consent-fact checks;
+invoke the update stop/swap only once required receipts are fulfilled. Resume
+pending setup from persisted state rather than leaving a long install request
+open. Dependency manifests remain package/app data, not per-model Server code.
+
+**Recoverable app adoption — decided 2026-09-21.** The platform's persisted setup
+record pins the verified app artifact, target Server, plan digest and fulfilled
+slot bindings. Server installation and app adoption are separate transactions:
+after a restart or lost reply, read the existing Server job/binding and reconcile
+the verified staging directory before proceeding. A Server receipt cannot mark
+the app adopted. Only successful final swap/adoption exposes the new app as ready;
+on failure preserve or restore the working version using the existing swap path.
+Delete unused plan records idempotently, without deleting host files.
+The shared install UI derives its state from these records rather than keeping
+an independent workflow in component state.
 
 Runtime packages are a separate artifact kind with their own versioned manifest
 and host compatibility data. They may reuse the existing release scanning and
-publisher provenance machinery, but are installed by hearthd and execute through
-its runtime protocol. They are not platform apps, connectors or app plugins, and
+publisher provenance machinery, but are installed by hearthd and run in the
+execution shape their manifest declares, a server or a job (plan 01,
+2026-09-21). The catalogue admits Hearthscale-published packages only until an
+enforceable execution policy exists. They are not platform apps, connectors or app plugins, and
 gain none of those authorities. The Server runtime catalogue can expose packages
 without placing every package in the ordinary app store browse list.
 

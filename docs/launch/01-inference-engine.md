@@ -14,74 +14,288 @@ different inference device requires an additional, explicit approval in that
 device's Server UI. An inference grant, platform pairing, account membership,
 or an app's tool-approval setting cannot substitute for this approval.
 
-Implementation of this extension system has not been requested; the build order
-is for review before work starts. This section is an implementation plan, not a claim that runtime extensions,
-dependency receipts or remote provisioning are implemented. The package and
-protocol design below is proposed for review. It replaces the eventual scope
-of trusted in-process runtime families, not their working implementation before
-the replacement is ready. Plans 13 and 05 own the corresponding install and
-approval behavior.
+The implementation scope is approved; runtime extensions, dependency receipts
+and remote provisioning remain unbuilt. **Codebase alignment — reviewed
+2026-09-21:** the implementation baseline is `61c81d18` and the working-tree
+Runtime page refinements. The package work extends the reviewed Server; each
+working built-in family moves to its declared execution shape only when that
+move is verified end to end on this machine. Plans 13 and 05 own the
+corresponding install and approval behavior. Where an older section of this
+plan says otherwise, **What earlier sections of this plan say that these
+decisions supersede**, at the end of this section, names the sentence and what
+replaces it; a statement not listed there still stands.
+
+**Architecture review — decided 2026-09-21.** The section was reviewed against
+the daemon as built and cut to the shape the code already has. Four things
+changed. Runtime packages declare one of two execution shapes that the five
+built-in families already take, and no framed adapter protocol is written.
+Package trust is per publisher: the catalogue admits Hearthscale-published
+packages only, and an OS sandbox for other publishers is the trigger that
+admits them, not a slice of this work. Provisioning state is one plan record
+per plan, in the state it is in, and the receipt is that record once ready;
+there is no separate ledger, reference count or artifact-lock order. Build
+order starts with the standalone Explore install, which is the first path a
+user sees, and ends with the new runtimes; the refactor of the spawn sites sits
+between them, where the flows it must keep working already exist.
 
 ### Existing seams to preserve
 
+**Runtime page identity and package integration — decided 2026-09-21.** The
+Server Runtime page is the management surface for manually installed runtimes
+and runtimes provisioned by Explore or app dependencies. Each runtime package
+has its own card headed by its runtime name, with labeled task and model-format
+chips. A task or file format is not the runtime's identity: several runtimes
+can serve chat, and one runtime can support several tasks and formats. vLLM,
+llama.cpp and MLX packages retain separate cards; task/format filters can narrow
+the catalogue without merging their installations or changing pinned bindings.
+Their declared package capabilities and supported host determine discovery and
+installation, including the inference-device approval boundary.
+
+Build choices identify the acceleration variant, runtime, operating system,
+architecture and exact release/build identifier. Acceleration versions come
+from package metadata or verified artifact names; they are not the computer's
+driver version. The extension catalogue carries an upstream release title and
+publication date when supplied, retaining the exact artifact identity even when
+a friendlier title is shown. Dates are never inferred from build numbers or
+download timestamps. Existing native/managed runtime selections retain their
+current installation behavior while this extension system is unbuilt.
+
+The current page uses runtime names, task/format chips and complete build labels
+from its existing engine rows and source assets. Its engine rows have no release
+publication date; date display belongs to the catalogue metadata above. One
+build remains selected per existing runtime family, not per task or file format.
+
 - `engines.rs` installs verified archives into staging, publishes completed
   installs and tracks selections; `runtime_catalog.rs` discovers native builds.
-  `managed_python.rs` installs a private, pinned Python environment. These are
-  installation primitives, not a third-party extension interface yet.
-- `library.rs`, `download.rs` and `download_intents.rs` provide pinned model
-  files, checksums, cross-repository companions, resumable work and committed
-  model records. `load.rs`, `router.rs`, `render.rs` and the modality workers
-  provide residency, cancellation, streaming and parallel/exclusive execution.
+  `managed_python.rs` installs a private, pinned Python environment. Host OS/CPU
+  checks already exist in `ensure_host`; the extension manifests expand them.
+  These are installation primitives, not a third-party extension interface yet.
+- One `engines::Survey` supplies compatibility, devices, supported options and
+  values. `ModelSettingsDocument` supplies effective/loaded settings and reasons
+  that fields or values are unavailable. `load.rs` and `model_settings.rs` own
+  the predicates used for validation and runtime options. Adapter schemas must
+  feed this same authoritative path; the dashboard must not regain a second
+  table of runtime support or silently discard a saved unsupported value.
+- `huggingface.rs` describes supplied components and missing companion roles,
+  looks for choices in the declared model family and accepts explicit repository
+  choices. `library.rs` pins each companion's source/revision/checksum.
+  `HubDownloads` and `useHubRelations` already provide inline source selection,
+  paginated relationships and cancelled stale reads. Extend these paths rather
+  than restoring per-model repository lists or rebuilding the model tree.
+- The Diffusers worker loads the modular pipeline named by the repository's
+  index only from the installed library, matches its declared inputs and keeps
+  repository Python disabled. The installed runtime's probe publishes exported
+  pipeline classes. Preserve this generic behavior; Music3 and Qwen Image are
+  acceptance examples, not model-specific dispatch branches or Server recipes.
+- `download.rs`, `download_intents.rs` and `local_import.rs` provide checksum
+  verification, interrupted-versus-paused recovery, local imports and final
+  model publication. Hash-based reuse currently copies verified assets into
+  model directories. A plan record names the pulls and installs it waits for;
+  it is not a second downloader. Extend the existing primitives, and count
+  actual storage copies as well as reused network bytes in a plan's cost.
+- `state::Lease`, the residency lock and `render.rs`'s admission gate balance
+  requests, coordinate parallel/exclusive work and release on disconnect.
+  Resident text models keep their loaded configuration until unloaded. Adapter
+  processes must preserve these rules, shutdown cancellation and child cleanup.
+  `diagnostics::relay` and `diagnostics::reason` centralize runtime output and
+  failure details; keep their redaction policy and bounded output. Generation
+  queues are not durable provisioning jobs, and unknown progress stays unknown.
 - The inference contract runs over authenticated loopback and granted iroh
   connections. `/local/*` administration is loopback-only. New provisioning
-  messages must not expose that router over iroh.
+  messages must not expose that router over iroh. Contract 4.0.0, mirrored in
+  TypeScript/Rust, is the current baseline, not a container for incompatible
+  additions. The dashboard's `daemon.ts` owns handshake and response parsing.
 - `packages/platform/src/market.ts` verifies an app archive and its consented
   facts before adoption. `apps.ts` owns enablement. `inference.ts` owns provider
   selection. The existing `AgentModelRequirement` is a capability-based agent
   preference; specialized inference dependencies must not replace it or force
-  every chat app to pin a model.
+  every chat app to pin a model. Its current download helper accepts only the
+  local engine; remote provisioning needs the restricted target-bound protocol,
+  not removal of that helper's guard or forwarding of local administration.
+
+### Module boundaries and shared functions — decided 2026-09-21
+
+Use small functions over explicit typed data, composed by the existing owners of
+state and resources. Separate metadata reads, deterministic decisions and effects.
+No inheritance hierarchy of runtime managers, dependency-injection framework,
+generic workflow language or new event bus is required. A module exists because
+a working caller needs its responsibility, not because every runtime might need
+an extension point someday. Keep these boundaries inside the current programs:
+
+| Responsibility       | Owns                                                                                                   | Must not own                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| Contracts            | Versioned wire types, manifest validation and their Rust mirror                                        | I/O, approval or runtime selection policy                                                  |
+| Metadata readers     | Bounded Hub/catalogue reads and normalized provenance-bearing facts                                    | Installation, repository code execution or hidden model recipes                            |
+| Resolver             | Graph validation, host matching, explicit choices, costs and prepared-plan construction from snapshots | Network, filesystem writes, prompts or child processes                                     |
+| Plan records         | The one record per plan, its state transitions and the owner it names                                  | Runtime-specific model code or renderer state                                              |
+| Artifact functions   | Existing fetch/reuse, checksum, staging and publication primitives                                     | Approval, app enablement or selecting a different artifact                                 |
+| Runtime supervisor   | Host admission, leases, and the two execution shapes a package can declare                             | Installing dependencies, choosing permissions or enabling apps                             |
+| Platform integration | Verified app staging, Server requests, binding slots and final adoption                                | Reimplementing the Server resolver or inferring remote compatibility locally               |
+| Shared UI            | Rendering typed status, choices and local approval actions through `packages/ui`                       | Authoritative compatibility rules, workflow state or arbitrary UI supplied by runtime code |
+
+In hearthd, the resolver and the plan records are two focused modules.
+`server.rs` authenticates, decodes, calls the owning function and maps the
+response; `AppState` composes owners rather than absorbing their algorithms.
+Existing download, settings, diagnostics and supervision functions remain the
+shared path. Extract reusable functions when a second real caller needs the
+same invariant; do not copy a workflow for app install, Explore, imports, local
+transport or iroh.
+
+The resolver receives immutable snapshots of metadata, catalogue, host facts and
+inventory plus explicit choices. Equivalent normalized inputs produce the same
+decision. It returns a prepared plan, structured required choices or a refusal
+with the failing dependency and requirement; it never chooses an undeclared
+variant because metadata was missing. A captured time/expiry is an input rather
+than a hidden clock read. The target constructs and stores the authoritative
+canonical plan bytes and digest, so neither UI nor hearthp reserializes JSON to
+decide what was approved. Credentials and local paths are not plan identity.
+
+Only the plan-record module writes a plan record. Network I/O, downloads,
+process waits and artifact disk work run outside its lock, the residency lock
+and the render gate. A transition reads the record's current state first, so a
+worker that finishes after a cancellation or a denial writes nothing. Use the
+repository's existing libraries and persistence primitives before adding
+dependencies, and keep one owner of each invariant. No catch-all success,
+compatibility alias, old-format reader or dormant replacement implementation
+remains after a working slice replaces its predecessor.
+
+### Target Server compatibility — decided 2026-09-21
+
+Runtime compatibility is determined by the selected inference Server, never by
+the desktop surface or requesting hearthp's operating system. A Windows desktop
+and Windows hearthp can request a Linux vLLM package on a Linux hearthd through
+iroh. The Linux Server installs and runs it; the Windows client needs no local
+copy of that runtime. A macOS/Apple-silicon package is evaluated against the Mac
+Server that will execute it. A runtime need not support every Hearthscale OS.
+
+Each immutable runtime artifact declares its supported OS and minimum version,
+CPU architecture/instruction requirements, accelerator, GPU/driver requirements
+and required system libraries/ABI. The target hearthd detects its own execution
+environment and compares it with these declarations during preparation, before
+approval or payload downloads. Remote callers cannot supply authoritative host
+facts. Support belongs to a particular package/build, not a permanent rule such
+as “all MLX packages are macOS-only”; new upstream backends require their own
+explicitly supported package artifacts.
+
+Preparation must work when no text runtime is installed or selected. The current
+llama.cpp device survey is not a universal hardware requirement for installing
+MLX, vLLM, image or audio packages. Host-owned detection supplies pre-install
+facts; an approved package's probe verifies its own usable devices afterward.
+An absent runtime can be proposed using its checked manifest's declared support;
+an installed runtime's survey verifies that claim. Neither missing probe data nor
+a broad task/format tag is treated as proof that a particular model will run.
+
+Runtime discovery and installation reviews use this same target-host result.
+Compatible artifacts are offered automatically within the app's declared runtime
+and variant constraints. Unsupported choices explain the actual requirement,
+such as “Requires Linux on the selected Server” or “Requires Apple silicon”.
+An unsupported requirement or an unknown required host/manifest fact blocks
+installation. A missing installed probe is explicitly pending verification, not
+an unknown manifest requirement. Selection never silently
+substitutes a fork, CPU backend, model, different device or WSL installation.
+Runtime compatibility is separate from model architecture/component support and
+the advisory memory-fit estimate; all three appear in the prepared result.
+
+The plan and approval identify the target Server and exact artifacts. Changing
+the target requires preparation again. The target rechecks host requirements
+before committing installation and probes the installed runtime before issuing
+a fulfilled receipt. New runtime code is not executed during preparation.
+Remote installations retain the additional approval in that Server's local UI,
+regardless of the OS of the desktop displaying the app-install request.
 
 ### Responsibilities and proposed package contracts
 
 | Owner                                   | Responsibility                                                                                                                                                                 |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `packages/contract` and the Rust mirror | Versioned runtime protocol, dependency declarations, provisioning states and receipts; no hidden compatibility paths                                                           |
+| `packages/contract` and the Rust mirror | The package manifest, the dependency declarations, the plan record and its states; no hidden compatibility paths                                                               |
 | hearthp                                 | Validate the installed app's declaration, select a provider, prepare an installation, present local consent, track remote approval, bind fulfilled dependency slots to the app |
 | hearthd                                 | Resolve against its hardware and library, verify artifacts, approve host changes, install, supervise runtime processes, enforce resource limits and serve inference            |
 | Server UI                               | Runtime and model library, dependency usage, remote installation inbox, progress, errors and local approval                                                                    |
 | Desktop / shared UI                     | App installation preview and dependency status; device identity and progress are shown even when the inference host is elsewhere                                               |
 | Marketplace / publisher tools           | Validate and disclose dependency facts; distribute immutable manifests and runtime artifacts using the existing release/provenance machinery                                   |
 
-A **runtime package** has a namespaced publisher/id, package/protocol versions,
-an immutable digest, upstream origin, supported host tuples (OS, architecture,
-accelerator and minimum driver), supported tasks/architectures/quantization
-schemes and adapter composition features. It names exact executable artifacts
-or a complete hashed Python dependency lock and worker artifact. A fork has its
-own identity: Prism's llama.cpp is not another stock llama.cpp build merely
-because both accept GGUF. Discovery reads versioned manifests from a runtime
-catalogue; adding a supported package does not require a Server release.
+A **runtime package** has a namespaced publisher/id, a package version, an
+immutable digest, upstream origin, supported host requirements as defined
+above, supported tasks/formats/architectures/quantization schemes, adapter
+composition features and one execution shape. It names exact executable
+artifacts or a complete hashed Python dependency lock and worker artifact. A
+fork has its own identity: Prism's llama.cpp is not another stock llama.cpp
+build merely because both accept GGUF, and a model record's `engine` names the
+package, so a Prism model runs on Prism's package while a stock GGUF runs on
+stock llama.cpp beside it. Discovery reads versioned manifests from a runtime
+catalogue; adding a supported package does not require a Server release. Today
+`EngineSpec` already carries name, family, build, platform, architecture,
+accelerator, formats, roles and checksummed assets; the package manifest is
+that record grown by publisher, digest, host requirements, tasks and shape, not
+a second record beside it.
 
-The executable adapter runs outside hearthd and speaks a framed, versioned
-protocol over a private pipe. Messages cover handshake, device probe, model
-inspection, load/unload, generation, cancellation, progress and structured
-diagnostics. The host owns job IDs and artifact paths. Binary inputs/outputs use
-host-managed blobs; the adapter cannot ask the client to execute commands or
-interpret model-card prose. Built-in native and Python adapters move behind
-this same protocol, one working family at a time, and their superseded special
-cases are deleted. Runtime options have typed schemas and validation; there is
-no arbitrary command-line field controlled by an app request.
+That independence applies within the supported manifest major, the two
+execution shapes and the contract's task vocabulary. A new task or permission
+primitive needs a coordinated Server/contract change; packaging cannot add an
+operation the contract does not name or bypass the host's validation.
+
+The package inventory includes the complete interpreter, locked wheels, worker
+and auxiliary libraries with their immutable identities and sizes. The current
+managed runtime's engine asset lists the uv archive, not the entire environment;
+its existing fetch-byte count is not a complete provisioning cost. Preparation
+accounts for the full selected environment and distinguishes download bytes,
+installed storage and temporary space, including any checked reuse.
+
+**Two execution shapes, and no adapter protocol — decided 2026-09-21.** Every
+runtime this plan names already speaks one of two things, and the package
+manifest declares which. A **server** package is started by hearthd on a
+loopback port with a per-start secret and serves OpenAI-compatible HTTP;
+hearthd proxies requests to it, reads its `/models` and `/slots` where the
+runtime has them, and loads and unloads through the runtime's own model routes
+where it has those and by starting one process per model where it does not.
+llama.cpp in router mode is this shape today; a llama.cpp fork, vLLM and
+`mlx_lm.server` are this shape as published upstream. A **job** package is one
+process per request: a request file in, an output file out, progress and phase
+as JSON lines on stdout, stderr relayed to the log, killed on cancel through the
+existing process group. `sd-cli`, `whisper-cli`, sherpa-onnx and the Diffusers
+worker are this shape today; the Diffusers worker's request and stdout lines
+are the rule, with `--probe` as the probe. Load, cancel, disconnect, crash and
+shutdown keep the rules `state::Lease`, the residency lock, the render gate and
+the audio slots already enforce; those modules gain the shape as a parameter
+and lose the family branch. A request that a server package cannot serve, or a
+job process that exits without its output, fails with the structured cause
+`diagnostics::reason` reads today and releases its lease. Never replay a
+generation automatically after a crash. A runtime process cannot fetch a
+missing package or model during load: the manifest names what it needs, the
+resolver checks it before the process starts, and a process that asks the
+network for weights is a package defect.
+
+The five spawn sites collapse to the two shapes in one slice, family by family,
+and each family's superseded branch is deleted in the change that moves it.
+Runtime options keep their typed schemas and the validation `load.rs` and
+`model_settings.rs` own; a server package publishes its options through the
+same `--help` survey, a job package through its manifest. There is no
+command-line field an app request controls. The host owns job IDs, temporary
+folders and artifact paths; a package never chooses a path outside them.
 
 Package execution is executable-code installation, not a model download.
-Manifests disclose publisher, origin, privileges, download/storage cost and
-network requirements. Reuse the platform's OS sandbox mechanisms where they
-can enforce runtime policy, without starting a platform on the inference host.
-Grant only selected GPUs, immutable runtime/model reads and job-local output
-writes; no account credentials or platform filesystem/process authority. An
-unenforceable policy is an explicit unsupported host, not a silent sandbox
-bypass. Installation supports archive extraction and locked environment
-provisioning; arbitrary shell lifecycle hooks are not part of the format.
-Repository Python requiring execution must be packaged as an explicit runtime
-extension, never enabled implicitly by a model's metadata.
+Manifests disclose publisher, origin, download/storage cost and network
+requirements, and the install review says that runtime code is installed.
+Installation supports archive extraction and locked environment provisioning;
+arbitrary shell lifecycle hooks are not part of the format. Repository Python
+requiring execution must be packaged as an explicit runtime package, never
+enabled implicitly by a model's metadata.
+
+**Package trust is per publisher — decided 2026-09-21.** The runtime catalogue
+is Hearthscale's, as `engine-set.json` and the upstream release records are
+today, and every package it lists is published by Hearthscale from a reviewed
+upstream release or lock. Those packages run under the process supervision
+`supervise.rs` already provides — job objects, process groups, orphan sweep,
+null stdin, a hidden window — which is the same trust the five families have
+now. That is not a sandbox and the plan does not call it one. A package from
+another publisher is not admitted to the catalogue, and the resolver refuses a
+manifest whose publisher is not Hearthscale with that reason; there is no
+per-package policy field, no consent checkbox and no dormant enforcement
+branch. The trigger that admits another publisher is an enforceable, host-owned
+execution policy for a runtime process on each supported OS — GPU access,
+immutable runtime and model reads, job-local writes and nothing else — verified
+on that OS. Until then the catalogue rule is the whole of the boundary, and it
+is stated on the Marketplace's runtime pages in those words.
 
 A **model dependency manifest** describes a graph of immutable artifacts and
 typed edges: full weights, quantized variants, adapters, tokenizer/processor,
@@ -93,17 +307,24 @@ unsupported combinations fail before download. A published merged checkpoint
 is a model, not an instruction to download all ancestors and merge them.
 Hub lineage is discovery evidence and never an executable dependency recipe.
 
+These graphs are publisher/app declarations or resolved repository metadata,
+not a daemon-shipped registry of named models. Generic layout and compatibility
+rules may describe formats, architectures and component roles. Source/model names,
+display identity and per-model defaults remain metadata; the resolver introduces
+no special Music3, Qwen or Prism repository dispatch to make a sample work.
+
 App manifests gain named inference dependency slots, separate from `agent.model`.
-A slot declares its task, one exact recipe or an explicitly allowed set of
+A slot declares its task, one exact artifact graph or an explicitly allowed set of
 equivalent variants, whether it is required, and the app-visible input/output
 schema. Optional features can install on first use through the same workflow.
 The app addresses a fulfilled slot, not a runtime process, install path or
-arbitrary provider credential. Standard chat/image/audio/vector operations use
-the existing inference API. A specialized operation can declare versioned,
-validated request/result schemas and stream events without granting generic
-RPC, filesystem or shell access. The platform SDK and server must cover music,
-speech and other tasks as well as chat; `ModelKind`'s picker union is not the
-universal operation vocabulary.
+arbitrary provider credential. A slot's task is one of the contract's tasks —
+chat, image, music, speech, transcription, embedding, reranking — and the app
+reaches the model through that task's existing route, relayed by the platform
+under plan 02's direct model operations. An app declares no operation schema of
+its own: a task the contract does not name is a contract change, never an
+app-supplied RPC. The platform SDK must cover music, speech and the other
+tasks as well as chat; `ModelKind`'s picker union is not the task vocabulary.
 
 ### Resolve once, consent to exact work, record the result
 
@@ -118,21 +339,23 @@ compatible chat/tool model, does not require pinned dependency slots.
 
 Discovery can propose a runtime from structured Hub metadata (`library_name`,
 `pipeline_tag`, declared relationships), configuration files (`model_type`,
-`architectures`, quantization configuration, Diffusers `model_index.json`),
+`architectures`, quantization configuration, Diffusers `model_index.json` or
+`modular_model_index.json`),
 file headers/layouts and adapter manifests. The runtime catalogue must declare
 support for the actual pipeline/architecture, format, quantization and components
 on this host. A library tag, file extension or generic task is insufficient:
 one Diffusers build may support Music3 but not `QwenImage21Pipeline`; two GGUF
-models may require different forks. Host-owned declarative layout rules or a
-verified dependency recipe must establish the complete artifact graph. Preparing
-a plan never executes code fetched from the model or a missing runtime package.
+models may require different forks. Generic layout rules, resolved companion
+choices or a verified external dependency manifest must establish the complete
+artifact graph. Preparing a plan never executes code fetched from the model or
+a missing runtime package.
 
 Model-card prose and install snippets are explanatory evidence, never executable
 installation instructions. Do not infer a shell command, arbitrary `pip`
 dependency, `trust_remote_code` consent or a fork's compatibility from them.
 Custom code requires a named runtime package with checked publisher evidence
 and pinned artifacts. When metadata is incomplete or several runtimes fit,
-show the uncertainty and allow an explicit supported runtime/recipe selection;
+show the uncertainty and allow an explicit supported runtime/component selection;
 when none exists, explain the missing integration instead of promising that
 installing a similarly named library will make the model work.
 
@@ -191,9 +414,12 @@ sequenceDiagram
    artifact reuse, temporary disk demand and a memory estimate with assumptions.
    Runtime execution/probes requiring new code happen only after approval.
 3. The prepared plan pins all model and runtime digests, target endpoint,
-   requester endpoint, app ID and verified app-artifact digest, dependency slots,
-   selected variants, permissions and resource costs. It has a content hash and
-   expiry. No `main`, `latest` or mutable URL is executed after consent without
+   authenticated requester, selected variants, permissions and resource costs.
+   Its owner is explicit: an app owner pins the app ID, verified app-artifact
+   digest and dependency slots; a standalone owner names the user-library
+   installation. Standalone requests do not invent an app ID or app digest.
+   It has a content hash and expiry. No `main`, `latest` or mutable URL is
+   executed after consent without
    resolving and presenting another plan. A hash proves integrity, not trust in
    a publisher; provenance and execution authority remain separate checks.
 4. Same-device hearthp includes this exact plan in the app Install review. The
@@ -201,9 +427,10 @@ sequenceDiagram
    remote hearthp submits the plan for host approval, receives a pending request
    ID, and waits. The Server UI on the target device displays and approves that
    same hash. Its local decision endpoint is never on the iroh router.
-5. hearthd downloads, verifies, installs and probes the selected artifacts. Jobs
-   are durable, resumable and idempotent by requester/plan hash. Reconnection
-   observes the existing job rather than creating another approval or download.
+5. hearthd rechecks target-host requirements, then downloads, verifies, installs
+   and probes the selected artifacts. Jobs are durable, resumable and idempotent
+   by requester/plan hash. Reconnection observes the existing job rather than
+   creating another approval or download.
    No multi-minute HTTP request holds installation open.
 6. Success creates an **installation receipt**: exact artifacts and runtime,
    actual target endpoint, fulfilled app slots, approval reference, verified
@@ -220,6 +447,58 @@ filesystem, credentials or a generic process-control API. A third laptop used
 as the desktop surface does not change whether hearthp and hearthd are local
 to each other; the authenticated backend-to-backend transport establishes it.
 
+### One plan record, in the state it is in — decided 2026-09-21
+
+A plan is one JSON file, `<data>/inference/plans/<digest>.json`, written by
+atomic replacement as `engines.json` and `download-intents.json` are written
+today, and read whole at start. It holds what was prepared — the owner, the
+requester as the channel named it, the target, the pinned packages and model
+artifacts, the costs, the compatibility result, the expiry — and one `state`:
+`prepared`, `awaiting_approval`, `approved`, `installing`, `ready`, `failed`,
+`cancelled`, `denied` or `expired`, with the structured reason where there is
+one and the probe result once there is one. **The receipt is the record in
+`ready`.** There is no second document, no ledger, no separate approval store
+and no job table: the digest names the plan, the file is the state, and every
+surface reads it through `GET /local/plans` or the owner-scoped contract read.
+A corrupt file is a `failed` record with that reason, never an empty
+installation.
+
+| Transition                            | Rule                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| prepared → approved                   | Same-host: the authenticated local commit. Remote: the local Server decision, recorded before anything else moves                    |
+| prepared → awaiting_approval          | A remote submit; expiry runs from here, and a plan past it is `expired`                                                              |
+| approved → installing                 | Recheck the host requirements, then start the existing engine install and model pulls the plan names                                 |
+| installing → ready                    | Every named package installed and probed, every model `present`; the record takes the probe result in the same write                 |
+| installing → failed                   | The structured reason from the install or pull that failed; what landed stays for reuse, as a cancelled pull's part file stays today |
+| failed → installing                   | An explicit retry of the same digest; a changed set is a new plan                                                                    |
+| any → cancelled                       | The owner's cancel or the host's; the running pull is cancelled through its existing flag, and a late completion writes nothing      |
+| awaiting_approval → denied or expired | No effect on disk; a later attempt is a new plan                                                                                     |
+
+Downloads and installs are not a new machinery. A plan in `installing` asks
+the existing durable paths for their work — the engine install with its
+staging, checksum and publication, the model pull with its intent, part file
+and resume — and reads their state back. Restart resumes those paths as it
+does now; the plan record is re-read and follows them. A plan is idempotent by
+digest: a second submit, commit or retry of the same digest finds the same
+record, and the record says what it is doing. Expiry gates acceptance into
+`approved`; it never stops an accepted download halfway. Revocation of the
+requester's grant cancels its plans that are not `ready`. Record the transition
+before acknowledging it or emitting an event; an SSE frame is a notification,
+and the file is the state.
+
+Nothing is counted. A model or a package on the Server belongs to the library
+and is deleted only by a local act on the Server, which lists the plans that
+name it before it asks. An owner that no longer needs a plan — an app
+uninstalled, an Explore install the user discards — deletes its own record and
+nothing else; the artifacts stay in the library, as user-installed models do
+today. Reuse of an artifact already present reduces the plan's cost and never
+widens its set. A `ready` record is evidence of what was installed and probed,
+not a promise of free memory: load admission stays live, and a missing or
+corrupt file, a lost device or a failed later probe reports the specific reason
+on the row as it does now. The platform checks the record's state before it
+runs a dependent operation and never treats a stale copy as authority. Repair
+is a new plan through the same path; a record is never edited into `ready`.
+
 ### Lifetimes, updates and concurrency
 
 - Required dependencies leave the app visible with a specific setup state while
@@ -227,14 +506,29 @@ to each other; the authenticated backend-to-backend transport establishes it.
   operation. Optional dependency failures disable only their declared features.
   Declining an install does not silently select a different device or cloud API.
 - Shared artifacts and environments are keyed by immutable identity. Multiple
-  apps can reference them; uninstall releases references but does not remove
-  user-installed/shared models or files still used by another app or job.
+  apps can name them; uninstall deletes the app's plan records and removes no
+  model, package or file.
   Storage cleanup is a visible local-host action, never a remote delete grant.
-- Different runtime families, forks and versions can coexist. A receipt binds a
-  model instance to its runtime version instead of changing the global family
-  selection underneath other apps. Existing global selections remain user
-  defaults for unbound manual loads. Resource admission is centralized in
-  hearthd and accounts for all runtime processes and active jobs.
+- **A package nothing names is shown unused, never removed by itself —
+  decided 2026-09-21.** An app update whose new plan no longer names a package
+  — a fork merged upstream, say — replaces the app's plan records and leaves
+  the package installed. The Server reads its plan records and the `engine`
+  of every model record; a package none of them names and no default row
+  recommends shows **Unused** on its Runtime card, with its size and Remove.
+  The same badge marks a model no plan and no user act installed. No dialog
+  asks at update time, because updates apply themselves unattended (plan 13
+  D8) and a question nobody is there to answer is not consent; the client's
+  update notice names the package the Runtime page now marks unused. Remove
+  is the existing removal, refused while the package has active work.
+- Different runtime packages coexist because they are different packages. A
+  model record's `engine` names its package, `Engines.selected` keeps one
+  installed build per package, and a text package that is a server has its own
+  router child, so a Prism model and a stock GGUF are resident together on two
+  processes with no shared selection. A plan pins the package build it
+  resolved; a later build of that package is a new plan. Two builds of one
+  package resident at once has no caller and is Deferred with its trigger.
+  Resource admission stays in hearthd and counts every runtime process and
+  active job, whichever package runs it.
 - Host memory estimates are advisory until measured. Reserve GPU/RAM budgets,
   honor explicit parallel/exclusive policy and show queue reasons. If the chosen
   variant fails, report it and prepare another allowed variant for review; never
@@ -244,8 +538,8 @@ to each other; the authenticated backend-to-backend transport establishes it.
   approval. An existing fulfilled receipt can be reused without another install.
   App updates preserve the working app and binding until required new
   dependencies are fulfilled, then swap atomically.
-- Cancellation withdraws this request and releases its references. Shared
-  downloads needed by other approved requests continue. Revocation invalidates
+- Cancellation withdraws this plan. A pull another approved plan also names
+  continues for that plan. Revocation invalidates
   pending/uncommitted requests and the peer's access; partially fetched bytes
   remain inert. Running inference follows the existing revocation/cancellation
   policy. Disk-full, checksum, network, driver and probe failures remain distinct.
@@ -255,10 +549,12 @@ to each other; the authenticated backend-to-backend transport establishes it.
 
 ### Transport and authorization boundary
 
-Proposed contract operations are prepare, submit, read own request/receipt,
-subscribe to progress and cancel own request. Only a granted peer may propose;
-the server derives requester identity from the authenticated transport and
-checks ownership on every read/cancel. A remote app label is an attributed claim
+Proposed contract operations are prepare, submit, read own plan, subscribe to
+its progress, cancel own plan and delete own plan record. Deleting a record
+never deletes host files or stops another owner's plan. Only a granted peer may
+propose; the server derives requester identity from the authenticated
+transport and checks ownership on every read, cancel and delete.
+A remote app label is an attributed claim
 from that platform, not an independent authenticated principal. The server
 checks the app manifest/artifact digest and publisher evidence included in the
 plan rather than trusting caller-supplied consent facts.
@@ -278,47 +574,132 @@ The inference contract and the session/app API each take an explicit major
 change when their wire messages change, mirrored in Rust and TypeScript and
 rejected at handshake by older peers. No optional-field compatibility gates or
 parallel legacy provisioners are introduced. Approval and progress events use
-the existing authenticated SSE/iroh event paths and diagnostics IDs.
+the existing authenticated SSE/iroh machinery and diagnostics IDs. Host approval
+inbox events stay on the local administration stream. Remote status and progress
+are scoped to the authenticated request owner, not broadcast with all hosts'
+installation details on the shared model-control stream.
 
 ### Build order and manual acceptance
 
-1. **Contracts and resolver [agent].** Add schemas, validator, immutable plan and
-   receipt types, SDK slot declarations and publisher tooling. Manually prepare
-   a complete Music3 graph, a base-plus-LoRA graph, Qwen Image companions and a
-   Prism fork requirement. Missing assets, cycles and wrong kernels refuse with
-   no install side effect. Author manifests for these concrete cases first.
-2. **Runtime protocol [agent].** Run one existing native engine and the managed
-   Python worker through the external adapter protocol; port remaining families
-   and delete replaced dispatch branches. Demonstrate streaming, cancel, logs,
-   crash cleanup and two families running together on this Windows machine.
-3. **Local app provisioning [agent].** Integrate prepare/commit, resumable jobs,
-   receipts, app enablement and shared references with Marketplace adoption and
-   direct/dev installs. Reuse that path for standalone Explore/import requests,
-   missing-runtime reviews and user-library receipts. Verify an ordinary chat
-   app needs no pinned recipe and a standalone model can later fulfill an app
-   dependency. Manually install a small app into a clean data root;
-   interrupt/resume it, reuse a shared model, and uninstall one of two consumers.
-4. **Remote approval [agent].** Add the restricted proposal protocol and Server
-   inbox. Verify using two distinct endpoint identities/processes: a granted
-   peer cannot install before host approval; wrong hashes, replay, wrong owner,
-   expiry, disconnect and revoked grants cannot commit or expose secrets.
-   Verify the full experience on two physical machines before calling it done;
-   localhost simulation alone does not establish device or platform behavior.
-5. **Additional packages [agent].** Publish stock and forked llama.cpp packages,
-   adapter composition, MLX packages for Apple silicon and vLLM for supported
-   Linux hosts. WSL, if supported, is an explicit managed Linux execution target,
-   not represented as native Windows vLLM. Model-specific custom code ships as
-   a named package. Verify every claimed OS/backend on actual hardware; record
-   unavailable machines in `NOT-BUILT.md` without claiming validation.
-6. **Hardware selection and specialized apps [agent].** Exercise declared
-   equivalent variants on small/large hosts, Music3's low-memory configuration,
-   and a specialized app operation. Confirm receipts preserve exact choices,
-   estimates state uncertainty, app updates preserve the old working binding,
-   and concurrent workloads cannot bypass host resource policy.
+Every slice delivers one runnable path with its real callers, in the order a
+user meets them. No slice lands empty package interfaces, parallel replacement
+downloaders, compatibility readers or a default that disguises an unsupported
+configuration. Delete each superseded implementation in the slice that
+replaces it. Publishing a long runtime list is not proof of support.
+
+1. **Explore installs a runtime and a model [agent].** The resolver, the plan
+   record and the local review, with Explore as the first caller. `EngineSpec`
+   grows into the package manifest — publisher, digest, host requirements,
+   tasks, shape — and the contract gains the plan types, mirrored in Rust and
+   TypeScript. Selecting a model whose runtime is absent prepares **Install
+   runtime and download model**: the package, its origin and build, the model
+   variant and companions, the bytes to fetch and to store, the compatibility
+   result and the fit estimate. Approve starts the existing engine install and
+   model pull; the record reaches `ready` after the probe. Prepare on a clean
+   data root with no text runtime selected, on a model whose runtime is
+   installed, on a Diffusers repository whose pipeline the probe does not list,
+   and on a manifest that names a publisher other than Hearthscale: each
+   answers the exact plan or the exact refusal, and none writes a byte before
+   Approve. Interrupt a running plan at the pull, at the engine staging and at
+   the daemon; restart resumes it as pulls resume today and the record follows.
+   Cancel one and see its part file stay and its record say `cancelled`. No
+   per-model list, pipeline class or repository name enters hearthd.
+2. **An app declares what it needs [agent].** The manifest's inference slots,
+   their consented facts, the SDK schema and the packer check. hearthp reads the
+   verified manifest, asks the selected Server to prepare each slot, shows the
+   plan inside the app's Install review, commits it on Install through the
+   local plane, and enables the dependent task only when the record is
+   `ready`. The app stays visible with its setup state while a plan is
+   `installing`, `failed` or `cancelled`; an optional slot disables its own
+   feature and nothing else. Uninstall deletes the app's records and no file.
+   Install a small music app into a clean data root and see one review install
+   Diffusers and the model; install a second app that names the same model and
+   see the plan cost nothing new; uninstall one and see the model stay; verify
+   Ash, which declares only `agent.model`, installs with no plan at all, and
+   that a model installed from Explore in slice 1 fulfils a later app's slot
+   without a download.
+3. **Remote approval [agent].** The proposal over iroh and the Server's inbox.
+   A remote hearthp submits a prepared plan and shows “Waiting for approval on
+   <device>”; the inbox on the target shows the app or the library owner, the
+   requesting device, the runtime code, the model components, the costs and
+   the compatibility result, and approves or denies that digest through the
+   local plane. Verify with two distinct endpoint identities: a granted peer
+   cannot install before approval; a wrong digest, a replay, another owner's
+   record, an expired plan, a disconnect and a revoked grant each commit
+   nothing and expose nothing. Verify on two physical machines before calling
+   it done. Include a Windows desktop requesting a Linux-only package on a
+   Linux Server: approval installs it there and no Windows copy exists; the
+   same package asked of a Windows Server explains the requirement before
+   approval. Change the target and see the plan prepared again.
+4. **Two shapes, five families [agent].** Declare the shape on every package
+   and move each family to it in its own commit, deleting that family's spawn
+   branch in the same commit: llama.cpp as the server shape it already is;
+   `sd-cli`, `whisper-cli`, sherpa-onnx and the Diffusers worker as the job
+   shape, with the Diffusers request file and stdout lines as the one job
+   protocol. After each move, run the family's real path — a chat turn with
+   Stop pressed mid-stream, a render cancelled mid-way, a transcription, a
+   speech synthesis, a music piece — and confirm the lease, the gate, the
+   log relay, the failure reason and shutdown behave as the reviewed daemon
+   did. End with two families running together on this Windows machine and
+   `Task Manager` showing no orphan after a hard kill.
+5. **New packages [agent].** Prism's llama.cpp fork as its own server package,
+   with a Prism model's `engine` naming it and a stock GGUF resident on stock
+   llama.cpp beside it; vLLM for supported Linux hosts as a managed-Python
+   server package, prepared from Windows and installed on a Linux Server under
+   slice 3; MLX for Apple silicon as a managed-Python server package, which
+   Simon verifies on his Mac. WSL, if supported, is an explicit managed Linux
+   target, not native Windows vLLM. Adapter composition and model-specific
+   custom code each ship as a named package when a model in the acceptance set
+   needs them. Verify every claimed OS and backend on actual hardware; record
+   the machines this cannot reach in `NOT-BUILT.md` without claiming them.
+6. **Hardware variants and updates [agent].** Exercise declared equivalent
+   variants on a small and a large host and Music3's low-memory configuration.
+   Confirm a `ready` record keeps its exact choices, the estimate states its
+   uncertainty, an app update keeps the working app and record until the new
+   plan is `ready`, and concurrent work cannot pass the host's admission.
 
 Every slice keeps the existing install/inference path working and updates
 `NOT-BUILT.md` with actual manual evidence. No programmatic test suites are added.
 Universal discovery does not promise every model runs on every OS or GPU.
+
+### What earlier sections of this plan say that these decisions supersede
+
+The sections below this one are the record of what was decided and built from
+2026-09-05 on, and they are not rewritten. Where one of them contradicts the
+2026-09-20 and 2026-09-21 decisions above, this list names the sentence and
+what stands in its place; a sentence not listed here still binds.
+
+- **What we copy, MLX row** — _"Everything, at launch. Decided 2026-09-05: no
+  MLX at launch"_, and the Deferred row that allowed only a Rust binding over
+  `mlx-c`. Diffusers already ships as a managed Python environment
+  (2026-09-20), so a managed-Python server package for `mlx_lm.server` is the
+  route, in slice 5 above, verified on Simon's Mac. Deferred's datacenter row
+  (vLLM, SGLang) goes the same way: vLLM is a Linux server package in slice 5.
+- **D1** — _"`hearthd` has no runtime probe"_ stands for Ollama and LM Studio,
+  which remain plan 02's. It does not stand for packages: hearthd surveys and
+  probes every package it installs.
+- **D4** — _"Runtime families are trusted adapters in `hearthd`; downloadable
+  release records are data"_ and _"Adding a family requires a trusted
+  adapter"_. A runtime is a package with a declared shape; adding one is a
+  catalogue manifest and, where the shape needs it, a locked environment. The
+  family branches in the daemon are deleted by slice 4.
+- **D5** — _"Which engine runs a discovered file is decided by its name and
+  extension, and by nothing else"_. Superseded on 2026-09-20 by task, tags,
+  architecture metadata and asset roles, and by the package's declared
+  tasks, formats and probed pipelines above.
+- **D6** — _"`role` is a closed set of four"_. Contract majors 3 and 4 carry
+  the roles the Server serves — text, vision, utility, image, music, speech,
+  transcription, embedding, reranking and draft — and the task vocabulary is
+  the contract's.
+- **D7's local plane table** names the routes of 2026-09-06. The plane has
+  since gained settings, packs, import, companions, relations, logs and the
+  previews; `server.rs` is the record of what it serves, and this section adds
+  `GET /local/plans`, the approve and deny routes and the inbox frame.
+- **D8's first paragraph** — the twelve-field ceiling, already superseded on
+  2026-09-20 by **Server model controls and downloadable runtimes**.
+- **Slice 14's** _"Metal through llama.cpp and no MLX"_ — both are installed
+  on Apple silicon by default (D4, 2026-09-21); GGUF runs on llama.cpp Metal
+  and MLX repositories run on MLX, so neither is chosen over the other.
 
 Primary references: [Hub relationships](https://huggingface.co/docs/hub/model-cards#specifying-a-base-model),
 [PEFT composition](https://huggingface.co/docs/peft/main/en/developer_guides/lora),
@@ -1014,6 +1395,20 @@ The initial recommendations are:
 | Windows arm64 | llama.cpp CPU       | No recommended image build  |
 | macOS arm64   | llama.cpp Metal     | stable-diffusion.cpp Metal  |
 | Linux x64     | llama.cpp Vulkan    | stable-diffusion.cpp Vulkan |
+
+**MLX and vLLM are installed by default where they run — decided 2026-09-21.**
+Once slice 5 of the runtime-extension section publishes them, MLX is a default
+package on macOS arm64, and vLLM is a default package on Linux x64 when the
+host survey finds an NVIDIA GPU with a driver vLLM's manifest accepts; a Linux
+host without one is offered vLLM in Runtime and downloads nothing for it. A
+default row's condition is the package's own host requirement, so
+`engine-set.json` gains no second rule. Installed by default does not mean
+selected over llama.cpp: a model's format names its package — GGUF runs on
+llama.cpp, an MLX repository on MLX, a Transformers safetensors repository on
+vLLM — so the two never compete for one model, and Explore offers the
+quantisation that matches the runtime the host has. The vLLM environment is
+several gigabytes; the first-boot install shows it as its own row with its
+bytes, and the Server installs it after the smaller defaults.
 
 Runtime refresh discovers additional compatible upstream builds, including
 whisper.cpp transcription and sherpa-onnx transcription and speech synthesis.
@@ -2530,13 +2925,11 @@ what changes on that page is category 02's, not this plan's.
 | Left out                                                                                                              | Trigger that brings it back                                                                                                                                                                                                                                                                                                                                  |
 | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Client voice dictation**                                                                                            | A composer microphone/capture flow and a listening evaluation on representative recordings. The Server transcription engines and route are implemented under the 2026-09-20 decision.                                                                                                                                                                        |
-| **MLX on Apple silicon**                                                                                              | A measured win over llama.cpp's Metal backend on a Mac in the reference set, prefill included. Shipping a Python runtime inside the app to reach `mlx_lm.server` is not acceptable; a Rust binding over `mlx-c` is the only route.                                                                                                                           |
 | **macOS x64 and Linux arm64**                                                                                         | A user who asks on hardware we can verify on. The Metal engine is arm64-only, so an Intel Mac would run on CPU alone; an arm64 Linux desktop is not a machine this product is built for, though llama.cpp publishes assets for it.                                                                                                                           |
 | **Video generation**                                                                                                  | A reference machine that renders a five-second clip in under two minutes, plus a queued job surface with progress and cancel. The engine can already do it; no launch bundle carries a model.                                                                                                                                                                |
 | **Hands-free conversation**                                                                                           | Client dictation shipped and a hardware tier that answers inside the conversational budget. Server speech synthesis through sherpa-onnx and `/v1/audio/speech` are implemented; semantic turn detection and client orchestration are separate.                                                                                                               |
 | **Multiple loaded instances of one model**                                                                            | Two consumers needing different load configs for the same weights. LM Studio's `loaded_instances` array is the shape to adopt; one slot per model is simpler and probably right.                                                                                                                                                                             |
 | **A Hearthscale cloud row among the enable card's candidates**, for the machine that cannot run the capability itself | Pricing decided and plan 03's account able to mint a key; the endpoint itself is plan 02's Deferred. The candidates are catalogue rows already (D13), so a hosted row costs one more row in the merged catalogue and no new surface.                                                                                                                         |
-| **A datacenter engine (vLLM, SGLang)**                                                                                | The enterprise GPU-server shape, which is a different product.                                                                                                                                                                                                                                                                                               |
 | **`model.yaml` / modelyaml.org adoption**                                                                             | The LM Studio catalogue becoming worth consuming directly, and the spec leaving Draft.                                                                                                                                                                                                                                                                       |
 | **Per-app _load settings_ for a model**                                                                               | Two apps that disagree about how one model is loaded — a context length, an offload. Which model an app uses is not deferred and not this: the app declares a requirement, the resolver picks a row, and its settings page holds the choice (D13). Load settings are one resident instance's, so two apps disagreeing needs a product answer about who wins. |
 | **Parakeet for transcription**                                                                                        | A decision that CC-BY-4.0 attribution in an about screen is acceptable.                                                                                                                                                                                                                                                                                      |

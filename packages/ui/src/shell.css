@@ -5901,25 +5901,25 @@ a.hs-docs-card:hover {
   min-width: 0;
 }
 .hs-model-runtime-label h3 {
-  margin: 0 0 3px;
+  margin: 0;
   color: var(--text);
-  font-size: var(--fs-md);
-  font-weight: var(--fw-med);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semi);
 }
-.hs-model-runtime-label > span,
 .hs-model-runtime-status {
   color: var(--dim);
   font-size: var(--fs-sm);
 }
 .hs-model-runtime-controls {
   display: grid;
-  grid-template-columns: minmax(120px, 1fr) minmax(150px, 1.35fr);
+  grid-template-columns: minmax(110px, 0.6fr) minmax(0, 2fr);
   gap: 12px;
 }
 .hs-model-runtime-control {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
   min-width: 0;
 }
 .hs-model-runtime-control > span:first-child {
@@ -5933,15 +5933,17 @@ a.hs-docs-card:hover {
 }
 .hs-model-runtime-control .hs-select {
   width: 100%;
+  height: 100%;
+  min-height: 30px;
+  padding-block: 5px;
+  white-space: normal;
+  text-align: left;
   justify-content: space-between;
 }
 @container (max-width: 470px) {
   .hs-model-runtime-controls {
     grid-template-columns: 1fr;
     gap: 8px;
-  }
-  .hs-model-runtime-control > span:first-child {
-    width: 86px;
   }
 }
 .hs-model-fit {

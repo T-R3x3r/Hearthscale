@@ -14,8 +14,10 @@ host's behalf. Plan 01's **Runtime extensions and app inference dependencies**
 defines the proposed prepared-plan and receipt protocol; plan 13 integrates it
 with app adoption. These provisioning operations are not yet implemented.
 
-Approval binds the authenticated requesting endpoint, target endpoint, verified
-app artifact, immutable runtime/model graph, resource cost and permissions.
+Approval binds the authenticated requester, target endpoint, explicit owner,
+immutable runtime/model graph, resource cost and permissions. An app owner also
+pins its verified app artifact and dependency slots; a standalone installation
+has a user-library owner without an invented app identity.
 Changed digests or permissions require a fresh plan. The granted iroh peer may
 submit/read/cancel its own proposal; approve/deny is local administration only.
 The proposal carries attributed app identity, not a newly trusted remote app
@@ -32,6 +34,20 @@ installations, including updates, always return to the host's approval inbox.
 Nothing here exposes remote filesystem paths, commands, keychain operations or
 the existing `/local/*` router. Declining, disconnecting or allowing a request
 to expire cannot be interpreted as approval.
+
+**Event integration — reviewed 2026-09-21.** The approval inbox uses the local
+administration event stream. Remote provisioning progress is filtered by the
+authenticated request owner; the existing shared model-control broadcast must
+not disclose another request's installation or approval details.
+
+**Durable approval boundary — decided 2026-09-21.** Plan 01's plan record
+takes the approval as a state transition, written before any installation
+effect; the record is the approval store and the UI is not. Approval expiry
+gates acceptance, not completion of an already accepted large download;
+revocation and cancellation still stop work that is not `ready`. The transition
+into `ready` reads the record's current state first, so a late worker cannot
+publish after a cancellation. Reconnection reads the record and never
+interprets a missing event as an approval, denial or a second request.
 
 Standalone model installs follow the same boundary. Explore can prepare a
 runtime-and-model plan without an app, owned by the user's model library.

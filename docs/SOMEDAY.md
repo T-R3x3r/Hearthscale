@@ -182,11 +182,13 @@ worth controlling from a phone.
 Owned by the inference project when it resumes; recorded here so the options
 and their triggers are not lost.
 
-**Datacenter engines** (vLLM, SGLang) for the enterprise GPU-server shape
-only; **MLX** on Apple Silicon if it measurably beats llama.cpp's Metal
-backend on the mid tier's reference machine; a **1–4B thin-laptop tier** if
-demand shows up; **detecting and tunneling existing runtimes** (Ollama, LM
-Studio) rather than shipping our own engine.
+**vLLM** on Linux and **MLX** on Apple silicon are runtime packages in plan
+01's build order (2026-09-21), no longer deferred; MLX becomes the Apple
+silicon default only if it measurably beats llama.cpp's Metal backend, prefill
+included, on a Mac in the reference set. **SGLang** waits for a user on a GPU
+server who asks for it. A **1–4B thin-laptop tier** if demand shows up;
+**detecting and tunneling existing runtimes** (Ollama, LM Studio) rather than
+shipping our own engine.
 
 ## Release engineering
 

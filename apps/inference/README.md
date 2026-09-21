@@ -59,6 +59,11 @@ published SHA-256 digests, unpack into a staging directory and inspect the
 executable before it can be selected. Removing a selected build clears that
 selection; restarting does not reinstall it.
 
+The Runtime page names each engine directly and reads task/format chips from
+its engine row. Build labels combine the backend, runtime, OS, architecture and
+exact build ID; CUDA/ROCm versions come from the verified asset name or catalogue
+variant, not from the host driver. The current rows carry no release date.
+
 - llama.cpp runs in router mode, with one managed child per loaded text,
   vision, embedding or reranking model. `hearthd` owns loading, idle expiry, pinning and eviction.
   Typed model settings become supported runtime options and generation

@@ -7,17 +7,24 @@ Open **Runtime** in Hearthscale Server. A runtime is the program that runs a mod
 
 ## Choose a runtime
 
-Server manages these runtime families:
+Each card is named for a runtime. Its **Tasks** chips describe what it can do;
+**Formats** describe model files or repository layouts it accepts. Several
+runtimes can support the same task or format.
 
-| Family                    | Engine               | Supported work                                                            |
-| ------------------------- | -------------------- | ------------------------------------------------------------------------- |
-| Language, vision & search | llama.cpp            | GGUF chat, reasoning, vision, embedding and reranking models.             |
-| Image generation          | stable-diffusion.cpp | Supported diffusion checkpoints and complete component bundles.           |
-| Transcription             | whisper.cpp          | Whisper GGML models.                                                      |
-| Speech                    | sherpa-onnx          | Whisper ONNX transcription and supported Kokoro or VITS voices.           |
-| Music generation          | Diffusers            | Modular text-to-audio pipelines on Windows or Linux x64 with NVIDIA CUDA. |
+| Runtime              | Supported work                                                            |
+| -------------------- | ------------------------------------------------------------------------- |
+| llama.cpp            | GGUF chat, reasoning, vision, embedding and reranking models.             |
+| stable-diffusion.cpp | Supported diffusion checkpoints and complete component bundles.           |
+| whisper.cpp          | Whisper GGML models.                                                      |
+| sherpa-onnx          | Whisper ONNX transcription and supported Kokoro or VITS voices.           |
+| Diffusers            | Modular text-to-audio pipelines on Windows or Linux x64 with NVIDIA CUDA. |
 
 Choose **Check for updates** to read release information from the engines' upstream repositories. **Acceleration** selects a backend, such as CPU or Vulkan; **Build** selects a release. Choices depend on your operating system, architecture and available upstream packages.
+
+Build names include the acceleration variant, runtime, operating system,
+architecture and release identifier, for example **CUDA 12.4 llama.cpp (Windows
+x64), b10825**. The CUDA version describes that build's packages, not your
+installed GPU driver. Release identifiers follow the upstream project's naming.
 
 Choose **Install** to download a build. Server checks its published SHA-256 before installing it. Choose **Use this build** to activate an installed, compatible build for that family. Each family has its own selection, so installing a speech runtime does not replace the language runtime.
 

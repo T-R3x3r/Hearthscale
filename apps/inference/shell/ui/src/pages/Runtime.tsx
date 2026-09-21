@@ -14,6 +14,7 @@ import { get, patch, post } from '../daemon.ts';
 import {
   formatLabel,
   gb,
+  roleLabel,
   type DaemonSettings,
   type EngineRow,
   type EngineSet,
@@ -21,15 +22,37 @@ import {
 } from '../types.ts';
 
 const key = (engine: EngineRow) => `${engine.name}@${engine.build}`;
-const FAMILIES: Record<string, string> = {
-  'llama.cpp': 'Language, vision & search',
-  'stable-diffusion.cpp': 'Image generation',
-  'whisper.cpp': 'Transcription',
-  'sherpa-onnx': 'Speech recognition & synthesis',
-  diffusers: 'Music generation',
-};
+const runtimeName = (engine: string) => (engine === 'diffusers' ? 'Diffusers' : engine);
 const backend = (engine: EngineRow) =>
-  engine.gpu.framework === 'none' ? 'CPU' : engine.gpu.framework.toUpperCase();
+  ({ cpu: 'CPU', none: 'CPU', cuda: 'CUDA', vulkan: 'Vulkan', metal: 'Metal', rocm: 'ROCm' })[
+    engine.gpu.framework.toLowerCase()
+  ] ?? engine.gpu.framework;
+
+function buildLabel(engine: EngineRow): string {
+  let acceleration = backend(engine);
+  if (acceleration === 'CUDA' || acceleration === 'ROCm') {
+    const names = [
+      ...engine.assets.map((asset) => new URL(asset.url).pathname.split('/').at(-1) ?? ''),
+      engine.name,
+    ];
+    const pattern =
+      acceleration === 'CUDA'
+        ? /(?:cuda[-_]?|cu)(\d+(?:\.\d+)*)(?=[-_.]|$)/i
+        : /rocm[-_]?(\d+(?:\.\d+)*)(?=[-_.]|$)/i;
+    const version = names.map((name) => pattern.exec(name)?.[1]).find(Boolean);
+    if (version) {
+      const readable =
+        acceleration === 'CUDA' && /^\d{3}$/.test(version)
+          ? `${version.slice(0, -1)}.${version.slice(-1)}`
+          : version;
+      acceleration += ` ${readable}`;
+    }
+  }
+  const os =
+    { win32: 'Windows', darwin: 'macOS', linux: 'Linux' }[engine.platform] ?? engine.platform;
+  const arch = engine.cpu.arch === 'arm64' ? 'ARM64' : engine.cpu.arch;
+  return `${acceleration} ${runtimeName(engine.engine)} (${os} ${arch}), ${engine.build}`;
+}
 
 export function RuntimePage({
   host,
@@ -88,7 +111,8 @@ export function RuntimePage({
         Runtimes
       </SettingsSection>
       <p className="hs-model-settings-note">
-        Choose a runtime for each kind of model. Builds download when you install them.
+        Each runtime runs the tasks and model formats listed on its card. Choose an acceleration
+        method and a build for this computer.
       </p>
       {failure && (
         <p className="hs-model-error" role="alert">
@@ -122,7 +146,7 @@ export function RuntimePage({
         const selected = current && chosen === engines.selected[kind];
         const installing = current?.installing;
         const wrongPlatform = current?.status.state === 'incompatiblePlatform';
-        const name = FAMILIES[kind] ?? kind;
+        const name = runtimeName(kind);
         const metadata = current ?? rows[0]!;
         const pickBackend = (framework: string) => {
           const choices = rows.filter((engine) => engine.gpu.framework === framework);
@@ -141,7 +165,10 @@ export function RuntimePage({
           <ModelRuntimeRow
             key={kind}
             name={name}
-            detail={`${kind} · ${metadata.formats.map(formatLabel).join(' / ')}`}
+            facts={[
+              { label: 'Tasks', values: metadata.roles.map(roleLabel) },
+              { label: 'Formats', values: metadata.formats.map(formatLabel) },
+            ]}
             status={
               current
                 ? installing
@@ -197,9 +224,9 @@ export function RuntimePage({
                     placeholder="Choose a build"
                     options={available.map((engine) => ({
                       value: key(engine),
-                      label: engine.build,
+                      label: buildLabel(engine),
                       disabled: engine.status.state === 'incompatiblePlatform' && !engine.installed,
-                      sub: `${engine.cpu.arch} · ${
+                      sub:
                         engine.status.state === 'incompatiblePlatform'
                           ? (engine.status.reason ?? 'Not compatible with this computer')
                           : key(engine) === engines.selected[kind] && engine.installed
@@ -208,8 +235,7 @@ export function RuntimePage({
                               ? 'Installed'
                               : engine.engine === 'diffusers'
                                 ? 'Download Python & CUDA packages'
-                                : `Download ${gb(engine.fetchBytes)}`
-                      }`,
+                                : `Download ${gb(engine.fetchBytes)}`,
                     }))}
                     onPick={(value) => setPicks((previous) => ({ ...previous, [kind]: value }))}
                   />
@@ -257,7 +283,7 @@ export function RuntimePage({
                               ? 'Installing…'
                               : current.engine === 'diffusers'
                                 ? 'Install Python & CUDA packages'
-                                : `Install · ${gb(current.fetchBytes)}`
+                                : `Install (${gb(current.fetchBytes)})`
                           }
                           disabled={pending !== null || wrongPlatform}
                           onClick={() =>

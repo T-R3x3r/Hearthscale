@@ -1,5 +1,82 @@
 # Hearthscale — the open questions (2026-09-06)
 
+## Default runtimes and unused packages — 2026-09-21
+
+**Decided 2026-09-21.** Simon: MLX and vLLM are common enough to be installed
+by default. Plan 01 D4: MLX is a default package on macOS arm64, and vLLM on
+Linux x64 when the survey finds an NVIDIA GPU its manifest accepts; the
+condition is the package's own host requirement. A model's format names its
+package, so llama.cpp and MLX never compete for one model. Asked what happens
+to a runtime an app no longer needs after an update: nothing is removed by
+itself and no dialog asks at update time; the Runtime card shows **Unused**
+with Remove once no plan record, model record or default row names it, and
+the client's update notice names it. Plan 01, **Lifetimes, updates and
+concurrency**.
+
+## Runtime extensions cut to the daemon's own shape — 2026-09-21
+
+**Decided 2026-09-21.** Plan 01's runtime-extension section was reviewed
+against the daemon at `61c81d18` and reduced to what the code already is.
+Four decisions, each recorded in the plan under its own dated heading:
+
+- **Two execution shapes, no adapter protocol.** A package is a _server_
+  (started on loopback with a secret, speaks OpenAI HTTP, as llama.cpp's
+  router does today and as vLLM and `mlx_lm.server` do upstream) or a _job_
+  (one process per request, request file in, output file and JSON-lines
+  progress out, as `sd-cli`, whisper, sherpa-onnx and the Diffusers worker
+  are today). The framed pipe protocol of the 2026-09-20 draft would have
+  wrapped an HTTP server in a second protocol for no caller; it is not built.
+- **Package trust is per publisher.** The catalogue lists Hearthscale-published
+  packages only, run under the existing process supervision. Another
+  publisher is admitted when an enforceable, host-owned execution policy
+  exists and is verified on each OS; that is the trigger, not a slice. The
+  draft's requirement to sandbox in the first adapter slice would have either
+  blocked the five shipped families on Windows or landed enforcement no
+  package needed.
+- **One plan record, and the receipt is its `ready` state.** A JSON file per
+  plan digest, written by atomic replacement, whose `state` moves through
+  prepared, awaiting approval, approved, installing, ready, failed, cancelled,
+  denied and expired. Downloads and engine installs stay in the durable paths
+  they have; nothing is reference-counted; uninstall deletes the owner's
+  records and no file. The draft's ledger, receipt documents, owner references
+  and digest-ordered artifact locks are not built.
+- **Forks are packages, not instance identity.** A model's `engine` names its
+  package; a server package has its own router child; Prism's fork and stock
+  llama.cpp are resident together as two packages. Two builds of one package at
+  once has no caller and is Deferred.
+
+The build order now starts with Explore's **Install runtime and download
+model** on this machine, then app slots, then remote approval, then the move
+of the five families to their shapes, then Prism, vLLM and MLX as packages.
+MLX as a managed-Python server package reverses the 2026-09-05 "no MLX at
+launch" and its Rust-binding-only condition, because Diffusers already ships a
+managed Python environment; vLLM leaves Deferred for the same reason. The plan
+lists the earlier sentences this supersedes. Two gaps stay open for slice 1:
+host facts without a text runtime, and the byte cost of a locked Python
+environment. This pass changes plans only.
+
+## Target Server determines runtime compatibility — 2026-09-21
+
+Confirmed: OS-specific runtime packages are supported by the extension plan.
+The selected hearthd detects and checks its own OS, CPU architecture, accelerator
+and package requirements before installation; the desktop/platform OS does not
+restrict a remote Server's choices. A Windows desktop/platform can request vLLM
+on a compatible Linux Server, with the additional installation approval in that
+Server's UI. Package/build manifests declare supported environments; unknown or
+unsupported requirements block installation with an explanation. Plan 01 owns
+the automatic matching, target binding, recheck and runtime probe. This updates
+the plan only; the extension/provisioning implementation remains unbuilt.
+
+## Runtime identity and readable builds — 2026-09-21
+
+Confirmed: runtime names must be prominent, with their supported tasks and
+formats shown separately in shared chips and no dot separators. Build selectors
+identify the acceleration variant, runtime, host and release rather than an
+isolated build number. Plan 01 places future automatically provisioned packages
+on this same page, one card per runtime package; overlapping tasks do not merge
+llama.cpp, vLLM or MLX. Upstream release dates require actual catalogue metadata,
+which the current engine rows do not carry. The extension system remains planned.
+
 ## No model recipes in the Server — 2026-09-20
 
 **2026-09-20 — No model recipes in the Server.** Decided: the daemon carries
