@@ -21,6 +21,8 @@ runtimes can support the same task or format.
 
 Choose **Check for updates** to read release information from the engines' upstream repositories. **Acceleration** selects a backend, such as CPU or Vulkan; **Build** selects a release. Choices depend on your operating system, architecture and available upstream packages.
 
+A fork of a runtime, such as a llama.cpp build that reads a quantization the upstream does not, is added on the runtime's card: enter the fork's GitHub repository as **owner/name** under **Forks** and choose **Add**. Server reads the repository's releases with the runtime's layout and lists the builds for your computer in **Build**, each marked with its source. A repository whose releases do not have the runtime's layout is refused. Remove a fork to drop the builds you did not install; installed builds stay until you remove them. One build runs at a time, so choosing a fork's build runs every model of that runtime on it.
+
 Build names include the acceleration variant, runtime, operating system,
 architecture and release identifier, for example **CUDA 12.4 llama.cpp (Windows
 x64), b10825**. The CUDA version describes that build's packages, not your

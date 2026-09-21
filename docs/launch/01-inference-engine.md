@@ -214,20 +214,30 @@ regardless of the OS of the desktop displaying the app-install request.
 | Desktop / shared UI                     | App installation preview and dependency status; device identity and progress are shown even when the inference host is elsewhere                                               |
 | Marketplace / publisher tools           | Validate and disclose dependency facts; distribute immutable manifests and runtime artifacts using the existing release/provenance machinery                                   |
 
-A **runtime package** has a namespaced publisher/id, a package version, an
-immutable digest, upstream origin, supported host requirements as defined
-above, supported tasks/formats/architectures/quantization schemes, adapter
-composition features and one execution shape. It names exact executable
-artifacts or a complete hashed Python dependency lock and worker artifact. A
-fork has its own identity: Prism's llama.cpp is not another stock llama.cpp
-build merely because both accept GGUF, and a model record's `engine` names the
-package, so a Prism model runs on Prism's package while a stock GGUF runs on
-stock llama.cpp beside it. Discovery reads versioned manifests from a runtime
-catalogue; adding a supported package does not require a Server release. Today
-`EngineSpec` already carries name, family, build, platform, architecture,
-accelerator, formats, roles and checksummed assets; the package manifest is
-that record grown by publisher, digest, host requirements, tasks and shape, not
-a second record beside it.
+A **runtime family** is one of the runtimes Hearthscale curates, one per
+major model type: llama.cpp for GGUF, stable-diffusion.cpp for image and
+video checkpoints, whisper.cpp and sherpa-onnx for speech, Diffusers for the
+pipelines it exports, vLLM and MLX for the hosts that carry them. The daemon
+knows how to start and speak to each family; that knowledge is code, and a
+runtime of a new kind arrives in a Hearthscale release. A **build** is one
+release of a family for one host and acceleration, an `EngineSpec` row:
+name, family, shape, build tag, the GitHub repository whose release carries
+it, platform, architecture, accelerator, formats, roles and checksummed
+assets. The shipped engine set names the upstream repository of each family
+and one pinned build per host; **Check for updates** reads each repository's
+releases into more rows. A **fork** of a family is not a family: its
+releases have the family's layout and its binary speaks the family's
+protocol, so it is one more source of builds for that family. The user adds
+a fork on the family's Runtime card by naming its GitHub repository; the
+daemon reads the repository's releases with the family's layout rules,
+refuses a repository in which no release has that layout, and lists the
+builds it found in the family's build dropdown, each labelled with the
+repository it came from. A fork's build is selected, installed, removed and
+updated exactly as an upstream build is, and a plan record pins it as it
+pins any build. A model record's `engine` names the family, never a build.
+There is no runtime manifest, no package catalogue beyond the engine set,
+and no install of a runtime the daemon does not know (decided 2026-09-21,
+replacing the fork-as-package decision of the same day).
 
 That independence applies within the supported manifest major, the two
 execution shapes and the contract's task vocabulary. A new task or permission
@@ -520,15 +530,16 @@ is a new plan through the same path; a record is never edited into `ready`.
   D8) and a question nobody is there to answer is not consent; the client's
   update notice names the package the Runtime page now marks unused. Remove
   is the existing removal, refused while the package has active work.
-- Different runtime packages coexist because they are different packages. A
-  model record's `engine` names its package, `Engines.selected` keeps one
-  installed build per package, and a text package that is a server has its own
-  router child, so a Prism model and a stock GGUF are resident together on two
-  processes with no shared selection. A plan pins the package build it
-  resolved; a later build of that package is a new plan. Two builds of one
-  package resident at once has no caller and is Deferred with its trigger.
-  Resource admission stays in hearthd and counts every runtime process and
-  active job, whichever package runs it.
+- Runtime families coexist because they are different families. A model
+  record's `engine` names its family, `Engines.selected` keeps one installed
+  build per family, and a server family has its own router child, so a GGUF
+  and a vLLM model are resident together on two processes. One family runs
+  one build at a time: selecting a fork's build runs every model of the
+  family on it, which holds because a fork's binary is a superset of the
+  upstream's, and a model that only the fork reads runs while the fork's
+  build is selected. A plan pins the build it resolved; a later build is a
+  new plan. Resource admission stays in hearthd and counts every runtime
+  process and active job, whichever family runs it.
 - Host memory estimates are advisory until measured. Reserve GPU/RAM budgets,
   honor explicit parallel/exclusive policy and show queue reasons. If the chosen
   variant fails, report it and prepare another allowed variant for review; never
@@ -642,16 +653,19 @@ replaces it. Publishing a long runtime list is not proof of support.
    log relay, the failure reason and shutdown behave as the reviewed daemon
    did. End with two families running together on this Windows machine and
    `Task Manager` showing no orphan after a hard kill.
-5. **New packages [agent].** Prism's llama.cpp fork as its own server package,
-   with a Prism model's `engine` naming it and a stock GGUF resident on stock
-   llama.cpp beside it; vLLM for supported Linux hosts as a managed-Python
-   server package, prepared from Windows and installed on a Linux Server under
-   slice 3; MLX for Apple silicon as a managed-Python server package, which
-   Simon verifies on his Mac. WSL, if supported, is an explicit managed Linux
-   target, not native Windows vLLM. Adapter composition and model-specific
-   custom code each ship as a named package when a model in the acceptance set
-   needs them. Verify every claimed OS and backend on actual hardware; record
-   the machines this cannot reach in `NOT-BUILT.md` without claiming them.
+5. **Forks and new families [agent].** Every row names the repository its
+   release comes from, the catalogue refresh reads each family's repositories,
+   and the Runtime card takes a fork's repository and lists its builds in the
+   family's dropdown, labelled with their source; verified by adding Prism's
+   llama.cpp repository as a fork, installing its Vulkan build, and running a
+   PQ2_0 file on it beside the stock builds in the same dropdown. vLLM for
+   supported Linux hosts as a managed-Python server family, prepared from
+   Windows and installed on a Linux Server under slice 3; MLX for Apple
+   silicon as a managed-Python server family, which Simon verifies on his
+   Mac. WSL, if supported, is an explicit managed Linux target, not native
+   Windows vLLM. Verify every claimed OS and backend on actual hardware;
+   record the machines this cannot reach in `NOT-BUILT.md` without claiming
+   them.
 6. **Hardware variants and updates [agent].** Exercise declared equivalent
    variants on a small and a large host and Music3's low-memory configuration.
    Confirm a `ready` record keeps its exact choices, the estimate states its
@@ -920,10 +934,12 @@ started during the retry interval is attached instead of duplicated. Quitting
 the desktop prevents a pending launch from starting afterward.
 
 Runtime families are trusted adapters in `hearthd`; downloadable release records
-are data. The Runtime page fetches upstream release metadata for these adapters,
-offers compatible platform/backend/build choices in dropdowns, downloads optional
-builds on request, verifies the published SHA-256 and records installed builds and the
-selection independently of the application version. The embedded engine set
+are data. The Runtime page fetches release metadata from each family's
+repositories, the upstream one the engine set names and the forks the user
+added on the card, offers compatible platform/backend/build choices in
+dropdowns, downloads optional builds on request, verifies the published
+SHA-256 and records installed builds and the selection independently of the
+application version. The embedded engine set
 provides initial recommendations, installed automatically on first boot when
 the selected default runtimes are missing. Refresh errors remain visible and leave the
 last successfully read catalogue identifiable. An installed build is retained

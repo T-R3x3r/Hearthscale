@@ -1,19 +1,12 @@
-//! The downloadable runtime builds: the four native engines' newest
-//! GitHub releases, read for the assets of this host, and the managed
-//! Python runtime's pinned uv, each as an engine row with its checksum.
+//! The downloadable runtime builds: each native family's newest GitHub
+//! releases, from its upstream repository and the forks the user added,
+//! read for the assets of this host, and the managed Python runtime's
+//! pinned uv, each as an engine row with its checksum.
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::engines::{release_repo, Asset, Cpu, EngineSpec, Gpu};
-
-const NATIVE: [&str; 5] = [
-    "llama.cpp",
-    "prism-llama.cpp",
-    "stable-diffusion.cpp",
-    "whisper.cpp",
-    "sherpa-onnx",
-];
+use crate::engines::{Asset, Cpu, EngineSpec, Gpu};
 
 #[derive(Deserialize)]
 struct Release {
@@ -48,19 +41,21 @@ pub struct RefreshSummary {
     pub failures: Vec<CatalogFailure>,
 }
 
-pub async fn discover(client: &reqwest::Client) -> CatalogRefresh {
-    let futures = NATIVE.into_iter().map(|engine| async move {
-        let repo = release_repo(engine).expect("every native engine has a release repository");
-        (engine, releases(client, engine, repo).await)
+/// Reads every source's releases: `(family, repository)` pairs as
+/// `Engines::sources` lists them.
+pub async fn discover(client: &reqwest::Client, sources: Vec<(String, String)>) -> CatalogRefresh {
+    let futures = sources.into_iter().map(|(engine, repo)| async move {
+        let result = releases(client, &engine, &repo).await;
+        (engine, repo, result)
     });
     let mut engines = Vec::new();
     let mut failures = Vec::new();
-    for (engine, result) in futures_util::future::join_all(futures).await {
+    for (engine, repo, result) in futures_util::future::join_all(futures).await {
         match result {
             Ok(rows) => engines.extend(rows),
             Err(error) => failures.push(CatalogFailure {
-                engine: engine.into(),
-                error: format!("{error:#}"),
+                engine,
+                error: format!("{repo}: {error:#}"),
             }),
         }
     }
@@ -74,7 +69,13 @@ pub async fn discover(client: &reqwest::Client) -> CatalogRefresh {
     CatalogRefresh { engines, failures }
 }
 
-async fn releases(client: &reqwest::Client, engine: &str, repo: &str) -> Result<Vec<EngineSpec>> {
+/// The builds one repository's newest releases carry for this host, in
+/// the family's layout.
+pub async fn releases(
+    client: &reqwest::Client,
+    engine: &str,
+    repo: &str,
+) -> Result<Vec<EngineSpec>> {
     let template = crate::engines::family_template(engine)
         .with_context(|| format!("the release ships no {engine} row"))?;
     let response = client
@@ -87,7 +88,7 @@ async fn releases(client: &reqwest::Client, engine: &str, repo: &str) -> Result<
         .send()
         .await?
         .error_for_status()
-        .with_context(|| format!("reading {engine} releases"))?;
+        .context("reading releases")?;
     let releases: Vec<Release> = response.json().await?;
     let mut rows = Vec::new();
     let mut builds = 0;
@@ -97,7 +98,8 @@ async fn releases(client: &reqwest::Client, engine: &str, repo: &str) -> Result<
         }
         let before = rows.len();
         for asset in &release.assets {
-            let Some((platform, arch, backend)) = classify(engine, &asset.name) else {
+            let Some((platform, arch, backend)) = classify(engine, &release.tag_name, &asset.name)
+            else {
                 continue;
             };
             if (platform, arch) != crate::engines::host() {
@@ -107,7 +109,7 @@ async fn releases(client: &reqwest::Client, engine: &str, repo: &str) -> Result<
                 continue;
             };
             let mut assets = vec![primary];
-            if matches!(engine, "llama.cpp" | "prism-llama.cpp") && backend.starts_with("cuda-") {
+            if engine == "llama.cpp" && backend.starts_with("cuda-") {
                 let Some(suffix) = asset.name.split_once("-bin-").map(|(_, suffix)| suffix) else {
                     continue;
                 };
@@ -152,7 +154,7 @@ async fn releases(client: &reqwest::Client, engine: &str, repo: &str) -> Result<
                 engine: engine.into(),
                 shape: template.shape,
                 build: release.tag_name.clone(),
-                upstream_tag: release.tag_name.clone(),
+                repo: repo.into(),
                 platform: platform.into(),
                 cpu: Cpu { arch: arch.into() },
                 gpu: Gpu {
@@ -165,7 +167,6 @@ async fn releases(client: &reqwest::Client, engine: &str, repo: &str) -> Result<
                 },
                 formats: template.formats.clone(),
                 roles: template.roles.clone(),
-                quantizations: template.quantizations.clone(),
                 is_default: false,
                 path: format!("{engine}-{}-{platform}-{arch}-{backend}", release.tag_name),
                 assets,
@@ -214,18 +215,16 @@ fn verified_asset(asset: &ReleaseAsset, repo: &str, tag: &str) -> Result<Asset> 
     })
 }
 
-fn classify(engine: &str, name: &str) -> Option<(&'static str, &'static str, String)> {
+/// The host and backend an asset is built for, read from its name in the
+/// family's release layout; a llama.cpp asset is `llama-<tag>-bin-<host>`
+/// whatever the tag, which is what lets a fork's release read the same.
+fn classify(engine: &str, tag: &str, name: &str) -> Option<(&'static str, &'static str, String)> {
     match engine {
-        "llama.cpp" | "prism-llama.cpp" => {
-            let prefix = if engine == "llama.cpp" {
-                "llama-b"
-            } else {
-                "llama-prism-"
-            };
-            if !name.starts_with(prefix) {
-                return None;
-            }
-            let (_, tail) = name.split_once("-bin-")?;
+        "llama.cpp" => {
+            let tail = name
+                .strip_prefix("llama-")?
+                .strip_prefix(tag)?
+                .strip_prefix("-bin-")?;
             if tail == "macos-arm64.tar.gz" {
                 return Some(("darwin", "arm64", "metal".into()));
             }

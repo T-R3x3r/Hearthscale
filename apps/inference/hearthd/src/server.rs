@@ -78,6 +78,11 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/engines/select", post(local_engines_select))
         .route("/local/engines/refresh", post(local_engines_refresh))
         .route("/local/engines/remove", post(local_engines_remove))
+        .route("/local/engines/forks", post(local_engines_fork_add))
+        .route(
+            "/local/engines/forks/{engine}/{owner}/{name}",
+            delete(local_engines_fork_remove),
+        )
         .route("/local/plans", get(local_plans))
         .route("/local/plans/prepare", post(local_plans_prepare))
         .route("/local/plans/{digest}/approve", post(local_plans_approve))
@@ -316,16 +321,12 @@ async fn local_models_import(
     State(state): State<SharedState>,
     Json(request): Json<crate::local_import::Request>,
 ) -> Response {
-    let discovery = discovery(&state);
-    let (model, sources) = match tokio::task::spawn_blocking(move || {
-        crate::local_import::prepare(request, &discovery)
-    })
-    .await
-    {
-        Ok(Ok(prepared)) => prepared,
-        Ok(Err(e)) => return error(StatusCode::BAD_REQUEST, e),
-        Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
-    };
+    let (model, sources) =
+        match tokio::task::spawn_blocking(move || crate::local_import::prepare(request)).await {
+            Ok(Ok(prepared)) => prepared,
+            Ok(Err(e)) => return error(StatusCode::BAD_REQUEST, e),
+            Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+        };
     let _plan = state.residency.lock().await;
     if let Err(e) = crate::state::ensure_space(&model) {
         return refuse(e);
@@ -466,7 +467,7 @@ async fn local_models_pull(
                 &hf.file,
                 hf.projector.as_deref(),
                 &hf.companions,
-                &discovery(&state),
+                pipelines(&state).as_deref(),
             )
             .await
             {
@@ -944,7 +945,73 @@ async fn local_engines(State(state): State<SharedState>) -> Response {
             value
         })
         .collect();
-    Json(json!({ "engines": rows, "selected": engines.selected })).into_response()
+    Json(json!({
+        "engines": rows,
+        "selected": engines.selected,
+        "upstream": crate::engines::Engines::upstreams(),
+        "forks": engines.forks,
+    }))
+    .into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct ForkRef {
+    engine: String,
+    repo: String,
+}
+
+/// Adds a fork of a family: its repository's releases are read in the
+/// family's layout and the builds for this host join the family's list.
+async fn local_engines_fork_add(
+    State(state): State<SharedState>,
+    Json(fork): Json<ForkRef>,
+) -> Response {
+    if !crate::engines::valid_repo(&fork.repo) {
+        return error(
+            StatusCode::BAD_REQUEST,
+            anyhow::anyhow!("Enter the repository as owner/name"),
+        );
+    }
+    if crate::engines::family_template(&fork.engine).is_none() {
+        return error(
+            StatusCode::BAD_REQUEST,
+            anyhow::anyhow!("{} is not a runtime family", fork.engine),
+        );
+    }
+    let rows = match crate::runtime_catalog::releases(&state.http, &fork.engine, &fork.repo).await {
+        Ok(rows) => rows,
+        Err(e) => return error(StatusCode::BAD_GATEWAY, e),
+    };
+    let added = state
+        .engines
+        .lock()
+        .unwrap()
+        .add_fork(&fork.engine, &fork.repo, rows);
+    match added {
+        Ok(added) => {
+            state.events.control(ControlEvent::CatalogChanged);
+            Json(json!({ "added": added })).into_response()
+        }
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
+}
+
+async fn local_engines_fork_remove(
+    State(state): State<SharedState>,
+    axum::extract::Path((engine, owner, name)): axum::extract::Path<(String, String, String)>,
+) -> Response {
+    let result = state
+        .engines
+        .lock()
+        .unwrap()
+        .remove_fork(&engine, &format!("{owner}/{name}"));
+    match result {
+        Ok(()) => {
+            state.events.control(ControlEvent::CatalogChanged);
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
 }
 
 /// Re-runs the hardware survey and answers the devices and each row's
@@ -956,6 +1023,7 @@ async fn local_survey(State(state): State<SharedState>) -> Response {
             rows: guard.rows.clone(),
             selected: guard.selected.clone(),
             wanted: guard.wanted.clone(),
+            forks: guard.forks.clone(),
             devices: Vec::new(),
         }
     };
@@ -1057,7 +1125,8 @@ async fn local_engines_select(
 }
 
 async fn local_engines_refresh(State(state): State<SharedState>) -> Response {
-    let discovered = crate::runtime_catalog::discover(&state.http).await;
+    let sources = state.engines.lock().unwrap().sources();
+    let discovered = crate::runtime_catalog::discover(&state.http, sources).await;
     let result = state.engines.lock().unwrap().merge_catalog(discovered);
     match result {
         Ok(summary) => {
@@ -1158,7 +1227,7 @@ async fn prepare_plan(state: &SharedState, requester: &str, req: PrepareRequest)
         &hf.file,
         hf.projector.as_deref(),
         &hf.companions,
-        &discovery(state),
+        pipelines(state).as_deref(),
     )
     .await
     {
@@ -1493,15 +1562,15 @@ async fn local_open(Json(body): Json<OpenBody>) -> Response {
 
 /// The modular pipelines the selected Python runtime exports, as its
 /// probe listed them; none while no such runtime is installed.
-/// What discovery knows of this machine's packages: the pipelines the
-/// selected Python runtime exports, and the families that run
-/// quantizations of their own.
-fn discovery(state: &SharedState) -> crate::huggingface::Discovery {
-    let engines = state.engines.lock().unwrap();
-    crate::huggingface::Discovery {
-        pipelines: engines.selected_values("diffusers").remove("pipelines"),
-        quantized: engines.quantized_families(),
-    }
+/// The pipelines the selected Python runtime exports, which decide the
+/// Diffusers repositories Explore offers.
+fn pipelines(state: &SharedState) -> Option<Vec<String>> {
+    state
+        .engines
+        .lock()
+        .unwrap()
+        .selected_values("diffusers")
+        .remove("pipelines")
 }
 
 /// The files of one repository a pull could name, each with the bytes it
@@ -1513,7 +1582,7 @@ async fn local_discover_repo(
     match crate::huggingface::candidates(
         &state.http,
         &format!("{owner}/{repo}"),
-        &discovery(&state),
+        pipelines(&state).as_deref(),
     )
     .await
     {

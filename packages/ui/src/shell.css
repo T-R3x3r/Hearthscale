@@ -5910,6 +5910,24 @@ a.hs-docs-card:hover {
   color: var(--dim);
   font-size: var(--fs-sm);
 }
+.hs-model-runtime-forks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--fs-sm);
+}
+.hs-model-runtime-forks > span:first-child {
+  color: var(--dim);
+}
+.hs-model-runtime-fork {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hs-model-runtime-fork input {
+  flex: 1;
+  max-width: 360px;
+}
 .hs-model-runtime-controls {
   display: grid;
   grid-template-columns: minmax(110px, 0.6fr) minmax(0, 2fr);

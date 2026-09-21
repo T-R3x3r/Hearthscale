@@ -50,9 +50,13 @@ the public speech API retains its WAV response and disconnect cancellation.
 ## Runtimes and models
 
 Runtime builds download into the inference data root. `engine-set.json`
-provides initial recommendations; Runtime refreshes the catalogue from the
-official GitHub releases for llama.cpp, stable-diffusion.cpp, whisper.cpp and
-sherpa-onnx. Each family has an independent selected build. Installs verify
+provides initial recommendations and names the GitHub repository each family's
+releases come from; Runtime refreshes the catalogue from those repositories
+and from the forks the user added on a family's card. A fork is one more
+source of builds for its family, read with the family's release layout and
+listed in the family's dropdown with its source; the repository is refused
+when no release of it has the layout. Each family has an independent selected
+build, and one build runs at a time. Installs verify
 published SHA-256 digests, unpack into a staging directory and inspect the
 executable before it can be selected. Removing a selected build clears that
 selection; restarting does not reinstall it.
@@ -92,13 +96,10 @@ exact build ID; CUDA/ROCm versions come from the verified asset name or catalogu
 variant, not from the host driver. The current rows carry no release date.
 
 Every family runs in one of two shapes, declared by its engine-set row.
-llama.cpp and the Prism llama.cpp fork are servers: one router child per
-family, started on a loopback port with a per-start key, driven over its own
-HTTP. A GGUF belongs to the package that declares its quantization scheme —
-`PQ2_0` and `PTQ1_0` are Prism's — and to stock llama.cpp otherwise, so a
-Prism model and a stock GGUF are resident on two routers at once. The load
-cap counts every router, and the least recently used idle model leaves
-whichever family holds it. The Runtime page marks a family **Unused** when it
+llama.cpp is a server: one router child per server family, started on a
+loopback port with a per-start key, driven over its own HTTP. The load cap
+counts every router, and the least recently used idle model leaves whichever
+family holds it. The Runtime page marks a family **Unused** when it
 is installed, recommended by no default row and named by no model record and
 no plan; My models marks a Hub download no plan names the same way.
 stable-diffusion.cpp, whisper.cpp, sherpa-onnx and the Diffusers worker are
@@ -108,8 +109,8 @@ passed deadline ending the process tree, a non-zero exit failing with the
 line that says why — and each family keeps only what it puts on the command
 line and reads from the output.
 
-- llama.cpp and its Prism fork each run in router mode, with one managed
-  child per loaded text, vision, embedding or reranking model. `hearthd` owns loading, idle expiry, pinning and eviction.
+- llama.cpp runs in router mode, with one managed child per loaded text,
+  vision, embedding or reranking model. `hearthd` owns loading, idle expiry, pinning and eviction.
   Typed model settings become supported runtime options and generation
   defaults; unsupported options fail visibly. Defaults include JSON output or
   grammar constraints, logit bias and probabilities, thinking and template

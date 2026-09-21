@@ -1,5 +1,19 @@
 # Hearthscale — the open questions (2026-09-06)
 
+## Forks are builds of a family, and no runtime installs unknown — 2026-09-21
+
+**Decided 2026-09-21.** Simon, after seeing Prism's fork built as a package of
+its own: a runtime family is one of the runtimes Hearthscale curates, one per
+major model type, and a runtime of a new kind comes with a Hearthscale release.
+A fork of a family is a source of builds for that family, added by naming its
+GitHub repository on the family's Runtime card; its builds sit in the
+family's dropdown beside the upstream ones, labelled with their source, and
+one build runs at a time. A model's `engine` names the family only. No runtime
+manifest, no package catalogue beyond the engine set, and no install of a
+runtime the daemon cannot drive. This replaces the same day's "forks are
+packages, not instance identity" and the plan's sentence that adding a package
+needs no Server release. Plan 01, the runtime family paragraph and slice 5.
+
 ## Default runtimes and unused packages — 2026-09-21
 
 **Decided 2026-09-21.** Simon: MLX and vLLM are common enough to be installed
@@ -40,10 +54,9 @@ Four decisions, each recorded in the plan under its own dated heading:
   they have; nothing is reference-counted; uninstall deletes the owner's
   records and no file. The draft's ledger, receipt documents, owner references
   and digest-ordered artifact locks are not built.
-- **Forks are packages, not instance identity.** A model's `engine` names its
-  package; a server package has its own router child; Prism's fork and stock
-  llama.cpp are resident together as two packages. Two builds of one package at
-  once has no caller and is Deferred.
+- **Forks are packages, not instance identity.** Superseded the same day by
+  the decision at the head of this file: a fork is a source of builds for its
+  family.
 
 The build order now starts with Explore's **Install runtime and download
 model** on this machine, then app slots, then remote approval, then the move

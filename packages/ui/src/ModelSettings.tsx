@@ -282,6 +282,7 @@ export function ModelRuntimeRow({
   headerAction,
   controls,
   actions,
+  footer,
 }: {
   name: string;
   facts: { label: string; values: string[] }[];
@@ -289,6 +290,7 @@ export function ModelRuntimeRow({
   headerAction?: ReactNode;
   controls: { label: string; content: ReactNode }[];
   actions?: ReactNode;
+  footer?: ReactNode;
 }) {
   return (
     <section className="hs-model-runtime-row" aria-label={name}>
@@ -311,6 +313,7 @@ export function ModelRuntimeRow({
         ))}
       </div>
       {actions && <div className="hs-model-runtime-actions">{actions}</div>}
+      {footer}
     </section>
   );
 }

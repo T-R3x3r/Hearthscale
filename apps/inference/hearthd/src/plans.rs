@@ -200,34 +200,27 @@ pub fn needed_bytes(model: &ModelRecord) -> u64 {
 
 /// The runtime that runs a model here and whether it must be installed:
 /// the selected build of the model's engine kind, else the build this
-/// host takes by default, else the kind's build for this host on the
-/// acceleration the machine's survey established. A build on disk that
-/// the survey found unusable refuses rather than being swapped for
-/// another, and a kind with no build published for this host refuses
-/// with the platform it needs.
+/// host takes by default. A build on disk that the survey found unusable
+/// refuses rather than being swapped for another, and a kind with no
+/// build published for this host refuses with the platform it needs.
 fn resolve(model: &ModelRecord, engines: &Engines) -> Result<(EngineSpec, bool, Compatibility)> {
     let (platform, arch) = engines::host();
-    let acceleration = engines.machine_acceleration();
-    let host_rows = || {
-        engines
-            .rows
-            .iter()
-            .filter(|r| r.spec.engine == model.engine && engines::ensure_host(&r.spec).is_ok())
-    };
     let row = engines
         .selected_row(&model.engine)
         .filter(|row| engines::ensure_host(&row.spec).is_ok())
-        .or_else(|| host_rows().find(|r| r.spec.is_default))
-        .or_else(|| host_rows().find(|r| Some(r.spec.gpu.framework.as_str()) == acceleration))
+        .or_else(|| {
+            engines
+                .rows
+                .iter()
+                .filter(|r| r.spec.engine == model.engine && engines::ensure_host(&r.spec).is_ok())
+                .find(|r| r.spec.is_default)
+        })
         .ok_or_else(|| {
             fail(
                 "engine_absent",
                 format!(
-                    "No {} build is published for {platform} {arch}{}, which this model needs",
-                    model.engine,
-                    acceleration
-                        .map(|name| format!(" on {name}"))
-                        .unwrap_or_default()
+                    "No {} build is published for {platform} {arch}, which this model needs",
+                    model.engine
                 ),
             )
         })?;

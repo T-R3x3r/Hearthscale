@@ -81,7 +81,12 @@ export function App() {
   const [visionModel, setVisionModel] = useState<string | null>(null);
   const [surfaces, setSurfaces] = useState<SurfaceRow[]>([]);
   const [account, setAccount] = useState<Account>({ linked: false, linking: null });
-  const [engines, setEngines] = useState<EngineSet>({ engines: [], selected: {} });
+  const [engines, setEngines] = useState<EngineSet>({
+    engines: [],
+    selected: {},
+    upstream: {},
+    forks: {},
+  });
   const [plans, setPlans] = useState<InstallPlan[]>([]);
   const [renders, setRenders] = useState<RenderRow[]>([]);
   const [settings, setSettings] = useState<DaemonSettings | null>(null);

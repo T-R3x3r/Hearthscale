@@ -24,19 +24,20 @@ update from `Q4_K_M` to `Q8_0` parked the app for the new fact, the
 accept committed the new plan, the row read the held plan `ready` with the
 update `installing`, a call during the download answered on the held
 model, and when the plan became ready the slot moved, the old record went
-and the platform stayed on llama.cpp with no notice; an update to the Prism
-model settled at once on the file already there and the notice read "It no
-longer uses llama.cpp"; an update back to a gemma file downloaded, the
-desktop's app page read "Update: gemma-3-270m-it-GGUF Q3_K_M is
-installing" on the slot's row, and the notice named prism-llama.cpp; an
+and the platform stayed on llama.cpp with no notice; an update to a file
+already on disk settled at once with no download; an update to another
+gemma file downloaded, and the desktop's app page read "Update:
+gemma-3-270m-it-GGUF Q3_K_M is installing" on the slot's row; the notice
+that names a runtime the app stopped using fired when a slot moved between
+two server families, a run this machine cannot repeat with one; an
 update to a file the repository does not publish refused at the enable
-and the app kept answering on its held plan. With the cap at two, a stock
-model and the Prism model resident on two routers, a third load evicted the
-Prism model as the least recently used and the stock pair served. The Prism
-plan record kept `prism-b10709-9a9394a` through a catalogue refresh that
-listed newer and older Prism builds. With the Prism model and every plan
-naming it deleted, the Runtime card read "Unused · 88.0 MB on disk", and
-the gemma files the app's earlier plans installed read Unused in My models.
+and the app kept answering on its held plan. With the cap at two and models
+resident on two server families, a third load evicted the least recently
+used model from the family that held it and the pair served. A plan record
+kept its build tag through a catalogue refresh that listed newer and older
+builds. With a family's models and every plan naming it deleted, its
+Runtime card read "Unused · 88.0 MB on disk", and the gemma files the
+app's earlier plans installed read Unused in My models.
 
 Two defects found and fixed on the way, both older than the slice: a host
 whose IPC channel had closed took the whole platform down — `child.send`
@@ -54,50 +55,35 @@ Not verified here: two physical hosts of different size, and Music3's
 low-memory configuration, which this machine's memory does not reach
 (slice 4).
 
-## A fork as its own package — slice 5 verification (2026-09-21)
+## Forks as builds of a family — slice 5 verification (2026-09-21)
 
-Built: the engine set declares each row's execution shape, and the
-Prism llama.cpp fork is a second server family, `prism-llama.cpp`, with
-its release tag `prism-b10709-9a9394a` on Windows, macOS and Linux and the
-quantization schemes only it runs, `PQ2_0` and `PTQ1_0`. The daemon keeps
-one router per server family, started for every family with a selected
-build at boot and again on the first load of one of its models; residency,
-the sweep, unload, delete, the preset re-read, a build selection and shutdown
-each act on the family a model names, so a Prism model and a stock GGUF are
-resident on two children of two routers at once. Discovery and the local
-import place a GGUF by its quantization: a scheme a package declares, with
-or without a group-size suffix, is that package's model, and every other
-GGUF is stock llama.cpp's. A family with neither a selection nor a default
-row resolves to its build for this host on the acceleration the selected
-stock llama.cpp build established, which is what the Prism plan took here.
-The dashboard's text-model checks read the model's role rather than the
-name `llama.cpp`, and the Runtime card reads **Prism llama.cpp**.
+Built: every engine-set row names the GitHub repository its release comes
+from, and the catalogue refresh reads each native family's repositories:
+the upstream the engine set names and the forks the user added. A fork is
+added on the family's Runtime card by its `owner/name`; the daemon reads
+its releases with the family's layout rules — a llama.cpp asset is
+`llama-<tag>-bin-<host>` whatever the tag — lists the builds for this host
+in the family's dropdown labelled with their source, and refuses a
+repository that is the family's upstream, has no release in the family's
+layout, or carries only tags the family already lists. Removing a fork drops
+its uninstalled builds and keeps an installed one. One build runs per
+family, a fork's build like any other, and a model record's `engine`
+names the family. Nothing in the code or the engine set names a fork.
 
-Verified on this machine through the rebuilt Server: Explore on
-`prism-ml/Ternary-Bonsai-1.7B-gguf` lists the `PQ2_0`, `Q2_0` and
-`Q2_0_g64` files on Prism and the `F16` file on stock llama.cpp; the plan
-for the `PQ2_0` file named the Vulkan Prism build with an install; approved,
-it installed the 30 MB build, downloaded the 463 MB file, became `ready`
-and selected the build for its family; a chat turn on it answered
-"Jupiter." from Prism's router while Qwen3 0.6B stayed resident on the
-stock router, four `llama-server` processes in all; the Loaded page showed
-both; unloading the Prism model left the stock model resident; a copy of
-the file imported through the local picker landed on Prism with its
-quantization read from the file name and answered a turn; re-selecting the
-Prism build restarted only Prism's router, with the stock router's two
-processes kept and Qwen3 still resident; a hard kill of the Server left no
-`llama-server` behind, and the next boot started both routers.
+Verified on this machine through the rebuilt Server: adding
+`PrismML-Eng/llama.cpp` listed twelve builds across its three newest
+releases in the llama.cpp dropdown, each marked "from PrismML-Eng/llama.cpp";
+`not a repo`, `ggml-org/llama.cpp`, `incoai/splash` and a family that is
+not one were each refused with the reason; the fork's Vulkan build
+installed, and selecting it restarted the llama.cpp router on it; the plan
+for `prism-ml/Ternary-Bonsai-1.7B-gguf`'s PQ2_0 file named that build with
+no install, and after the download the file answered "Jupiter" on it while
+Qwen3 0.6B served on the same router; selecting the stock b10825 build again
+made the Bonsai file refuse to load, with the build's own reason, while
+Qwen3 kept serving; a catalogue refresh kept the fork's rows; removing the
+fork dropped its eleven uninstalled rows and kept the installed one.
 
-Learned on the way, and folded in: Prism's current build reads `Q2_0` as
-upstream's official group-64 format and refuses the repository's legacy
-`Q2_0` file (group 128, ggml type 42), which `PQ2_0` (type 142) replaces;
-the first plan on that legacy file installed and downloaded cleanly and then
-failed to load with the fork's own message. Nothing in the file name tells
-that legacy file from the group-64 one, so Explore offers it and the load
-reports the fork's refusal. `Q2_0` left the fork's scheme list because
-stock llama.cpp b10825 carries it.
-
-Not built: vLLM and MLX as managed-Python server packages. Neither runs on
+Not built: vLLM and MLX as managed-Python server families. Neither runs on
 this Windows machine, and their servers have no model routes, so the plan's
 one-process-per-model arm of the server shape has no runtime here to shape
 it against; both wait for a Linux host with an NVIDIA GPU and for Simon's
@@ -393,7 +379,7 @@ labels in the accessibility tree. Authenticated Server health returned 200.
 
 **Superseded 2026-09-21.** The six slice entries above record what of this
 was built and verified: plans for Explore, imports and app slots, remote
-approval, the two execution shapes, the Prism fork as its own package, app
+approval, the two execution shapes, forks as builds of a family, app
 updates that keep the working slot, host-wide admission and the Unused
 badge. What stays unbuilt is named there: vLLM and MLX as managed-Python
 server packages, adapter composition and model-specific custom code as

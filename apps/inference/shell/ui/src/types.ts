@@ -58,6 +58,10 @@ export interface EngineSet {
   engines: EngineRow[];
   /** Engine kind -> `<name>@<build>`. */
   selected: Record<string, string>;
+  /** Engine kind -> the upstream repository the engine set names. */
+  upstream: Record<string, string>;
+  /** Engine kind -> the repositories of the forks the user added. */
+  forks: Record<string, string[]>;
 }
 
 /** A render that has not ended, as `GET /control/renders` lists it. */
@@ -179,8 +183,7 @@ export const formatLabel = (format: string): string =>
     ckpt: 'Checkpoint',
   })[format] ?? format.toUpperCase();
 
-export const runtimeName = (engine: string) =>
-  ({ diffusers: 'Diffusers', 'prism-llama.cpp': 'Prism llama.cpp' })[engine] ?? engine;
+export const runtimeName = (engine: string) => (engine === 'diffusers' ? 'Diffusers' : engine);
 
 /** Whether a role is served by a language runtime. */
 export const isTextRole = (role: string) =>

@@ -219,33 +219,6 @@ pub struct Companion {
     pub file: String,
 }
 
-/// What this machine's packages tell discovery: the pipelines the
-/// selected Python runtime exports, and the families that run
-/// quantizations of their own, each with those quantizations.
-pub struct Discovery {
-    pub pipelines: Option<Vec<String>>,
-    pub quantized: Vec<(String, Vec<String>)>,
-}
-
-impl Discovery {
-    /// The family that runs a GGUF of this quantization: the one that
-    /// declares its scheme, with or without a group-size suffix, else
-    /// stock llama.cpp.
-    pub fn gguf_family(&self, quantization: &str) -> String {
-        let quantization = quantization.to_ascii_uppercase();
-        self.quantized
-            .iter()
-            .find(|(_, schemes)| {
-                schemes.iter().any(|scheme| {
-                    let scheme = scheme.to_ascii_uppercase();
-                    quantization == scheme || quantization.starts_with(&format!("{scheme}_"))
-                })
-            })
-            .map(|(kind, _)| kind.clone())
-            .unwrap_or_else(|| "llama.cpp".to_owned())
-    }
-}
-
 /// The record one repository file names: the file itself, the shard set it
 /// belongs to or the projector beside it, each with the sha256 the listing
 /// publishes, and the companions the pull names for the roles the
@@ -256,7 +229,7 @@ pub async fn record(
     file: &str,
     selected_projector: Option<&str>,
     companions: &[Companion],
-    discovery: &Discovery,
+    pipelines: Option<&[String]>,
 ) -> Result<ModelRecord> {
     let Some((owner, repo_name)) = repo.split_once('/') else {
         return Err(fail(
@@ -271,7 +244,7 @@ pub async fn record(
             format!("{repo} publishes no file named {file}"),
         ));
     };
-    let Some((engine, format, role)) = engine_of(file, repo, &metadata, discovery) else {
+    let Some((engine, format, role)) = engine_of(file, repo, &metadata) else {
         return Err(fail(
             "engine_absent",
             format!(
@@ -288,13 +261,13 @@ pub async fn record(
         http,
         named,
         &entries,
-        &engine,
+        engine,
         repo,
         &metadata.sha,
-        discovery.pipelines.as_deref(),
+        pipelines,
     )
     .await?;
-    let projectors = if format == "gguf" && matches!(role, "chat" | "utility" | "vision") {
+    let projectors = if engine == "llama.cpp" && matches!(role, "chat" | "utility" | "vision") {
         projector_choices(&entries, file)
     } else {
         Vec::new()
@@ -356,7 +329,7 @@ pub async fn record(
         name: model_name(repo_name, shard_set.as_deref().unwrap_or(file), format),
         publisher: owner.to_string(),
         role: role.to_string(),
-        engine,
+        engine: engine.to_string(),
         format: format.to_string(),
         quantization: quantization(shard_set.as_deref().unwrap_or(file)),
         files,
@@ -512,8 +485,7 @@ fn engine_of(
     path: &str,
     repo: &str,
     metadata: &Repository,
-    discovery: &Discovery,
-) -> Option<(String, &'static str, &'static str)> {
+) -> Option<(&'static str, &'static str, &'static str)> {
     let name = name_of(path).to_lowercase();
     if path.ends_with(".gguf") && auxiliary_gguf(path) {
         return None;
@@ -522,7 +494,7 @@ fn engine_of(
     if path == "modular_model_index.json"
         && metadata.hub.pipeline_tag.as_deref() == Some("text-to-audio")
     {
-        return Some(("diffusers".to_owned(), "diffusers", "music"));
+        return Some(("diffusers", "diffusers", "music"));
     }
     let image = matches!(
         metadata.hub.pipeline_tag.as_deref(),
@@ -536,11 +508,10 @@ fn engine_of(
             .any(|prefix| name.starts_with(prefix));
     match path.rsplit('.').next()? {
         "gguf" if image && companion => None,
-        "gguf" if image => Some(("stable-diffusion.cpp".to_owned(), "gguf", "image")),
-        "gguf" => gguf_role(&name, &repo, &metadata.hub)
-            .map(|role| (discovery.gguf_family(&quantization(path)), "gguf", role)),
+        "gguf" if image => Some(("stable-diffusion.cpp", "gguf", "image")),
+        "gguf" => gguf_role(&name, &repo, &metadata.hub).map(|role| ("llama.cpp", "gguf", role)),
         "safetensors" | "ckpt" if image && !path.contains('/') && !companion => Some((
-            "stable-diffusion.cpp".to_owned(),
+            "stable-diffusion.cpp",
             if path.ends_with(".ckpt") {
                 "ckpt"
             } else {
@@ -554,13 +525,13 @@ fn engine_of(
                     || metadata.hub.pipeline_tag.as_deref()
                         == Some("automatic-speech-recognition")) =>
         {
-            Some(("whisper.cpp".to_owned(), "ggml", "transcription"))
+            Some(("whisper.cpp", "ggml", "transcription"))
         }
         "onnx" if repo.contains("whisper") && name.contains("-encoder") => {
-            Some(("sherpa-onnx".to_owned(), "onnx", "transcription"))
+            Some(("sherpa-onnx", "onnx", "transcription"))
         }
         "onnx" if repo.contains("kokoro") || repo.contains("vits") || repo.contains("piper") => {
-            Some(("sherpa-onnx".to_owned(), "onnx", "speech"))
+            Some(("sherpa-onnx", "onnx", "speech"))
         }
         _ => None,
     }
@@ -1659,13 +1630,12 @@ pub struct Listing {
 pub async fn candidates(
     http: &reqwest::Client,
     repo: &str,
-    discovery: &Discovery,
+    pipelines: Option<&[String]>,
 ) -> Result<Listing> {
     let (metadata, entries) = listing(http, repo).await?;
     let mut candidates = Vec::new();
     for entry in &entries {
-        let Some((engine, format, role)) = engine_of(&entry.path, repo, &metadata, discovery)
-        else {
+        let Some((engine, format, role)) = engine_of(&entry.path, repo, &metadata) else {
             continue;
         };
         let set = shard_stem(&entry.path);
@@ -1676,10 +1646,10 @@ pub async fn candidates(
             http,
             entry,
             &entries,
-            &engine,
+            engine,
             repo,
             &metadata.sha,
-            discovery.pipelines.as_deref(),
+            pipelines,
         )
         .await
         {
@@ -1690,7 +1660,7 @@ pub async fn candidates(
                 Some(error.to_string()),
             ),
         };
-        let projectors = if format == "gguf" && matches!(role, "chat" | "utility" | "vision") {
+        let projectors = if engine == "llama.cpp" && matches!(role, "chat" | "utility" | "vision") {
             projector_choices(&entries, &entry.path)
         } else {
             Vec::new()
@@ -1740,7 +1710,7 @@ pub async fn candidates(
                     options: Vec::new(),
                 })
                 .collect(),
-            engine,
+            engine: engine.to_string(),
             verifiable: reason.is_none() && members.iter().all(|(e, _)| verifiable(e)),
             projector: !projectors.is_empty(),
             projector_options,
@@ -1894,7 +1864,7 @@ fn select_projector<'a>(
 
 /// The quantisation token after a filename separator, in the file's own
 /// spelling.
-pub fn quantization(file: &str) -> String {
+fn quantization(file: &str) -> String {
     let stem = file
         .strip_suffix(".gguf")
         .or_else(|| file.strip_suffix(".bin"))
@@ -1907,7 +1877,7 @@ pub fn quantization(file: &str) -> String {
         }
         let token = &name[offset..];
         let quant = token.strip_prefix("UD-").unwrap_or(token);
-        if ["IQ", "BF", "MXFP", "NVFP", "PTQ", "PQ", "TQ", "Q", "F"]
+        if ["IQ", "BF", "MXFP", "NVFP", "TQ", "Q", "F"]
             .iter()
             .filter_map(|prefix| quant.strip_prefix(prefix))
             .any(|rest| {

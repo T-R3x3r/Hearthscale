@@ -10,7 +10,7 @@ import {
   SettingsSelect,
   TrashGlyph,
 } from '@hearthscale/ui';
-import { get, patch, post } from '../daemon.ts';
+import { del, get, patch, post } from '../daemon.ts';
 import {
   accelerationName,
   buildLabel,
@@ -42,7 +42,10 @@ export function RuntimePage({
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [defaults, setDefaults] = useState<Partial<DaemonSettings>>({});
+  const [forkInput, setForkInput] = useState<Record<string, string>>({});
   const kinds = [...new Set(engines.engines.map((engine) => engine.engine))];
+  const forksOf = (kind: string) => engines.forks[kind] ?? [];
+  const isFork = (engine: EngineRow) => engine.repo !== engines.upstream[engine.engine];
   const run = async (id: string, action: () => Promise<unknown>) => {
     setPending(id);
     setFailure(null);
@@ -200,7 +203,8 @@ export function RuntimePage({
                       value: key(engine),
                       label: buildLabel(engine),
                       disabled: engine.status.state === 'incompatiblePlatform' && !engine.installed,
-                      sub:
+                      sub: [
+                        isFork(engine) ? `from ${engine.repo}` : null,
                         engine.status.state === 'incompatiblePlatform'
                           ? (engine.status.reason ?? 'Not compatible with this computer')
                           : key(engine) === engines.selected[kind] && engine.installed
@@ -210,6 +214,9 @@ export function RuntimePage({
                               : engine.engine === 'diffusers'
                                 ? 'Download Python & CUDA packages'
                                 : `Download ${gb(engine.fetchBytes)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · '),
                     }))}
                     onPick={(value) => setPicks((previous) => ({ ...previous, [kind]: value }))}
                   />
@@ -280,6 +287,55 @@ export function RuntimePage({
                   )}
                 </>
               ) : undefined
+            }
+            footer={
+              kind === 'diffusers' ? undefined : (
+                <div className="hs-model-runtime-forks">
+                  <span>Forks</span>
+                  {forksOf(kind).map((repo) => (
+                    <span key={repo} className="hs-model-runtime-fork">
+                      {repo}
+                      <IconButton
+                        size="sm"
+                        aria-label={`Remove fork ${repo}`}
+                        disabled={pending !== null}
+                        onClick={() =>
+                          void run(`fork:${repo}`, () =>
+                            del(`/local/engines/forks/${kind}/${repo}`),
+                          )
+                        }
+                      >
+                        <TrashGlyph size={15} />
+                      </IconButton>
+                    </span>
+                  ))}
+                  <span className="hs-model-runtime-fork">
+                    <SettingsInput
+                      aria-label={`${name} fork repository`}
+                      placeholder="owner/name on GitHub"
+                      value={forkInput[kind] ?? ''}
+                      disabled={pending !== null}
+                      onChange={(event) =>
+                        setForkInput((previous) => ({ ...previous, [kind]: event.target.value }))
+                      }
+                    />
+                    <SettingsButton
+                      label={pending === `fork:${kind}` ? 'Reading…' : 'Add'}
+                      disabled={pending !== null || !(forkInput[kind] ?? '').trim()}
+                      onClick={() =>
+                        void run(`fork:${kind}`, async () => {
+                          const body = await post('/local/engines/forks', {
+                            engine: kind,
+                            repo: (forkInput[kind] ?? '').trim(),
+                          });
+                          setForkInput((previous) => ({ ...previous, [kind]: '' }));
+                          return body;
+                        })
+                      }
+                    />
+                  </span>
+                </div>
+              )
             }
           />
         );

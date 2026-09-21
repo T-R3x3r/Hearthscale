@@ -60,7 +60,7 @@ pub struct Gpu {
     pub framework: String,
 }
 
-/// How a package runs. A server is started once on a loopback port and
+/// How a family runs. A server is started once on a loopback port and
 /// driven over its own HTTP for as long as it serves; a job is one
 /// process per request.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -78,17 +78,14 @@ pub struct EngineSpec {
     pub engine: String,
     pub shape: Shape,
     pub build: String,
-    pub upstream_tag: String,
+    /// The GitHub repository whose release carries the assets, as
+    /// `owner/name`: the family's upstream, or a fork the user added.
+    pub repo: String,
     pub platform: String,
     pub cpu: Cpu,
     pub gpu: Gpu,
     pub formats: Vec<String>,
     pub roles: Vec<String>,
-    /// The quantization schemes only this package runs: a GGUF whose
-    /// quantization is one of them is this package's model, not the stock
-    /// family's. Empty for a package that adds none.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub quantizations: Vec<String>,
     /// The row a machine of this architecture takes for the kind when
     /// nothing names another, fetched on first boot; every other row is a
     /// pack the user chooses.
@@ -238,6 +235,9 @@ pub struct Engines {
     /// The rows asked for on demand, by name: a boot fetches any of them
     /// not on disk, so an install cut off part way is finished.
     pub wanted: BTreeSet<String>,
+    /// Engine kind → the repositories of the forks the user added, read
+    /// beside the family's upstream at every catalogue refresh.
+    pub forks: BTreeMap<String, BTreeSet<String>>,
     pub devices: Vec<Device>,
 }
 
@@ -270,9 +270,8 @@ fn shipped() -> Set {
     serde_json::from_str(include_str!("../../engine-set.json")).expect("engine set is valid")
 }
 
-/// The release's first row of a family: what a build discovered upstream
-/// shares with it — the shape, the formats, the roles and the
-/// quantizations only the family runs.
+/// The release's first row of a family: what a discovered build shares
+/// with it — the shape, the formats, the roles and the upstream repository.
 pub fn family_template(engine: &str) -> Option<EngineSpec> {
     shipped()
         .engines
@@ -359,7 +358,7 @@ pub fn binary(spec: &EngineSpec) -> PathBuf {
         return crate::managed_python::python(&dir(spec));
     }
     let stem = match spec.engine.as_str() {
-        "llama.cpp" | "prism-llama.cpp" => "llama-server",
+        "llama.cpp" => "llama-server",
         "stable-diffusion.cpp" => "sd-cli",
         "whisper.cpp" => "whisper-server",
         "sherpa-onnx" => "sherpa-onnx-offline-tts",
@@ -389,6 +388,7 @@ pub async fn load() -> Result<Engines> {
         installed: Vec<EngineSpec>,
         selected: BTreeMap<String, String>,
         wanted: BTreeSet<String>,
+        forks: BTreeMap<String, BTreeSet<String>>,
     }
     let persisted: Option<Record> = match std::fs::read_to_string(paths::engines_file()) {
         Ok(text) => Some(serde_json::from_str(&text).context("reading installed runtimes")?),
@@ -400,6 +400,7 @@ pub async fn load() -> Result<Engines> {
         installed: recorded_installs,
         selected: recorded,
         wanted,
+        forks,
     } = persisted.unwrap_or_default();
     let (_, arch) = host();
     let mut rows = Vec::new();
@@ -444,6 +445,7 @@ pub async fn load() -> Result<Engines> {
         rows,
         selected,
         wanted,
+        forks,
         devices: selected_devices,
     };
     engines.warn_incompatible();
@@ -491,14 +493,6 @@ impl Engines {
 
     /// The executable the daemon runs for an engine kind, or the coded
     /// failure that says why it cannot.
-    /// The acceleration this machine runs on: that of the selected stock
-    /// llama.cpp build, the row every machine fetches first and surveys
-    /// for its devices.
-    pub fn machine_acceleration(&self) -> Option<&str> {
-        self.selected_row("llama.cpp")
-            .map(|row| row.spec.gpu.framework.as_str())
-    }
-
     pub fn selected_binary(&self, kind: &str) -> Result<PathBuf> {
         let Some(row) = self.selected_row(kind) else {
             return Err(fail(
@@ -590,21 +584,6 @@ impl Engines {
         kinds
     }
 
-    /// The families whose packages run quantizations of their own, with
-    /// those quantizations, for discovery to assign a file to its package.
-    pub fn quantized_families(&self) -> Vec<(String, Vec<String>)> {
-        let mut families: Vec<(String, Vec<String>)> = Vec::new();
-        for row in &self.rows {
-            if row.spec.quantizations.is_empty()
-                || families.iter().any(|(kind, _)| *kind == row.spec.engine)
-            {
-                continue;
-            }
-            families.push((row.spec.engine.clone(), row.spec.quantizations.clone()));
-        }
-        families
-    }
-
     pub fn selected_options(&self, kind: &str) -> Vec<String> {
         self.selected_row(kind)
             .map(|row| row.supported_options.clone())
@@ -617,21 +596,59 @@ impl Engines {
             .unwrap_or_default()
     }
 
+    /// Each family's upstream repository, as the engine set names it.
+    pub fn upstreams() -> BTreeMap<String, String> {
+        let mut upstreams = BTreeMap::new();
+        for spec in shipped().engines {
+            upstreams.entry(spec.engine).or_insert(spec.repo);
+        }
+        upstreams
+    }
+
+    /// The repositories a catalogue refresh reads for each native family:
+    /// the upstream the engine set names, then the forks the user added.
+    pub fn sources(&self) -> Vec<(String, String)> {
+        let mut sources = Vec::new();
+        for spec in shipped().engines {
+            if spec.engine == "diffusers" || sources.iter().any(|(kind, _)| *kind == spec.engine) {
+                continue;
+            }
+            let forks = self.forks.get(&spec.engine).cloned().unwrap_or_default();
+            sources.push((spec.engine.clone(), spec.repo));
+            sources.extend(forks.into_iter().map(|repo| (spec.engine.clone(), repo)));
+        }
+        sources
+    }
+
     pub fn merge_catalog(
         &mut self,
         refresh: crate::runtime_catalog::CatalogRefresh,
     ) -> Result<crate::runtime_catalog::RefreshSummary> {
         let previous_len = self.rows.len();
+        let added = self.add_rows(refresh.engines)?;
+        if let Err(error) = self.save_catalog() {
+            self.rows.truncate(previous_len);
+            return Err(error);
+        }
+        Ok(crate::runtime_catalog::RefreshSummary {
+            added,
+            total: self.rows.len(),
+            failures: refresh.failures,
+        })
+    }
+
+    /// Adds the discovered rows this host can take; a row whose selection
+    /// name a listed row already has is left out, so a fork's tag never
+    /// displaces a build of the same name.
+    fn add_rows(&mut self, specs: Vec<EngineSpec>) -> Result<usize> {
         let mut added = 0;
-        for spec in refresh.engines {
+        for spec in specs {
             valid_spec(&spec)?;
-            if ensure_host(&spec).is_err() {
-                continue;
-            }
-            if self
-                .rows
-                .iter()
-                .any(|row| selection_name(&row.spec) == selection_name(&spec))
+            if ensure_host(&spec).is_err()
+                || self
+                    .rows
+                    .iter()
+                    .any(|row| selection_name(&row.spec) == selection_name(&spec))
             {
                 continue;
             }
@@ -650,15 +667,50 @@ impl Engines {
             });
             added += 1;
         }
-        if let Err(error) = self.save_catalog() {
+        Ok(added)
+    }
+
+    /// Records a fork of a family and lists the builds its releases carry
+    /// for this host. A repository none of whose releases has the family's
+    /// layout, or whose every build carries a tag the family already
+    /// lists, is refused and not recorded.
+    pub fn add_fork(&mut self, kind: &str, repo: &str, rows: Vec<EngineSpec>) -> Result<usize> {
+        if family_template(kind).is_none_or(|template| template.repo == repo) {
+            bail!("{repo} is the upstream of {kind}");
+        }
+        if rows.is_empty() {
+            bail!("No release of {repo} has the {kind} layout for this computer");
+        }
+        let previous_len = self.rows.len();
+        let added = self.add_rows(rows)?;
+        if added == 0 {
+            bail!("Every build of {repo} carries a tag {kind} already lists");
+        }
+        self.forks
+            .entry(kind.to_owned())
+            .or_default()
+            .insert(repo.to_owned());
+        if let Err(error) = self.save() {
             self.rows.truncate(previous_len);
+            self.forks.get_mut(kind).map(|repos| repos.remove(repo));
             return Err(error);
         }
-        Ok(crate::runtime_catalog::RefreshSummary {
-            added,
-            total: self.rows.len(),
-            failures: refresh.failures,
-        })
+        Ok(added)
+    }
+
+    /// Forgets a fork and drops the builds of it that are not installed;
+    /// an installed build stays until it is removed by name.
+    pub fn remove_fork(&mut self, kind: &str, repo: &str) -> Result<()> {
+        let known = self
+            .forks
+            .get_mut(kind)
+            .is_some_and(|repos| repos.remove(repo));
+        if !known {
+            bail!("{repo} is not a fork of {kind}");
+        }
+        self.rows
+            .retain(|row| row.installed || row.spec.engine != kind || row.spec.repo != repo);
+        self.save()
     }
 
     pub fn remove(&mut self, kind: &str, name: &str) -> Result<()> {
@@ -702,8 +754,12 @@ impl Engines {
 
     pub fn save(&self) -> Result<()> {
         let installed: Vec<_> = self.rows.iter().filter(|r| r.installed).collect();
-        let doc =
-            json!({ "installed": installed, "selected": self.selected, "wanted": self.wanted });
+        let doc = json!({
+            "installed": installed,
+            "selected": self.selected,
+            "wanted": self.wanted,
+            "forks": self.forks,
+        });
         self.save_catalog()?;
         crate::atomic::write_json(&paths::engines_file(), &doc)
     }
@@ -1008,18 +1064,20 @@ fn read_published_options(spec: &EngineSpec, help: &str, survey: &mut Survey) ->
     Ok(())
 }
 
-/// The GitHub repository whose releases carry an engine family's builds:
-/// the four native engines' own, and uv's for the managed Python runtime.
-pub fn release_repo(engine: &str) -> Option<&'static str> {
-    match engine {
-        "llama.cpp" => Some("ggml-org/llama.cpp"),
-        "prism-llama.cpp" => Some("PrismML-Eng/llama.cpp"),
-        "stable-diffusion.cpp" => Some("leejet/stable-diffusion.cpp"),
-        "whisper.cpp" => Some("ggml-org/whisper.cpp"),
-        "sherpa-onnx" => Some("k2-fsa/sherpa-onnx"),
-        "diffusers" => Some("astral-sh/uv"),
-        _ => None,
-    }
+/// A GitHub repository as `owner/name`, each part of the characters
+/// GitHub allows.
+pub fn valid_repo(repo: &str) -> bool {
+    let Some((owner, name)) = repo.split_once('/') else {
+        return false;
+    };
+    let part = |value: &str| {
+        !value.is_empty()
+            && value.len() <= 100
+            && value
+                .bytes()
+                .all(|ch| ch.is_ascii_alphanumeric() || b".-_".contains(&ch))
+    };
+    part(owner) && part(name)
 }
 
 fn valid_spec(spec: &EngineSpec) -> Result<()> {
@@ -1031,9 +1089,10 @@ fn valid_spec(spec: &EngineSpec) -> Result<()> {
     {
         bail!("runtime has an invalid directory name");
     }
-    let Some(repo) = release_repo(&spec.engine) else {
-        bail!("unsupported runtime family {}", spec.engine);
-    };
+    if !valid_repo(&spec.repo) {
+        bail!("runtime names an invalid release repository");
+    }
+    let repo = &spec.repo;
     if spec.engine == "diffusers" {
         crate::managed_python::validate(spec)?;
     }
