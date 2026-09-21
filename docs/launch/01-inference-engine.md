@@ -324,9 +324,13 @@ display identity and per-model defaults remain metadata; the resolver introduces
 no special Music3, Qwen or Prism repository dispatch to make a sample work.
 
 App manifests gain named inference dependency slots, separate from `agent.model`.
-A slot declares its task, one exact artifact graph or an explicitly allowed set of
-equivalent variants, whether it is required, and the app-visible input/output
-schema. Optional features can install on first use through the same workflow.
+A slot declares its task, whether it is required, and the exact models that can
+serve it in the app's order of preference, each a repository, a file, its
+companions and, where the file needs one, the runtime build by repository and
+release tag; the app's Server prepares the first model it can install on its
+host, and a named build is installed with the model and becomes the family's
+active build. Optional features can install on first use through the same
+workflow.
 The app addresses a fulfilled slot, not a runtime process, install path or
 arbitrary provider credential. A slot's task is one of the contract's tasks —
 chat, image, music, speech, transcription, embedding, reranking — and the app

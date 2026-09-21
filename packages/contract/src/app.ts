@@ -183,21 +183,32 @@ export interface InferenceCompanion {
   file: string;
 }
 
-/** One exact model an app needs for a task of its own: a Hugging Face
- *  repository, one weights file in it, and the companions that file loads
- *  beside. The Server pins the repository's commit and every file's
- *  checksum when it prepares the slot. */
+/** One exact model an app can run a task on: a Hugging Face repository,
+ *  one weights file in it, the companions that file loads beside, and the
+ *  build of the file's runtime family it needs. The Server pins the
+ *  repository's commit and every file's checksum when it prepares it. */
+export interface AppInferenceModel {
+  repo: string;
+  file: string;
+  projector?: string;
+  companions?: InferenceCompanion[];
+  /** The build the file needs, by the GitHub repository whose release
+   *  carries it and its tag: a fork, or an upstream release newer than
+   *  the machine's. The plan installs that build with the model and
+   *  makes it the family's active build. Absent, the family's active
+   *  build runs the file. */
+  runtime?: { repo: string; build: string };
+}
+
+/** A task an app runs on a model of its own, with the models that can
+ *  serve it in the app's order of preference: the first one the app's
+ *  Server can install on its host is the one the slot holds. */
 export interface AppInferenceSlot {
   task: InferenceTask;
   /** A required slot holds the app's dependent operations until it is
    *  ready; an optional one holds only its own. */
   required: boolean;
-  model: {
-    repo: string;
-    file: string;
-    projector?: string;
-    companions?: InferenceCompanion[];
-  };
+  models: AppInferenceModel[];
 }
 
 /** An app's inference slots as `GET /app/:id/inference` answers them:
@@ -230,7 +241,14 @@ export interface AppInferenceState {
   digest?: string;
   reason?: string;
   model?: { id: string; name: string; quantization: string };
-  runtime?: { name: string; build: string; engine: string; install: boolean };
+  runtime?: {
+    name: string;
+    build: string;
+    engine: string;
+    repo: string;
+    install: boolean;
+    select: boolean;
+  };
   cost?: { fetchBytes: number; storeBytes: number; reusedBytes: number; freeBytes: number };
   /** The plan an update is installing for the slot while the plan above
    *  keeps serving it; the slot moves to it once it is ready. */
@@ -589,31 +607,49 @@ export function parseAppManifest(value: unknown): AppManifest {
       if (typeof decl.required !== 'boolean') {
         throw new Error(`inference slot "${slot}" must declare "required"`);
       }
-      const model = decl.model;
-      if (
-        typeof model !== 'object' ||
-        model === null ||
-        typeof model.repo !== 'string' ||
-        !/^[\w.-]+\/[\w.-]+$/.test(model.repo) ||
-        typeof model.file !== 'string' ||
-        !model.file
-      ) {
-        throw new Error(
-          `inference slot "${slot}" must name a model: a Hugging Face "repo" as owner/name and a "file" in it`,
-        );
+      if (!Array.isArray(decl.models) || decl.models.length === 0) {
+        throw new Error(`inference slot "${slot}" must list at least one model in "models"`);
       }
-      if (model.projector !== undefined && typeof model.projector !== 'string') {
-        throw new Error(`inference slot "${slot}" has a "projector" that is not a file name`);
-      }
-      for (const companion of model.companions ?? []) {
+      for (const model of decl.models as Partial<AppInferenceModel>[]) {
         if (
-          typeof companion.role !== 'string' ||
-          typeof companion.repo !== 'string' ||
-          typeof companion.file !== 'string'
+          typeof model !== 'object' ||
+          model === null ||
+          typeof model.repo !== 'string' ||
+          !/^[\w.-]+\/[\w.-]+$/.test(model.repo) ||
+          typeof model.file !== 'string' ||
+          !model.file
         ) {
           throw new Error(
-            `inference slot "${slot}" has a companion without "role", "repo" and "file"`,
+            `inference slot "${slot}" must name each model by a Hugging Face "repo" as owner/name and a "file" in it`,
           );
+        }
+        if (model.projector !== undefined && typeof model.projector !== 'string') {
+          throw new Error(`inference slot "${slot}" has a "projector" that is not a file name`);
+        }
+        const runtime = model.runtime;
+        if (
+          runtime !== undefined &&
+          (typeof runtime !== 'object' ||
+            runtime === null ||
+            typeof runtime.repo !== 'string' ||
+            !/^[\w.-]+\/[\w.-]+$/.test(runtime.repo) ||
+            typeof runtime.build !== 'string' ||
+            !/^[\w.-]+$/.test(runtime.build))
+        ) {
+          throw new Error(
+            `inference slot "${slot}" has a "runtime" that is not a GitHub "repo" as owner/name with a release "build" tag`,
+          );
+        }
+        for (const companion of model.companions ?? []) {
+          if (
+            typeof companion.role !== 'string' ||
+            typeof companion.repo !== 'string' ||
+            typeof companion.file !== 'string'
+          ) {
+            throw new Error(
+              `inference slot "${slot}" has a companion without "role", "repo" and "file"`,
+            );
+          }
         }
       }
     }
@@ -664,11 +700,15 @@ export function consentedFacts(manifest: AppManifest): string[] {
   }
   for (const target of Object.keys(manifest.extends ?? {})) facts.push(`extends:${target}`);
   // A slot installs runtime code and weights on the inference host, so
-  // the exact file it names is consented.
+  // every file it may choose is consented, and the runtime build with it.
   for (const [slot, decl] of Object.entries(manifest.inference ?? {})) {
-    facts.push(
-      `inference:${slot}:${decl.task}:${decl.required ? 'required' : 'optional'}:${decl.model.repo}/${decl.model.file}`,
-    );
+    for (const model of decl.models) {
+      facts.push(
+        `inference:${slot}:${decl.task}:${decl.required ? 'required' : 'optional'}:${model.repo}/${model.file}${
+          model.runtime ? `:${model.runtime.repo}@${model.runtime.build}` : ''
+        }`,
+      );
+    }
   }
   for (const t of manifest.tools ?? []) {
     facts.push(

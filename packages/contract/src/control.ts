@@ -318,6 +318,9 @@ export interface InstallPlan {
   runtime: RuntimeSpec;
   /** Whether the plan installs the runtime, or only uses it. */
   install: boolean;
+  /** Whether the plan makes its build the family's active build once it
+   *  is ready, because the slot named that build. */
+  select: boolean;
   compatibility: { state: string; reason?: string; verified: boolean };
   model: {
     id: string;

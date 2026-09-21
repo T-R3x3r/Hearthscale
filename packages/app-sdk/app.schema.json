@@ -132,11 +132,11 @@
     },
     "inference": {
       "type": "object",
-      "description": "The exact models the app's own operations need, by slot name. The Server installs each slot's runtime and model; the app runs the slot through ctx.inference.run.",
+      "description": "The models the app's own operations need, by slot name. Each slot lists the models that can serve its task in the app's order of preference; the Server installs the first one it can, with the runtime build it names, and the app runs the slot through ctx.inference.run.",
       "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
       "additionalProperties": {
         "type": "object",
-        "required": ["task", "required", "model"],
+        "required": ["task", "required", "models"],
         "additionalProperties": false,
         "properties": {
           "task": {
@@ -146,27 +146,45 @@
             "type": "boolean",
             "description": "A required slot holds the app's dependent operations until it is ready; an optional one holds only its own."
           },
-          "model": {
-            "type": "object",
-            "required": ["repo", "file"],
-            "additionalProperties": false,
-            "properties": {
-              "repo": { "type": "string", "description": "A Hugging Face repository, owner/name." },
-              "file": { "type": "string", "description": "The weights file in it." },
-              "projector": {
-                "type": "string",
-                "description": "The vision projector beside the weights, where the repository offers several."
-              },
-              "companions": {
-                "type": "array",
-                "items": {
+          "models": {
+            "type": "array",
+            "minItems": 1,
+            "description": "The models that can serve the slot, first preference first.",
+            "items": {
+              "type": "object",
+              "required": ["repo", "file"],
+              "additionalProperties": false,
+              "properties": {
+                "repo": {
+                  "type": "string",
+                  "description": "A Hugging Face repository, owner/name."
+                },
+                "file": { "type": "string", "description": "The weights file in it." },
+                "projector": {
+                  "type": "string",
+                  "description": "The vision projector beside the weights, where the repository offers several."
+                },
+                "companions": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["role", "repo", "file"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "role": { "type": "string" },
+                      "repo": { "type": "string" },
+                      "file": { "type": "string" }
+                    }
+                  }
+                },
+                "runtime": {
                   "type": "object",
-                  "required": ["role", "repo", "file"],
+                  "description": "The build of the file's runtime family it needs: the GitHub repository whose release carries it, a fork or the upstream, and the release tag. The Server installs that build with the model and makes it the family's active build. Absent, the family's active build runs the file.",
+                  "required": ["repo", "build"],
                   "additionalProperties": false,
                   "properties": {
-                    "role": { "type": "string" },
-                    "repo": { "type": "string" },
-                    "file": { "type": "string" }
+                    "repo": { "type": "string", "description": "A GitHub repository, owner/name." },
+                    "build": { "type": "string", "description": "The release tag." }
                   }
                 }
               }

@@ -484,7 +484,7 @@ export function HubDownloads({
                   })),
                 })
                   .then((prepared) => {
-                    if (prepared.install) setReview(prepared);
+                    if (prepared.install || prepared.select) setReview(prepared);
                     else return approve(prepared);
                   })
                   .catch((error: Error) => onDownloadFailure(error.message))

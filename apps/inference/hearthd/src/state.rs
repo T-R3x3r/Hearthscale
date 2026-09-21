@@ -1435,10 +1435,17 @@ impl AppState {
     /// has none, and starts the text engine on it, so a runtime a plan
     /// installed serves its model without a visit to the Runtime page. A
     /// kind with a selection keeps it.
-    pub async fn adopt_runtime(&self, spec: &EngineSpec) {
+    pub async fn adopt_runtime(&self, spec: &EngineSpec, select: bool) {
+        let _plan = self.residency.lock().await;
+        if select {
+            while let Err(error) = self.ensure_runtime_idle(&spec.engine) {
+                tracing::info!("{}: waits to become the active build: {error:#}", spec.name);
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        }
         let adopted = {
             let mut engines = self.engines.lock().unwrap();
-            if engines.selected.contains_key(&spec.engine) {
+            if !select && engines.selected.contains_key(&spec.engine) {
                 false
             } else {
                 match engines.select(&spec.engine, &crate::engines::selection_name(spec)) {
@@ -1451,6 +1458,7 @@ impl AppState {
             }
         };
         if adopted && spec.shape == Shape::Server {
+            self.router_stop(&spec.engine).await;
             if let Err(error) = self.router_start(&spec.engine).await {
                 tracing::warn!("{} not started: {error:#}", spec.engine);
             }

@@ -689,7 +689,7 @@ function InferenceSection({ appId, state }: { appId: string; state: AppCatalogEn
             sub={[
               row.model ? `${row.model.name} ${row.model.quantization}`.trim() : `slot "${slot}"`,
               row.runtime
-                ? `${row.runtime.engine} ${row.runtime.build}${row.runtime.install ? ' is installed with it' : ''}`
+                ? `${row.runtime.engine} ${row.runtime.build} from ${row.runtime.repo}${row.runtime.install ? ', installed with it' : ''}${row.runtime.select ? ', becomes the active build' : ''}`
                 : null,
               row.cost && row.state !== 'ready'
                 ? row.cost.fetchBytes === 0

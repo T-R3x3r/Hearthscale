@@ -46,7 +46,7 @@ export function PlanInbox({ plans, onChanged }: { plans: InstallPlan[]; onChange
               ownerWords(plan),
               `${roleLabel(plan.model.role)} on ${buildLabel(plan.runtime)}${
                 plan.install ? ', which is installed with it' : ''
-              }`,
+              }${plan.select ? `, which becomes the active ${plan.runtime.engine} build` : ''}`,
               `${plan.cost.fetchBytes === 0 ? 'Nothing to download' : `${gb(plan.cost.fetchBytes)} to download`}, ${gb(plan.cost.storeBytes)} on disk, ${gb(plan.cost.freeBytes)} free`,
             ].join(' · ')}
             value={

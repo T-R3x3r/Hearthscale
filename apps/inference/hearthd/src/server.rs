@@ -1211,6 +1211,9 @@ async fn local_engines_install(
 struct PrepareRequest {
     /// Who the plan is for; the user's library when absent.
     owner: Option<crate::plans::Owner>,
+    /// The build of the model's family the owner needs; the family's
+    /// selected or default build when absent.
+    runtime: Option<crate::plans::RuntimeRef>,
     #[serde(flatten)]
     hf: HuggingFaceRef,
 }
@@ -1240,11 +1243,59 @@ async fn prepare_plan(state: &SharedState, requester: &str, req: PrepareRequest)
         Ok(model) => model,
         Err(e) => return refuse(e),
     };
+    if let Some(runtime) = &req.runtime {
+        if let Err(e) = list_build(state, &model.engine, runtime).await {
+            return refuse(e);
+        }
+    }
     let owner = req.owner.unwrap_or(crate::plans::Owner::Library);
-    match crate::plans::prepare(state, requester, owner, model) {
+    match crate::plans::prepare(state, requester, owner, model, req.runtime.as_ref()) {
         Ok(plan) => Json(plan).into_response(),
         Err(e) => refuse(e),
     }
+}
+
+/// Lists a build an owner names where the family does not list it yet:
+/// the repository's releases are read in the family's layout, and a
+/// repository other than the family's upstream is recorded as a fork.
+async fn list_build(
+    state: &SharedState,
+    kind: &str,
+    runtime: &crate::plans::RuntimeRef,
+) -> Result<(), anyhow::Error> {
+    if !crate::engines::valid_repo(&runtime.repo) {
+        return Err(fail(
+            "invalid_request",
+            "Enter the runtime repository as owner/name",
+        ));
+    }
+    let upstream = crate::engines::family_template(kind)
+        .map(|template| template.repo)
+        .ok_or_else(|| fail("invalid_request", format!("{kind} is not a runtime family")))?;
+    let listed = state.engines.lock().unwrap().rows.iter().any(|row| {
+        row.spec.engine == kind && row.spec.repo == runtime.repo && row.spec.build == runtime.build
+    });
+    if listed {
+        return Ok(());
+    }
+    let rows = crate::runtime_catalog::releases(&state.http, kind, &runtime.repo)
+        .await
+        .map_err(|e| fail("engine_absent", format!("{}: {e:#}", runtime.repo)))?;
+    let mut engines = state.engines.lock().unwrap();
+    let known = runtime.repo == upstream
+        || engines
+            .forks
+            .get(kind)
+            .is_some_and(|repos| repos.contains(&runtime.repo));
+    if known {
+        engines.merge_catalog(crate::runtime_catalog::CatalogRefresh {
+            engines: rows,
+            failures: Vec::new(),
+        })?;
+    } else {
+        engines.add_fork(kind, &runtime.repo, rows)?;
+    }
+    Ok(())
 }
 
 async fn local_plans_deny(

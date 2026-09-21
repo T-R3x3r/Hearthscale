@@ -10,9 +10,13 @@ GitHub repository on the family's Runtime card; its builds sit in the
 family's dropdown beside the upstream ones, labelled with their source, and
 one build runs at a time. A model's `engine` names the family only. No runtime
 manifest, no package catalogue beyond the engine set, and no install of a
-runtime the daemon cannot drive. This replaces the same day's "forks are
-packages, not instance identity" and the plan's sentence that adding a package
-needs no Server release. Plan 01, the runtime family paragraph and slice 5.
+runtime the daemon cannot drive. An app names what it needs the same way: a
+slot lists its models in order of preference, each with the runtime build it
+needs by repository and release tag, and the first the app's Server can
+install wins; a named build installs with the model and becomes the family's
+active build. This replaces the same day's "forks are packages, not instance
+identity" and the plan's sentence that adding a package needs no Server
+release. Plan 01, the runtime family paragraph, the slot paragraph and slice 5.
 
 ## Default runtimes and unused packages — 2026-09-21
 

@@ -97,6 +97,9 @@ pub struct Plan {
     pub runtime: EngineSpec,
     /// Whether the plan installs the runtime, or only uses it.
     pub install: bool,
+    /// Whether the plan makes its build the family's active build once it
+    /// is ready, because the owner named that build.
+    pub select: bool,
     pub compatibility: Compatibility,
     pub model: ModelRecord,
     pub cost: Cost,
@@ -198,36 +201,85 @@ pub fn needed_bytes(model: &ModelRecord) -> u64 {
         .sum()
 }
 
-/// The runtime that runs a model here and whether it must be installed:
-/// the selected build of the model's engine kind, else the build this
-/// host takes by default. A build on disk that the survey found unusable
-/// refuses rather than being swapped for another, and a kind with no
-/// build published for this host refuses with the platform it needs.
-fn resolve(model: &ModelRecord, engines: &Engines) -> Result<(EngineSpec, bool, Compatibility)> {
+/// A build an owner names for its model: the repository whose release
+/// carries it and the release tag.
+#[derive(Clone, Deserialize)]
+pub struct RuntimeRef {
+    pub repo: String,
+    pub build: String,
+}
+
+/// The runtime that runs a model here, whether it must be installed, and
+/// whether it must become the family's active build. Unasked, it is the
+/// selected build of the model's engine kind, else the build this host
+/// takes by default. A named build is the family's row for that
+/// repository and tag on the acceleration the family already runs, or the
+/// host's default acceleration when it runs none. A build on disk that
+/// the survey found unusable refuses rather than being swapped for
+/// another, and a kind with no build published for this host refuses
+/// with the platform it needs.
+fn resolve(
+    model: &ModelRecord,
+    engines: &Engines,
+    requested: Option<&RuntimeRef>,
+) -> Result<(EngineSpec, bool, bool, Compatibility)> {
     let (platform, arch) = engines::host();
-    let row = engines
-        .selected_row(&model.engine)
-        .filter(|row| engines::ensure_host(&row.spec).is_ok())
-        .or_else(|| {
-            engines
-                .rows
-                .iter()
-                .filter(|r| r.spec.engine == model.engine && engines::ensure_host(&r.spec).is_ok())
-                .find(|r| r.spec.is_default)
-        })
-        .ok_or_else(|| {
-            fail(
-                "engine_absent",
-                format!(
-                    "No {} build is published for {platform} {arch}, which this model needs",
-                    model.engine
-                ),
-            )
-        })?;
+    let kind = &model.engine;
+    let family = || {
+        engines
+            .rows
+            .iter()
+            .filter(|r| r.spec.engine == *kind && engines::ensure_host(&r.spec).is_ok())
+    };
+    let selected = engines
+        .selected_row(kind)
+        .filter(|row| engines::ensure_host(&row.spec).is_ok());
+    let row = match requested {
+        None => selected
+            .or_else(|| family().find(|r| r.spec.is_default))
+            .ok_or_else(|| {
+                fail(
+                    "engine_absent",
+                    format!("No {kind} build is published for {platform} {arch}, which this model needs"),
+                )
+            })?,
+        Some(wanted) => {
+            let acceleration = selected
+                .or_else(|| family().find(|r| r.spec.is_default))
+                .map(|r| r.spec.gpu.framework.clone())
+                .ok_or_else(|| {
+                    fail(
+                        "engine_absent",
+                        format!("No {kind} build is published for {platform} {arch}, which this model needs"),
+                    )
+                })?;
+            family()
+                .find(|r| {
+                    r.spec.repo == wanted.repo
+                        && r.spec.build == wanted.build
+                        && r.spec.gpu.framework == acceleration
+                })
+                .ok_or_else(|| {
+                    fail(
+                        "engine_absent",
+                        format!(
+                            "{} publishes no {acceleration} {kind} build {} for {platform} {arch}, which this model needs",
+                            wanted.repo, wanted.build
+                        ),
+                    )
+                })?
+        }
+    };
+    let select = requested.is_some()
+        && engines
+            .selected
+            .get(kind)
+            .is_none_or(|name| *name != engines::selection_name(&row.spec));
     if !row.installed {
         return Ok((
             row.spec.clone(),
             true,
+            select,
             Compatibility {
                 state: Compat::Compatible,
                 reason: None,
@@ -248,6 +300,7 @@ fn resolve(model: &ModelRecord, engines: &Engines) -> Result<(EngineSpec, bool, 
     Ok((
         row.spec.clone(),
         false,
+        select,
         Compatibility {
             state: Compat::Compatible,
             reason: None,
@@ -389,11 +442,12 @@ pub fn prepare(
     requester: &str,
     owner: Owner,
     model: ModelRecord,
+    requested: Option<&RuntimeRef>,
 ) -> Result<Plan> {
     library::validate(&model)?;
-    let (runtime, install, compatibility) = {
+    let (runtime, install, select, compatibility) = {
         let engines = state.engines.lock().unwrap();
-        resolve(&model, &engines)?
+        resolve(&model, &engines, requested)?
     };
     let target = state.endpoint_id.to_string();
     let digest = digest(&owner, &target, &runtime, &model);
@@ -424,6 +478,7 @@ pub fn prepare(
             target,
             runtime,
             install,
+            select,
             compatibility,
             cost: Cost {
                 fetch_bytes: model_needed + runtime_bytes,
@@ -707,7 +762,7 @@ async fn watch(state: SharedState, digest: String) {
         if let Some(next) = outcome {
             let ready = matches!(next, PlanState::Ready { .. });
             match transition(&state, &digest, installing, next) {
-                Ok(_) if ready => state.adopt_runtime(&plan.runtime).await,
+                Ok(_) if ready => state.adopt_runtime(&plan.runtime, plan.select).await,
                 Ok(_) => {}
                 Err(error) => {
                     tracing::info!("plan {digest}: outcome not recorded: {error:#}");

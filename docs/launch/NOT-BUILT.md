@@ -86,12 +86,36 @@ fork dropped all twelve of its rows, the installed one with its folder, and
 the family's selection with it, so the stock build was selected again by
 hand.
 
+An app names what it needs the same way. A slot lists its models in the
+app's order of preference, each with the runtime build it needs where the
+file needs one, by repository and release tag. The platform prepares the
+first model the app's Server can install on its host and logs the ones it
+passed over with the Server's refusal; a named build the family does not
+list is read from its repository's releases, a repository other than the
+upstream is recorded as a fork on the Runtime card, and the plan installs
+the build with the model and makes it the family's active build once it
+is ready, which the enable card, the app's page and the install review all
+state. Every model a slot may choose is a consented fact.
+
+Verified through the desktop in dev mode: a test app whose chat slot listed
+the Bonsai PQ2_0 file with `PrismML-Eng/llama.cpp@prism-b10709-9a9394a`
+first and a gemma file second, on a machine with no fork recorded and the
+stock build active, enabled into a plan that read "install, becomes the
+active build"; the fork appeared on the Runtime card, its Vulkan build
+installed, the model downloaded, the llama.cpp router restarted on the
+fork's build, and the app's turn answered on Bonsai. An update whose first
+model named a repository that does not exist held the second, with the
+platform log reading which model was passed over and why, and the app's
+turn answered on gemma.
+
 Not built: vLLM and MLX as managed-Python server families. Neither runs on
 this Windows machine, and their servers have no model routes, so the plan's
 one-process-per-model arm of the server shape has no runtime here to shape
 it against; both wait for a Linux host with an NVIDIA GPU and for Simon's
 Mac, and the D4 defaults of 2026-09-21 (MLX on Apple silicon, vLLM on Linux
-with an NVIDIA GPU) stay decided and unbuilt.
+with an NVIDIA GPU) stay decided and unbuilt. Choosing among a slot's models
+by the host's memory rather than by the app's order is not built; the order
+is the app's, and the first the Server can install wins.
 
 ## Two shapes, five families — slice 4 verification (2026-09-21)
 

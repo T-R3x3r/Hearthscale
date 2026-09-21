@@ -77,7 +77,11 @@ had none. The dashboard shows an **Install runtime and download model** review
 before a plan that installs a runtime, and approves a plan that only
 downloads on the Download click itself.
 
-A plan's owner is the user's library or one inference slot of an app, and its
+A plan may name the build its model needs, by repository and release tag: a
+build the family does not list yet is read from that repository's releases,
+a repository other than the upstream is recorded as a fork, and a plan whose
+build is not the family's selection makes it so once it is ready. A plan's
+owner is the user's library or one inference slot of an app, and its
 requester is the principal the channel named: `loopback` for this computer's
 platform, the endpoint id for a granted peer. The contract plane serves
 `/control/plans` — prepare, read, submit, cancel and delete, each a

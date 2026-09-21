@@ -183,7 +183,9 @@ function planState(plan: InstallPlan): Omit<AppInferenceState, 'task' | 'require
       name: plan.runtime.name,
       build: plan.runtime.build,
       engine: plan.runtime.engine,
+      repo: plan.runtime.repo,
       install: plan.install,
+      select: plan.select,
     },
     cost: plan.cost,
   };
@@ -712,22 +714,36 @@ export class AppSupervisor {
     const target = this.inferenceTarget(id);
     const artifact = this.options.artifactDigest(id);
     const prepared: Record<string, InstallPlan> = {};
+    // The slot's models are tried in the app's order; the first the
+    // Server can prepare on its host is the slot's, and the refusals of
+    // the ones before it are logged for the app.
     for (const [slot, decl] of Object.entries(record.manifest.inference ?? {})) {
-      const res = await this.plane(target, '/control/plans/prepare', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          owner: { kind: 'app', app: id, slot, ...(artifact && { artifact }) },
-          repo: decl.model.repo,
-          file: decl.model.file,
-          ...(decl.model.projector && { projector: decl.model.projector }),
-          companions: decl.model.companions ?? [],
-        }),
-      });
-      if (!res.ok) {
-        throw new Error(`slot "${slot}": ${(await this.planeError(res)).message}`);
+      const refused: string[] = [];
+      for (const model of decl.models) {
+        const res = await this.plane(target, '/control/plans/prepare', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            owner: { kind: 'app', app: id, slot, ...(artifact && { artifact }) },
+            repo: model.repo,
+            file: model.file,
+            ...(model.projector && { projector: model.projector }),
+            companions: model.companions ?? [],
+            ...(model.runtime && { runtime: model.runtime }),
+          }),
+        });
+        if (res.ok) {
+          prepared[slot] = (await res.json()) as InstallPlan;
+          break;
+        }
+        refused.push(`${model.repo}/${model.file}: ${(await this.planeError(res)).message}`);
       }
-      prepared[slot] = (await res.json()) as InstallPlan;
+      if (!prepared[slot]) {
+        throw new Error(`slot "${slot}": no model can be installed — ${refused.join('; ')}`);
+      }
+      for (const reason of refused) {
+        await this.options.log.write(`app:${id}`, 'info', `slot "${slot}" passed over ${reason}`);
+      }
     }
     record.prepared = prepared;
     return {
