@@ -505,8 +505,9 @@ is a new plan through the same path; a record is never edited into `ready`.
   operation. Optional dependency failures disable only their declared features.
   Declining an install does not silently select a different device or cloud API.
 - Shared artifacts and environments are keyed by immutable identity. Multiple
-  apps can name them; uninstall deletes the app's plan records and removes no
-  model, package or file.
+  apps can name them; an app's plan records go with the consent it leaves
+  behind, when that leftover is cleared, and their removal takes no model,
+  package or file with it.
   Storage cleanup is a visible local-host action, never a remote delete grant.
 - **A package nothing names is shown unused, never removed by itself —
   decided 2026-09-21.** An app update whose new plan no longer names a package

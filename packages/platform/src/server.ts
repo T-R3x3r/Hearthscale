@@ -1439,6 +1439,32 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   app.get('/app', (c) => c.json(apps.catalog()));
 
+  // The app's inference slots as the Server holds them, and the plans it
+  // prepares for them before an enable approves the whole of it.
+  app.get('/app/:id/inference', async (c) => {
+    try {
+      return c.json(await apps.inferenceStates(c.req.param('id')));
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  app.post('/app/:id/inference/prepare', async (c) => {
+    try {
+      return c.json(await apps.prepareInference(c.req.param('id')));
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
+  app.post('/app/:id/inference/repair', async (c) => {
+    try {
+      return c.json(await apps.repairInference(c.req.param('id')));
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    }
+  });
+
   app.post('/app/:id/enable', async (c) => {
     try {
       await apps.enable(c.req.param('id'));

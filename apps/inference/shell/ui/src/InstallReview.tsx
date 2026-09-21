@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { InfoRow, Modal, ModelFit, SettingsButton, SettingsCard } from '@hearthscale/ui';
 import { post } from './daemon.ts';
-import { buildLabel, gb, hostLabel, roleLabel, type Host, type Plan } from './types.ts';
+import type { InstallPlan } from '@hearthscale/contract';
+import { buildLabel, gb, hostLabel, roleLabel, type Host } from './types.ts';
 
 const fileName = (path: string) => path.split('/').at(-1) ?? path;
 
 /** The origin a runtime's archives are fetched from, as its first
  *  asset's address names it. */
-function origin(plan: Plan): string {
+function origin(plan: InstallPlan): string {
   const url = plan.runtime.assets[0]?.url;
   if (!url) return plan.runtime.name;
   const { host, pathname } = new URL(url);
@@ -23,7 +24,7 @@ export function InstallReview({
   onClose,
   onApproved,
 }: {
-  plan: Plan;
+  plan: InstallPlan;
   host: Host;
   onClose: () => void;
   onApproved: () => void;

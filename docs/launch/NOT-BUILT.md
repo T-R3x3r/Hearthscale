@@ -1,5 +1,45 @@
 # What the launch plan did not build (2026-09-09)
 
+## An app declares what it needs — slice 2 verification (2026-09-21)
+
+Built: the manifest's `inference` slots in the contract, the SDK schema and
+the consented facts; the daemon's app owner on a plan; the platform's
+prepare, approve-on-enable, live slot states, retry, release on removal and
+the `ctx.inference.run` operation relayed to the Server route the slot's
+task names, with one authority-log line per run; the app page's **Models
+this app installs** section and the enable card's slot lines. A plan for a
+model already on disk is prepared at no cost and is ready as soon as it is
+approved. An app with slots is not enabled by the Marketplace's adoption;
+its own page shows the prepared plans and Enable approves them, so a
+catalogue install of such an app ends on the Marketplace's Installed state
+with the app still to enable on its page. The plan's `approved` state is
+not a record state; enable moves each plan to installing in one write.
+
+Verified on this machine through the desktop dev app and its Server. A
+test app with a required chat slot on the Gemma 3 270M GGUF already in the
+library and an optional image slot on a 2.0 GB DreamShaper file was placed
+under the apps folder: its page showed both slots prepared, the chat slot
+at no download and the image slot at its bytes, and the enable card named
+both installs. Enable approved both; the chat slot was ready at once and
+the app's `write` call answered through it, the image slot read installing
+and the app's `paint` call was refused with that state, and after the
+download the same call rendered a 256×256 picture through the Server's
+queue. A second app naming the same chat model prepared a plan at no cost
+and was ready on enable. Removing the first app's folder kept its two plan
+records with the consent it leaves behind, as every removal keeps what an
+accidental one must not lose; the folder placed again found both slots
+ready without a download, and clearing the leftover deleted the records.
+The model stayed on disk throughout and the second app's slot stayed
+ready and answering. An enabled app whose slots have no plan on the
+Server shows them as not planned with **Install the models**, which
+prepares and approves them; the same action retries a failed slot. Ash,
+which declares only `agent.model`, has no slots and no plan. Not
+exercised: an app installed from the Marketplace catalogue with slots,
+since none is published; a slot whose plan fails; music, speech,
+transcription, embedding and rerank slot runs, which share one relay with
+the two run here; a slot manifest change that puts the app in
+needs-review.
+
 ## Explore installs a runtime and a model — slice 1 verification (2026-09-21)
 
 Built: `plans.rs` in the daemon, the plan routes on the local plane, the

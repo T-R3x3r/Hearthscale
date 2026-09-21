@@ -45,8 +45,10 @@ Auto-update cannot add runtime code, model bytes or widened permissions under
 an old remote approval. Verify and stage an updated app separately, prepare its
 dependency delta and retain the working app/binding until required new receipts
 exist. Swapping into the watched app directory remains the final adoption step.
-Uninstall deletes the app's plan records on the named host; it cannot delete
-shared models, stop another app's jobs or authorize remote storage cleanup.
+Removing an app's folder keeps its plan records with the consent it leaves
+behind; clearing that leftover deletes them on the named host. Neither can
+delete shared models, stop another app's jobs or authorize remote storage
+cleanup.
 
 **Current installer integration — reviewed 2026-09-21.** `Market.stageAndSwap`
 currently downloads, verifies the manifest/facts, swaps into the watched app

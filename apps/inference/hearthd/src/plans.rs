@@ -28,6 +28,16 @@ const PREPARED_FOR: Duration = Duration::from_secs(60 * 60);
 pub enum Owner {
     /// The user's own library: an install made from Explore.
     Library,
+    /// One inference slot of an installed app. `artifact` is the digest
+    /// of the app archive the catalogue listed, or none for a folder the
+    /// user placed themselves, whose bytes nothing vouched for.
+    #[serde(rename_all = "camelCase")]
+    App {
+        app: String,
+        slot: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        artifact: Option<String>,
+    },
 }
 
 /// Whether the runtime will run here: verified by its survey when it is
@@ -305,20 +315,19 @@ pub fn list(state: &SharedState) -> Vec<Plan> {
 
 /// Resolves a model against this machine and records the plan in
 /// `prepared`, without writing a byte of it. A plan for the same work
-/// that is already under way or done is answered as it stands.
-pub fn prepare(state: &SharedState, requester: &str, model: ModelRecord) -> Result<Plan> {
+/// that is already under way or done is answered as it stands. A model
+/// already on disk costs nothing and is ready as soon as it is approved.
+pub fn prepare(
+    state: &SharedState,
+    requester: &str,
+    owner: Owner,
+    model: ModelRecord,
+) -> Result<Plan> {
     library::validate(&model)?;
-    if library::present(&model) {
-        return Err(fail(
-            "invalid_request",
-            format!("{} is already installed", model.id),
-        ));
-    }
     let (runtime, install, compatibility) = {
         let engines = state.engines.lock().unwrap();
         resolve(&model, &engines)?
     };
-    let owner = Owner::Library;
     let target = state.endpoint_id.to_string();
     let digest = digest(&owner, &target, &runtime, &model);
     if let Some(existing) = state.plans.lock().unwrap().get(&digest) {

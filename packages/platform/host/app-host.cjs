@@ -318,6 +318,7 @@ function buildContext(params) {
   ctx.extensions = () => rpc('extensions', {});
   ctx.apps = { list: () => rpc('apps.list', {}) };
   ctx.models = { for: (app) => rpc('models.for', { app }) };
+  ctx.inference = { run: (slot, request) => rpc('inference.run', { slot, request }) };
   ctx.projects = { list: (app) => rpc('projects.list', { app }) };
   if (has('readers')) {
     ctx.readers = {

@@ -130,6 +130,51 @@
         }
       }
     },
+    "inference": {
+      "type": "object",
+      "description": "The exact models the app's own operations need, by slot name. The Server installs each slot's runtime and model; the app runs the slot through ctx.inference.run.",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["task", "required", "model"],
+        "additionalProperties": false,
+        "properties": {
+          "task": {
+            "enum": ["chat", "image", "music", "speech", "transcription", "embedding", "rerank"]
+          },
+          "required": {
+            "type": "boolean",
+            "description": "A required slot holds the app's dependent operations until it is ready; an optional one holds only its own."
+          },
+          "model": {
+            "type": "object",
+            "required": ["repo", "file"],
+            "additionalProperties": false,
+            "properties": {
+              "repo": { "type": "string", "description": "A Hugging Face repository, owner/name." },
+              "file": { "type": "string", "description": "The weights file in it." },
+              "projector": {
+                "type": "string",
+                "description": "The vision projector beside the weights, where the repository offers several."
+              },
+              "companions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["role", "repo", "file"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "role": { "type": "string" },
+                    "repo": { "type": "string" },
+                    "file": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "sessions": {
       "enum": ["many", "one"],
       "description": "A session list, or exactly one session; absent means the app has no sessions."

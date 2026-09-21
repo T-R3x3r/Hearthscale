@@ -45,6 +45,8 @@ Entry filenames are fixed. Do not add a configurable entry-point field.
 
 **agent** declares the assistant and its model requirements. **sessions** is **many** for multiple conversations or **one** for a single conversation. **projects: true** is available with **sessions: "many"**.
 
+**inference** declares the exact models the app's own operations need, by slot name. Each slot names a **task** (chat, image, music, speech, transcription, embedding or rerank), whether it is **required**, and a **model**: a Hugging Face **repo** and one **file** in it, with an optional **projector** and **companions** for roles the repository does not supply. An agent's model block is a preference the platform matches against what the user has; a slot is a dependency the inference Server installs. Enabling the app shows what each slot installs and starts it; a required slot holds the app's dependent operations until its plan is ready, an optional one holds only its own. The backend runs a slot with `ctx.inference.run(slot, request)`, where the request is the Server route's own body for the task, without the model, and the answer is that route's JSON, with audio as `{ wavBase64 }`. Removing the app deletes its plans and keeps the models in the Server's library.
+
 For a host-drawn transcript, declare **contributes.main.kind: "core-session"**. A custom main view uses **"own"** and a UI renderer.
 
 ## Capabilities and disclosures

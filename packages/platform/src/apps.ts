@@ -18,7 +18,10 @@ import {
   consentedFacts,
   parseAppManifest,
   type AppCatalogEntry,
+  type AppInferenceState,
   type AppManifest,
+  type ImageGenerationRequest,
+  type InstallPlan,
   type PlatformEvent,
   type Principal,
   type SessionEntry,
@@ -142,6 +145,9 @@ interface AppRecord {
   crashes: number[];
   /** The app's own sandbox provider id, registered as diagnostics. */
   sandboxProvider?: string;
+  /** The plans the Server prepared for the app's inference slots, held
+   *  until enabling approves them. */
+  prepared?: Record<string, InstallPlan>;
 }
 
 interface PersistedState {
@@ -151,6 +157,31 @@ interface PersistedState {
     /** The recommended connector ids already attached for this app, so a
      *  detachment the user made is not undone by the next enable. */
     recommended?: string[];
+    /** The plan the Server holds for each inference slot, by digest. */
+    inference?: Record<string, { digest: string }>;
+  };
+}
+
+/** One slot's plan as the settings page and the enable card read it. */
+function slotState(
+  decl: AppManifest['inference'] extends Record<string, infer S> | undefined ? S : never,
+  plan: InstallPlan | undefined,
+): AppInferenceState {
+  if (!plan) return { task: decl.task, required: decl.required, state: 'unplanned' };
+  return {
+    task: decl.task,
+    required: decl.required,
+    state: plan.state,
+    digest: plan.digest,
+    ...(plan.reason !== undefined && { reason: plan.reason }),
+    model: { id: plan.model.id, name: plan.model.name, quantization: plan.model.quantization },
+    runtime: {
+      name: plan.runtime.name,
+      build: plan.runtime.build,
+      engine: plan.runtime.engine,
+      install: plan.install,
+    },
+    cost: plan.cost,
   };
 }
 
@@ -191,6 +222,9 @@ export interface AppSupervisorOptions {
   /** False once the platform's close has stopped accepting: an app may
    *  not start work of its own while the running turns drain. */
   accepting: () => boolean;
+  /** The digest of the archive an app was installed from, when the
+   *  catalogue listed it; null for a folder the user placed themselves. */
+  artifactDigest: (id: string) => string | null;
 }
 
 /** The one id the platform names, and it is a plugin's: `schedules` is
@@ -522,6 +556,7 @@ export class AppSupervisor {
     }
     await this.options.connectors.detachApp(id);
     if (this.options.levels.get().apps[id]) await this.options.levels.set(id, null);
+    await this.releaseInference(id);
     delete this.state[id];
     await this.persist();
     await rm(join(this.options.appDataDir, id), { recursive: true, force: true });
@@ -555,8 +590,246 @@ export class AppSupervisor {
     await this.scanOne(id);
     const record = this.records.get(id);
     if (!record) return;
-    if (!record.enabled && !record.error && !record.review) await this.enable(id);
+    // An app with inference slots is enabled from its own page, where the
+    // plans the Server prepared for them are shown before the approval.
+    if (!record.enabled && !record.error && !record.review && !record.manifest.inference) {
+      await this.enable(id);
+    }
     this.options.emit({ type: 'app/changed', app: id });
+  }
+
+  // ---- Inference slots ----------------------------------------------------
+
+  /** The Server's local plane, which the platform speaks with the
+   *  install's own token. */
+  private async plane(path: string, init?: RequestInit): Promise<Response> {
+    return this.options.inference.engine().send(path, init);
+  }
+
+  /** The reason a local-plane answer refused, from its error body. */
+  private async planeError(res: Response): Promise<Error> {
+    const body = (await res.json().catch(() => null)) as {
+      error?: { message?: string };
+    } | null;
+    return new Error(body?.error?.message ?? `the Server answered HTTP ${res.status}`);
+  }
+
+  /** Every plan the Server holds, by digest. */
+  private async plans(): Promise<Map<string, InstallPlan>> {
+    const res = await this.plane('/local/plans');
+    if (!res.ok) throw await this.planeError(res);
+    const { plans } = (await res.json()) as { plans: InstallPlan[] };
+    return new Map(plans.map((plan) => [plan.digest, plan]));
+  }
+
+  /** Asks the Server to prepare a plan for each of the app's slots, owned
+   *  by the app, and holds them for the enable that approves them. */
+  async prepareInference(id: string): Promise<Record<string, AppInferenceState>> {
+    const record = this.records.get(id);
+    if (!record) throw new Error(`no app "${id}"`);
+    const artifact = this.options.artifactDigest(id);
+    const prepared: Record<string, InstallPlan> = {};
+    for (const [slot, decl] of Object.entries(record.manifest.inference ?? {})) {
+      const res = await this.plane('/local/plans/prepare', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          owner: { kind: 'app', app: id, slot, ...(artifact && { artifact }) },
+          repo: decl.model.repo,
+          file: decl.model.file,
+          ...(decl.model.projector && { projector: decl.model.projector }),
+          companions: decl.model.companions ?? [],
+        }),
+      });
+      if (!res.ok) {
+        throw new Error(`slot "${slot}": ${(await this.planeError(res)).message}`);
+      }
+      prepared[slot] = (await res.json()) as InstallPlan;
+    }
+    record.prepared = prepared;
+    return Object.fromEntries(
+      Object.entries(record.manifest.inference ?? {}).map(([slot, decl]) => [
+        slot,
+        slotState(decl, prepared[slot]),
+      ]),
+    );
+  }
+
+  /** Where each slot stands, read from the Server: the approved plan the
+   *  app holds, else the one prepared for its enable, else none. */
+  async inferenceStates(id: string): Promise<Record<string, AppInferenceState>> {
+    const record = this.records.get(id);
+    if (!record) throw new Error(`no app "${id}"`);
+    const slots = Object.entries(record.manifest.inference ?? {});
+    if (slots.length === 0) return {};
+    const plans = await this.plans();
+    return Object.fromEntries(
+      slots.map(([slot, decl]) => {
+        const digest = this.state[id]?.inference?.[slot]?.digest ?? record.prepared?.[slot]?.digest;
+        return [slot, slotState(decl, digest ? plans.get(digest) : undefined)];
+      }),
+    );
+  }
+
+  /** Approves the plan each slot holds. A slot with no prepared plan is
+   *  prepared first; a plan already under way or ready is left as it is. */
+  private async approveInference(record: AppRecord): Promise<void> {
+    const id = record.manifest.id;
+    const slots = Object.keys(record.manifest.inference ?? {});
+    if (slots.length === 0) return;
+    if (!record.prepared || slots.some((slot) => !record.prepared?.[slot])) {
+      await this.prepareInference(id);
+    }
+    const inference: Record<string, { digest: string }> = {};
+    for (const slot of slots) {
+      const digest = record.prepared![slot]!.digest;
+      const res = await this.plane(`/local/plans/${digest}/approve`, { method: 'POST' });
+      if (!res.ok) throw new Error(`slot "${slot}": ${(await this.planeError(res)).message}`);
+      inference[slot] = { digest };
+    }
+    this.state[id] = {
+      ...this.state[id],
+      enabled: this.state[id]?.enabled ?? false,
+      facts: this.state[id]?.facts ?? [],
+      inference,
+    };
+    record.prepared = undefined;
+  }
+
+  /** Puts every slot back on its way: a slot with no plan on the Server
+   *  is prepared and approved, and a slot whose plan failed is approved
+   *  again. */
+  async repairInference(id: string): Promise<Record<string, AppInferenceState>> {
+    const record = this.records.get(id);
+    if (!record) throw new Error(`no app "${id}"`);
+    const plans = await this.plans();
+    const held = { ...(this.state[id]?.inference ?? {}) };
+    const missing = Object.keys(record.manifest.inference ?? {}).filter(
+      (slot) => !held[slot] || !plans.has(held[slot]!.digest),
+    );
+    if (missing.length > 0) {
+      await this.prepareInference(id);
+      for (const slot of missing) held[slot] = { digest: record.prepared![slot]!.digest };
+      record.prepared = undefined;
+    }
+    for (const [slot, { digest }] of Object.entries(held)) {
+      const plan = plans.get(digest);
+      if (plan && plan.state !== 'failed' && !missing.includes(slot)) continue;
+      const res = await this.plane(`/local/plans/${digest}/approve`, { method: 'POST' });
+      if (!res.ok) throw new Error(`slot "${slot}": ${(await this.planeError(res)).message}`);
+    }
+    this.state[id] = { ...this.state[id]!, inference: held };
+    await this.persist();
+    return this.inferenceStates(id);
+  }
+
+  /** Deletes the app's plan records on the Server. What they installed
+   *  stays in the library. */
+  async releaseInference(id: string): Promise<void> {
+    const held = this.state[id]?.inference;
+    if (!held) return;
+    for (const { digest } of Object.values(held)) {
+      const res = await this.plane(`/local/plans/${digest}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 404) throw await this.planeError(res);
+    }
+    delete this.state[id]!.inference;
+    await this.persist();
+  }
+
+  /** Runs one of the app's own model operations on a slot, through the
+   *  Server route the slot's task names, with the model the slot's plan
+   *  installed. The plan is read live: a slot that is not ready refuses
+   *  with where it stands. */
+  private async runInference(
+    id: string,
+    slot: string,
+    request: Record<string, unknown>,
+  ): Promise<unknown> {
+    const record = this.records.get(id);
+    const decl = record?.manifest.inference?.[slot];
+    if (!record || !decl) throw new Error(`inference.slot: ${id} declares no slot "${slot}"`);
+    const digest = this.state[id]?.inference?.[slot]?.digest;
+    const plan = digest ? (await this.plans()).get(digest) : undefined;
+    const model = plan?.model.id ?? null;
+    const log = async (ok: boolean, detail: string) => {
+      await this.options.authority.append('app.inference', `${record.manifest.name}: ${slot}`, {
+        app: id,
+        slot,
+        task: decl.task,
+        model,
+        ok,
+        detail,
+      });
+    };
+    if (!plan || plan.state !== 'ready') {
+      const refusal = `inference.slot: "${slot}" is ${plan?.state ?? 'not installed'}${plan?.reason ? `: ${plan.reason}` : ''}`;
+      await log(false, refusal);
+      throw new Error(refusal);
+    }
+    try {
+      const value = await this.inferenceOperation(decl.task, plan.model.id, request);
+      await log(true, '');
+      return value;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      await log(false, message);
+      throw e;
+    }
+  }
+
+  /** One task's request to the Server, and its answer as JSON. */
+  private async inferenceOperation(
+    task: string,
+    model: string,
+    request: Record<string, unknown>,
+  ): Promise<unknown> {
+    const engine = this.options.inference.engine();
+    const json = async (path: string, body: unknown) => {
+      const res = await engine.send(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw await this.planeError(res);
+      return res;
+    };
+    switch (task) {
+      case 'chat':
+        return (await json('/v1/chat/completions', { ...request, model, stream: false })).json();
+      case 'image':
+        return engine.generateImage(
+          { ...request, model } as unknown as ImageGenerationRequest,
+          new AbortController().signal,
+        );
+      case 'music':
+      case 'speech': {
+        const res = await json('/v1/audio/speech', { ...request, model });
+        return { wavBase64: Buffer.from(await res.arrayBuffer()).toString('base64') };
+      }
+      case 'transcription': {
+        const { wavBase64, ...fields } = request as { wavBase64?: unknown };
+        if (typeof wavBase64 !== 'string') {
+          throw new Error('inference.request: a transcription takes "wavBase64"');
+        }
+        const form = new FormData();
+        form.set('model', model);
+        for (const [key, value] of Object.entries(fields)) form.set(key, String(value));
+        form.set(
+          'file',
+          new Blob([Buffer.from(wavBase64, 'base64')], { type: 'audio/wav' }),
+          'input.wav',
+        );
+        const res = await engine.send('/v1/audio/transcriptions', { method: 'POST', body: form });
+        if (!res.ok) throw await this.planeError(res);
+        return res.json();
+      }
+      case 'embedding':
+        return (await json('/v1/embeddings', { ...request, model })).json();
+      case 'rerank':
+        return (await json('/v1/rerank', { ...request, model })).json();
+      default:
+        throw new Error(`inference.task: ${task} has no route`);
+    }
   }
 
   appDir(id: string): string | null {
@@ -586,6 +859,7 @@ export class AppSupervisor {
     if (!record) throw new Error(`no app "${id}"`);
     if (record.error && !record.enabled) throw new Error(record.error);
     const facts = consentedFacts(record.manifest);
+    await this.approveInference(record);
     record.enabled = true;
     record.facts = facts;
     record.review = null;
@@ -1768,6 +2042,10 @@ export class AppSupervisor {
           agent: r.manifest.agent !== undefined,
         })),
     );
+    on('inference.run', (params: { slot: string; request: Record<string, unknown> }) =>
+      this.runInference(id, params.slot, params.request),
+    );
+
     on('models.for', (params: { app: string }) => {
       const agent = this.records.get(params.app)?.manifest.agent;
       if (!agent) throw new Error(`${params.app} runs no sessions`);

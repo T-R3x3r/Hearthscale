@@ -331,6 +331,12 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
       },
       denyRead,
       accepting: () => accepting,
+      artifactDigest: (id: string): string | null => {
+        const entry = market.entry(id);
+        return entry && entry.kind !== 'connector' && market.list().installed.includes(id)
+          ? entry.sha256
+          : null;
+      },
     });
     appsRef = apps;
     // A connector's state change reaches every app bound to it, so a

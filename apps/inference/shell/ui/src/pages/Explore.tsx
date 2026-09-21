@@ -26,7 +26,7 @@ import {
   SettingsCard,
   Modal,
 } from '@hearthscale/ui';
-import type { CatalogModel } from '@hearthscale/contract';
+import type { CatalogModel, InstallPlan } from '@hearthscale/contract';
 import { get, getText, post } from '../daemon.ts';
 import { useHubRelations, type HubRelations } from '../hub-discovery.ts';
 import { HubDownloads } from './HubDownloads.tsx';
@@ -38,7 +38,6 @@ import {
   type Host,
   type Found,
   type Listing,
-  type Plan,
 } from '../types.ts';
 
 type Sort = 'trending' | 'downloads' | 'likes' | 'updated';
@@ -129,7 +128,7 @@ function HubDetail({
   host: Host;
   f: Found | undefined;
   models: CatalogModel[];
-  plans: Plan[];
+  plans: InstallPlan[];
   installedIds: string[];
   pendingIds: string[];
   onFailure: (message: string) => void;
@@ -421,7 +420,7 @@ export function ExplorePage({
   onDownloadFailure,
 }: {
   models: CatalogModel[];
-  plans: Plan[];
+  plans: InstallPlan[];
   host: Host;
   installedIds: string[];
   pendingIds: string[];

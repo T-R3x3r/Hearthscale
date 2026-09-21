@@ -6,6 +6,7 @@
  * missed, so the transcript completes itself after a network drop.
  */
 import type {
+  AppInferenceState,
   AccountDirectory,
   AccountState,
   AppCatalogEntry,
@@ -230,6 +231,20 @@ export async function pullModel(model: string): Promise<CatalogModel> {
 
 export const enableApp = (id: string) =>
   api<AppCatalogEntry>(`/app/${id}/enable`, { method: 'POST' });
+
+/** The app's inference slots as the Server holds them. */
+export const getAppInference = (id: string) =>
+  api<Record<string, AppInferenceState>>(`/app/${id}/inference`);
+
+/** Asks the Server to prepare a plan for each slot, so the enable card
+ *  can show what enabling installs. */
+export const prepareAppInference = (id: string) =>
+  api<Record<string, AppInferenceState>>(`/app/${id}/inference/prepare`, { method: 'POST' });
+
+/** Prepares and approves every slot with no plan, and approves again
+ *  every slot whose plan failed. */
+export const repairAppInference = (id: string) =>
+  api<Record<string, AppInferenceState>>(`/app/${id}/inference/repair`, { method: 'POST' });
 
 export const disableApp = (id: string) =>
   api<AppCatalogEntry>(`/app/${id}/disable`, { method: 'POST' });

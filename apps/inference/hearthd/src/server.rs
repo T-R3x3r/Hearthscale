@@ -1001,13 +1001,22 @@ async fn local_engines_install(
     }
 }
 
+#[derive(serde::Deserialize)]
+struct PrepareRequest {
+    /// Who the plan is for; the user's library when absent.
+    owner: Option<crate::plans::Owner>,
+    #[serde(flatten)]
+    hf: HuggingFaceRef,
+}
+
 /// The plan for a Hugging Face file on this machine: the runtime that
 /// runs it, whether that runtime must be installed, and what the whole
 /// of it costs. Nothing is written until the plan is approved.
 async fn local_plans_prepare(
     State(state): State<SharedState>,
-    Json(hf): Json<HuggingFaceRef>,
+    Json(req): Json<PrepareRequest>,
 ) -> Response {
+    let hf = req.hf;
     let model = match crate::huggingface::record(
         &state.http,
         &hf.repo,
@@ -1021,7 +1030,8 @@ async fn local_plans_prepare(
         Ok(model) => model,
         Err(e) => return refuse(e),
     };
-    match crate::plans::prepare(&state, "loopback", model) {
+    let owner = req.owner.unwrap_or(crate::plans::Owner::Library);
+    match crate::plans::prepare(&state, "loopback", owner, model) {
         Ok(plan) => Json(plan).into_response(),
         Err(e) => refuse(e),
     }

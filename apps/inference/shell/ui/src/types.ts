@@ -3,7 +3,7 @@
  * dashboard puts on them. The catalogue's own shapes come from
  * `@hearthscale/contract`; everything here is local-plane only.
  */
-import type { CatalogModel, ModelIdentity, RenderState } from '@hearthscale/contract';
+import type { CatalogModel, InstallPlan, ModelIdentity, RenderState } from '@hearthscale/contract';
 
 export interface Host {
   endpointId: string;
@@ -39,21 +39,7 @@ export interface DirectoryDevice {
   self: boolean;
 }
 
-/** One runtime build as the engine set names it. */
-export interface RuntimeSpec {
-  name: string;
-  engine: string;
-  build: string;
-  assets: { url: string }[];
-  /** The row this machine takes for the kind when nothing names another;
-   *  every other row is a pack. */
-  default: boolean;
-  gpu: { make: string | null; framework: string };
-  cpu: { arch: string };
-  platform: string;
-  formats: string[];
-  roles: string[];
-}
+export type RuntimeSpec = InstallPlan['runtime'];
 
 export interface EngineRow extends RuntimeSpec {
   installed: boolean;
@@ -68,32 +54,6 @@ export interface EngineSet {
   engines: EngineRow[];
   /** Engine kind -> `<name>@<build>`. */
   selected: Record<string, string>;
-}
-
-/** One installation plan, as `GET /local/plans` lists it: the model it
- *  downloads, the runtime that runs it, and where the work stands. */
-export interface Plan {
-  digest: string;
-  owner: { kind: 'library' };
-  requester: string;
-  target: string;
-  runtime: RuntimeSpec;
-  install: boolean;
-  compatibility: { state: string; reason?: string; verified: boolean };
-  model: {
-    id: string;
-    name: string;
-    role: string;
-    engine: string;
-    quantization: string;
-    files: { path: string; part: string; sizeBytes: number }[];
-  };
-  cost: { fetchBytes: number; storeBytes: number; reusedBytes: number; freeBytes: number };
-  state: 'prepared' | 'installing' | 'ready' | 'failed' | 'cancelled' | 'expired';
-  reason?: string;
-  expiresAt: number;
-  createdAt: number;
-  updatedAt: number;
 }
 
 /** A render that has not ended, as `GET /control/renders` lists it. */

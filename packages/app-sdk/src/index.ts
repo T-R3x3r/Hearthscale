@@ -307,6 +307,14 @@ export interface AppContext {
   apps: {
     list(): Promise<AppFacts[]>;
   };
+  /** The app's own model operations, each on a slot the manifest
+   *  declares under `inference` and the Server has installed. The request
+   *  is the Server route's own body for the slot's task, less the model,
+   *  which the slot names; the answer is that route's JSON, with audio
+   *  as `{ wavBase64 }`. A slot that is not ready refuses with its state. */
+  inference: {
+    run(slot: string, request: Record<string, JsonValue>): Promise<JsonValue>;
+  };
   models: {
     /** The chat cards one app may run on, and the one it runs on by
      *  default. */

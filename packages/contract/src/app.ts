@@ -160,6 +160,59 @@ export interface AgentModelRequirement {
   models?: string[];
 }
 
+/** The model operations an app may run outside a conversation, each the
+ *  Server's own route. */
+export const INFERENCE_TASKS = [
+  'chat',
+  'image',
+  'music',
+  'speech',
+  'transcription',
+  'embedding',
+  'rerank',
+] as const;
+
+export type InferenceTask = (typeof INFERENCE_TASKS)[number];
+
+export const INFERENCE_SLOT_PATTERN = /^[a-z][a-z0-9-]*$/;
+
+/** One companion file a slot's repository does not supply itself. */
+export interface InferenceCompanion {
+  role: string;
+  repo: string;
+  file: string;
+}
+
+/** One exact model an app needs for a task of its own: a Hugging Face
+ *  repository, one weights file in it, and the companions that file loads
+ *  beside. The Server pins the repository's commit and every file's
+ *  checksum when it prepares the slot. */
+export interface AppInferenceSlot {
+  task: InferenceTask;
+  /** A required slot holds the app's dependent operations until it is
+   *  ready; an optional one holds only its own. */
+  required: boolean;
+  model: {
+    repo: string;
+    file: string;
+    projector?: string;
+    companions?: InferenceCompanion[];
+  };
+}
+
+/** Where one slot of an installed app stands, as `GET /app/:id/inference`
+ *  answers it: the plan the Server holds for it, or none yet. */
+export interface AppInferenceState {
+  task: InferenceTask;
+  required: boolean;
+  state: 'unplanned' | 'prepared' | 'installing' | 'ready' | 'failed' | 'cancelled' | 'expired';
+  digest?: string;
+  reason?: string;
+  model?: { id: string; name: string; quantization: string };
+  runtime?: { name: string; build: string; engine: string; install: boolean };
+  cost?: { fetchBytes: number; storeBytes: number; reusedBytes: number; freeBytes: number };
+}
+
 /** One app, one agent. The `model` block is required: an invented default
  *  would silently offer a music app a chat model. */
 export interface AppAgent {
@@ -241,6 +294,10 @@ export interface AppManifest {
   disclosures: AppDisclosures;
   /** One app, one agent; present when the app runs sessions. */
   agent?: AppAgent;
+  /** The exact models the app's own operations need, by slot name. The
+   *  agent's `model` block is a preference the platform matches; a slot
+   *  is a dependency the Server installs. */
+  inference?: Record<string, AppInferenceSlot>;
   /** A session list, or exactly one session; absent means the app has no
    *  sessions. */
   sessions?: 'many' | 'one';
@@ -493,6 +550,50 @@ export function parseAppManifest(value: unknown): AppManifest {
       throw new Error(`an "agent" that carries ${carrying} requires "agent.model.tools": true`);
     }
   }
+  if (m.inference !== undefined) {
+    const slots = m.inference as Record<string, Partial<AppInferenceSlot>>;
+    if (typeof slots !== 'object' || slots === null || Array.isArray(slots)) {
+      throw new Error('"inference" must be an object of slots by name');
+    }
+    for (const [slot, decl] of Object.entries(slots)) {
+      if (!INFERENCE_SLOT_PATTERN.test(slot)) {
+        throw new Error(`inference slot "${slot}" must be a lowercase kebab-case name`);
+      }
+      if (!INFERENCE_TASKS.includes(decl.task as InferenceTask)) {
+        throw new Error(`inference slot "${slot}" must name a task: ${INFERENCE_TASKS.join(', ')}`);
+      }
+      if (typeof decl.required !== 'boolean') {
+        throw new Error(`inference slot "${slot}" must declare "required"`);
+      }
+      const model = decl.model;
+      if (
+        typeof model !== 'object' ||
+        model === null ||
+        typeof model.repo !== 'string' ||
+        !/^[\w.-]+\/[\w.-]+$/.test(model.repo) ||
+        typeof model.file !== 'string' ||
+        !model.file
+      ) {
+        throw new Error(
+          `inference slot "${slot}" must name a model: a Hugging Face "repo" as owner/name and a "file" in it`,
+        );
+      }
+      if (model.projector !== undefined && typeof model.projector !== 'string') {
+        throw new Error(`inference slot "${slot}" has a "projector" that is not a file name`);
+      }
+      for (const companion of model.companions ?? []) {
+        if (
+          typeof companion.role !== 'string' ||
+          typeof companion.repo !== 'string' ||
+          typeof companion.file !== 'string'
+        ) {
+          throw new Error(
+            `inference slot "${slot}" has a companion without "role", "repo" and "file"`,
+          );
+        }
+      }
+    }
+  }
   if (m.publishes !== undefined) {
     const p = m.publishes as { connector?: unknown };
     if (typeof p.connector !== 'string' || !APP_ID_PATTERN.test(p.connector)) {
@@ -538,6 +639,13 @@ export function consentedFacts(manifest: AppManifest): string[] {
     facts.push(`heartbeat:${manifest.contributes.heartbeat.every}`);
   }
   for (const target of Object.keys(manifest.extends ?? {})) facts.push(`extends:${target}`);
+  // A slot installs runtime code and weights on the inference host, so
+  // the exact file it names is consented.
+  for (const [slot, decl] of Object.entries(manifest.inference ?? {})) {
+    facts.push(
+      `inference:${slot}:${decl.task}:${decl.required ? 'required' : 'optional'}:${decl.model.repo}/${decl.model.file}`,
+    );
+  }
   for (const t of manifest.tools ?? []) {
     facts.push(
       `tool:${t.name}:${t.mutating ? 'mutating' : ''}:${t.outbound ? 'outbound' : ''}:${

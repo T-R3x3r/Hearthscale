@@ -98,6 +98,12 @@ function disclosureLines(entry: AppCatalogEntry): string[] {
           }`,
         ]
       : []),
+    ...Object.entries(m.inference ?? {}).map(
+      ([slot, decl]) =>
+        `Installs ${decl.model.repo} (${decl.model.file}) on the inference Server for ${decl.task}${
+          decl.required ? '' : ', optionally'
+        } — slot "${slot}"`,
+    ),
     ...(m.tools ?? [])
       .filter((t) => t.mutating || t.outbound)
       .map(

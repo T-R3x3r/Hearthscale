@@ -16,6 +16,7 @@ export type AuthorityEvent =
   | 'app.removed'
   | 'app.disabled'
   | 'app.dev-linked'
+  | 'app.inference'
   | 'connector.installed'
   | 'connector.removed'
   | 'connector.attached'

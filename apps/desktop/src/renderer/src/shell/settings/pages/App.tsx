@@ -9,6 +9,7 @@ import { isPlugin, meetsModelRequirement, modelRequirementWords } from '@hearths
 import type {
   AppAgent,
   AppCatalogEntry,
+  AppInferenceState,
   ConnectorInfo,
   Grant,
   InferenceCatalog,
@@ -37,13 +38,16 @@ import {
   deleteSessionsOfApp,
   disableApp,
   enableApp,
+  getAppInference,
   getMarket,
   listApps,
   type MarketListing,
   listGrants,
   listSessions,
+  prepareAppInference,
   pullModel,
   removeApp,
+  repairAppInference,
   revokeApp,
   revokeGrant,
   setAppModel,
@@ -248,6 +252,8 @@ export function AppPage({
       {app.manifest.agent && (
         <ModelSection appId={id} agent={app.manifest.agent} catalog={catalog} />
       )}
+
+      {app.manifest.inference && <InferenceSection appId={id} state={app.state} />}
 
       <EnableCard
         app={app}
@@ -569,6 +575,122 @@ function engineRow(cardId: string): string {
  *  every card on this machine its agent can use, the automatic pick under
  *  the first option, and — where the platform resolves to none — its
  *  answer in words with the rows this device's engine could pull. */
+const SLOT_STATE: Record<AppInferenceState['state'], string> = {
+  unplanned: 'Not planned',
+  prepared: 'Prepared',
+  installing: 'Installing',
+  ready: 'Ready',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+  expired: 'Expired',
+};
+
+const TASK_WORDS: Record<AppInferenceState['task'], string> = {
+  chat: 'Chat',
+  image: 'Image generation',
+  music: 'Music generation',
+  speech: 'Speech synthesis',
+  transcription: 'Transcription',
+  embedding: 'Embeddings',
+  rerank: 'Reranking',
+};
+
+/** The models the app's own operations need, one row per slot: what the
+ *  Server installs for it and where that stands. An app not yet enabled
+ *  has its plans prepared here, so the card above says what enabling
+ *  installs; an enabled app's rows follow the Server's records. */
+function InferenceSection({ appId, state }: { appId: string; state: AppCatalogEntry['state'] }) {
+  const subscribe = useContext(PlatformEvents);
+  const [slots, setSlots] = useState<Record<string, AppInferenceState> | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const read = (prepare: boolean) =>
+    (prepare ? prepareAppInference(appId) : getAppInference(appId))
+      .then((rows) => {
+        setSlots(rows);
+        setFailure(null);
+      })
+      .catch((e: Error) => setFailure(e.message));
+  useEffect(() => {
+    void read(state === 'found');
+  }, [appId, state]);
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (event.type === 'model/residency' || event.type === 'app/changed') void read(false);
+      }),
+    [subscribe, appId],
+  );
+  useEffect(() => {
+    if (!slots || !Object.values(slots).some((s) => s.state === 'installing')) return;
+    const timer = setInterval(() => void read(false), 3000);
+    return () => clearInterval(timer);
+  }, [slots, appId]);
+  const rows = Object.entries(slots ?? {});
+  return (
+    <>
+      <SettingsSection>Models this app installs</SettingsSection>
+      <SettingsCard>
+        {rows.map(([slot, row]) => (
+          <InfoRow
+            key={slot}
+            title={`${TASK_WORDS[row.task]}${row.required ? '' : ' (optional)'}`}
+            sub={[
+              row.model ? `${row.model.name} ${row.model.quantization}`.trim() : `slot "${slot}"`,
+              row.runtime
+                ? `${row.runtime.engine} ${row.runtime.build}${row.runtime.install ? ' is installed with it' : ''}`
+                : null,
+              row.cost && row.state !== 'ready'
+                ? row.cost.fetchBytes === 0
+                  ? `already on this computer, ${formatBytes(row.cost.storeBytes)} on disk`
+                  : `${formatBytes(row.cost.fetchBytes)} to download, ${formatBytes(row.cost.storeBytes)} on disk`
+                : null,
+              row.reason ?? null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            value={
+              <span
+                style={{
+                  color:
+                    row.state === 'ready'
+                      ? 'var(--ok)'
+                      : row.state === 'failed'
+                        ? 'var(--bad)'
+                        : 'var(--mut)',
+                }}
+              >
+                {SLOT_STATE[row.state]}
+              </span>
+            }
+          />
+        ))}
+        {state === 'enabled' &&
+          rows.some(([, row]) => row.state === 'failed' || row.state === 'unplanned') && (
+            <div className="hs-settings-actions">
+              <SettingsButton
+                label={
+                  rows.some(([, row]) => row.state === 'failed')
+                    ? 'Retry installation'
+                    : 'Install the models'
+                }
+                onClick={() =>
+                  void repairAppInference(appId)
+                    .then(setSlots)
+                    .catch((e: Error) => setFailure(e.message))
+                }
+              />
+            </div>
+          )}
+        {failure && (
+          <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)', padding: '6px 18px' }}>
+            {failure}
+          </span>
+        )}
+      </SettingsCard>
+    </>
+  );
+}
+
 function ModelSection({
   appId,
   agent,

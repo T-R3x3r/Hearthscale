@@ -22,7 +22,7 @@ import {
   SettingsBreadcrumbs,
   SidebarAction,
 } from '@hearthscale/ui';
-import type { CatalogModel, ModelCatalog } from '@hearthscale/contract';
+import type { CatalogModel, InstallPlan, ModelCatalog } from '@hearthscale/contract';
 import {
   ContractMismatch,
   get,
@@ -39,7 +39,6 @@ import type {
   Account,
   DaemonSettings,
   EngineSet,
-  Plan,
   Host,
   LibraryFiles,
   RenderRow,
@@ -83,7 +82,7 @@ export function App() {
   const [surfaces, setSurfaces] = useState<SurfaceRow[]>([]);
   const [account, setAccount] = useState<Account>({ linked: false, linking: null });
   const [engines, setEngines] = useState<EngineSet>({ engines: [], selected: {} });
-  const [plans, setPlans] = useState<Plan[]>([]);
+  const [plans, setPlans] = useState<InstallPlan[]>([]);
   const [renders, setRenders] = useState<RenderRow[]>([]);
   const [settings, setSettings] = useState<DaemonSettings | null>(null);
   const [page, setPage] = useState<string>('models');
@@ -154,7 +153,7 @@ export function App() {
         get<RenderRow[]>('/control/renders'),
         get<DaemonSettings>('/local/settings'),
         get<LibraryFiles>('/local/models/installed'),
-        get<{ plans: Plan[] }>('/local/plans'),
+        get<{ plans: InstallPlan[] }>('/local/plans'),
       ]);
       setPlans(p.plans);
       setHost(h);

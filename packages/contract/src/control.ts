@@ -273,3 +273,54 @@ export type RenderState =
 
 /** `GET /control/renders/:jobId`: the state, and the image once done. */
 export type RenderJob = RenderState & { data?: { b64Json: string }[] };
+
+/** One runtime build as the engine set names it. */
+export interface RuntimeSpec {
+  name: string;
+  engine: string;
+  build: string;
+  platform: string;
+  cpu: { arch: string };
+  gpu: { make: string | null; framework: string };
+  formats: string[];
+  roles: string[];
+  /** The build a host of this platform takes for the kind when nothing
+   *  names another. */
+  default: boolean;
+  assets: { url: string; sha256: string; bytes: number }[];
+}
+
+/** Who an installation plan is for: the user's library, or one inference
+ *  slot of an app, with the digest of the app archive the catalogue listed
+ *  where there was one. */
+export type PlanOwner =
+  { kind: 'library' } | { kind: 'app'; app: string; slot: string; artifact?: string };
+
+/** One installation plan on the Server's local plane: the model it
+ *  downloads, the runtime that runs it, what the whole of it costs, and
+ *  where the work stands. The digest names the plan; the state moves
+ *  through prepared, installing, ready, failed, cancelled and expired. */
+export interface InstallPlan {
+  digest: string;
+  owner: PlanOwner;
+  requester: string;
+  target: string;
+  runtime: RuntimeSpec;
+  /** Whether the plan installs the runtime, or only uses it. */
+  install: boolean;
+  compatibility: { state: string; reason?: string; verified: boolean };
+  model: {
+    id: string;
+    name: string;
+    role: string;
+    engine: string;
+    quantization: string;
+    files: { path: string; part: string; sizeBytes: number }[];
+  };
+  cost: { fetchBytes: number; storeBytes: number; reusedBytes: number; freeBytes: number };
+  state: 'prepared' | 'installing' | 'ready' | 'failed' | 'cancelled' | 'expired';
+  reason?: string;
+  expiresAt: number;
+  createdAt: number;
+  updatedAt: number;
+}

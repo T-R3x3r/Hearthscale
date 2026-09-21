@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { CatalogModel } from '@hearthscale/contract';
+import type { CatalogModel, InstallPlan } from '@hearthscale/contract';
 import {
   ModelDetails,
   ModelFit,
@@ -22,7 +22,6 @@ import {
   type CompanionOption,
   type Host,
   type Listing,
-  type Plan,
   runtimeName,
 } from '../types.ts';
 
@@ -269,7 +268,7 @@ export function HubDownloads({
   quantizations: HubRelations;
   host: Host;
   models: CatalogModel[];
-  plans: Plan[];
+  plans: InstallPlan[];
   installedIds: string[];
   pendingIds: string[];
   onChanged: () => void;
@@ -287,7 +286,7 @@ export function HubDownloads({
   const [projector, setProjector] = useState('');
   const [companions, setCompanions] = useState<Record<string, CompanionOption>>({});
   const [downloading, setDownloading] = useState(false);
-  const [review, setReview] = useState<Plan | null>(null);
+  const [review, setReview] = useState<InstallPlan | null>(null);
   useEffect(() => {
     if (source === null && !quantizations.busy) {
       setSource(
@@ -343,7 +342,7 @@ export function HubDownloads({
   const plan = plans.find((entry) => entry.model.id === selectedId && entry.state !== 'expired');
   const runtimeMissing =
     !!selected && !host.engines.some((engine) => engine.name === selected.engine);
-  const approve = (prepared: Plan) =>
+  const approve = (prepared: InstallPlan) =>
     post(`/local/plans/${prepared.digest}/approve`)
       .then(onChanged)
       .catch((error: Error) => onDownloadFailure(error.message));
@@ -474,7 +473,7 @@ export function HubDownloads({
               }
               onClick={() => {
                 setDownloading(true);
-                void post<Plan>('/local/plans/prepare', {
+                void post<InstallPlan>('/local/plans/prepare', {
                   repo: downloadListing!.repo,
                   file: selected.path,
                   ...(selectedProjector ? { projector: selectedProjector.path } : {}),
