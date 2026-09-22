@@ -3631,9 +3631,12 @@ h6.hs-docs-heading {
   line-height: 1.55;
   text-align: center;
 }
+/* A cell breaks only between words, so no column is squeezed narrower
+   than its longest word; a table too wide for the page scrolls. */
 .hs-docs-table {
   margin: 0 0 16px;
   overflow-x: auto;
+  overflow-wrap: break-word;
   border: var(--bw) solid var(--tipline);
   border-radius: 10px;
 }
