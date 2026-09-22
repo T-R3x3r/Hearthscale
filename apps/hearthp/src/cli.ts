@@ -476,7 +476,7 @@ async function doctor(): Promise<void> {
   for (const c of connectors) {
     const pending = c.tools.filter((t) => !t.pinned).length;
     console.log(
-      `connector ${c.config.id} · ${c.state} · ${c.tools.length} tools` +
+      `connector ${c.config.id} · ${c.state} · ${c.tools.length} tool${c.tools.length === 1 ? '' : 's'}` +
         ` · ~${c.tokenCost} tokens when bound` +
         (pending ? ` · ${pending} pending acceptance` : '') +
         (c.error ? ` · ERROR ${c.error}` : ''),
