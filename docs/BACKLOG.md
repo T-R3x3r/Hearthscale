@@ -110,6 +110,11 @@ it is missing. Nothing here is scheduled.
   profile from another machine.**
 - **Release notes rendered in the app; a second release channel; staged
   rollouts; an in-app updater for the Server.**
+- **Adding a Server by its endpoint id.** Settings → Providers → Add a
+  computer lists only the computers on the signed-in account and has no
+  field for an endpoint id, yet the Server window's endpoint id help ("What
+  this device serves") tells a person to enter the id in an app on another
+  device.
 
 ### Site, documentation and marketplace
 
