@@ -1,6 +1,7 @@
 //! The runtime families and their builds: what this computer carries,
-//! which build each family runs, and the install that fetches another.
-//! The dashboard shows the same rows and takes the same actions.
+//! which build each family uses, and the install that fetches another.
+//! The dashboard's Runtime page shows the same rows and takes the same
+//! actions.
 
 use anyhow::{bail, Result};
 use clap::Subcommand;
@@ -11,7 +12,7 @@ use super::{get, post, print_json, text};
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// The builds this computer carries, and the one each family runs.
+    /// The builds this computer carries, and the one each family uses.
     List {
         /// Include every build the families publish for this computer.
         #[arg(long)]
@@ -24,17 +25,17 @@ pub enum Command {
         /// A build as `list` prints it, `<name>@<build>`.
         build: Option<String>,
     },
-    /// Run a family on one of its builds; without one, pick it.
-    Select { build: Option<String> },
-    /// Delete an installed build; without one, pick it.
+    /// Use a build for its family; without one, pick it.
+    Use { build: Option<String> },
+    /// Remove an installed build; without one, pick it.
     Remove {
         build: Option<String>,
-        /// Delete without asking.
+        /// Remove without asking.
         #[arg(short = 'y', long)]
         yes: bool,
     },
-    /// Read every family's releases again.
-    Refresh,
+    /// Check for updates: read every family's releases again.
+    Check,
 }
 
 pub async fn run(command: Command) -> Result<()> {
@@ -45,29 +46,27 @@ pub async fn run(command: Command) -> Result<()> {
                 named_or_picked(build, "Install which build?", |_, row| installable(row)).await?;
             install(&build).await
         }
-        Command::Select { build } => {
-            let build = named_or_picked(build, "Run which build?", idle).await?;
+        Command::Use { build } => {
+            let build = named_or_picked(build, "Use which build?", idle).await?;
             let row = row_of(&build).await?;
             if !installed(&row) {
-                bail!(
-                    "{build} is not installed. Fetch it with `hearthd runtimes install {build}`."
-                );
+                bail!("{build} is not installed. Fetch it with `hearthd runtime install {build}`.");
             }
-            println!("{} {}", out::good("✓"), select(&row).await?);
+            println!("{} {}", out::good("✓"), activate(&row).await?);
             Ok(())
         }
         Command::Remove { build, yes } => {
-            let build = named_or_picked(build, "Delete which build?", idle).await?;
+            let build = named_or_picked(build, "Remove which build?", idle).await?;
             let row = row_of(&build).await?;
-            if !out::agreed(yes, &format!("Delete {build}?"))? {
+            if !out::agreed(yes, &format!("Remove {build}?"))? {
                 return Ok(());
             }
             println!("{} {}", out::good("✓"), remove(&row).await?);
             Ok(())
         }
-        Command::Refresh => {
-            println!("{}", out::dim("Reading each family's releases…"));
-            let (summary, failures) = refresh().await?;
+        Command::Check => {
+            println!("{}", out::dim("Checking each family's releases…"));
+            let (summary, failures) = check().await?;
             println!("{} {summary}", out::good("✓"));
             for failure in failures {
                 println!("  {} {failure}", out::warn("!"));
@@ -81,8 +80,8 @@ pub fn installed(row: &Value) -> bool {
     row["installed"].as_bool().unwrap_or_default()
 }
 
-/// Whether the row is the build its family runs.
-pub fn selected(runtimes: &Value, row: &Value) -> bool {
+/// Whether the row is the build its family uses.
+pub fn active(runtimes: &Value, row: &Value) -> bool {
     text(&runtimes["selected"][text(&row["engine"])]) == name_of(row)
 }
 
@@ -91,10 +90,10 @@ pub fn installable(row: &Value) -> bool {
     !installed(row) && !row["installing"].is_object()
 }
 
-/// An installed build its family does not run: one to switch to, or to
-/// delete.
+/// An installed build its family does not use: one to switch to, or to
+/// remove.
 pub fn idle(runtimes: &Value, row: &Value) -> bool {
-    installed(row) && !selected(runtimes, row)
+    installed(row) && !active(runtimes, row)
 }
 
 /// Whether this computer holds the build, or is fetching it.
@@ -124,13 +123,13 @@ async fn named_or_picked(
         question,
         out::aligned(&labels),
         "No runtime build on this computer fits.",
-        "Name the build, as `hearthd runtimes list --all` prints it.",
+        "Name the build, as `hearthd runtime list --all` prints it.",
     )?;
     Ok(name_of(rows[index]))
 }
 
-/// How `list` names a build, and what `install`, `select` and `remove`
-/// take: the row's name and the release it came from.
+/// How `list` names a build, and what `install`, `use` and `remove` take:
+/// the row's name and the release it came from.
 pub fn name_of(row: &Value) -> String {
     format!("{}@{}", text(&row["name"]), text(&row["build"]))
 }
@@ -141,8 +140,8 @@ pub const HEADINGS: [&str; 5] = ["BUILD", "FAMILY", "RUNS ON", "SIZE", "STATE"];
 /// fetch, and how its state reads.
 pub fn cells(runtimes: &Value, row: &Value) -> Vec<Vec<Span>> {
     let installed = installed(row);
-    let mut state = vec![if selected(runtimes, row) {
-        span("selected", Tone::Good)
+    let mut state = vec![if active(runtimes, row) {
+        span("active", Tone::Good)
     } else if row["installing"].is_object() {
         let progress = &row["installing"];
         let share = out::share(
@@ -156,7 +155,7 @@ pub fn cells(runtimes: &Value, row: &Value) -> Vec<Vec<Span>> {
     } else if installed {
         span("installed", Tone::Plain)
     } else {
-        span("not installed", Tone::Dim)
+        span("available", Tone::Dim)
     }];
     // Until a build is on disk nothing has surveyed it, so only an
     // installed row carries a verdict on this machine's hardware.
@@ -208,7 +207,7 @@ async fn list(all: bool, json: bool) -> Result<()> {
         println!(
             "{}",
             out::dim(&format!(
-                "{rest} more builds these families publish — hearthd runtimes list --all"
+                "{rest} more builds these families publish — hearthd runtime list --all"
             ))
         );
     }
@@ -240,7 +239,7 @@ async fn row_of(build: &str) -> Result<Value> {
         .find(|row| name_of(row) == build)
         .cloned()
         .ok_or_else(|| {
-            anyhow::anyhow!("No runtime build is named {build}. Run `hearthd runtimes list`.")
+            anyhow::anyhow!("No runtime build is named {build}. Run `hearthd runtime list`.")
         })
 }
 
@@ -267,7 +266,7 @@ async fn install(build: &str) -> Result<()> {
         if installed(&row) {
             meter.clear();
             println!(
-                "{} Installed {build}. Run it with `hearthd runtimes select {build}`.",
+                "{} Installed {build}. Use it with `hearthd runtime use {build}`.",
                 out::good("✓")
             );
             return Ok(());
@@ -283,17 +282,13 @@ async fn install(build: &str) -> Result<()> {
     }
 }
 
-pub async fn select(row: &Value) -> Result<String> {
+pub async fn activate(row: &Value) -> Result<String> {
     post(
         "/local/engines/select",
         json!({ "engine": text(&row["engine"]), "name": name_of(row) }),
     )
     .await?;
-    Ok(format!(
-        "{} runs on {}.",
-        text(&row["engine"]),
-        name_of(row)
-    ))
+    Ok(format!("{} uses {}.", text(&row["engine"]), name_of(row)))
 }
 
 pub async fn remove(row: &Value) -> Result<String> {
@@ -302,12 +297,12 @@ pub async fn remove(row: &Value) -> Result<String> {
         json!({ "engine": text(&row["engine"]), "name": name_of(row) }),
     )
     .await?;
-    Ok(format!("Deleted {}", name_of(row)))
+    Ok(format!("Removed {}", name_of(row)))
 }
 
 /// Reads every family's releases again: what was found, and each family
 /// whose releases could not be read.
-pub async fn refresh() -> Result<(String, Vec<String>)> {
+pub async fn check() -> Result<(String, Vec<String>)> {
     let summary = post("/local/engines/refresh", Value::Null).await?;
     let failures = summary["failures"]
         .as_array()

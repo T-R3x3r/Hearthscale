@@ -2,7 +2,7 @@
 //! once after each action.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use anyhow::Result;
 use serde_json::Value;
@@ -13,8 +13,6 @@ use hearthd::client;
 use crate::cli::get;
 
 pub struct Snapshot {
-    /// When the reading began, which is what its documents describe.
-    pub taken: Instant,
     pub host: Value,
     pub models: Value,
     pub runtimes: Value,
@@ -62,7 +60,6 @@ pub fn spawn(feed: mpsc::Sender<Feed>, now: Arc<Notify>) -> tokio::task::JoinHan
 }
 
 async fn read(cursor: &mut u64) -> Result<Snapshot> {
-    let taken = Instant::now();
     let logs_after = format!("/local/logs?after={cursor}");
     let (host, models, runtimes, plans, knocks, grants, peers, account, token, logs) = tokio::try_join!(
         get("/local/host"),
@@ -78,7 +75,6 @@ async fn read(cursor: &mut u64) -> Result<Snapshot> {
     )?;
     *cursor = logs["cursor"].as_u64().unwrap_or(*cursor);
     Ok(Snapshot {
-        taken,
         host,
         models,
         runtimes,

@@ -13,14 +13,14 @@ use hearthd::{client, contract::LOOPBACK_PORT, daemon, iroh_srv};
 
 use out::{cell, span, Span, Tone};
 
+mod access;
 mod account;
 mod dashboard;
 mod huggingface;
 mod models;
 mod out;
-mod peers;
-mod plans;
-mod runtimes;
+mod requests;
+mod runtime;
 mod service;
 
 #[derive(Parser)]
@@ -73,20 +73,24 @@ enum Command {
         #[command(subcommand)]
         command: models::Command,
     },
-    /// The runtimes that run the models.
-    Runtimes {
+    /// The runtime builds that run the models.
+    Runtime {
         #[command(subcommand)]
-        command: runtimes::Command,
+        command: runtime::Command,
     },
-    /// Installations waiting on this computer's decision.
-    Plans {
+    /// Installations asked of this Server, and the decision each waits on.
+    Requests {
         #[command(subcommand)]
-        command: plans::Command,
+        command: requests::Command,
     },
-    /// The computers allowed to reach this Server over iroh.
-    Peers {
+    /// The computers that reach this Server over iroh, and the answers
+    /// that allow them.
+    Access {
+        /// Print the daemon's own documents.
+        #[arg(long)]
+        json: bool,
         #[command(subcommand)]
-        command: peers::Command,
+        command: Option<access::Command>,
     },
     /// This computer's Hearthscale account.
     Account {
@@ -136,9 +140,9 @@ pub async fn run() -> Result<()> {
         Command::Service { command } => service::run(command),
         Command::Logs { lines, follow } => logs(lines, follow).await,
         Command::Models { command } => models::run(command).await,
-        Command::Runtimes { command } => runtimes::run(command).await,
-        Command::Plans { command } => plans::run(command).await,
-        Command::Peers { command } => peers::run(command).await,
+        Command::Runtime { command } => runtime::run(command).await,
+        Command::Requests { command } => requests::run(command).await,
+        Command::Access { json, command } => access::run(command, json).await,
         Command::Account { command } => account::run(command).await,
         Command::Huggingface { command } => huggingface::run(command).await,
         Command::Id { client } => {
@@ -270,7 +274,7 @@ pub(crate) fn text(value: &Value) -> &str {
 }
 
 async fn status(json: bool) -> Result<()> {
-    let (host, models, account, peers, plans) = tokio::try_join!(
+    let (host, models, account, connected, requests) = tokio::try_join!(
         get("/local/host"),
         get("/control/models"),
         get("/local/account"),
@@ -282,15 +286,15 @@ async fn status(json: bool) -> Result<()> {
             "server": host,
             "models": models,
             "account": account,
-            "peers": peers,
-            "plans": plans["plans"],
+            "connected": connected,
+            "requests": requests["plans"],
         }));
     }
     out::masthead(
         &format!("Hearthscale Server {}", text(&host["version"])),
         &[out::dim(&format!("Serving on 127.0.0.1:{LOOPBACK_PORT}"))],
     );
-    for (label, line) in summary(&host, &models, &account, &peers, &plans) {
+    for (label, line) in summary(&host, &models, &account, &connected, &requests) {
         out::field(label, &out::painted(&line));
     }
     println!();
@@ -299,13 +303,13 @@ async fn status(json: bool) -> Result<()> {
 
 /// The Server at a glance, as `status` prints it and the dashboard's
 /// overview shows it: the machine, its runtimes, the models loaded, the
-/// account, the peers and the plans that wait.
+/// account, the computers connected and the requests that wait.
 fn summary(
     host: &Value,
     models: &Value,
     account: &Value,
-    peers: &Value,
-    plans: &Value,
+    connected: &Value,
+    requests: &Value,
 ) -> Vec<(&'static str, Vec<Span>)> {
     let mib = |value: &Value| out::bytes(value.as_u64().unwrap_or_default() * 1024 * 1024);
     let mut lines = vec![
@@ -384,23 +388,26 @@ fn summary(
         }),
     ));
     lines.push((
-        "Peers",
-        cell(match peers.as_array().map(Vec::len).unwrap_or_default() {
-            0 => "none connected".to_owned(),
-            n => format!("{n} connected"),
-        }),
+        "Connected",
+        cell(
+            match connected.as_array().map(Vec::len).unwrap_or_default() {
+                0 => "no other computer".to_owned(),
+                1 => "1 computer".to_owned(),
+                n => format!("{n} computers"),
+            },
+        ),
     ));
-    let waiting = plans["plans"]
+    let waiting = requests["plans"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|plan| plans::in_state(plan, plans::OPEN))
+        .filter(|request| requests::in_state(request, requests::ASKED))
         .count();
     if waiting > 0 {
         lines.push((
-            "Plans",
+            "Requests",
             vec![span(
-                format!("{waiting} waiting for a decision"),
+                format!("{waiting} from other computers waiting for you"),
                 Tone::Warn,
             )],
         ));

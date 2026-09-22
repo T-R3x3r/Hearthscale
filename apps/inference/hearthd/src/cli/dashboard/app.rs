@@ -1,6 +1,7 @@
-//! The dashboard's state: the open tab, the chosen row, the question on
-//! screen, and the actions each row and tab offers. Every action is a
-//! verb's own, run off the drawing loop.
+//! The dashboard's state: the open page, the chosen row, the question on
+//! screen, and the actions each row and page offers. The pages are the
+//! Server window's own, and every action is a command's own, run off the
+//! drawing loop.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::future::Future;
@@ -15,8 +16,9 @@ use serde_json::Value;
 use tokio::sync::{mpsc, Notify};
 
 use super::feed::Snapshot;
+use crate::cli::access::{self, Computer};
 use crate::cli::out::{self, cell, span, Span, Tone};
-use crate::cli::{account, huggingface, models, peers, plans, runtimes, text};
+use crate::cli::{account, huggingface, models, requests, runtime, text};
 
 /// As many log entries as the daemon's own buffer holds.
 const LOG_ENTRIES: usize = 1000;
@@ -27,42 +29,42 @@ const NOTE_FOR: Duration = Duration::from_secs(6);
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Overview,
+    Explore,
     Models,
-    Runtimes,
-    Plans,
-    Peers,
-    Logs,
+    Runtime,
+    Access,
+    Account,
 }
 
 pub const TABS: [Tab; 6] = [
     Tab::Overview,
+    Tab::Explore,
     Tab::Models,
-    Tab::Runtimes,
-    Tab::Plans,
-    Tab::Peers,
-    Tab::Logs,
+    Tab::Runtime,
+    Tab::Access,
+    Tab::Account,
 ];
 
 impl Tab {
     pub fn title(self) -> &'static str {
         match self {
             Tab::Overview => "Overview",
-            Tab::Models => "Models",
-            Tab::Runtimes => "Runtimes",
-            Tab::Plans => "Plans",
-            Tab::Peers => "Peers",
-            Tab::Logs => "Logs",
+            Tab::Explore => "Explore",
+            Tab::Models => "My models",
+            Tab::Runtime => "Runtime",
+            Tab::Access => "API & access",
+            Tab::Account => "Account",
         }
     }
 
-    /// Which of the dashboard's tables the tab lists its rows in.
+    /// Which of the dashboard's tables the page lists its rows in.
     pub fn table(self) -> Option<usize> {
         match self {
-            Tab::Models => Some(0),
-            Tab::Runtimes => Some(1),
-            Tab::Plans => Some(2),
-            Tab::Peers => Some(3),
-            Tab::Overview | Tab::Logs => None,
+            Tab::Explore => Some(0),
+            Tab::Models => Some(1),
+            Tab::Runtime => Some(2),
+            Tab::Access => Some(3),
+            Tab::Overview | Tab::Account => None,
         }
     }
 }
@@ -88,6 +90,16 @@ pub enum Outcome {
     Said(String),
     /// A further question, built from the job's answer.
     Ask(Modal),
+    /// What a search of the Hub found, for the Explore page.
+    Found(Found),
+}
+
+pub struct Found {
+    /// What was searched for, and among which kind of model.
+    pub title: String,
+    /// The kind searched among, an index into `models::TASKS`.
+    kind: usize,
+    pub hits: Vec<Value>,
 }
 
 pub enum Modal {
@@ -114,8 +126,6 @@ pub enum Modal {
         kind: Option<usize>,
         then: Box<dyn FnOnce(String, Option<usize>) -> Step + Send>,
     },
-    /// The address a person approves the link at, until they have.
-    Link { url: String, opened: Instant },
 }
 
 pub struct Action {
@@ -130,81 +140,15 @@ pub struct Note {
     until: Instant,
 }
 
-/// A computer the Server knows of: connected now, allowed, or one that
-/// dialled.
-pub struct Computer {
-    pub id: String,
-    pub connected_at: Option<u64>,
-    pub allowed: bool,
-    pub knock: Option<Value>,
-}
-
-pub const COMPUTER_HEADINGS: [&str; 4] = ["COMPUTER", "STATE", "DIALS", "LAST DIAL"];
-
-impl Computer {
-    fn named(id: String) -> Computer {
-        Computer {
-            id,
-            connected_at: None,
-            allowed: false,
-            knock: None,
-        }
-    }
-
-    fn waiting(&self) -> bool {
-        !self.allowed && self.knock.as_ref().is_some_and(peers::waiting)
-    }
-
-    /// Connected computers first, then those waiting for an answer.
-    fn rank(&self) -> u8 {
-        match (self.connected_at, self.waiting(), self.allowed) {
-            (Some(_), _, _) => 0,
-            (None, true, _) => 1,
-            (None, false, true) => 2,
-            (None, false, false) => 3,
-        }
-    }
-
-    pub fn cells(&self) -> Vec<Vec<Span>> {
-        let state = match (self.connected_at, &self.knock) {
-            (Some(at), _) => vec![
-                span("connected", Tone::Good),
-                span(
-                    format!(" for {}", out::seconds(peers::since(at))),
-                    Tone::Dim,
-                ),
-            ],
-            (None, _) if self.allowed => cell("allowed"),
-            // An approved knock without a grant is an allowance revoked
-            // since; the computer's next dial makes the knock wait again.
-            (None, Some(knock)) if knock["approved"].as_bool() == Some(true) => {
-                vec![span("allowance taken back", Tone::Dim)]
-            }
-            (None, Some(knock)) => vec![peers::answer_of(knock)],
-            (None, None) => Vec::new(),
-        };
-        let (dials, last) = match &self.knock {
-            Some(knock) => (
-                knock["dials"].as_u64().unwrap_or_default().to_string(),
-                format!(
-                    "{} ago",
-                    out::seconds(peers::since(knock["lastSeen"].as_u64().unwrap_or_default()))
-                ),
-            ),
-            None => (String::new(), String::new()),
-        };
-        vec![
-            cell(&self.id),
-            state,
-            cell(dials),
-            vec![span(last, Tone::Dim)],
-        ]
-    }
-}
-
 pub struct App {
     pub tab: Tab,
     pub snapshot: Option<Snapshot>,
+    pub found: Option<Found>,
+    /// Whether Explore has searched since the dashboard opened.
+    explored: bool,
+    /// The kind of model Explore searches among, an index into
+    /// `models::TASKS`.
+    pub kind: usize,
     pub logs: VecDeque<Value>,
     /// How many entries the log is scrolled back from its newest.
     pub scroll: usize,
@@ -236,6 +180,9 @@ impl App {
         App {
             tab: Tab::Overview,
             snapshot: None,
+            found: None,
+            explored: false,
+            kind: 0,
             logs: VecDeque::new(),
             scroll: 0,
             tables: Default::default(),
@@ -253,6 +200,13 @@ impl App {
         }
     }
 
+    pub fn hits(&self) -> &[Value] {
+        self.found
+            .as_ref()
+            .map(|f| f.hits.as_slice())
+            .unwrap_or_default()
+    }
+
     pub fn models(&self) -> Vec<&Value> {
         self.snapshot
             .iter()
@@ -265,69 +219,42 @@ impl App {
         self.snapshot
             .iter()
             .flat_map(|s| array(&s.runtimes["engines"]))
-            .filter(|row| self.every_build || runtimes::carried(row))
+            .filter(|row| self.every_build || runtime::carried(row))
             .collect()
     }
 
-    pub fn plans(&self) -> Vec<&Value> {
+    /// The installations other computers asked for, waiting for an answer.
+    pub fn asked(&self) -> Vec<&Value> {
         self.snapshot
             .iter()
             .flat_map(|s| array(&s.plans["plans"]))
+            .filter(|request| requests::in_state(request, requests::ASKED))
             .collect()
     }
 
     pub fn computers(&self) -> Vec<Computer> {
-        let Some(snapshot) = &self.snapshot else {
-            return Vec::new();
-        };
-        let mut known: BTreeMap<String, Computer> = BTreeMap::new();
-        for peer in array(&snapshot.peers) {
-            let id = text(&peer["id"]).to_owned();
-            known
-                .entry(id.clone())
-                .or_insert_with(|| Computer::named(id))
-                .connected_at = peer["connectedAt"].as_u64();
-        }
-        for grant in array(&snapshot.grants) {
-            let id = text(grant).to_owned();
-            known
-                .entry(id.clone())
-                .or_insert_with(|| Computer::named(id))
-                .allowed = true;
-        }
-        for knock in array(&snapshot.knocks) {
-            let id = text(&knock["endpointId"]).to_owned();
-            known
-                .entry(id.clone())
-                .or_insert_with(|| Computer::named(id))
-                .knock = Some(knock.clone());
-        }
-        let mut computers: Vec<Computer> = known.into_values().collect();
-        computers.sort_by_key(Computer::rank);
-        computers
+        self.snapshot
+            .as_ref()
+            .map(|s| access::computers(&s.peers, &s.grants, &s.knocks))
+            .unwrap_or_default()
     }
 
-    /// How many plans and computers wait for an answer from this one.
+    /// How many requests and computers wait for an answer from this one.
     pub fn waiting(&self, tab: Tab) -> usize {
         match tab {
-            Tab::Plans => self
-                .plans()
-                .iter()
-                .filter(|plan| plans::in_state(plan, plans::ASKED))
-                .count(),
-            Tab::Peers => self.computers().iter().filter(|c| c.waiting()).count(),
+            Tab::Models => self.asked().len(),
+            Tab::Access => self.computers().iter().filter(|c| c.waiting()).count(),
             _ => 0,
         }
     }
 
     fn count(&self, tab: Tab) -> usize {
         match tab {
-            Tab::Overview => 0,
+            Tab::Explore => self.hits().len(),
             Tab::Models => self.models().len(),
-            Tab::Runtimes => self.builds().len(),
-            Tab::Plans => self.plans().len(),
-            Tab::Peers => self.computers().len(),
-            Tab::Logs => self.logs.len(),
+            Tab::Runtime => self.builds().len(),
+            Tab::Access => self.computers().len(),
+            Tab::Overview | Tab::Account => 0,
         }
     }
 
@@ -341,48 +268,68 @@ impl App {
             return Vec::new();
         };
         match self.tab {
+            Tab::Explore => self
+                .hits()
+                .get(at)
+                .map(|hit| hit_actions(text(&hit["repo"]))),
             Tab::Models => self.models().get(at).map(|m| model_actions(m)),
-            Tab::Runtimes => self
+            Tab::Runtime => self
                 .builds()
                 .get(at)
                 .map(|row| build_actions(&snapshot.runtimes, row)),
-            Tab::Plans => self.plans().get(at).map(|plan| plan_actions(plan)),
-            Tab::Peers => self.computers().get(at).map(computer_actions),
-            Tab::Overview | Tab::Logs => None,
+            Tab::Access => self.computers().get(at).map(computer_actions),
+            Tab::Overview | Tab::Account => None,
         }
         .unwrap_or_default()
     }
 
-    /// The actions that belong to the open tab rather than to a row.
+    /// The actions that belong to the open page rather than to a row.
     pub fn tab_actions(&self) -> Vec<Action> {
+        let Some(snapshot) = &self.snapshot else {
+            return Vec::new();
+        };
         match self.tab {
-            Tab::Overview => self
-                .snapshot
-                .as_ref()
-                .map(|snapshot| overview_actions(snapshot, self.owned))
-                .unwrap_or_default(),
-            Tab::Models => vec![
-                Action {
-                    key: 's',
-                    label: "Search the Hub",
-                    step: search(),
-                },
-                Action {
+            Tab::Overview => vec![Action {
+                key: 'x',
+                label: "Stop the Server",
+                step: confirm(
+                    "Stop the Server?",
+                    vec![cell(if self.owned {
+                        "This dashboard started it, so the dashboard closes with it."
+                    } else {
+                        "Apps here and on paired computers lose it until it starts again."
+                    })],
+                    run("Stopping the Server…", crate::cli::stop()),
+                ),
+            }],
+            Tab::Explore => explore_actions(snapshot, self.kind),
+            Tab::Models => {
+                let mut actions = Vec::new();
+                let asked: Vec<Value> = self.asked().into_iter().cloned().collect();
+                if !asked.is_empty() {
+                    actions.push(Action {
+                        key: 'r',
+                        label: "Review requests",
+                        step: review(asked),
+                    });
+                }
+                actions.push(Action {
                     key: 'a',
                     label: if self.every_model {
                         "Installed only"
                     } else {
-                        "Every model"
+                        "Show curated"
                     },
                     step: Step::View(|app| app.every_model = !app.every_model),
-                },
-            ],
-            Tab::Runtimes => vec![
+                });
+                actions
+            }
+            Tab::Runtime => vec![
                 Action {
-                    key: 'r',
-                    label: "Read the releases again",
-                    step: run("Reading each family's releases…", async {
-                        let (summary, failures) = runtimes::refresh().await?;
+                    key: 'c',
+                    label: "Check for updates",
+                    step: run("Checking each family's releases…", async {
+                        let (summary, failures) = runtime::check().await?;
                         Ok(match failures.as_slice() {
                             [] => summary,
                             failures => format!("{summary} Not read: {}", failures.join("; ")),
@@ -399,7 +346,8 @@ impl App {
                     step: Step::View(|app| app.every_build = !app.every_build),
                 },
             ],
-            Tab::Plans | Tab::Peers | Tab::Logs => Vec::new(),
+            Tab::Access => Vec::new(),
+            Tab::Account => account_actions(snapshot),
         }
     }
 
@@ -409,14 +357,11 @@ impl App {
             return String::new();
         };
         match self.tab {
+            Tab::Explore => self.hits().get(at).map(|h| text(&h["repo"]).to_owned()),
             Tab::Models => self.models().get(at).map(|m| text(&m["id"]).to_owned()),
-            Tab::Runtimes => self.builds().get(at).map(|row| runtimes::name_of(row)),
-            Tab::Plans => self
-                .plans()
-                .get(at)
-                .map(|plan| text(&plan["model"]["id"]).to_owned()),
-            Tab::Peers => self.computers().get(at).map(|c| c.id.clone()),
-            Tab::Overview | Tab::Logs => None,
+            Tab::Runtime => self.builds().get(at).map(|row| runtime::name_of(row)),
+            Tab::Access => self.computers().get(at).map(|c| c.id.clone()),
+            Tab::Overview | Tab::Account => None,
         }
         .unwrap_or_default()
     }
@@ -448,21 +393,22 @@ impl App {
         self.logs.drain(..excess);
         self.scroll = self.scroll.min(self.logs.len().saturating_sub(1));
 
-        let link_opened = match &self.modal {
-            Some(Modal::Link { opened, .. }) => Some(*opened),
-            _ => None,
-        };
-        if let Some(opened) = link_opened {
-            if snapshot.account["linked"].as_bool().unwrap_or_default() {
-                self.modal = None;
-                self.say("Linked.", Tone::Good);
-            } else if snapshot.taken > opened && snapshot.account["linking"].is_null() {
-                self.modal = None;
+        if let Some(before) = &self.snapshot {
+            let was_linking = !before.account["linking"].is_null();
+            let linked = snapshot.account["linked"].as_bool().unwrap_or_default();
+            if was_linking && linked {
+                self.say("Linked to your account.", Tone::Good);
+            } else if was_linking && snapshot.account["linking"].is_null() {
                 self.say("The link ended without an approval.", Tone::Bad);
             }
         }
 
         self.snapshot = Some(snapshot);
+        self.clamp();
+    }
+
+    /// Keeps each table's chosen row among the rows it has.
+    fn clamp(&mut self) {
         for tab in TABS {
             if let Some(table) = tab.table() {
                 let count = self.count(tab);
@@ -483,6 +429,12 @@ impl App {
             Ok(Outcome::Done(sentence)) => self.say(sentence, Tone::Good),
             Ok(Outcome::Said(sentence)) => self.say(sentence, Tone::Plain),
             Ok(Outcome::Ask(modal)) => self.modal = Some(modal),
+            Ok(Outcome::Found(found)) => {
+                self.kind = found.kind;
+                self.found = Some(found);
+                self.tables[0].select(Some(0));
+                self.clamp();
+            }
             Err(error) => self.say(format!("{error:#}"), Tone::Bad),
         }
     }
@@ -500,6 +452,16 @@ impl App {
                     let _ = replies.send((id, job.await));
                 });
             }
+        }
+    }
+
+    /// Opens a page. Explore lists what trends on the Hub the first time
+    /// it opens.
+    fn open(&mut self, tab: Tab) {
+        self.tab = tab;
+        if tab == Tab::Explore && !self.explored {
+            self.explored = true;
+            self.step(search(String::new(), self.kind));
         }
     }
 
@@ -528,9 +490,7 @@ impl App {
             KeyCode::Char('q') => self.quit(),
             KeyCode::Tab | KeyCode::Right => self.turn(1),
             KeyCode::BackTab | KeyCode::Left => self.turn(TABS.len() - 1),
-            KeyCode::Char(digit @ '1'..='6') => {
-                self.tab = TABS[digit as usize - '1' as usize];
-            }
+            KeyCode::Char(digit @ '1'..='6') => self.open(TABS[digit as usize - '1' as usize]),
             KeyCode::Up
             | KeyCode::Down
             | KeyCode::PageUp
@@ -557,16 +517,19 @@ impl App {
             .iter()
             .position(|tab| *tab == self.tab)
             .unwrap_or_default();
-        self.tab = TABS[(at + by) % TABS.len()];
+        self.open(TABS[(at + by) % TABS.len()]);
     }
 
+    /// Moves the chosen row. On API & access the page keys scroll the log
+    /// beneath the table instead.
     fn go(&mut self, key: KeyCode) {
-        let count = self.count(self.tab);
-        let last = count.saturating_sub(1);
-        if self.tab == Tab::Logs {
+        let paging = matches!(
+            key,
+            KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
+        );
+        if self.tab == Tab::Access && paging {
+            let last = self.logs.len().saturating_sub(1);
             self.scroll = match key {
-                KeyCode::Up => self.scroll + 1,
-                KeyCode::Down => self.scroll.saturating_sub(1),
                 KeyCode::PageUp => self.scroll + 10,
                 KeyCode::PageDown => self.scroll.saturating_sub(10),
                 KeyCode::Home => last,
@@ -578,6 +541,8 @@ impl App {
         let Some(table) = self.tab.table() else {
             return;
         };
+        let count = self.count(self.tab);
+        let last = count.saturating_sub(1);
         let at = self.tables[table].selected().unwrap_or_default();
         let next = match key {
             KeyCode::Up => at.saturating_sub(1),
@@ -596,23 +561,8 @@ impl App {
         if actions.is_empty() {
             return;
         }
-        let rows = actions
-            .iter()
-            .map(|action| {
-                vec![
-                    vec![span(action.key.to_string(), Tone::Dim)],
-                    cell(action.label),
-                ]
-            })
-            .collect();
-        let mut steps: Vec<Step> = actions.into_iter().map(|action| action.step).collect();
-        self.modal = Some(Modal::Pick {
-            title: self.chosen_name(),
-            headings: &[],
-            rows,
-            at: 0,
-            then: Box::new(move |index| steps.swap_remove(index)),
-        });
+        let title = self.chosen_name();
+        self.modal = Some(menu(title, actions));
     }
 
     fn quit(&mut self) {
@@ -667,7 +617,7 @@ impl App {
                         *kind = (*kind + 1) % models::TASKS.len();
                     }
                 }
-                KeyCode::Enter if !value.trim().is_empty() => {
+                KeyCode::Enter => {
                     if let Some(Modal::Input {
                         then, value, kind, ..
                     }) = self.modal.take()
@@ -678,11 +628,6 @@ impl App {
                 KeyCode::Esc => self.modal = None,
                 _ => {}
             },
-            Modal::Link { .. } => {
-                if key.code == KeyCode::Esc {
-                    self.modal = None;
-                }
-            }
         }
     }
 }
@@ -715,6 +660,27 @@ fn confirm(title: impl Into<String>, lines: Vec<Vec<Span>>, then: Step) -> Step 
         lines,
         then: Box::new(then),
     })
+}
+
+/// A menu of actions, each named by its key and label.
+fn menu(title: String, actions: Vec<Action>) -> Modal {
+    let rows = actions
+        .iter()
+        .map(|action| {
+            vec![
+                vec![span(action.key.to_string(), Tone::Dim)],
+                cell(action.label),
+            ]
+        })
+        .collect();
+    let mut steps: Vec<Step> = actions.into_iter().map(|action| action.step).collect();
+    Modal::Pick {
+        title,
+        headings: &[],
+        rows,
+        at: 0,
+        then: Box::new(move |index| steps.swap_remove(index)),
+    }
 }
 
 fn model_actions(model: &Value) -> Vec<Action> {
@@ -754,7 +720,7 @@ fn model_actions(model: &Value) -> Vec<Action> {
         let id = id.clone();
         actions.push(Action {
             key: 'i',
-            label: "Install",
+            label: "Install and download",
             step: confirm(
                 format!("Install {id}?"),
                 models::curated_lines(model),
@@ -767,7 +733,7 @@ fn model_actions(model: &Value) -> Vec<Action> {
     if models::removable(model) {
         actions.push(Action {
             key: 'd',
-            label: "Delete",
+            label: "Delete model",
             step: confirm(
                 format!("Delete {id} and its files?"),
                 Vec::new(),
@@ -780,33 +746,108 @@ fn model_actions(model: &Value) -> Vec<Action> {
     actions
 }
 
-/// A search of the Hub, then its repository, file and projector, then
-/// the plan that installs them.
-fn search() -> Step {
-    Step::Ask(Modal::Input {
-        title: "Search the Hugging Face Hub".to_owned(),
-        secret: false,
-        value: String::new(),
-        kind: Some(0),
-        then: Box::new(|query, kind| {
-            let task = models::TASKS[kind.unwrap_or_default()];
-            ask(format!("Searching the Hub for {query}…"), async move {
-                let hits = models::search_hub(&query, task).await?;
-                if hits.is_empty() {
-                    return Ok(Outcome::Said(format!(
-                        "Nothing on the Hub matches {query}."
-                    )));
-                }
-                Ok(Outcome::Ask(Modal::Pick {
-                    title: format!("Which repository for {query}?"),
-                    headings: &models::HIT_HEADINGS,
-                    rows: hits.iter().map(models::hit_cells).collect(),
-                    at: 0,
-                    then: Box::new(move |index| files(text(&hits[index]["repo"]).to_owned())),
-                }))
-            })
+/// The requests other computers made, then the answer to the one picked.
+fn review(asked: Vec<Value>) -> Step {
+    let rows = asked.iter().map(requests::cells).collect();
+    Step::Ask(Modal::Pick {
+        title: "Requests from other computers".to_owned(),
+        headings: &requests::HEADINGS,
+        rows,
+        at: 0,
+        then: Box::new(move |index| {
+            let request = asked[index].clone();
+            let answers = [
+                ('a', "Approve", "approve", "Approved", "Approving…"),
+                ('d', "Deny", "deny", "Denied", "Denying…"),
+            ];
+            let actions = answers
+                .into_iter()
+                .map(|(key, label, decision, done, busy)| {
+                    let request = request.clone();
+                    Action {
+                        key,
+                        label,
+                        step: run(busy, async move {
+                            requests::answer(&request, decision, done).await
+                        }),
+                    }
+                })
+                .collect();
+            Step::Ask(menu(text(&request["model"]["id"]).to_owned(), actions))
         }),
     })
+}
+
+fn explore_actions(snapshot: &Snapshot, kind: usize) -> Vec<Action> {
+    let held = huggingface::held(&snapshot.token);
+    let mut actions = vec![
+        Action {
+            key: 's',
+            label: "Search",
+            step: Step::Ask(Modal::Input {
+                title: "Search the Hugging Face Hub".to_owned(),
+                secret: false,
+                value: String::new(),
+                kind: Some(kind),
+                then: Box::new(|query, kind| search(query, kind.unwrap_or_default())),
+            }),
+        },
+        Action {
+            key: 't',
+            label: if held {
+                "Replace the token"
+            } else {
+                "Save a token"
+            },
+            step: Step::Ask(Modal::Input {
+                title: "Hugging Face access token".to_owned(),
+                secret: true,
+                value: String::new(),
+                kind: None,
+                then: Box::new(|token, _| {
+                    run("Saving the token…", async move {
+                        huggingface::hold(&token).await
+                    })
+                }),
+            }),
+        },
+    ];
+    if held {
+        actions.push(Action {
+            key: 'f',
+            label: "Forget the token",
+            step: run("Forgetting the token…", huggingface::forget()),
+        });
+    }
+    actions
+}
+
+/// A search of the Hub among one kind of model; an empty query lists what
+/// trends.
+fn search(query: String, kind: usize) -> Step {
+    let (task, label) = models::TASKS[kind];
+    let busy = if query.is_empty() {
+        "Reading what trends on the Hub…".to_owned()
+    } else {
+        format!("Searching the Hub for {query}…")
+    };
+    ask(busy, async move {
+        let hits = models::search_hub(&query, task).await?;
+        let title = if query.is_empty() {
+            format!("Trending · {label}")
+        } else {
+            format!("“{query}” · {label}")
+        };
+        Ok(Outcome::Found(Found { title, kind, hits }))
+    })
+}
+
+fn hit_actions(repo: &str) -> Vec<Action> {
+    vec![Action {
+        key: 'i',
+        label: "Install and download",
+        step: files(repo.to_owned()),
+    }]
 }
 
 fn files(repo: String) -> Step {
@@ -854,94 +895,46 @@ fn prepare(repo: String, candidate: Value, projector: Option<String>) -> Step {
         Ok(Outcome::Ask(Modal::Confirm {
             title: "Install it?".to_owned(),
             lines: models::plan_lines(&plan),
-            then: Box::new(run("Approving the installation…", async move {
-                plans::answer(&plan, "approve", "Approved").await
+            then: Box::new(run("Starting the installation…", async move {
+                requests::answer(&plan, "approve", "Approved").await
             })),
         }))
     })
 }
 
 fn build_actions(doc: &Value, row: &Value) -> Vec<Action> {
-    let build = runtimes::name_of(row);
+    let build = runtime::name_of(row);
     let mut actions = Vec::new();
-    if runtimes::installable(row) {
+    if runtime::installable(row) {
         let build = build.clone();
         actions.push(Action {
             key: 'i',
             label: "Install",
             step: run(format!("Starting {build}…"), async move {
-                runtimes::fetch(&build).await
+                runtime::fetch(&build).await
             }),
         });
     }
-    if runtimes::idle(doc, row) {
+    if runtime::idle(doc, row) {
         let chosen = row.clone();
         actions.push(Action {
-            key: 's',
-            label: "Run this build",
+            key: 'u',
+            label: "Use this build",
             step: run(format!("Switching to {build}…"), async move {
-                runtimes::select(&chosen).await
+                runtime::activate(&chosen).await
             }),
         });
         let chosen = row.clone();
         actions.push(Action {
-            key: 'd',
-            label: "Delete",
+            key: 'r',
+            label: "Remove",
             step: confirm(
-                format!("Delete {build}?"),
+                format!("Remove {build}?"),
                 Vec::new(),
-                run(format!("Deleting {build}…"), async move {
-                    runtimes::remove(&chosen).await
+                run(format!("Removing {build}…"), async move {
+                    runtime::remove(&chosen).await
                 }),
             ),
-        });
-    }
-    actions
-}
-
-fn plan_actions(plan: &Value) -> Vec<Action> {
-    let decisions = [
-        (
-            'a',
-            "Approve",
-            "approve",
-            "Approved",
-            "Approving…",
-            plans::OPEN,
-        ),
-        ('d', "Deny", "deny", "Denied", "Denying…", plans::ASKED),
-        (
-            'c',
-            "Cancel",
-            "cancel",
-            "Cancelled",
-            "Cancelling…",
-            plans::LIVE,
-        ),
-    ];
-    let mut actions: Vec<Action> = decisions
-        .into_iter()
-        .filter(|decision| plans::in_state(plan, decision.5))
-        .map(|(key, label, decision, done, busy, _)| {
-            let plan = plan.clone();
-            Action {
-                key,
-                label,
-                step: run(
-                    busy,
-                    async move { plans::answer(&plan, decision, done).await },
-                ),
-            }
-        })
-        .collect();
-    if plans::in_state(plan, plans::OVER) {
-        let plan = plan.clone();
-        actions.push(Action {
-            key: 'f',
-            label: "Forget",
-            step: run("Forgetting the plan…", async move {
-                plans::forget(&plan).await
-            }),
         });
     }
     actions
@@ -950,12 +943,7 @@ fn plan_actions(plan: &Value) -> Vec<Action> {
 fn computer_actions(computer: &Computer) -> Vec<Action> {
     let mut actions = Vec::new();
     let answers = [
-        (
-            'a',
-            "Allow",
-            true,
-            !computer.allowed && computer.knock.is_some(),
-        ),
+        ('a', "Allow", true, computer.allowable()),
         ('r', "Refuse", false, computer.waiting()),
     ];
     for (key, label, allow, _) in answers.into_iter().filter(|answer| answer.3) {
@@ -963,7 +951,10 @@ fn computer_actions(computer: &Computer) -> Vec<Action> {
         actions.push(Action {
             key,
             label,
-            step: run("Answering…", async move { peers::answer(&id, allow).await }),
+            step: run(
+                "Answering…",
+                async move { access::answer(&id, allow).await },
+            ),
         });
     }
     if computer.allowed {
@@ -972,87 +963,38 @@ fn computer_actions(computer: &Computer) -> Vec<Action> {
             key: 'v',
             label: "Revoke",
             step: run("Taking the allowance back…", async move {
-                peers::revoke(&id).await
+                access::revoke(&id).await
             }),
         });
     }
     actions
 }
 
-fn overview_actions(snapshot: &Snapshot, owned: bool) -> Vec<Action> {
-    let mut actions = Vec::new();
+fn account_actions(snapshot: &Snapshot) -> Vec<Action> {
     let link = &snapshot.account;
     if link["linked"].as_bool().unwrap_or_default() {
-        actions.push(Action {
+        return vec![Action {
             key: 'u',
-            label: "Unlink the account",
+            label: "Unlink",
             step: confirm(
-                "Unlink this computer from its account?",
+                "Unlink this device from your account?",
                 Vec::new(),
                 run("Unlinking…", account::unlink()),
             ),
-        });
-    } else if let Some(url) = link["linking"].as_str() {
-        actions.push(Action {
-            key: 'l',
-            label: "Show the link",
-            step: Step::Ask(Modal::Link {
-                url: url.to_owned(),
-                opened: Instant::now(),
-            }),
-        });
-    } else {
-        actions.push(Action {
-            key: 'l',
-            label: "Link an account",
-            step: ask("Starting the link…", async {
-                let url = account::begin_link().await?;
-                Ok(Outcome::Ask(Modal::Link {
-                    url,
-                    opened: Instant::now(),
-                }))
-            }),
-        });
+        }];
     }
-    let held = huggingface::held(&snapshot.token);
-    actions.push(Action {
-        key: 't',
-        label: if held {
-            "Replace the Hugging Face token"
+    vec![Action {
+        key: 'l',
+        label: if link["linking"].is_null() {
+            "Sign in and link"
         } else {
-            "Add a Hugging Face token"
+            "Open the page again"
         },
-        step: Step::Ask(Modal::Input {
-            title: "Paste a Hugging Face token".to_owned(),
-            secret: true,
-            value: String::new(),
-            kind: None,
-            then: Box::new(|token, _| {
-                run("Storing the token…", async move {
-                    huggingface::hold(&token).await
-                })
-            }),
+        step: ask("Opening the link…", async {
+            account::begin_link().await?;
+            Ok(Outcome::Said(
+                "Open the address on this page to approve this device.".to_owned(),
+            ))
         }),
-    });
-    if held {
-        actions.push(Action {
-            key: 'c',
-            label: "Forget the token",
-            step: run("Forgetting the token…", huggingface::forget()),
-        });
-    }
-    actions.push(Action {
-        key: 'x',
-        label: "Stop the Server",
-        step: confirm(
-            "Stop the Server?",
-            vec![cell(if owned {
-                "This dashboard started it, so the dashboard closes with it."
-            } else {
-                "Apps here and on paired computers lose it until it starts again."
-            })],
-            run("Stopping the Server…", crate::cli::stop()),
-        ),
-    });
-    actions
+    }]
 }

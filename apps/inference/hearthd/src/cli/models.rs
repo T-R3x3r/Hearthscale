@@ -11,15 +11,18 @@ use serde_json::{json, Value};
 use super::out::{self, cell, span, Meter, Span, Tone};
 use super::{delete, get, post, print_json, text};
 
-/// The kinds of model the Hub is searched for.
-pub const TASKS: [&str; 7] = [
-    "text",
-    "vision",
-    "image",
-    "speech",
-    "transcription",
-    "embedding",
-    "rerank",
+/// The kinds of model the Hub is searched for, as the daemon names them
+/// and as the Server window labels them.
+pub const TASKS: [(&str, &str); 9] = [
+    ("all", "All models"),
+    ("text", "Language & vision"),
+    ("embedding", "Embeddings"),
+    ("rerank", "Reranking"),
+    ("image", "Image generation"),
+    ("transcription", "Transcription"),
+    ("speech", "Speech synthesis"),
+    ("music", "Music generation"),
+    ("draft", "Draft weights"),
 ];
 
 #[derive(Subcommand)]
@@ -35,7 +38,11 @@ pub enum Command {
     /// Search the Hugging Face Hub.
     Search {
         query: String,
-        #[arg(long, default_value = "text", value_parser = TASKS)]
+        #[arg(
+            long,
+            default_value = "all",
+            value_parser = clap::builder::PossibleValuesParser::new(TASKS.map(|(task, _)| task))
+        )]
         task: String,
         #[arg(long, default_value_t = 20)]
         limit: usize,
@@ -68,8 +75,8 @@ pub enum Command {
     Unload { id: Option<String> },
     /// Stop a download; without an id, pick one.
     Cancel { id: Option<String> },
-    /// Delete a model's files; without an id, pick one.
-    Rm {
+    /// Delete a model and its files; without an id, pick one.
+    Delete {
         id: Option<String>,
         /// Delete without asking.
         #[arg(short = 'y', long)]
@@ -108,7 +115,7 @@ pub async fn run(command: Command) -> Result<()> {
             println!("{} {}", out::good("✓"), cancel(&id).await?);
             Ok(())
         }
-        Command::Rm { id, yes } => {
+        Command::Delete { id, yes } => {
             let id = named_or_picked(id, "Delete which model?", removable).await?;
             if id.split('/').count() != 2 || id.split('/').any(str::is_empty) {
                 bail!("Name the model as `publisher/model`, as `hearthd models list` prints it.");
@@ -264,7 +271,11 @@ pub fn hit_cells(model: &Value) -> Vec<Vec<Span>> {
         cell(
             model["params"]
                 .as_u64()
-                .map(|p| format!("{:.1}B", p as f64 / 1e9))
+                .filter(|params| *params > 0)
+                .map(|params| match params as f64 {
+                    n if n >= 1e8 => format!("{:.1}B", n / 1e9),
+                    n => format!("{:.0}M", n / 1e6),
+                })
                 .unwrap_or_default(),
         ),
         cell(count(model["downloads"].as_u64().unwrap_or_default())),
@@ -564,7 +575,7 @@ async fn hub_install(
     if !out::agreed(yes, "Install it?")? {
         return Ok(());
     }
-    super::plans::answer(&plan, "approve", "Approved").await?;
+    super::requests::answer(&plan, "approve", "Approved").await?;
     watch(text(&plan["model"]["id"]), Some(text(&plan["digest"]))).await
 }
 

@@ -42,11 +42,12 @@ current release over the one that is there.
 ## The dashboard
 
 Run `hearthd` with no command to open the dashboard: the Server on one
-screen that keeps itself current. Its tabs list the models, the runtimes,
-the installations that wait for a decision, the computers that reach this
-Server, and the log. Move with the arrow keys. Enter lists what you can do
-with the chosen row, and the keys at the foot of the screen do it at once.
-On the Models tab, `s` searches the Hugging Face Hub and installs from it.
+screen that keeps itself current. Its pages are the Server window's own:
+**Overview**, **Explore** to search the Hugging Face Hub and install from
+it, **My models**, **Runtime**, **API & access** with the computers that
+reach this Server and its log, and **Account**. Move with the arrow keys.
+Enter lists what you can do with the chosen row, and the keys at the foot
+of the screen do it at once.
 
 When no Server runs yet, the dashboard starts one, and that Server stops
 when you quit. A Server that `hearthd run` or `hearthd service install`
@@ -74,7 +75,7 @@ hearthd models install Qwen/Qwen3-4B-GGUF # the files it publishes, then one of 
 hearthd models install Qwen/Qwen3-4B-GGUF --file Q4_K_M
 hearthd models list                       # what this computer holds
 hearthd models load <id>                  # keep one in memory
-hearthd models rm <id>
+hearthd models delete <id>
 ```
 
 An install states the runtime it needs, what it downloads and what it
@@ -82,14 +83,14 @@ leaves on disk, and asks before it starts. A gated repository needs a
 token: `hearthd huggingface set` takes one from the terminal without
 printing it.
 
-## Runtimes
+## Runtime
 
 ```sh
-hearthd runtimes list          # what this computer carries
-hearthd runtimes list --all    # every build the families publish for it
-hearthd runtimes install <name@build>
-hearthd runtimes select <name@build>
-hearthd runtimes refresh       # read each family's releases again
+hearthd runtime list           # what this computer carries
+hearthd runtime list --all     # every build the families publish for it
+hearthd runtime install <name@build>
+hearthd runtime use <name@build>
+hearthd runtime check          # check for updates
 ```
 
 ## Another computer
@@ -98,27 +99,27 @@ A computer reaches this Server over iroh once you allow it. The other
 computer dials, and this one answers:
 
 ```sh
-hearthd peers knocks           # who has dialled
-hearthd peers allow <id>       # let one through
-hearthd peers list             # who is connected now
-hearthd peers revoke <id>      # take it back, and drop the connection
+hearthd access                 # who is connected, allowed, or waiting
+hearthd access allow <id>      # let one through
+hearthd access revoke <id>     # take it back, and drop the connection
 ```
 
 An app on a computer paired with this one asks before it installs
 anything. Those requests wait here:
 
 ```sh
-hearthd plans list
-hearthd plans approve <plan>
-hearthd plans deny <plan>
+hearthd requests list
+hearthd requests approve <request>
+hearthd requests deny <request>
 ```
 
 ## Everything else
 
-A verb that acts on one thing — `models load`, `runtimes select`,
-`plans approve`, `peers allow` and the rest — lists what fits when you
+A command that acts on one thing — `models load`, `runtime use`,
+`requests approve`, `access allow` and the rest — lists what fits when you
 leave the thing out, and you pick it with the arrow keys and Enter. A
 script names it instead. Every listing takes `--json`, which prints the
-daemon's own documents for a script to read. Anything that downloads, deletes or replaces asks first,
-and takes `--yes` instead of asking. `hearthd logs --follow` prints what
-the Server is doing as it does it, and `hearthd --help` lists every verb.
+daemon's own documents for a script to read. Anything that downloads,
+deletes or replaces asks first, and takes `--yes` instead of asking.
+`hearthd logs --follow` prints what the Server is doing as it does it, and
+`hearthd --help` lists every command.
