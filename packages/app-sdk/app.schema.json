@@ -48,7 +48,18 @@
     "description": { "type": "string" },
     "author": { "type": "string" },
     "homepage": { "type": "string" },
-    "icon": { "type": "string" },
+    "icon": {
+      "description": "A picture inside the app's folder: icon.svg, icon.png or a path under assets/. A pair names the picture each colour scheme wears.",
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "required": ["light", "dark"],
+          "additionalProperties": false,
+          "properties": { "light": { "type": "string" }, "dark": { "type": "string" } }
+        }
+      ]
+    },
     "license": { "type": "string" },
     "categories": {
       "type": "array",
@@ -144,7 +155,7 @@
           },
           "required": {
             "type": "boolean",
-            "description": "A required slot holds the app's dependent operations until it is ready; an optional one holds only its own."
+            "description": "A required slot needs a model the Server can install, or enabling the app fails; an optional slot the Server cannot serve stays unplanned."
           },
           "models": {
             "type": "array",
@@ -204,7 +215,7 @@
     "recommends": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Connectors worth attaching to this app, offered on its settings page. A hint only."
+      "description": "Connectors this app works with. Enabling it attaches each one that is installed and switched on; its settings page names the rest."
     },
     "publishes": {
       "type": "object",

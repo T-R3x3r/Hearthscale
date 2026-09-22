@@ -204,8 +204,9 @@ export interface AppInferenceModel {
  *  Server can install on its host is the one the slot holds. */
 export interface AppInferenceSlot {
   task: InferenceTask;
-  /** A required slot holds the app's dependent operations until it is
-   *  ready; an optional one holds only its own. */
+  /** A required slot needs a model the Server can install, or enabling
+   *  the app fails; an optional slot the Server cannot serve stays
+   *  unplanned. */
   required: boolean;
   models: AppInferenceModel[];
 }
@@ -339,8 +340,8 @@ export interface AppManifest {
   tools?: AppToolDecl[];
   contributes?: AppContributes;
   uses?: AppCapability[];
-  /** Connectors worth attaching to this app, offered on its settings page.
-   *  A hint only: what the app actually gets is what the user attached. */
+  /** Connectors this app works with. Enabling it attaches each one that is
+   *  installed and switched on; its settings page names the rest. */
   recommends?: string[];
   /** File-format readers the app contributes behind the core `read`. */
   formats?: { id: string; title: string; extensions?: string[]; magic?: string }[];
