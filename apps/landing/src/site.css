@@ -1019,8 +1019,9 @@ button.site-glass-link:disabled {
   color: var(--dim);
 }
 
-/* One install command: which platforms it is for, then the line on a
-   glass row that hugs it, greyed until the site serves the script. */
+/* One install command: which platforms it is for, then the line in the
+   documentation's own code block, with its copy button; a command the site
+   does not serve yet stands greyed on a glass row. */
 .site-cmd-group {
   display: flex;
   flex-direction: column;
@@ -1075,6 +1076,17 @@ button.site-glass-link:disabled {
   background: var(--hov);
   box-shadow: inset 0 1px 0 var(--glossline);
   opacity: 0.45;
+}
+
+.site-cmd-code {
+  width: 620px;
+  max-width: 100%;
+  margin: 0 auto;
+  text-align: left;
+}
+
+.site-cmd-code .hs-docs-code {
+  margin: 0;
 }
 
 .site-cmd-line pre {

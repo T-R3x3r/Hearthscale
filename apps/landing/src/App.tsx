@@ -10,6 +10,7 @@ import {
   DownloadGlyph,
   IconButton,
   CloseGlyph,
+  DocsCode,
   Lockup,
   MenuGlyph,
   MailGlyph,
@@ -712,10 +713,16 @@ function Command({
         ))}
         {label}
       </p>
-      <div className="site-cmd-line">
-        <pre>{command}</pre>
-        {soon && <small>Coming soon</small>}
-      </div>
+      {soon ? (
+        <div className="site-cmd-line">
+          <pre>{command}</pre>
+          <small>Coming soon</small>
+        </div>
+      ) : (
+        <div className="site-cmd-code">
+          <DocsCode code={command} language={os.includes('Windows') ? 'powershell' : 'sh'} />
+        </div>
+      )}
     </div>
   );
 }

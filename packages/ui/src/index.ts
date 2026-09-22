@@ -234,7 +234,7 @@ export {
   ModelStat,
   ModelDetails,
 } from './ModelBrowser.js';
-export { DocsMarkdown } from './docs/DocsMarkdown.js';
+export { DocsCode, DocsMarkdown } from './docs/DocsMarkdown.js';
 export { DocsPager, DocsUpdated, type DocsNeighbour } from './docs/DocsFoot.js';
 export { DocsIcon } from './docs/icons.js';
 export {

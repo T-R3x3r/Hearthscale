@@ -365,8 +365,9 @@ function Tabs({ children }: { children: ReactNode }) {
  * has them, plain until then; a title bar when the fence names one; line
  * numbers on request; and a copy button, in the bar or floating in the
  * corner.
+ * @category Docs
  */
-function DocsCode({
+export function DocsCode({
   code,
   language,
   title,
