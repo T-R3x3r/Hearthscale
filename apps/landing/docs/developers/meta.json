@@ -3,5 +3,5 @@
   "description": "Build apps, plugins and connectors",
   "icon": "code-s-slash-line",
   "root": true,
-  "pages": ["first-app", "apps", "extensions", "publish"]
+  "pages": ["start", "apps", "extensions", "publish", "reference"]
 }

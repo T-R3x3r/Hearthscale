@@ -1,5 +1,5 @@
 {
   "title": "Apps",
   "defaultOpen": true,
-  "pages": ["manifest", "tools", "permissions", "storage", "ui"]
+  "pages": ["manifest", "agent", "tools", "permissions", "storage", "ui", "models"]
 }

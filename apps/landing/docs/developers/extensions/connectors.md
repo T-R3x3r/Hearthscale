@@ -3,15 +3,13 @@ title: Build an MCP connector
 description: Expose an independent tool server and connect it to Hearthscale.
 ---
 
-Use MCP when your tools should run as an independent server, potentially usable by other MCP clients too. Use a [Hearthscale plugin](/docs/developers/extensions/plugins) when the tools should live in Hearthscale's app lifecycle and use its SDK.
+Use MCP when your tools should run as an independent server that other MCP clients can use too. Use a [Hearthscale plugin](/docs/developers/extensions/plugins) when the tools should live in Hearthscale's app lifecycle and use its SDK.
 
-Hearthscale connects to local **stdio** servers and remote **Streamable HTTP** servers.
+Hearthscale connects to local **stdio** servers and remote **Streamable HTTP** servers. It uses their tools; resources and prompts are not used.
 
 ## Build a small stdio server
 
-The example below uses the TypeScript MCP SDK generation installed in the Hearthscale checkout. It runs as an ES module, so the file uses the **.mjs** extension.
-
-Create **mcp-example/server.mjs** inside the checkout. Keeping it there allows Node to resolve the checkout's installed dependencies.
+This example uses the TypeScript MCP SDK that the checkout already installs. Create `mcp-example/server.mjs` inside your checkout, so that Node finds those packages:
 
 ```javascript title="mcp-example/server.mjs"
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -42,36 +40,34 @@ server.registerTool(
 await server.connect(new StdioServerTransport());
 ```
 
-The official [MCP server guide](https://modelcontextprotocol.io/docs/develop/build-server) explains server construction and supported SDKs. With stdio, keep diagnostic logs on **stderr**: stdout carries protocol messages.
+The official [MCP server guide](https://modelcontextprotocol.io/docs/develop/build-server) explains server construction and the other SDKs. With stdio, stdout carries the protocol, so write your own messages to stderr.
 
 ## Connect it in Hearthscale
 
-Open **Settings → Connectors**. Enter a connector ID such as **greeting-example** and select **command (stdio)**. Enter Node followed by the server file's absolute path:
+Open **Settings → Connectors**. Under **Install a connector**, enter an ID such as `greeting-example`, keep **command (stdio)**, and enter `node` followed by the server file's absolute path. Choose **Install**.
 
-```text
-node C:/dev/Hearthscale/mcp-example/server.mjs
-```
+:::figure{caption="Installing a local server. The command field splits on spaces, so use paths without spaces."}
+![The Install a connector form with the ID greeting-example, command (stdio), and node C:/dev/Hearthscale/mcp-example/server.mjs, above an Install button.](/docs/images/dev-mcp-install.jpg)
+:::
 
-Replace the example path with yours. Node must be available to Hearthscale's process. The current command field splits on whitespace; use executable and script paths without spaces instead of relying on shell quoting.
+The connector appears under **Installed by you** with its tool. Attach it to an app on the app's settings page, and ask the app to greet someone.
 
-Choose **Install**, inspect the discovered tool, then attach the connector to Ash in Ash's settings. Ask Ash to greet a name with it.
+For a server that needs a key, fill in **secret env** and its value: the value goes to the system keychain and reaches the process as that environment variable.
 
 ## Connect an HTTP server
 
-Choose the HTTP transport and enter the server's Streamable HTTP endpoint, including its required path. Use the MCP endpoint rather than the service's website home page.
-
-If the server requires supported OAuth authentication, use **Sign in** and complete the browser flow. A server requiring client registration that is not available will report that requirement. Do not put an access token in the URL.
-
-For a local stdio server, the connector form can store a secret environment variable for the process.
+Choose **url (http)** and enter the server's MCP endpoint, including its path; the service's home page will not work. If the server uses OAuth, choose **Sign in** on the connector's page and finish in the browser. A server that needs a registered client and offers no way to register one says so. Never put an access token in the URL.
 
 ## Tool changes need review
 
-Hearthscale tracks accepted tool names and descriptions. Added or changed tools can require review before they are offered to an agent. Treat a description change as a change people need to understand.
+Hearthscale accepts a connector's tools the first time it lists them, and remembers each tool's description. A new tool, or a changed description, waits for the person to review it before any agent sees it.
 
-MCP's read-only annotation contributes to how a tool's effects are classified. It does not replace connector attachment or the app's permissions.
+Every connector tool counts as sending data out, so under **Supervised** the first call from each app asks. MCP's `readOnlyHint` marks a tool as changing nothing; it does not replace that first yes.
 
-## Diagnose a connection
+## If it does not connect
 
-If the connector fails, check the executable, absolute path, dependencies and stderr output. If it connects but the tool is absent, inspect accepted tools, the app attachment and the conversation's connector switch.
+Hearthscale does not keep a stdio server's output. When a server fails, run its command yourself in a terminal to see the error, and check the path and its dependencies. After three quick failed starts the connector shows **failed**; fix it and choose **Connect**.
 
-A server's advertised resources and prompts are not automatically Hearthscale app panels or skills. This guide covers the tool connector.
+If it connects but an app does not use it, check that it is attached on the app's settings page and switched on in the composer's **Connectors** menu. A connector whose tools do not fit the model's context window is left out of that turn.
+
+On Windows a local server runs as an ordinary program. On macOS and Linux it runs in Hearthscale's sandbox, without network access.

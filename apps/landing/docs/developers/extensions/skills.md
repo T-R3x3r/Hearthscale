@@ -3,9 +3,9 @@ title: Build a skill
 description: Package clear instructions and supporting files for a repeatable workflow.
 ---
 
-A skill starts with a folder containing **SKILL.md**. Its name and description help the agent decide when to read it. Its body explains how to perform the task.
+A skill is a folder containing `SKILL.md`. Its name and description help the agent decide when to read it; its body explains how to do the task. The agent reads the body only when it needs it, so a skill costs one line of the prompt until then.
 
-The [Agent Skills specification](https://agentskills.io/specification) describes the portable format. Keep Hearthscale-specific tool requirements explicit in your instructions.
+The [Agent Skills specification](https://agentskills.io/specification) describes the portable format. State any Hearthscale tools your instructions rely on.
 
 ## Create the folder
 
@@ -39,32 +39,28 @@ Use "not specified" when an owner or date is missing.
 Read references/example.md for an example of the output format.
 ```
 
-Describe when the skill is useful, its inputs, the expected result and any important constraints. A skill should not claim permissions or tools that the app does not have.
+The front matter is one `key: value` per line: `name`, which defaults to the folder name, and `description`. Describe when the skill is useful, its inputs, the expected result and any important limits. A skill cannot give the agent tools or permissions the app does not have.
 
-## Install for your own use
+## Bundle it with an app
 
-Put the folder under **platform/skills** in the [platform data location](/docs/app/settings/troubleshooting#data). Restart Hearthscale's platform after adding a skill so discovery reads the folder.
+Put skill folders under the app's `skills/` folder. Hearthscale reads them each time the app's backend starts, and they belong to that app's agent only. After you add one to a linked app, send a message: the next turn starts the backend with the new skill.
 
-Open **Settings → Skills** to check its name, description and source. In a conversation, type **/** at the start of a line to select it.
+## Install it for yourself
 
-## Bundle with an app
+To give a skill to every app's agent, put its folder in `skills` inside the [platform data folder](/docs/developers/start/workflow#data), such as `%LOCALAPPDATA%\Hearthscale\platform\skills` on Windows. Restart the desktop afterwards: the folder is read when the platform starts.
 
-Place skill folders under your app's **skills/** directory. Hearthscale discovers that directory when the app host starts.
+**Settings → Skills** lists every skill with the app or folder it comes from. When two sources hold the same name, the app's own copy wins, and the page says which copy is in use.
 
-For another directory inside the app, register it while composing the agent:
+:::figure{caption="Settings → Skills, with a skill that the Hello app ships."}
+![The Skills page listing meeting-summary, Summarize meeting notes into decisions, owners and open questions, from hello-hearthscale.](/docs/images/dev-skills.jpg)
+:::
 
-```javascript
-await ctx.agent((agent) => {
-  agent.skills.fromFolder('workflows');
-});
-```
+## Use it
 
-Paths are relative to the app folder. Rebuild and reload the app after changing its bundled skill set.
+The agent picks a skill up on its own when a request matches its description. In a conversation that has started, a person can also type `/` at the start of a line to choose one; the composer then writes "Use the meeting-summary skill:" for them.
 
-## Avoid name collisions
+:::figure{caption="Typing a slash in a conversation lists the skills its agent has."}
+![A Hello conversation whose reply has Decisions, Owners and Open Questions, with the composer showing /me and the meeting-summary skill offered above it.](/docs/images/dev-skill-picker.jpg)
+:::
 
-Choose a distinctive name. When multiple sources provide the same name, **Settings → Skills** identifies the copy in use. Check that listing if the agent follows a different version than the one you edited.
-
-## Check the experience
-
-Try the skill through the real conversation UI. Give it incomplete input as well as a normal task. Confirm that it asks for missing information, uses available tools and produces the format you intended.
+Try the skill through the real conversation. Give it incomplete input as well as a normal task, and check that it asks for what is missing, uses the tools it has, and produces the format you intended.

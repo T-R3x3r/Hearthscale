@@ -1,15 +1,15 @@
 ---
 title: Build your first app
-description: Create a two-file app with a greeting tool and a conversation UI.
+description: Create a two-file app with a greeting tool and try it in a conversation.
 ---
 
-This example adds **Hello Hearthscale**, an app with one tool. Hearthscale supplies its conversation, model picker and approval UI, so you do not need to build a frontend.
+This guide builds **Hello Hearthscale**, an app with one tool. Hearthscale supplies its conversation, model picker and approval cards, so you do not need to build a frontend.
 
-You need a Hearthscale source checkout with dependencies installed, its desktop app running, and a tool-capable chat model configured. Use the Node and pnpm versions expected by that checkout.
+You need the development desktop running and the `hearthscale` command from [Set up your environment](/docs/developers/start/setup), and a chat model that takes tool definitions. **Qwen3 4B** from Hearthscale Server works well.
 
 ## Create the app folder
 
-Create a folder named **hello-hearthscale** outside Hearthscale's runtime data directory. It needs two files:
+Create a folder named `hello-hearthscale` anywhere outside Hearthscale's own data folder. It needs two files:
 
 ```text
 hello-hearthscale/
@@ -19,7 +19,7 @@ hello-hearthscale/
 
 ## Declare the app
 
-Save this as **app.json**. Its ID matches the folder name.
+Save this as `app.json`:
 
 ```json title="app.json"
 {
@@ -52,11 +52,11 @@ Save this as **app.json**. Its ID matches the folder name.
 }
 ```
 
-The model block describes capabilities, not a model the user must buy or download. This tool needs no network or file access.
+The `model` block describes what the agent needs from a model, not a model the person must buy or download. The tool changes nothing and sends nothing out, so it needs no network or file access, and it runs without asking.
 
 ## Register the tool and agent
 
-Save this as **backend.js**. The backend is CommonJS; the app host supplies **@hearthscale/app** at runtime.
+Save this as `backend.js`. The backend is CommonJS; the app host supplies `@hearthscale/app` at runtime, so there is nothing to install.
 
 ```javascript title="backend.js"
 'use strict';
@@ -91,36 +91,53 @@ module.exports = defineApp({
 });
 ```
 
-The manifest declares the tool's identity and effects. Registration adds its argument schema and implementation. **agent.tools.add** makes it available to this app's agent.
+The manifest declares the tool's name and effects. Registration adds its argument schema and the code that runs. Do not run `backend.js` with Node yourself: it expects the app host.
 
-Do not run **backend.js** directly with Node: it expects the app host.
+## Link it to the desktop
 
-## Link it to your running desktop
+In the app folder, run:
 
-From the Hearthscale repository root, run the source development command. Replace the example path with the app folder's actual absolute path; quote it if it contains spaces.
-
-```sh title="From the Hearthscale repository"
-pnpm --filter hearthp cli dev "/absolute/path/to/hello-hearthscale"
+```sh
+hearthscale dev .
 ```
 
-Read the target platform and folder printed by the command, then confirm the link. Leave the command running while developing; it watches the source and rebuilds on changes.
+The command copies the folder to a build folder in your temp directory and asks before it links that build into the running desktop. Type `y`:
 
-Keep the desktop running before starting this command. Without an existing platform, the command can create a scratch daemon whose app will not automatically appear in your desktop's platform.
+```text
+link C:\Users\you\AppData\Local\Temp\hearthscale-build-6ba4c09a
+into http://127.0.0.1:59912? [y/N] y
+linked hello-hearthscale from C:\Users\you\hello-hearthscale
+watching for changes — Ctrl+C stops
+```
 
-## Enable and try it
+A linked app is enabled at once. You are its author, so no enable card appears and you do not need to switch it on in Settings. Leave the command running: it rebuilds and links again whenever you save.
 
-Open **Settings → Apps → Hello Hearthscale**, enable the app and review its declared access. Choose a suitable model if prompted.
+## Try it
 
-Open a new conversation in the app and send:
+**Hello** now appears in the sidebar. Hover over it, choose **+** to start a conversation, and pick a model that takes tool definitions. Send:
 
 > Use the greet tool to greet Morgan.
 
-The transcript should show the tool call and its result, **Hello, Morgan!**. Change the return text in **backend.js**, save, let the development command rebuild, then try a new turn.
+The transcript shows the tool call. Open it to see the arguments and the result, **Hello, Morgan!**
 
-Use **Ctrl+C** in the development terminal to stop watching. Disable the app in Settings when you finish working with it.
+:::figure{caption="The tool call, opened: the arguments the model sent and what the tool returned."}
+![The Hello conversation: the request, Used 1 tool, the Greet call with arguments name Morgan and result Hello, Morgan!, and the reply.](/docs/images/dev-first-app.jpg)
+:::
 
-## If it does not appear
+## Change it
 
-Check the terminal for a manifest or activation error. Confirm that the command linked to the platform used by the desktop. If the app appears but has no model, check **Settings → Providers** for an available tool-capable chat model.
+Change the text the tool returns and save `backend.js`. The terminal prints `rebuilding` and then `linked` again. Your next message runs the new code.
 
-Next: [manifest fields](/docs/developers/apps/manifest), [tool design](/docs/developers/apps/tools), or [turn this into a plugin](/docs/developers/extensions/plugins).
+**Ctrl+C** stops watching. The app stays linked until the desktop restarts; run `hearthscale dev .` again after a restart.
+
+## If it does not work
+
+| What you see                                              | What to do                                                                                                         |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `dev-link refused: the daemon was not started with --dev` | The command reached an installed Hearthscale. Quit it, including its tray icon, and start the development desktop. |
+| `scratch daemon on …`, then `dev-link refused`            | No desktop was running. Start the development desktop first, then run the command again.                           |
+| An error about `app.json`, and the command stops          | Fix the manifest field it names and run the command again.                                                         |
+| The turn fails with `failed to start: …`                  | `activate` threw. The message names the error; `hearthscale logs hello-hearthscale` shows the log.                 |
+| The reply never calls the tool                            | Choose a larger model that takes tool definitions.                                                                 |
+
+Next: [develop and debug](/docs/developers/start/workflow), [the manifest](/docs/developers/apps/manifest), or [turn this into a plugin](/docs/developers/extensions/plugins).

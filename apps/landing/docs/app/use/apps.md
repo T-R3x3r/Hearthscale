@@ -33,4 +33,4 @@ Use **Archive** on the app's settings page to restore or delete archived convers
 
 ## Build your own
 
-Start with [Build your first app](/docs/developers/first-app) for a complete local example. See [Plugins](/docs/developers/extensions/plugins) if you want to contribute tools to existing apps.
+Start with [Build your first app](/docs/developers/start/first-app) for a complete local example. See [Plugins](/docs/developers/extensions/plugins) if you want to contribute tools to existing apps.

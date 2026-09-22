@@ -1,76 +1,101 @@
 ---
 title: The app manifest
-description: Declare your app’s identity, capabilities, tools and surfaces.
+description: Every field of app.json, and what each one declares.
 ---
 
-Every app folder contains **app.json**. The manifest tells Hearthscale what to show and what the app asks to do before its code runs.
+Every app folder contains `app.json`. The manifest tells Hearthscale what to show and what the app asks to do before its code runs. `hearthscale dev` and `hearthscale pack` check it and stop with the first problem they find.
 
-Use **packages/app-sdk/app.schema.json** in the source checkout as the complete schema. The TypeScript contract lives in **packages/contract/src/app.ts**.
+For completion in your editor, point `$schema` at `packages/app-sdk/app.schema.json` in your checkout. The TypeScript types are in `packages/contract/src/app.ts`.
 
 ## Identity
 
-| Field       | Purpose                                                              |
-| ----------- | -------------------------------------------------------------------- |
-| id          | Stable lowercase letters, digits and dashes; matches the app folder. |
-| name        | The name shown to people.                                            |
-| version     | The extension's semantic version.                                    |
-| api         | The platform API major the app targets; these guides use **1**.      |
-| description | A short explanation of the app.                                      |
-| icon        | The app's icon: see below.                                           |
+| Field         | Required | Value                                                                        |
+| ------------- | -------- | ---------------------------------------------------------------------------- |
+| `id`          | yes      | Lowercase letters, digits and dashes. Never changes; equals the folder name. |
+| `name`        | yes      | The name people see.                                                         |
+| `version`     | yes      | Your version string, such as `1.2.0`. A release tag must match it exactly.   |
+| `api`         | yes      | The platform API major the app targets: `1`.                                 |
+| `disclosures` | yes      | Network hosts and outside paths. See [below](#disclosures).                  |
+| `description` | listing  | One or two sentences about the app.                                          |
+| `icon`        | listing  | `icon.svg`, `icon.png` or a file under `assets/`.                            |
+| `license`     | listing  | The licence the app is released under, such as `MIT`.                        |
+| `categories`  | listing  | One to three [categories](/docs/developers/publish/packaging#app).           |
+| `payment`     | listing  | `free`, `optional` or `paid`.                                                |
+| `author`      | no       | Your name or your organisation's.                                            |
+| `homepage`    | no       | A web address for the app.                                                   |
 
-The icon is **icon.svg**, **icon.png** or a file under **assets/** in the app folder. Give one file and it is shown in both colour schemes. Give one file per scheme and the client and the Marketplace switch between them when the person changes scheme:
+Fields marked **listing** are optional for a local app and required for a [Marketplace listing](/docs/developers/publish).
+
+Give one icon file and it is shown in both colour schemes, or one file per scheme. The **light** file is shown on the light scheme, so a dark glyph goes in `light` and a white one in `dark`:
 
 ```json
 "icon": { "light": "assets/icon-light.svg", "dark": "assets/icon-dark.svg" }
 ```
 
-The **light** file is shown on the light scheme and the **dark** file on the dark scheme, so a dark glyph goes in **light** and a white one in **dark**.
-
-Use optional author, homepage and license fields to identify the publisher and terms for the extension. A Marketplace listing requires an icon, description, licence, one to three **categories** and a **payment** kind. See [packaging](/docs/developers/publish/packaging#app) for the accepted values.
-
-## Fixed entry points
-
-| File       | Role                                                    |
-| ---------- | ------------------------------------------------------- |
-| app.json   | Required manifest.                                      |
-| backend.js | CommonJS backend loaded by the app host.                |
-| ui.js      | ES module whose default export activates the interface. |
-| ui.css     | Styles for the custom interface.                        |
-| skills/    | Bundled skill folders.                                  |
-| assets/    | Local images and other app assets.                      |
-
-Entry filenames are fixed. Do not add a configurable entry-point field.
-
 ## Agent and conversations
 
-**agent** declares the assistant and its model requirements. **sessions** is **many** for multiple conversations or **one** for a single conversation. **projects: true** is available with **sessions: "many"**.
+| Field      | Value                                                                                            |
+| ---------- | ------------------------------------------------------------------------------------------------ |
+| `agent`    | `{ name, description?, model }`: the app's assistant. Requires `sessions`.                       |
+| `sessions` | `many` for a list of conversations, `one` for exactly one. Absent, the app has no conversations. |
+| `projects` | `true` to let people group conversations into project folders. Requires `sessions: "many"`.      |
 
-**inference** declares the models the app's own operations need, by slot name. Each slot names a **task** (chat, image, music, speech, transcription, embedding or rerank), whether it is **required**, and **models**: the models that can serve the task, first preference first. Each model is a Hugging Face **repo** and one **file** in it, with an optional **projector**, **companions** for roles the repository does not supply, and an optional **runtime**: the GitHub **repo** and release **build** tag of the runtime build the file needs, a fork of the family's runtime or an upstream release newer than the machine's. The Server installs the first model it can on its host, with the runtime build named for it, and that build becomes the family's active build. An agent's model block is a preference the platform matches against what the user has; a slot is a dependency the inference Server installs. Enabling the app shows what each slot installs and starts it; a required slot holds the app's dependent operations until its plan is ready, an optional one holds only its own. The backend runs a slot with `ctx.inference.run(slot, request)`, where the request is the Server route's own body for the task, without the model, and the answer is that route's JSON, with audio as `{ wavBase64 }`. Removing the app deletes its plans and keeps the models in the Server's library.
+`agent.model` states what the agent needs of a model, never a model the person must have: `kind` (`chat`, `embedding` or `image`), `tools` (whether it sends tool definitions), `vision` (whether it sends images) and optionally `models`, names the app runs well on, as a preference. An agent that has tools, or a `tools.*` capability, must set `tools: true`. See [Compose the agent](/docs/developers/apps/agent).
 
-For a host-drawn transcript, declare **contributes.main.kind: "core-session"**. A custom main view uses **"own"** and a UI renderer.
+## Tools
 
-## Capabilities and disclosures
+`tools` declares every tool the backend registers. Registration adds the argument schema and the code; the manifest holds what the person agrees to.
 
-**uses** lists SDK capabilities. Request only what the app uses; optional context methods are absent without the corresponding capability.
+| Field         | Value                                                                            |
+| ------------- | -------------------------------------------------------------------------------- |
+| `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app.                          |
+| `title`       | The label in the transcript.                                                     |
+| `description` | What the model reads to decide when to call it.                                  |
+| `mutating`    | `true` if it changes anything.                                                   |
+| `outbound`    | `true` if it sends data off this computer.                                       |
+| `timeoutMs`   | How long a call may run. The default is 120 seconds.                             |
+| `minParams`   | The smallest model, in parameters, the tool is offered to, such as `4000000000`. |
+| `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).   |
 
-**disclosures.network** lists network destinations. **disclosures.pathsOutsideDataRoot** describes outside paths the app may request. A disclosure is not a filesystem grant: users still decide which resources to grant.
+See [Build useful tools](/docs/developers/apps/tools).
 
-See [permissions for extensions](/docs/developers/apps/permissions).
+## What the app draws
 
-## Tools and connectors
+`contributes` declares every surface the app adds. Code binds an implementation to a declared ID; it cannot add surfaces at runtime.
 
-Declare tools in **tools** before registering their bodies. Each tool states its name, title, description and whether it is **mutating** or **outbound**.
+| Field        | Value                                                                                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main`       | `{ title, kind }`. `core-session`: Hearthscale draws the conversation. `own`: your `ui.js` draws the view. `markdown`: your backend returns Markdown. |
+| `panels`     | `[{ id, title, instances?, offersTo? }]`. `instances: "many"` opens one tab per key. `offersTo` lets people place the panel in other apps.            |
+| `corePanels` | Built-in panels the app shows: `files`, `diff`, `terminal`, `browser`.                                                                                |
+| `askKinds`   | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the person.                                                                           |
+| `schedules`  | `[{ id, spec, prompt, title?, timezone?, session?, catchUp? }]`: prompts that run on a cron `spec`, in a `new` or `named` conversation.               |
+| `heartbeat`  | `{ every, prompt }`: a prompt for each idle conversation, every `30m`, `2h` or similar.                                                               |
 
-**publishes: { "connector": "my-tools" }** makes declared tools available as an app-backed connector. **recommends** suggests connectors for the app; it does not attach or authorize them.
+See [Build views and panels](/docs/developers/apps/ui).
 
-## UI contributions
+## Capabilities and disclosures {#disclosures}
 
-**contributes.panels** declares custom panels. **contributes.corePanels** can request **files**, **diff**, **terminal** and **browser**.
+| Field                              | Value                                                                                                                                   |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `uses`                             | The SDK capabilities the app calls. A capability not listed is absent from `ctx`. See [permissions](/docs/developers/apps/permissions). |
+| `disclosures.network`              | Hosts the app talks to, such as `api.example.com`, or `*.example.com` for a domain and its subdomains.                                  |
+| `disclosures.pathsOutsideDataRoot` | Files and folders outside Hearthscale's data the app reads, such as `~/Documents/Reading`.                                              |
+| `sandbox`                          | `own` if the app brings its own sandbox for commands. It requires `exec`, and every tool then asks.                                     |
 
-Declare every contributed ID in the manifest. The backend and UI bind implementations to those IDs; they do not invent additional surfaces at runtime.
+Both disclosure arrays are required, even when they are empty.
 
-## Contract versions
+## Other apps and extensions
 
-An app targets one API major. Treat a major mismatch as an incompatibility and update the app for the platform it will run on.
+| Field        | Value                                                                                                                               |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `publishes`  | `{ connector: "id" }`: other apps can attach the declared tools as a connector. See [plugins](/docs/developers/extensions/plugins). |
+| `recommends` | Connector IDs the app works with. Enabling the app attaches each one that is installed and switched on.                             |
+| `extends`    | `{ "<app id>": data }`: a block for another app, which that app defines and reads with `ctx.extensions()`.                          |
+| `formats`    | `[{ id, title, extensions?, magic? }]`: file formats the app can read for every app, through `ctx.readers`.                         |
+| `inference`  | The models the app runs itself, by slot. See [Run models](/docs/developers/apps/models).                                            |
+| `onboarding` | `{ version, cards }`: cards shown once after the app is enabled, and again when `version` rises.                                    |
 
-Changing permissions or other consented facts can require renewed enablement. Check the resulting request in the real UI as part of reviewing your extension.
+## Transcript icons {#chat-icons}
+
+A tool's `icon` and an onboarding row's `icon` name one of these marks: `alert`, `back`, `brain`, `camera`, `check`, `chevron-down`, `click`, `clock`, `code`, `eye`, `globe`, `hammer`, `image`, `keyboard`, `pen`, `scroll`, `search`, `terminal`, `wrench`, `x`.

@@ -3,28 +3,40 @@ title: Permissions for extensions
 description: Ask for the capabilities and resources your extension actually needs.
 ---
 
-Hearthscale separates what an app declares from the resources a person grants it. Keep both narrow enough to explain in plain language.
+Hearthscale separates what an app declares from what a person grants it. The manifest's capabilities and disclosures are shown [when the app is enabled](/docs/developers/apps#from-folder-to-running-app); files, connectors and risky tool calls are granted as the app uses them. Keep both narrow enough to explain in plain language.
 
 ## Declare capabilities
 
-Add capabilities to **uses** in the manifest before calling their SDK methods.
+List a capability in `uses` before you call its part of `ctx`; a capability you do not list is absent from `ctx`.
 
-| Capability     | Exposes                                            |
-| -------------- | -------------------------------------------------- |
-| roots          | Requests for user-selected file and folder access. |
-| tools.file     | Core file tools for a granted root.                |
-| tools.shell    | A core shell tool for a granted root.              |
-| secrets        | The app's secret storage.                          |
-| sessions       | Access to the app's own sessions.                  |
-| memory.session | Session-scoped storage.                            |
-| scheduler      | The app's own schedules.                           |
-| notifications  | Notifications from the app.                        |
+| Capability       | Gives the app                                             | On the enable card                           |
+| ---------------- | --------------------------------------------------------- | -------------------------------------------- |
+| `roots`          | `ctx.roots`: ask the person for a folder or file.         |                                              |
+| `tools.file`     | `ctx.tools.file(root)`: read, write, edit and find tools. |                                              |
+| `tools.image`    | `ctx.tools.image()`: the `create_image` tool.             |                                              |
+| `exec`           | `ctx.tools.shell(root)` and `ctx.sandbox`: run programs.  | Runs programs on this computer               |
+| `secrets`        | `ctx.secrets`, stored in the system keychain.             | Keeps its own secrets in the system keychain |
+| `memory.session` | `ctx.store.sessionGet` and `sessionSet`.                  |                                              |
+| `sessions`       | `ctx.sessions`: its own conversations.                    | Reads and continues its own sessions         |
+| `sessions.spawn` | Child conversations, in this app or another.              | Starts sessions in another app               |
+| `scheduler`      | `ctx.schedule`: its own schedules.                        | Runs on a schedule                           |
+| `scheduler.all`  | `ctx.schedules`: every app's schedules.                   | Sees and changes every app's schedules       |
+| `notifications`  | `ctx.notify`.                                             | Sends notifications                          |
+| `readers`        | `ctx.readers`: read file formats for every app.           | Reads file formats for other apps            |
+| `addons`         | Native Node addons in the backend.                        | Loads native code                            |
+| `worker`         | Worker threads in the backend.                            | Runs worker threads                          |
 
-Other capabilities have broader scope. For example, **scheduler.all** manages schedules across apps and belongs in a schedule-management app, not every extension that wants a timer.
+Broad capabilities belong in the app they are for. `scheduler.all` suits a schedule manager, not every app that wants a timer.
 
-## Request a folder
+## Disclose network and files
 
-A root request identifies the purpose and desired access. The result is an opaque ID, not a filesystem path.
+`disclosures.network` lists the hosts your code talks to. Your interface can connect only to these hosts, the Marketplace scan checks your code against them, and commands run in the sandbox can reach only them.
+
+`disclosures.pathsOutsideDataRoot` lists the only places outside Hearthscale's data the app may reach. Enabling the app gives it read access to each of them.
+
+## Ask for a folder
+
+To write files, or to let the person choose, ask for a root. The answer is an opaque ID, not a path:
 
 ```javascript
 const root = await ctx.roots.request(
@@ -33,33 +45,30 @@ const root = await ctx.roots.request(
   'read',
   'folder',
 );
-
 if (root === null) return;
 
 const files = await ctx.tools.file(root);
-await ctx.agent((agent) => {
-  agent.tools.use(...files);
-});
+await ctx.agent((agent) => agent.tools.use(...files));
 ```
 
-This fragment requires **roots** and **tools.file** in **uses**, and disclosures that permit the requested location. Run user-dependent requests after activation, such as in **ctx.onReady**, rather than waiting for a person inside the activation deadline.
+This needs `roots` and `tools.file` in `uses`. The person sees a card asking for a folder to read, and picks one. The pick must be inside the app's own data folder or inside a disclosed path; anything else is refused.
 
-Handle **null** as a refusal. Do not substitute another folder.
+Handle `null` as a refusal: the person said no, closed the card, or no window was open to ask. Do not substitute another folder. Ask after activation, from `ctx.onReady` or a tool call, rather than waiting for a person inside the 5-second activation limit.
 
-## Work through the provided APIs
+## Asks while the app runs
 
-Use granted roots, file handles and core tools for user data. Use **ctx.store** for app state and **ctx.secrets** for credentials. A path mentioned in a prompt is not proof that the app has access to it.
+Some decisions are made the first time they happen:
 
-Do not put the platform token in **ui.js** or ask a custom view to call privileged platform routes directly. Its **AppClient** bridge carries the app's identity.
+- **A tool call.** Under **Supervised**, every tool that changes something or sends data out asks first. **Auto** and **Full access** never ask; Auto reviews commands and file access outside the granted folders and refuses what fails the review.
+- **A connector.** The first time an app calls a connector's tool, the person allows that connector for the app, once for all its tools.
+- **Your own questions.** Declare a kind under `contributes.askKinds`, then call `ctx.ask({ kind, facts })`. The answer is `{ allow }`.
 
-## Make requests understandable
-
-Explain the purpose of each capability in the app description and onboarding. Declare network destinations and outside paths honestly. The enable screen and subsequent approval cards should match what the app actually does.
-
-A disclosure tells the platform what the app may ask for. It does not silence every later request.
+:::figure{caption="A connector's first use. The yes covers every tool of that connector for this app."}
+![A permission card in a conversation: ash wants to use greeting-tools_greet from the greeting-tools connector, with Not now and Allow.](/docs/images/dev-connector-card.jpg)
+:::
 
 ## Respect the decision
 
-The platform decides consent. A refusal, cancellation or unavailable capability is a real outcome your app must handle.
+The platform decides consent. A refusal, a cancellation or a missing capability is a real outcome your app must handle.
 
-A permission level controls conversation actions. It does not authorize an extension to silently enable another app, attach a connector or approve a Server connection.
+Keep secrets and the platform token out of `ui.js`: the interface reaches its backend through `AppClient`, which carries the app's identity. A path mentioned in a prompt is not proof that the app may read it. A permission level controls conversation actions; it never lets an extension enable another app, attach a connector or approve a Server connection.
