@@ -258,15 +258,23 @@ jobs:
         if: runner.os == 'Linux'
         run: cp apps/desktop/linux/hearthscale.apparmor upload/client/
 
+      # This artifact carries one leg's output to the `release` job and has no
+      # reader after it. That job deletes it; the retention is what clears it
+      # when the job never runs, as on a failed leg. Artifact storage on a
+      # private repository is metered, and the two legs weigh over a gigabyte.
       - uses: actions/upload-artifact@v4
         with:
           name: assets-${{ runner.os }}
           path: upload
           if-no-files-found: error
+          retention-days: 1
 
   release:
     needs: [preflight, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -334,3 +342,20 @@ jobs:
             ${{ github.repository }} ${{ needs.preflight.outputs.range }}
           files: release/*
           fail_on_unmatched_files: true
+
+      # Every asset now stands on the feed repository's release page, so these
+      # artifacts hold nothing the release does not, and the metered storage
+      # comes back at once rather than after the retention period. It is the
+      # last step because it destroys this job's own input: a `release` job
+      # that has reached here cannot be re-run alone.
+      - name: Drop the build artifacts this release consumed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --paginate -q '.artifacts[].id' |
+          while read -r id; do
+            echo "deleting artifact $id"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --silent
+          done
