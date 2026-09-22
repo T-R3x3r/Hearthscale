@@ -282,6 +282,7 @@ export function ConnectorsPage({
             <SettingsSection first={group === 0}>{title}</SettingsSection>
             {rows.map((c) => {
               const used = usedBy(c);
+              const accepted = c.tools.filter((t) => t.pinned).length;
               return (
                 <div
                   key={c.config.id}
@@ -325,7 +326,7 @@ export function ConnectorsPage({
                         textOverflow: 'ellipsis',
                       }}
                     >
-                      {c.tools.filter((t) => t.pinned).length} tools,{' '}
+                      {accepted} tool{accepted === 1 ? '' : 's'},{' '}
                       {used.length ? `used by ${used.join(', ')}` : 'not attached to any app'}
                     </span>
                   </span>
