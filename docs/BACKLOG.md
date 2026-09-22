@@ -59,7 +59,8 @@ it is missing. Nothing here is scheduled.
   answer 404 until the first release built from this tree.
 - **`hearthd` on the PATH of a computer with the client.** The client
   package carries `hearthd.exe` beside the Server it starts, and nothing
-  puts it on the user's PATH, as nothing puts `hearthscale` there either.
+  puts it on the user's PATH; the Windows installer puts only the
+  client's `bin` folder, with `hearthscale`, there.
 - **The headless install on macOS and Linux, by hand.** The systemd user
   unit and the launchd agent are written and unrun: no Linux desktop and
   no Mac. `install-hearthd.sh` names a macOS archive the release does not
@@ -88,6 +89,13 @@ it is missing. Nothing here is scheduled.
 - **Connector fencing on Windows.** A connector runs unfenced as an
   ordinary child process; the sandbox account cannot execute a binary
   outside its working tree.
+- **Network for a local connector on macOS and Linux.** A stdio connector
+  runs fenced to `config.endpoints`, which the install form cannot set, so
+  one installed by hand reaches no network.
+- **Building an extension without the source checkout.** The SDK
+  packages and the `hearthscale` command are not published, the repository
+  is private, the installed `hearthscale` cannot build an app (esbuild is
+  not shipped), and an installed desktop refuses development links.
 - **Evicting idle app-host forks; discarding idle browser tabs; the browser
   panel on `WebContentsView`.**
 - **A per-entry character count cached by entry id for the composer's
@@ -104,6 +112,8 @@ it is missing. Nothing here is scheduled.
 - **`@` mentions outside the workspace and on folders; built-in slash
   commands beyond skills; permanent nesting of child sessions; a settings
   control over the artifact budget.**
+- **`/` and `@` in a new conversation.** Both menus read the session, which
+  exists only after the first message, so neither opens before it.
 - **Syntax highlighting, split view and word wrap in the diff panel; a
   pull-request surface of any kind.**
 - **A product tour; importing data from another AI app; restoring a
