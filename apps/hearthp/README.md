@@ -1,8 +1,7 @@
 # hearthp — the `hearthscale` CLI
 
 The developer loop and the person-run checks. It
-finds the running daemon through the discovery file and the keychain token;
-`dev` starts a scratch daemon under the OS temp path when none runs.
+finds the running daemon through the discovery file and the keychain token.
 
 ```
 hearthscale dev [dir]     dev-link an app folder; rebuild and re-link on change
@@ -31,8 +30,8 @@ runs it through the client's Electron binary.
 ## Traps
 
 - `hearthscale dev` raises the daemon's dev-link card and answers it from the
-  terminal; the daemon must run with `--dev` (the dev runner and the scratch
-  daemon do).
+  terminal; the daemon must run with `--dev` (the dev runner and a desktop
+  run from source do).
 - Builds land under the OS temp path, keyed by the project path — never
   inside the project folder.
 - `esbuild` is external to the shipped bundle, so `dev` and `pack` — the two

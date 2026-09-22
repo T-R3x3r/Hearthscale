@@ -7,7 +7,13 @@ import { getDb } from '../db/client.js';
 import { requireAdmin } from '../auth/admin.js';
 import { resolveUserId } from '../auth/session.js';
 import { checkRelease, latestScan, publisherLogin, rescan, submit } from '../market/registry.js';
-import { appInstallUrl, canVerify, dispatchVerify, readVerifications } from '../market/verify.js';
+import {
+  appInstallUrl,
+  canVerify,
+  dispatchVerify,
+  readVerifications,
+  unverified,
+} from '../market/verify.js';
 import { repoName } from '../market/github.js';
 
 /**
@@ -189,7 +195,12 @@ marketRouter.post('/market/:id/source', async (req, res) => {
   }
   await getDb()!
     .update(marketEntry)
-    .set({ sourceRepo: source, verifyTag: null, updatedAt: new Date() })
+    .set({
+      sourceRepo: source,
+      ...(!source && { entry: unverified(row.entry as MarketEntry | null) }),
+      verifyTag: null,
+      updatedAt: new Date(),
+    })
     .where(eq(marketEntry.id, row.id));
   if (source) await dispatchVerify({ ...row, sourceRepo: source, verifyTag: null });
   return res.json({ ok: true, source });

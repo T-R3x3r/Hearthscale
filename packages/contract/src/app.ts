@@ -139,7 +139,6 @@ export type AppCapability =
   | 'addons'
   | 'worker'
   | 'tools.file'
-  | 'tools.shell'
   | 'tools.image';
 
 /** What an agent needs of a model, stated as capability. An app never

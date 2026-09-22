@@ -1,7 +1,7 @@
 /**
  * The `hearthscale` CLI: the developer loop and the person-run checks. It
  * finds the running daemon through the discovery file and the keychain
- * token; `dev` starts a scratch daemon when none runs.
+ * token.
  *
  *   hearthscale dev [dir]              dev-link an app folder, rebuild and re-link on change
  *   hearthscale pack [dir]             the release zips of an app, a theme or a folder of them, the tag and the facts each listing publishes
@@ -23,7 +23,6 @@ import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { fileURLToPath } from 'node:url';
 import { zipSync } from 'fflate';
 import {
   KeychainSecretStore,
@@ -31,8 +30,6 @@ import {
   platformDataRoot,
   readDiscovery,
   readInferenceToken,
-  startPlatform,
-  FixedSecretStore,
 } from '@hearthscale/platform';
 import {
   THEME_FOLDERS,
@@ -136,29 +133,11 @@ async function buildApp(source: string, out: string): Promise<void> {
 
 async function dev(): Promise<void> {
   const source = resolve(args[0] ?? '.');
-  let daemon = await findDaemon();
+  const daemon = await findDaemon();
   if (!daemon) {
-    // A scratch daemon under the OS temp path, keyed by the project path
-    // so two projects never fight for one root — and never inside the
-    // project folder.
-    const key = createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 8);
-    const dataRoot = join(tmpdir(), `hearthscale-dev-${key}`);
-    const platform = await startPlatform({
-      secrets: new FixedSecretStore('dev'),
-      appHostPath: fileURLToPath(
-        new URL('../../../packages/platform/host/app-host.cjs', import.meta.url),
-      ),
-      codexBridgePath: fileURLToPath(
-        new URL('../../../packages/platform/host/codex-bridge.cjs', import.meta.url),
-      ),
-      uiDir: fileURLToPath(new URL('../../../packages/ui/dist', import.meta.url)),
-      bundledDir: fileURLToPath(new URL('../../../bundled', import.meta.url)),
-      dev: true,
-      iroh: false,
-      dataRoot,
-    });
-    daemon = { url: `http://127.0.0.1:${platform.port}`, token: platform.token, dataRoot };
-    console.log(`scratch daemon on ${daemon.url} (data in ${dataRoot})`);
+    console.error('no running daemon was found; start the development desktop first');
+    process.exitCode = 1;
+    return;
   }
 
   const key = createHash('sha256').update(source.toLowerCase()).digest('hex').slice(0, 8);
@@ -755,11 +734,23 @@ async function logs(): Promise<void> {
     return;
   }
   const appFilter = args[0];
-  const month = new Date().toISOString().slice(0, 7);
-  const day = new Date().toISOString().slice(0, 10);
-  const file = join(daemon.dataRoot, 'logs', month, `${day}.log`);
+  // The day's file is named on every read, so the tail follows the log
+  // across midnight UTC.
+  const fileOf = (now: Date) =>
+    join(
+      daemon.dataRoot,
+      'logs',
+      now.toISOString().slice(0, 7),
+      `${now.toISOString().slice(0, 10)}.log`,
+    );
+  let file = fileOf(new Date());
   let offset = 0;
   const drain = async () => {
+    const today = fileOf(new Date());
+    if (today !== file) {
+      file = today;
+      offset = 0;
+    }
     try {
       const size = (await stat(file)).size;
       if (size <= offset) return;

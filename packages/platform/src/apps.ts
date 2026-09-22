@@ -578,8 +578,9 @@ export class AppSupervisor {
   }
 
   /** Ids the machine still holds state for with no folder to run. */
-  leftoverIds(): string[] {
+  async leftoverIds(): Promise<string[]> {
     const held = new Set<string>(Object.keys(this.state));
+    for (const id of await readdir(this.options.appDataDir).catch(() => [])) held.add(id);
     for (const b of this.options.connectors.list().flatMap((c) => c.bindings)) held.add(b.app);
     for (const g of this.options.grants.list()) {
       if (g.principal.kind === 'app') held.add(g.principal.id);
@@ -1260,6 +1261,7 @@ export class AppSupervisor {
     const manifest = parseAppManifest(
       JSON.parse(stripBom(await readFile(join(dir, 'app.json'), 'utf8'))),
     );
+    if (this.records.has(manifest.id)) await this.stopHost(manifest.id, 'relinked');
     const record: AppRecord = {
       dir,
       manifest,
@@ -1670,6 +1672,15 @@ export class AppSupervisor {
       .catch(() => {});
   }
 
+  /** Fires the app's `ctx.sessions.onDeleted` hooks. */
+  noticeSessionDeleted(app: string, sessionId: string): void {
+    const host = this.records.get(app)?.host;
+    if (!host) return;
+    void host.rpc
+      .call('notice', { kind: 'session.deleted', args: [sessionId] }, 5_000)
+      .catch(() => {});
+  }
+
   /** Fires the `ctx.schedules.onChange` hooks of every running app that
    *  holds `scheduler.all`. */
   noticeSchedulesChanged(): void {
@@ -1850,6 +1861,7 @@ export class AppSupervisor {
         const allowed =
           isInside(picked, dataDir) || disclosed.some((d) => d !== null && isInside(picked, d));
         if (!allowed) {
+          await this.options.grants.revoke(principal, want, picked);
           await this.options.log.write(
             `app:${id}`,
             'warn',

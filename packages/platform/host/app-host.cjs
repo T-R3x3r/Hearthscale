@@ -172,7 +172,6 @@ function buildContext(params) {
     agent: async (build) => {
       build(makeBuilder(appDir));
       await rpc('agent', agentSpec);
-      return async () => {};
     },
 
     tools: {
@@ -183,9 +182,6 @@ function buildContext(params) {
         }
         toolBodies.set(decl.name, execute);
         await rpc('tools.register', { decl });
-        return async () => {
-          toolBodies.delete(decl.name);
-        };
       },
     },
 
@@ -198,11 +194,9 @@ function buildContext(params) {
           dynamic: typeof text === 'function',
           text: typeof text === 'function' ? null : text,
         });
-        return async () => {};
       },
       skills: async (dir) => {
         await rpc('prompt.skills', { dir: path.resolve(appDir, dir) });
-        return async () => {};
       },
     },
 
@@ -250,7 +244,7 @@ function buildContext(params) {
   if (has('tools.file')) {
     ctx.tools.file = (root) => rpc('tools.file', { root });
   }
-  if (has('tools.shell') || has('exec')) {
+  if (has('exec')) {
     ctx.tools.shell = (root) => rpc('tools.shell', { root });
   }
   if (has('tools.image')) {
@@ -278,10 +272,7 @@ function buildContext(params) {
     ctx.sandbox = {
       exec: (argv, o) => rpc('sandbox.exec', { argv, ...(o ?? {}) }),
       wait: (runId) => rpc('sandbox.wait', { runId }),
-      provideProvider: async (id) => {
-        await rpc('sandbox.provide', { id });
-        return async () => {};
-      },
+      provideProvider: (id) => rpc('sandbox.provide', { id }),
     };
   }
   if (has('secrets')) {

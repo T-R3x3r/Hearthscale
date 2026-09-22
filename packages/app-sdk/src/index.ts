@@ -152,7 +152,8 @@ export interface ToolDecl {
    *  believed and registration cannot lower them. */
   mutating: boolean;
   outbound: boolean;
-  /** Plain JSON Schema; the core validates arguments before the body runs. */
+  /** Plain JSON Schema, which the model reads; the body checks what it is
+   *  sent. */
   parameters: Record<string, unknown>;
   timeoutMs?: number;
 }
@@ -197,13 +198,13 @@ export interface AppContext {
     fields?: Record<string, JsonValue>,
   ): Promise<void>;
 
-  agent(build: (a: AgentBuilder) => void): Promise<Disposer>;
+  agent(build: (a: AgentBuilder) => void): Promise<void>;
 
   tools: {
     file?(root: RootId): Promise<ToolRef[]>;
     shell?(root: RootId): Promise<ToolRef>;
     image?(): Promise<ToolRef>;
-    register(decl: ToolDecl): Promise<Disposer>;
+    register(decl: ToolDecl): Promise<void>;
   };
   roots?: {
     request(
@@ -219,8 +220,8 @@ export interface AppContext {
       name: string,
       text: string | ((c: PromptContext) => string),
       volatility: 'static' | 'session' | 'turn',
-    ): Promise<Disposer>;
-    skills(dir: string): Promise<Disposer>;
+    ): Promise<void>;
+    skills(dir: string): Promise<void>;
   };
   sessions?: {
     list(): Promise<SessionSummary[]>;
@@ -237,10 +238,11 @@ export interface AppContext {
     onDeleted(fn: (id: string) => void): Disposer;
   };
   store: {
-    get(key: string): Promise<JsonValue | undefined>;
+    /** The value, or null for a key never set. */
+    get(key: string): Promise<JsonValue | null>;
     set(key: string, value: JsonValue): Promise<void>;
     delete(key: string): Promise<void>;
-    sessionGet(sessionId: string, key: string): Promise<JsonValue | undefined>;
+    sessionGet(sessionId: string, key: string): Promise<JsonValue | null>;
     sessionSet(sessionId: string, key: string, value: JsonValue): Promise<void>;
   };
   connectors: {
@@ -266,7 +268,7 @@ export interface AppContext {
   sandbox?: {
     exec(argv: string[], o: Record<string, JsonValue>): Promise<{ runId: string }>;
     wait(runId: string): Promise<RunResult>;
-    provideProvider(id: string): Promise<Disposer>;
+    provideProvider(id: string): Promise<void>;
   };
   secrets?: {
     get(name: string): Promise<string | undefined>;

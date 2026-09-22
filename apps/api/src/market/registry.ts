@@ -242,18 +242,12 @@ async function scanAndRecord(
   folder: string,
 ): Promise<void> {
   const db = getDb()!;
-  const listed = row.entry as MarketEntry | null;
-  const verified =
-    listed && 'source' in listed && 'verified' in listed.source
-      ? listed.source.verified
-      : undefined;
   const scan = await scanAsset({
     repo,
     release,
     asset,
     folder,
     firstPublished: row.createdAt.toISOString(),
-    verified,
   });
   const sameId = scan.named === null || scan.named.id === row.id;
   if (scan.named && !sameId) {

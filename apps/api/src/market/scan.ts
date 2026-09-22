@@ -48,7 +48,6 @@ interface ScanInput {
   folder: string;
   /** When the entry was first listed; the row's own date. */
   firstPublished: string;
-  verified?: { repo?: string; at: string } | undefined;
 }
 
 interface ScanResult {
@@ -142,7 +141,6 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
       repo: repo.full_name,
       publisher: repo.owner.login,
       firstPublished: input.firstPublished,
-      ...(input.verified && { verified: input.verified }),
     },
     publishedAt: input.firstPublished,
     updatedAt: release.published_at,

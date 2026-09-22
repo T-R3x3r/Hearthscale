@@ -336,7 +336,6 @@
           "addons",
           "worker",
           "tools.file",
-          "tools.shell",
           "tools.image"
         ]
       }

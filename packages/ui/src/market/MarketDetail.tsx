@@ -335,7 +335,7 @@ interface StripFact {
 const SCANNED =
   'Hearthscale checked this release automatically: the files in the package, the code it imports, and the servers it connects to. The package matches its listing and contains no hidden code. The check does not assess what the code does.';
 const VERIFIED =
-  'GitHub built this release from its public source code and produced identical files. The package contains only the published code, which anyone can inspect. This is a higher level of assurance than the automatic check alone.';
+  'GitHub built this release from its source code and produced identical files, so the package contains only the code the publisher committed. This is a higher level of assurance than the automatic check alone.';
 
 /** The word for what an entry installs with: plugins where all of it is,
  *  extensions otherwise. */

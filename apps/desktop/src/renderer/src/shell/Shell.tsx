@@ -584,6 +584,12 @@ export function Shell() {
     if (next) setOpenLists((m) => ({ ...m, [next]: true }));
   }, [shellApps, selAppId]);
 
+  /** An app's name for its id; the id itself for an app the catalog lost. */
+  const appNameOf = useCallback(
+    (id: string) => apps.find((a) => a.manifest.id === id)?.manifest.name ?? id,
+    [apps],
+  );
+
   const closeMenus = useCallback(() => {
     setMenu((m) => {
       if (!m || m.closing) return m;
@@ -1636,6 +1642,7 @@ export function Shell() {
                         <PlatformEvents.Provider value={subscribeTurn}>
                           <ChatView
                             sessionId={selSession}
+                            appNameOf={appNameOf}
                             draft={mem.draft ?? ''}
                             onDraftChange={(text) => patchMem({ draft: text })}
                             attached={mem.attached ?? []}
@@ -1670,6 +1677,7 @@ export function Shell() {
                               globalAsk ? (
                                 <GlobalAskBody
                                   ask={globalAsk}
+                                  appNameOf={appNameOf}
                                   onAnswer={(answer) => void answerAsk(globalAsk.id, answer)}
                                 />
                               ) : null
@@ -2205,7 +2213,15 @@ function AskButton({
  *  issuer and port, an app asking to schedule itself, a terminal about to
  *  start in a folder, and an app asking for a root the user picks.
  *  Core-drawn, outside every app realm. */
-function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnswer) => void }) {
+function GlobalAskBody({
+  ask,
+  appNameOf,
+  onAnswer,
+}: {
+  ask: Ask;
+  appNameOf: (id: string) => string;
+  onAnswer: (answer: AskAnswer) => void;
+}) {
   const mono: CSSProperties = {
     fontFamily: 'var(--font-mono)',
     fontSize: 'var(--fs-cap)',
@@ -2308,7 +2324,7 @@ function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnsw
   }
 
   if (ask.kind === 'schedule') {
-    const app = ask.principal.kind === 'app' ? ask.principal.id : 'The app';
+    const app = ask.principal.kind === 'app' ? appNameOf(ask.principal.id) : 'The app';
     return (
       <>
         <span style={text}>
@@ -2329,7 +2345,7 @@ function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnsw
   const want = ask.facts.want;
   if (ask.kind === 'root' && !ask.facts.path && ask.facts.shape && want) {
     const file = ask.facts.shape === 'file';
-    const app = ask.principal.kind === 'app' ? ask.principal.id : 'The app';
+    const app = ask.principal.kind === 'app' ? appNameOf(ask.principal.id) : 'The app';
     const choose = async () => {
       const [path] = await window.hearthscale.pick(file ? 'files' : 'folder');
       if (path) onAnswer({ allow: true, grant: { path, capability: want } });
@@ -2354,7 +2370,7 @@ function GlobalAskBody({ ask, onAnswer }: { ask: Ask; onAnswer: (answer: AskAnsw
 
   if (ask.kind === 'root' && ask.facts.shape === 'folder' && ask.facts.path) {
     const path = ask.facts.path;
-    const app = ask.principal.kind === 'app' ? ask.principal.id : 'The app';
+    const app = ask.principal.kind === 'app' ? appNameOf(ask.principal.id) : 'The app';
     return (
       <>
         <span style={text}>

@@ -135,7 +135,7 @@ Change the text the tool returns and save `backend.js`. The terminal prints `reb
 | What you see                                              | What to do                                                                                                         |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
 | `dev-link refused: the daemon was not started with --dev` | The command reached an installed Hearthscale. Quit it, including its tray icon, and start the development desktop. |
-| `scratch daemon on …`, then `dev-link refused`            | No desktop was running. Start the development desktop first, then run the command again.                           |
+| `no running daemon was found`                             | No desktop was running. Start the development desktop first, then run the command again.                           |
 | An error about `app.json`, and the command stops          | Fix the manifest field it names and run the command again.                                                         |
 | The turn fails with `failed to start: …`                  | `activate` threw. The message names the error; `hearthscale logs hello-hearthscale` shows the log.                 |
 | The reply never calls the tool                            | Choose a larger model that takes tool definitions.                                                                 |

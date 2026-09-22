@@ -339,7 +339,11 @@ export function AppPage({
                 <span key={c}>
                   {isInstalled(c)
                     ? `${c} is worth attaching. `
-                    : `${c} is worth attaching; the Marketplace installs it. `}
+                    : offeredRecommends.includes(c)
+                      ? `${c} is worth attaching; the Marketplace installs it. `
+                      : `${c} is worth attaching; enable ${
+                          apps.find((a) => a.manifest.id === c)?.manifest.name ?? c
+                        } first. `}
                 </span>
               ))}
             </span>

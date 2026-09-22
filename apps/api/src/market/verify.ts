@@ -97,6 +97,14 @@ async function outcomeOf(id: string, tag: string): Promise<Outcome | null> {
   return (await response.json()) as Outcome;
 }
 
+/** The entry with its verified mark taken off: a build that did not
+ *  match, or a source no longer linked, leaves the release scanned only. */
+export function unverified(entry: MarketEntry | null): MarketEntry | null {
+  if (!entry || !('source' in entry) || !('verified' in entry.source)) return entry;
+  const { verified: _verified, ...source } = entry.source;
+  return { ...entry, source };
+}
+
 /** Reads the outcome of every run in flight: a match becomes the entry's
  *  verified mark, with the source named where it is public; a mismatch
  *  becomes a warning on the version's scan. */
@@ -134,7 +142,10 @@ export async function readVerifications(): Promise<void> {
           : `the build could not be verified from ${source}: ${outcome.reason}`,
       };
       await noteOnScan(row.id, tag, finding);
-      await db.update(marketEntry).set({ verifyTag: null }).where(eq(marketEntry.id, row.id));
+      await db
+        .update(marketEntry)
+        .set({ entry: unverified(entry), verifyTag: null })
+        .where(eq(marketEntry.id, row.id));
     } catch (e) {
       console.error(`[market] reading the verification of ${row.id}:`, e);
     }

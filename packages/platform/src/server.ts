@@ -269,7 +269,9 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   const removeSession = async (id: string): Promise<void> => {
     for (const child of childrenOf(id)) await removeSession(child.id);
     await stopTurn(id);
+    const app = store.summary(id)?.app;
     await store.delete(id);
+    if (app) options.apps.noticeSessionDeleted(app, id);
     bus.emit({ type: 'session/deleted', sessionId: id });
   };
 
@@ -1411,7 +1413,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   // acts on this list by itself.
   app.get('/app/leftover', async (c) => {
     const out: AppLeftover[] = [];
-    for (const id of apps.leftoverIds()) {
+    for (const id of await apps.leftoverIds()) {
       const rows = [
         ...store.list({ app: id, archived: false }),
         ...store.list({ app: id, archived: true }),
@@ -2503,7 +2505,9 @@ ${styles}
         .find((l) => l.length > 0) ?? '';
     const bare = line
       .replace(/^(title|name)\s*:\s*/i, '')
-      .replace(/^["'“”‘’`]+|["'“”‘’`]+$/g, '')
+      .replace(/^#+\s*/, '')
+      .replace(/[*_`]+/g, '')
+      .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
       .replace(/[.。!?:;,]+$/g, '')
       .replace(/\s+/g, ' ')
       .trim();

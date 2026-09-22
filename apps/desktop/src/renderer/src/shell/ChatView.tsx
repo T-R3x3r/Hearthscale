@@ -592,6 +592,8 @@ export interface ContextUse {
 
 export interface ChatViewProps {
   sessionId: string | null;
+  /** An app's name for its id, as a card names who is asking. */
+  appNameOf: (id: string) => string;
   draft: string;
   onDraftChange: (text: string) => void;
   /** Files riding with the next message, by absolute path. */
@@ -1453,6 +1455,7 @@ export function ChatView(props: ChatViewProps) {
             {ask && (
               <PermissionAsk
                 ask={ask}
+                appNameOf={props.appNameOf}
                 onAllow={() => void answer(true)}
                 onDeny={() => void answer(false)}
                 onAlways={(folder) => void answer(true, folder)}
@@ -2378,11 +2381,13 @@ function sessionCardKind(kind: string): boolean {
  *  deny-read path, whose ladder step outranks every grant. */
 function PermissionAsk({
   ask,
+  appNameOf,
   onAllow,
   onDeny,
   onAlways,
 }: {
   ask: Ask;
+  appNameOf: (id: string) => string;
   onAllow: () => void;
   onDeny: () => void;
   onAlways: (folder: string) => void;
@@ -2400,7 +2405,7 @@ function PermissionAsk({
   const appAsk = ask.kind.startsWith('app:') ? ask.kind.slice(4).split('/')[0] : null;
   /** The kinds with no sentence of their own take the gate's own. */
   const plain = origin === null && connector === null && spawnApp === null && !appAsk;
-  const who = ask.principal.kind === 'app' ? ask.principal.id : 'The agent';
+  const who = ask.principal.kind === 'app' ? appNameOf(ask.principal.id) : 'The agent';
   const denied = [...(ask.facts.paths ?? []), ...(ask.facts.hosts ?? [])];
   const chip: CSSProperties = {
     fontFamily: 'var(--font-mono)',
