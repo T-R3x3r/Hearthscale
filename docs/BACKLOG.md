@@ -52,6 +52,18 @@ it is missing. Nothing here is scheduled.
   keeps warning against the dead router.
 - **Serving the engine on the local network.** Never as an open bind; the
   remote path is iroh with pairing.
+- **The headless Server install.** `hearthd` has its whole command line,
+  but nothing puts it on a machine that carries no client: no
+  `hearthd-<os>-<arch>` release asset, no `install-hearthd.sh` or `.ps1`
+  behind the addresses the download page prints, no `hearthd service`
+  verb for a systemd unit, a launchd daemon or a Windows service, and the
+  client package does not put `hearthd` on the user's PATH beside
+  `hearthscale`. The documentation waits on all of it: `docs/cli/` says
+  the guide is being prepared, and the download page greys the four
+  one-line installs.
+- **Setting the Hugging Face token from the command line.** A gated
+  repository needs the token the dashboard stores, so a headless machine
+  cannot install from one.
 
 ### Platform and apps
 

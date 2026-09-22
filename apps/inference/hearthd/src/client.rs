@@ -65,6 +65,7 @@ async fn loopback_request(
     let url = format!("http://127.0.0.1:{LOOPBACK_PORT}{path}");
     let req = match method {
         "POST" => client.post(url).json(&body),
+        "DELETE" => client.delete(url),
         _ => client.get(url),
     }
     .bearer_auth(crate::token::token()?);
@@ -76,9 +77,25 @@ async fn loopback_request(
     let resp = req.send().await?;
     if !resp.status().is_success() {
         let status = resp.status();
-        anyhow::bail!("{status}: {}", resp.text().await.unwrap_or_default());
+        let text = resp.text().await.unwrap_or_default();
+        let stated = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|body| body["error"]["message"].as_str().map(str::to_owned));
+        match stated {
+            Some(message) => anyhow::bail!("{message}"),
+            None => anyhow::bail!("{status}: {text}"),
+        }
     }
     Ok(resp.bytes_stream().map(|r| r.map_err(Into::into)))
+}
+
+/// Whether the failure is nothing listening on the port.
+pub fn refused(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::ConnectionRefused)
+    })
 }
 
 /// Whether a compatible daemon answers on the well-known port. A listener
@@ -86,15 +103,7 @@ async fn loopback_request(
 pub async fn running() -> Result<bool> {
     match handshake(None).await {
         Ok(_) => Ok(true),
-        Err(error)
-            if error.chain().any(|cause| {
-                cause
-                    .downcast_ref::<std::io::Error>()
-                    .is_some_and(|io| io.kind() == std::io::ErrorKind::ConnectionRefused)
-            }) =>
-        {
-            Ok(false)
-        }
+        Err(error) if refused(&error) => Ok(false),
         Err(error) => Err(error.context("Cannot attach to the running inference server")),
     }
 }

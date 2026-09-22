@@ -63,6 +63,18 @@ plane (`/local/*`) is loopback only and needs the install token: runtimes,
 plans, settings, grants, account linking, logs. `diagnostics.rs` keeps a
 1,000-event buffer beside the rotating file log, redacted by default.
 
+## The command line
+
+`hearthd run` is the daemon; every other verb (`src/cli/`) is a client of
+the local plane of the daemon already running, so the terminal and the
+dashboard do one thing in one way — a revoked grant drops the peer's
+connection, an approved plan is the plan the window would have approved.
+`status`, `models`, `runtimes`, `plans`, `peers`, `account`, `logs` and
+`stop` cover a machine with no screen; each listing takes `--json`, and
+anything that downloads, deletes or replaces asks first unless `--yes` is
+given. Only `run` and `id` work with no daemon: `id` reads the key files,
+and everything else says which command starts one.
+
 ## Lifetime
 
 The desktop launches the Server with `--no-tray` and holds its stdin open;
