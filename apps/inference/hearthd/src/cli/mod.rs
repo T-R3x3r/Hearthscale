@@ -114,6 +114,7 @@ enum Command {
 }
 
 pub async fn run() -> Result<()> {
+    inquire::set_global_render_config(out::prompts());
     match Cli::parse().command.unwrap_or_else(default_run) {
         #[cfg(windows)]
         Command::Run { hidden } => serve(hidden).await,
@@ -177,12 +178,44 @@ async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
     if hidden {
         hide_console();
     }
-    hearthd::log::init(true)?;
     if client::running().await? {
         println!("hearthd is already running on http://127.0.0.1:{LOOPBACK_PORT}");
         return Ok(());
     }
+    out::masthead(
+        &format!("Hearthscale Server {}", env!("CARGO_PKG_VERSION")),
+        &[out::dim(&format!("Starting on 127.0.0.1:{LOOPBACK_PORT}…"))],
+    );
+    hearthd::log::init(true)?;
     let daemon = daemon::start().await?;
+    let running = daemon
+        .state
+        .engine_states()
+        .await
+        .iter()
+        .filter(|engine| engine.state == hearthd::contract::EngineRunState::Running)
+        .count();
+    let models = daemon
+        .state
+        .models()
+        .iter()
+        .filter(|model| hearthd::library::present(model))
+        .count();
+    println!();
+    println!(
+        "{} Serving on http://127.0.0.1:{LOOPBACK_PORT} · {} · {models} models",
+        out::good("✓"),
+        if running == 0 {
+            "the runtimes this computer needs are downloading".to_owned()
+        } else {
+            format!("{running} runtimes")
+        }
+    );
+    println!(
+        "{}",
+        out::dim("hearthd status · hearthd models list · hearthd --help · Ctrl-C stops it")
+    );
+    println!();
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
         _ = daemon.state.quit.notified() => {}
@@ -244,12 +277,10 @@ async fn status(json: bool) -> Result<()> {
         }));
     }
 
-    println!();
-    println!(
-        "{}",
-        out::bold(&format!("Hearthscale Server {}", text(&host["version"])))
+    out::masthead(
+        &format!("Hearthscale Server {}", text(&host["version"])),
+        &[out::dim(&format!("Serving on 127.0.0.1:{LOOPBACK_PORT}"))],
     );
-    println!();
     out::field("Endpoint", text(&host["endpointId"]));
     let memory = host["memoryMib"].as_u64().unwrap_or_default() * 1024 * 1024;
     out::field(

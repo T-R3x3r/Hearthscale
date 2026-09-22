@@ -28,13 +28,14 @@ hex = "0.4"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "service", "server"] }
+# The questions the command line asks a person: yes or no, a pick with
+# the arrow keys, a secret typed without echo.
+inquire = "0.7"
 iroh = "1"
 iroh-mdns-address-lookup = "0.4"
 open = "5"
 rand = "0.9"
 reqwest = { version = "0.12", features = ["json", "stream"] }
-# The terminal reads a pasted secret without echoing it.
-rpassword = "7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

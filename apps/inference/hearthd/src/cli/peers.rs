@@ -25,12 +25,14 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Allow a computer, which answers a knock it has made.
-    Allow { endpoint: String },
-    /// Refuse a knock, allowing nothing.
-    Refuse { endpoint: String },
-    /// Take an allowance back and end the connection.
-    Revoke { endpoint: String },
+    /// Allow a computer, which answers a knock it has made; without one,
+    /// pick a knock.
+    Allow { endpoint: Option<String> },
+    /// Refuse a knock, allowing nothing; without one, pick it.
+    Refuse { endpoint: Option<String> },
+    /// Take an allowance back and end the connection; without one, pick
+    /// it.
+    Revoke { endpoint: Option<String> },
 }
 
 pub async fn run(command: Command) -> Result<()> {
@@ -39,7 +41,10 @@ pub async fn run(command: Command) -> Result<()> {
         Command::Allowed { json } => allowed(json).await,
         Command::Knocks { json } => knocks(json).await,
         Command::Allow { endpoint } => {
-            let endpoint = resolve(&endpoint).await?;
+            let endpoint = match endpoint {
+                Some(endpoint) => resolve(&endpoint).await?,
+                None => knock("Allow which computer?").await?,
+            };
             post(
                 &format!("/local/knocks/{endpoint}"),
                 json!({ "approve": true }),
@@ -49,7 +54,10 @@ pub async fn run(command: Command) -> Result<()> {
             Ok(())
         }
         Command::Refuse { endpoint } => {
-            let endpoint = resolve(&endpoint).await?;
+            let endpoint = match endpoint {
+                Some(endpoint) => resolve(&endpoint).await?,
+                None => knock("Refuse which computer?").await?,
+            };
             post(
                 &format!("/local/knocks/{endpoint}"),
                 json!({ "approve": false }),
@@ -59,7 +67,10 @@ pub async fn run(command: Command) -> Result<()> {
             Ok(())
         }
         Command::Revoke { endpoint } => {
-            let endpoint = resolve(&endpoint).await?;
+            let endpoint = match endpoint {
+                Some(endpoint) => resolve(&endpoint).await?,
+                None => allowance().await?,
+            };
             post("/local/revoke", json!({ "id": endpoint })).await?;
             println!(
                 "{} {endpoint} may no longer reach this Server.",
@@ -68,6 +79,57 @@ pub async fn run(command: Command) -> Result<()> {
             Ok(())
         }
     }
+}
+
+/// The computer a person picks among those that dialled and wait for an
+/// answer.
+async fn knock(question: &str) -> Result<String> {
+    let knocks = get("/local/knocks").await?;
+    let waiting: Vec<&Value> = knocks
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|knock| knock["approved"].is_null())
+        .collect();
+    let labels = waiting
+        .iter()
+        .map(|knock| {
+            format!(
+                "{}  {}",
+                text(&knock["endpointId"]),
+                out::dim(&format!(
+                    "{} dials · last {} ago",
+                    knock["dials"].as_u64().unwrap_or_default(),
+                    out::seconds(since(knock["lastSeen"].as_u64().unwrap_or_default()))
+                ))
+            )
+        })
+        .collect();
+    let index = out::choose(
+        question,
+        labels,
+        "No computer is waiting for an answer.",
+        "Name the computer, as `hearthd peers knocks` prints it.",
+    )?;
+    Ok(text(&waiting[index]["endpointId"]).to_owned())
+}
+
+/// The computer a person picks among those allowed to reach this Server.
+async fn allowance() -> Result<String> {
+    let allowed = get("/local/grants").await?;
+    let ids: Vec<String> = allowed
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|id| text(id).to_owned())
+        .collect();
+    let index = out::choose(
+        "Take which computer's allowance back?",
+        ids.clone(),
+        "No computer is allowed to reach this Server.",
+        "Name the computer, as `hearthd peers allowed` prints it.",
+    )?;
+    Ok(ids[index].clone())
 }
 
 /// The whole endpoint id a typed prefix names, where this Server has seen

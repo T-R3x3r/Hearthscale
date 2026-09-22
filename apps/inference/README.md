@@ -72,7 +72,11 @@ connection, an approved plan is the plan the window would have approved.
 `status`, `models`, `runtimes`, `plans`, `peers`, `account`, `huggingface`,
 `logs` and `stop` cover a machine with no screen; each listing takes
 `--json`, and anything that downloads, deletes or replaces asks first
-unless `--yes` is given. Only `run`, `id` and `service` work with no
+unless `--yes` is given. A verb whose argument is left out offers what fits
+in an `inquire` picker, but only when stdin and stdout are both a terminal;
+a script gets an error naming what to pass. `run` and `status` open with
+`web/brand/terminal-mark.txt`, which `web/brand/generate-terminal-mark.mjs`
+draws from the mark. Only `run`, `id` and `service` work with no
 daemon: `id` reads the key files, `service` writes what the platform uses
 to start a person's own programs — a systemd user unit, a launchd agent,
 a logon entry — and everything else says which command starts one.

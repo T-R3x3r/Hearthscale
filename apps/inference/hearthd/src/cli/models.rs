@@ -51,15 +51,15 @@ pub enum Command {
         #[arg(long)]
         projector: Option<PathBuf>,
     },
-    /// Load a model and keep it in memory.
-    Load { id: String },
-    /// Unload a model.
-    Unload { id: String },
-    /// Stop a download.
-    Cancel { id: String },
-    /// Delete a model's files.
+    /// Load a model and keep it in memory; without an id, pick one.
+    Load { id: Option<String> },
+    /// Unload a model; without an id, pick one.
+    Unload { id: Option<String> },
+    /// Stop a download; without an id, pick one.
+    Cancel { id: Option<String> },
+    /// Delete a model's files; without an id, pick one.
     Rm {
-        id: String,
+        id: Option<String>,
         /// Delete without asking.
         #[arg(short = 'y', long)]
         yes: bool,
@@ -83,6 +83,11 @@ pub async fn run(command: Command) -> Result<()> {
         } => install(&model, file.as_deref(), projector.as_deref(), yes).await,
         Command::Import { path, projector } => import(path, projector).await,
         Command::Load { id } => {
+            // Draft weights load only beside the model they speed up.
+            let id = named_or_picked(id, "Load which model?", |m| {
+                text(&m["state"]) == "present" && !text(&m["role"]).starts_with("draft-")
+            })
+            .await?;
             let loaded = post("/local/models/load", json!({ "id": id })).await?;
             println!(
                 "{} Loaded {id} {}",
@@ -95,17 +100,67 @@ pub async fn run(command: Command) -> Result<()> {
             Ok(())
         }
         Command::Unload { id } => {
+            let id =
+                named_or_picked(id, "Unload which model?", |m| m["instance"].is_object()).await?;
             post("/local/models/unload", json!({ "id": id })).await?;
             println!("{} Unloaded {id}", out::good("✓"));
             Ok(())
         }
         Command::Cancel { id } => {
+            let id = named_or_picked(id, "Stop which download?", |m| {
+                text(&m["state"]) == "downloading"
+            })
+            .await?;
             post("/local/models/cancel", json!({ "id": id })).await?;
             println!("{} Stopped downloading {id}", out::good("✓"));
             Ok(())
         }
-        Command::Rm { id, yes } => remove(&id, yes).await,
+        Command::Rm { id, yes } => {
+            let id = named_or_picked(id, "Delete which model?", |m| text(&m["state"]) != "absent")
+                .await?;
+            remove(&id, yes).await
+        }
     }
+}
+
+/// The model the command line names, or the one a person picks from those
+/// `fits` keeps.
+async fn named_or_picked(
+    id: Option<String>,
+    question: &str,
+    fits: impl Fn(&Value) -> bool,
+) -> Result<String> {
+    if let Some(id) = id {
+        return Ok(id);
+    }
+    let catalogue = get("/control/models").await?;
+    let models: Vec<&Value> = catalogue["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|model| fits(model))
+        .collect();
+    let labels = models
+        .iter()
+        .map(|model| {
+            format!(
+                "{}  {}",
+                text(&model["id"]),
+                out::dim(&format!(
+                    "{} · {}",
+                    text(&model["role"]),
+                    out::bytes(model["sizeBytes"].as_u64().unwrap_or_default())
+                ))
+            )
+        })
+        .collect();
+    let index = out::choose(
+        question,
+        labels,
+        "No model on this computer fits.",
+        "Name the model, as `hearthd models list` prints it.",
+    )?;
+    Ok(text(&models[index]["id"]).to_owned())
 }
 
 /// How a model's state reads, with what a download has fetched so far.
@@ -299,36 +354,42 @@ async fn hub_install(
         bail!("No file in {repo} runs on this computer's runtimes.");
     }
 
-    let Some(wanted) = file else {
-        println!();
-        println!("  {}", out::bold(repo));
-        println!();
-        let table: Vec<Vec<String>> = runnable
+    let candidate = match file {
+        Some(wanted) => runnable
             .iter()
-            .map(|c| {
-                vec![
-                    text(&c["quantization"]).to_owned(),
-                    out::bytes(c["sizeBytes"].as_u64().unwrap_or_default()),
-                    text(&c["role"]).to_owned(),
-                    out::dim(text(&c["path"])),
-                ]
+            .find(|c| {
+                text(&c["path"]) == wanted || text(&c["quantization"]).eq_ignore_ascii_case(wanted)
             })
-            .collect();
-        out::table(&["QUANTIZATION", "SIZE", "ROLE", "FILE"], &table);
-        println!();
-        bail!("Choose one with `hearthd models install {repo} --file <quantization>`.");
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "{repo} publishes no file {wanted}. Run the install without --file to list them."
+                )
+            })?,
+        None if out::interactive() => {
+            let labels = runnable
+                .iter()
+                .map(|c| {
+                    format!(
+                        "{:<10} {:>8}  {}",
+                        text(&c["quantization"]),
+                        out::bytes(c["sizeBytes"].as_u64().unwrap_or_default()),
+                        out::dim(&format!("{} · {}", text(&c["role"]), text(&c["path"])))
+                    )
+                })
+                .collect();
+            let index = out::choose(
+                &format!("Which file of {repo}?"),
+                labels,
+                &format!("No file in {repo} runs on this computer's runtimes."),
+                &format!("Choose one with `hearthd models install {repo} --file <quantization>`."),
+            )?;
+            runnable[index]
+        }
+        None => {
+            list_files(repo, &runnable);
+            bail!("Choose one with `hearthd models install {repo} --file <quantization>`.");
+        }
     };
-
-    let candidate = runnable
-        .iter()
-        .find(|c| {
-            text(&c["path"]) == wanted || text(&c["quantization"]).eq_ignore_ascii_case(wanted)
-        })
-        .ok_or_else(|| {
-            anyhow::anyhow!(
-                "{repo} publishes no file {wanted}. Run the install without --file to list them."
-            )
-        })?;
 
     let options: Vec<&Value> = candidate["projectorOptions"]
         .as_array()
@@ -346,20 +407,25 @@ async fn hub_install(
         (None, 1) => Some(text(&options[0]["path"]).to_owned()),
         (None, 0) => None,
         (None, _) => {
-            println!();
-            for option in &options {
-                println!(
-                    "  {}  {}",
-                    text(&option["path"]),
-                    out::dim(&out::bytes(
-                        option["sizeBytes"].as_u64().unwrap_or_default()
-                    ))
-                );
-            }
-            println!();
-            bail!(
-                "This model sees pictures through a projector. Choose one with --projector <file>."
-            );
+            let labels = options
+                .iter()
+                .map(|option| {
+                    format!(
+                        "{}  {}",
+                        text(&option["path"]),
+                        out::dim(&out::bytes(
+                            option["sizeBytes"].as_u64().unwrap_or_default()
+                        ))
+                    )
+                })
+                .collect();
+            let index = out::choose(
+                "This model sees pictures through a projector. Which one?",
+                labels,
+                &format!("{repo} publishes no projector."),
+                "This model sees pictures through a projector. Choose one with --projector <file>.",
+            )?;
+            Some(text(&options[index]["path"]).to_owned())
         }
     };
 
@@ -428,6 +494,27 @@ async fn hub_install(
     let digest = text(&plan["digest"]).to_owned();
     post(&format!("/local/plans/{digest}/approve"), Value::Null).await?;
     watch(text(&plan["model"]["id"]), Some(&digest)).await
+}
+
+/// A repository's files that run here, for a stream no person reads: it
+/// cannot pick one, so it is shown them all and told to name one.
+fn list_files(repo: &str, runnable: &[&Value]) {
+    println!();
+    println!("  {}", out::bold(repo));
+    println!();
+    let table: Vec<Vec<String>> = runnable
+        .iter()
+        .map(|c| {
+            vec![
+                text(&c["quantization"]).to_owned(),
+                out::bytes(c["sizeBytes"].as_u64().unwrap_or_default()),
+                text(&c["role"]).to_owned(),
+                out::dim(text(&c["path"])),
+            ]
+        })
+        .collect();
+    out::table(&["QUANTIZATION", "SIZE", "ROLE", "FILE"], &table);
+    println!();
 }
 
 /// Follows the work until the model is on disk, or the plan that carries

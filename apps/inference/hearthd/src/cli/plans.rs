@@ -16,24 +16,78 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Let an installation go ahead.
-    Approve { plan: String },
-    /// Refuse an installation another computer asked for.
-    Deny { plan: String },
-    /// Stop an installation.
-    Cancel { plan: String },
-    /// Forget a plan that is over.
-    Rm { plan: String },
+    /// Let an installation go ahead; without a plan, pick it.
+    Approve { plan: Option<String> },
+    /// Refuse an installation another computer asked for; without a plan,
+    /// pick it.
+    Deny { plan: Option<String> },
+    /// Stop an installation; without a plan, pick it.
+    Cancel { plan: Option<String> },
+    /// Forget a plan that is over; without a plan, pick it.
+    Rm { plan: Option<String> },
 }
 
 pub async fn run(command: Command) -> Result<()> {
     match command {
         Command::List { json } => list(json).await,
-        Command::Approve { plan } => decide(&plan, "approve", "Approved").await,
-        Command::Deny { plan } => decide(&plan, "deny", "Denied").await,
-        Command::Cancel { plan } => decide(&plan, "cancel", "Cancelled").await,
-        Command::Rm { plan } => forget(&plan).await,
+        Command::Approve { plan } => {
+            let open = ["prepared", "awaiting_approval"];
+            let plan = named_or_picked(plan, "Approve which installation?", &open).await?;
+            decide(&plan, "approve", "Approved").await
+        }
+        Command::Deny { plan } => {
+            let asked = ["awaiting_approval"];
+            let plan = named_or_picked(plan, "Deny which installation?", &asked).await?;
+            decide(&plan, "deny", "Denied").await
+        }
+        Command::Cancel { plan } => {
+            let live = ["prepared", "awaiting_approval", "installing"];
+            let plan = named_or_picked(plan, "Cancel which installation?", &live).await?;
+            decide(&plan, "cancel", "Cancelled").await
+        }
+        Command::Rm { plan } => {
+            let over = ["ready", "failed", "cancelled", "denied", "expired"];
+            let plan = named_or_picked(plan, "Forget which plan?", &over).await?;
+            forget(&plan).await
+        }
     }
+}
+
+/// The plan the command line names, or the one a person picks from those
+/// in one of `states`.
+async fn named_or_picked(plan: Option<String>, question: &str, states: &[&str]) -> Result<String> {
+    if let Some(plan) = plan {
+        return Ok(plan);
+    }
+    let plans = get("/local/plans").await?;
+    let fitting: Vec<&Value> = plans["plans"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|plan| states.contains(&text(&plan["state"])))
+        .collect();
+    let labels = fitting
+        .iter()
+        .map(|plan| {
+            format!(
+                "{}  {}  {}",
+                short(plan),
+                text(&plan["model"]["id"]),
+                out::dim(&format!(
+                    "for {} · {}",
+                    owner_of(plan),
+                    out::bytes(plan["cost"]["fetchBytes"].as_u64().unwrap_or_default())
+                ))
+            )
+        })
+        .collect();
+    let index = out::choose(
+        question,
+        labels,
+        "No plan fits.",
+        "Name the plan, as `hearthd plans list` prints it.",
+    )?;
+    Ok(text(&fitting[index]["digest"]).to_owned())
 }
 
 /// How a plan is named on screen and on the command line: the first

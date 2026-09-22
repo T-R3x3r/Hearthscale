@@ -1,9 +1,17 @@
-//! What the command line prints: colour where a person is reading it,
-//! aligned tables, sizes in the units the product states, and a
-//! download's progress on one line.
+//! What the command line prints: the mark at the head of what it says,
+//! colour where a person is reading it, aligned tables, sizes in the units
+//! the product states, the questions a person answers with the arrow keys,
+//! and a download's progress on one line.
 
 use std::io::{IsTerminal, Write};
 use std::time::Instant;
+
+use inquire::ui::{Attributes, RenderConfig, StyleSheet, Styled};
+use inquire::InquireError;
+
+/// The Server's white mark, in the terminal's own text colour, as
+/// `web/brand/generate-terminal-mark.mjs` writes it from the canonical mark.
+const MARK: &str = include_str!("../../../../../web/brand/terminal-mark.txt");
 
 /// Colour is for a person at a terminal; a redirected stream and
 /// `NO_COLOR` both take plain text.
@@ -121,9 +129,46 @@ pub fn seconds(n: u64) -> String {
     }
 }
 
+/// A title and the lines under it, beside the mark where a person reads
+/// the stream, and alone where a program does.
+pub fn masthead(title: &str, lines: &[String]) {
+    if !std::io::stdout().is_terminal() {
+        println!("{title}");
+        for line in lines {
+            println!("{line}");
+        }
+        return;
+    }
+    let mark: Vec<&str> = MARK.lines().collect();
+    let blank = " ".repeat(mark[0].chars().count());
+    let mut beside = vec![String::new(), String::new(), bold(title)];
+    beside.extend(lines.iter().cloned());
+    println!();
+    for index in 0..mark.len().max(beside.len()) {
+        let row = mark.get(index).copied().unwrap_or(&blank);
+        let text = beside.get(index).map(String::as_str).unwrap_or_default();
+        println!("{}", format!("  {row}   {text}").trim_end());
+    }
+    println!();
+}
+
 /// Whether a person can answer a question on this stream.
-fn interactive() -> bool {
+pub fn interactive() -> bool {
     std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
+}
+
+/// How the questions look: in the command line's own quiet colours, or in
+/// none where colour is off.
+pub fn prompts() -> RenderConfig<'static> {
+    if !colour() {
+        return RenderConfig::empty();
+    }
+    RenderConfig::default()
+        .with_prompt_prefix(Styled::new("?"))
+        .with_highlighted_option_prefix(Styled::new("›"))
+        .with_selected_option(Some(StyleSheet::new().with_attr(Attributes::BOLD)))
+        .with_answer(StyleSheet::new().with_attr(Attributes::BOLD))
+        .with_help_message(StyleSheet::new().with_attr(Attributes::ITALIC))
 }
 
 /// Asks before something that downloads, deletes or replaces. Nothing
@@ -136,11 +181,49 @@ pub fn agreed(yes: bool, question: &str) -> anyhow::Result<bool> {
     if !interactive() {
         anyhow::bail!("Add --yes to run this without being asked.");
     }
-    print!("{question} {} ", dim("[y/N]"));
-    std::io::stdout().flush()?;
-    let mut answer = String::new();
-    std::io::stdin().read_line(&mut answer)?;
-    Ok(matches!(answer.trim(), "y" | "Y" | "yes"))
+    match inquire::Confirm::new(question).with_default(false).prompt() {
+        Ok(answer) => Ok(answer),
+        Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// The one of `labels` a person picks with the arrow keys, by its index.
+/// A stream no person reads cannot pick, so it is told what to name on
+/// the command line instead.
+pub fn choose(
+    question: &str,
+    labels: Vec<String>,
+    none: &str,
+    name_it: &str,
+) -> anyhow::Result<usize> {
+    if labels.is_empty() {
+        anyhow::bail!("{none}");
+    }
+    if !interactive() {
+        anyhow::bail!("{name_it}");
+    }
+    match inquire::Select::new(question, labels)
+        .with_page_size(12)
+        .raw_prompt()
+    {
+        Ok(picked) => Ok(picked.index),
+        Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
+            anyhow::bail!("Nothing was chosen.")
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// A secret typed or pasted without being echoed, so it never stands on
+/// the screen.
+pub fn secret(question: &str) -> anyhow::Result<String> {
+    Ok(inquire::Password::new(question)
+        .without_confirmation()
+        .with_display_mode(inquire::PasswordDisplayMode::Hidden)
+        .prompt()?
+        .trim()
+        .to_owned())
 }
 
 const CELLS: usize = 24;

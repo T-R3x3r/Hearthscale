@@ -18,16 +18,16 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Fetch a build onto this computer.
+    /// Fetch a build onto this computer; without one, pick it.
     Install {
         /// A build as `list` prints it, `<name>@<build>`.
-        build: String,
+        build: Option<String>,
     },
-    /// Run a family on one of its builds.
-    Select { build: String },
-    /// Delete an installed build.
+    /// Run a family on one of its builds; without one, pick it.
+    Select { build: Option<String> },
+    /// Delete an installed build; without one, pick it.
     Remove {
-        build: String,
+        build: Option<String>,
         /// Delete without asking.
         #[arg(short = 'y', long)]
         yes: bool,
@@ -39,11 +39,74 @@ pub enum Command {
 pub async fn run(command: Command) -> Result<()> {
     match command {
         Command::List { all, json } => list(all, json).await,
-        Command::Install { build } => install(&build).await,
-        Command::Select { build } => select(&build).await,
-        Command::Remove { build, yes } => remove(&build, yes).await,
+        Command::Install { build } => {
+            let build = named_or_picked(build, "Install which build?", |row, _| {
+                !row["installed"].as_bool().unwrap_or_default()
+            })
+            .await?;
+            install(&build).await
+        }
+        Command::Select { build } => {
+            let build = named_or_picked(build, "Run which build?", |row, selected| {
+                row["installed"].as_bool().unwrap_or_default() && !selected
+            })
+            .await?;
+            select(&build).await
+        }
+        Command::Remove { build, yes } => {
+            let build = named_or_picked(build, "Delete which build?", |row, selected| {
+                row["installed"].as_bool().unwrap_or_default() && !selected
+            })
+            .await?;
+            remove(&build, yes).await
+        }
         Command::Refresh => refresh().await,
     }
+}
+
+/// The build the command line names, or the one a person picks from those
+/// `fits` keeps, told whether each is the one its family runs.
+async fn named_or_picked(
+    build: Option<String>,
+    question: &str,
+    fits: impl Fn(&Value, bool) -> bool,
+) -> Result<String> {
+    if let Some(build) = build {
+        return Ok(build);
+    }
+    let runtimes = get("/local/engines").await?;
+    let rows: Vec<&Value> = runtimes["engines"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|row| {
+            fits(
+                row,
+                text(&runtimes["selected"][text(&row["engine"])]) == name_of(row),
+            )
+        })
+        .collect();
+    let labels = rows
+        .iter()
+        .map(|row| {
+            format!(
+                "{}  {}",
+                name_of(row),
+                out::dim(&format!(
+                    "{} · {}",
+                    text(&row["gpu"]["framework"]),
+                    out::bytes(row["fetchBytes"].as_u64().unwrap_or_default())
+                ))
+            )
+        })
+        .collect();
+    let index = out::choose(
+        question,
+        labels,
+        "No runtime build on this computer fits.",
+        "Name the build, as `hearthd runtimes list --all` prints it.",
+    )?;
+    Ok(name_of(rows[index]))
 }
 
 /// How `list` names a build, and what `install`, `select` and `remove`

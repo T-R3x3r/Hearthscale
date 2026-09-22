@@ -65,6 +65,27 @@ impl Write for Writer {
     }
 }
 
+/// The clock a person reads on the console, as `hearthd logs` prints it:
+/// hours, minutes and seconds, in UTC.
+struct Clock;
+
+impl tracing_subscriber::fmt::time::FormatTime for Clock {
+    fn format_time(&self, w: &mut tracing_subscriber::fmt::format::Writer<'_>) -> std::fmt::Result {
+        let day = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| since.as_secs())
+            .unwrap_or_default()
+            % 86_400;
+        write!(
+            w,
+            "{:02}:{:02}:{:02}",
+            day / 3600,
+            day % 3600 / 60,
+            day % 60
+        )
+    }
+}
+
 /// Installs the subscriber: the file always, stdout when asked. The
 /// dashboard verbosity setting applies to the file, live viewer and console.
 pub fn init(stdout: bool) -> std::io::Result<()> {
@@ -81,7 +102,12 @@ pub fn init(stdout: bool) -> std::io::Result<()> {
         .with(crate::diagnostics::Capture.with_filter(filter()));
     if stdout {
         registry
-            .with(tracing_subscriber::fmt::layer().with_filter(filter()))
+            .with(
+                tracing_subscriber::fmt::layer()
+                    .with_timer(Clock)
+                    .with_target(false)
+                    .with_filter(filter()),
+            )
             .init();
     } else {
         registry.init();

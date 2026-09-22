@@ -50,13 +50,10 @@ pub async fn run(command: Option<Command>) -> Result<()> {
     }
 }
 
-/// The token as it was typed or piped. A terminal takes it without
-/// echoing, so a pasted secret never stands on screen.
+/// The token as it was typed or piped.
 fn read_token() -> Result<String> {
     if std::io::stdin().is_terminal() {
-        return Ok(rpassword::prompt_password("Paste a Hugging Face token: ")?
-            .trim()
-            .to_owned());
+        return out::secret("Paste a Hugging Face token:");
     }
     let mut piped = String::new();
     std::io::stdin().read_to_string(&mut piped)?;

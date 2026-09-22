@@ -102,7 +102,10 @@ hearthd plans deny <plan>
 
 ## Everything else
 
-Every listing takes `--json`, which prints the daemon's own documents for
-a script to read. Anything that downloads, deletes or replaces asks first,
+A verb that acts on one thing — `models load`, `runtimes select`,
+`plans approve`, `peers allow` and the rest — lists what fits when you
+leave the thing out, and you pick it with the arrow keys and Enter. A
+script names it instead. Every listing takes `--json`, which prints the
+daemon's own documents for a script to read. Anything that downloads, deletes or replaces asks first,
 and takes `--yes` instead of asking. `hearthd logs --follow` prints what
 the Server is doing as it does it, and `hearthd --help` lists every verb.
