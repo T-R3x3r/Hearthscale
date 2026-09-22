@@ -720,7 +720,7 @@ function Command({
         </div>
       ) : (
         <div className="site-cmd-code">
-          <DocsCode code={command} language={os.includes('Windows') ? 'powershell' : 'sh'} />
+          <DocsCode code={command} language="text" />
         </div>
       )}
     </div>
