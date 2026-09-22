@@ -13,7 +13,7 @@ use super::{get, post};
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Hold a token for this computer, read from the terminal or from
+    /// Save a token for this computer, read from the terminal or from
     /// whatever is piped in.
     Set,
     /// Forget the token.
@@ -24,11 +24,9 @@ pub async fn run(command: Option<Command>) -> Result<()> {
     match command {
         None => {
             if held(&get("/local/hf-token").await?) {
-                println!("A Hugging Face token is held for this computer.");
+                println!("A Hugging Face token is saved for this computer.");
             } else {
-                println!(
-                    "No Hugging Face token is held. Add one with `hearthd huggingface set` to install from a gated repository."
-                );
+                println!("No Hugging Face token is saved. `hearthd huggingface set` saves one.");
             }
             Ok(())
         }
@@ -52,7 +50,7 @@ pub async fn hold(token: &str) -> Result<String> {
         anyhow::bail!("No token was given.");
     }
     post("/local/hf-token", json!({ "token": token })).await?;
-    Ok("The token is held for this computer.".to_owned())
+    Ok("The token is saved for this computer.".to_owned())
 }
 
 pub async fn forget() -> Result<String> {

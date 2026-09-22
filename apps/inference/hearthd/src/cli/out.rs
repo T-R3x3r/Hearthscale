@@ -98,11 +98,61 @@ pub fn cell(text: impl Into<String>) -> Vec<Span> {
     vec![span(text, Tone::Plain)]
 }
 
-fn width(spans: &[Span]) -> usize {
+pub fn width(spans: &[Span]) -> usize {
     spans.iter().map(|(text, _)| text.chars().count()).sum()
 }
 
-/// Rows of cells as lines, each column as wide as its widest cell.
+/// How many characters a line may hold before the terminal wraps it, where
+/// a person reads the stream; a program reading it takes every line whole.
+/// A few are kept back for a picker's own marker before each row.
+fn room() -> Option<usize> {
+    if !std::io::stdout().is_terminal() {
+        return None;
+    }
+    crossterm::terminal::size()
+        .ok()
+        .map(|(columns, _)| usize::from(columns).saturating_sub(3))
+}
+
+/// The narrowest a column is cut to when the rows do not fit.
+const FLOOR: usize = 10;
+
+/// Narrows the widest column, then the next, until the row fits `room` or
+/// every column is down to the floor.
+pub fn fit(widths: &mut [usize], room: usize) {
+    loop {
+        let total = widths.iter().sum::<usize>() + 2 * widths.len().saturating_sub(1);
+        let Some((widest, &wide)) = widths.iter().enumerate().max_by_key(|(_, w)| **w) else {
+            return;
+        };
+        if total <= room || wide <= FLOOR {
+            return;
+        }
+        widths[widest] = wide.saturating_sub(total - room).max(FLOOR);
+    }
+}
+
+/// A cell cut to `limit` characters, the last of them an ellipsis.
+pub fn clip(cell: &[Span], limit: usize) -> Vec<Span> {
+    if width(cell) <= limit {
+        return cell.to_vec();
+    }
+    let mut left = limit.saturating_sub(1);
+    let mut clipped = Vec::new();
+    for (text, tone) in cell {
+        let kept: String = text.chars().take(left).collect();
+        left -= kept.chars().count();
+        clipped.push((kept, *tone));
+        if left == 0 {
+            break;
+        }
+    }
+    clipped.push(span("…", Tone::Dim));
+    clipped
+}
+
+/// Rows of cells as lines, each column as wide as its widest cell. Where
+/// that is wider than the terminal, the widest columns are cut to fit.
 pub fn aligned(rows: &[Vec<Vec<Span>>]) -> Vec<String> {
     let mut widths: Vec<usize> = Vec::new();
     for row in rows {
@@ -113,13 +163,17 @@ pub fn aligned(rows: &[Vec<Vec<Span>>]) -> Vec<String> {
             widths[column] = widths[column].max(width(cell));
         }
     }
+    if let Some(room) = room() {
+        fit(&mut widths, room);
+    }
     rows.iter()
         .map(|row| {
             let mut line = String::new();
             for (column, cell) in row.iter().enumerate() {
-                line.push_str(&painted(cell));
+                let cell = clip(cell, widths[column]);
+                line.push_str(&painted(&cell));
                 if column + 1 < row.len() {
-                    line.push_str(&" ".repeat(widths[column] - width(cell) + 2));
+                    line.push_str(&" ".repeat(widths[column] - width(&cell) + 2));
                 }
             }
             line.trim_end().to_owned()
@@ -265,12 +319,17 @@ pub fn choose(
 /// A secret typed or pasted without being echoed, so it never stands on
 /// the screen.
 pub fn secret(question: &str) -> anyhow::Result<String> {
-    Ok(inquire::Password::new(question)
+    match inquire::Password::new(question)
         .without_confirmation()
         .with_display_mode(inquire::PasswordDisplayMode::Hidden)
-        .prompt()?
-        .trim()
-        .to_owned())
+        .prompt()
+    {
+        Ok(typed) => Ok(typed.trim().to_owned()),
+        Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
+            anyhow::bail!("Nothing was given.")
+        }
+        Err(error) => Err(error.into()),
+    }
 }
 
 const CELLS: usize = 24;

@@ -83,8 +83,8 @@ enum Command {
         #[command(subcommand)]
         command: requests::Command,
     },
-    /// The computers that reach this Server over iroh, and the answers
-    /// that allow them.
+    /// The computers that reach this Server, and the answers that allow
+    /// them.
     Access {
         /// Print the daemon's own documents.
         #[arg(long)]

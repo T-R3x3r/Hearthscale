@@ -16,7 +16,7 @@ pub enum Command {
     Install,
     /// Stop starting it.
     Uninstall,
-    /// Whether it is set to start, as the platform reports it.
+    /// Whether it is set to start.
     Status,
 }
 
@@ -40,7 +40,17 @@ pub fn run(command: Command) -> Result<()> {
             );
             Ok(())
         }
-        Command::Status => platform::status(),
+        Command::Status => {
+            println!(
+                "{}",
+                if platform::installed() {
+                    "The Server starts with this computer."
+                } else {
+                    "The Server does not start with this computer."
+                }
+            );
+            Ok(())
+        }
     }
 }
 
@@ -117,13 +127,8 @@ mod platform {
         Ok(())
     }
 
-    pub fn status() -> Result<()> {
-        if !unit_path().exists() {
-            println!("The Server does not start with this computer.");
-            return Ok(());
-        }
-        println!("{}", run_program("systemctl", &["--user", "status", UNIT])?);
-        Ok(())
+    pub fn installed() -> bool {
+        unit_path().exists()
     }
 }
 
@@ -182,16 +187,8 @@ mod platform {
         Ok(())
     }
 
-    pub fn status() -> Result<()> {
-        if !plist_path().exists() {
-            println!("The Server does not start with this computer.");
-            return Ok(());
-        }
-        println!(
-            "{}",
-            run_program("launchctl", &["print", &format!("{}/{LABEL}", domain()?)])?
-        );
-        Ok(())
+    pub fn installed() -> bool {
+        plist_path().exists()
     }
 }
 
@@ -229,16 +226,7 @@ mod platform {
         Ok(())
     }
 
-    pub fn status() -> Result<()> {
-        match run_program("reg", &["query", KEY, "/v", VALUE]) {
-            Ok(entry) => {
-                println!("{}", entry.trim());
-                Ok(())
-            }
-            Err(_) => {
-                println!("The Server does not start with this computer.");
-                Ok(())
-            }
-        }
+    pub fn installed() -> bool {
+        run_program("reg", &["query", KEY, "/v", VALUE]).is_ok()
     }
 }

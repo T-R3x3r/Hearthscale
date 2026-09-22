@@ -65,11 +65,9 @@ fn labelled(label: &str, value: Line<'static>) -> Line<'static> {
     Line::from(runs)
 }
 
+/// The printed width of a line, as a layout counts it.
 fn width(spans: &[Span]) -> u16 {
-    spans
-        .iter()
-        .map(|(text, _)| text.chars().count() as u16)
-        .sum()
+    out::width(spans) as u16
 }
 
 pub fn frame(frame: &mut Frame, app: &mut App) {
@@ -405,29 +403,30 @@ fn render_table(
         .chain([headings.len()])
         .max()
         .unwrap_or_default();
-    let mut widths = vec![0u16; columns];
+    let mut widths = vec![0usize; columns];
     for (column, heading) in headings.iter().enumerate() {
-        widths[column] = heading.chars().count() as u16;
+        widths[column] = heading.chars().count();
     }
     for row in rows {
         for (column, cell) in row.iter().enumerate() {
-            widths[column] = widths[column].max(width(cell));
+            widths[column] = widths[column].max(out::width(cell));
         }
     }
-    // The first column names the row and is the one that gives way when
-    // the terminal is narrow; the last takes whatever width is left.
+    // The highlight marker takes two columns before every row; where the
+    // rest does not fit, the widest columns are cut as the command line
+    // cuts them.
+    out::fit(&mut widths, usize::from(area.width).saturating_sub(2));
     let constraints: Vec<Constraint> = widths
         .iter()
-        .enumerate()
-        .map(|(column, width)| match column {
-            0 => Constraint::Max(*width),
-            _ if column + 1 == columns => Constraint::Min(*width),
-            _ => Constraint::Length(*width),
-        })
+        .map(|width| Constraint::Length(*width as u16))
         .collect();
-    let body = rows
-        .iter()
-        .map(|row| Row::new(row.iter().map(|cell| Cell::from(line(cell, colour)))));
+    let body = rows.iter().map(|row| {
+        Row::new(
+            row.iter()
+                .zip(&widths)
+                .map(|(cell, width)| Cell::from(line(&out::clip(cell, *width), colour))),
+        )
+    });
     let mut table = Table::new(body, constraints)
         .column_spacing(2)
         .row_highlight_style(Style::new().add_modifier(Modifier::REVERSED))

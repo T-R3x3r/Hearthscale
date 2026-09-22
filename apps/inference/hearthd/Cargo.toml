@@ -19,7 +19,7 @@ anyhow = "1"
 axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.22"
 bzip2 = "0.6"
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive", "wrap_help"] }
 # The dashboard a bare `hearthd` opens: ratatui draws it, crossterm's
 # event stream reads the keys without blocking the runtime.
 crossterm = { version = "0.29", features = ["event-stream"] }
