@@ -388,6 +388,10 @@ async fn hub_install(
     )
     .await?;
 
+    if text(&plan["state"]) == "ready" {
+        println!("{} is already installed.", text(&plan["model"]["id"]));
+        return Ok(());
+    }
     let runtime = &plan["runtime"];
     let cost = &plan["cost"];
     println!();

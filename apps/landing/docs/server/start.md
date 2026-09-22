@@ -14,7 +14,10 @@ Open Hearthscale and click **Server** in the title bar. **Settings â†’ General â
 :::tab{title="Server on its own"}
 Choose **Hearthscale Server** on the [download page](/download). Download a build offered for your operating system, run the installer and open Server.
 
-Follow the download page's availability labels. Headless one-line installers are not available yet.
+Follow the download page's availability labels.
+:::
+:::tab{title="No screen"}
+A server with no desktop takes one command, and `hearthd` drives it from a terminal: see [Command-line tools](/docs/cli).
 :::
 ::::
 

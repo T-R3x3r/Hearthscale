@@ -69,11 +69,19 @@ plans, settings, grants, account linking, logs. `diagnostics.rs` keeps a
 the local plane of the daemon already running, so the terminal and the
 dashboard do one thing in one way — a revoked grant drops the peer's
 connection, an approved plan is the plan the window would have approved.
-`status`, `models`, `runtimes`, `plans`, `peers`, `account`, `logs` and
-`stop` cover a machine with no screen; each listing takes `--json`, and
-anything that downloads, deletes or replaces asks first unless `--yes` is
-given. Only `run` and `id` work with no daemon: `id` reads the key files,
-and everything else says which command starts one.
+`status`, `models`, `runtimes`, `plans`, `peers`, `account`, `huggingface`,
+`logs` and `stop` cover a machine with no screen; each listing takes
+`--json`, and anything that downloads, deletes or replaces asks first
+unless `--yes` is given. Only `run`, `id` and `service` work with no
+daemon: `id` reads the key files, `service` writes what the platform uses
+to start a person's own programs — a systemd user unit, a launchd agent,
+a logon entry — and everything else says which command starts one.
+
+`apps/landing/public/install-hearthd.{sh,ps1}` install that command line
+on a machine with no screen, from the `hearthd-<os>-<arch>` archive
+`release.yml` publishes beside the client: the daemon and the catalogue it
+reads beside itself, checked against the release's `SHA256SUMS`, into the
+user's own folders and PATH.
 
 ## Lifetime
 

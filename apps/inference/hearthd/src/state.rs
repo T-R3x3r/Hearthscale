@@ -1860,7 +1860,7 @@ impl AppState {
     /// Removes a model's files, its record and its part files, then reads
     /// the library again. A curated model goes back to being an offer the
     /// catalogue names; a discovered one leaves the library.
-    pub async fn delete(&self, id: &str) -> Result<()> {
+    pub async fn delete(self: &Arc<Self>, id: &str) -> Result<()> {
         let _plan = self.residency.lock().await;
         let loaded_parent = self
             .runtime
@@ -1962,6 +1962,7 @@ impl AppState {
             }
         }
         self.update_download_intent(id, None)?;
+        crate::plans::forget_model(self, id);
         self.reload_library()?;
         self.touch(id, |r| {
             r.failed = None;

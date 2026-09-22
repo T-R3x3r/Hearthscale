@@ -124,7 +124,10 @@ pub fn local_router(state: SharedState) -> Router {
             get(local_discover_readme),
         )
         .route("/local/open", post(local_open))
-        .route("/local/hf-token", post(local_hf_token))
+        .route(
+            "/local/hf-token",
+            get(local_hf_token_stored).post(local_hf_token),
+        )
         .route("/local/surfaces", get(local_surfaces))
         .route(
             "/local/settings",
@@ -1703,6 +1706,12 @@ async fn local_companion_files(
 #[derive(serde::Deserialize)]
 struct HfToken {
     token: String,
+}
+
+/// Whether a Hugging Face token is held, which is all a surface may know
+/// of it.
+async fn local_hf_token_stored() -> Response {
+    Json(json!({ "stored": crate::huggingface::stored_token().is_some() })).into_response()
 }
 
 /// Writes the Hugging Face token a gated repository needs into the

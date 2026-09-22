@@ -79,11 +79,7 @@ async fn list(json: bool) -> Result<()> {
                 short(plan),
                 owner_of(plan),
                 text(&plan["model"]["id"]).to_owned(),
-                format!(
-                    "{} {}",
-                    text(&plan["runtime"]["engine"]),
-                    out::dim(text(&plan["runtime"]["build"]))
-                ),
+                text(&plan["runtime"]["engine"]).to_owned(),
                 out::bytes(plan["cost"]["fetchBytes"].as_u64().unwrap_or_default()),
                 state_of(plan),
             ]

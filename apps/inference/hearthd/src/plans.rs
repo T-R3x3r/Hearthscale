@@ -603,6 +603,24 @@ pub fn revoke_requester(state: &SharedState, requester: &str) {
     }
 }
 
+/// Forgets every plan that names a model, for a model whose files have
+/// been deleted: the plan held what it installed, and holds nothing now.
+pub fn forget_model(state: &SharedState, id: &str) {
+    let digests: Vec<String> = state
+        .plans
+        .lock()
+        .unwrap()
+        .values()
+        .filter(|plan| plan.model.id == id)
+        .map(|plan| plan.digest.clone())
+        .collect();
+    for digest in digests {
+        if let Err(error) = discard(state, &digest, None) {
+            tracing::error!("plan {digest}: forgetting the deleted model failed: {error:#}");
+        }
+    }
+}
+
 /// Removes a plan's record, the requester's own when one is named. What
 /// it installed stays in the library.
 pub fn discard(state: &SharedState, digest: &str, requester: Option<&str>) -> Result<()> {

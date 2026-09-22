@@ -156,6 +156,29 @@ jobs:
         working-directory: apps/inference
         run: cargo build --release -p hearthd -p hearthscale-server
 
+      # The headless Server is the daemon and the catalogue it reads
+      # beside itself: what `install-hearthd.sh` and `install-hearthd.ps1`
+      # unpack onto a machine with no screen.
+      - name: The headless Server archive
+        run: |
+          set -euo pipefail
+          mkdir -p upload/cli
+          stage="$RUNNER_TEMP/hearthd-archive"
+          rm -rf "$stage"
+          mkdir -p "$stage"
+          cp apps/inference/catalog.json "$stage/"
+          case "$RUNNER_OS" in
+            Windows)
+              cp "$CARGO_TARGET_DIR/release/hearthd.exe" "$stage/"
+              powershell -NoProfile -Command                 "Compress-Archive -Path '$stage/*' -DestinationPath '$PWD/upload/cli/hearthd-windows-x64.zip' -Force"
+              ;;
+            Linux)
+              cp "$CARGO_TARGET_DIR/release/hearthd" "$stage/"
+              tar -czf upload/cli/hearthd-linux-x64.tar.gz -C "$stage" .
+              ;;
+          esac
+          ls -l upload/cli
+
       - name: The Hearthscale Server bundle
         working-directory: apps/inference/shell
         run: cargo tauri build
@@ -244,7 +267,7 @@ jobs:
       - name: Collect this leg's assets
         run: |
           set -euo pipefail
-          mkdir -p upload/client upload/server
+          mkdir -p upload/client upload/server upload/cli
           find build-output -maxdepth 1 -type f \
             \( -name 'Hearthscale-*' -o -name 'latest*.yml' \) \
             -exec cp {} upload/client/ \;
@@ -301,6 +324,7 @@ jobs:
           }
 
           cp artifacts/assets-Windows/client/* artifacts/assets-Linux/client/* release/
+          cp artifacts/assets-Windows/cli/* artifacts/assets-Linux/cli/* release/
 
           # A second copy under a name that carries no version, so the download
           # page links one URL for the life of the product.
@@ -324,6 +348,10 @@ jobs:
           printf 'version: %s\nfiles:\n  - url: %s\n    sha512: %s\n    size: %s\npath: %s\nsha512: %s\n' \
             "$VERSION" "$name" "$sha512" "$(stat -c%s "$server")" \
             "$name" "$sha512" > release/server.yml
+
+          # What the one-line installs weigh the download against before
+          # they unpack it.
+          (cd release && sha256sum hearthd-*.tar.gz hearthd-*.zip > SHA256SUMS)
 
           ls -l release
 

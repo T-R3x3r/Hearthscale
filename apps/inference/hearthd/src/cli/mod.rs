@@ -11,11 +11,13 @@ use serde_json::{json, Value};
 use hearthd::{client, contract::LOOPBACK_PORT, daemon, iroh_srv};
 
 mod account;
+mod huggingface;
 mod models;
 mod out;
 mod peers;
 mod plans;
 mod runtimes;
+mod service;
 
 #[derive(Parser)]
 #[command(
@@ -32,7 +34,13 @@ pub struct Cli {
 #[derive(Subcommand)]
 enum Command {
     /// Run the daemon in this terminal (the default).
-    Run,
+    Run {
+        /// Run with no console window, as the entry that starts the
+        /// Server when you sign in does.
+        #[cfg(windows)]
+        #[arg(long)]
+        hidden: bool,
+    },
     /// What this Server is doing.
     Status {
         /// Print the daemon's own documents.
@@ -41,6 +49,11 @@ enum Command {
     },
     /// Stop the daemon running on this computer.
     Stop,
+    /// Starting the Server with this computer.
+    Service {
+        #[command(subcommand)]
+        command: service::Command,
+    },
     /// What the daemon has logged. Times are UTC.
     Logs {
         /// How many of the most recent lines to print.
@@ -75,6 +88,11 @@ enum Command {
         #[command(subcommand)]
         command: Option<account::Command>,
     },
+    /// The Hugging Face token a gated repository asks for.
+    Huggingface {
+        #[command(subcommand)]
+        command: Option<huggingface::Command>,
+    },
     /// Print this device's endpoint id (--client for the dialing identity).
     Id {
         #[arg(long)]
@@ -96,20 +114,25 @@ enum Command {
 }
 
 pub async fn run() -> Result<()> {
-    match Cli::parse().command.unwrap_or(Command::Run) {
-        Command::Run => serve().await,
+    match Cli::parse().command.unwrap_or_else(default_run) {
+        #[cfg(windows)]
+        Command::Run { hidden } => serve(hidden).await,
+        #[cfg(not(windows))]
+        Command::Run {} => serve().await,
         Command::Status { json } => status(json).await,
         Command::Stop => {
             post("/local/quit", Value::Null).await?;
             println!("The inference server is stopping.");
             Ok(())
         }
+        Command::Service { command } => service::run(command),
         Command::Logs { lines, follow } => logs(lines, follow).await,
         Command::Models { command } => models::run(command).await,
         Command::Runtimes { command } => runtimes::run(command).await,
         Command::Plans { command } => plans::run(command).await,
         Command::Peers { command } => peers::run(command).await,
         Command::Account { command } => account::run(command).await,
+        Command::Huggingface { command } => huggingface::run(command).await,
         Command::Id { client } => {
             let key = if client {
                 iroh_srv::client_secret_key()?
@@ -128,8 +151,32 @@ pub async fn run() -> Result<()> {
     }
 }
 
+/// What a bare `hearthd` runs.
+fn default_run() -> Command {
+    Command::Run {
+        #[cfg(windows)]
+        hidden: false,
+    }
+}
+
+/// Windows draws a console window for a console program, which the
+/// person who signed in never asked to see.
+#[cfg(windows)]
+fn hide_console() {
+    use windows_sys::Win32::System::Console::GetConsoleWindow;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_HIDE};
+    let window = unsafe { GetConsoleWindow() };
+    if !window.is_null() {
+        unsafe { ShowWindow(window, SW_HIDE) };
+    }
+}
+
 /// The daemon itself, until Ctrl-C or a `stop` from another terminal.
-async fn serve() -> Result<()> {
+async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
+    #[cfg(windows)]
+    if hidden {
+        hide_console();
+    }
     hearthd::log::init(true)?;
     if client::running().await? {
         println!("hearthd is already running on http://127.0.0.1:{LOOPBACK_PORT}");

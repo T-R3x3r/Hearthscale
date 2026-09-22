@@ -651,14 +651,19 @@ function Pricing() {
 }
 
 /** The one-line installs for a machine with no desktop, by daemon. The
- *  site serves none of these addresses yet, and the page says so. */
-const INSTALL: { name: string; lines: { os: Os[]; label: string; command: string }[] }[] = [
+ *  Server installs itself and its command line from the release feed; the
+ *  client's own backend has no such install, and its lines say so. */
+const INSTALL: {
+  name: string;
+  soon?: boolean;
+  lines: { os: Os[]; label: string; command: string }[];
+}[] = [
   {
     name: 'Headless server (hearthd)',
     lines: [
       {
-        os: ['macOS', 'Linux'],
-        label: 'macOS and Linux',
+        os: ['Linux'],
+        label: 'Linux',
         command: 'curl -fsSL https://hearthscale.com/install-hearthd.sh | sh',
       },
       {
@@ -670,6 +675,7 @@ const INSTALL: { name: string; lines: { os: Os[]; label: string; command: string
   },
   {
     name: 'Headless client backend (hearthp)',
+    soon: true,
     lines: [
       {
         os: ['macOS', 'Linux'],
@@ -685,7 +691,17 @@ const INSTALL: { name: string; lines: { os: Os[]; label: string; command: string
   },
 ];
 
-function Command({ os, label, command }: { os: Os[]; label: string; command: string }) {
+function Command({
+  os,
+  label,
+  command,
+  soon,
+}: {
+  os: Os[];
+  label: string;
+  command: string;
+  soon?: boolean;
+}) {
   return (
     <div className="site-cmd">
       <p className="site-cmd-label">
@@ -698,7 +714,7 @@ function Command({ os, label, command }: { os: Os[]; label: string; command: str
       </p>
       <div className="site-cmd-line">
         <pre>{command}</pre>
-        <small>Coming soon</small>
+        {soon && <small>Coming soon</small>}
       </div>
     </div>
   );
@@ -813,7 +829,7 @@ function Download() {
           For technical users: headless installs of the server (hearthd) and the client backend
           (hearthp), for servers and cloud instance deployment.
         </p>
-        {INSTALL.map(({ name, lines }, index) => (
+        {INSTALL.map(({ name, soon, lines }, index) => (
           <div
             key={name}
             className="site-cmd-group site-reveal-item"
@@ -821,7 +837,7 @@ function Download() {
           >
             <h3>{name}</h3>
             {lines.map((line) => (
-              <Command key={line.label} {...line} />
+              <Command key={line.label} {...line} soon={soon} />
             ))}
           </div>
         ))}
