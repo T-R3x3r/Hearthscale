@@ -56,6 +56,7 @@ $env:Path = "$env:Path;$bin"
 Write-Host ''
 Write-Host 'Hearthscale Server is installed.'
 Write-Host ''
+Write-Host '  hearthd                             the dashboard, with the arrow keys'
 Write-Host '  hearthd run                         serve, in this terminal'
 Write-Host '  hearthd service install             serve from now on, when you sign in'
 Write-Host '  hearthd models install <owner/repo> install a model'

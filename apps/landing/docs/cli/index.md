@@ -39,6 +39,19 @@ current release over the one that is there.
 :::
 ::::
 
+## The dashboard
+
+Run `hearthd` with no command to open the dashboard: the Server on one
+screen that keeps itself current. Its tabs list the models, the runtimes,
+the installations that wait for a decision, the computers that reach this
+Server, and the log. Move with the arrow keys. Enter lists what you can do
+with the chosen row, and the keys at the foot of the screen do it at once.
+On the Models tab, `s` searches the Hugging Face Hub and installs from it.
+
+When no Server runs yet, the dashboard starts one, and that Server stops
+when you quit. A Server that `hearthd run` or `hearthd service install`
+started keeps serving after you quit.
+
 ## Serve
 
 ```sh

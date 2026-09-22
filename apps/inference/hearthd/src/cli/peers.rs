@@ -1,11 +1,12 @@
 //! The computers that reach this Server over iroh: who is connected, who
-//! is allowed, and who has dialled without being allowed yet.
+//! is allowed, and who has dialled without being allowed yet. The
+//! dashboard gives the same answers.
 
 use anyhow::Result;
 use clap::Subcommand;
 use serde_json::{json, Value};
 
-use super::out;
+use super::out::{self, cell, span, Span, Tone};
 use super::{get, post, print_json, text};
 
 #[derive(Subcommand)]
@@ -45,12 +46,7 @@ pub async fn run(command: Command) -> Result<()> {
                 Some(endpoint) => resolve(&endpoint).await?,
                 None => knock("Allow which computer?").await?,
             };
-            post(
-                &format!("/local/knocks/{endpoint}"),
-                json!({ "approve": true }),
-            )
-            .await?;
-            println!("{} {endpoint} may reach this Server.", out::good("✓"));
+            println!("{} {}", out::good("✓"), answer(&endpoint, true).await?);
             Ok(())
         }
         Command::Refuse { endpoint } => {
@@ -58,12 +54,7 @@ pub async fn run(command: Command) -> Result<()> {
                 Some(endpoint) => resolve(&endpoint).await?,
                 None => knock("Refuse which computer?").await?,
             };
-            post(
-                &format!("/local/knocks/{endpoint}"),
-                json!({ "approve": false }),
-            )
-            .await?;
-            println!("{} {endpoint} was refused.", out::good("✓"));
+            println!("{} {}", out::good("✓"), answer(&endpoint, false).await?);
             Ok(())
         }
         Command::Revoke { endpoint } => {
@@ -71,14 +62,45 @@ pub async fn run(command: Command) -> Result<()> {
                 Some(endpoint) => resolve(&endpoint).await?,
                 None => allowance().await?,
             };
-            post("/local/revoke", json!({ "id": endpoint })).await?;
-            println!(
-                "{} {endpoint} may no longer reach this Server.",
-                out::good("✓")
-            );
+            println!("{} {}", out::good("✓"), revoke(&endpoint).await?);
             Ok(())
         }
     }
+}
+
+/// A computer that dialled and waits for an answer.
+pub fn waiting(knock: &Value) -> bool {
+    knock["approved"].is_null()
+}
+
+/// How a knock was answered.
+pub fn answer_of(knock: &Value) -> Span {
+    match knock["approved"].as_bool() {
+        Some(true) => span("allowed", Tone::Good),
+        Some(false) => span("refused", Tone::Bad),
+        None => span("waiting for you", Tone::Warn),
+    }
+}
+
+/// Answers a knock: allowing the computer lets it reach this Server,
+/// refusing allows nothing.
+pub async fn answer(endpoint: &str, allow: bool) -> Result<String> {
+    post(
+        &format!("/local/knocks/{endpoint}"),
+        json!({ "approve": allow }),
+    )
+    .await?;
+    Ok(if allow {
+        format!("{endpoint} may reach this Server.")
+    } else {
+        format!("{endpoint} was refused.")
+    })
+}
+
+/// Takes an allowance back, which also ends the computer's connection.
+pub async fn revoke(endpoint: &str) -> Result<String> {
+    post("/local/revoke", json!({ "id": endpoint })).await?;
+    Ok(format!("{endpoint} may no longer reach this Server."))
 }
 
 /// The computer a person picks among those that dialled and wait for an
@@ -89,7 +111,7 @@ async fn knock(question: &str) -> Result<String> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|knock| knock["approved"].is_null())
+        .filter(|knock| waiting(knock))
         .collect();
     let labels = waiting
         .iter()
@@ -172,15 +194,18 @@ async fn list(json: bool) -> Result<()> {
         println!("No computer is connected.");
         return Ok(());
     }
-    let table: Vec<Vec<String>> = rows
+    let table: Vec<Vec<Vec<Span>>> = rows
         .iter()
         .map(|peer| {
             vec![
-                text(&peer["id"]).to_owned(),
-                out::dim(&format!(
-                    "since {}",
-                    out::seconds(since(peer["connectedAt"].as_u64().unwrap_or_default()))
-                )),
+                cell(text(&peer["id"])),
+                vec![span(
+                    format!(
+                        "since {}",
+                        out::seconds(since(peer["connectedAt"].as_u64().unwrap_or_default()))
+                    ),
+                    Tone::Dim,
+                )],
             ]
         })
         .collect();
@@ -189,7 +214,7 @@ async fn list(json: bool) -> Result<()> {
 }
 
 /// Seconds since a Unix-seconds stamp.
-fn since(stamp: u64) -> u64 {
+pub fn since(stamp: u64) -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|now| now.as_secs().saturating_sub(stamp))
@@ -222,22 +247,20 @@ async fn knocks(json: bool) -> Result<()> {
         println!("No computer has dialled this Server.");
         return Ok(());
     }
-    let table: Vec<Vec<String>> = rows
+    let table: Vec<Vec<Vec<Span>>> = rows
         .iter()
         .map(|knock| {
-            let answer = match knock["approved"].as_bool() {
-                Some(true) => out::good("allowed"),
-                Some(false) => out::bad("refused"),
-                None => out::warn("waiting for you"),
-            };
             vec![
-                text(&knock["endpointId"]).to_owned(),
-                knock["dials"].as_u64().unwrap_or_default().to_string(),
-                out::dim(&format!(
-                    "last {} ago",
-                    out::seconds(since(knock["lastSeen"].as_u64().unwrap_or_default()))
-                )),
-                answer,
+                cell(text(&knock["endpointId"])),
+                cell(knock["dials"].as_u64().unwrap_or_default().to_string()),
+                vec![span(
+                    format!(
+                        "last {} ago",
+                        out::seconds(since(knock["lastSeen"].as_u64().unwrap_or_default()))
+                    ),
+                    Tone::Dim,
+                )],
+                vec![answer_of(knock)],
             ]
         })
         .collect();

@@ -67,19 +67,27 @@ plans, settings, grants, account linking, logs. `diagnostics.rs` keeps a
 
 `hearthd run` is the daemon; every other verb (`src/cli/`) is a client of
 the local plane of the daemon already running, so the terminal and the
-dashboard do one thing in one way — a revoked grant drops the peer's
+Server's window do one thing in one way — a revoked grant drops the peer's
 connection, an approved plan is the plan the window would have approved.
 `status`, `models`, `runtimes`, `plans`, `peers`, `account`, `huggingface`,
 `logs` and `stop` cover a machine with no screen; each listing takes
 `--json`, and anything that downloads, deletes or replaces asks first
 unless `--yes` is given. A verb whose argument is left out offers what fits
 in an `inquire` picker, but only when stdin and stdout are both a terminal;
-a script gets an error naming what to pass. `run` and `status` open with
+a script gets an error naming what to pass. Only `run`, `id` and `service`
+work with no daemon: `id` reads the key files, `service` writes what the
+platform uses to start a person's own programs — a systemd user unit, a
+launchd agent, a logon entry — and everything else says which command
+starts one.
+
+A bare `hearthd` opens the dashboard (`src/cli/dashboard/`, ratatui). It
+reads the same routes once a second and runs the verbs' own actions: each
+verb's module keeps its rows, its states and which rows an action fits, and
+both the tables and the dashboard draw from them. Where no daemon answers,
+the dashboard starts one in its own process, logging only to the file, and
+stops it on quit. `run`, `status` and the dashboard open with
 `web/brand/terminal-mark.txt`, which `web/brand/generate-terminal-mark.mjs`
-draws from the mark. Only `run`, `id` and `service` work with no
-daemon: `id` reads the key files, `service` writes what the platform uses
-to start a person's own programs — a systemd user unit, a launchd agent,
-a logon entry — and everything else says which command starts one.
+draws from the mark.
 
 `apps/landing/public/install-hearthd.{sh,ps1}` install that command line
 on a machine with no screen, from the `hearthd-<os>-<arch>` archive

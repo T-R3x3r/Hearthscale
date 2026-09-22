@@ -1,7 +1,8 @@
 //! What the command line prints: the mark at the head of what it says,
 //! colour where a person is reading it, aligned tables, sizes in the units
 //! the product states, the questions a person answers with the arrow keys,
-//! and a download's progress on one line.
+//! and a download's progress on one line. The tones are shared with the
+//! dashboard, which styles the same spans the command line paints.
 
 use std::io::{IsTerminal, Write};
 use std::time::Instant;
@@ -11,11 +12,11 @@ use inquire::InquireError;
 
 /// The Server's white mark, in the terminal's own text colour, as
 /// `web/brand/generate-terminal-mark.mjs` writes it from the canonical mark.
-const MARK: &str = include_str!("../../../../../web/brand/terminal-mark.txt");
+pub const MARK: &str = include_str!("../../../../../web/brand/terminal-mark.txt");
 
 /// Colour is for a person at a terminal; a redirected stream and
 /// `NO_COLOR` both take plain text.
-fn colour() -> bool {
+pub fn colour() -> bool {
     std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none()
 }
 
@@ -47,48 +48,94 @@ pub fn bad(text: &str) -> String {
     paint("31", text)
 }
 
-/// The printed width of a cell, to which the colour escapes add nothing.
-fn width(text: &str) -> usize {
-    let mut width = 0;
-    let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        if c == '\x1b' {
-            for c in chars.by_ref() {
-                if c == 'm' {
-                    break;
-                }
-            }
-        } else {
-            width += 1;
-        }
-    }
-    width
+/// How a run of text reads: in the terminal's own colour, or in one of the
+/// quiet tones the command line and the dashboard share.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Plain,
+    Dim,
+    Bold,
+    Good,
+    Warn,
+    Bad,
 }
 
-/// A left-aligned table under dim headings, each column as wide as its
-/// widest cell.
-pub fn table(headings: &[&str], rows: &[Vec<String>]) {
-    let mut widths: Vec<usize> = headings.iter().map(|h| h.len()).collect();
+/// A run of text in one tone. A table cell or a summary line is a list of
+/// them.
+pub type Span = (String, Tone);
+
+pub fn span(text: impl Into<String>, tone: Tone) -> Span {
+    (text.into(), tone)
+}
+
+/// Spans as the command line prints them.
+pub fn painted(spans: &[Span]) -> String {
+    spans
+        .iter()
+        .map(|(text, tone)| match tone {
+            Tone::Plain => text.clone(),
+            Tone::Dim => dim(text),
+            Tone::Bold => bold(text),
+            Tone::Good => good(text),
+            Tone::Warn => warn(text),
+            Tone::Bad => bad(text),
+        })
+        .collect()
+}
+
+/// A share of 100 drawn in `cells` block characters.
+pub fn bar(share: u64, cells: usize) -> String {
+    let filled = (share as f64 / 100.0 * cells as f64).round() as usize;
+    format!(
+        "{}{}",
+        "█".repeat(filled),
+        "░".repeat(cells.saturating_sub(filled))
+    )
+}
+
+/// A cell of one run in the terminal's own colour.
+pub fn cell(text: impl Into<String>) -> Vec<Span> {
+    vec![span(text, Tone::Plain)]
+}
+
+fn width(spans: &[Span]) -> usize {
+    spans.iter().map(|(text, _)| text.chars().count()).sum()
+}
+
+/// Rows of cells as lines, each column as wide as its widest cell.
+pub fn aligned(rows: &[Vec<Vec<Span>>]) -> Vec<String> {
+    let mut widths: Vec<usize> = Vec::new();
     for row in rows {
         for (column, cell) in row.iter().enumerate() {
-            if let Some(w) = widths.get_mut(column) {
-                *w = (*w).max(width(cell));
+            if widths.len() <= column {
+                widths.push(0);
             }
+            widths[column] = widths[column].max(width(cell));
         }
     }
-    let line = |cells: &[String]| {
-        let mut out = String::new();
-        for (column, cell) in cells.iter().enumerate() {
-            out.push_str(cell);
-            if column + 1 < cells.len() {
-                out.push_str(&" ".repeat(widths[column].saturating_sub(width(cell)) + 2));
+    rows.iter()
+        .map(|row| {
+            let mut line = String::new();
+            for (column, cell) in row.iter().enumerate() {
+                line.push_str(&painted(cell));
+                if column + 1 < row.len() {
+                    line.push_str(&" ".repeat(widths[column] - width(cell) + 2));
+                }
             }
-        }
-        println!("{}", out.trim_end());
-    };
-    line(&headings.iter().map(|h| dim(h)).collect::<Vec<_>>());
-    for row in rows {
-        line(row);
+            line.trim_end().to_owned()
+        })
+        .collect()
+}
+
+/// A left-aligned table under dim headings.
+pub fn table(headings: &[&str], rows: &[Vec<Vec<Span>>]) {
+    let mut all = vec![headings
+        .iter()
+        .map(|heading| vec![span(*heading, Tone::Dim)])
+        .collect()];
+    all.extend_from_slice(rows);
+    for line in aligned(&all) {
+        println!("{line}");
     }
 }
 
@@ -263,12 +310,7 @@ impl Meter {
             self.sampled = Some((now, received));
         }
         let share = share(received, total);
-        let filled = (share as f64 / 100.0 * CELLS as f64).round() as usize;
-        let bar = format!(
-            "{}{}",
-            "█".repeat(filled),
-            "░".repeat(CELLS.saturating_sub(filled))
-        );
+        let bar = bar(share, CELLS);
         let rate = if self.rate > 0.0 {
             format!("  {}/s", bytes(self.rate as u64))
         } else {

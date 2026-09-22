@@ -1,11 +1,12 @@
 //! The runtime families and their builds: what this computer carries,
 //! which build each family runs, and the install that fetches another.
+//! The dashboard shows the same rows and takes the same actions.
 
 use anyhow::{bail, Result};
 use clap::Subcommand;
 use serde_json::{json, Value};
 
-use super::out::{self, Meter};
+use super::out::{self, cell, span, Meter, Span, Tone};
 use super::{get, post, print_json, text};
 
 #[derive(Subcommand)]
@@ -40,36 +41,73 @@ pub async fn run(command: Command) -> Result<()> {
     match command {
         Command::List { all, json } => list(all, json).await,
         Command::Install { build } => {
-            let build = named_or_picked(build, "Install which build?", |row, _| {
-                !row["installed"].as_bool().unwrap_or_default()
-            })
-            .await?;
+            let build =
+                named_or_picked(build, "Install which build?", |_, row| installable(row)).await?;
             install(&build).await
         }
         Command::Select { build } => {
-            let build = named_or_picked(build, "Run which build?", |row, selected| {
-                row["installed"].as_bool().unwrap_or_default() && !selected
-            })
-            .await?;
-            select(&build).await
+            let build = named_or_picked(build, "Run which build?", idle).await?;
+            let row = row_of(&build).await?;
+            if !installed(&row) {
+                bail!(
+                    "{build} is not installed. Fetch it with `hearthd runtimes install {build}`."
+                );
+            }
+            println!("{} {}", out::good("✓"), select(&row).await?);
+            Ok(())
         }
         Command::Remove { build, yes } => {
-            let build = named_or_picked(build, "Delete which build?", |row, selected| {
-                row["installed"].as_bool().unwrap_or_default() && !selected
-            })
-            .await?;
-            remove(&build, yes).await
+            let build = named_or_picked(build, "Delete which build?", idle).await?;
+            let row = row_of(&build).await?;
+            if !out::agreed(yes, &format!("Delete {build}?"))? {
+                return Ok(());
+            }
+            println!("{} {}", out::good("✓"), remove(&row).await?);
+            Ok(())
         }
-        Command::Refresh => refresh().await,
+        Command::Refresh => {
+            println!("{}", out::dim("Reading each family's releases…"));
+            let (summary, failures) = refresh().await?;
+            println!("{} {summary}", out::good("✓"));
+            for failure in failures {
+                println!("  {} {failure}", out::warn("!"));
+            }
+            Ok(())
+        }
     }
 }
 
+pub fn installed(row: &Value) -> bool {
+    row["installed"].as_bool().unwrap_or_default()
+}
+
+/// Whether the row is the build its family runs.
+pub fn selected(runtimes: &Value, row: &Value) -> bool {
+    text(&runtimes["selected"][text(&row["engine"])]) == name_of(row)
+}
+
+/// A build this computer neither holds nor is fetching.
+pub fn installable(row: &Value) -> bool {
+    !installed(row) && !row["installing"].is_object()
+}
+
+/// An installed build its family does not run: one to switch to, or to
+/// delete.
+pub fn idle(runtimes: &Value, row: &Value) -> bool {
+    installed(row) && !selected(runtimes, row)
+}
+
+/// Whether this computer holds the build, or is fetching it.
+pub fn carried(row: &Value) -> bool {
+    installed(row) || row["installing"].is_object()
+}
+
 /// The build the command line names, or the one a person picks from those
-/// `fits` keeps, told whether each is the one its family runs.
+/// `fits` keeps.
 async fn named_or_picked(
     build: Option<String>,
     question: &str,
-    fits: impl Fn(&Value, bool) -> bool,
+    fits: impl Fn(&Value, &Value) -> bool,
 ) -> Result<String> {
     if let Some(build) = build {
         return Ok(build);
@@ -79,30 +117,12 @@ async fn named_or_picked(
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|row| {
-            fits(
-                row,
-                text(&runtimes["selected"][text(&row["engine"])]) == name_of(row),
-            )
-        })
+        .filter(|row| fits(&runtimes, row))
         .collect();
-    let labels = rows
-        .iter()
-        .map(|row| {
-            format!(
-                "{}  {}",
-                name_of(row),
-                out::dim(&format!(
-                    "{} · {}",
-                    text(&row["gpu"]["framework"]),
-                    out::bytes(row["fetchBytes"].as_u64().unwrap_or_default())
-                ))
-            )
-        })
-        .collect();
+    let labels: Vec<Vec<Vec<Span>>> = rows.iter().map(|row| cells(&runtimes, row)).collect();
     let index = out::choose(
         question,
-        labels,
+        out::aligned(&labels),
         "No runtime build on this computer fits.",
         "Name the build, as `hearthd runtimes list --all` prints it.",
     )?;
@@ -111,8 +131,59 @@ async fn named_or_picked(
 
 /// How `list` names a build, and what `install`, `select` and `remove`
 /// take: the row's name and the release it came from.
-fn name_of(row: &Value) -> String {
+pub fn name_of(row: &Value) -> String {
     format!("{}@{}", text(&row["name"]), text(&row["build"]))
+}
+
+pub const HEADINGS: [&str; 5] = ["BUILD", "FAMILY", "RUNS ON", "SIZE", "STATE"];
+
+/// A build's row: its name, family, framework, its size on disk or to
+/// fetch, and how its state reads.
+pub fn cells(runtimes: &Value, row: &Value) -> Vec<Vec<Span>> {
+    let installed = installed(row);
+    let mut state = vec![if selected(runtimes, row) {
+        span("selected", Tone::Good)
+    } else if row["installing"].is_object() {
+        let progress = &row["installing"];
+        let share = out::share(
+            progress["receivedBytes"].as_u64().unwrap_or_default(),
+            progress["totalBytes"].as_u64().unwrap_or_default(),
+        );
+        span(
+            format!("installing {} {share}%", out::bar(share, 10)),
+            Tone::Warn,
+        )
+    } else if installed {
+        span("installed", Tone::Plain)
+    } else {
+        span("not installed", Tone::Dim)
+    }];
+    // Until a build is on disk nothing has surveyed it, so only an
+    // installed row carries a verdict on this machine's hardware.
+    if installed && text(&row["status"]["state"]) != "compatible" {
+        state.push(span(
+            format!(" {}", camel_words(text(&row["status"]["state"]))),
+            Tone::Bad,
+        ));
+    }
+    if row["unused"].as_bool().unwrap_or_default() {
+        state.push(span(" unused", Tone::Dim));
+    }
+    if let Some(error) = row["installError"].as_str() {
+        state.push(span(format!(" {error}"), Tone::Bad));
+    }
+    let size = if installed {
+        row["installedBytes"].as_u64().unwrap_or_default()
+    } else {
+        row["fetchBytes"].as_u64().unwrap_or_default()
+    };
+    vec![
+        cell(name_of(row)),
+        cell(text(&row["engine"])),
+        cell(text(&row["gpu"]["framework"])),
+        cell(out::bytes(size)),
+        state,
+    ]
 }
 
 async fn list(all: bool, json: bool) -> Result<()> {
@@ -125,58 +196,12 @@ async fn list(all: bool, json: bool) -> Result<()> {
         .into_iter()
         .flatten()
         .collect();
-    let shown: Vec<&Value> = every
+    let shown: Vec<Vec<Vec<Span>>> = every
         .iter()
-        .copied()
         .filter(|row| all || carried(row))
+        .map(|row| cells(&runtimes, row))
         .collect();
-    let table: Vec<Vec<String>> = shown
-        .iter()
-        .map(|row| {
-            let installed = row["installed"].as_bool().unwrap_or_default();
-            let mut state = if text(&runtimes["selected"][text(&row["engine"])]) == name_of(row) {
-                out::good("selected")
-            } else if row["installing"].is_object() {
-                let progress = &row["installing"];
-                let share = out::share(
-                    progress["receivedBytes"].as_u64().unwrap_or_default(),
-                    progress["totalBytes"].as_u64().unwrap_or_default(),
-                );
-                out::warn(&format!("installing {share}%"))
-            } else if installed {
-                "installed".to_owned()
-            } else {
-                out::dim("not installed")
-            };
-            // Until a build is on disk nothing has surveyed it, so only an
-            // installed row carries a verdict on this machine's hardware.
-            if installed && text(&row["status"]["state"]) != "compatible" {
-                state = format!(
-                    "{state} {}",
-                    out::bad(&camel_words(text(&row["status"]["state"])))
-                );
-            }
-            if row["unused"].as_bool().unwrap_or_default() {
-                state = format!("{state} {}", out::dim("unused"));
-            }
-            if let Some(error) = row["installError"].as_str() {
-                state = format!("{state} {}", out::bad(error));
-            }
-            let size = if installed {
-                row["installedBytes"].as_u64().unwrap_or_default()
-            } else {
-                row["fetchBytes"].as_u64().unwrap_or_default()
-            };
-            vec![
-                name_of(row),
-                text(&row["engine"]).to_owned(),
-                text(&row["gpu"]["framework"]).to_owned(),
-                out::bytes(size),
-                state,
-            ]
-        })
-        .collect();
-    out::table(&["BUILD", "FAMILY", "RUNS ON", "SIZE", "STATE"], &table);
+    out::table(&HEADINGS, &shown);
     let rest = every.len() - shown.len();
     if rest > 0 {
         println!();
@@ -188,11 +213,6 @@ async fn list(all: bool, json: bool) -> Result<()> {
         );
     }
     Ok(())
-}
-
-/// Whether this computer holds the build, or is fetching it.
-fn carried(row: &Value) -> bool {
-    row["installed"].as_bool().unwrap_or_default() || row["installing"].is_object()
 }
 
 /// A serialized verdict as a sentence: `noSupportedGpus` reads
@@ -224,13 +244,18 @@ async fn row_of(build: &str) -> Result<Value> {
         })
 }
 
+/// Starts fetching a build; its row carries the progress.
+pub async fn fetch(build: &str) -> Result<String> {
+    post("/local/engines/install", json!({ "name": build })).await?;
+    Ok(format!("Installing {build}"))
+}
+
 async fn install(build: &str) -> Result<()> {
-    let row = row_of(build).await?;
-    if row["installed"].as_bool().unwrap_or_default() {
+    if installed(&row_of(build).await?) {
         println!("{build} is already installed.");
         return Ok(());
     }
-    post("/local/engines/install", json!({ "name": build })).await?;
+    fetch(build).await?;
     let mut meter = Meter::new();
     loop {
         tokio::time::sleep(std::time::Duration::from_millis(700)).await;
@@ -239,7 +264,7 @@ async fn install(build: &str) -> Result<()> {
             meter.clear();
             bail!("{error}");
         }
-        if row["installed"].as_bool().unwrap_or_default() {
+        if installed(&row) {
             meter.clear();
             println!(
                 "{} Installed {build}. Run it with `hearthd runtimes select {build}`.",
@@ -258,54 +283,44 @@ async fn install(build: &str) -> Result<()> {
     }
 }
 
-async fn select(build: &str) -> Result<()> {
-    let row = row_of(build).await?;
-    if !row["installed"].as_bool().unwrap_or_default() {
-        bail!("{build} is not installed. Fetch it with `hearthd runtimes install {build}`.");
-    }
+pub async fn select(row: &Value) -> Result<String> {
     post(
         "/local/engines/select",
-        json!({ "engine": text(&row["engine"]), "name": build }),
+        json!({ "engine": text(&row["engine"]), "name": name_of(row) }),
     )
     .await?;
-    println!(
-        "{} {} runs on {build}.",
-        out::good("✓"),
-        text(&row["engine"])
-    );
-    Ok(())
+    Ok(format!(
+        "{} runs on {}.",
+        text(&row["engine"]),
+        name_of(row)
+    ))
 }
 
-async fn remove(build: &str, yes: bool) -> Result<()> {
-    let row = row_of(build).await?;
-    if !out::agreed(yes, &format!("Delete {build}?"))? {
-        return Ok(());
-    }
+pub async fn remove(row: &Value) -> Result<String> {
     post(
         "/local/engines/remove",
-        json!({ "engine": text(&row["engine"]), "name": build }),
+        json!({ "engine": text(&row["engine"]), "name": name_of(row) }),
     )
     .await?;
-    println!("{} Deleted {build}", out::good("✓"));
-    Ok(())
+    Ok(format!("Deleted {}", name_of(row)))
 }
 
-async fn refresh() -> Result<()> {
-    println!("{}", out::dim("Reading each family's releases…"));
+/// Reads every family's releases again: what was found, and each family
+/// whose releases could not be read.
+pub async fn refresh() -> Result<(String, Vec<String>)> {
     let summary = post("/local/engines/refresh", Value::Null).await?;
-    println!(
-        "{} {} builds, {} new.",
-        out::good("✓"),
-        summary["total"].as_u64().unwrap_or_default(),
-        summary["added"].as_u64().unwrap_or_default()
-    );
-    for failure in summary["failures"].as_array().into_iter().flatten() {
-        println!(
-            "  {} {}: {}",
-            out::warn("!"),
-            text(&failure["engine"]),
-            text(&failure["error"])
-        );
-    }
-    Ok(())
+    let failures = summary["failures"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|failure| format!("{}: {}", text(&failure["engine"]), text(&failure["error"])))
+        .collect();
+    Ok((
+        format!(
+            "{} builds, {} new.",
+            summary["total"].as_u64().unwrap_or_default(),
+            summary["added"].as_u64().unwrap_or_default()
+        ),
+        failures,
+    ))
 }

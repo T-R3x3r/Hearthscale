@@ -1,8 +1,9 @@
-//! The `hearthd` command line. Every verb but `run` and `id` asks the
-//! daemon running on this computer over its local plane, so the command
-//! line and the dashboard do one thing in one way: a grant taken here
-//! ends the peer's connection, a plan approved here is the plan the
-//! window would have approved.
+//! The `hearthd` command line, and the dashboard it opens with no verb.
+//! Every verb but `run`, `id` and `service` asks the daemon running on
+//! this computer over its local plane, so the terminal and the Server's
+//! window do one thing in one way: a grant taken here ends the peer's
+//! connection, a plan approved here is the plan the window would have
+//! approved.
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -10,7 +11,10 @@ use serde_json::{json, Value};
 
 use hearthd::{client, contract::LOOPBACK_PORT, daemon, iroh_srv};
 
+use out::{cell, span, Span, Tone};
+
 mod account;
+mod dashboard;
 mod huggingface;
 mod models;
 mod out;
@@ -24,6 +28,7 @@ mod service;
     name = "hearthd",
     version,
     about = "Hearthscale Server: the inference daemon and its command line",
+    after_help = "With no command, hearthd opens the dashboard: the Server on one screen, driven with the arrow keys.",
     subcommand_negates_reqs = true
 )]
 pub struct Cli {
@@ -33,7 +38,7 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Run the daemon in this terminal (the default).
+    /// Run the daemon in this terminal.
     Run {
         /// Run with no console window, as the entry that starts the
         /// Server when you sign in does.
@@ -115,15 +120,17 @@ enum Command {
 
 pub async fn run() -> Result<()> {
     inquire::set_global_render_config(out::prompts());
-    match Cli::parse().command.unwrap_or_else(default_run) {
+    let Some(command) = Cli::parse().command else {
+        return dashboard::run().await;
+    };
+    match command {
         #[cfg(windows)]
         Command::Run { hidden } => serve(hidden).await,
         #[cfg(not(windows))]
         Command::Run {} => serve().await,
         Command::Status { json } => status(json).await,
         Command::Stop => {
-            post("/local/quit", Value::Null).await?;
-            println!("The inference server is stopping.");
+            println!("{}", stop().await?);
             Ok(())
         }
         Command::Service { command } => service::run(command),
@@ -152,14 +159,6 @@ pub async fn run() -> Result<()> {
     }
 }
 
-/// What a bare `hearthd` runs.
-fn default_run() -> Command {
-    Command::Run {
-        #[cfg(windows)]
-        hidden: false,
-    }
-}
-
 /// Windows draws a console window for a console program, which the
 /// person who signed in never asked to see.
 #[cfg(windows)]
@@ -182,10 +181,7 @@ async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
         println!("hearthd is already running on http://127.0.0.1:{LOOPBACK_PORT}");
         return Ok(());
     }
-    out::masthead(
-        &format!("Hearthscale Server {}", env!("CARGO_PKG_VERSION")),
-        &[out::dim(&format!("Starting on 127.0.0.1:{LOOPBACK_PORT}…"))],
-    );
+    starting();
     hearthd::log::init(true)?;
     let daemon = daemon::start().await?;
     let running = daemon
@@ -213,7 +209,7 @@ async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
     );
     println!(
         "{}",
-        out::dim("hearthd status · hearthd models list · hearthd --help · Ctrl-C stops it")
+        out::dim("hearthd in another terminal opens the dashboard · Ctrl-C stops it")
     );
     println!();
     tokio::select! {
@@ -222,6 +218,20 @@ async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
     }
     daemon.shutdown().await;
     Ok(())
+}
+
+/// The mark and the address, while the daemon starts in this process.
+fn starting() {
+    out::masthead(
+        &format!("Hearthscale Server {}", env!("CARGO_PKG_VERSION")),
+        &[out::dim(&format!("Starting on 127.0.0.1:{LOOPBACK_PORT}…"))],
+    );
+}
+
+/// Asks the daemon on this computer to shut down.
+async fn stop() -> Result<String> {
+    post("/local/quit", Value::Null).await?;
+    Ok("The inference server is stopping.".to_owned())
 }
 
 /// One request to the daemon on this computer.
@@ -276,116 +286,126 @@ async fn status(json: bool) -> Result<()> {
             "plans": plans["plans"],
         }));
     }
-
     out::masthead(
         &format!("Hearthscale Server {}", text(&host["version"])),
         &[out::dim(&format!("Serving on 127.0.0.1:{LOOPBACK_PORT}"))],
     );
-    out::field("Endpoint", text(&host["endpointId"]));
-    let memory = host["memoryMib"].as_u64().unwrap_or_default() * 1024 * 1024;
-    out::field(
-        "Machine",
-        &format!(
-            "{} tier · {} memory",
-            text(&host["tier"]),
-            out::bytes(memory)
+    for (label, line) in summary(&host, &models, &account, &peers, &plans) {
+        out::field(label, &out::painted(&line));
+    }
+    println!();
+    Ok(())
+}
+
+/// The Server at a glance, as `status` prints it and the dashboard's
+/// overview shows it: the machine, its runtimes, the models loaded, the
+/// account, the peers and the plans that wait.
+fn summary(
+    host: &Value,
+    models: &Value,
+    account: &Value,
+    peers: &Value,
+    plans: &Value,
+) -> Vec<(&'static str, Vec<Span>)> {
+    let mib = |value: &Value| out::bytes(value.as_u64().unwrap_or_default() * 1024 * 1024);
+    let mut lines = vec![
+        ("Endpoint", cell(text(&host["endpointId"]))),
+        (
+            "Machine",
+            cell(format!(
+                "{} tier · {} memory",
+                text(&host["tier"]),
+                mib(&host["memoryMib"])
+            )),
         ),
-    );
+    ];
     for device in host["devices"].as_array().into_iter().flatten() {
-        let free = device["freeMib"].as_u64().unwrap_or_default() * 1024 * 1024;
-        let total = device["totalMib"].as_u64().unwrap_or_default() * 1024 * 1024;
-        out::field(
+        lines.push((
             "Device",
-            &format!(
+            cell(format!(
                 "{} — {} free of {}",
                 text(&device["name"]),
-                out::bytes(free),
-                out::bytes(total)
-            ),
-        );
+                mib(&device["freeMib"]),
+                mib(&device["totalMib"])
+            )),
+        ));
     }
     for (index, engine) in host["engines"].as_array().into_iter().flatten().enumerate() {
-        let state = match text(&engine["state"]) {
-            "running" => out::good("running"),
-            "failed" => out::bad("failed"),
-            other => out::dim(other),
-        };
-        let reason = engine["reason"]
-            .as_str()
-            .map(|r| format!(" {}", out::dim(&format!("— {r}"))))
-            .unwrap_or_default();
-        out::field(
-            if index == 0 { "Runtimes" } else { "" },
-            &format!(
-                "{} {}  {state}{reason}",
-                text(&engine["name"]),
-                out::dim(text(&engine["version"]))
-            ),
-        );
+        let mut line = vec![
+            span(format!("{} ", text(&engine["name"])), Tone::Plain),
+            span(text(&engine["version"]), Tone::Dim),
+            span("  ", Tone::Plain),
+            match text(&engine["state"]) {
+                "running" => span("running", Tone::Good),
+                "failed" => span("failed", Tone::Bad),
+                other => span(other, Tone::Dim),
+            },
+        ];
+        if let Some(reason) = engine["reason"].as_str() {
+            line.push(span(format!(" — {reason}"), Tone::Dim));
+        }
+        lines.push((if index == 0 { "Runtimes" } else { "" }, line));
     }
 
     let rows = models["models"].as_array().cloned().unwrap_or_default();
-    let installed = rows
-        .iter()
-        .filter(|m| text(&m["state"]) != "absent")
-        .count();
-    let loaded: Vec<&Value> = rows.iter().filter(|m| m["instance"].is_object()).collect();
-    out::field(
+    let installed = rows.iter().filter(|m| models::removable(m)).count();
+    let loaded: Vec<&Value> = rows.iter().filter(|m| models::unloadable(m)).collect();
+    lines.push((
         "Models",
-        &format!("{installed} installed · {} loaded", loaded.len()),
-    );
+        cell(format!("{installed} installed · {} loaded", loaded.len())),
+    ));
     for model in loaded {
         let instance = &model["instance"];
         let idle = instance["idleSeconds"]
             .as_u64()
             .map(|s| format!(" · idle {}", out::seconds(s)))
             .unwrap_or_else(|| " · working".into());
-        out::field(
+        lines.push((
             "",
-            &format!(
-                "{} {}",
-                text(&model["id"]),
-                out::dim(&format!(
-                    "{} context{idle}",
-                    instance["contextLength"].as_u64().unwrap_or_default()
-                ))
-            ),
-        );
+            vec![
+                span(format!("{} ", text(&model["id"])), Tone::Plain),
+                span(
+                    format!(
+                        "{} context{idle}",
+                        instance["contextLength"].as_u64().unwrap_or_default()
+                    ),
+                    Tone::Dim,
+                ),
+            ],
+        ));
     }
 
-    out::field(
+    lines.push((
         "Account",
-        if account["linked"].as_bool().unwrap_or_default() {
+        cell(if account["linked"].as_bool().unwrap_or_default() {
             "linked"
         } else {
             "not linked"
-        },
-    );
-    let connected = peers.as_array().map(Vec::len).unwrap_or_default();
-    out::field(
+        }),
+    ));
+    lines.push((
         "Peers",
-        &match connected {
+        cell(match peers.as_array().map(Vec::len).unwrap_or_default() {
             0 => "none connected".to_owned(),
-            1 => "1 connected".to_owned(),
             n => format!("{n} connected"),
-        },
-    );
+        }),
+    ));
     let waiting = plans["plans"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|plan| matches!(text(&plan["state"]), "prepared" | "awaiting_approval"))
+        .filter(|plan| plans::in_state(plan, plans::OPEN))
         .count();
     if waiting > 0 {
-        out::field(
+        lines.push((
             "Plans",
-            &out::warn(&format!(
-                "{waiting} waiting for a decision — hearthd plans list"
-            )),
-        );
+            vec![span(
+                format!("{waiting} waiting for a decision"),
+                Tone::Warn,
+            )],
+        ));
     }
-    println!();
-    Ok(())
+    lines
 }
 
 async fn logs(lines: usize, follow: bool) -> Result<()> {
@@ -409,32 +429,34 @@ async fn logs(lines: usize, follow: bool) -> Result<()> {
 }
 
 fn print_entry(entry: &Value) {
+    println!("{}", out::painted(&log_line(entry)));
+}
+
+/// A log entry on one line: its time in UTC, its level, its message and
+/// its fields.
+fn log_line(entry: &Value) -> Vec<Span> {
     let millis = entry["time"].as_u64().unwrap_or_default();
     let day = millis / 1000 % 86_400;
-    let clock = format!("{:02}:{:02}:{:02}", day / 3600, day % 3600 / 60, day % 60);
+    let clock = format!("{:02}:{:02}:{:02} ", day / 3600, day % 3600 / 60, day % 60);
     let level = match text(&entry["level"]) {
-        "ERROR" => out::bad("ERROR"),
-        "WARN" => out::warn("WARN "),
-        level => out::dim(&format!("{level:<5}")),
+        "ERROR" => span("ERROR", Tone::Bad),
+        "WARN" => span("WARN ", Tone::Warn),
+        level => span(format!("{level:<5}"), Tone::Dim),
     };
     let fields = entry["fields"].as_object();
     let message = fields
         .and_then(|f| f.get("message"))
         .map(|m| text(m).to_owned())
         .unwrap_or_default();
-    let rest: Vec<String> = fields
-        .into_iter()
-        .flatten()
-        .filter(|(key, _)| key.as_str() != "message")
-        .map(|(key, value)| out::dim(&format!("{key}={}", text(value))))
-        .collect();
-    println!(
-        "{} {level} {message}{}",
-        out::dim(&clock),
-        if rest.is_empty() {
-            String::new()
-        } else {
-            format!(" {}", rest.join(" "))
+    let mut line = vec![
+        span(clock, Tone::Dim),
+        level,
+        span(format!(" {message}"), Tone::Plain),
+    ];
+    for (key, value) in fields.into_iter().flatten() {
+        if key != "message" {
+            line.push(span(format!(" {key}={}", text(value)), Tone::Dim));
         }
-    );
+    }
+    line
 }

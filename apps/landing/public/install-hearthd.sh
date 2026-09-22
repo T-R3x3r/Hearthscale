@@ -70,6 +70,7 @@ case ":$PATH:" in
   *) say "Add $link to your PATH: export PATH=\"$link:\$PATH\"" ;;
 esac
 say ""
+say "  hearthd                             the dashboard, with the arrow keys"
 say "  hearthd run                         serve, in this terminal"
 say "  hearthd service install             serve from now on, with your session"
 say "  hearthd models install <owner/repo> install a model"

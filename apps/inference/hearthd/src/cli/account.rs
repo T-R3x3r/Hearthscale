@@ -6,7 +6,7 @@ use anyhow::Result;
 use clap::Subcommand;
 use serde_json::Value;
 
-use super::out;
+use super::out::{self, cell, span, Span, Tone};
 use super::{get, post, text};
 
 #[derive(Subcommand)]
@@ -22,8 +22,7 @@ pub async fn run(command: Option<Command>) -> Result<()> {
         None => show().await,
         Some(Command::Link) => link().await,
         Some(Command::Unlink) => {
-            post("/local/unlink", Value::Null).await?;
-            println!("{} This computer is unlinked.", out::good("✓"));
+            println!("{} {}", out::good("✓"), unlink().await?);
             Ok(())
         }
     }
@@ -38,19 +37,19 @@ async fn show() -> Result<()> {
     let directory = get("/local/directory").await?;
     println!("Linked to {}.", text(&directory["account"]["name"]));
     println!();
-    let rows: Vec<Vec<String>> = directory["devices"]
+    let rows: Vec<Vec<Vec<Span>>> = directory["devices"]
         .as_array()
         .into_iter()
         .flatten()
         .map(|device| {
             vec![
-                text(&device["endpointId"]).to_owned(),
-                text(&device["kind"]).to_owned(),
-                text(&device["name"]).to_owned(),
+                cell(text(&device["endpointId"])),
+                cell(text(&device["kind"])),
+                cell(text(&device["name"])),
                 if device["self"].as_bool().unwrap_or_default() {
-                    out::dim("this computer")
+                    vec![span("this computer", Tone::Dim)]
                 } else {
-                    String::new()
+                    Vec::new()
                 },
             ]
         })
@@ -59,13 +58,22 @@ async fn show() -> Result<()> {
     Ok(())
 }
 
-async fn link() -> Result<()> {
+/// Starts the link and answers the address a person approves it at; the
+/// account reads linked once they have.
+pub async fn begin_link() -> Result<String> {
     let started = post("/local/link", Value::Null).await?;
+    Ok(text(&started["url"]).to_owned())
+}
+
+pub async fn unlink() -> Result<String> {
+    post("/local/unlink", Value::Null).await?;
+    Ok("This computer is unlinked.".to_owned())
+}
+
+async fn link() -> Result<()> {
+    let url = begin_link().await?;
     println!();
-    println!(
-        "  Approve this computer at {}",
-        out::bold(text(&started["url"]))
-    );
+    println!("  Approve this computer at {}", out::bold(&url));
     println!("  {}", out::dim("Waiting for the approval…"));
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;

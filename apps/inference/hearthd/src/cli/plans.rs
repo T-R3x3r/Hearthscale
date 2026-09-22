@@ -1,12 +1,13 @@
 //! Installation plans: what this computer, or an app on a computer
 //! paired with it, has asked this Server to install, and the decision
-//! that lets it go ahead.
+//! that lets it go ahead. The dashboard shows the same rows and takes the
+//! same decisions.
 
 use anyhow::{bail, Result};
 use clap::Subcommand;
 use serde_json::Value;
 
-use super::out;
+use super::out::{self, cell, span, Span, Tone};
 use super::{delete, get, post, print_json, text};
 
 #[derive(Subcommand)]
@@ -27,67 +28,79 @@ pub enum Command {
     Rm { plan: Option<String> },
 }
 
+/// The states each decision applies in.
+pub const OPEN: &[&str] = &["prepared", "awaiting_approval"];
+pub const ASKED: &[&str] = &["awaiting_approval"];
+pub const LIVE: &[&str] = &["prepared", "awaiting_approval", "installing"];
+pub const OVER: &[&str] = &["ready", "failed", "cancelled", "denied", "expired"];
+
 pub async fn run(command: Command) -> Result<()> {
     match command {
         Command::List { json } => list(json).await,
         Command::Approve { plan } => {
-            let open = ["prepared", "awaiting_approval"];
-            let plan = named_or_picked(plan, "Approve which installation?", &open).await?;
-            decide(&plan, "approve", "Approved").await
+            let plan = named_or_picked(plan, "Approve which installation?", OPEN).await?;
+            println!(
+                "{} {}",
+                out::good("✓"),
+                answer(&plan, "approve", "Approved").await?
+            );
+            Ok(())
         }
         Command::Deny { plan } => {
-            let asked = ["awaiting_approval"];
-            let plan = named_or_picked(plan, "Deny which installation?", &asked).await?;
-            decide(&plan, "deny", "Denied").await
+            let plan = named_or_picked(plan, "Deny which installation?", ASKED).await?;
+            println!(
+                "{} {}",
+                out::good("✓"),
+                answer(&plan, "deny", "Denied").await?
+            );
+            Ok(())
         }
         Command::Cancel { plan } => {
-            let live = ["prepared", "awaiting_approval", "installing"];
-            let plan = named_or_picked(plan, "Cancel which installation?", &live).await?;
-            decide(&plan, "cancel", "Cancelled").await
+            let plan = named_or_picked(plan, "Cancel which installation?", LIVE).await?;
+            println!(
+                "{} {}",
+                out::good("✓"),
+                answer(&plan, "cancel", "Cancelled").await?
+            );
+            Ok(())
         }
         Command::Rm { plan } => {
-            let over = ["ready", "failed", "cancelled", "denied", "expired"];
-            let plan = named_or_picked(plan, "Forget which plan?", &over).await?;
-            forget(&plan).await
+            let plan = named_or_picked(plan, "Forget which plan?", OVER).await?;
+            println!("{} {}", out::good("✓"), forget(&plan).await?);
+            Ok(())
         }
     }
 }
 
-/// The plan the command line names, or the one a person picks from those
-/// in one of `states`.
-async fn named_or_picked(plan: Option<String>, question: &str, states: &[&str]) -> Result<String> {
-    if let Some(plan) = plan {
-        return Ok(plan);
-    }
+pub fn in_state(plan: &Value, states: &[&str]) -> bool {
+    states.contains(&text(&plan["state"]))
+}
+
+/// The plan a typed prefix names, or the one a person picks from those in
+/// one of `states`.
+async fn named_or_picked(plan: Option<String>, question: &str, states: &[&str]) -> Result<Value> {
     let plans = get("/local/plans").await?;
-    let fitting: Vec<&Value> = plans["plans"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|plan| states.contains(&text(&plan["state"])))
-        .collect();
-    let labels = fitting
-        .iter()
-        .map(|plan| {
-            format!(
-                "{}  {}  {}",
-                short(plan),
-                text(&plan["model"]["id"]),
-                out::dim(&format!(
-                    "for {} · {}",
-                    owner_of(plan),
-                    out::bytes(plan["cost"]["fetchBytes"].as_u64().unwrap_or_default())
-                ))
-            )
-        })
-        .collect();
+    let every = plans["plans"].as_array().cloned().unwrap_or_default();
+    if let Some(prefix) = plan {
+        let matches: Vec<&Value> = every
+            .iter()
+            .filter(|candidate| text(&candidate["digest"]).starts_with(&prefix))
+            .collect();
+        return match matches.as_slice() {
+            [one] => Ok((*one).clone()),
+            [] => bail!("No plan starts with {prefix}. Run `hearthd plans list`."),
+            many => bail!("{} plans start with {prefix}. Name more of it.", many.len()),
+        };
+    }
+    let fitting: Vec<&Value> = every.iter().filter(|plan| in_state(plan, states)).collect();
+    let rows: Vec<Vec<Vec<Span>>> = fitting.iter().map(|plan| cells(plan)).collect();
     let index = out::choose(
         question,
-        labels,
+        out::aligned(&rows),
         "No plan fits.",
         "Name the plan, as `hearthd plans list` prints it.",
     )?;
-    Ok(text(&fitting[index]["digest"]).to_owned())
+    Ok(fitting[index].clone())
 }
 
 /// How a plan is named on screen and on the command line: the first
@@ -105,15 +118,32 @@ fn owner_of(plan: &Value) -> String {
     }
 }
 
-fn state_of(plan: &Value) -> String {
-    match text(&plan["state"]) {
-        "prepared" => out::warn("waiting"),
-        "awaiting_approval" => out::warn("waiting for you"),
-        "installing" => out::warn("installing"),
-        "ready" => out::good("installed"),
-        "failed" => format!("{} {}", out::bad("failed"), out::dim(text(&plan["reason"]))),
-        other => out::dim(other),
-    }
+pub const HEADINGS: [&str; 6] = ["PLAN", "FOR", "MODEL", "RUNTIME", "DOWNLOAD", "STATE"];
+
+/// A plan's row: its short digest, who it installs for, what, on which
+/// runtime, what it downloads, and how its state reads.
+pub fn cells(plan: &Value) -> Vec<Vec<Span>> {
+    let state = match text(&plan["state"]) {
+        "prepared" => vec![span("waiting", Tone::Warn)],
+        "awaiting_approval" => vec![span("waiting for you", Tone::Warn)],
+        "installing" => vec![span("installing", Tone::Warn)],
+        "ready" => vec![span("installed", Tone::Good)],
+        "failed" => vec![
+            span("failed", Tone::Bad),
+            span(format!(" {}", text(&plan["reason"])), Tone::Dim),
+        ],
+        other => vec![span(other, Tone::Dim)],
+    };
+    vec![
+        cell(short(plan)),
+        cell(owner_of(plan)),
+        cell(text(&plan["model"]["id"])),
+        cell(text(&plan["runtime"]["engine"])),
+        cell(out::bytes(
+            plan["cost"]["fetchBytes"].as_u64().unwrap_or_default(),
+        )),
+        state,
+    ]
 }
 
 async fn list(json: bool) -> Result<()> {
@@ -121,63 +151,36 @@ async fn list(json: bool) -> Result<()> {
     if json {
         return print_json(&plans["plans"]);
     }
-    let rows: Vec<&Value> = plans["plans"].as_array().into_iter().flatten().collect();
+    let rows: Vec<Vec<Vec<Span>>> = plans["plans"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(cells)
+        .collect();
     if rows.is_empty() {
         println!("No installation is waiting on this computer.");
         return Ok(());
     }
-    let table: Vec<Vec<String>> = rows
-        .iter()
-        .map(|plan| {
-            vec![
-                short(plan),
-                owner_of(plan),
-                text(&plan["model"]["id"]).to_owned(),
-                text(&plan["runtime"]["engine"]).to_owned(),
-                out::bytes(plan["cost"]["fetchBytes"].as_u64().unwrap_or_default()),
-                state_of(plan),
-            ]
-        })
-        .collect();
-    out::table(
-        &["PLAN", "FOR", "MODEL", "RUNTIME", "DOWNLOAD", "STATE"],
-        &table,
-    );
+    out::table(&HEADINGS, &rows);
     Ok(())
 }
 
-/// The one plan a typed prefix names.
-async fn named(plan: &str) -> Result<Value> {
-    let plans = get("/local/plans").await?;
-    let matches: Vec<&Value> = plans["plans"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|candidate| text(&candidate["digest"]).starts_with(plan))
-        .collect();
-    match matches.as_slice() {
-        [one] => Ok((*one).clone()),
-        [] => bail!("No plan starts with {plan}. Run `hearthd plans list`."),
-        many => bail!("{} plans start with {plan}. Name more of it.", many.len()),
-    }
+/// Takes a decision on a plan, `approve`, `deny` or `cancel`, and says
+/// what was `done`.
+pub async fn answer(plan: &Value, decision: &str, done: &str) -> Result<String> {
+    post(
+        &format!("/local/plans/{}/{decision}", text(&plan["digest"])),
+        Value::Null,
+    )
+    .await?;
+    Ok(format!(
+        "{done} {} for {}.",
+        text(&plan["model"]["id"]),
+        owner_of(plan)
+    ))
 }
 
-async fn decide(plan: &str, decision: &str, done: &str) -> Result<()> {
-    let found = named(plan).await?;
-    let digest = text(&found["digest"]);
-    post(&format!("/local/plans/{digest}/{decision}"), Value::Null).await?;
-    println!(
-        "{} {done} {} for {}.",
-        out::good("✓"),
-        text(&found["model"]["id"]),
-        owner_of(&found)
-    );
-    Ok(())
-}
-
-async fn forget(plan: &str) -> Result<()> {
-    let found = named(plan).await?;
-    delete(&format!("/local/plans/{}", text(&found["digest"]))).await?;
-    println!("{} Forgot {}", out::good("✓"), short(&found));
-    Ok(())
+pub async fn forget(plan: &Value) -> Result<String> {
+    delete(&format!("/local/plans/{}", text(&plan["digest"]))).await?;
+    Ok(format!("Forgot {}", short(plan)))
 }

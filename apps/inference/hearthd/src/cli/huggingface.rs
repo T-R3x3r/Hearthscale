@@ -1,12 +1,12 @@
 //! The Hugging Face token a gated repository asks for. The daemon holds
 //! it in the operating system's keychain and answers no caller with it,
-//! so the command line sets it and forgets it.
+//! so the command line and the dashboard set it and forget it.
 
 use std::io::{IsTerminal, Read};
 
 use anyhow::Result;
 use clap::Subcommand;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::out;
 use super::{get, post};
@@ -23,8 +23,7 @@ pub enum Command {
 pub async fn run(command: Option<Command>) -> Result<()> {
     match command {
         None => {
-            let held = get("/local/hf-token").await?;
-            if held["stored"].as_bool().unwrap_or_default() {
+            if held(&get("/local/hf-token").await?) {
                 println!("A Hugging Face token is held for this computer.");
             } else {
                 println!(
@@ -34,20 +33,31 @@ pub async fn run(command: Option<Command>) -> Result<()> {
             Ok(())
         }
         Some(Command::Set) => {
-            let token = read_token()?;
-            if token.is_empty() {
-                anyhow::bail!("No token was given.");
-            }
-            post("/local/hf-token", json!({ "token": token })).await?;
-            println!("{} The token is held for this computer.", out::good("✓"));
+            println!("{} {}", out::good("✓"), hold(&read_token()?).await?);
             Ok(())
         }
         Some(Command::Clear) => {
-            post("/local/hf-token", json!({ "token": "" })).await?;
-            println!("{} The token is forgotten.", out::good("✓"));
+            println!("{} {}", out::good("✓"), forget().await?);
             Ok(())
         }
     }
+}
+
+pub fn held(state: &Value) -> bool {
+    state["stored"].as_bool().unwrap_or_default()
+}
+
+pub async fn hold(token: &str) -> Result<String> {
+    if token.is_empty() {
+        anyhow::bail!("No token was given.");
+    }
+    post("/local/hf-token", json!({ "token": token })).await?;
+    Ok("The token is held for this computer.".to_owned())
+}
+
+pub async fn forget() -> Result<String> {
+    post("/local/hf-token", json!({ "token": "" })).await?;
+    Ok("The token is forgotten.".to_owned())
 }
 
 /// The token as it was typed or piped.
