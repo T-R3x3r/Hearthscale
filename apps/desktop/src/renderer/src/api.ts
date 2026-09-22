@@ -105,9 +105,10 @@ export const getInferenceModels = () => api<InferenceCatalog>('/inference/models
  *  what can be run now, so a row still to be downloaded is read here. */
 export const getDeviceModels = () => api<ModelCatalog>('/inference/device');
 
-/** A provider write, answering the daemon's own sentence when it refuses
- *  — a derived record that cannot be removed says so in words. */
-async function provider<T>(path: string, init?: RequestInit): Promise<T> {
+/** A call whose refusal the daemon words itself — a derived record that
+ *  cannot be removed, an app whose backend failed to start — so the error
+ *  carries that sentence rather than the status. */
+async function worded<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await request(path, init);
   const body = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!res.ok || !body) throw new Error(body?.error ?? `${path}: HTTP ${res.status}`);
@@ -130,7 +131,7 @@ export interface ProviderDraft {
 }
 
 export const createProvider = (draft: ProviderDraft) =>
-  provider<ProviderStatus>('/provider', { method: 'POST', body: JSON.stringify(draft) });
+  worded<ProviderStatus>('/provider', { method: 'POST', body: JSON.stringify(draft) });
 
 /** Folds the session's history on demand. `turn-running` says a turn holds the
  *  session; `compacted: false` says there was nothing to fold. */
@@ -175,7 +176,7 @@ export const getAccountDirectory = async (): Promise<
  *  typed and none is stored: the endpoint id is dialled on its own, and
  *  the name is the one the directory showed. */
 export const addComputer = (endpointId: string, name: string) =>
-  provider<ProviderStatus>('/provider', {
+  worded<ProviderStatus>('/provider', {
     method: 'POST',
     body: JSON.stringify({ kind: 'hearthd', label: name, remote: { endpointId, name } }),
   });
@@ -193,25 +194,25 @@ export const patchProvider = (
     vision?: boolean;
     binPath?: string;
   },
-) => provider<ProviderStatus>(`/provider/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
+) => worded<ProviderStatus>(`/provider/${id}`, { method: 'PATCH', body: JSON.stringify(patch) });
 
 export const deleteProvider = (id: string) =>
-  provider<{ removed: string }>(`/provider/${id}`, { method: 'DELETE' });
+  worded<{ removed: string }>(`/provider/${id}`, { method: 'DELETE' });
 
 export const checkProvider = (id: string) =>
-  provider<ProviderStatus>(`/provider/${id}/check`, { method: 'POST' });
+  worded<ProviderStatus>(`/provider/${id}/check`, { method: 'POST' });
 
 /** A role default across every app, or null to clear the `chat`
  *  preference and return each app to the automatic pick. */
 export const setInferenceRole = (role: 'chat' | 'utility', model: string | null) =>
-  provider<{ model: string | null }>(`/inference/role/${role}`, {
+  worded<{ model: string | null }>(`/inference/role/${role}`, {
     method: 'PUT',
     body: JSON.stringify({ model }),
   });
 
 /** One app's own model, or null to return it to the automatic pick. */
 export const setAppModel = (app: string, model: string | null) =>
-  provider<{ model: string | null }>(`/inference/app/${app}/model`, {
+  worded<{ model: string | null }>(`/inference/app/${app}/model`, {
     method: 'PUT',
     body: JSON.stringify({ model }),
   });
@@ -371,7 +372,7 @@ export const forkSession = (id: string, body: { leaf: string }) =>
 export const sendMessage = (
   id: string,
   body: { text: string; attach?: string[]; model?: string; expectedLeaf?: string },
-) => api(`/session/${id}/message`, { method: 'POST', body: JSON.stringify(body) });
+) => worded(`/session/${id}/message`, { method: 'POST', body: JSON.stringify(body) });
 
 export const describeImage = (id: string, handle: string) =>
   api(`/session/${id}/describe`, { method: 'POST', body: JSON.stringify({ handle }) });
