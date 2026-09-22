@@ -1,37 +1,50 @@
 ---
 title: Hearthscale Server
-description: Run models on your computer and make them available to the apps you use.
+description: Run AI models on your computer and make them available to your apps.
 ---
 
-Hearthscale Server manages local models and the engines that run them. Use it with the Hearthscale desktop app, connect another application through its local API, or share models with another Hearthscale computer.
+Hearthscale Server downloads models and runs them on your computer. The Hearthscale desktop app uses it for conversations. Other applications can use it through its local API, and another computer can use its models once you allow it.
 
-The dashboard is where you download models, configure their defaults, try local text, image and speech inference and see who is using the Server. Supported model layouts and available runtime builds determine what can run on each computer.
+:::figure{caption="The Server window. Models on the left: find, keep and run them. Server on the left: runtimes, access and your account."}
+![The Hearthscale Server window on My models, with Qwen3 0.6B running and other models installed.](/docs/images/server-models.jpg)
+:::
+
+## Start here
 
 ::::cards
-:::card{title="Set up Server" href="/docs/server/start" icon="computer-line"}
-Open the dashboard and run your first local model.
+:::card{title="Install Server" href="/docs/server/start/install" icon="download-2-line"}
+With the desktop app, on its own, or on a computer with no screen.
 :::
-:::card{title="Download a model" href="/docs/server/models/download" icon="download-2-line"}
-Explore models and choose a download for your computer.
+:::card{title="Run your first model" href="/docs/server/start/first-model" icon="chat-3-line"}
+Download a model and try it.
 :::
-:::card{title="Use the local API" href="/docs/server/local-api" icon="terminal-line"}
-Connect an OpenAI-compatible application.
+:::card{title="Connect an app" href="/docs/server/api" icon="code-s-slash-line"}
+Use the OpenAI-compatible local API.
 :::
-:::card{title="Share models" href="/docs/server/sharing" icon="link"}
-Use this computer's models from another computer.
+:::card{title="Share with another computer" href="/docs/server/sharing" icon="link"}
+Use this computer's models from another one.
 :::
 ::::
 
 ## Server and the desktop app
 
-| Hearthscale desktop app                | Hearthscale Server                                 |
-| -------------------------------------- | -------------------------------------------------- |
-| Conversations, apps, files and tools   | Model downloads, loading and inference             |
-| Chooses a model for each conversation  | Runs the requested model                           |
-| Asks for permission to perform actions | Approves other computers that request model access |
+| Hearthscale desktop app                  | Hearthscale Server                       |
+| ---------------------------------------- | ---------------------------------------- |
+| Conversations, apps, files and tools     | Model downloads, loading and answers     |
+| Chooses a model for each conversation    | Runs the model a conversation asks for   |
+| Asks before an app acts on your computer | Asks before another computer can connect |
 
-They can run on the same computer or on different computers. A Server serves model output; it does not execute an agent's file operations or shell commands.
+They can run on the same computer or on different ones. A Server only answers with model output: it never runs another computer's file changes or commands.
 
-## Find your way around
+## The Server window
 
-**Explore** finds models. **My models** holds the library. **Loaded** shows memory residency and active work. **Runtime** manages engine builds, hardware and loading policy. **Local API** provides the endpoint and access token. **Surfaces** shows requesting computers. **Account** links this Server to your device directory.
+| Page             | What it is for                                                              |
+| ---------------- | --------------------------------------------------------------------------- |
+| **Explore**      | [Find and download](/docs/server/models/explore) models from Hugging Face.  |
+| **My models**    | [Your models](/docs/server/models/library): load, configure, delete.        |
+| **Loaded**       | [Models in memory](/docs/server/models/memory) and media jobs.              |
+| **Runtime**      | [The programs that run models](/docs/server/runtime), and loading defaults. |
+| **API & access** | [The local API](/docs/server/api), connected computers and the Server log.  |
+| **Account**      | [Link this computer](/docs/server/sharing) to your Hearthscale account.     |
+
+A computer with no screen runs the same Server from a terminal: see [Command line](/docs/cli).

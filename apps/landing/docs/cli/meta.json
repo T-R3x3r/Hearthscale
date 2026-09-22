@@ -1,6 +1,7 @@
 {
   "title": "Command line",
-  "description": "The hearthscale command",
+  "description": "Run Hearthscale Server from a terminal",
   "icon": "terminal-line",
-  "root": true
+  "root": true,
+  "pages": ["start", "use", "reference"]
 }

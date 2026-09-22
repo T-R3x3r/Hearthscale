@@ -1,125 +1,31 @@
 ---
-title: Command-line tools
-description: Run Hearthscale Server on a computer with no screen, and drive it from a terminal.
+title: Command line
+description: Run Hearthscale Server on a computer with no screen, and manage it from a terminal.
 ---
 
-Hearthscale Server runs on a computer with no screen, and `hearthd` is the
-command line that drives it. A computer with the desktop app needs none of
-this: the app carries the Server and its window.
+`hearthd` is the command for Hearthscale Server. It runs the Server and does everything the Server window does, from a terminal. Use it on a computer with no screen, over SSH, or in a script.
 
-## Install it
-
-Install for the person who runs the command. Nothing asks for root or for
-administrator, because the Server reads that person's models, keychain and
-data root.
-
-::::tabs
-:::tab{title="Linux"}
-
-```sh
-curl -fsSL https://hearthscale.com/install-hearthd.sh | sh
-```
-
-The command puts `hearthd` under `~/.local/share/hearthscale/bin` and links
-it into `~/.local/bin`. Add that folder to your `PATH` if the command says
-so. Run it again at any time to install the current release over the one
-that is there.
-
+:::figure{caption="Type hearthd to open the dashboard. Its pages are the Server window's pages."}
+![The hearthd dashboard on its Overview page: the Hearthscale mark, the machine, its runtimes and a loaded model.](/docs/images/cli-dashboard.png)
 :::
-:::tab{title="Windows"}
 
-```powershell
-irm https://hearthscale.com/install-hearthd.ps1 | iex
-```
+## Start here
 
-The command puts `hearthd.exe` under `%LOCALAPPDATA%\Hearthscale\bin` and
-adds that folder to your `PATH`. Run it again at any time to install the
-current release over the one that is there.
-
+::::cards
+:::card{title="Install hearthd" href="/docs/cli/start/install" icon="download-2-line"}
+One command on Linux or Windows.
+:::
+:::card{title="Use the dashboard" href="/docs/cli/start/dashboard" icon="computer-line"}
+The whole Server on one screen.
+:::
+:::card{title="Install a model" href="/docs/cli/use/models" icon="apps-2-line"}
+Search the Hugging Face Hub and download.
+:::
+:::card{title="Every command" href="/docs/cli/reference" icon="terminal-line"}
+All commands, and how scripts use them.
 :::
 ::::
 
-## The dashboard
+## Do I need it?
 
-Run `hearthd` with no command to open the dashboard: the Server on one
-screen that keeps itself current. Its pages are the Server window's own:
-**Overview**, **Explore** to search the Hugging Face Hub and install from
-it, **My models**, **Runtime**, **API & access** with the computers that
-reach this Server and its log, and **Account**. Move with the arrow keys.
-Enter lists what you can do with the chosen row, and the keys at the foot
-of the screen do it at once.
-
-When no Server runs yet, the dashboard starts one, and that Server stops
-when you quit. A Server that `hearthd run` or `hearthd service install`
-started keeps serving after you quit.
-
-## Serve
-
-```sh
-hearthd run                 # serve, in this terminal
-hearthd service install     # serve from now on, with your session
-hearthd status              # what it is doing
-hearthd stop                # stop the Server this computer runs
-```
-
-`service install` writes whatever your system uses to start your own
-programs: a **systemd user unit** on Linux, a **launchd agent** on macOS, a
-**logon entry** on Windows. On Linux, `loginctl enable-linger $USER` keeps
-it serving while you are logged out.
-
-## Models
-
-```sh
-hearthd models search "qwen3 4b"          # what the Hub offers
-hearthd models install Qwen/Qwen3-4B-GGUF # the files it publishes, then one of them
-hearthd models install Qwen/Qwen3-4B-GGUF --file Q4_K_M
-hearthd models list                       # what this computer holds
-hearthd models load <id>                  # keep one in memory
-hearthd models delete <id>
-```
-
-An install states the runtime it needs, what it downloads and what it
-leaves on disk, and asks before it starts. A gated repository needs a
-token: `hearthd huggingface set` takes one from the terminal without
-printing it.
-
-## Runtime
-
-```sh
-hearthd runtime list           # what this computer carries
-hearthd runtime list --all     # every build the families publish for it
-hearthd runtime install <name@build>
-hearthd runtime use <name@build>
-hearthd runtime check          # check for updates
-```
-
-## Another computer
-
-A computer reaches this Server over iroh once you allow it. The other
-computer dials, and this one answers:
-
-```sh
-hearthd access                 # who is connected, allowed, or waiting
-hearthd access allow <id>      # let one through
-hearthd access revoke <id>     # take it back, and drop the connection
-```
-
-An app on a computer paired with this one asks before it installs
-anything. Those requests wait here:
-
-```sh
-hearthd requests list
-hearthd requests approve <request>
-hearthd requests deny <request>
-```
-
-## Everything else
-
-A command that acts on one thing — `models load`, `runtime use`,
-`requests approve`, `access allow` and the rest — lists what fits when you
-leave the thing out, and you pick it with the arrow keys and Enter. A
-script names it instead. Every listing takes `--json`, which prints the
-daemon's own documents for a script to read. Anything that downloads,
-deletes or replaces asks first, and takes `--yes` instead of asking.
-`hearthd logs --follow` prints what the Server is doing as it does it, and
-`hearthd --help` lists every command.
+A computer with the desktop app or the Server window does not need `hearthd`: the window does the same work. `hearthd` and the window drive the same Server, so a model you load in one shows as loaded in the other.

@@ -19,7 +19,7 @@ If the picker is empty, open **Settings → Providers**. Check the provider's st
 
 Hearthscale Server runs the local models. Open its dashboard from the Server control in Hearthscale's title bar to download and manage them.
 
-Use **Explore** to find a model, **My models** to manage downloads, and **Loaded** to see what is in memory. Follow [Download a model](/docs/server/models/download) for the full walkthrough.
+Use **Explore** to find a model, **My models** to manage downloads, and **Loaded** to see what is in memory. Follow [Find and download models](/docs/server/models/explore) for the full walkthrough.
 
 A local model needs enough memory for both its weights and its working context. Its download size is not the total memory it needs while running.
 

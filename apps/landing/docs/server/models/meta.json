@@ -1,5 +1,5 @@
 {
   "title": "Models",
   "defaultOpen": true,
-  "pages": ["download", "library", "loading", "memory"]
+  "pages": ["explore", "import", "library", "settings", "memory"]
 }

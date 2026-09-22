@@ -3,7 +3,7 @@ title: Install Hearthscale
 description: Download the desktop app and complete your first setup.
 ---
 
-Download **Hearthscale** from the [download page](/download) on the computer where you want to work. Choose the desktop app for conversations, files and tools. Choose [Hearthscale Server](/docs/server/start) when you only want that computer to run models.
+Download **Hearthscale** from the [download page](/download) on the computer where you want to work. Choose the desktop app for conversations, files and tools. Choose [Hearthscale Server](/docs/server/start/install) when you only want that computer to run models.
 
 ## Install the desktop app
 

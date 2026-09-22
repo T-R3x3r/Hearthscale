@@ -3,5 +3,5 @@
   "description": "Run, manage and share local models",
   "icon": "hearthscale-mono",
   "root": true,
-  "pages": ["start", "models", "runtime", "local-api", "sharing", "troubleshooting"]
+  "pages": ["start", "models", "runtime", "api", "sharing", "troubleshooting"]
 }
