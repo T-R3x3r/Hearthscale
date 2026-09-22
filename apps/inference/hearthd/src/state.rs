@@ -698,10 +698,16 @@ impl AppState {
                 self.events.control.clone(),
             )
             .await?;
+            // The build's folder names the build; the path above it is
+            // the data folder, the same for every build.
+            let build = exe
+                .parent()
+                .and_then(std::path::Path::file_name)
+                .expect("an engine binary sits in its build's folder");
             tracing::info!(
                 "{kind} router on port {} with {}",
                 router.port,
-                exe.display()
+                build.to_string_lossy()
             );
             Ok(router)
         }
