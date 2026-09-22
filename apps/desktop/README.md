@@ -40,16 +40,22 @@ colourways, the fonts, the icons, the CLI bundle and the inference programs.
 tree and `apps/desktop/resources` otherwise, and no path branches on its own.
 
 ```
-node tools/release/stage-resources.mjs     fill it for a development run
-pnpm --filter @hearthscale/desktop package the Windows installer, the whole list
+pnpm --filter @hearthscale/desktop dev      a development run, from a fresh clone
+node tools/release/stage-resources.mjs      add the inference programs to it
+pnpm --filter @hearthscale/desktop package  the Windows installer, the whole list
 ```
 
-The staging script links `ui`, `bundled`, `host` and `hearthp` to what the
-workspace builds, and copies `hearthd`, `Hearthscale Server.exe` and the engine
-set — which it fetches and verifies against `engine-set.json` — out of the Cargo
-target directory. Only the icons, the colourways, the fonts and the notices are
-committed. `package` runs the release job's own step list and writes the
-installer to `%LOCALAPPDATA%\hearthscale-package`.
+`dev` fetches the Electron binary when it is missing (Electron 43 fetches it
+on first use, which electron-vite never triggers), builds the design system
+and the Schedules page, and runs `tools/release/link-resources.mjs`, which
+links `ui`, `bundled` and `host` to what the workspace builds. Without the
+inference programs a development run attaches to a Server already answering
+on port 7283. The staging script makes the same links, then copies `hearthd`,
+`Hearthscale Server.exe` and the engine catalogue out of the Cargo target
+directory; `pnpm --filter hearthp build` writes `hearthp`. Only the icons, the
+colourways, the fonts and the notices are committed. `package` runs the
+release job's own step list and writes the installer to
+`%LOCALAPPDATA%\hearthscale-package`.
 
 ## Rules
 

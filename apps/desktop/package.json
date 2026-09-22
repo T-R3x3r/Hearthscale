@@ -6,7 +6,7 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "pnpm --filter @hearthscale/schedules-ui build && electron-vite dev",
+    "dev": "install-electron && pnpm --filter @hearthscale/ui build && pnpm --filter @hearthscale/schedules-ui build && node ../../tools/release/link-resources.mjs && electron-vite dev",
     "build": "electron-vite build",
     "package": "node ../../tools/release/package.mjs",
     "start": "electron-vite preview",

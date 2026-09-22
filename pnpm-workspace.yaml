@@ -27,7 +27,9 @@ allowBuilds:
   # one-shot stylesheet build, which needs no native binary.
   '@parcel/watcher': false
   esbuild: true
-  # Electron's install script downloads the runtime binary.
+  # Electron declares an install step, and pnpm stops an install that
+  # skips one. The runtime binary itself is fetched by `install-electron`
+  # in the desktop's `dev` script and by electron-builder when it packages.
   electron: true
   # Squirrel.Windows' binaries, reached through electron-builder. The
   # Windows target is NSIS.
