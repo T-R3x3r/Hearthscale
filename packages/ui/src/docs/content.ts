@@ -9,7 +9,7 @@ import remarkDirective from 'remark-directive';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
-import { visit } from 'unist-util-visit';
+import { SKIP, visit } from 'unist-util-visit';
 import type { Root } from 'mdast';
 
 interface FrontMatter {
@@ -137,7 +137,10 @@ export function remarkDocsDirectives() {
 export function remarkCodeTabs() {
   return (tree: Root) => {
     visit(tree, (node) => {
-      if (!('children' in node)) return;
+      // A group made here holds the fences it grouped; going into it would
+      // group them again, without end.
+      if (node.type === 'containerDirective' && node.name === 'tabs') return SKIP;
+      if (!('children' in node)) return undefined;
       const children = node.children as Root['children'];
       for (let i = 0; i < children.length; i++) {
         const tab = (child: Root['children'][number]): string | null =>
@@ -162,6 +165,7 @@ export function remarkCodeTabs() {
           data: { hName: 'div', hProperties: { 'data-docs': 'tabs' } },
         } as Root['children'][number]);
       }
+      return undefined;
     });
   };
 }
