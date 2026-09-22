@@ -362,6 +362,16 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   const apps = options.apps;
 
+  /** A session's agent, or why it has none: `app-disabled` for an app
+   *  that is off, or the backend's own failure to start. */
+  const agentOf = async (app: string, sessionId: string): Promise<AgentInstance | string> => {
+    try {
+      return (await apps.agent(app, sessionId)) ?? 'app-disabled';
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
+
   // Session ids are minted here as UUIDs; anything else in `:id` never
   // reaches the store, where it would join into a path.
   const validId = async (
@@ -654,8 +664,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       return c.json({ queued: true }, 202);
     }
 
-    const agent = await apps.agent(summary.app, id).catch(() => null);
-    if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
+    const agent = await agentOf(summary.app, id);
+    if (typeof agent === 'string') return c.json({ error: agent, app: summary.app }, 409);
 
     // An image goes wherever the turn goes, so an app that declares it
     // sends none may not carry one into its own transcript.
@@ -773,8 +783,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (active.has(id)) return c.json({ error: 'turn-running' }, 409);
     const summary = store.summary(id);
     if (!summary) return c.json({ error: 'no such session' }, 404);
-    const agent = await apps.agent(summary.app, id).catch(() => null);
-    if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
+    const agent = await agentOf(summary.app, id);
+    if (typeof agent === 'string') return c.json({ error: agent, app: summary.app }, 409);
     let models: ReturnType<typeof resolveModels>;
     try {
       models = resolveModels(id, summary.app);
@@ -804,8 +814,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const id = c.req.param('id');
     const summary = store.summary(id);
     if (!summary) return c.json({ error: 'no such session' }, 404);
-    const agent = await apps.agent(summary.app, id).catch(() => null);
-    if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
+    const agent = await agentOf(summary.app, id);
+    if (typeof agent === 'string') return c.json({ error: agent, app: summary.app }, 409);
     let card: ResolvedCard;
     try {
       card = resolveModels(id, summary.app).chat;

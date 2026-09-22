@@ -1394,6 +1394,7 @@ export class AppSupervisor {
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
       record.error = `failed to start: ${error}`;
+      await this.options.log.write(`app:${id}`, 'error', record.error);
       await this.stopHost(id, 'activate failed');
       throw new Error(record.error);
     }
