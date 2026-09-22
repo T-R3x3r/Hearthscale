@@ -1704,7 +1704,7 @@
   color: var(--mut);
 }
 
-.hs-sidebar-action {
+.hs-sidebar-rowact {
   display: grid;
   place-items: center;
   width: 24px;

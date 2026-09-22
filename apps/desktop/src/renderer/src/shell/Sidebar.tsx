@@ -168,7 +168,7 @@ function RowAction({
 }) {
   return (
     <span
-      className="hs-rowact hs-hovink hs-inkmut hs-sidebar-action"
+      className="hs-rowact hs-hovink hs-inkmut hs-sidebar-rowact"
       data-open={open ? 'true' : 'false'}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => {
