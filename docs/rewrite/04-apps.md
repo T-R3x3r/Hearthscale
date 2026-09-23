@@ -170,7 +170,11 @@ needs user activation. A view has no session routes.
 `ChatSource` interface that the desktop fills from the client and a realm
 fills from its bridge (P18), so an app with `contributes.main.kind: 'own'`
 renders the standard chat inside its realm and views render the same way in
-every host. The cards stay the shell's.
+every host. `<Chat>` fills the box it is given and owns nothing outside it,
+so an `own` app lays out around it as it likes: a design app draws a narrow
+chat column on the left and its canvas on the right, both inside its main
+view, and the chat in that column is the same transcript and composer the
+shell draws for a `chat` app. The cards stay the shell's.
 
 ## 6. Environments, services and native binaries
 
