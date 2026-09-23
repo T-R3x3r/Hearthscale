@@ -135,8 +135,10 @@ What changed against api 1 and why:
 - `agent.roots` names the well-known roots the enable card discloses: `home`
   (the person's home folder, read-only, minus the deny-read set) and
   `workspace` (`~/Hearthscale/<App name>`, read-write). A project adds its
-  folder as `project`, read-write, and the core adds `memory` for the project
-  or the user-wide store (P4). Other folders come from cards and grants.
+  folder as `project`, read-write, and `memory` (the project's memory store,
+  or the user-wide one the person attaches) exists only when the agent names
+  it (P4). An agent that names no roots sees no files. Other folders come
+  from cards and grants.
 - `models` states requirements per kind. Inference slots are deleted (P5).
 - `tools` declares every tool the app implements once; `capabilities.tools`
   names the ones offered to others. A private tool never enters the index. A
