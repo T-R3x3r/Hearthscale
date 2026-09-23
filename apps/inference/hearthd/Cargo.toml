@@ -33,12 +33,12 @@ hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "service", "server"] }
 # The questions the command line asks a person: yes or no, a pick with
 # the arrow keys, a secret typed without echo.
-inquire = "0.9"
+inquire = { version = "0.9", default-features = false, features = ["crossterm", "fuzzy"] }
 iroh = "1"
 iroh-mdns-address-lookup = "0.4"
 open = "5"
 rand = "0.9"
-ratatui = "0.30"
+ratatui = { version = "0.30", default-features = false, features = ["crossterm", "layout-cache", "underline-color"] }
 reqwest = { version = "0.12", features = ["json", "stream"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -50,6 +50,7 @@ tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.6", features = ["cors"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-width = "0.2"
 zip = "2"
 
 # The keychain the token and the Hugging Face secret live in. Linux keeps

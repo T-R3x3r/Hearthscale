@@ -116,7 +116,7 @@ pub struct Status {
     pub reason: Option<String>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Progress {
     pub received_bytes: u64,
@@ -124,7 +124,7 @@ pub struct Progress {
     pub phase: Option<String>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineRow {
     #[serde(flatten)]
@@ -147,7 +147,7 @@ pub struct EngineRow {
 }
 
 /// One device the selected text engine can see.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
     pub id: String,

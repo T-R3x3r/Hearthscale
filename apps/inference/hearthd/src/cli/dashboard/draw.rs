@@ -11,11 +11,13 @@ use ratatui::widgets::{
 };
 use ratatui::Frame;
 
+use unicode_width::UnicodeWidthStr;
+
 use hearthd::contract::LOOPBACK_PORT;
 
 use super::app::{App, Modal, Tab, TABS};
-use crate::cli::out::{self, Span, Tone};
-use crate::cli::{access, huggingface, log_line, models, runtime, summary, text};
+use crate::cli::out::{self, span, Span, Tone};
+use crate::cli::{access, log_line, models, runtime, summary};
 
 const SPINNER: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -65,11 +67,6 @@ fn labelled(label: &str, value: Line<'static>) -> Line<'static> {
     Line::from(runs)
 }
 
-/// The printed width of a line, as a layout counts it.
-fn width(spans: &[Span]) -> u16 {
-    out::width(spans) as u16
-}
-
 pub fn frame(frame: &mut Frame, app: &mut App) {
     let [top, rule, body, note, keys] = Layout::vertical([
         Constraint::Length(1),
@@ -85,17 +82,13 @@ pub fn frame(frame: &mut Frame, app: &mut App) {
         rule,
     );
     let body = body.inner(Margin::new(2, 1));
-    if app.snapshot.is_none() {
-        frame.render_widget(Paragraph::new("Reading the Server…").style(dim()), body);
-    } else {
-        match app.tab {
-            Tab::Overview => overview(frame, body, app),
-            Tab::Explore => explore(frame, body, app),
-            Tab::Models => my_models(frame, body, app),
-            Tab::Runtime => runtime_page(frame, body, app),
-            Tab::Access => access_page(frame, body, app),
-            Tab::Account => account_page(frame, body, app),
-        }
+    match app.tab {
+        Tab::Overview => overview(frame, body, app),
+        Tab::Explore => explore(frame, body, app),
+        Tab::Models => my_models(frame, body, app),
+        Tab::Runtime => runtime_page(frame, body, app),
+        Tab::Access => access_page(frame, body, app),
+        Tab::Account => account_page(frame, body, app),
     }
     status(frame, note, app);
     hints(frame, keys, app);
@@ -105,13 +98,11 @@ pub fn frame(frame: &mut Frame, app: &mut App) {
 }
 
 fn tabs(frame: &mut Frame, area: Rect, app: &App) {
-    let version = app
-        .snapshot
-        .as_ref()
-        .map(|s| text(&s.host["version"]).to_owned())
-        .unwrap_or_default();
     let right = Line::from(vec![
-        Run::styled(format!("Hearthscale Server {version}"), bold()),
+        Run::styled(
+            format!("Hearthscale Server {}", app.snapshot.host.version),
+            bold(),
+        ),
         Run::styled(format!(" · 127.0.0.1:{LOOPBACK_PORT} "), dim()),
     ]);
     let mut runs = vec![Run::raw(" ")];
@@ -144,43 +135,27 @@ fn tabs(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 fn overview(frame: &mut Frame, area: Rect, app: &App) {
-    let Some(snapshot) = &app.snapshot else {
-        return;
-    };
-    let mark: Vec<&str> = out::MARK.lines().collect();
-    let blank = " ".repeat(mark[0].chars().count());
-    let beside = [
-        Line::default(),
-        Line::default(),
-        Line::styled(
-            format!("Hearthscale Server {}", text(&snapshot.host["version"])),
-            bold(),
-        ),
-        Line::styled(format!("Serving on 127.0.0.1:{LOOPBACK_PORT}"), dim()),
-        Line::styled(
-            if app.owned {
-                "Started by this dashboard, it stops when you quit."
-            } else {
-                "It keeps serving when you quit the dashboard."
-            },
-            dim(),
-        ),
-    ];
-    let mut lines: Vec<Line> = (0..mark.len().max(beside.len()))
-        .map(|index| {
-            let mut runs = vec![Run::raw(format!(
-                "{}   ",
-                mark.get(index).copied().unwrap_or(&blank)
-            ))];
-            runs.extend(
-                beside
-                    .get(index)
-                    .map(|l| l.spans.clone())
-                    .unwrap_or_default(),
-            );
-            Line::from(runs)
-        })
-        .collect();
+    let snapshot = &app.snapshot;
+    let mut lines: Vec<Line> = out::beside_mark(
+        &format!("Hearthscale Server {}", snapshot.host.version),
+        vec![
+            vec![span(
+                format!("Serving on 127.0.0.1:{LOOPBACK_PORT}"),
+                Tone::Dim,
+            )],
+            vec![span(
+                if app.owned {
+                    "Started by this dashboard, it stops when you quit."
+                } else {
+                    "It keeps serving when you quit the dashboard."
+                },
+                Tone::Dim,
+            )],
+        ],
+    )
+    .iter()
+    .map(|row| line(row, app.colour))
+    .collect();
     lines.push(Line::default());
     for (label, spans) in summary(
         &snapshot.host,
@@ -195,12 +170,9 @@ fn overview(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 fn explore(frame: &mut Frame, area: Rect, app: &mut App) {
-    let Some(snapshot) = &app.snapshot else {
-        return;
-    };
     let token = labelled(
         "Hugging Face",
-        if huggingface::held(&snapshot.token) {
+        if app.snapshot.token.stored {
             Line::raw("access token saved")
         } else {
             Line::styled("no access token — a gated repository needs one", dim())
@@ -264,17 +236,12 @@ fn my_models(frame: &mut Frame, area: Rect, app: &mut App) {
 }
 
 fn runtime_page(frame: &mut Frame, area: Rect, app: &mut App) {
-    let Some(snapshot) = &app.snapshot else {
-        return;
-    };
-    let every = snapshot.runtimes["engines"]
-        .as_array()
-        .map(Vec::len)
-        .unwrap_or_default();
+    let runtimes = &app.snapshot.runtimes;
+    let every = runtimes.engines.len();
     let rows: Vec<Vec<Vec<Span>>> = app
         .builds()
         .iter()
-        .map(|row| runtime::cells(&snapshot.runtimes, row))
+        .map(|row| runtime::cells(runtimes, row))
         .collect();
     let rest = every - rows.len();
     let [list, foot] =
@@ -298,9 +265,6 @@ fn runtime_page(frame: &mut Frame, area: Rect, app: &mut App) {
 }
 
 fn access_page(frame: &mut Frame, area: Rect, app: &mut App) {
-    let Some(snapshot) = &app.snapshot else {
-        return;
-    };
     let device = vec![
         labelled(
             "Local API",
@@ -308,7 +272,7 @@ fn access_page(frame: &mut Frame, area: Rect, app: &mut App) {
         ),
         labelled(
             "This device",
-            Line::raw(text(&snapshot.host["endpointId"]).to_owned()),
+            Line::raw(app.snapshot.host.endpoint_id.clone()),
         ),
     ];
     let rows: Vec<Vec<Vec<Span>>> = app.computers().iter().map(|c| c.cells()).collect();
@@ -345,18 +309,15 @@ fn access_page(frame: &mut Frame, area: Rect, app: &mut App) {
 }
 
 fn account_page(frame: &mut Frame, area: Rect, app: &App) {
-    let Some(snapshot) = &app.snapshot else {
-        return;
-    };
-    let account = &snapshot.account;
-    let lines = if account["linked"].as_bool().unwrap_or_default() {
+    let account = &app.snapshot.account;
+    let lines = if account.linked {
         vec![Line::raw("Linked to your account.")]
-    } else if let Some(url) = account["linking"].as_str() {
+    } else if let Some(url) = &account.linking {
         vec![
             Line::raw("Waiting for approval in your browser…"),
             Line::default(),
             Line::styled("Approve this device at", dim()),
-            Line::styled(url.to_owned(), bold()),
+            Line::styled(url.clone(), bold()),
         ]
     } else {
         vec![
@@ -385,8 +346,14 @@ fn listing(
         return;
     }
     let colour = app.colour;
-    let table = app.tab.table().expect("a page with rows has a table");
-    render_table(frame, area, headings, &rows, &mut app.tables[table], colour);
+    render_table(
+        frame,
+        area,
+        headings,
+        &rows,
+        &mut app.tables[app.tab as usize],
+        colour,
+    );
 }
 
 fn render_table(
@@ -397,21 +364,7 @@ fn render_table(
     state: &mut TableState,
     colour: bool,
 ) {
-    let columns = rows
-        .iter()
-        .map(Vec::len)
-        .chain([headings.len()])
-        .max()
-        .unwrap_or_default();
-    let mut widths = vec![0usize; columns];
-    for (column, heading) in headings.iter().enumerate() {
-        widths[column] = heading.chars().count();
-    }
-    for row in rows {
-        for (column, cell) in row.iter().enumerate() {
-            widths[column] = widths[column].max(out::width(cell));
-        }
-    }
+    let mut widths = out::widths(headings, rows);
     // The highlight marker takes two columns before every row; where the
     // rest does not fit, the widest columns are cut as the command line
     // cuts them.
@@ -510,11 +463,16 @@ fn hints(frame: &mut Frame, area: Rect, app: &App) {
 }
 
 /// A box over the middle of the screen, as large as its content allows.
-fn boxed(frame: &mut Frame, title: &str, width: u16, height: u16) -> Rect {
+fn boxed(frame: &mut Frame, title: &str, width: usize, height: usize) -> Rect {
     let outer = frame.area();
+    let fit = |wanted: usize, room: u16| {
+        u16::try_from(wanted)
+            .unwrap_or(u16::MAX)
+            .min(room.saturating_sub(2))
+    };
     let area = outer.centered(
-        Constraint::Length((width + 4).min(outer.width.saturating_sub(2))),
-        Constraint::Length((height + 2).min(outer.height.saturating_sub(2))),
+        Constraint::Length(fit(width + 4, outer.width)),
+        Constraint::Length(fit(height + 2, outer.height)),
     );
     frame.render_widget(Clear, area);
     let block = Block::bordered()
@@ -533,48 +491,31 @@ fn question(frame: &mut Frame, modal: &Modal, colour: bool) {
             rows,
             at,
             ..
-        } => {
-            let hint = "↑↓ move · Enter choose · Esc back";
-            let columns = rows.first().map(Vec::len).unwrap_or_default();
-            let mut widths = vec![0u16; columns.max(headings.len())];
-            for (column, heading) in headings.iter().enumerate() {
-                widths[column] = heading.chars().count() as u16;
-            }
-            for row in rows {
-                for (column, cell) in row.iter().enumerate() {
-                    widths[column] = widths[column].max(width(cell));
-                }
-            }
-            let content = widths.iter().sum::<u16>() + 2 * widths.len() as u16;
-            let height = rows.len() as u16 + u16::from(!headings.is_empty()) + 2;
-            let inner = boxed(
-                frame,
-                title,
-                content
-                    .max(title.chars().count() as u16 + 2)
-                    .max(hint.chars().count() as u16),
-                height,
-            );
-            let [list, _, foot] = Layout::vertical([
-                Constraint::Fill(1),
-                Constraint::Length(1),
-                Constraint::Length(1),
-            ])
-            .areas(inner);
-            let mut state = TableState::default().with_selected(Some(*at));
-            render_table(frame, list, headings, rows, &mut state, colour);
-            frame.render_widget(Paragraph::new(hint).style(dim()), foot);
+        } => pick(frame, title, headings, rows, *at, colour),
+        Modal::Menu { title, actions, at } => {
+            let rows: Vec<Vec<Vec<Span>>> = actions
+                .iter()
+                .map(|action| {
+                    vec![
+                        vec![span(action.key.to_string(), Tone::Dim)],
+                        out::cell(action.label),
+                    ]
+                })
+                .collect();
+            pick(frame, title, &[], &rows, *at, colour);
         }
         Modal::Confirm { title, lines, .. } => {
             let hint = "y yes · any other key no";
-            let widest = lines.iter().map(|l| width(l)).max().unwrap_or_default();
-            let height = lines.len() as u16 + u16::from(!lines.is_empty()) + 1;
+            let widest = lines
+                .iter()
+                .map(|l| out::width(l))
+                .max()
+                .unwrap_or_default();
+            let height = lines.len() + usize::from(!lines.is_empty()) + 1;
             let inner = boxed(
                 frame,
                 title,
-                widest
-                    .max(title.chars().count() as u16 + 2)
-                    .max(hint.chars().count() as u16),
+                widest.max(title.width() + 2).max(hint.width()),
                 height,
             );
             let mut shown: Vec<Line> = lines.iter().map(|l| line(l, colour)).collect();
@@ -584,41 +525,71 @@ fn question(frame: &mut Frame, modal: &Modal, colour: bool) {
             shown.push(Line::styled(hint, dim()));
             frame.render_widget(Paragraph::new(shown), inner);
         }
-        Modal::Input {
-            title,
-            secret,
-            value,
-            kind,
-            ..
-        } => {
-            let typed = if *secret {
-                "•".repeat(value.chars().count().min(48))
-            } else {
-                value.clone()
-            };
-            let mut shown = vec![
+        Modal::Search { value, kind } => {
+            let (_, label) = models::TASKS[*kind];
+            let shown = vec![
+                typed(value.clone()),
+                Line::default(),
                 Line::from(vec![
-                    Run::styled("› ", dim()),
-                    Run::raw(typed),
-                    Run::styled("▏", dim()),
+                    Run::styled("Model task  ", dim()),
+                    Run::styled(label, bold()),
                 ]),
                 Line::default(),
+                Line::styled(
+                    "Enter search, or nothing for what trends · Tab next task · Esc back",
+                    dim(),
+                ),
             ];
-            let hint = match kind {
-                Some(chosen) => {
-                    let (_, label) = models::TASKS[*chosen];
-                    shown.push(Line::from(vec![
-                        Run::styled("Model task  ", dim()),
-                        Run::styled(label, bold()),
-                    ]));
-                    shown.push(Line::default());
-                    "Enter search, or nothing for what trends · Tab next task · Esc back"
-                }
-                None => "Enter save · Esc back",
-            };
-            shown.push(Line::styled(hint, dim()));
-            let inner = boxed(frame, title, 72, shown.len() as u16);
+            let inner = boxed(frame, "Search the Hugging Face Hub", 72, shown.len());
+            frame.render_widget(Paragraph::new(shown), inner);
+        }
+        Modal::Token { value } => {
+            let shown = vec![
+                typed("•".repeat(value.chars().count().min(48))),
+                Line::default(),
+                Line::styled("Enter save · Esc back", dim()),
+            ];
+            let inner = boxed(frame, "Hugging Face access token", 72, shown.len());
             frame.render_widget(Paragraph::new(shown), inner);
         }
     }
+}
+
+/// A line being typed, with the cursor after it.
+fn typed(text: String) -> Line<'static> {
+    Line::from(vec![
+        Run::styled("› ", dim()),
+        Run::raw(text),
+        Run::styled("▏", dim()),
+    ])
+}
+
+/// Rows in a box, the one at `at` chosen.
+fn pick(
+    frame: &mut Frame,
+    title: &str,
+    headings: &[&str],
+    rows: &[Vec<Vec<Span>>],
+    at: usize,
+    colour: bool,
+) {
+    let hint = "↑↓ move · Enter choose · Esc back";
+    let widths = out::widths(headings, rows);
+    let content = widths.iter().sum::<usize>() + 2 * widths.len();
+    let height = rows.len() + usize::from(!headings.is_empty()) + 2;
+    let inner = boxed(
+        frame,
+        title,
+        content.max(title.width() + 2).max(hint.width()),
+        height,
+    );
+    let [list, _, foot] = Layout::vertical([
+        Constraint::Fill(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(inner);
+    let mut state = TableState::default().with_selected(Some(at));
+    render_table(frame, list, headings, rows, &mut state, colour);
+    frame.render_widget(Paragraph::new(hint).style(dim()), foot);
 }

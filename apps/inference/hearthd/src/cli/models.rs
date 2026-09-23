@@ -6,10 +6,17 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Result};
 use clap::Subcommand;
-use serde_json::{json, Value};
+use serde::de::IgnoredAny;
+use serde_json::json;
+
+use hearthd::contract::{CatalogModel, CatalogModelState as State, ModelCatalog};
+use hearthd::huggingface::{Candidate, Found, Listing, ProjectorOption};
+use hearthd::load::LoadConfig;
+use hearthd::plans::{Plan, PlanState};
+use hearthd::server::{Imported, Plans};
 
 use super::out::{self, cell, span, Meter, Span, Tone};
-use super::{delete, get, post, print_json, text};
+use super::{delete, get, post, print_json};
 
 /// The kinds of model the Hub is searched for, as the daemon names them
 /// and as the Server window labels them.
@@ -99,7 +106,7 @@ pub async fn run(command: Command) -> Result<()> {
             projector,
             yes,
         } => install(&model, file.as_deref(), projector.as_deref(), yes).await,
-        Command::Import { path, projector } => import(path, projector).await,
+        Command::Import { path, projector } => import(&path, projector.as_deref()).await,
         Command::Load { id } => {
             let id = named_or_picked(id, "Load which model?", loadable).await?;
             println!("{} {}", out::good("✓"), load(&id).await?);
@@ -117,7 +124,7 @@ pub async fn run(command: Command) -> Result<()> {
         }
         Command::Delete { id, yes } => {
             let id = named_or_picked(id, "Delete which model?", removable).await?;
-            if id.split('/').count() != 2 || id.split('/').any(str::is_empty) {
+            if !well_formed(&id) {
                 bail!("Name the model as `publisher/model`, as `hearthd models list` prints it.");
             }
             if !out::agreed(yes, &format!("Delete {id} and its files?"))? {
@@ -129,26 +136,51 @@ pub async fn run(command: Command) -> Result<()> {
     }
 }
 
-/// Draft weights load only beside the model they speed up.
-pub fn loadable(model: &Value) -> bool {
-    text(&model["state"]) == "present" && !text(&model["role"]).starts_with("draft-")
+/// A model on this computer, or on its way to it.
+pub fn held(model: &CatalogModel) -> bool {
+    model.state != State::Absent
 }
 
-pub fn unloadable(model: &Value) -> bool {
-    model["instance"].is_object()
+/// A model whose files are whole on this computer.
+pub fn installed(model: &CatalogModel) -> bool {
+    !matches!(model.state, State::Absent | State::Downloading)
 }
 
-pub fn downloading(model: &Value) -> bool {
-    text(&model["state"]) == "downloading"
+/// A language model that is not in memory. Draft weights load only beside
+/// the model they speed up.
+pub fn loadable(model: &CatalogModel) -> bool {
+    matches!(model.state, State::Present | State::Failed)
+        && hearthd::library::text_role(&model.role)
+        && !model.role.starts_with("draft-")
 }
 
-pub fn removable(model: &Value) -> bool {
-    text(&model["state"]) != "absent"
+pub fn unloadable(model: &CatalogModel) -> bool {
+    model.instance.is_some()
+}
+
+pub fn downloading(model: &CatalogModel) -> bool {
+    model.state == State::Downloading
+}
+
+/// A model whose files can be deleted: one that is not being written.
+pub fn removable(model: &CatalogModel) -> bool {
+    held(model) && !downloading(model)
 }
 
 /// A curated model this computer does not hold yet.
-pub fn installable(model: &Value) -> bool {
-    text(&model["state"]) == "absent" && model["curated"].as_bool().unwrap_or_default()
+pub fn installable(model: &CatalogModel) -> bool {
+    model.state == State::Absent && model.curated
+}
+
+/// Whether an id has the `owner/name` shape the daemon's routes take, each
+/// part a name a file may carry.
+fn well_formed(id: &str) -> bool {
+    let mut parts = id.split('/');
+    matches!(
+        (parts.next(), parts.next(), parts.next()),
+        (Some(owner), Some(name), None)
+            if hearthd::library::safe_segment(owner) && hearthd::library::safe_segment(name)
+    )
 }
 
 /// The model the command line names, or the one a person picks from those
@@ -156,74 +188,62 @@ pub fn installable(model: &Value) -> bool {
 async fn named_or_picked(
     id: Option<String>,
     question: &str,
-    fits: impl Fn(&Value) -> bool,
+    fits: fn(&CatalogModel) -> bool,
 ) -> Result<String> {
     if let Some(id) = id {
         return Ok(id);
     }
-    let catalogue = get("/control/models").await?;
-    let models: Vec<&Value> = catalogue["models"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|model| fits(model))
-        .collect();
-    let rows: Vec<Vec<Vec<Span>>> = models.iter().map(|model| cells(model)).collect();
-    let index = out::choose(
+    let catalog: ModelCatalog = get("/control/models").await?;
+    let fitting: Vec<&CatalogModel> = catalog.models.iter().filter(|m| fits(m)).collect();
+    let picked = out::pick(
         question,
-        out::aligned(&rows),
+        &fitting,
+        |model| cells(model),
         "No model on this computer fits.",
         "Name the model, as `hearthd models list` prints it.",
     )?;
-    Ok(text(&models[index]["id"]).to_owned())
+    Ok(picked.id.clone())
 }
 
 pub const HEADINGS: [&str; 4] = ["MODEL", "ROLE", "SIZE", "STATE"];
 
 /// A model's row: its id, role, size, and how its state reads, with what
 /// a download has fetched so far.
-pub fn cells(model: &Value) -> Vec<Vec<Span>> {
-    let progress = &model["progress"];
-    let state = match text(&model["state"]) {
-        "absent" => span("not installed", Tone::Dim),
-        "downloading" => {
-            let share = out::share(
-                progress["receivedBytes"].as_u64().unwrap_or_default(),
-                progress["totalBytes"].as_u64().unwrap_or_default(),
-            );
-            span(
-                format!("downloading {} {share}%", out::bar(share, 10)),
-                Tone::Warn,
-            )
+pub fn cells(model: &CatalogModel) -> Vec<Vec<Span>> {
+    let mut state = vec![match model.state {
+        State::Absent => span("not installed", Tone::Dim),
+        State::Downloading => {
+            let (received, total) = model
+                .progress
+                .map_or((0, 0), |p| (p.received_bytes, p.total_bytes));
+            out::progress("downloading", received, total)
         }
-        "present" => span("installed", Tone::Plain),
-        "loading" => span("loading", Tone::Warn),
-        "resident" => span("loaded", Tone::Good),
-        "failed" => span("failed", Tone::Bad),
-        other => span(other, Tone::Dim),
-    };
-    let mut state = vec![state];
-    if let Some(reason) = model["reason"].as_str() {
+        State::Present => span("installed", Tone::Plain),
+        State::Loading => span("loading", Tone::Warn),
+        State::Resident => span("loaded", Tone::Good),
+        State::Failed => span("failed", Tone::Bad),
+        State::Unavailable => span("unavailable", Tone::Dim),
+    }];
+    if let Some(reason) = &model.reason {
         state.push(span(format!(" — {reason}"), Tone::Dim));
     }
     vec![
-        cell(text(&model["id"])),
-        cell(text(&model["role"])),
-        cell(out::bytes(model["sizeBytes"].as_u64().unwrap_or_default())),
+        cell(model.id.clone()),
+        cell(model.role.clone()),
+        cell(out::bytes(model.size_bytes)),
         state,
     ]
 }
 
 async fn list(all: bool, json: bool) -> Result<()> {
-    let catalogue = get("/control/models").await?;
+    let catalog: ModelCatalog = get("/control/models").await?;
     if json {
-        return print_json(&catalogue);
+        return print_json(&catalog);
     }
-    let rows: Vec<Vec<Vec<Span>>> = catalogue["models"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|model| all || removable(model))
+    let rows: Vec<Vec<Vec<Span>>> = catalog
+        .models
+        .iter()
+        .filter(|model| all || held(model))
         .map(cells)
         .collect();
     if rows.is_empty() {
@@ -234,65 +254,80 @@ async fn list(all: bool, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// A count as the Hub's own pages abbreviate it.
-fn count(n: u64) -> String {
-    match n {
-        0..=999 => n.to_string(),
-        1_000..=999_999 => format!("{:.0}k", n as f64 / 1e3),
-        _ => format!("{:.1}M", n as f64 / 1e6),
+/// A count as the Server window's Explore page shortens it.
+fn compact(n: u64) -> String {
+    let n = n as f64;
+    if n >= 1e6 {
+        format!("{:.*}M", usize::from(n < 1e7), n / 1e6)
+    } else if n >= 1e3 {
+        format!("{:.*}K", usize::from(n < 1e4), n / 1e3)
+    } else {
+        n.to_string()
     }
 }
 
-/// What the Hub offers for a query, the trending first.
-pub async fn search_hub(query: &str, task: &str) -> Result<Vec<Value>> {
-    let found = get(&query_path(
-        "/local/discover",
-        &[("q", query), ("task", task), ("sort", "trending")],
+/// A parameter count as the Explore page shortens it.
+fn parameters(n: u64) -> String {
+    let n = n as f64;
+    if n >= 1e9 {
+        format!("{:.*}B", usize::from(n < 1e10), n / 1e9)
+    } else {
+        format!("{:.0}M", n / 1e6)
+    }
+}
+
+/// What the Hub offers for a query among one kind of model, the trending
+/// first.
+pub async fn search_hub(query: &str, task: &str) -> Result<Vec<Found>> {
+    let url = reqwest::Url::parse_with_params(
+        "http://server/local/discover",
+        [("q", query), ("task", task)],
+    )
+    .expect("a static address");
+    get(&format!(
+        "{}?{}",
+        url.path(),
+        url.query().unwrap_or_default()
     ))
-    .await?;
-    Ok(found.as_array().cloned().unwrap_or_default())
+    .await
 }
 
 pub const HIT_HEADINGS: [&str; 4] = ["REPOSITORY", "PARAMS", "DOWNLOADS", ""];
 
 /// A repository the Hub offers: its size in parameters, its downloads, and
 /// what it can do.
-pub fn hit_cells(model: &Value) -> Vec<Vec<Span>> {
-    let mut notes: Vec<Span> = ["vision", "tools", "reasoning"]
-        .into_iter()
-        .filter(|flag| model[*flag].as_bool().unwrap_or_default())
-        .map(|flag| span(format!("{flag} "), Tone::Dim))
-        .collect();
-    if model["gated"].as_bool().unwrap_or_default() {
+pub fn hit_cells(model: &Found) -> Vec<Vec<Span>> {
+    let mut notes: Vec<Span> = [
+        ("vision", model.vision),
+        ("tools", model.tools),
+        ("reasoning", model.reasoning),
+    ]
+    .into_iter()
+    .filter(|(_, can)| *can)
+    .map(|(what, _)| span(format!("{what} "), Tone::Dim))
+    .collect();
+    if model.gated {
         notes.push(span("gated", Tone::Warn));
     }
     vec![
-        cell(text(&model["repo"])),
-        cell(
-            model["params"]
-                .as_u64()
-                .filter(|params| *params > 0)
-                .map(|params| match params as f64 {
-                    n if n >= 1e8 => format!("{:.1}B", n / 1e9),
-                    n => format!("{:.0}M", n / 1e6),
-                })
-                .unwrap_or_default(),
-        ),
-        cell(count(model["downloads"].as_u64().unwrap_or_default())),
+        cell(model.repo.clone()),
+        cell(model.params.map(parameters).unwrap_or_default()),
+        cell(compact(model.downloads)),
         notes,
     ]
 }
 
 async fn search(query: &str, task: &str, limit: usize, json: bool) -> Result<()> {
-    let found = search_hub(query, task).await?;
+    let mut found = search_hub(query, task).await?;
+    found.truncate(limit);
     if json {
-        return print_json(&Value::Array(found));
+        return print_json(&found);
     }
-    let rows: Vec<Vec<Vec<Span>>> = found.iter().take(limit).map(hit_cells).collect();
-    if rows.is_empty() {
+    if found.is_empty() {
         println!("Nothing on the Hub matches {query}.");
         return Ok(());
     }
+    let rows: Vec<Vec<Vec<Span>>> = found.iter().map(hit_cells).collect();
     out::table(&HIT_HEADINGS, &rows);
     println!();
     println!(
@@ -302,75 +337,59 @@ async fn search(query: &str, task: &str, limit: usize, json: bool) -> Result<()>
     Ok(())
 }
 
-/// A path with a query string, escaped as the Hub expects to read it.
-fn query_path(path: &str, pairs: &[(&str, &str)]) -> String {
-    let mut url = reqwest::Url::parse("http://server")
-        .expect("a static address")
-        .join(path)
-        .expect("a static path");
-    url.query_pairs_mut().extend_pairs(pairs);
-    format!("{}?{}", url.path(), url.query().unwrap_or_default())
-}
-
 async fn install(
     model: &str,
     file: Option<&str>,
     projector: Option<&str>,
     yes: bool,
 ) -> Result<()> {
-    let catalogue = get("/control/models").await?;
-    let curated = catalogue["models"]
-        .as_array()
+    let catalog: ModelCatalog = get("/control/models").await?;
+    match catalog
+        .models
         .into_iter()
-        .flatten()
-        .find(|row| text(&row["id"]) == model && row["curated"].as_bool().unwrap_or_default())
-        .cloned();
-    match curated {
+        .find(|row| row.id == model && row.curated)
+    {
+        Some(_) if file.is_some() || projector.is_some() => bail!(
+            "{model} is a curated model; --file and --projector choose among a Hub repository's files."
+        ),
         Some(row) => curated_install(row, yes).await,
         None => hub_install(model, file, projector, yes).await,
     }
 }
 
 /// What installing a curated model costs.
-pub fn curated_lines(model: &Value) -> Vec<Vec<Span>> {
+pub fn curated_lines(model: &CatalogModel) -> Vec<Vec<Span>> {
     vec![
         vec![
-            span(text(&model["name"]), Tone::Bold),
-            span(format!("  {}", text(&model["id"])), Tone::Dim),
+            span(model.name.clone(), Tone::Bold),
+            span(format!("  {}", model.id), Tone::Dim),
         ],
-        cell(format!(
-            "{} to download",
-            out::bytes(model["sizeBytes"].as_u64().unwrap_or_default())
-        )),
+        cell(format!("{} to download", out::bytes(model.size_bytes))),
     ]
 }
 
 /// Starts downloading a curated model. It needs no plan: its runtime is
 /// the family's own and the catalogue states its size.
 pub async fn pull(id: &str) -> Result<String> {
-    post("/local/models/pull", json!({ "catalogue": id })).await?;
+    post::<IgnoredAny>("/local/models/pull", json!({ "catalogue": id })).await?;
     Ok(format!("Downloading {id}"))
 }
 
-async fn curated_install(model: Value, yes: bool) -> Result<()> {
-    let id = text(&model["id"]).to_owned();
-    match text(&model["state"]) {
-        "present" | "resident" | "loading" => {
-            println!("{id} is already installed.");
-            return Ok(());
-        }
-        "downloading" => {
-            println!("{id} is already downloading.");
-            return watch(&id, None).await;
-        }
-        _ => {}
+async fn curated_install(model: CatalogModel, yes: bool) -> Result<()> {
+    if downloading(&model) {
+        println!("{} is already downloading.", model.id);
+        return watch(&model.id, None).await;
     }
-    print_lines(&curated_lines(&model));
-    if !out::agreed(yes, &format!("Install {id}?"))? {
+    if !installable(&model) {
+        println!("{} is already installed.", model.id);
         return Ok(());
     }
-    pull(&id).await?;
-    watch(&id, None).await
+    print_lines(&curated_lines(&model));
+    if !out::agreed(yes, &format!("Install {}?", model.id))? {
+        return Ok(());
+    }
+    pull(&model.id).await?;
+    watch(&model.id, None).await
 }
 
 /// Lines set off by a blank line above and below.
@@ -383,17 +402,15 @@ fn print_lines(lines: &[Vec<Span>]) {
 }
 
 /// The files of a Hub repository this computer's runtimes can run.
-pub async fn runnable(repo: &str) -> Result<Vec<Value>> {
-    if repo.split('/').count() != 2 || repo.split('/').any(str::is_empty) {
+pub async fn runnable(repo: &str) -> Result<Vec<Candidate>> {
+    if !well_formed(repo) {
         bail!("Name the model as `owner/repository`, or a curated id from `hearthd models list --all`.");
     }
-    let listing = get(&format!("/local/discover/{repo}")).await?;
-    let runnable: Vec<Value> = listing["candidates"]
-        .as_array()
+    let listing: Listing = get(&format!("/local/discover/{repo}")).await?;
+    let runnable: Vec<Candidate> = listing
+        .candidates
         .into_iter()
-        .flatten()
-        .filter(|candidate| candidate["reason"].is_null())
-        .cloned()
+        .filter(|candidate| candidate.reason.is_none())
         .collect();
     if runnable.is_empty() {
         bail!("No file in {repo} runs on this computer's runtimes.");
@@ -403,49 +420,48 @@ pub async fn runnable(repo: &str) -> Result<Vec<Value>> {
 
 pub const FILE_HEADINGS: [&str; 4] = ["QUANTIZATION", "SIZE", "ROLE", "FILE"];
 
-pub fn file_cells(candidate: &Value) -> Vec<Vec<Span>> {
+pub fn file_cells(candidate: &Candidate) -> Vec<Vec<Span>> {
     vec![
-        cell(text(&candidate["quantization"])),
-        cell(out::bytes(
-            candidate["sizeBytes"].as_u64().unwrap_or_default(),
-        )),
-        cell(text(&candidate["role"])),
-        vec![span(text(&candidate["path"]), Tone::Dim)],
+        cell(candidate.quantization.clone()),
+        cell(out::bytes(candidate.size_bytes)),
+        cell(candidate.role.clone()),
+        vec![span(candidate.path.clone(), Tone::Dim)],
     ]
 }
 
-/// The vision projectors a file sees pictures through.
-pub fn projectors(candidate: &Value) -> Vec<Value> {
-    candidate["projectorOptions"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default()
+pub const PROJECTOR_QUESTION: &str = "This model sees pictures through a projector. Which one?";
+
+/// The projector a file takes without a person choosing: none where it
+/// offers none, the one where it offers one. Where it offers several, a
+/// person picks.
+pub fn unasked_projector(candidate: &Candidate) -> Option<Option<String>> {
+    match candidate.projector_options.as_slice() {
+        [] => Some(None),
+        [only] => Some(Some(only.path.clone())),
+        _ => None,
+    }
 }
 
-pub fn projector_cells(option: &Value) -> Vec<Vec<Span>> {
+pub fn projector_cells(option: &ProjectorOption) -> Vec<Vec<Span>> {
     vec![
-        cell(text(&option["path"])),
-        vec![span(
-            out::bytes(option["sizeBytes"].as_u64().unwrap_or_default()),
-            Tone::Dim,
-        )],
+        cell(option.path.clone()),
+        vec![span(out::bytes(option.size_bytes), Tone::Dim)],
     ]
 }
 
 /// The plan that installs one file of a repository with the runtime and
-/// the companions it needs. Nothing is written until this computer
-/// approves it.
-pub async fn prepare(repo: &str, candidate: &Value, projector: Option<&str>) -> Result<Value> {
-    let companions: Vec<Value> = candidate["requires"]
-        .as_array()
-        .into_iter()
-        .flatten()
+/// the companions it needs, each the first the listing offers. Nothing is
+/// written until this computer approves it.
+pub async fn prepare(repo: &str, candidate: &Candidate, projector: Option<&str>) -> Result<Plan> {
+    let companions: Vec<_> = candidate
+        .requires
+        .iter()
         .filter_map(|requirement| {
-            let option = requirement["options"].as_array()?.first()?;
+            let option = requirement.options.first()?;
             Some(json!({
-                "role": text(&requirement["role"]),
-                "repo": text(&option["repo"]),
-                "file": text(&option["path"]),
+                "role": requirement.role,
+                "repo": option.repo,
+                "file": option.path,
             }))
         })
         .collect();
@@ -453,7 +469,7 @@ pub async fn prepare(repo: &str, candidate: &Value, projector: Option<&str>) -> 
         "/local/plans/prepare",
         json!({
             "repo": repo,
-            "file": text(&candidate["path"]),
+            "file": candidate.path,
             "projector": projector,
             "companions": companions,
         }),
@@ -461,40 +477,37 @@ pub async fn prepare(repo: &str, candidate: &Value, projector: Option<&str>) -> 
     .await
 }
 
+/// What a prepared plan says where the work it names is done already.
+pub fn done_already(plan: &Plan) -> Option<String> {
+    matches!(plan.state, PlanState::Ready)
+        .then(|| format!("{} is already installed.", plan.model.id))
+}
+
 /// What a plan installs, the runtime it runs on, and what it costs.
-pub fn plan_lines(plan: &Value) -> Vec<Vec<Span>> {
-    let runtime = &plan["runtime"];
-    let cost = &plan["cost"];
-    let mut runtime_line = vec![span(
-        format!(
-            "Runtime   {} {}",
-            text(&runtime["engine"]),
-            text(&runtime["build"])
-        ),
+pub fn plan_lines(plan: &Plan) -> Vec<Vec<Span>> {
+    let mut runtime = vec![span(
+        format!("Runtime   {} {}", plan.runtime.engine, plan.runtime.build),
         Tone::Plain,
     )];
-    if plan["install"].as_bool().unwrap_or_default() {
-        runtime_line.push(span(" — to be installed", Tone::Warn));
+    if plan.install {
+        runtime.push(span(" — to be installed", Tone::Warn));
     }
     vec![
         vec![
-            span(text(&plan["model"]["name"]), Tone::Bold),
-            span(format!("  {}", text(&plan["model"]["id"])), Tone::Dim),
+            span(plan.model.name.clone(), Tone::Bold),
+            span(format!("  {}", plan.model.id), Tone::Dim),
         ],
-        runtime_line,
+        runtime,
         vec![
             span(
-                format!(
-                    "Download  {}",
-                    out::bytes(cost["fetchBytes"].as_u64().unwrap_or_default())
-                ),
+                format!("Download  {}", out::bytes(plan.cost.fetch_bytes)),
                 Tone::Plain,
             ),
             span(
                 format!(
                     "   {} on disk when it is done · {} free now",
-                    out::bytes(cost["storeBytes"].as_u64().unwrap_or_default()),
-                    out::bytes(cost["freeBytes"].as_u64().unwrap_or_default())
+                    out::bytes(plan.cost.store_bytes),
+                    out::bytes(plan.cost.free_bytes)
                 ),
                 Tone::Dim,
             ),
@@ -514,183 +527,168 @@ async fn hub_install(
     let candidate = match file {
         Some(wanted) => runnable
             .iter()
-            .find(|c| {
-                text(&c["path"]) == wanted || text(&c["quantization"]).eq_ignore_ascii_case(wanted)
-            })
+            .find(|c| c.path == wanted || c.quantization.eq_ignore_ascii_case(wanted))
             .ok_or_else(|| {
                 anyhow::anyhow!(
                     "{repo} publishes no file {wanted}. Run the install without --file to list them."
                 )
             })?,
-        None if out::interactive() => {
-            let rows: Vec<Vec<Vec<Span>>> = runnable.iter().map(file_cells).collect();
-            let index = out::choose(
+        None => {
+            if !out::interactive() {
+                println!();
+                println!("  {}", out::bold(repo));
+                println!();
+                let rows: Vec<Vec<Vec<Span>>> = runnable.iter().map(file_cells).collect();
+                out::table(&FILE_HEADINGS, &rows);
+                println!();
+            }
+            out::pick(
                 &format!("Which file of {repo}?"),
-                out::aligned(&rows),
+                &runnable,
+                file_cells,
                 &format!("No file in {repo} runs on this computer's runtimes."),
                 &format!("Choose one with `hearthd models install {repo} --file <quantization>`."),
-            )?;
-            &runnable[index]
-        }
-        None => {
-            println!();
-            println!("  {}", out::bold(repo));
-            println!();
-            let rows: Vec<Vec<Vec<Span>>> = runnable.iter().map(file_cells).collect();
-            out::table(&FILE_HEADINGS, &rows);
-            println!();
-            bail!("Choose one with `hearthd models install {repo} --file <quantization>`.");
+            )?
         }
     };
 
-    let options = projectors(candidate);
-    let projector = match (projector, options.len()) {
+    let options = &candidate.projector_options;
+    let projector = match (projector, unasked_projector(candidate)) {
         (Some(named), _) => Some(
             options
                 .iter()
-                .find(|o| text(&o["path"]) == named || text(&o["id"]).eq_ignore_ascii_case(named))
-                .map(|o| text(&o["path"]).to_owned())
+                .find(|o| o.path == named || o.id.eq_ignore_ascii_case(named))
+                .map(|o| o.path.clone())
                 .ok_or_else(|| anyhow::anyhow!("{repo} publishes no projector {named}."))?,
         ),
-        (None, 1) => Some(text(&options[0]["path"]).to_owned()),
-        (None, 0) => None,
-        (None, _) => {
-            let rows: Vec<Vec<Vec<Span>>> = options.iter().map(projector_cells).collect();
-            let index = out::choose(
-                "This model sees pictures through a projector. Which one?",
-                out::aligned(&rows),
+        (None, Some(unasked)) => unasked,
+        (None, None) => Some(
+            out::pick(
+                PROJECTOR_QUESTION,
+                options,
+                projector_cells,
                 &format!("{repo} publishes no projector."),
                 "This model sees pictures through a projector. Choose one with --projector <file>.",
-            )?;
-            Some(text(&options[index]["path"]).to_owned())
-        }
+            )?
+            .path
+            .clone(),
+        ),
     };
 
     let plan = prepare(repo, candidate, projector.as_deref()).await?;
-    if text(&plan["state"]) == "ready" {
-        println!("{} is already installed.", text(&plan["model"]["id"]));
+    if let Some(said) = done_already(&plan) {
+        println!("{said}");
         return Ok(());
     }
     print_lines(&plan_lines(&plan));
     if !out::agreed(yes, "Install it?")? {
         return Ok(());
     }
-    super::requests::answer(&plan, "approve", "Approved").await?;
-    watch(text(&plan["model"]["id"]), Some(text(&plan["digest"]))).await
+    super::requests::approve(&plan).await?;
+    watch(&plan.model.id, Some(&plan.digest)).await
 }
 
-/// Follows the work until the model is on disk, or the plan that carries
-/// it ends. Leaving early leaves the daemon downloading.
+/// Follows an install until the model is whole on disk, or the plan that
+/// carries it ends. Leaving early leaves the daemon working.
 async fn watch(id: &str, digest: Option<&str>) -> Result<()> {
-    let mut meter = Meter::new();
-    let mut installing_runtime = false;
+    let mut meter = Meter::default();
+    let outcome = tokio::select! {
+        outcome = follow(id, digest, &mut meter) => outcome,
+        _ = tokio::signal::ctrl_c() => {
+            meter.clear();
+            println!("The download carries on. Watch it with `hearthd models list`.");
+            return Ok(());
+        }
+    };
+    meter.clear();
+    outcome?;
+    let catalog: ModelCatalog = get("/control/models").await?;
+    let hint = catalog
+        .models
+        .iter()
+        .find(|model| model.id == id)
+        .filter(|model| loadable(model))
+        .map(|_| format!(" Load it with `hearthd models load {id}`."))
+        .unwrap_or_default();
+    println!("{} Installed {id}.{hint}", out::good("✓"));
+    Ok(())
+}
+
+/// Draws an install until it ends: from its plan, where one carries it,
+/// and from the model's own row.
+async fn follow(id: &str, digest: Option<&str>, meter: &mut Meter) -> Result<()> {
     let mut started = false;
     loop {
-        let step = async {
-            tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-            if let Some(digest) = digest {
-                let plans = get("/local/plans").await?;
-                let plan = plans["plans"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .find(|plan| text(&plan["digest"]) == digest)
-                    .cloned()
-                    .unwrap_or(Value::Null);
-                installing_runtime = plan["install"].as_bool().unwrap_or_default();
-                match text(&plan["state"]) {
-                    "failed" => {
-                        meter.clear();
-                        bail!("{}", text(&plan["reason"]));
-                    }
-                    "cancelled" | "denied" | "expired" => {
-                        meter.clear();
-                        bail!("The installation was {}.", text(&plan["state"]));
-                    }
-                    _ => {}
+        tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        let plan = match digest {
+            Some(digest) => {
+                let plans: Plans = get("/local/plans").await?;
+                let Some(plan) = plans.plans.into_iter().find(|plan| plan.digest == digest) else {
+                    bail!("The installation was forgotten.");
+                };
+                match &plan.state {
+                    PlanState::Ready => return Ok(()),
+                    PlanState::Failed { reason } => bail!("{reason}"),
+                    PlanState::Cancelled => bail!("The installation was cancelled."),
+                    PlanState::Denied => bail!("The installation was denied."),
+                    PlanState::Expired => bail!("The installation expired."),
+                    PlanState::Prepared | PlanState::AwaitingApproval | PlanState::Installing => {}
                 }
+                Some(plan)
             }
-            let catalogue = get("/control/models").await?;
-            let model = catalogue["models"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|model| text(&model["id"]) == id)
-                .cloned()
-                .unwrap_or(Value::Null);
-            match text(&model["state"]) {
-                "present" | "resident" | "loading" => {
-                    meter.clear();
-                    println!(
-                        "{} Installed {id}. Load it with `hearthd models load {id}`.",
-                        out::good("✓")
-                    );
-                    return Ok(true);
-                }
-                "failed" => {
-                    meter.clear();
-                    bail!(
-                        "{}",
-                        model["reason"].as_str().unwrap_or("the download failed")
-                    );
-                }
-                "downloading" => {
-                    started = true;
-                    let progress = &model["progress"];
-                    meter.draw(
-                        id,
-                        progress["receivedBytes"].as_u64().unwrap_or_default(),
-                        progress["totalBytes"].as_u64().unwrap_or_default(),
-                    );
-                }
-                // Nothing is fetching what was fetching a moment ago, so
-                // the download was stopped from somewhere else.
-                _ if started => {
-                    meter.clear();
-                    println!("The download stopped.");
-                    return Ok(true);
-                }
-                _ if installing_runtime => meter.message("Installing the runtime…"),
-                _ => meter.message("Starting…"),
-            }
-            Ok(false)
+            None => None,
         };
-        tokio::select! {
-            outcome = step => if outcome? { return Ok(()) },
-            _ = tokio::signal::ctrl_c() => {
-                meter.clear();
-                println!("The download carries on. Watch it with `hearthd models list`.");
-                return Ok(());
+        let catalog: ModelCatalog = get("/control/models").await?;
+        let model = catalog.models.into_iter().find(|model| model.id == id);
+        match (&plan, &model) {
+            (_, Some(model)) if downloading(model) => {
+                started = true;
+                let (received, total) = model
+                    .progress
+                    .map_or((0, 0), |p| (p.received_bytes, p.total_bytes));
+                meter.draw(id, received, total);
             }
+            (Some(plan), _) if plan.install => meter.message("Installing the runtime…"),
+            (Some(_), _) => meter.message("Starting…"),
+            (None, Some(model)) if installed(model) => return Ok(()),
+            (
+                None,
+                Some(CatalogModel {
+                    reason: Some(reason),
+                    ..
+                }),
+            ) => bail!("{reason}"),
+            (None, _) if started => bail!("The download stopped."),
+            (None, _) => meter.message("Starting…"),
         }
     }
 }
 
-async fn import(path: PathBuf, projector: Option<PathBuf>) -> Result<()> {
-    let started = post(
+async fn import(path: &std::path::Path, projector: Option<&std::path::Path>) -> Result<()> {
+    let projector = projector.map(std::path::absolute).transpose()?;
+    let imported: Imported = post(
         "/local/models/import",
-        json!({ "path": path, "projector": projector }),
+        json!({ "path": std::path::absolute(path)?, "projector": projector }),
     )
     .await?;
-    let id = text(&started["id"]).to_owned();
-    watch(&id, None).await
+    watch(&imported.id, None).await
 }
 
 pub async fn load(id: &str) -> Result<String> {
-    let loaded = post("/local/models/load", json!({ "id": id })).await?;
-    Ok(format!(
-        "Loaded {id} with {} context",
-        loaded["contextLength"].as_u64().unwrap_or_default()
-    ))
+    let loaded: LoadConfig = post("/local/models/load", json!({ "id": id })).await?;
+    Ok(match loaded.context_length {
+        Some(context) => format!("Loaded {id} with {context} context"),
+        None => format!("Loaded {id}"),
+    })
 }
 
 pub async fn unload(id: &str) -> Result<String> {
-    post("/local/models/unload", json!({ "id": id })).await?;
+    post::<IgnoredAny>("/local/models/unload", json!({ "id": id })).await?;
     Ok(format!("Unloaded {id}"))
 }
 
 pub async fn cancel(id: &str) -> Result<String> {
-    post("/local/models/cancel", json!({ "id": id })).await?;
+    post::<IgnoredAny>("/local/models/cancel", json!({ "id": id })).await?;
     Ok(format!("Stopped downloading {id}"))
 }
 

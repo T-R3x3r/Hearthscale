@@ -385,7 +385,7 @@ async fn companion_file(http: &reqwest::Client, companion: &Companion) -> Result
 
 /// A file that can fill a companion role: where it is, how big it is,
 /// and whether its checksum is published.
-#[derive(Clone, serde::Serialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompanionOption {
     pub repo: String,
@@ -1098,7 +1098,7 @@ async fn asset_bytes(
 /// One repository the listing names, with what Hugging Face states about
 /// it: who published it, the model it quantises, how it is used, and what
 /// its GGUF header says about its size, its architecture and its window.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Found {
     pub identity: crate::contract::ModelIdentity,
@@ -1510,7 +1510,7 @@ fn urlencoding(text: &str) -> String {
 /// One file of a repository a pull can name: the whole shard set where it
 /// is a numbered shard, and the weights with the projector beside them
 /// where there is one.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Candidate {
     pub id: String,
@@ -1535,10 +1535,10 @@ pub struct Candidate {
     pub reason: Option<String>,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Requirement {
-    pub role: &'static str,
-    pub label: &'static str,
+    pub role: String,
+    pub label: String,
     /// Files that fill the role, found in the model's family; the first
     /// is the one a pull takes unless the user chooses another.
     pub options: Vec<CompanionOption>,
@@ -1571,9 +1571,9 @@ async fn companion_options(
     http: &reqwest::Client,
     repo: &str,
     tags: &[String],
-    roles: &[&'static str],
-) -> HashMap<&'static str, Vec<CompanionOption>> {
-    let mut options: HashMap<&'static str, Vec<CompanionOption>> = HashMap::new();
+    roles: &[String],
+) -> HashMap<String, Vec<CompanionOption>> {
+    let mut options: HashMap<String, Vec<CompanionOption>> = HashMap::new();
     if roles.is_empty() {
         return options;
     }
@@ -1591,20 +1591,20 @@ async fn companion_options(
                 .map(|entry| CompanionOption::new(member, entry))
                 .collect();
             found.sort_by_key(|option| (!option.verifiable, option.path.clone()));
-            options.entry(role).or_default().extend(found);
+            options.entry(role.clone()).or_default().extend(found);
         }
     }
     options
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Component {
     pub role: String,
-    pub label: &'static str,
+    pub label: String,
     pub path: String,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectorOption {
     pub path: String,
@@ -1616,7 +1616,7 @@ pub struct ProjectorOption {
 /// What a repository holds: the files an engine on this machine could run,
 /// and how many files it publishes in all — a repository whose whole
 /// listing yields no candidate is one no engine here runs.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Listing {
     pub repo: String,
@@ -1698,15 +1698,15 @@ pub async fn candidates(
                 .filter(|(e, part)| e.path != entry.path && *part != "projector")
                 .map(|(e, part)| Component {
                     role: (*part).to_owned(),
-                    label: role_label(part),
+                    label: role_label(part).to_owned(),
                     path: e.path.clone(),
                 })
                 .collect(),
             requires: missing
                 .iter()
                 .map(|role| Requirement {
-                    role,
-                    label: role_label(role),
+                    role: (*role).to_owned(),
+                    label: role_label(role).to_owned(),
                     options: Vec::new(),
                 })
                 .collect(),
@@ -1720,10 +1720,10 @@ pub async fn candidates(
         });
     }
     candidates.sort_by_key(|candidate| candidate.size_bytes);
-    let roles: Vec<&'static str> = {
-        let mut roles: Vec<&'static str> = candidates
+    let roles: Vec<String> = {
+        let mut roles: Vec<String> = candidates
             .iter()
-            .flat_map(|candidate| candidate.requires.iter().map(|need| need.role))
+            .flat_map(|candidate| candidate.requires.iter().map(|need| need.role.clone()))
             .collect();
         roles.sort_unstable();
         roles.dedup();
@@ -1732,7 +1732,7 @@ pub async fn candidates(
     let options = companion_options(http, repo, &metadata.hub.tags, &roles).await;
     for candidate in &mut candidates {
         for need in &mut candidate.requires {
-            need.options = options.get(need.role).cloned().unwrap_or_default();
+            need.options = options.get(&need.role).cloned().unwrap_or_default();
         }
     }
     let (vision, tools, reasoning) = features(

@@ -3,7 +3,7 @@ title: The dashboard
 description: See and manage the whole Server on one screen, with the arrow keys.
 ---
 
-Type `hearthd` with no command to open the dashboard. It shows the Server on one screen and updates every second. Its pages are the Server window's pages.
+Type `hearthd` with no command to open the dashboard. It shows the Server on one screen and keeps it up to date as the Server changes. Its pages are the Server window's pages.
 
 :::figure{caption="My models, with the actions for the chosen model open."}
 ![The dashboard on My models: a table of models with their role, size and state, and a menu for hearthscale/qwen3-0.6b offering Unload and Delete model.](/docs/images/cli-dashboard-models.png)
@@ -22,13 +22,13 @@ Type `hearthd` with no command to open the dashboard. It shows the Server on one
 
 ## Keys
 
-| Key                        | What it does                                                 |
-| -------------------------- | ------------------------------------------------------------ |
-| **←** **→** or **1**–**6** | Change page.                                                 |
-| **↑** **↓**                | Choose a row.                                                |
-| **Enter**                  | List what you can do with the chosen row.                    |
-| A letter                   | Do what the foot of the screen names, such as **l** to load. |
-| **q**                      | Quit.                                                        |
+| Key                        | What it does                                                             |
+| -------------------------- | ------------------------------------------------------------------------ |
+| **←** **→** or **1**–**6** | Change page.                                                             |
+| **↑** **↓**                | Choose a row.                                                            |
+| **Enter**                  | List what you can do with the chosen row.                                |
+| A letter                   | Do what the foot of the screen or the list names, such as **l** to load. |
+| **q**                      | Quit.                                                                    |
 
 A question that deletes or installs something asks first: press **y** to go ahead, or any other key to stop.
 

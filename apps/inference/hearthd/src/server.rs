@@ -314,6 +314,12 @@ async fn local_models_installed(State(state): State<SharedState>) -> Response {
         .into_response()
 }
 
+/// The model an import writes into the library.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Imported {
+    pub id: String,
+}
+
 async fn local_models_import(
     State(state): State<SharedState>,
     Json(request): Json<crate::local_import::Request>,
@@ -330,7 +336,7 @@ async fn local_models_import(
     }
     let id = model.id.clone();
     match state.import(model, sources) {
-        Ok(()) => (StatusCode::ACCEPTED, Json(json!({ "id": id }))).into_response(),
+        Ok(()) => (StatusCode::ACCEPTED, Json(Imported { id })).into_response(),
         Err(e) => refuse(e),
     }
 }
@@ -895,34 +901,59 @@ async fn render_cancel(
     }
 }
 
+/// This Server: who it is, what it runs on, and where it keeps its models.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Host {
+    pub endpoint_id: String,
+    pub version: String,
+    pub tier: String,
+    pub catalog_version: String,
+    pub engines: Vec<crate::contract::EngineState>,
+    pub devices: Vec<crate::engines::Device>,
+    pub memory_mib: u64,
+    pub models_dir: std::path::PathBuf,
+    pub platform_discovery_file: std::path::PathBuf,
+}
+
 async fn host(State(state): State<SharedState>) -> Response {
     let engines = state.engine_states().await;
     let devices = state.engines.lock().unwrap().devices.clone();
-    Json(json!({
-        "endpointId": state.endpoint_id.to_string(),
-        "version": env!("CARGO_PKG_VERSION"),
-        "tier": state.tier(),
-        "catalogVersion": state.catalog_version,
-        "engines": engines,
-        "devices": devices,
-        "memoryMib": crate::engines::memory_mib(),
-        "modelsDir": crate::paths::models_dir(),
-        "platformDiscoveryFile": crate::paths::platform_discovery_file(),
-    }))
+    Json(Host {
+        endpoint_id: state.endpoint_id.to_string(),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        tier: state.tier().to_owned(),
+        catalog_version: state.catalog_version.clone(),
+        engines,
+        devices,
+        memory_mib: crate::engines::memory_mib(),
+        models_dir: crate::paths::models_dir(),
+        platform_discovery_file: crate::paths::platform_discovery_file(),
+    })
     .into_response()
+}
+
+/// Every build this computer can run, the one each family uses, and where
+/// each family's builds come from.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Runtimes {
+    pub engines: Vec<EngineListing>,
+    pub selected: std::collections::BTreeMap<String, String>,
+    pub upstream: std::collections::BTreeMap<String, String>,
+    pub forks: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
 }
 
 /// An engine row as the Runtime page lists it: with what its install
 /// holds on disk, and whether its family is unused — installed,
 /// recommended to this host by no default row, and named by no model
 /// record and no live plan.
-#[derive(serde::Serialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct EngineListing<'a> {
+pub struct EngineListing {
     #[serde(flatten)]
-    row: &'a crate::engines::EngineRow,
-    unused: bool,
-    installed_bytes: u64,
+    pub row: crate::engines::EngineRow,
+    pub unused: bool,
+    pub installed_bytes: u64,
 }
 
 async fn local_engines(State(state): State<SharedState>) -> Response {
@@ -951,7 +982,7 @@ async fn local_engines(State(state): State<SharedState>) -> Response {
         .map(|row| {
             let kind = row.spec.engine.as_str();
             EngineListing {
-                row,
+                row: row.clone(),
                 unused: row.installed && !named.contains(kind) && !recommended.contains(kind),
                 installed_bytes: if row.installed {
                     crate::engines::installed_bytes(&row.spec)
@@ -961,12 +992,12 @@ async fn local_engines(State(state): State<SharedState>) -> Response {
             }
         })
         .collect();
-    Json(json!({
-        "engines": rows,
-        "selected": engines.selected,
-        "upstream": crate::engines::Engines::upstreams(),
-        "forks": engines.forks,
-    }))
+    Json(Runtimes {
+        engines: rows,
+        selected: engines.selected.clone(),
+        upstream: crate::engines::Engines::upstreams(),
+        forks: engines.forks.clone(),
+    })
     .into_response()
 }
 
@@ -1321,8 +1352,17 @@ async fn local_plans_deny(
     }
 }
 
+/// Every plan this Server holds.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Plans {
+    pub plans: Vec<crate::plans::Plan>,
+}
+
 async fn local_plans(State(state): State<SharedState>) -> Response {
-    Json(json!({ "plans": crate::plans::list(&state) })).into_response()
+    Json(Plans {
+        plans: crate::plans::list(&state),
+    })
+    .into_response()
 }
 
 async fn local_plans_approve(
@@ -1710,8 +1750,16 @@ struct HfToken {
 
 /// Whether a Hugging Face token is held, which is all a surface may know
 /// of it.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct TokenHeld {
+    pub stored: bool,
+}
+
 async fn local_hf_token_stored() -> Response {
-    Json(json!({ "stored": crate::huggingface::stored_token().is_some() })).into_response()
+    Json(TokenHeld {
+        stored: crate::huggingface::stored_token().is_some(),
+    })
+    .into_response()
 }
 
 /// Writes the Hugging Face token a gated repository needs into the
@@ -1869,13 +1917,24 @@ async fn local_revoke(State(state): State<SharedState>, Json(g): Json<GrantRef>)
     }
 }
 
+/// A computer connected over iroh now, and since when, in Unix seconds.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Connection {
+    pub id: String,
+    pub connected_at: u64,
+}
+
 async fn local_peers(State(state): State<SharedState>) -> Response {
-    let peers: Vec<_> = state
+    let peers: Vec<Connection> = state
         .peers
         .lock()
         .unwrap()
         .iter()
-        .map(|(id, link)| json!({ "id": id, "connectedAt": link.since }))
+        .map(|(id, link)| Connection {
+            id: id.clone(),
+            connected_at: link.since,
+        })
         .collect();
     Json(peers).into_response()
 }
@@ -1885,24 +1944,42 @@ async fn local_quit(State(state): State<SharedState>) -> Response {
     StatusCode::NO_CONTENT.into_response()
 }
 
+/// Whether this computer is linked to an account, and the page a link in
+/// progress waits to be approved at.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Account {
+    pub linked: bool,
+    pub linking: Option<String>,
+}
+
 async fn local_account(State(state): State<SharedState>) -> Response {
     let linking = state.linking.lock().unwrap().clone();
-    Json(json!({
-        "linked": crate::link::stored_token().is_some(),
-        "linking": linking,
-    }))
+    Json(Account {
+        linked: crate::link::stored_token().is_some(),
+        linking,
+    })
     .into_response()
 }
 
+/// The page a link is approved at.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct LinkPage {
+    pub url: String,
+}
+
 /// Kick off the browser link flow; the approval URL lands in `linking` and
-/// is also returned once known. A flow already in progress is answered with
-/// its URL instead of a second browser tab.
+/// is also returned once known. A flow already in progress opens its page
+/// in the browser again.
 async fn local_link(State(state): State<SharedState>) -> Response {
     if crate::link::stored_token().is_some() {
         return error(StatusCode::CONFLICT, anyhow::anyhow!("already linked"));
     }
-    if let Some(url) = state.linking.lock().unwrap().clone() {
-        return Json(json!({ "url": url })).into_response();
+    let linking = state.linking.lock().unwrap().clone();
+    if let Some(url) = linking {
+        return match open::that(&url) {
+            Ok(()) => Json(LinkPage { url }).into_response(),
+            Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+        };
     }
 
     let (url_tx, url_rx) = tokio::sync::oneshot::channel::<String>();
@@ -1920,7 +1997,7 @@ async fn local_link(State(state): State<SharedState>) -> Response {
     });
 
     match tokio::time::timeout(std::time::Duration::from_secs(15), url_rx).await {
-        Ok(Ok(url)) => Json(json!({ "url": url })).into_response(),
+        Ok(Ok(url)) => Json(LinkPage { url }).into_response(),
         _ => error(
             StatusCode::BAD_GATEWAY,
             anyhow::anyhow!("could not reach the Hearthscale api"),
@@ -1971,7 +2048,7 @@ struct LogQuery {
 /// The captured log entries after a cursor, for the live viewer.
 async fn local_logs(
     axum::extract::Query(query): axum::extract::Query<LogQuery>,
-) -> Json<serde_json::Value> {
+) -> Json<crate::diagnostics::Page> {
     Json(crate::diagnostics::read(query.after))
 }
 

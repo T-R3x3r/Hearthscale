@@ -1,15 +1,20 @@
 //! The `hearthd` command line, and the dashboard it opens with no verb.
-//! Every verb but `run`, `id` and `service` asks the daemon running on
-//! this computer over its local plane, so the terminal and the Server's
-//! window do one thing in one way: a grant taken here ends the peer's
-//! connection, a plan approved here is the plan the window would have
-//! approved.
+//! Every verb but `run`, `id`, `service`, and `hello` or `chat` with
+//! `--node`, asks the daemon running on this computer over its local
+//! plane, so the terminal and the Server's window do one thing in one way:
+//! a grant taken here ends the peer's connection, a plan approved here is
+//! the plan the window would have approved.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
+use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::Serialize;
 use serde_json::{json, Value};
 
-use hearthd::{client, contract::LOOPBACK_PORT, daemon, iroh_srv};
+use hearthd::contract::{EngineRunState, ModelCatalog, LOOPBACK_PORT};
+use hearthd::diagnostics::{Entry, Page};
+use hearthd::server::{Account, Connection, Host, Plans};
+use hearthd::{client, daemon, iroh_srv};
 
 use out::{cell, span, Span, Tone};
 
@@ -28,10 +33,9 @@ mod service;
     name = "hearthd",
     version,
     about = "Hearthscale Server: the inference daemon and its command line",
-    after_help = "With no command, hearthd opens the dashboard: the Server on one screen, driven with the arrow keys.",
-    subcommand_negates_reqs = true
+    after_help = "With no command, hearthd opens the dashboard: the Server on one screen, driven with the arrow keys."
 )]
-pub struct Cli {
+struct Cli {
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -85,6 +89,7 @@ enum Command {
     },
     /// The computers that reach this Server, and the answers that allow
     /// them.
+    #[command(args_conflicts_with_subcommands = true)]
     Access {
         /// Print the daemon's own documents.
         #[arg(long)]
@@ -116,13 +121,16 @@ enum Command {
     Chat {
         #[arg(long)]
         node: Option<String>,
-        #[arg(long, default_value = "hearthscale/qwen3-4b")]
+        #[arg(long)]
         model: String,
         prompt: String,
     },
 }
 
 pub async fn run() -> Result<()> {
+    // A Windows console draws colour codes only once asked to.
+    #[cfg(windows)]
+    crossterm::ansi_support::supports_ansi();
     inquire::set_global_render_config(out::prompts());
     let Some(command) = Cli::parse().command else {
         return dashboard::run().await;
@@ -188,12 +196,20 @@ async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
     starting();
     hearthd::log::init(true)?;
     let daemon = daemon::start().await?;
+    let fetching = daemon
+        .state
+        .engines
+        .lock()
+        .unwrap()
+        .pending()
+        .iter()
+        .any(|spec| spec.is_default);
     let running = daemon
         .state
         .engine_states()
         .await
         .iter()
-        .filter(|engine| engine.state == hearthd::contract::EngineRunState::Running)
+        .filter(|engine| engine.state == EngineRunState::Running)
         .count();
     let models = daemon
         .state
@@ -203,13 +219,14 @@ async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
         .count();
     println!();
     println!(
-        "{} Serving on http://127.0.0.1:{LOOPBACK_PORT} · {} · {models} models",
+        "{} Serving on http://127.0.0.1:{LOOPBACK_PORT} · {} · {}",
         out::good("✓"),
-        if running == 0 {
+        if fetching {
             "the runtimes this computer needs are downloading".to_owned()
         } else {
-            format!("{running} runtimes")
-        }
+            format!("{} running", out::count(running, "runtime"))
+        },
+        out::count(models, "model")
     );
     println!(
         "{}",
@@ -228,73 +245,78 @@ async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
 fn starting() {
     out::masthead(
         &format!("Hearthscale Server {}", env!("CARGO_PKG_VERSION")),
-        &[out::dim(&format!("Starting on 127.0.0.1:{LOOPBACK_PORT}…"))],
+        vec![vec![span(
+            format!("Starting on 127.0.0.1:{LOOPBACK_PORT}…"),
+            Tone::Dim,
+        )]],
     );
 }
 
 /// Asks the daemon on this computer to shut down.
 async fn stop() -> Result<String> {
-    post("/local/quit", Value::Null).await?;
+    post::<IgnoredAny>("/local/quit", Value::Null).await?;
     Ok("The inference server is stopping.".to_owned())
 }
 
-/// One request to the daemon on this computer.
-async fn ask(method: &str, path: &str, body: Value) -> Result<Value> {
-    client::loopback(method, path, body).await.map_err(|error| {
-        if client::refused(&error) {
-            anyhow::anyhow!(
-                "No inference server is running on this computer. Start one with `hearthd run`."
-            )
-        } else {
-            error
-        }
-    })
+/// One request to the daemon on this computer, its answer read as `T`.
+async fn ask<T: DeserializeOwned>(method: &str, path: &str, body: Value) -> Result<T> {
+    let answer = client::loopback(method, path, body)
+        .await
+        .map_err(|error| {
+            if client::refused(&error) {
+                anyhow::anyhow!(
+                    "No inference server is running on this computer. Start one with `hearthd run`."
+                )
+            } else {
+                error
+            }
+        })?;
+    serde_json::from_value(answer).with_context(|| format!("reading the answer to {path}"))
 }
 
-pub(crate) async fn get(path: &str) -> Result<Value> {
+pub(crate) async fn get<T: DeserializeOwned>(path: &str) -> Result<T> {
     ask("GET", path, Value::Null).await
 }
 
-pub(crate) async fn post(path: &str, body: Value) -> Result<Value> {
+pub(crate) async fn post<T: DeserializeOwned>(path: &str, body: Value) -> Result<T> {
     ask("POST", path, body).await
 }
 
-pub(crate) async fn delete(path: &str) -> Result<Value> {
-    ask("DELETE", path, Value::Null).await
+pub(crate) async fn delete(path: &str) -> Result<()> {
+    ask::<IgnoredAny>("DELETE", path, Value::Null).await?;
+    Ok(())
 }
 
-pub(crate) fn print_json(value: &Value) -> Result<()> {
+pub(crate) fn print_json(value: &impl Serialize) -> Result<()> {
     println!("{}", serde_json::to_string_pretty(value)?);
     Ok(())
 }
 
-/// The string a JSON field holds, or an empty one where it holds nothing.
-pub(crate) fn text(value: &Value) -> &str {
-    value.as_str().unwrap_or_default()
-}
-
 async fn status(json: bool) -> Result<()> {
-    let (host, models, account, connected, requests) = tokio::try_join!(
-        get("/local/host"),
-        get("/control/models"),
-        get("/local/account"),
-        get("/local/peers"),
-        get("/local/plans"),
+    let (host, catalog, account, connected, requests) = tokio::try_join!(
+        get::<Host>("/local/host"),
+        get::<ModelCatalog>("/control/models"),
+        get::<Account>("/local/account"),
+        get::<Vec<Connection>>("/local/peers"),
+        get::<Plans>("/local/plans"),
     )?;
     if json {
         return print_json(&json!({
             "server": host,
-            "models": models,
+            "models": catalog,
             "account": account,
             "connected": connected,
-            "requests": requests["plans"],
+            "requests": requests.plans,
         }));
     }
     out::masthead(
-        &format!("Hearthscale Server {}", text(&host["version"])),
-        &[out::dim(&format!("Serving on 127.0.0.1:{LOOPBACK_PORT}"))],
+        &format!("Hearthscale Server {}", host.version),
+        vec![vec![span(
+            format!("Serving on 127.0.0.1:{LOOPBACK_PORT}"),
+            Tone::Dim,
+        )]],
     );
-    for (label, line) in summary(&host, &models, &account, &connected, &requests) {
+    for (label, line) in summary(&host, &catalog, &account, &connected, &requests) {
         out::field(label, &out::painted(&line));
     }
     println!();
@@ -305,74 +327,77 @@ async fn status(json: bool) -> Result<()> {
 /// overview shows it: the machine, its runtimes, the models loaded, the
 /// account, the computers connected and the requests that wait.
 fn summary(
-    host: &Value,
-    models: &Value,
-    account: &Value,
-    connected: &Value,
-    requests: &Value,
+    host: &Host,
+    catalog: &ModelCatalog,
+    account: &Account,
+    connected: &[Connection],
+    plans: &Plans,
 ) -> Vec<(&'static str, Vec<Span>)> {
-    let mib = |value: &Value| out::bytes(value.as_u64().unwrap_or_default() * 1024 * 1024);
+    let mib = |mib: u64| out::bytes(mib * 1024 * 1024);
     let mut lines = vec![
-        ("Endpoint", cell(text(&host["endpointId"]))),
+        ("Endpoint", cell(host.endpoint_id.clone())),
         (
             "Machine",
             cell(format!(
                 "{} tier · {} memory",
-                text(&host["tier"]),
-                mib(&host["memoryMib"])
+                host.tier,
+                mib(host.memory_mib)
             )),
         ),
     ];
-    for device in host["devices"].as_array().into_iter().flatten() {
+    for device in &host.devices {
         lines.push((
             "Device",
             cell(format!(
                 "{} — {} free of {}",
-                text(&device["name"]),
-                mib(&device["freeMib"]),
-                mib(&device["totalMib"])
+                device.name,
+                mib(device.free_mib),
+                mib(device.total_mib)
             )),
         ));
     }
-    for (index, engine) in host["engines"].as_array().into_iter().flatten().enumerate() {
+    for (index, engine) in host.engines.iter().enumerate() {
         let mut line = vec![
-            span(format!("{} ", text(&engine["name"])), Tone::Plain),
-            span(text(&engine["version"]), Tone::Dim),
+            span(format!("{} ", engine.name), Tone::Plain),
+            span(engine.version.clone(), Tone::Dim),
             span("  ", Tone::Plain),
-            match text(&engine["state"]) {
-                "running" => span("running", Tone::Good),
-                "failed" => span("failed", Tone::Bad),
-                other => span(other, Tone::Dim),
+            match engine.state {
+                EngineRunState::Running => span("running", Tone::Good),
+                EngineRunState::Failed => span("failed", Tone::Bad),
+                EngineRunState::Stopped => span("stopped", Tone::Dim),
             },
         ];
-        if let Some(reason) = engine["reason"].as_str() {
+        if let Some(reason) = &engine.reason {
             line.push(span(format!(" — {reason}"), Tone::Dim));
         }
         lines.push((if index == 0 { "Runtimes" } else { "" }, line));
     }
 
-    let rows = models["models"].as_array().cloned().unwrap_or_default();
-    let installed = rows.iter().filter(|m| models::removable(m)).count();
-    let loaded: Vec<&Value> = rows.iter().filter(|m| models::unloadable(m)).collect();
+    let installed = catalog
+        .models
+        .iter()
+        .filter(|model| models::installed(model))
+        .count();
+    let loaded: Vec<_> = catalog
+        .models
+        .iter()
+        .filter_map(|model| Some((model, model.instance.as_ref()?)))
+        .collect();
     lines.push((
         "Models",
         cell(format!("{installed} installed · {} loaded", loaded.len())),
     ));
-    for model in loaded {
-        let instance = &model["instance"];
-        let idle = instance["idleSeconds"]
-            .as_u64()
-            .map(|s| format!(" · idle {}", out::seconds(s)))
-            .unwrap_or_else(|| " · working".into());
+    for (model, instance) in loaded {
+        let idle = match instance.idle_seconds {
+            Some(seconds) => format!(" · idle {}", out::seconds(seconds)),
+            None => " · working".to_owned(),
+        };
         lines.push((
             "",
             vec![
-                span(format!("{} ", text(&model["id"])), Tone::Plain),
+                span(format!("{} ", model.id), Tone::Plain),
                 span(
-                    format!(
-                        "{} context{idle}",
-                        instance["contextLength"].as_u64().unwrap_or_default()
-                    ),
+                    format!("{} context{idle}", instance.context_length),
                     Tone::Dim,
                 ),
             ],
@@ -381,7 +406,7 @@ fn summary(
 
     lines.push((
         "Account",
-        cell(if account["linked"].as_bool().unwrap_or_default() {
+        cell(if account.linked {
             "linked"
         } else {
             "not linked"
@@ -389,19 +414,15 @@ fn summary(
     ));
     lines.push((
         "Connected",
-        cell(
-            match connected.as_array().map(Vec::len).unwrap_or_default() {
-                0 => "no other computer".to_owned(),
-                1 => "1 computer".to_owned(),
-                n => format!("{n} computers"),
-            },
-        ),
+        cell(match connected.len() {
+            0 => "no other computer".to_owned(),
+            n => out::count(n, "computer"),
+        }),
     ));
-    let waiting = requests["plans"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|request| requests::in_state(request, requests::ASKED))
+    let waiting = plans
+        .plans
+        .iter()
+        .filter(|plan| requests::asked(plan))
         .count();
     if waiting > 0 {
         lines.push((
@@ -416,53 +437,53 @@ fn summary(
 }
 
 async fn logs(lines: usize, follow: bool) -> Result<()> {
-    let first = get("/local/logs?after=0").await?;
-    let entries = first["entries"].as_array().cloned().unwrap_or_default();
-    for entry in entries.iter().skip(entries.len().saturating_sub(lines)) {
-        print_entry(entry);
+    let first: Page = get("/local/logs?after=0").await?;
+    for entry in first
+        .entries
+        .iter()
+        .skip(first.entries.len().saturating_sub(lines))
+    {
+        println!("{}", out::painted(&log_line(entry)));
     }
     if !follow {
         return Ok(());
     }
-    let mut cursor = first["cursor"].as_u64().unwrap_or_default();
+    let mut cursor = first.cursor;
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
-        let next = get(&format!("/local/logs?after={cursor}")).await?;
-        for entry in next["entries"].as_array().into_iter().flatten() {
-            print_entry(entry);
+        let next: Page = get(&format!("/local/logs?after={cursor}")).await?;
+        for entry in &next.entries {
+            println!("{}", out::painted(&log_line(entry)));
         }
-        cursor = next["cursor"].as_u64().unwrap_or(cursor);
+        cursor = next.cursor;
     }
-}
-
-fn print_entry(entry: &Value) {
-    println!("{}", out::painted(&log_line(entry)));
 }
 
 /// A log entry on one line: its time in UTC, its level, its message and
 /// its fields.
-fn log_line(entry: &Value) -> Vec<Span> {
-    let millis = entry["time"].as_u64().unwrap_or_default();
-    let day = millis / 1000 % 86_400;
-    let clock = format!("{:02}:{:02}:{:02} ", day / 3600, day % 3600 / 60, day % 60);
-    let level = match text(&entry["level"]) {
+fn log_line(entry: &Entry) -> Vec<Span> {
+    let level = match entry.level.as_str() {
         "ERROR" => span("ERROR", Tone::Bad),
         "WARN" => span("WARN ", Tone::Warn),
         level => span(format!("{level:<5}"), Tone::Dim),
     };
-    let fields = entry["fields"].as_object();
-    let message = fields
-        .and_then(|f| f.get("message"))
-        .map(|m| text(m).to_owned())
-        .unwrap_or_default();
     let mut line = vec![
-        span(clock, Tone::Dim),
+        span(
+            format!("{} ", hearthd::log::clock(entry.time / 1000)),
+            Tone::Dim,
+        ),
         level,
-        span(format!(" {message}"), Tone::Plain),
+        span(
+            format!(
+                " {}",
+                entry.fields.get("message").map_or("", String::as_str)
+            ),
+            Tone::Plain,
+        ),
     ];
-    for (key, value) in fields.into_iter().flatten() {
+    for (key, value) in &entry.fields {
         if key != "message" {
-            line.push(span(format!(" {key}={}", text(value)), Tone::Dim));
+            line.push(span(format!(" {key}={value}"), Tone::Dim));
         }
     }
     line

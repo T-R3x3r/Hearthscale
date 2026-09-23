@@ -11,7 +11,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use axum::{body::Body, extract::Request, middleware::Next, response::Response};
 use futures_util::StreamExt;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tracing::Instrument;
 use tracing_subscriber::{layer::Context, registry::LookupSpan, Layer};
 
@@ -20,14 +20,25 @@ static REDACT: AtomicBool = AtomicBool::new(true);
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 static ENTRIES: OnceLock<Mutex<VecDeque<Entry>>> = OnceLock::new();
 
-#[derive(Clone, Serialize)]
+/// How many entries the ring holds.
+pub const KEPT: usize = 1000;
+
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
-    sequence: u64,
-    time: u64,
-    level: String,
-    target: String,
-    fields: BTreeMap<String, String>,
+    pub sequence: u64,
+    /// Unix milliseconds.
+    pub time: u64,
+    pub level: String,
+    pub target: String,
+    pub fields: BTreeMap<String, String>,
+}
+
+/// The entries after a cursor, and the cursor to read on from.
+#[derive(Serialize, Deserialize)]
+pub struct Page {
+    pub cursor: u64,
+    pub entries: Vec<Entry>,
 }
 
 pub fn configure(verbose: bool, redact: bool) {
@@ -42,9 +53,16 @@ pub fn enabled(metadata: &tracing::Metadata<'_>) -> bool {
         && (*metadata.level() <= tracing::Level::INFO || VERBOSE.load(Ordering::Acquire))
 }
 
-pub fn read(after: u64) -> serde_json::Value {
+pub fn read(after: u64) -> Page {
     let entries = ENTRIES.get_or_init(Default::default).lock().unwrap();
-    serde_json::json!({"cursor": SEQUENCE.load(Ordering::Acquire), "entries": entries.iter().filter(|entry| entry.sequence > after).collect::<Vec<_>>()})
+    Page {
+        cursor: SEQUENCE.load(Ordering::Acquire),
+        entries: entries
+            .iter()
+            .filter(|entry| entry.sequence > after)
+            .cloned()
+            .collect(),
+    }
 }
 
 pub fn clear() {
@@ -95,7 +113,7 @@ impl<S: tracing::Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Capture {
         }
         event.record(&mut fields);
         let mut entries = ENTRIES.get_or_init(Default::default).lock().unwrap();
-        if entries.len() == 1000 {
+        if entries.len() == KEPT {
             entries.pop_front();
         }
         entries.push_back(Entry {

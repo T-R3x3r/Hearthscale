@@ -3,12 +3,18 @@
 //! without being allowed, and the answers are allow, refuse and revoke.
 //! The dashboard's API & access page shows the same table.
 
+use std::str::FromStr;
+
 use anyhow::{bail, Result};
 use clap::Subcommand;
-use serde_json::{json, Value};
+use serde::de::IgnoredAny;
+use serde_json::json;
+
+use hearthd::knocks::Knock;
+use hearthd::server::Connection;
 
 use super::out::{self, cell, span, Span, Tone};
-use super::{get, post, print_json, text};
+use super::{get, post, print_json};
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -27,33 +33,53 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
     };
     let said = match command {
         Command::Allow { endpoint } => {
-            let endpoint = named_or_picked(
-                endpoint,
-                "Allow which computer?",
-                "No computer that dialled waits to be allowed.",
-                Computer::allowable,
-            )
-            .await?;
+            let endpoint = match endpoint {
+                Some(typed) => match prefixed(&typed, Computer::allowable).await? {
+                    Some(id) => id,
+                    None if iroh::EndpointId::from_str(&typed).is_ok() => typed,
+                    None => bail!("No computer that dialled starts with {typed}."),
+                },
+                None => {
+                    picked(
+                        "Allow which computer?",
+                        "No computer that dialled waits to be allowed.",
+                        Computer::allowable,
+                    )
+                    .await?
+                }
+            };
             answer(&endpoint, true).await?
         }
         Command::Refuse { endpoint } => {
-            let endpoint = named_or_picked(
-                endpoint,
-                "Refuse which computer?",
-                "No computer is waiting for an answer.",
-                Computer::waiting,
-            )
-            .await?;
+            let endpoint = match endpoint {
+                Some(typed) => prefixed(&typed, Computer::waiting).await?.ok_or_else(|| {
+                    anyhow::anyhow!("No computer that waits for an answer starts with {typed}.")
+                })?,
+                None => {
+                    picked(
+                        "Refuse which computer?",
+                        "No computer is waiting for an answer.",
+                        Computer::waiting,
+                    )
+                    .await?
+                }
+            };
             answer(&endpoint, false).await?
         }
         Command::Revoke { endpoint } => {
-            let endpoint = named_or_picked(
-                endpoint,
-                "Take which computer's allowance back?",
-                "No computer is allowed to reach this Server.",
-                |computer| computer.allowed,
-            )
-            .await?;
+            let endpoint = match endpoint {
+                Some(typed) => prefixed(&typed, |computer| computer.allowed)
+                    .await?
+                    .ok_or_else(|| anyhow::anyhow!("No allowed computer starts with {typed}."))?,
+                None => {
+                    picked(
+                        "Take which computer's allowance back?",
+                        "No computer is allowed to reach this Server.",
+                        |computer| computer.allowed,
+                    )
+                    .await?
+                }
+            };
             revoke(&endpoint).await?
         }
     };
@@ -67,7 +93,7 @@ pub struct Computer {
     pub id: String,
     connected_at: Option<u64>,
     pub allowed: bool,
-    knock: Option<Value>,
+    knock: Option<Knock>,
 }
 
 impl Computer {
@@ -86,7 +112,7 @@ impl Computer {
             && self
                 .knock
                 .as_ref()
-                .is_some_and(|knock| knock["approved"].is_null())
+                .is_some_and(|knock| knock.approved.is_none())
     }
 
     /// A computer that dialled and is not allowed now: one that waits, one
@@ -106,7 +132,7 @@ impl Computer {
     }
 
     pub fn cells(&self) -> Vec<Vec<Span>> {
-        let approved = self.knock.as_ref().map(|knock| knock["approved"].as_bool());
+        let approved = self.knock.as_ref().map(|knock| knock.approved);
         let state = match (self.connected_at, approved) {
             (Some(at), _) => vec![
                 span("connected", Tone::Good),
@@ -122,11 +148,8 @@ impl Computer {
         };
         let (dials, last) = match &self.knock {
             Some(knock) => (
-                knock["dials"].as_u64().unwrap_or_default().to_string(),
-                format!(
-                    "{} ago",
-                    out::seconds(since(knock["lastSeen"].as_u64().unwrap_or_default()))
-                ),
+                knock.dials.to_string(),
+                format!("{} ago", out::seconds(since(knock.last_seen))),
             ),
             None => (String::new(), String::new()),
         };
@@ -143,27 +166,24 @@ pub const HEADINGS: [&str; 4] = ["COMPUTER", "STATE", "DIALS", "LAST DIAL"];
 
 /// Every computer the Server knows of, from the connections, the grants
 /// and the knocks.
-pub fn computers(peers: &Value, grants: &Value, knocks: &Value) -> Vec<Computer> {
+pub fn computers(peers: &[Connection], grants: &[String], knocks: &[Knock]) -> Vec<Computer> {
     let mut known: std::collections::BTreeMap<String, Computer> = Default::default();
-    for peer in peers.as_array().into_iter().flatten() {
-        let id = text(&peer["id"]).to_owned();
+    for peer in peers {
         known
-            .entry(id.clone())
-            .or_insert_with(|| Computer::named(id))
-            .connected_at = peer["connectedAt"].as_u64();
+            .entry(peer.id.clone())
+            .or_insert_with(|| Computer::named(peer.id.clone()))
+            .connected_at = Some(peer.connected_at);
     }
-    for grant in grants.as_array().into_iter().flatten() {
-        let id = text(grant).to_owned();
+    for grant in grants {
         known
-            .entry(id.clone())
-            .or_insert_with(|| Computer::named(id))
+            .entry(grant.clone())
+            .or_insert_with(|| Computer::named(grant.clone()))
             .allowed = true;
     }
-    for knock in knocks.as_array().into_iter().flatten() {
-        let id = text(&knock["endpointId"]).to_owned();
+    for knock in knocks {
         known
-            .entry(id.clone())
-            .or_insert_with(|| Computer::named(id))
+            .entry(knock.endpoint_id.clone())
+            .or_insert_with(|| Computer::named(knock.endpoint_id.clone()))
             .knock = Some(knock.clone());
     }
     let mut computers: Vec<Computer> = known.into_values().collect();
@@ -173,14 +193,11 @@ pub fn computers(peers: &Value, grants: &Value, knocks: &Value) -> Vec<Computer>
 
 /// Seconds since a Unix-seconds stamp.
 fn since(stamp: u64) -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|now| now.as_secs().saturating_sub(stamp))
-        .unwrap_or_default()
+    hearthd::clock::unix_now().saturating_sub(stamp)
 }
 
 /// The connections, the grants and the knocks.
-async fn documents() -> Result<(Value, Value, Value)> {
+async fn documents() -> Result<(Vec<Connection>, Vec<String>, Vec<Knock>)> {
     tokio::try_join!(
         get("/local/peers"),
         get("/local/grants"),
@@ -188,9 +205,13 @@ async fn documents() -> Result<(Value, Value, Value)> {
     )
 }
 
-async fn read() -> Result<Vec<Computer>> {
+/// The computers `fits` keeps.
+async fn fitting(fits: fn(&Computer) -> bool) -> Result<Vec<Computer>> {
     let (peers, grants, knocks) = documents().await?;
-    Ok(computers(&peers, &grants, &knocks))
+    Ok(computers(&peers, &grants, &knocks)
+        .into_iter()
+        .filter(fits)
+        .collect())
 }
 
 async fn list(json: bool) -> Result<()> {
@@ -214,46 +235,35 @@ async fn list(json: bool) -> Result<()> {
     Ok(())
 }
 
-/// The computer the command line names, or the one a person picks from
-/// those `fits` keeps. A typed prefix names the one computer it starts;
-/// anything this Server does not know is passed on as it was typed, and
-/// the daemon judges whether it is an endpoint id at all.
-async fn named_or_picked(
-    endpoint: Option<String>,
-    question: &str,
-    none: &str,
-    fits: impl Fn(&Computer) -> bool,
-) -> Result<String> {
-    let known = read().await?;
-    if let Some(endpoint) = endpoint {
-        let matches: Vec<&Computer> = known
-            .iter()
-            .filter(|computer| computer.id.starts_with(&endpoint))
-            .collect();
-        return match matches.as_slice() {
-            [one] => Ok(one.id.clone()),
-            [] => Ok(endpoint),
-            many => bail!(
-                "{} computers start with {endpoint}. Name more of it.",
-                many.len()
-            ),
-        };
-    }
-    let fitting: Vec<&Computer> = known.iter().filter(|computer| fits(computer)).collect();
-    let rows: Vec<Vec<Vec<Span>>> = fitting.iter().map(|computer| computer.cells()).collect();
-    let index = out::choose(
+/// The one computer `fits` keeps whose id starts with what was typed.
+async fn prefixed(typed: &str, fits: fn(&Computer) -> bool) -> Result<Option<String>> {
+    let fitting = fitting(fits).await?;
+    Ok(out::prefixed(
+        &fitting,
+        typed,
+        |computer| computer.id.as_str(),
+        "computers",
+    )?
+    .map(|computer| computer.id.clone()))
+}
+
+/// The computer a person picks from those `fits` keeps.
+async fn picked(question: &str, none: &str, fits: fn(&Computer) -> bool) -> Result<String> {
+    let fitting = fitting(fits).await?;
+    let picked = out::pick(
         question,
-        out::aligned(&rows),
+        &fitting,
+        Computer::cells,
         none,
         "Name the computer, as `hearthd access` prints it.",
     )?;
-    Ok(fitting[index].id.clone())
+    Ok(picked.id.clone())
 }
 
 /// Answers a computer that dialled: allowing it lets it reach this Server,
 /// refusing allows nothing.
 pub async fn answer(endpoint: &str, allow: bool) -> Result<String> {
-    post(
+    post::<IgnoredAny>(
         &format!("/local/knocks/{endpoint}"),
         json!({ "approve": allow }),
     )
@@ -267,6 +277,6 @@ pub async fn answer(endpoint: &str, allow: bool) -> Result<String> {
 
 /// Takes an allowance back, which also ends the computer's connection.
 pub async fn revoke(endpoint: &str) -> Result<String> {
-    post("/local/revoke", json!({ "id": endpoint })).await?;
+    post::<IgnoredAny>("/local/revoke", json!({ "id": endpoint })).await?;
     Ok(format!("{endpoint} may no longer reach this Server."))
 }

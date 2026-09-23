@@ -21,10 +21,9 @@ pub enum Command {
 }
 
 pub fn run(command: Command) -> Result<()> {
-    let exe = std::env::current_exe().context("finding this program")?;
     match command {
         Command::Install => {
-            platform::install(&exe)?;
+            platform::install(&std::env::current_exe().context("finding this program")?)?;
             println!(
                 "{} The Server starts with this computer. {}",
                 out::good("✓"),
@@ -99,11 +98,10 @@ mod platform {
             &path,
             format!(
                 "[Unit]\n\
-                 Description=Hearthscale Server\n\
-                 After=network-online.target\n\n\
+                 Description=Hearthscale Server\n\n\
                  [Service]\n\
                  Type=simple\n\
-                 ExecStart={} run\n\
+                 ExecStart=\"{}\" run\n\
                  Restart=on-failure\n\
                  RestartSec=5\n\n\
                  [Install]\n\
@@ -165,15 +163,20 @@ mod platform {
                  \t<key>Label</key><string>{LABEL}</string>\n\
                  \t<key>ProgramArguments</key><array><string>{}</string><string>run</string></array>\n\
                  \t<key>RunAtLoad</key><true/>\n\
-                 \t<key>KeepAlive</key><true/>\n\
+                 \t<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>\n\
                  </dict>\n</plist>\n",
                 exe.display()
             ),
         )
         .with_context(|| format!("writing {}", path.display()))?;
+        let domain = domain()?;
+        let service = format!("{domain}/{LABEL}");
+        if run_program("launchctl", &["print", &service]).is_ok() {
+            run_program("launchctl", &["bootout", &service])?;
+        }
         run_program(
             "launchctl",
-            &["bootstrap", &domain()?, &path.to_string_lossy()],
+            &["bootstrap", &domain, &path.to_string_lossy()],
         )?;
         Ok(())
     }

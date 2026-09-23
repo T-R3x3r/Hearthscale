@@ -5,10 +5,14 @@
 
 use anyhow::{bail, Result};
 use clap::Subcommand;
+use serde::de::IgnoredAny;
 use serde_json::Value;
 
+use hearthd::plans::{Owner, Plan, PlanState};
+use hearthd::server::Plans;
+
 use super::out::{self, cell, span, Span, Tone};
-use super::{delete, get, post, print_json, text};
+use super::{delete, get, post, print_json};
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -28,89 +32,90 @@ pub enum Command {
     Forget { request: Option<String> },
 }
 
-/// The states each decision applies in.
-pub const OPEN: &[&str] = &["prepared", "awaiting_approval"];
-pub const ASKED: &[&str] = &["awaiting_approval"];
-pub const LIVE: &[&str] = &["prepared", "awaiting_approval", "installing"];
-pub const OVER: &[&str] = &["ready", "failed", "cancelled", "denied", "expired"];
-
 pub async fn run(command: Command) -> Result<()> {
     let said = match command {
         Command::List { json } => return list(json).await,
         Command::Approve { request } => {
-            let request = named_or_picked(request, "Approve which installation?", OPEN).await?;
-            answer(&request, "approve", "Approved").await?
+            approve(&named_or_picked(request, "Approve which installation?", approvable).await?)
+                .await?
         }
         Command::Deny { request } => {
-            let request = named_or_picked(request, "Deny which installation?", ASKED).await?;
-            answer(&request, "deny", "Denied").await?
+            deny(&named_or_picked(request, "Deny which installation?", asked).await?).await?
         }
         Command::Cancel { request } => {
-            let request = named_or_picked(request, "Cancel which installation?", LIVE).await?;
-            answer(&request, "cancel", "Cancelled").await?
+            cancel(&named_or_picked(request, "Cancel which installation?", cancellable).await?)
+                .await?
         }
         Command::Forget { request } => {
-            let request = named_or_picked(request, "Forget which request?", OVER).await?;
-            forget(&request).await?
+            forget(&named_or_picked(request, "Forget which request?", over).await?).await?
         }
     };
     println!("{} {said}", out::good("✓"));
     Ok(())
 }
 
-pub fn in_state(request: &Value, states: &[&str]) -> bool {
-    states.contains(&text(&request["state"]))
+/// A request that waits for a decision, or that failed and may be tried
+/// again.
+fn approvable(plan: &Plan) -> bool {
+    plan.state.open() || matches!(plan.state, PlanState::Failed { .. })
+}
+
+/// An installation another computer asked for, waiting for this one's
+/// answer.
+pub fn asked(plan: &Plan) -> bool {
+    matches!(plan.state, PlanState::AwaitingApproval)
+}
+
+fn cancellable(plan: &Plan) -> bool {
+    plan.state.open() || matches!(plan.state, PlanState::Installing)
+}
+
+/// A request nothing more happens to.
+fn over(plan: &Plan) -> bool {
+    !cancellable(plan)
 }
 
 /// The request a typed prefix names, or the one a person picks from those
-/// in one of `states`.
+/// `fits` keeps.
 async fn named_or_picked(
     request: Option<String>,
     question: &str,
-    states: &[&str],
-) -> Result<Value> {
-    let requests = get("/local/plans").await?;
-    let every = requests["plans"].as_array().cloned().unwrap_or_default();
+    fits: fn(&Plan) -> bool,
+) -> Result<Plan> {
+    let plans: Plans = get("/local/plans").await?;
     if let Some(prefix) = request {
-        let matches: Vec<&Value> = every
-            .iter()
-            .filter(|candidate| text(&candidate["digest"]).starts_with(&prefix))
-            .collect();
-        return match matches.as_slice() {
-            [one] => Ok((*one).clone()),
-            [] => bail!("No request starts with {prefix}. Run `hearthd requests list`."),
-            many => bail!(
-                "{} requests start with {prefix}. Name more of it.",
-                many.len()
-            ),
+        return match out::prefixed(
+            &plans.plans,
+            &prefix,
+            |plan| plan.digest.as_str(),
+            "requests",
+        )? {
+            Some(plan) => Ok(plan.clone()),
+            None => bail!("No request starts with {prefix}. Run `hearthd requests list`."),
         };
     }
-    let fitting: Vec<&Value> = every
-        .iter()
-        .filter(|request| in_state(request, states))
-        .collect();
-    let rows: Vec<Vec<Vec<Span>>> = fitting.iter().map(|request| cells(request)).collect();
-    let index = out::choose(
+    let fitting: Vec<&Plan> = plans.plans.iter().filter(|plan| fits(plan)).collect();
+    let picked = out::pick(
         question,
-        out::aligned(&rows),
+        &fitting,
+        |plan| cells(plan),
         "No request fits.",
         "Name the request, as `hearthd requests list` prints it.",
     )?;
-    Ok(fitting[index].clone())
+    Ok((*picked).clone())
 }
 
 /// How a request is named on screen and on the command line: the first
 /// characters of its digest, which is enough to pick it out.
-fn short(request: &Value) -> String {
-    text(&request["digest"]).chars().take(12).collect()
+fn short(plan: &Plan) -> String {
+    plan.digest.chars().take(12).collect()
 }
 
 /// Who the request installs for.
-fn owner_of(request: &Value) -> String {
-    let owner = &request["owner"];
-    match text(&owner["kind"]) {
-        "app" => format!("{} · {}", text(&owner["app"]), text(&owner["slot"])),
-        _ => "this computer".to_owned(),
+fn owner_of(plan: &Plan) -> String {
+    match &plan.owner {
+        Owner::Library => "this computer".to_owned(),
+        Owner::App { app, slot, .. } => format!("{app} · {slot}"),
     }
 }
 
@@ -118,65 +123,67 @@ pub const HEADINGS: [&str; 6] = ["REQUEST", "FOR", "MODEL", "RUNTIME", "DOWNLOAD
 
 /// A request's row: its short digest, who it installs for, what, on which
 /// runtime, what it downloads, and how its state reads.
-pub fn cells(request: &Value) -> Vec<Vec<Span>> {
-    let state = match text(&request["state"]) {
-        "prepared" => vec![span("not approved", Tone::Warn)],
-        "awaiting_approval" => vec![span("waiting for you", Tone::Warn)],
-        "installing" => vec![span("installing", Tone::Warn)],
-        "ready" => vec![span("installed", Tone::Good)],
-        "failed" => vec![
+pub fn cells(plan: &Plan) -> Vec<Vec<Span>> {
+    let state = match &plan.state {
+        PlanState::Prepared => vec![span("not approved", Tone::Warn)],
+        PlanState::AwaitingApproval => vec![span("waiting for you", Tone::Warn)],
+        PlanState::Installing => vec![span("installing", Tone::Warn)],
+        PlanState::Ready => vec![span("installed", Tone::Good)],
+        PlanState::Failed { reason } => vec![
             span("failed", Tone::Bad),
-            span(format!(" {}", text(&request["reason"])), Tone::Dim),
+            span(format!(" {reason}"), Tone::Dim),
         ],
-        other => vec![span(other, Tone::Dim)],
+        PlanState::Cancelled => vec![span("cancelled", Tone::Dim)],
+        PlanState::Denied => vec![span("denied", Tone::Dim)],
+        PlanState::Expired => vec![span("expired", Tone::Dim)],
     };
     vec![
-        cell(short(request)),
-        cell(owner_of(request)),
-        cell(text(&request["model"]["id"])),
-        cell(text(&request["runtime"]["engine"])),
-        cell(out::bytes(
-            request["cost"]["fetchBytes"].as_u64().unwrap_or_default(),
-        )),
+        cell(short(plan)),
+        cell(owner_of(plan)),
+        cell(plan.model.id.clone()),
+        cell(plan.runtime.engine.clone()),
+        cell(out::bytes(plan.cost.fetch_bytes)),
         state,
     ]
 }
 
 async fn list(json: bool) -> Result<()> {
-    let requests = get("/local/plans").await?;
+    let plans: Plans = get("/local/plans").await?;
     if json {
-        return print_json(&requests["plans"]);
+        return print_json(&plans.plans);
     }
-    let rows: Vec<Vec<Vec<Span>>> = requests["plans"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(cells)
-        .collect();
-    if rows.is_empty() {
+    if plans.plans.is_empty() {
         println!("No installation is waiting on this computer.");
         return Ok(());
     }
+    let rows: Vec<Vec<Vec<Span>>> = plans.plans.iter().map(cells).collect();
     out::table(&HEADINGS, &rows);
     Ok(())
 }
 
-/// Takes a decision on a request, `approve`, `deny` or `cancel`, and says
-/// what was `done`.
-pub async fn answer(request: &Value, decision: &str, done: &str) -> Result<String> {
-    post(
-        &format!("/local/plans/{}/{decision}", text(&request["digest"])),
+/// Takes a decision on a request and says what was done.
+async fn decide(plan: &Plan, decision: &str, done: &str) -> Result<String> {
+    post::<IgnoredAny>(
+        &format!("/local/plans/{}/{decision}", plan.digest),
         Value::Null,
     )
     .await?;
-    Ok(format!(
-        "{done} {} for {}.",
-        text(&request["model"]["id"]),
-        owner_of(request)
-    ))
+    Ok(format!("{done} {} for {}.", plan.model.id, owner_of(plan)))
 }
 
-pub async fn forget(request: &Value) -> Result<String> {
-    delete(&format!("/local/plans/{}", text(&request["digest"]))).await?;
-    Ok(format!("Forgot {}", short(request)))
+pub async fn approve(plan: &Plan) -> Result<String> {
+    decide(plan, "approve", "Approved").await
+}
+
+pub async fn deny(plan: &Plan) -> Result<String> {
+    decide(plan, "deny", "Denied").await
+}
+
+async fn cancel(plan: &Plan) -> Result<String> {
+    decide(plan, "cancel", "Cancelled").await
+}
+
+async fn forget(plan: &Plan) -> Result<String> {
+    delete(&format!("/local/plans/{}", plan.digest)).await?;
+    Ok(format!("Forgot {}", short(plan)))
 }

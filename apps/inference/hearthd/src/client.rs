@@ -64,9 +64,10 @@ async fn loopback_request(
     let client = reqwest::Client::new();
     let url = format!("http://127.0.0.1:{LOOPBACK_PORT}{path}");
     let req = match method {
+        "GET" => client.get(url),
         "POST" => client.post(url).json(&body),
         "DELETE" => client.delete(url),
-        _ => client.get(url),
+        other => anyhow::bail!("the local plane answers no {other} request"),
     }
     .bearer_auth(crate::token::token()?);
     let req = if path == "/hello" {
@@ -87,6 +88,14 @@ async fn loopback_request(
         }
     }
     Ok(resp.bytes_stream().map(|r| r.map_err(Into::into)))
+}
+
+/// A loopback answer read as it arrives, such as an event stream the
+/// daemon keeps open.
+pub async fn loopback_stream(
+    path: &str,
+) -> Result<impl futures_util::Stream<Item = Result<Bytes>>> {
+    loopback_request("GET", path, serde_json::Value::Null).await
 }
 
 /// Whether the failure is nothing listening on the port.

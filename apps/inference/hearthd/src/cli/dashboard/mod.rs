@@ -4,16 +4,15 @@
 //! no Server runs, it starts one in this process, which stops when the
 //! dashboard closes.
 
-use std::io::stdout;
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{bail, Result};
-use crossterm::event::{DisableBracketedPaste, EnableBracketedPaste, EventStream};
-use crossterm::execute;
+use crossterm::event::EventStream;
 use futures_util::StreamExt;
 use ratatui::DefaultTerminal;
 use tokio::sync::{mpsc, Notify};
+use tokio::time::MissedTickBehavior;
 
 use hearthd::{client, daemon};
 
@@ -52,25 +51,31 @@ pub async fn run() -> Result<()> {
 /// Answers why the dashboard closed where the Server went away.
 async fn show(owned: Option<&daemon::Daemon>) -> Result<Option<&'static str>> {
     let mut terminal = ratatui::try_init()?;
-    execute!(stdout(), EnableBracketedPaste)?;
-    let closed = session(&mut terminal, owned).await;
-    let pasting = execute!(stdout(), DisableBracketedPaste);
+    let refresh = Arc::new(Notify::new());
+    let (feed_tx, feed) = mpsc::channel(1);
+    let reader = feed::spawn(feed_tx, refresh.clone());
+    let closed = session(&mut terminal, owned, feed, refresh).await;
+    reader.abort();
     ratatui::restore();
-    pasting?;
     closed
 }
 
 async fn session(
     terminal: &mut DefaultTerminal,
     owned: Option<&daemon::Daemon>,
+    mut feed: mpsc::Receiver<Feed>,
+    refresh: Arc<Notify>,
 ) -> Result<Option<&'static str>> {
-    let refresh = Arc::new(Notify::new());
-    let (feed_tx, mut feed) = mpsc::channel(1);
-    let reader = feed::spawn(feed_tx, refresh.clone());
+    let first = match feed.recv().await {
+        Some(Feed::Read(snapshot)) => *snapshot,
+        Some(Feed::Failed(error)) => bail!("{error}"),
+        Some(Feed::Gone) | None => return Ok(Some("The Server stopped.")),
+    };
     let (replies_tx, mut replies) = mpsc::unbounded_channel();
-    let mut app = App::new(owned.is_some(), replies_tx, refresh);
+    let mut app = App::new(first, owned.is_some(), replies_tx, refresh);
     let mut keys = EventStream::new();
     let mut tick = tokio::time::interval(Duration::from_millis(200));
+    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let stopped = async {
         match owned {
             Some(daemon) => daemon.state.quit.notified().await,
@@ -78,26 +83,24 @@ async fn session(
         }
     };
     tokio::pin!(stopped);
-    let closed = loop {
+    loop {
         terminal.draw(|frame| draw::frame(frame, &mut app))?;
         tokio::select! {
             event = keys.next() => match event {
                 Some(event) => app.event(event?),
-                None => break None,
+                None => return Ok(None),
             },
             read = feed.recv() => match read {
                 Some(Feed::Read(snapshot)) => app.read(*snapshot),
                 Some(Feed::Failed(error)) => app.failed(error),
-                Some(Feed::Gone) | None => break Some("The Server stopped."),
+                Some(Feed::Gone) | None => return Ok(Some("The Server stopped.")),
             },
             Some((job, outcome)) = replies.recv() => app.reply(job, outcome),
-            () = &mut stopped => break Some("The Server stopped."),
-            _ = tick.tick() => {}
+            () = &mut stopped => return Ok(Some("The Server stopped.")),
+            _ = tick.tick(), if app.animating() => {}
         }
         if app.closing {
-            break None;
+            return Ok(None);
         }
-    };
-    reader.abort();
-    Ok(closed)
+    }
 }

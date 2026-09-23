@@ -4,10 +4,17 @@
 
 use anyhow::Result;
 use clap::Subcommand;
+use serde::de::IgnoredAny;
 use serde_json::Value;
 
+use hearthd::link::Directory;
+use hearthd::server::{Account, LinkPage};
+
 use super::out::{self, cell, span, Span, Tone};
-use super::{get, post, text};
+use super::{get, post};
+
+/// What a link that stopped waiting without an approval is told.
+pub const UNAPPROVED: &str = "The link ended without an approval.";
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -29,24 +36,23 @@ pub async fn run(command: Option<Command>) -> Result<()> {
 }
 
 async fn show() -> Result<()> {
-    let account = get("/local/account").await?;
-    if !account["linked"].as_bool().unwrap_or_default() {
+    let account: Account = get("/local/account").await?;
+    if !account.linked {
         println!("This computer is not linked. Link it with `hearthd account link`.");
         return Ok(());
     }
-    let directory = get("/local/directory").await?;
-    println!("Linked to {}.", text(&directory["account"]["name"]));
+    let directory: Directory = get("/local/directory").await?;
+    println!("Linked to {}.", directory.account.name);
     println!();
-    let rows: Vec<Vec<Vec<Span>>> = directory["devices"]
-        .as_array()
+    let rows: Vec<Vec<Vec<Span>>> = directory
+        .devices
         .into_iter()
-        .flatten()
         .map(|device| {
             vec![
-                cell(text(&device["endpointId"])),
-                cell(text(&device["kind"])),
-                cell(text(&device["name"])),
-                if device["self"].as_bool().unwrap_or_default() {
+                cell(device.endpoint_id),
+                cell(device.kind),
+                cell(device.name),
+                if device.is_self {
                     vec![span("this computer", Tone::Dim)]
                 } else {
                     Vec::new()
@@ -61,12 +67,12 @@ async fn show() -> Result<()> {
 /// Starts the link and answers the address a person approves it at; the
 /// account reads linked once they have.
 pub async fn begin_link() -> Result<String> {
-    let started = post("/local/link", Value::Null).await?;
-    Ok(text(&started["url"]).to_owned())
+    let page: LinkPage = post("/local/link", Value::Null).await?;
+    Ok(page.url)
 }
 
 pub async fn unlink() -> Result<String> {
-    post("/local/unlink", Value::Null).await?;
+    post::<IgnoredAny>("/local/unlink", Value::Null).await?;
     Ok("This computer is unlinked.".to_owned())
 }
 
@@ -77,13 +83,13 @@ async fn link() -> Result<()> {
     println!("  {}", out::dim("Waiting for the approval…"));
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        let account = get("/local/account").await?;
-        if account["linked"].as_bool().unwrap_or_default() {
+        let account: Account = get("/local/account").await?;
+        if account.linked {
             println!("{} Linked.", out::good("✓"));
             return Ok(());
         }
-        if account["linking"].is_null() {
-            anyhow::bail!("The link ended without an approval.");
+        if account.linking.is_none() {
+            anyhow::bail!(UNAPPROVED);
         }
     }
 }

@@ -1,18 +1,20 @@
 //! What the command line prints: the mark at the head of what it says,
-//! colour where a person is reading it, aligned tables, sizes in the units
-//! the product states, the questions a person answers with the arrow keys,
-//! and a download's progress on one line. The tones are shared with the
-//! dashboard, which styles the same spans the command line paints.
+//! colour where a person is reading it, aligned tables, sizes as the
+//! Server window states them, the questions a person answers with the
+//! arrow keys, and a download's progress on one line. The tones are
+//! shared with the dashboard, which styles the same spans the command
+//! line paints.
 
 use std::io::{IsTerminal, Write};
 use std::time::Instant;
 
 use inquire::ui::{Attributes, RenderConfig, StyleSheet, Styled};
 use inquire::InquireError;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 /// The Server's white mark, in the terminal's own text colour, as
 /// `web/brand/generate-terminal-mark.mjs` writes it from the canonical mark.
-pub const MARK: &str = include_str!("../../../../../web/brand/terminal-mark.txt");
+const MARK: &str = include_str!("../../../../../web/brand/terminal-mark.txt");
 
 /// Colour is for a person at a terminal; a redirected stream and
 /// `NO_COLOR` both take plain text.
@@ -44,13 +46,13 @@ pub fn warn(text: &str) -> String {
     paint("33", text)
 }
 
-pub fn bad(text: &str) -> String {
+fn bad(text: &str) -> String {
     paint("31", text)
 }
 
 /// How a run of text reads: in the terminal's own colour, or in one of the
 /// quiet tones the command line and the dashboard share.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub enum Tone {
     Plain,
     Dim,
@@ -68,6 +70,11 @@ pub fn span(text: impl Into<String>, tone: Tone) -> Span {
     (text.into(), tone)
 }
 
+/// A cell of one run in the terminal's own colour.
+pub fn cell(text: impl Into<String>) -> Vec<Span> {
+    vec![span(text, Tone::Plain)]
+}
+
 /// Spans as the command line prints them.
 pub fn painted(spans: &[Span]) -> String {
     spans
@@ -83,27 +90,40 @@ pub fn painted(spans: &[Span]) -> String {
         .collect()
 }
 
+/// Spans as plain text.
+fn plain(spans: &[Span]) -> String {
+    spans.iter().map(|(text, _)| text.as_str()).collect()
+}
+
+/// The columns spans take on a terminal.
+pub fn width(spans: &[Span]) -> usize {
+    spans.iter().map(|(text, _)| text.width()).sum()
+}
+
 /// A share of 100 drawn in `cells` block characters.
 pub fn bar(share: u64, cells: usize) -> String {
-    let filled = (share as f64 / 100.0 * cells as f64).round() as usize;
-    format!(
-        "{}{}",
-        "█".repeat(filled),
-        "░".repeat(cells.saturating_sub(filled))
-    )
+    let filled = (share.min(100) as usize * cells + 50) / 100;
+    format!("{}{}", "█".repeat(filled), "░".repeat(cells - filled))
 }
 
-/// A cell of one run in the terminal's own colour.
-pub fn cell(text: impl Into<String>) -> Vec<Span> {
-    vec![span(text, Tone::Plain)]
+/// How far a transfer has come, which is nothing until its size is known.
+pub fn share(received: u64, total: u64) -> u64 {
+    received
+        .saturating_mul(100)
+        .checked_div(total)
+        .unwrap_or_default()
+        .min(100)
 }
 
-pub fn width(spans: &[Span]) -> usize {
-    spans.iter().map(|(text, _)| text.chars().count()).sum()
+/// A transfer's state in a table cell: what is happening, a short bar and
+/// the share.
+pub fn progress(doing: &str, received: u64, total: u64) -> Span {
+    let share = share(received, total);
+    span(format!("{doing} {} {share}%", bar(share, 10)), Tone::Warn)
 }
 
-/// How many characters a line may hold before the terminal wraps it, where
-/// a person reads the stream; a program reading it takes every line whole.
+/// How many columns a line may take before the terminal wraps it, where a
+/// person reads the stream; a program reading it takes every line whole.
 /// A few are kept back for a picker's own marker before each row.
 fn room() -> Option<usize> {
     if !std::io::stdout().is_terminal() {
@@ -116,6 +136,26 @@ fn room() -> Option<usize> {
 
 /// The narrowest a column is cut to when the rows do not fit.
 const FLOOR: usize = 10;
+
+/// Each column's width: its heading's, or its widest cell's.
+pub fn widths(headings: &[&str], rows: &[Vec<Vec<Span>>]) -> Vec<usize> {
+    let columns = rows
+        .iter()
+        .map(Vec::len)
+        .chain([headings.len()])
+        .max()
+        .unwrap_or_default();
+    let mut widths = vec![0; columns];
+    for (column, heading) in headings.iter().enumerate() {
+        widths[column] = heading.width();
+    }
+    for row in rows {
+        for (column, cell) in row.iter().enumerate() {
+            widths[column] = widths[column].max(width(cell));
+        }
+    }
+    widths
+}
 
 /// Narrows the widest column, then the next, until the row fits `room` or
 /// every column is down to the floor.
@@ -132,7 +172,7 @@ pub fn fit(widths: &mut [usize], room: usize) {
     }
 }
 
-/// A cell cut to `limit` characters, the last of them an ellipsis.
+/// A cell cut to `limit` columns, the last of them an ellipsis.
 pub fn clip(cell: &[Span], limit: usize) -> Vec<Span> {
     if width(cell) <= limit {
         return cell.to_vec();
@@ -140,8 +180,16 @@ pub fn clip(cell: &[Span], limit: usize) -> Vec<Span> {
     let mut left = limit.saturating_sub(1);
     let mut clipped = Vec::new();
     for (text, tone) in cell {
-        let kept: String = text.chars().take(left).collect();
-        left -= kept.chars().count();
+        let mut kept = String::new();
+        for c in text.chars() {
+            let wide = c.width().unwrap_or_default();
+            if wide > left {
+                left = 0;
+                break;
+            }
+            left -= wide;
+            kept.push(c);
+        }
         clipped.push((kept, *tone));
         if left == 0 {
             break;
@@ -151,32 +199,26 @@ pub fn clip(cell: &[Span], limit: usize) -> Vec<Span> {
     clipped
 }
 
-/// Rows of cells as lines, each column as wide as its widest cell. Where
-/// that is wider than the terminal, the widest columns are cut to fit.
-pub fn aligned(rows: &[Vec<Vec<Span>>]) -> Vec<String> {
-    let mut widths: Vec<usize> = Vec::new();
-    for row in rows {
-        for (column, cell) in row.iter().enumerate() {
-            if widths.len() <= column {
-                widths.push(0);
-            }
-            widths[column] = widths[column].max(width(cell));
-        }
-    }
+/// Rows of cells as lines of spans, each column as wide as its widest
+/// cell. Where that is wider than the terminal, the widest columns are cut
+/// to fit.
+fn aligned(rows: &[Vec<Vec<Span>>]) -> Vec<Vec<Span>> {
+    let mut widths = widths(&[], rows);
     if let Some(room) = room() {
         fit(&mut widths, room);
     }
     rows.iter()
         .map(|row| {
-            let mut line = String::new();
+            let mut line = Vec::new();
             for (column, cell) in row.iter().enumerate() {
                 let cell = clip(cell, widths[column]);
-                line.push_str(&painted(&cell));
+                let pad = widths[column] - width(&cell);
+                line.extend(cell);
                 if column + 1 < row.len() {
-                    line.push_str(&" ".repeat(widths[column] - width(&cell) + 2));
+                    line.push(span(" ".repeat(pad + 2), Tone::Plain));
                 }
             }
-            line.trim_end().to_owned()
+            line
         })
         .collect()
 }
@@ -189,36 +231,26 @@ pub fn table(headings: &[&str], rows: &[Vec<Vec<Span>>]) {
         .collect()];
     all.extend_from_slice(rows);
     for line in aligned(&all) {
-        println!("{line}");
+        println!("{}", painted(&line).trim_end());
     }
 }
 
-/// One `label  value` line of a summary, the labels aligned by the caller.
+/// One `label  value` line of a summary.
 pub fn field(label: &str, value: &str) {
     println!("  {}  {value}", dim(&format!("{label:<10}")));
 }
 
-/// A size as the product states it.
+/// A size in the Server window's own units: megabytes below a gigabyte,
+/// counted in powers of 1024.
 pub fn bytes(n: u64) -> String {
-    let n = n as f64;
-    if n >= 1e9 {
-        format!("{:.1} GB", n / 1e9)
-    } else if n >= 1e6 {
-        format!("{:.0} MB", n / 1e6)
-    } else if n >= 1e3 {
-        format!("{:.0} kB", n / 1e3)
+    const MIB: u64 = 1024 * 1024;
+    const GIB: u64 = 1024 * MIB;
+    if n < GIB {
+        let decimals = if n >= 100 * MIB { 0 } else { 1 };
+        format!("{:.decimals$} MB", n as f64 / MIB as f64)
     } else {
-        format!("{n:.0} B")
+        format!("{:.1} GB", n as f64 / GIB as f64)
     }
-}
-
-/// How far a transfer has come, which is nothing until its size is known.
-pub fn share(received: u64, total: u64) -> u64 {
-    received
-        .saturating_mul(100)
-        .checked_div(total)
-        .unwrap_or_default()
-        .min(100)
 }
 
 /// A duration in seconds, as a person reads it.
@@ -230,25 +262,47 @@ pub fn seconds(n: u64) -> String {
     }
 }
 
+/// A count as a noun: `1 model`, `3 models`.
+pub fn count(n: usize, noun: &str) -> String {
+    if n == 1 {
+        format!("1 {noun}")
+    } else {
+        format!("{n} {noun}s")
+    }
+}
+
+/// The mark with a title and the lines under it beside it, as rows of
+/// spans.
+pub fn beside_mark(title: &str, lines: Vec<Vec<Span>>) -> Vec<Vec<Span>> {
+    let mark: Vec<&str> = MARK.lines().collect();
+    let blank = " ".repeat(mark[0].width());
+    let mut beside = vec![Vec::new(), Vec::new(), vec![span(title, Tone::Bold)]];
+    beside.extend(lines);
+    (0..mark.len().max(beside.len()))
+        .map(|index| {
+            let mut row = vec![span(
+                format!("{}   ", mark.get(index).copied().unwrap_or(&blank)),
+                Tone::Plain,
+            )];
+            row.extend(beside.get(index).cloned().unwrap_or_default());
+            row
+        })
+        .collect()
+}
+
 /// A title and the lines under it, beside the mark where a person reads
 /// the stream, and alone where a program does.
-pub fn masthead(title: &str, lines: &[String]) {
+pub fn masthead(title: &str, lines: Vec<Vec<Span>>) {
     if !std::io::stdout().is_terminal() {
         println!("{title}");
         for line in lines {
-            println!("{line}");
+            println!("{}", plain(&line));
         }
         return;
     }
-    let mark: Vec<&str> = MARK.lines().collect();
-    let blank = " ".repeat(mark[0].chars().count());
-    let mut beside = vec![String::new(), String::new(), bold(title)];
-    beside.extend(lines.iter().cloned());
     println!();
-    for index in 0..mark.len().max(beside.len()) {
-        let row = mark.get(index).copied().unwrap_or(&blank);
-        let text = beside.get(index).map(String::as_str).unwrap_or_default();
-        println!("{}", format!("  {row}   {text}").trim_end());
+    for row in beside_mark(title, lines) {
+        println!("  {}", painted(&row).trim_end());
     }
     println!();
 }
@@ -289,30 +343,58 @@ pub fn agreed(yes: bool, question: &str) -> anyhow::Result<bool> {
     }
 }
 
-/// The one of `labels` a person picks with the arrow keys, by its index.
-/// A stream no person reads cannot pick, so it is told what to name on
-/// the command line instead.
-pub fn choose(
+/// The one of `items` a person picks with the arrow keys, each shown as
+/// its row of cells. A stream no person reads cannot pick, so it is told
+/// what to name on the command line instead.
+pub fn pick<'a, T>(
     question: &str,
-    labels: Vec<String>,
+    items: &'a [T],
+    cells: impl Fn(&T) -> Vec<Vec<Span>>,
     none: &str,
     name_it: &str,
-) -> anyhow::Result<usize> {
-    if labels.is_empty() {
+) -> anyhow::Result<&'a T> {
+    if items.is_empty() {
         anyhow::bail!("{none}");
     }
     if !interactive() {
         anyhow::bail!("{name_it}");
     }
+    let rows: Vec<Vec<Vec<Span>>> = items.iter().map(cells).collect();
+    let labels: Vec<String> = aligned(&rows)
+        .iter()
+        .map(|line| plain(line).trim_end().to_owned())
+        .collect();
     match inquire::Select::new(question, labels)
         .with_page_size(12)
         .raw_prompt()
     {
-        Ok(picked) => Ok(picked.index),
+        Ok(picked) => Ok(&items[picked.index]),
         Err(InquireError::OperationCanceled | InquireError::OperationInterrupted) => {
             anyhow::bail!("Nothing was chosen.")
         }
         Err(error) => Err(error.into()),
+    }
+}
+
+/// The one of `items` whose key starts with what was typed, where exactly
+/// one does; none where none does.
+pub fn prefixed<'a, T>(
+    items: &'a [T],
+    typed: &str,
+    key: impl Fn(&T) -> &str,
+    plural: &str,
+) -> anyhow::Result<Option<&'a T>> {
+    let matches: Vec<&T> = items
+        .iter()
+        .filter(|item| key(item).starts_with(typed))
+        .collect();
+    match matches.as_slice() {
+        [] => Ok(None),
+        [one] => Ok(Some(one)),
+        many => anyhow::bail!(
+            "{} {plural} start with {typed}. Name more of it.",
+            many.len()
+        ),
     }
 }
 
@@ -321,7 +403,6 @@ pub fn choose(
 pub fn secret(question: &str) -> anyhow::Result<String> {
     match inquire::Password::new(question)
         .without_confirmation()
-        .with_display_mode(inquire::PasswordDisplayMode::Hidden)
         .prompt()
     {
         Ok(typed) => Ok(typed.trim().to_owned()),
@@ -336,6 +417,7 @@ const CELLS: usize = 24;
 
 /// A download's progress, redrawn in place. A stream no person is
 /// watching takes no bar: the command's own result speaks for it.
+#[derive(Default)]
 pub struct Meter {
     rate: f64,
     sampled: Option<(Instant, u64)>,
@@ -343,14 +425,6 @@ pub struct Meter {
 }
 
 impl Meter {
-    pub fn new() -> Self {
-        Self {
-            rate: 0.0,
-            sampled: None,
-            drawn: false,
-        }
-    }
-
     /// The bar for a transfer whose size is known.
     pub fn draw(&mut self, label: &str, received: u64, total: u64) {
         let now = Instant::now();

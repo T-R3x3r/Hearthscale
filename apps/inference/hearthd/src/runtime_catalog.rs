@@ -23,7 +23,7 @@ struct ReleaseAsset {
     digest: Option<String>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct CatalogFailure {
     pub engine: String,
     pub error: String,
@@ -34,7 +34,7 @@ pub struct CatalogRefresh {
     pub failures: Vec<CatalogFailure>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct RefreshSummary {
     pub added: usize,
     pub total: usize,

@@ -1,29 +1,38 @@
-//! What the dashboard shows, read from the daemon every second, and at
-//! once after each action.
+//! What the dashboard shows, read again whenever the daemon's event
+//! streams say something changed, every few seconds besides, and at once
+//! after each action.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use serde_json::Value;
+use futures_util::StreamExt;
 use tokio::sync::{mpsc, Notify};
 
 use hearthd::client;
+use hearthd::contract::ModelCatalog;
+use hearthd::diagnostics::{Entry, Page};
+use hearthd::knocks::Knock;
+use hearthd::server::{Account, Connection, Host, Plans, Runtimes, TokenHeld};
 
 use crate::cli::get;
 
+/// How long the dashboard goes without reading while the streams are
+/// quiet.
+const QUIET: Duration = Duration::from_secs(3);
+
 pub struct Snapshot {
-    pub host: Value,
-    pub models: Value,
-    pub runtimes: Value,
-    pub plans: Value,
-    pub knocks: Value,
-    pub grants: Value,
-    pub peers: Value,
-    pub account: Value,
-    pub token: Value,
+    pub host: Host,
+    pub models: ModelCatalog,
+    pub runtimes: Runtimes,
+    pub plans: Plans,
+    pub knocks: Vec<Knock>,
+    pub grants: Vec<String>,
+    pub peers: Vec<Connection>,
+    pub account: Account,
+    pub token: TokenHeld,
     /// The log entries written since the reading before.
-    pub logs: Vec<Value>,
+    pub logs: Vec<Entry>,
 }
 
 pub enum Feed {
@@ -38,25 +47,59 @@ pub enum Feed {
 /// `now` cuts the wait short.
 pub fn spawn(feed: mpsc::Sender<Feed>, now: Arc<Notify>) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        let mut cursor = 0;
-        loop {
-            let next = match read(&mut cursor).await {
-                Ok(snapshot) => Feed::Read(Box::new(snapshot)),
-                Err(error) => match client::running().await {
-                    Ok(true) => Feed::Failed(format!("{error:#}")),
-                    _ => Feed::Gone,
-                },
-            };
-            let gone = matches!(next, Feed::Gone);
-            if feed.send(next).await.is_err() || gone {
-                return;
+        let streams = futures_util::future::join(
+            follow("/control/events", &now),
+            follow("/local/events", &now),
+        );
+        let reading = async {
+            let mut cursor = 0;
+            loop {
+                let next = match read(&mut cursor).await {
+                    Ok(snapshot) => Feed::Read(Box::new(snapshot)),
+                    Err(error) => match client::running().await {
+                        Ok(false) => Feed::Gone,
+                        Ok(true) => Feed::Failed(format!("{error:#}")),
+                        Err(error) => Feed::Failed(format!("{error:#}")),
+                    },
+                };
+                let gone = matches!(next, Feed::Gone);
+                if feed.send(next).await.is_err() || gone {
+                    return;
+                }
+                tokio::select! {
+                    () = tokio::time::sleep(QUIET) => {}
+                    () = now.notified() => {}
+                }
             }
-            tokio::select! {
-                () = tokio::time::sleep(Duration::from_secs(1)) => {}
-                () = now.notified() => {}
-            }
+        };
+        tokio::select! {
+            () = reading => {}
+            _ = streams => {}
         }
     })
+}
+
+/// Follows one of the daemon's event streams, waking the reader when the
+/// stream opens and on every event it carries, and opens it again when it
+/// ends.
+async fn follow(path: &str, changed: &Notify) {
+    loop {
+        if let Ok(stream) = client::loopback_stream(path).await {
+            changed.notify_one();
+            let mut stream = std::pin::pin!(stream);
+            let mut buffer = Vec::new();
+            while let Some(Ok(chunk)) = stream.next().await {
+                buffer.extend_from_slice(&chunk);
+                while let Some(cut) = buffer.windows(2).position(|pair| pair == b"\n\n") {
+                    if buffer.starts_with(b"data: ") {
+                        changed.notify_one();
+                    }
+                    buffer.drain(..cut + 2);
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
 }
 
 async fn read(cursor: &mut u64) -> Result<Snapshot> {
@@ -71,9 +114,9 @@ async fn read(cursor: &mut u64) -> Result<Snapshot> {
         get("/local/peers"),
         get("/local/account"),
         get("/local/hf-token"),
-        get(&logs_after),
+        get::<Page>(&logs_after),
     )?;
-    *cursor = logs["cursor"].as_u64().unwrap_or(*cursor);
+    *cursor = logs.cursor;
     Ok(Snapshot {
         host,
         models,
@@ -84,6 +127,6 @@ async fn read(cursor: &mut u64) -> Result<Snapshot> {
         peers,
         account,
         token,
-        logs: logs["entries"].as_array().cloned().unwrap_or_default(),
+        logs: logs.entries,
     })
 }

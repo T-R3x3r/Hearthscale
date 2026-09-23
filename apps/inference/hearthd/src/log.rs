@@ -65,24 +65,18 @@ impl Write for Writer {
     }
 }
 
-/// The clock a person reads on the console, as `hearthd logs` prints it:
-/// hours, minutes and seconds, in UTC.
+/// A Unix-seconds time as a person reads it on the console: hours,
+/// minutes and seconds, in UTC.
+pub fn clock(unix_seconds: u64) -> String {
+    let day = unix_seconds % 86_400;
+    format!("{:02}:{:02}:{:02}", day / 3600, day % 3600 / 60, day % 60)
+}
+
 struct Clock;
 
 impl tracing_subscriber::fmt::time::FormatTime for Clock {
     fn format_time(&self, w: &mut tracing_subscriber::fmt::format::Writer<'_>) -> std::fmt::Result {
-        let day = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|since| since.as_secs())
-            .unwrap_or_default()
-            % 86_400;
-        write!(
-            w,
-            "{:02}:{:02}:{:02}",
-            day / 3600,
-            day % 3600 / 60,
-            day % 60
-        )
+        w.write_str(&clock(crate::clock::unix_now()))
     }
 }
 

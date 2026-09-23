@@ -3,12 +3,17 @@
 //! The dashboard's Runtime page shows the same rows and takes the same
 //! actions.
 
-use anyhow::{bail, Result};
+use anyhow::{anyhow, bail, Result};
 use clap::Subcommand;
+use serde::de::IgnoredAny;
 use serde_json::{json, Value};
 
+use hearthd::engines::{selection_name, Compat};
+use hearthd::runtime_catalog::RefreshSummary;
+use hearthd::server::{EngineListing, Runtimes};
+
 use super::out::{self, cell, span, Meter, Span, Tone};
-use super::{get, post, print_json, text};
+use super::{get, post, print_json};
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -47,9 +52,13 @@ pub async fn run(command: Command) -> Result<()> {
             install(&build).await
         }
         Command::Use { build } => {
-            let build = named_or_picked(build, "Use which build?", idle).await?;
-            let row = row_of(&build).await?;
-            if !installed(&row) {
+            let build = named_or_picked(build, "Use which build?", usable).await?;
+            let (row, active) = row_of(&build).await?;
+            if active {
+                println!("{} already uses {build}.", row.row.spec.engine);
+                return Ok(());
+            }
+            if !row.row.installed {
                 bail!("{build} is not installed. Fetch it with `hearthd runtime install {build}`.");
             }
             println!("{} {}", out::good("✓"), activate(&row).await?);
@@ -57,7 +66,7 @@ pub async fn run(command: Command) -> Result<()> {
         }
         Command::Remove { build, yes } => {
             let build = named_or_picked(build, "Remove which build?", idle).await?;
-            let row = row_of(&build).await?;
+            let (row, _) = row_of(&build).await?;
             if !out::agreed(yes, &format!("Remove {build}?"))? {
                 return Ok(());
             }
@@ -76,29 +85,30 @@ pub async fn run(command: Command) -> Result<()> {
     }
 }
 
-pub fn installed(row: &Value) -> bool {
-    row["installed"].as_bool().unwrap_or_default()
-}
-
 /// Whether the row is the build its family uses.
-pub fn active(runtimes: &Value, row: &Value) -> bool {
-    text(&runtimes["selected"][text(&row["engine"])]) == name_of(row)
+fn active(runtimes: &Runtimes, row: &EngineListing) -> bool {
+    runtimes.selected.get(&row.row.spec.engine) == Some(&name_of(row))
 }
 
 /// A build this computer neither holds nor is fetching.
-pub fn installable(row: &Value) -> bool {
-    !installed(row) && !row["installing"].is_object()
+pub fn installable(row: &EngineListing) -> bool {
+    !row.row.installed && row.row.installing.is_none()
 }
 
 /// An installed build its family does not use: one to switch to, or to
 /// remove.
-pub fn idle(runtimes: &Value, row: &Value) -> bool {
-    installed(row) && !active(runtimes, row)
+pub fn idle(runtimes: &Runtimes, row: &EngineListing) -> bool {
+    row.row.installed && !active(runtimes, row)
+}
+
+/// An idle build this computer's hardware runs.
+pub fn usable(runtimes: &Runtimes, row: &EngineListing) -> bool {
+    idle(runtimes, row) && row.row.status.state == Compat::Compatible
 }
 
 /// Whether this computer holds the build, or is fetching it.
-pub fn carried(row: &Value) -> bool {
-    installed(row) || row["installing"].is_object()
+pub fn carried(row: &EngineListing) -> bool {
+    row.row.installed || row.row.installing.is_some()
 }
 
 /// The build the command line names, or the one a person picks from those
@@ -106,102 +116,88 @@ pub fn carried(row: &Value) -> bool {
 async fn named_or_picked(
     build: Option<String>,
     question: &str,
-    fits: impl Fn(&Value, &Value) -> bool,
+    fits: fn(&Runtimes, &EngineListing) -> bool,
 ) -> Result<String> {
     if let Some(build) = build {
         return Ok(build);
     }
-    let runtimes = get("/local/engines").await?;
-    let rows: Vec<&Value> = runtimes["engines"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let runtimes: Runtimes = get("/local/engines").await?;
+    let fitting: Vec<&EngineListing> = runtimes
+        .engines
+        .iter()
         .filter(|row| fits(&runtimes, row))
         .collect();
-    let labels: Vec<Vec<Vec<Span>>> = rows.iter().map(|row| cells(&runtimes, row)).collect();
-    let index = out::choose(
+    let picked = out::pick(
         question,
-        out::aligned(&labels),
+        &fitting,
+        |row| cells(&runtimes, row),
         "No runtime build on this computer fits.",
         "Name the build, as `hearthd runtime list --all` prints it.",
     )?;
-    Ok(name_of(rows[index]))
+    Ok(name_of(picked))
 }
 
 /// How `list` names a build, and what `install`, `use` and `remove` take:
 /// the row's name and the release it came from.
-pub fn name_of(row: &Value) -> String {
-    format!("{}@{}", text(&row["name"]), text(&row["build"]))
+pub fn name_of(row: &EngineListing) -> String {
+    selection_name(&row.row.spec)
 }
 
 pub const HEADINGS: [&str; 5] = ["BUILD", "FAMILY", "RUNS ON", "SIZE", "STATE"];
 
 /// A build's row: its name, family, framework, its size on disk or to
 /// fetch, and how its state reads.
-pub fn cells(runtimes: &Value, row: &Value) -> Vec<Vec<Span>> {
-    let installed = installed(row);
+pub fn cells(runtimes: &Runtimes, row: &EngineListing) -> Vec<Vec<Span>> {
+    let build = &row.row;
     let mut state = vec![if active(runtimes, row) {
         span("active", Tone::Good)
-    } else if row["installing"].is_object() {
-        let progress = &row["installing"];
-        let share = out::share(
-            progress["receivedBytes"].as_u64().unwrap_or_default(),
-            progress["totalBytes"].as_u64().unwrap_or_default(),
-        );
-        span(
-            format!("installing {} {share}%", out::bar(share, 10)),
-            Tone::Warn,
-        )
-    } else if installed {
+    } else if let Some(progress) = &build.installing {
+        out::progress("installing", progress.received_bytes, progress.total_bytes)
+    } else if build.installed {
         span("installed", Tone::Plain)
     } else {
         span("available", Tone::Dim)
     }];
     // Until a build is on disk nothing has surveyed it, so only an
     // installed row carries a verdict on this machine's hardware.
-    if installed && text(&row["status"]["state"]) != "compatible" {
-        state.push(span(
-            format!(" {}", camel_words(text(&row["status"]["state"]))),
-            Tone::Bad,
-        ));
+    if build.installed {
+        if let Some(reason) = &build.status.reason {
+            state.push(span(format!(" {reason}"), Tone::Bad));
+        }
     }
-    if row["unused"].as_bool().unwrap_or_default() {
+    if row.unused {
         state.push(span(" unused", Tone::Dim));
     }
-    if let Some(error) = row["installError"].as_str() {
+    if let Some(error) = &build.install_error {
         state.push(span(format!(" {error}"), Tone::Bad));
     }
-    let size = if installed {
-        row["installedBytes"].as_u64().unwrap_or_default()
+    let size = if build.installed {
+        row.installed_bytes
     } else {
-        row["fetchBytes"].as_u64().unwrap_or_default()
+        build.fetch_bytes
     };
     vec![
         cell(name_of(row)),
-        cell(text(&row["engine"])),
-        cell(text(&row["gpu"]["framework"])),
+        cell(build.spec.engine.clone()),
+        cell(build.spec.gpu.framework.clone()),
         cell(out::bytes(size)),
         state,
     ]
 }
 
 async fn list(all: bool, json: bool) -> Result<()> {
-    let runtimes = get("/local/engines").await?;
+    let runtimes: Runtimes = get("/local/engines").await?;
     if json {
         return print_json(&runtimes);
     }
-    let every: Vec<&Value> = runtimes["engines"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .collect();
-    let shown: Vec<Vec<Vec<Span>>> = every
+    let shown: Vec<Vec<Vec<Span>>> = runtimes
+        .engines
         .iter()
         .filter(|row| all || carried(row))
         .map(|row| cells(&runtimes, row))
         .collect();
     out::table(&HEADINGS, &shown);
-    let rest = every.len() - shown.len();
+    let rest = runtimes.engines.len() - shown.len();
     if rest > 0 {
         println!();
         println!(
@@ -214,87 +210,74 @@ async fn list(all: bool, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// A serialized verdict as a sentence: `noSupportedGpus` reads
-/// `no supported gpus`.
-fn camel_words(verdict: &str) -> String {
-    let mut words = String::new();
-    for c in verdict.chars() {
-        if c.is_ascii_uppercase() {
-            words.push(' ');
-            words.push(c.to_ascii_lowercase());
-        } else {
-            words.push(c);
-        }
-    }
-    words
-}
-
-/// The row a build name picks out, with the family it belongs to.
-async fn row_of(build: &str) -> Result<Value> {
-    let runtimes = get("/local/engines").await?;
-    runtimes["engines"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|row| name_of(row) == build)
-        .cloned()
+/// The row a build name picks out, and whether its family uses it.
+async fn row_of(build: &str) -> Result<(EngineListing, bool)> {
+    let mut runtimes: Runtimes = get("/local/engines").await?;
+    let index = runtimes
+        .engines
+        .iter()
+        .position(|row| name_of(row) == build)
         .ok_or_else(|| {
-            anyhow::anyhow!("No runtime build is named {build}. Run `hearthd runtime list`.")
-        })
+            anyhow!("No runtime build is named {build}. Run `hearthd runtime list --all`.")
+        })?;
+    let active = active(&runtimes, &runtimes.engines[index]);
+    Ok((runtimes.engines.swap_remove(index), active))
 }
 
 /// Starts fetching a build; its row carries the progress.
 pub async fn fetch(build: &str) -> Result<String> {
-    post("/local/engines/install", json!({ "name": build })).await?;
+    post::<IgnoredAny>("/local/engines/install", json!({ "name": build })).await?;
     Ok(format!("Installing {build}"))
 }
 
 async fn install(build: &str) -> Result<()> {
-    if installed(&row_of(build).await?) {
+    if row_of(build).await?.0.row.installed {
         println!("{build} is already installed.");
         return Ok(());
     }
     fetch(build).await?;
-    let mut meter = Meter::new();
+    let mut meter = Meter::default();
+    let outcome = follow(build, &mut meter).await;
+    meter.clear();
+    outcome?;
+    println!(
+        "{} Installed {build}. Use it with `hearthd runtime use {build}`.",
+        out::good("✓")
+    );
+    Ok(())
+}
+
+/// Draws a build's install until it is on disk, or fails.
+async fn follow(build: &str, meter: &mut Meter) -> Result<()> {
     loop {
         tokio::time::sleep(std::time::Duration::from_millis(700)).await;
-        let row = row_of(build).await?;
-        if let Some(error) = row["installError"].as_str() {
-            meter.clear();
+        let (row, _) = row_of(build).await?;
+        if let Some(error) = row.row.install_error {
             bail!("{error}");
         }
-        if installed(&row) {
-            meter.clear();
-            println!(
-                "{} Installed {build}. Use it with `hearthd runtime use {build}`.",
-                out::good("✓")
-            );
+        if row.row.installed {
             return Ok(());
         }
-        match row["installing"].as_object() {
-            Some(progress) => meter.draw(
-                build,
-                progress["receivedBytes"].as_u64().unwrap_or_default(),
-                progress["totalBytes"].as_u64().unwrap_or_default(),
-            ),
-            None => meter.message("Starting…"),
-        }
+        let Some(progress) = row.row.installing else {
+            bail!("The install stopped.");
+        };
+        meter.draw(build, progress.received_bytes, progress.total_bytes);
     }
 }
 
-pub async fn activate(row: &Value) -> Result<String> {
-    post(
+pub async fn activate(row: &EngineListing) -> Result<String> {
+    post::<IgnoredAny>(
         "/local/engines/select",
-        json!({ "engine": text(&row["engine"]), "name": name_of(row) }),
+        json!({ "engine": row.row.spec.engine, "name": name_of(row) }),
     )
     .await?;
-    Ok(format!("{} uses {}.", text(&row["engine"]), name_of(row)))
+    Ok(format!("{} uses {}.", row.row.spec.engine, name_of(row)))
 }
 
-pub async fn remove(row: &Value) -> Result<String> {
-    post(
+pub async fn remove(row: &EngineListing) -> Result<String> {
+    post::<IgnoredAny>(
         "/local/engines/remove",
-        json!({ "engine": text(&row["engine"]), "name": name_of(row) }),
+        json!({ "engine": row.row.spec.engine, "name": name_of(row) }),
     )
     .await?;
     Ok(format!("Removed {}", name_of(row)))
@@ -303,19 +286,13 @@ pub async fn remove(row: &Value) -> Result<String> {
 /// Reads every family's releases again: what was found, and each family
 /// whose releases could not be read.
 pub async fn check() -> Result<(String, Vec<String>)> {
-    let summary = post("/local/engines/refresh", Value::Null).await?;
-    let failures = summary["failures"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|failure| format!("{}: {}", text(&failure["engine"]), text(&failure["error"])))
-        .collect();
+    let summary: RefreshSummary = post("/local/engines/refresh", Value::Null).await?;
     Ok((
-        format!(
-            "{} builds, {} new.",
-            summary["total"].as_u64().unwrap_or_default(),
-            summary["added"].as_u64().unwrap_or_default()
-        ),
-        failures,
+        format!("{} builds, {} new.", summary.total, summary.added),
+        summary
+            .failures
+            .into_iter()
+            .map(|failure| format!("{}: {}", failure.engine, failure.error))
+            .collect(),
     ))
 }

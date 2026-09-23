@@ -55,7 +55,7 @@ pub struct HealthStatus {
     pub degraded: Option<bool>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineState {
     pub name: String,
@@ -65,7 +65,7 @@ pub struct EngineState {
     pub reason: Option<String>,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize)]
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EngineRunState {
     Running,

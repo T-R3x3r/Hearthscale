@@ -1,12 +1,15 @@
 //! The Hugging Face token a gated repository asks for. The daemon holds
-//! it in the operating system's keychain and answers no caller with it,
-//! so the command line and the dashboard set it and forget it.
+//! it and answers no caller with it, so the command line and the
+//! dashboard set it and forget it.
 
 use std::io::{IsTerminal, Read};
 
 use anyhow::Result;
 use clap::Subcommand;
-use serde_json::{json, Value};
+use serde::de::IgnoredAny;
+use serde_json::json;
+
+use hearthd::server::TokenHeld;
 
 use super::out;
 use super::{get, post};
@@ -23,7 +26,7 @@ pub enum Command {
 pub async fn run(command: Option<Command>) -> Result<()> {
     match command {
         None => {
-            if held(&get("/local/hf-token").await?) {
+            if get::<TokenHeld>("/local/hf-token").await?.stored {
                 println!("A Hugging Face token is saved for this computer.");
             } else {
                 println!("No Hugging Face token is saved. `hearthd huggingface set` saves one.");
@@ -41,20 +44,16 @@ pub async fn run(command: Option<Command>) -> Result<()> {
     }
 }
 
-pub fn held(state: &Value) -> bool {
-    state["stored"].as_bool().unwrap_or_default()
-}
-
 pub async fn hold(token: &str) -> Result<String> {
     if token.is_empty() {
         anyhow::bail!("No token was given.");
     }
-    post("/local/hf-token", json!({ "token": token })).await?;
+    post::<IgnoredAny>("/local/hf-token", json!({ "token": token })).await?;
     Ok("The token is saved for this computer.".to_owned())
 }
 
 pub async fn forget() -> Result<String> {
-    post("/local/hf-token", json!({ "token": "" })).await?;
+    post::<IgnoredAny>("/local/hf-token", json!({ "token": "" })).await?;
     Ok("The token is forgotten.".to_owned())
 }
 
