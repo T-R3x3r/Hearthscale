@@ -68,7 +68,7 @@ absent by default, and absence means "none", never a substitute value.
     "prompt": ["prompt/system.md"],   // static layers, files in the package
     "skills": ["skills"],             // folders of SKILL.md for this agent
     "tools": ["read", "write", "edit", "find", "bash", "generate", "delegate",
-              "find_capability", "call", "search", "save_draft"],   // core tools and own tools by name
+              "tool_search", "tool_describe", "tool_call", "search", "save_draft"],   // core tools and own tools by name
     "roots": ["home", "workspace"],   // the well-known roots the enable card discloses
     "budget": { "tokens": 2000000, "rounds": 200 },
     "sessions": "many", "projects": true
@@ -112,7 +112,7 @@ absent by default, and absence means "none", never a substitute value.
 ```
 
 No manifest field names another app for interoperation. An app reaches other
-apps only through the catalogue (`find_capability`, `call`) and through the
+apps only through the catalogue (the `tool_search`, `tool_describe`, `tool_call` bridge) and through the
 `sessions.create` namespace, both of which work with apps that did not exist
 when the manifest was written (D12). `recommends` names Marketplace ids only
 to offer installs; it grants nothing and routes nothing.
@@ -127,7 +127,7 @@ What changed against api 1 and why:
 - `agent.prompt`, `agent.skills`, `agent.tools`, `agent.roots` and
   `agent.budget` make an agent app declarative. `agent.tools` names core tools
   and the app's own tools; naming `bash` implies the sandboxed shell, naming
-  `call` implies `catalogue`, naming `delegate` implies `sessions.spawn`, so
+  `tool_call` implies `catalogue`, naming `delegate` implies `sessions.spawn`, so
   `uses` lists only backend namespaces. `agents` declares more agents (a
   triage agent and a drafting agent in a mail app); a session is created or
   spawned for a named agent, `delegate` may name one, and `agent.layer`
@@ -438,7 +438,7 @@ Every method a backend may call, with the namespace it needs from `uses`
 | `notify { title, body, session? }` | notifications | an OS notification prefixed with the app's name, through the surfaces |
 | `readers.register { format }` → disposer | readers | — |
 | `artifacts.publish { root, path }` | roots | an artifact id for `/artifacts/:id` |
-| `capabilities.find { query }`, `capabilities.call { app, name, input }` | catalogue | the bus, with this app as the caller |
+| `capabilities.search { queries, limit? }`, `capabilities.describe { names }`, `capabilities.call { name, input }` | catalogue | the same bridge a backend uses over the bus and the connectors, with this app as the caller |
 | `apps.list`, `projects.list { app }`, `models.for { app }` | — / a `sessions.create` grant covering that app / the same | enabled apps with capability names and whether each has an agent; another app's projects and card, so the creator of a session there can file and model it |
 | `tool.progress { callId, output }` | — | a `run.output` frame |
 
@@ -487,7 +487,7 @@ the daemon with the realm token:
 | `assets.get/put`, `files.read(root, path, range)` | `/assets…`, `/roots/:handle/file` |
 | `roots.list`, `roots.request` | `GET /grants` (R); `request` opens the shell's picker, and the pick is a `local` act by the person that adds the grant |
 | `models.complete`, `jobs.*` | the R-scoped model routes |
-| `capabilities.call(app, name, input)` | `POST /capabilities/:app/:name/call` with this app as the caller |
+| `capabilities.call(name, input)` | `POST /capabilities/:app/:name/call` with this app as the caller |
 | `storage.get/set` (local), `storage.remote.get/set` | `localStorage` on the partition; `/apps/:id/store/:key` |
 | `open({ session } | { url } | { view, key })` | shell IPC; `url` must be `https:` and needs user activation |
 | `terminals.open/write/resize/close`, `terminals.stream` | the `/terminals…` routes, only for an app that holds a `terminal` right on the folder (a `local` card); the shell process stays the core's, the plugin renders it |

@@ -156,9 +156,15 @@ New. Owns the capability index and the bus.
   the summary, no schema. Descriptions of installed capabilities are clipped
   to 400 characters, as connectors' are. Dev-linked apps are indexed only
   for the developer's own machine.
-- `find.ts`: `find_capability(query)`: ranked text match over titles and
-  summaries, at most twenty results, each marked installed or suggested.
-- `call.ts`: `call(app, name, input)` from a session: resolves the provider,
+- `search.ts`: the catalogue's BM25 index with stemming over the tool name,
+  its source, its description and its parameter names; an exact tool name
+  always matches; a query with no match answers the list of sources, never an
+  empty result; five results by default, twenty-five at most; a Marketplace
+  entry that is not installed is marked suggested. The catalogue is rebuilt
+  at every prompt assembly from the tools the session may reach, and
+  re-indexed on `list_changed` and on the `connector.tools` card.
+- `call.ts`: `tool_call` from a session: resolves the provider by the tool's
+  source name,
   applies the ladder with the chain `[caller, provider]` at the stricter
   level (a `capability` grant with a matching pin silences a non-mutating,
   non-outbound call at Supervised; a mutating or outbound call asks per call
@@ -318,9 +324,10 @@ definition, its gate facts and its body.
 - `generate { kind, input }`: over jobs; the result is an asset with a small
   preview for the person.
 - `delegate`: over `children.ts`.
-- `find_capability`, `call`: over the bus for other apps' capabilities and
-  over the connector supervisor for connector tools; the only way an agent
-  reaches either; only for agents that name them.
+- `tool_search`, `tool_describe`, `tool_call`: the bridge to every deferred
+  tool, over the bus for other apps' capabilities and over the connector
+  supervisor for connector tools; the only way an agent reaches either; only
+  for agents that name them.
 
 Definition cost is measured as today (`packages/platform/src/harness.ts`,
 inventory) and shown on the harness view; no policy withholds a tool from a
@@ -329,23 +336,40 @@ turn with the numbers, because nothing else can be done (D13).
 
 ### Deferred tools
 
-The `tools` array a model sees holds only the core tools the agent names and
-the app's own tools, so the prompt prefix stays fixed and cached across
-rounds (a change to `tools` re-runs the whole prompt on llama.cpp's chat
-templates, report). Every other callable is **deferred**: connector tools
-and other apps' offered capabilities never enter the array. The model sees
-them as one index line each in a session prompt layer, `source.tool — first
-sentence`, at most 80 characters, under a budget of 3% of the window capped
-at 2 000 tokens, shortened source by source when it does not fit, and
-reaches them through two fixed tools: `find_capability(query)` answers up to
-twenty entries with the full input schema of each, and `call(source, name,
-input)` invokes one. The core validates the input against the schema before
-the ladder sees it. A found schema lands in the history as a tool result and
-stays there until compaction; the manifest declares nothing (P34). This is
-the pattern Hermes and OpenClaw run on local models and the one the MCP
-client guidance recommends for hosts; Anthropic's server-side deferral is
-the same idea done inside the API (report, deferred tools). Cards and the
-transcript show the real tool name, never `call`.
+This is Hermes Agent's tool-search design, taken as it is (report, deferred
+tools; P34). The `tools` array a model sees holds only the core tools the
+agent names, the app's own tools and three bridge tools, so the prompt
+prefix stays fixed and cached across rounds (a change to `tools` re-runs
+the whole prompt on llama.cpp's chat templates). Every other callable is
+**deferred**: connector tools and other apps' offered capabilities never
+enter the array.
+
+- **The listing.** A prompt layer lists every deferred tool as one line,
+  `source.tool — first sentence of its description`, at most 60 characters,
+  grouped by source, under a budget of `min(5% of the window, 4 000 tokens)`.
+  When it does not fit, the listing degrades in steps: names only, then per
+  source `name (N tools) — its one-line purpose`. Without a listing a model
+  does not search for what it cannot see (Hermes measured this).
+- **The bridge.** `tool_search({ queries, limit? })` answers names and one
+  line each, five by default and twenty-five at most, from a BM25 index
+  with stemming over name, source, description and parameter names; an
+  exact tool name always matches; no match answers the available sources.
+  `tool_describe({ names })` answers the full JSON schemas as a tool
+  result, which stays in the history until compaction. `tool_call({ calls:
+  [{ name, arguments }] })` invokes; the core validates each `arguments`
+  against the described schema before the ladder sees the call and returns
+  the validation words on failure.
+- **The catalogue** is rebuilt at every prompt assembly from the tools the
+  session may reach, so the bridge can never name an ungranted tool, and it
+  is re-indexed on a connector's `list_changed` and on the `connector.tools`
+  card.
+- **The ladder, the cards and the transcript** run on the underlying tool
+  name, never on `tool_call`; a describe shows as a quiet row "Loaded
+  tool: github.create_issue"; the harness view shows the listing's cost, the
+  eager and deferred counts and the loaded tools.
+- **The manifest declares nothing.** The platform decides by the window
+  budget, and a tool author controls the index line through the first
+  sentence of the description.
 
 ## consent/
 
@@ -412,7 +436,7 @@ and 403 `insufficient_scope` to `needs_auth`, the epoch guard, the
 400-character description clip, pins by description hash with the bulk
 `connector.tools` card, the first tool set pinned without a card, off switches
 across reconnects, `<connector>_<tool>` names in the index and on cards
-(the tools themselves are deferred behind `find_capability` and `call`),
+(the tools themselves are deferred behind the bridge),
 only `readOnlyHint` lowers
 `mutating`, every connector tool outbound, the bearer never logged, progress
 resets the timeout, the 50 000-character spill; the OAuth relay with

@@ -49,7 +49,7 @@ apps/
       session/      Log store, index, sequence, state, turn runtime, prompt
                     composition, compaction, budgets, child sessions, assets, skills.
       tools/        Core tools: read, write, edit, find, bash, generate, delegate,
-                    find_capability, call.
+                    tool_search, tool_describe, tool_call.
       consent/      The broker, the ladder, asks, the judge, the reviewer.
       connectors/   MCP supervisor, OAuth relay, pins, per-app grants.
       market/       Registry fetch, install of packages and connectors, updates.
@@ -94,7 +94,7 @@ smallest working product first and add a layer the moment something needs it.
 | **L2 Environments and resources** | `env`, `session/assets`, `session/roots` | Environments and what they enforce, roots as mounts, the per-app network policy and socket relay, content-addressed assets, secrets. |
 | **L3 Model API** | `models` | `complete` on the app's card, streaming and cancellable, per app principal; `jobs.*` for every non-text kind. |
 | **L4 Session runtime** | `session`, `tools`, `consent`, `connectors`, `projects`, `readers` | Agent definitions from the manifest, sessions as a state machine, the typed log with sequence resume, `requires_action`, interrupt and steer, child sessions and sessions one app starts in another, compaction, skills, budgets, the reviewer on the utility card. |
-| **L5 Catalogue and bus** | `capabilities`, `market`, `apps` | The capability index, `find_capability`, routed `call` with the caller chain, install suggestions, structured results, views. |
+| **L5 Catalogue and bus** | `capabilities`, `market`, `apps` | The capability index, the `tool_search`, `tool_describe` and `tool_call` bridge, routed calls with the caller chain, install suggestions, structured results, views. |
 | **L6 Surfaces** | `surfaces`, desktop, CLI, `packages/client`, `packages/ui` | The API and event stream, `<Chat>`, the desktop shell, later remote surfaces and the system-input helper. |
 
 ## 4. Principals and authority

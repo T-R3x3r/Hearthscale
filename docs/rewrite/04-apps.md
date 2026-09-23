@@ -44,13 +44,13 @@ The smallest agent app is five required fields plus an `agent` block:
 With one own tool it adds a `tools` entry and a `backend.js` that exports
 `tools: { greet(input) { … } }`.
 
-**Ash** becomes `app.json` plus `prompt/*.md`. It names `find_capability`,
-`call`, `generate`, `delegate` and the file and shell tools; `home` and
+**Ash** becomes `app.json` plus `prompt/*.md`. It names the `tool_search`,
+`tool_describe` and `tool_call` bridge, `generate`, `delegate` and the file and shell tools; `home` and
 `workspace` as roots; `browser` and `schedules` in `recommends`. Its own
 `delegate` tool (replaced by the core's), its fence and artifact prompt
 text, its root selection by label and its `create_image` are gone
 (inventory, and the owner's request); an image is `generate` on the `image`
-role, and when no card holds that role `find_capability` offers an installed
+role, and when no card holds that role `tool_search` offers an installed
 image app or suggests one from the Marketplace. Ash names `delegate` for
 every card; whether a small model delegates well is Ash's concern, not the
 platform's (D13). Ash's manifest grows with the slices: `agent.tools` names
@@ -103,16 +103,17 @@ id is in code.
 An app's `capabilities` are what other apps may use. The core indexes them
 across installed apps and Marketplace listings. From a session:
 
-1. The agent calls `find_capability("send an email")`. The core answers up to
-   twenty entries with `app`, `name`, `installed`, `title` and a summary; a
-   listing that is not installed carries no schema and no long description,
-   and every text is untrusted data.
-2. If the app is not installed, the agent may call `call` with the suggested
+1. The agent sees the offered capability in its listing, or calls
+   `tool_search("send an email")` and gets names and one line each; a
+   Marketplace entry that is not installed is marked suggested, carries no
+   schema and no long description, and every text is untrusted data.
+   `tool_describe` gives the schema of the one it picks.
+2. If the app is not installed, the agent may `tool_call` the suggested
    entry; the core answers "not installed" and emits a `suggestion` the shell
    draws as a chip beside the turn, at every level. Accepting the chip is a
    `local` act that installs and shows the enable card. The turn continues
    without the app.
-3. `call(app, name, input)` goes through the ladder with the chain
+3. `tool_call` goes through the ladder with the chain
    `[caller, provider]` at the stricter level (`03-runtime.md`, the consent
    table). The provider's host executes `tool.execute` with a `CallContext`
    that names the chain; a nested call adds a hop and needs its own grant.
@@ -123,7 +124,7 @@ across installed apps and Marketplace listings. From a session:
    `view` set, and the chat renders the provider's view inline (section 5)
    or, without a view, the content.
 
-The reverse holds by symmetry: any agent app that names `call` may use Ash's
+The reverse holds by symmetry: any agent app that names the bridge may use Ash's
 capabilities if Ash offers any. Tool names on the wire are `app:<id>/<name>`;
 the model sees `<id>_<name>`; `_` is forbidden in app and connector ids so
 the name splits at the first `_`, and a collision with a core tool name
@@ -139,7 +140,7 @@ is reused. An app's own tools are never a connector; they are capabilities
 (**critique**: two consent paths to one body). The first use asks once per
 app at Supervised and pins the tool set. A connector's tools reach an agent
 as index lines named `<connector>_<tool>`, found and called through the
-same two fixed tools as other apps' capabilities, so a connector with sixty
+same bridge as other apps' capabilities, so a connector with sixty
 tools costs a small model sixty short lines, not sixty schemas
 (`03-runtime.md`, "Deferred tools").
 
@@ -201,7 +202,7 @@ is reachable inside the fence, and the docs say so.
 
 | App | Manifest needs | Channel and routes | Status at the merge |
 |---|---|---|---|
-| **Ash** | agent block, roots `home` and `workspace`, `find_capability`, `call`, `generate`, `delegate` | none beyond the core tools | complete |
+| **Ash** | agent block, roots `home` and `workspace`, the bridge, `generate`, `delegate` | none beyond the core tools | complete |
 | **Mail client** | `network` with the IMAP and SMTP hosts, `lifetime: service`, `tools` search, save_draft, send with the last two mutating, `capabilities.tools` and a `message-list` view, `uses` secrets, oauth, sessions; a `triage` agent under `agents` beside the drafting agent | `net.connect` for IMAP and SMTP, `oauth.login` for XOAUTH2, `sessions.create` on new mail, `store` for the local index, `notify`; the view's `ui/call` to open a message | buildable after slice 6 (sockets from slice 3, the service lifetime and `agents` from slice 5, `oauth.login` from slice 6), complete after slice 7 (its view) |
 | **Photo editor** | `models.image required`, own window, roots | `roots.request` from the realm, `assets.import` of a 300 MB file by handle, `GET /roots/:handle/file` with `Range`, `jobs.submit { image }` from the realm, `fs.export` to save | complete after slice 4 for generation; inpainting waits on hearthd's render route serving an init image and a mask |
 | **Plugin with skills, plus a connector in the same repository** | `capabilities.skills`; a `connectors/pdf-tools/` folder beside it with `connector.json` and a JavaScript entry; `recommends: ["pdf-tools"]` | none | complete after slice 6; `npx` and `uvx` entries are refused by the scan and the docs say why |

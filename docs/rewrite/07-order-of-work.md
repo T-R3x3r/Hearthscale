@@ -163,14 +163,16 @@ onboarding; the api's connector branch and `pack` over `connectors/*`; the
 Browser plugin rewritten in its own repository on `surface.command`; the
 Schedules app rewritten in its own repository on the bus, `sessions.create`,
 `projects.list`, `models.for` and the service lifetime; Ash
-release 5 naming `find_capability` and `call`, installed from the local
+release 5 naming the bridge, installed from the local
 catalogue; the Connectors page and the Marketplace view on the client.
 
 **Check:** an http connector signs in through the relay and its tools reach
-Ash after the first-use card as index lines, Ash finds one with
-`find_capability`, calls it, and the card names the real tool; on a small
-card with a connector of sixty tools the harness view shows the index under
-its budget and the `tools` array unchanged between rounds; a stdio connector from a repository's
+Ash after the first-use card as listing lines, Ash finds one with
+`tool_search`, loads it with `tool_describe`, calls it, and the card names
+the real tool; an exact name query hits without a search; on a small card
+with a connector of sixty tools the listing degrades to names and then to
+per-source counts within its budget, and the `tools` array stays unchanged
+between rounds; a stdio connector from a repository's
 `connectors/` folder installs, runs in its own environment with the
 `endpoints` it declares, and on a machine where the fence cannot run it
 shows "unavailable" with the reason; a new tool on reconnect raises the bulk
