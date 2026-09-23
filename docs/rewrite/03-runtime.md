@@ -115,8 +115,8 @@ Carried over (inventory, `apps.ts`, `host-rpc.ts`): a folder that appears is
 an `api` mismatch gives two messages; an unparseable folder becomes a
 placeholder record with an error; a subset change in facts applies at once
 and an addition parks the app in `needs-review` and stops its host; enable
-mints the roots the manifest names, creates the workspace, attaches
-recommended connectors once and logs; disable keeps facts; revoke drops
+mints the roots the manifest names and the `sessions.create` grants for the
+installed targets of `starts`, creates the workspace and logs; disable keeps facts; revoke drops
 grants and keeps attachments; leftovers are derived, listed, and removed only
 on request; dev-link needs the `--dev` switch on `serve`, is enabled at once
 with an `app.dev` ask once per path, is exempt from quarantine, and is shown
@@ -243,7 +243,7 @@ roots and skills.
 - `state.ts`: derives `status` and `stopReason` from the log.
 - `turn.ts`: the loop, carried over from `loop.ts` and the driver half of
   `server.ts` (inventory): model resolution before the first token with a
-  visible `refused` stop; the unattended refusal for timer turns; `turn.started`
+  visible `refused` stop; `turn.started`
   before the first token; the tool budget admission per round with the
   visible refusal; prompt and tool set resolved at the turn boundary, never
   mid-stream; prompt, then compaction with the utility card, then model view;
@@ -273,7 +273,7 @@ roots and skills.
   stopping a fold.
 - `budget.ts`: per-session tokens and rounds from the manifest, the session's
   `budget` entry, `user.budget` (lower from any surface, raise only `local`).
-- `children.ts`: `delegate { app?, title?, message }` with depth one and
+- `children.ts`: `delegate { app?, agent?, title?, message }` with depth one and
   fan-out four counting running children only, child asks cross-posted to the
   parent transcript, `sessions.wait`; and `sessions.create` in another app
   under a `sessions.create` grant, which starts a top-level session there
@@ -361,21 +361,23 @@ daemon's port or run `hearthscale` where no fence is enforced.
 | `sandbox.violation` | card | refused with the reason | refused with the reason |
 | `origin` (a browser read on an authenticated origin) | card; yes mints `origin` | review | runs |
 | `sessions.spawn` (a child in another app) | card; yes mints | review | runs |
-| `sessions.create` (a conversation in another app) | card at every level, because it is raised from the person's install confirm or Settings, not from a turn; a turn without the grant is refused with the reason | same | same |
 | `terminal` | card at every level: it opens a person's shell, raised only by a `local` call, never by a tool | same | same |
 | `connector.tools` (new or changed tools on reconnect) | card at every level: it widens what a connector may offer and is answered by the person from Settings, never inside a turn; until answered the new tools are absent | same | same |
 | `connector.login` | card at every level, from Settings | same | same |
 | `app.dev` | card at every level, from the CLI | same | same |
-| `app:<id>/<kind>` | drawn as an app question in the transcript, in the app's own style; no grant | same, because it is a question the app asks, not a permission card (O11) | same |
+| `app:<id>/<kind>` | drawn as an app question in the transcript, in the app's own style; no grant | O11 | O11 |
 
 `terminal`, `connector.tools`, `connector.login` and `app.dev` are not
 tool-call cards: they are person-initiated acts outside a turn, so decided
-rule 5 does not apply to them. An app question (the Browser's handoff) is
-the app asking the person something during its own work; it never widens
+rule 5 does not apply to them. `sessions.create` grants come from enable
+cards, never from a turn (`01-architecture.md` 4.4); a turn that lacks one
+is refused with the reason. An app question (the Browser's handoff) is the
+app asking the person something during its own work; it never widens
 authority, and whether it may appear at Auto and Full access is O11.
-Everything else a turn raises follows the first six rows. A turn in a
+Everything else a turn raises follows the first five rows. A turn in a
 session no person started whose call needs a card while no surface is
-attached parks in `requires_action` until a surface attaches.
+attached parks in `requires_action` until a surface attaches; a parked ask
+has no deadline.
 
 ## connectors/
 
@@ -413,10 +415,14 @@ https-only artifacts, the api-major check with two messages, reserved ids,
 the busy guard, the streamed and hashed download stopped at the declared
 size, the filtered unzip, the manifest-versus-listing check including the
 facts, the stage-and-swap with the Windows retry, ENOSPC as `storage.full`,
-install phases as events, connector install as consent, theme entries refused
-at the daemon. New: install suggestions; recoverable adoption when a model
+install phases as events, a connector install as consent, theme entries
+refused at the daemon. New: a stdio connector entry is downloaded, hashed
+and unpacked into `connectors/<id>/` by the same path as a package; an
+installed connector is reused by id; a package's `recommends` and `starts`
+are offered on the install confirm; recoverable adoption when a model
 requirement cannot be met by leaving the app `found` with the reason; the
-listing's `capabilities` summary.
+listing's `capabilities` summary; the catalogue's `recommendedAtFirstRun`
+field that the onboarding reads, so no app id is in code.
 
 ## projects/, readers/
 
@@ -432,12 +438,25 @@ There is no scheduler in the platform (D10). The behaviours of today's
 backlog replay, one fire at a time per trigger, fifty runs kept, a named
 trigger keeping its session across restarts, a sleep-and-wake check, a fire
 skipped while the target session runs, notifying by a per-schedule setting)
-are the Schedules app's design, carried into its own repository. What the
-platform gives it is generic: a `service` lifetime so its timers run with no
-window, `sessions.create` on the apps it schedules, `projects.list` and
-`models.for` on those apps, `session.finished` back, `extensions` for the
-suggestions other apps declare in `extends.schedules`, and its own offered
-capabilities (`create`, `suggest`, `list`) that any agent calls over the bus.
+and its `croner` dependency are the Schedules app's design, carried into its
+own repository. What the platform gives it is generic: a `service` lifetime
+so its timers run with no window, `sessions.create` on the apps it schedules,
+`projects.list` and `models.for` on those apps, `session.finished` back,
+`extensions` for the suggestions other apps declare in `extends.schedules`,
+and its own offered capabilities (`create`, `suggest`, `list`) that any agent
+calls over the bus.
+
+## surface/
+
+New. An app's tool body may drive a tab on the session's executor surface
+through `surface.command { op, args }` with a fixed command set in the
+contract (`open`, `navigate`, `evaluate`, `screenshot`, `show`, `close`); the
+core routes the command to **one** executor surface per session as a
+`surface.command` frame and accepts the answer only from that surface. The
+answer carries the page's origin and whether it was authenticated, which the
+body places in the tool result's `origins`. A body whose tool is not
+declared `outbound` cannot call it. A session whose executor is gone parks
+in `requires_action`. Nothing here names an app.
 
 ## surfaces/
 
@@ -457,6 +476,6 @@ coalescing, a 5000-line ring; `/fs/list` hidden-file detection through
 root-set guard that raises a `root` ask so a retry succeeds; `git` spawned
 directly with a 10 s wall and tree kill; attachments as assets, with a
 non-image attachment from the composer adding a session-scoped `fs.read`
-grant that expires with the session; the `Host` allowlist; executor
-commands routed to the session's executor surface for any tool declared
-`executor: 'surface'`, and their results accepted only from that surface.
+grant that expires with the session; the `Host` allowlist; surface commands
+routed to the session's executor surface and their results accepted only
+from that surface.

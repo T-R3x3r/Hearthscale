@@ -22,8 +22,9 @@ The desktop's look is final. What changes is how it talks to the platform.
   stream per window with `after` and resync handling.
 - The OAuth loopback listener stays in main and calls the client package.
 - The Windows sandbox setup becomes a call to `POST /sandbox/setup`; the
-  headless browser windows, the tray, the Server supervision and the
-  `hs:browser-authenticated` probe stay.
+  tray and the Server supervision stay. The headless browser windows and the
+  authentication probe become the executor of the contract's surface
+  command set for any app, with no app named.
 - `@hearthscale/platform` imports are replaced by `@hearthscale/client` and
   two helpers moved into the desktop: the data-root path and the inference
   token reader (`server-app.ts:13`, inventory). `@napi-rs/keyring` stays a
@@ -39,9 +40,14 @@ The desktop's look is final. What changes is how it talks to the platform.
 - `<Chat>` in `packages/ui` replaces the transcript and composer inside
   `ChatView.tsx` in slice 1, driven by the client's event iterator and the new
   entry types (`Content[]`, `view`, `origin`, `agent.part` used on reload,
-  `budget.reached`, `reasoning` parts). The ask cards, the subagent strip and
-  the model picker stay in the desktop shell and are rewritten against the
-  new shapes when their slice lands.
+  `budget.reached`, `reasoning` parts). Tool lines take their words from the
+  tool's `title` in the manifest, so the word table keyed on the `browser_`
+  prefix goes (D9). The ask cards, the subagent strip and the model picker
+  stay in the desktop shell and are rewritten against the new shapes when
+  their slice lands; the `schedule` card goes with the `schedule` right.
+- The docs button reads "Ask" followed by the selected app's name, not a
+  fixed app; `contributes.main` has no default kind; a plugin's Help opens
+  the apps page.
 - Ask cards: one component per kind over the `AskKind` union, drawn in the
   shell's own region wherever the person is (today only inside the chat,
   inventory), with `GET /asks` at boot and on resync so no card is lost, and
@@ -49,18 +55,31 @@ The desktop's look is final. What changes is how it talks to the platform.
 - The event stream passes `hello.seq` as the first `after`.
 - Settings pages: Providers gains the role per kind; the App page shows the
   environment kind and enforcement, the offered capabilities, the views it
-  hosts, the memory roots, and loses the inference-slot section; Permissions
+  hosts, the memory roots, the apps it may start conversations in, and loses
+  the inference-slot section, the Publishes section and the publisher
+  lookups; the enable card and the install confirm draw `recommends` and
+  `starts` with a toggle each and lose the scheduler, heartbeat, addons and
+  worker words; Permissions
   lists every right including `sessions.create` and `origin`, listens to
   `grant.changed`, and gets the quarantine Enable control; Connectors listens
-  to `connector.changed` instead of polling and the install form sets
-  `endpoints`; every page reads the one error shape and shows refusals.
-- The Marketplace view learns the suggestion chip and the environment word.
+  to `connector.changed` instead of polling, shows which apps use each
+  connector and marks the unused ones, loses the "published by an app"
+  group and mark, and the install form sets `endpoints`; every page reads
+  the one error shape and shows refusals.
+- The Marketplace view learns the suggestion chip, the environment word,
+  connector entries with a repository, and the install confirm's toggles.
 - The right panel keeps browser, files, diff and terminal over the renamed
   routes; the terminal re-attach no longer rewrites history on every grant
   change (inventory defect).
-- The browser driver keeps its protocol, with the single-executor rule and
-  the visible handoff.
-- Onboarding reads `/models/device` for the tier models.
+- The browser driver becomes the executor of surface commands for any app:
+  its op table stays, its name check and its `callApp('browser', …)` answer
+  go, one executor per session, the visible handoff.
+- Onboarding reads `/models/device` for the tier models and the catalogue's
+  `recommendedAtFirstRun` entries for what to offer; no app id in code.
+- The update dialog's sentence about scheduled turns goes; the stale
+  comments the orphan sweep lists (`main/index.ts:47-50, 779-780`,
+  `Shell.tsx:433-434, 2208-2212`, `EnableCard.tsx:71-73`, `App.tsx:171`) go
+  with their code.
 
 ## 2. The CLI
 
@@ -74,8 +93,8 @@ Commands, in the window's words:
 | `doctor` | as today with real token costs from the daemon, plus the environment kinds and what each enforces | client |
 | `logs [app]` | as today | reads files |
 | `authority` | tails the authority log | client |
-| `dev [dir]` | builds and dev-links, answers the `app.dev` ask | client |
-| `pack [dir]`, `publish [dir]` | as today on the new manifest; `pack` prints the consent facts | alone |
+| `dev [dir]` | builds and dev-links, answers the `app.dev` ask; copies `views/` | client |
+| `pack [dir]`, `publish [dir]` | on the new manifest; a repository's direct children, `plugins/*` and `connectors/*` are packed each into `<id>-<tag>.zip` under one version; `pack` prints the consent facts | alone |
 | `pair`, `unpair` | slice 9 | client |
 | `account [link|unlink|cancel]` | as today plus cancel | client |
 | `connector login <id>` | as today | client |
@@ -93,16 +112,28 @@ the inventory's "rewrite" list is replaced, not edited: `developers/index`,
 `start/setup`, `start/first-app`, `start/workflow`, `apps/index`, `apps/manifest`,
 `apps/agent`, `apps/tools`, `apps/permissions`, `apps/storage`, `apps/ui`,
 `apps/models`, `extensions/plugins`, `reference/cli`, `reference/client`,
-`reference/context`. New pages: `apps/capabilities` (the bus), `apps/views`,
-`apps/environment` (kinds, enforcement, services, network, sockets, what an
-app cannot be), `apps/roots` (home, workspace, project, memory), `apps/jobs`,
-`reference/bridge` (the realm and view bridges). The pages the inventory marks
-"check" are read once against the finished product and corrected; the two
-contradictions it found (dev-link enable, install enable) are fixed. The
-anchors the desktop's Help map names (`device`, `plugins`, `level`, `sandbox`)
-are kept, and `docs-dates.mjs` runs after the pages change. `app.schema.json`
-is generated into `packages/app` and into `apps/landing` so its `$id` answers
-(backlog).
+`reference/context`, and also `extensions/connectors`, `publish/index`,
+`publish/packaging`, `publish/verified-source` (connectors from a
+repository, `environment.network`, the `connectors/` layout). New pages:
+`apps/capabilities` (the bus), `apps/views`, `apps/environment` (kinds,
+enforcement, services, network, sockets, what an app cannot be),
+`apps/roots` (home, workspace, project, memory), `apps/jobs`,
+`apps/sessions` (starting conversations in another app), `reference/bridge`
+(the realm and view bridges), `reference/surface` (the surface command set).
+On the app side, `app/use/schedules` is deleted (it documents a Marketplace
+app; that app's repository documents it), and `app/use/browser`,
+`app/use/apps`, `app/use/panels`, `app/extend/connectors`,
+`app/settings/permissions`, `app/settings/troubleshooting`, `app/index`,
+`app/use/conversations` and `marketplace/index` are rewritten where they
+describe built-in apps, app-published connectors or platform schedules,
+with their screenshots retaken. The other pages the inventory marks "check"
+are read once against the finished product. The anchors the desktop's Help
+map names (`device`, `plugins`, `level`, `sandbox`) are kept; the `plugins`
+anchor now documents plugins as Marketplace packages. `docs-dates.mjs`
+reruns after the pages change (it writes the untracked `last-updated.json`).
+`app.schema.json` is generated into `packages/app` and into `apps/landing`
+so its `$id` answers (backlog). The root `README.md` and
+`apps/desktop/README.md` are rewritten for the headless daemon.
 
 ## 4. Release and staging
 
@@ -110,17 +141,29 @@ is generated into `packages/app` and into `apps/landing` so its `$id` answers
   `apps/desktop/resources/hearthp/hearthp.mjs`, with `web-tree-sitter` and
   `tree-sitter-bash` external (today bundled by mistake, inventory), and
   stages `host/`, `data/` (the registry seed and the model table) and
-  `packages/ui/dist` beside it. `link-resources.mjs` links that one folder;
-  `stage-resources.mjs` drops its platform half. The `bundled/` folder and
-  its workspace members are deleted.
-- `electron-builder`: `extraResources` for `hearthp/` only; the platform's
-  native dependencies leave `apps/desktop/package.json` except the keyring;
-  `asarUnpack` shrinks to the desktop's own natives; the `@number0` copy moves
-  under `hearthp/`.
+  `packages/ui/dist` beside it. `link-resources.mjs` links that one folder
+  (its `bundled` link goes in slice 0, its `platform/host` link in slice 1);
+  `stage-resources.mjs` keeps only its inference copies and drops the
+  import of the link script.
+- In slice 0: the `bundled/*/ui` workspace member, its lockfile importer,
+  the `bundled` lines in `eslint.config.js`, `.gitignore`, `.dockerignore`
+  and `.design-sync/NOTES.md`, the `@hearthscale/schedules-ui` build steps in
+  `release.yml`, `tools/release/package.mjs` and the desktop's `dev` script,
+  the `bundled` extraResources entry, and the `bundled/` layout row in
+  `CLAUDE.md` and `AGENTS.md` all go with the folder; the eslint CommonJS
+  block points at `apps/hearthp/host/*.cjs`; `tools/seed-registry.mjs`
+  writes `apps/hearthp/data/registry.json`.
+- `electron-builder`: the platform's and bundled `extraResources` entries
+  leave (`host`, `bundled`, `@number0`, `app.asar.unpacked/hearthp`) and one
+  `hearthp/` entry carries the daemon, its host scripts, its data and the
+  ui copy; icons, tray, notices, themes, fonts and inference stay; the
+  platform's native dependencies leave `apps/desktop/package.json` except the
+  keyring; `asarUnpack` shrinks to the desktop's own natives.
 - `stamp-version.mjs` stamps `apps/hearthp` and `packages/contract`.
-- `release.yml` read-back checks `hearthp/hearthp.mjs`, all three host
-  entries, the iroh binding, `data/registry.json`, `data/model-table.json`
-  and the `ui/` folder.
+- `release.yml` read-back drops the `bundled/schedules/*`, `host/*` and
+  `cli.mjs` entries and checks `hearthp/hearthp.mjs`, all three host entries
+  under `hearthp/host`, the iroh binding, `data/registry.json`,
+  `data/model-table.json` and the `ui/` folder.
 - The AppArmor profile on Linux follows the AppImage as today; the Windows
   `bin/hearthscale.cmd` shim runs `hearthp.mjs`.
 - `apps/landing/scripts/seed-demo.ts`, which imports platform sources today,
@@ -130,14 +173,27 @@ is generated into `packages/app` and into `apps/landing` so its `$id` answers
 
 ## 5. The api and the site
 
-`apps/api` imports `parseManifest` and `consentFacts` from the contract in
-slice 0, so the workspace typechecks from the first commit. The scan reads
-`environment.network` where it read `disclosures.network`, emits the
-listing's `capabilities` summary, lists a repository's `connectors/<id>/`
-folders as connector entries with their own artifacts under verified source,
-refuses a stdio connector whose entry is not JavaScript, honours a plugin's
-`requires` on install, and re-runs over every listed package when the
-contract's major changes; listings on api 1 are delisted with a notice,
-because the installer compares facts byte for byte. `packages/ui/src/market/facts.ts`
-renders the new fact strings. The registry seed `apps/hearthp/data/registry.json`
-is regenerated after the rescan. Nothing else on the site changes.
+`apps/api` imports `parseManifest`, `consentFacts` and `isPlugin` (a
+package with no `contributes.main`) from the contract in slice 0, so the
+workspace typechecks from the first commit. In slice 3 the scan reads
+`environment.network` where it read `disclosures.network`, drops the rule
+that an archive must hold `backend.js` or `ui.js` (a manifest-only agent
+app is valid), emits the listing's `capabilities` summary, gains a connector
+branch that lists a repository's `connectors/<id>/` folders (found by
+`connector.json` as packages are found by `app.json`) as connector entries
+with the artifact fields of a package (url, sha256, bytes, version,
+repository, icon) under verified source, refuses a stdio connector whose
+entry is not a JavaScript file that requires only `@modelcontextprotocol/sdk`
+and Node, and re-runs over every listed package when the contract's major
+changes; listings on api 1 are delisted with a notice, because the installer
+compares facts byte for byte. The admin route that writes an http connector
+row stays for connectors with no repository. The catalogue gains
+`recommendedAtFirstRun` on entries, set by an admin. `MarketConnectorEntry`
+gains the artifact fields and `ConnectorConfig` moves to `session.ts`; the
+db comment that a connector has no repository and no owner goes.
+`packages/ui/src/market/facts.ts`, `MarketDetail.tsx` (a connector's
+version, size, licence and repository; no app-transport row) and the
+openapi description change with them. The registry seed
+`apps/hearthp/data/registry.json` is regenerated after the rescan; the
+`artifacts` plugin listed today is delisted until its repository is on api
+2 (O14). Nothing else on the site changes.

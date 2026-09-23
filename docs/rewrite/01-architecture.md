@@ -10,7 +10,7 @@
 | **Sandboxed run** | transient | One command from the `bash` tool or `exec.run` | The environment provider |
 | **iroh worker** | 1 | The QUIC endpoint on its own thread, dial mode only until remote surfaces ship | `hearthp` |
 | **`hearthd`** | 1, possibly on another machine | Engines, models, plans, jobs | Out of scope, reached over the inference contract |
-| **Desktop** | 0..n | Windows, realms, the chat, cards, panels, the executor of surface tools | The person |
+| **Desktop** | 0..n | Windows, realms, the chat, cards, panels, the executor of surface commands (a tab an app's tool drives) | The person |
 
 The desktop is a client. It never hosts the platform in-process. In
 development `pnpm --filter @hearthscale/desktop dev` starts `hearthp` from
@@ -44,13 +44,15 @@ apps/
                     install suggestions, views.
       models/       Provider registry, cards per kind, `complete`, jobs, the
                     OpenAI-compatible, Ollama, LM Studio, Codex and hearthd adapters.
+      surface/      Surface commands: an app's tool body drives a tab on the
+                    session's executor surface through a fixed command set.
       session/      Log store, index, sequence, state, turn runtime, prompt
                     composition, compaction, budgets, child sessions, assets, skills.
       tools/        Core tools: read, write, edit, find, bash, generate, delegate,
                     find_capability, call.
       consent/      The broker, the ladder, asks, the judge, the reviewer.
       connectors/   MCP supervisor, OAuth relay, pins, per-app grants.
-      market/       Registry fetch, install, updates, install suggestions.
+      market/       Registry fetch, install of packages and connectors, updates.
       projects/     Project records and folders.
       readers/      Format claims and promotion.
       surfaces/     The HTTP API (one router per area), the event stream, realm,
@@ -154,8 +156,9 @@ never widen.** Concretely:
   core computed, and the answer picks one.
 - An app principal may never call any `local` route. A realm may create and
   drive its own app's sessions, read its own app's assets and grants, call
-  its own backend, and call models and jobs on its own app's cards. A view
-  may call only the `ui/*` bridge methods.
+  its own backend, call models and jobs on its own app's cards, and call
+  another app's capability with its own app as the caller. A view may call
+  only the `ui/*` bridge methods.
 - A capability call started by a surface (not by an agent) has the chain
   `[surface, provider]` and runs at the provider's level.
 
@@ -202,7 +205,11 @@ attachment's read). Rights are a closed union:
 (subject `app:<id>/<name>`), `sessions.spawn` (a child session in another
 app), `sessions.create` (a top-level conversation in another app, subject
 `app:<id>`; what Schedules holds on Ash), `terminal`, `panel.place`,
-`reader`.
+`reader`. A `sessions.create` grant is minted from the manifest's `starts`
+list: the enable card discloses "may start conversations in X" for each
+installed target and mints per yes; when a target is installed later, its
+own enable card lists the apps that declared it and mints there. It is
+never raised inside a turn.
 
 An `fs.write` grant implies `fs.read`. Grants belong to one principal and are
 compared by principal, right and subject. A `capability` or `connector` grant
@@ -259,8 +266,8 @@ The daemon computes `enforces()` per kind once per boot and shows it on
 `/hello`, in Settings and on every app's card. **An app is available only if
 every enforcement its manifest relies on is reported true**: a manifest with
 a non-empty `network` list needs `network`; a backend at all needs `files`
-and `children`; a `service` lifetime needs `network`. Nothing in this rewrite
-needs `listen`, and no provider reports it true until ports ship. Otherwise
+and `children`; a `service` lifetime adds nothing of its own. Nothing in this
+rewrite needs `listen`, and no provider reports it true until ports ship. Otherwise
 the app is unavailable with the reason, its backend does not start, and a
 transcript-only app keeps chatting. There is no "not enforced" running state
 (D5).
@@ -329,9 +336,9 @@ Three transports, one vocabulary:
 
 Rule D holds: data, not code, crosses every seam. No stream object, no
 callback, no host path. Rule N holds: every contributed id is namespaced by
-app id on the wire (`app:<id>/<name>`); `_` is forbidden in app ids,
-connector ids and tool names so the model-visible `<id>_<name>` splits one
-way.
+app id on the wire (`app:<id>/<name>`); `_` is forbidden in app ids and
+connector ids, so the model-visible `<id>_<name>` splits at the first `_`
+and a tool may keep `_` in its own name.
 
 ## 8. On disk
 

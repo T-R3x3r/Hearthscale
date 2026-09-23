@@ -15,17 +15,23 @@ today (`ProviderKind`, `ModelKind`, `ModelCard`, `ProviderStatus`,
 `ChatCompletionChunk`, `ToolCall`, `ToolDefinition`) move to `session.ts`;
 they are the platform's own interface, not hearthd wire (inventory).
 `market.ts` keeps the Marketplace entry shape the api and the site render
-(`MarketEntry`, `CATEGORIES`, `perScheme`, `Schemed`, `archiveFilter`) and
-changes in two places: the consent facts and a new `capabilities` summary.
+(`MarketEntry`, `CATEGORIES`, `PAYMENT_LABELS`, `perScheme`, `Schemed`,
+`archiveFilter`) and changes in four places: the consent facts, a
+`capabilities` summary on package entries, connector entries that carry a
+repository and an artifact (D11), and a `recommendedAtFirstRun` flag the
+onboarding reads. `ConnectorConfig`, which `market.ts` imports from
+`platform.ts` today, moves to `session.ts`. `isPlugin` becomes "a package
+with no `contributes.main`".
 
 ```
 packages/contract/src/
-  manifest.ts   the app manifest, api 2, its parser and the consent facts
-  session.ts    sessions, entries, asks, grants, levels, providers, cards, jobs, assets
+  manifest.ts   the app manifest, api 2, its parser, isPlugin and the consent facts
+  session.ts    sessions, entries, asks, grants, levels, providers, cards, jobs, assets,
+                connector configs, the surface command set
   events.ts     the PlatformEvent union and the transient frames
   channel.ts    the app channel: every method both ways, with its params and result
   bridge.ts     the realm and view bridges: every method the preload exposes
-  market.ts     the Marketplace entry (kept), importing from manifest.ts
+  market.ts     the Marketplace entry (kept), importing from manifest.ts and session.ts
 ```
 
 `PLATFORM_API = 2`. `GET /hello` stays unversioned and answers `{ api, instanceId }`
@@ -50,14 +56,14 @@ absent by default, and absence means "none", never a substitute value.
   "description": "…", "icon": "icon.svg" | {"light": "…", "dark": "…"},
   "license": "…", "categories": ["…"], "payment": "free", "author": "…",
 
-  "environment": {                    // required when the package has backend.js, views or mcp; absent otherwise
+  "environment": {                    // required when the package has backend.js or views; absent otherwise
     "kind": "process",                // or "vm"
     "network": ["imap.gmail.com:993", "smtp.gmail.com:587", "oauth2.googleapis.com"],
     "lifetime": "service"             // absent: the host lives while a window or a call needs it
   },
 
-  "agent": {                          // the app's default agent; `agents: { "<name>": {…} }` declares more,
-    "name": "Mail assistant",         // each with its own prompt, tools, model and budget, picked per session
+  "agent": {                          // the app's default agent
+    "name": "Mail assistant",
     "model": { "kind": "chat", "tools": true, "vision": false, "recommend": ["…"] },
     "prompt": ["prompt/system.md"],   // static layers, files in the package
     "skills": ["skills"],             // folders of SKILL.md for this agent
@@ -67,6 +73,10 @@ absent by default, and absence means "none", never a substitute value.
     "budget": { "tokens": 2000000, "rounds": 200 },
     "sessions": "many", "projects": true
   },
+  "agents": {                         // more agents, each a full block like `agent`; a session, a spawn
+    "triage": { "name": "Triage", "model": { "kind": "chat" }, "prompt": ["prompt/triage.md"],
+                "tools": ["search"], "budget": { "tokens": 50000, "rounds": 10 } }
+  },                                  // or `delegate` names one; facts are prefixed `agent:<name>:`
 
   "models": { "transcription": { "required": true, "recommend": ["…"] } },   // requirements by kind
 
@@ -76,8 +86,7 @@ absent by default, and absence means "none", never a substitute value.
       "mutating": false, "outbound": false, "timeoutMs": 30000, "minParams": null,
       "view": "message-list" },
     { "name": "send", "title": "Send", "description": "…", "input": {…},
-      "mutating": true, "outbound": true },
-    { "name": "open_page", "…": "…", "executor": "surface" }   // runs on the attached surface, not in the backend
+      "mutating": true, "outbound": true }
   ],
 
   "capabilities": {                   // what this app offers to other apps; indexed by the core
@@ -96,7 +105,8 @@ absent by default, and absence means "none", never a substitute value.
   },
 
   "uses": ["sessions", "sessions.spawn", "sessions.create", "secrets", "notifications",
-           "readers", "roots", "exec", "catalogue", "oauth"],   // backend namespaces
+           "readers", "roots", "exec", "catalogue", "oauth", "surface"],   // backend namespaces
+  "starts": ["ash"],                  // apps this app may start conversations in (a `sessions.create` grant each)
   "recommends": ["browser", "github"],   // Marketplace ids of packages and connectors this app works with
   "extends": { "schedules": { … } },  // a block another app reads through `extensions`
   "onboarding": { "version": 1, "cards": [ … ] }
@@ -111,13 +121,13 @@ What changed against api 1 and why:
   cannot enforce it. `lifetime: service` keeps the host alive with no window
   (slice 5).
 - `agent.prompt`, `agent.skills`, `agent.tools`, `agent.roots` and
-  `agent.budget` make an agent app declarative. An app may declare several
-  agents under `agents` (a triage agent and a drafting agent in a mail
-  app); a session is created or spawned for a named agent, and `delegate`
-  may name one, which is the Managed Agents roster. `agent.tools` names core tools
+  `agent.budget` make an agent app declarative. `agent.tools` names core tools
   and the app's own tools; naming `bash` implies the sandboxed shell, naming
   `call` implies `catalogue`, naming `delegate` implies `sessions.spawn`, so
-  `uses` lists only backend namespaces.
+  `uses` lists only backend namespaces. `agents` declares more agents (a
+  triage agent and a drafting agent in a mail app); a session is created or
+  spawned for a named agent, `delegate` may name one, and `agent.layer`
+  names the agent it feeds. This is the Managed Agents roster.
 - `agent.roots` names the well-known roots the enable card discloses: `home`
   (the person's home folder, read-only, minus the deny-read set) and
   `workspace` (`~/Hearthscale/<App name>`, read-write). A project adds its
@@ -126,10 +136,16 @@ What changed against api 1 and why:
 - `models` states requirements per kind. Inference slots are deleted (P5).
 - `tools` declares every tool the app implements once; `capabilities.tools`
   names the ones offered to others. A private tool never enters the index. A
-  tool with `executor: 'surface'` is executed by the session's executor
-  surface (a browser tab, a screen), which answers with `user.tool_result`
-  as the holder; the core routes by this flag, never by an app's name.
+  body may drive a tab on the session's executor surface through
+  `surface.command` (section 5) when its tool is declared `outbound`; the
+  core routes by the call, never by an app's name.
 - `capabilities` is what the catalogue indexes and what another app may call.
+- `starts` is new: the apps this app may start conversations in. The enable
+  card discloses each installed target and a `local` yes mints the
+  `sessions.create` grant; a target installed later lists the apps that
+  declared it on its own enable card.
+- `recommends` names Marketplace packages and connectors that the install
+  confirm offers with a toggle each; it attaches nothing at enable (D11).
 - `contributes.main.kind: 'chat'` replaces `core-session`; `askKinds` becomes
   `contributes.asks`; `publishes` is deleted (an app's tools are offered as
   capabilities, never as a second connector, **critique**);
@@ -139,7 +155,7 @@ What changed against api 1 and why:
 - Deleted because unread or unenforced (inventory): `partKinds`,
   `statusItems`, `immersive`, `panels[].kind`, `askKinds[].fields/choices/title`,
   `formats[].title/magic`, `dev`, `agent.description`, `homepage`,
-  `tools[].grantable`, `uses: heartbeat|tools.file|tools.image|tools.shell|memory.session|addons|worker`,
+  `tools[].grantable`, `uses: heartbeat|tools.file|tools.image|tools.shell|memory.session|addons|worker|scheduler|scheduler.all`,
   `sessions: 'one'`.
 
 ### 1.1 Connectors are Marketplace entries, never part of a package
@@ -153,12 +169,14 @@ app, plugins and connectors side by side (`connectors/<id>/`), and the api
 lists each separately, so a connector a developer wrote for their app is
 installable and reusable by every other app from the day it is listed.
 
-A connector entry is one of: an `http` server by URL with its OAuth scope, or
-a `stdio` server whose folder holds a `connector.json` and a JavaScript
-entry the platform runs on its own Node under the `process` provider with
-the `endpoints` the entry declares. Entries that name a binary, `npx` or
-`uvx` are refused by the scan, because nothing downloads or runs native code
-at run time (P14). A connector is always free.
+A connector entry is one of: an `http` server by URL with its OAuth scope
+(listed from a repository or by an admin), or a `stdio` server whose folder
+holds a `connector.json` and a JavaScript entry that requires only
+`@modelcontextprotocol/sdk` and Node, run by the platform on its own Node
+under the `process` provider with the `endpoints` the entry declares.
+Entries that name a binary, `npx` or `uvx` are refused by the scan, because
+nothing downloads or runs native code at run time (P14). A connector is
+always free.
 
 A connector belongs to the person, not to an app: removing an app never
 removes a connector, the Connectors page shows which apps use each one and
@@ -173,11 +191,11 @@ installer compares byte for byte with the listing (inventory). The format is
 `<kind>:<value>`, flags comma-separated and present only when set:
 
 `environment:process`, `network:imap.gmail.com:993`, `lifetime:service`,
-`uses:secrets`, `model:chat:tools,vision`, `models:transcription:required`,
-`root:home`, `root:workspace`, `tool:send:mutating,outbound`,
-`capability:tool:send`, `capability:view:message-list`,
-`capability:skills:<hash>`, `recommends:github`, `format:.eml`,
-`extends:schedules`, `ask:handoff`.
+`uses:secrets`, `model:chat:tools,vision`, `agent:triage:model:chat`,
+`models:transcription:required`, `root:home`, `root:workspace`,
+`tool:send:mutating,outbound`, `capability:tool:send`,
+`capability:view:message-list`, `capability:skills:<hash>`, `starts:ash`,
+`recommends:github`, `format:.eml`, `extends:schedules`, `ask:handoff`.
 
 Each offered tool also has a `pin`, the hash of its name, description, input
 and output schemas and flags, stored beside the grant that names it.
@@ -192,7 +210,7 @@ Entry = { seq, id, at, type, session, parent?, by: PrincipalRef, origin, ...payl
 
 | Domain | Types | Tree? |
 |---|---|---|
-| `session` | `created { app, appVersion, project?, forkedFrom?, spawnedBy? }`, `title`, `filing { project, pinned, archived, rank }`, `settings { model? }`, `leaf { to }`, `roots { attached: [{ handle, mode }] }`, `budget { tokens, rounds }` | no |
+| `session` | `created { app, appVersion, agent, project?, forkedFrom?, spawnedBy?, startedBy? }`, `title`, `filing { project, pinned, archived, rank }`, `settings { model? }`, `leaf { to }`, `roots { attached: [{ handle, mode }] }`, `budget { tokens, rounds }` | no |
 | `user` | `message { parts: (text | asset)[] }`, origin `user | steer | app | realm` | yes |
 | `agent` | `message { parts: (text | reasoning)[], toolCalls?, usage, stop, model, provider, environment }`, `part { partId, text }` | `message` yes, `part` no |
 | `tool` | `result { callId, content: Content[], isError, wrote?, origins?, view? }` | yes |
@@ -206,31 +224,31 @@ Entry = { seq, id, at, type, session, parent?, by: PrincipalRef, origin, ...payl
 `agent.message.stop` is `end_turn | tool_calls | length | cancelled | error | refused | interrupted | budget`.
 `Content` is a closed union: `text`, `asset` (id plus media type), `json`
 (structured output), `resource_link`. A tool result is never a bare string.
-`origins` names the web origins a browser tool read and whether each was
-authenticated, which feeds the `origin` right (carried over from the
-`{text, gate}` shape, inventory).
+`origins` names the web origins a tool's surface commands touched and
+whether each was authenticated, which feeds the `origin` right (carried over
+from the `{text, gate}` shape, inventory).
 
 ### Sessions
 
 ```
-Session = { id, app, appVersion, project?, startedBy?: PrincipalRef, title, preview, model?, createdAt, updatedAt,
+Session = { id, app, appVersion, agent, project?, startedBy?: PrincipalRef, title, preview, model?, createdAt, updatedAt,
             status: 'idle' | 'running' | 'requires_action' | 'terminated',
-            stopReason?: 'end_turn' | 'budget' | 'cancelled' | 'error' | 'app_disabled' | 'app_update' | 'interrupted' | 'unattended',
+            stopReason?: 'end_turn' | 'budget' | 'cancelled' | 'error' | 'app_disabled' | 'app_update' | 'interrupted',
             leaf, entries, bytes, pinned, archived, rank, forkedFrom?, spawnedBy?, budget, roots }
 ```
 
 `requires_action` means a pending call waits on a principal: an app host
 that is gone (its result arrives when the host is back), the executor surface
-of a browser tool, or a person's answer to a card when no surface is
+of a surface command, or a person's answer to a card when no surface is
 attached. Only the principal the call was sent to may post its result
 (`tool_result` is bound like a terminal to its holder, **critique**).
 
 ### Asks
 
 ```
-Ask = { id, kind, principal, chain, session?, turn?, facts, options: AskOption[], openedAt, deadline }
+Ask = { id, kind, principal, chain, session?, turn?, facts, options: AskOption[], openedAt, deadline? }
 AskKind = 'tool' | 'root' | 'connector.tools' | 'connector.login' | 'sessions.spawn'
-        | 'sessions.create' | 'terminal' | 'app.dev' | 'sandbox.violation' | 'origin' | `app:<id>/<kind>`
+        | 'terminal' | 'app.dev' | 'sandbox.violation' | 'origin' | `app:<id>/<kind>`
 AskOption = { id, label, grant?: { right, subject } }     // computed by the core, never by the answerer
 AskAnswer = { allow: boolean, option?: string }
 ```
@@ -238,7 +256,8 @@ AskAnswer = { allow: boolean, option?: string }
 One `tool` kind covers a core tool, an app's own tool, a connector tool and
 another app's capability; `facts.source` and `chain` say which
 **(critique)**. An app-declared ask (`app:<id>/<kind>`) is drawn in a visibly
-different style, labelled with the app, and can carry no grant.
+different style, labelled with the app, and can carry no grant. A parked
+ask (no surface attached) has no deadline.
 
 ### Providers, cards, roles and jobs
 
@@ -254,6 +273,13 @@ JobInput = { image: { prompt, size? }, music: { prompt, seconds }, speech: { tex
 ```
 
 `rerank` and `video` are not kinds until an adapter exists **(critique)**.
+
+### Surface commands
+
+```
+SurfaceCommand = { id, session, app, callId, op: 'open' | 'navigate' | 'evaluate' | 'screenshot' | 'show' | 'close', args }
+SurfaceResult  = { id, origin?, authenticated?, result?, asset?, error? }
+```
 
 ### Grants, levels, principals
 
@@ -283,6 +309,7 @@ frames:
 | `text.delta` | `{ session, turn, partId, delta, reasoning? }` |
 | `run.output` | `{ session, callId, output }` (snapshot) |
 | `job.progress` | `{ job, progress }` |
+| `surface.command` | a `SurfaceCommand`, to the session's executor surface only |
 | `ask.opened`, `ask.closed` | `{ ask }` / `{ id, outcome, answeredBy? }` |
 | `session.changed`, `session.deleted` | `{ session }` / `{ id }` |
 | `app.changed` | `{ id, state, available, reason? }` |
@@ -307,16 +334,17 @@ closed list in `session.ts` (`unauthorized`, `scope`, `local-only`,
 | GET | `/authority?after=` | S | the authority log |
 | POST | `/shutdown` | L | drain and exit |
 | **Sessions** | | | |
-| POST | `/sessions` | L, R (own app; no roots, no budget above the manifest's) | create `{ app, project?, budget? }` |
+| POST | `/sessions` | L, R (own app; no roots, no budget above the manifest's) | create `{ app, agent?, project?, title?, message?, budget? }` |
 | GET | `/sessions?app=&archived=&spawnedBy=` | S, R (own app) | list |
 | GET | `/sessions/:id` | S, R (own app) | summary |
 | GET | `/sessions/:id/entries?path=leaf&after=` | S, R (own app) | NDJSON |
-| POST | `/sessions/:id/events` | S, R (own app) | `user.message { parts, model?, expectedLeaf? }` (origin from 4.3), `user.interrupt`, `user.tool_result { callId, content }` (holder only), `user.budget` (lower only unless L) |
+| POST | `/sessions/:id/events` | S, R (own app) | `user.message { parts, model?, expectedLeaf? }` (origin from 4.3), `user.interrupt`, `user.tool_result { callId, content, origins? }` (holder only), `user.budget` (lower only unless L) |
 | POST | `/sessions/:id/roots` | L | attach `{ handle }` or a folder the person picked (the picker is the consent) |
 | POST | `/sessions/:id/leaf`, `/fork`, `/compact` | S, R (own app) | as today |
 | PATCH | `/sessions/:id` | S | title, filing |
 | DELETE | `/sessions/:id`, `/sessions?app=` | S | delete |
 | GET | `/sessions/:id/harness` | S, R (own app) | the tool budget on the next card |
+| POST | `/surface/commands/:id` | S (the executor surface the command was sent to) | a `SurfaceResult` |
 | **Assets and files** | | | |
 | POST | `/assets` | S, R | upload; returns the id |
 | GET | `/assets/:id` | S, R (referenced) | bytes, with `Range` |
@@ -338,7 +366,7 @@ closed list in `session.ts` (`unauthorized`, `scope`, `local-only`,
 | PUT | `/models/roles/:kind`, `/models/apps/:app/:kind` | L | roles and per-app cards |
 | POST | `/models/pull` | L | download a card's model |
 | GET, POST, PATCH, DELETE | `/providers…` | S / L for create and edit | as today |
-| POST | `/models/complete` | S, R (own app's card) | one streaming completion |
+| POST | `/models/complete` | S, R (own app's card) | one streaming completion; `format` as in section 5 |
 | POST | `/jobs`, GET `/jobs/:id`, POST `/jobs/:id/cancel` | S, R (own app's card) | jobs |
 | **Apps, capabilities, market** | | | |
 | GET | `/apps`, `/apps/:id`, `/apps/leftover` | S, R | catalogue, leftovers |
@@ -350,10 +378,10 @@ closed list in `session.ts` (`unauthorized`, `scope`, `local-only`,
 | GET, PUT | `/apps/:id/store/:key` | R (own app) | the app's key-value store in `app-data/<id>/store.json` |
 | GET | `/capabilities?q=` | S | the index |
 | POST | `/capabilities/:app/:name/call` | S, R (own app as caller) | a capability call, chain `[surface|app, provider]` |
-| GET, POST | `/market`, `/market/refresh`, `/market/install/:id` | S / L | as today |
+| GET, POST | `/market`, `/market/refresh`, `/market/install/:id` | S / L | as today; install offers `recommends` and `starts` on the confirm |
 | POST | `/sandbox/setup` | L | the elevated Windows setup |
 | **Connectors** | | | |
-| all | `/connectors…` | S / L for install, attach, login, tool switches | as today, renamed |
+| all | `/connectors…` | S / L for install, attach, login, tool switches | as today, renamed; the list carries which apps use each |
 | **Projects, readers, skills, account** | | | |
 | all | `/projects…`, `/readers…`, `/skills`, `/account…` | S for reads, disable and delete; L for create, edit, promote, link; `/account/link` gains DELETE | as today, renamed |
 | **Local machine surfaces** | | | |
@@ -377,7 +405,7 @@ Every method a backend may call, with the namespace it needs from `uses`
 | Method | Uses | Result |
 |---|---|---|
 | `log { level, message }` | — | — |
-| `agent.layer { name, text, volatility }` | (an `agent` block) | adds a dynamic prompt layer |
+| `agent.layer { agent?, name, text, volatility }` | (an `agent` block) | adds a dynamic prompt layer to the named agent, or the default |
 | `roots.list`, `roots.request { purpose, shape }` | roots | mounts; `request` raises the `root` card |
 | `fs.read { root, path, offset?, limit? }`, `fs.list`, `fs.write`, `fs.edit`, `fs.export { asset, root, path }` | roots | inside mounts only; writes only on read-write mounts |
 | `assets.get { id, range? }`, `assets.put { bytes, mediaType, name? }`, `assets.import { root, path }` | — | assets; `import` copies a file from a mount into the store in the core, hashed and deduplicated, without moving bytes over the channel; it counts against the budget, so multi-gigabyte media stays in mounts and only results are imported |
@@ -385,9 +413,10 @@ Every method a backend may call, with the namespace it needs from `uses`
 | `net.connect { host, port, tls }`, `net.write { conn, bytes }`, `net.close { conn }` | (`environment.network`) | a TCP or TLS stream relayed by the core; data arrives as `{hs:'event', name:'net.data'}`; the same allowlist |
 | `oauth.login { issuer, scopes, resource? }` | oauth | the connector relay reused for the app's own service; the issuer host must be in `network`; the token lands in the app's secrets |
 | `exec.run { argv, cwd: { root, path }, wall? }`, `exec.wait`, `exec.cancel` | exec | a sandboxed run in the app's environment; refused when `children` is not enforced; `argv[0]` resolves on the fence's PATH; output as content, spilled to an asset; progress as `{hs:'event', name:'exec.output'}` |
-| `models.complete { messages, tools?, format?, stream }` | — | a streaming completion on the app's chosen card or the chat role; `format` asks for JSON against a schema where the card's runtime supports it (llama.cpp's `response_format`), refused with the reason where it does not; chunks arrive as `models.delta` events; counted against the app's budget |
+| `surface.command { op, args }` | surface | a tab command on the session's executor surface, allowed only inside a body whose tool is declared `outbound`; the `SurfaceResult` comes back with the page's origin and authentication |
+| `models.complete { messages, tools?, format?, stream }` | — | a streaming completion on the app's chosen card or the chat role; `format` asks for JSON against a schema and is sent to the runtime, which refuses with the reason where it does not support it; chunks arrive as `models.delta` events; counted against the app's budget |
 | `jobs.submit { kind, input }`, `jobs.get`, `jobs.cancel` | — | jobs on the app's card of that kind; progress as `job.progress` events |
-| `sessions.list`, `sessions.open`, `sessions.create { app?, agent?, project?, message?, title? }`, `sessions.send { id, event }`, `sessions.spawn { app?, agent?, title?, message }`, `sessions.wait` | sessions; `spawn` and `wait` need sessions.spawn; `create` with another `app` needs sessions.create and a `sessions.create` grant on that app | `send` posts `origin: 'app'` and is allowed only into the app's own sessions and sessions it created elsewhere, never into another app's other conversations; `create` makes a top-level session of the app's own agent (a mail arrived) or, with a grant, in another app (Schedules starting an Ash conversation); the session records `startedBy` and its first message is `origin: 'app'` |
+| `sessions.list`, `sessions.open`, `sessions.create { app?, agent?, project?, message?, title? }`, `sessions.send { id, event }`, `sessions.spawn { app?, agent?, title?, message }`, `sessions.wait` | sessions; `spawn` needs sessions.spawn; `create` with another `app` needs sessions.create and a `sessions.create` grant on that app; `wait` needs either | `send` posts `origin: 'app'` and is allowed only into the app's own sessions and sessions it created elsewhere, never into another app's other conversations; `create` makes a top-level session of the app's own agent (a mail arrived) or, with a grant, in another app (Schedules starting an Ash conversation); the session records `startedBy` and its first message is `origin: 'app'` |
 | `store.get`, `store.set`, `store.delete` | — | the app's key-value store, shared with the realm's `storage.remote` |
 | `secrets.get`, `secrets.set` | secrets | the second keychain service, `app:<id>/<name>` |
 | `ask { kind, session?, facts }` | (`contributes.asks`) | `AskAnswer`; drawn as an app ask, no grant |
@@ -401,11 +430,12 @@ Every method a backend may call, with the namespace it needs from `uses`
 
 Core to app: `activate { app, version, api, mounts, environment }`,
 `tool.execute { callId, name, input, context }` → `{ content, origins?, view? }`,
-`tool.cancel`, `agent.evaluate { layer, session }`, `invoke { method, params, context }`
+`tool.cancel`, `agent.evaluate { agent, layer, session }`, `invoke { method, params, context }`
 (a private call from the app's own realm), `reader.invoke`,
 `event { name, data }` (`connector.changed`, `session.deleted`,
 `session.finished` for a session this app started elsewhere, `root.changed`,
-`net.data`, `exec.output`, `models.delta`, `job.progress`), `dispose { reason }`.
+`net.data`, `exec.output`, `models.delta`, `job.progress`, `surface.result`),
+`dispose { reason }`.
 
 A backend exports its bodies; there is no registration call:
 
@@ -443,6 +473,7 @@ the daemon with the realm token:
 | `assets.get/put`, `files.read(root, path, range)` | `/assets…`, `/roots/:handle/file` |
 | `roots.list`, `roots.request` | `GET /grants` (R); `request` opens the shell's picker, and the pick is a `local` act by the person that adds the grant |
 | `models.complete`, `jobs.*` | the R-scoped model routes |
+| `capabilities.call(app, name, input)` | `POST /capabilities/:app/:name/call` with this app as the caller |
 | `storage.get/set` (local), `storage.remote.get/set` | `localStorage` on the partition; `/apps/:id/store/:key` |
 | `open({ session } | { url } | { view, key })` | shell IPC; `url` must be `https:` and needs user activation |
 | `terminals.open/write/resize/close`, `terminals.stream` | the `/terminals…` routes, only for an app that holds a `terminal` right on the folder (a `local` card); the shell process stays the core's, the plugin renders it |

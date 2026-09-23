@@ -6,8 +6,8 @@ branch's first commit is the deletion in `06-deletions.md`, section 1, so
 nothing old is reachable while the new tree grows. Each slice ends in
 something a person runs and checks in the real client, the CLI or the
 daemon's own output, with only what exists at that point; a slice builds a
-seam in the slice that first uses it. No slice starts before the previous
-one's check passed.
+seam, a field or a method in the slice that first uses it. No slice starts
+before the previous one's check passed.
 
 Effort is not estimated. The sizes that exist: the old platform, agent and
 SDK are about 22 000 lines; the desktop's client code that changes is about
@@ -15,16 +15,20 @@ SDK are about 22 000 lines; the desktop's client code that changes is about
 
 ## Slice 0 — the deletion and the skeleton
 
-Delete the packages in the ledger's section 1. Create `apps/hearthp` with
-`main.ts` and `boot/`; `packages/app`, `packages/client` and the contract
-files as workspaces that typecheck, holding only the types that `boot`, the
-api's scan and `pack` need: `manifest.ts` in full (the api scan and `pack`
-call it), `session.ts` with the discovery shape, nothing else. Move the api's
-scan and `packages/ui`'s market files onto `manifest.ts` and the kept
-`market.ts`, and delete `seed-demo.ts`, so `pnpm typecheck` passes with the
-desktop's renderer and main temporarily excluded from the typecheck (they
-return in slice 1). Copy the pure modules listed in the ledger into their new
-homes. Update `pnpm-workspace.yaml`, the root scripts and `CLAUDE.md`'s layout.
+Delete everything in the ledger's section 1, including the `bundled/`
+folder with its workspace member, lint, ignore, release, staging and
+instruction-file entries. Create `apps/hearthp` with `main.ts` and `boot/`;
+`packages/app`, `packages/client` and the contract files as workspaces that
+typecheck, holding only the types that `boot`, the api's scan, `pack` and the
+kept `market.ts` need: `manifest.ts` in full with `isPlugin` (the api scan
+and `pack` call it), `session.ts` with the discovery shape and
+`ConnectorConfig`, nothing else. Move the api's scan and `packages/ui`'s
+market files onto `manifest.ts` and the kept `market.ts`, and delete
+`seed-demo.ts`, so `pnpm typecheck` passes with the desktop's renderer and
+main temporarily excluded from the typecheck (they return in slice 1). Copy
+the pure modules listed in the ledger into their new homes. Update
+`pnpm-workspace.yaml`, the root scripts, `tools/seed-registry.mjs` and the
+layout in `CLAUDE.md` and `AGENTS.md`.
 
 **Check:** `pnpm typecheck` and `pnpm lint` pass on the branch;
 `hearthscale serve` starts, writes `format.json`, the discovery file and the
@@ -39,12 +43,13 @@ prints the new consent facts for a scratch manifest.
 adapter only and the chat role, `session/store`, `state.ts`, `turn.ts` with
 no tools, `prompt.ts`, `apps/` as the catalogue only (scan of `<data>/apps`,
 consent facts, the enable card, no host yet), `surfaces/` with `/hello`,
-`/events`, `/sessions…`, `/models`, `/apps`, `/asks`, the HMAC proof;
+`/events`, `/sessions…`, `/models`, `/apps`, the HMAC proof;
 `packages/client` for those routes; the desktop main attaches to the child
-daemon and no longer imports the platform; `<Chat>` in `packages/ui` with
-the composer, on the new entries, and the enable card in the shell; Ash as a
-manifest with a prompt, copied into `<data>/apps/ash` by hand (dev-link and
-the market come later).
+daemon, spawns it from `resources/hearthp` (the `hearthp/` link replaces the
+`platform/host` link), and no longer imports the platform; `<Chat>` in
+`packages/ui` with the composer, on the new entries, with tool words from
+the manifest; the enable card in the shell; Ash as a manifest with a prompt,
+copied into `<data>/apps/ash` by hand (dev-link and the market come later).
 
 **Check:** the desktop starts the daemon, attaches, shows Ash's enable card
 with its facts, and after the yes Ash answers a message in the real window
@@ -57,13 +62,14 @@ chat role.
 
 `tools/` read, write, edit, find, bash over `env/runs.ts` and `env/fence.ts`
 (the sandbox-runtime wrapper and its probe; the provider interface and the
-app host come in slice 3); `consent/` broker, ladder, judge, reviewer, asks,
-with the utility role added to `models/` for the reviewer and titles; the
-cards in the shell's region with `GET /asks` at boot; `session/assets.ts`
-and attachments; `session/roots.ts` with `home` and `workspace`; `/fs`,
-`/vcs` and `/terminals` routes and the right panel on the client; the
-Permissions page on the client; Ash release 2 naming the file and shell
-tools and its roots.
+app host come in slice 3); `consent/` broker, ladder, judge, reviewer, asks
+and the `/asks` routes, with the utility role added to `models/` for the
+reviewer and titles; the cards in the shell's region with `GET /asks` at
+boot, on the new `AskKind` union (the `schedule` card goes);
+`session/assets.ts` and attachments; `session/roots.ts` with `home` and
+`workspace`; `/fs`, `/vcs` and `/terminals` routes and the right panel on
+the client; the Permissions page on the client; Ash release 2 naming the
+file and shell tools and its roots.
 
 **Check:** Ash reads and edits a file in the workspace, runs a command in the
 fence, and a Supervised card names the path outside its roots; a yes adds the
@@ -77,100 +83,115 @@ shows a repo under a granted root.
 
 `env/` provider, `process.ts`, the fence's extended proof, `relay.ts`
 with `net.fetch` and `net.connect`; `apps/` review, supervisor, host RPC,
-`host/app-host.cjs`, `packages/app` types; realm and
-view tokens, the realm bridge and `realms.ts` rework, `/apps/:id/invoke`,
+`host/app-host.cjs`, `packages/app` types; realm and view tokens, the realm
+bridge and `realms.ts` rework with the Chromium sandbox on, `/apps/:id/invoke`,
 `/apps/:id/store/:key`, the R-scoped routes; the App settings page on the
-client with environment enforcement; `hearthscale dev`; the api scan on
-api 2 with the `capabilities` summary and the delisting notice.
+client with environment enforcement and without the Publishes section;
+`hearthscale dev`; the api scan on api 2 with the `capabilities` summary,
+the delisting notice and without the backend-or-ui rule.
 
 **Check:** a "Hello Hearthscale" package with one own tool dev-links,
-activates, and Ash cannot see its private tool; the tool calls `net.fetch` on
-a host in its allowlist and is refused on one outside it with the host named;
-`net.connect` opens a TLS stream to an allowlisted host; a backend that calls
-`child_process` fails under the permission model; `exec.run` runs `echo` in
-the fence and a violation card names a path outside the app's mounts, while
-at Auto the same violation is refused with the reason; a manifest with a
-non-empty `network` shows "unavailable" on a machine where the probe reports
-`network: false`; three crashes quarantine the app and Settings shows the
-Enable control; a realm calls its own backend through `invoke` and reads its
-store; the api's local harness scans the package and prints the facts.
+activates, and Ash cannot see its private tool; a manifest-only agent app
+passes the local api scan; the tool calls `net.fetch` on a host in its
+allowlist and is refused on one outside it with the host named;
+`net.connect` opens a TLS stream to an allowlisted host; a backend that
+calls `child_process` fails under the permission model; `exec.run` runs
+`echo` in the fence and a violation card names a path outside the app's
+mounts, while at Auto the same violation is refused with the reason; a
+manifest with a non-empty `network` shows "unavailable" on a machine where
+the probe reports `network: false`; three crashes quarantine the app and
+Settings shows the Enable control; a realm calls its own backend through
+`invoke` and reads its store.
 
 ## Slice 4 — models and jobs
 
 `models/` with every adapter carried over, cards and roles per kind,
-`complete` over the channel and the R-scoped route with the per-app budget,
-`jobs.ts`, `generate`, image descriptions as `asset.described`; `identity/`
-(the iroh dialer and the account link) for paired Servers; the Providers
-page and onboarding's `/models/device`; Ash release 3 naming `generate`.
+`complete` over the channel and the R-scoped route with the per-app budget
+and `format`, `jobs.ts`, `generate`, image descriptions as `asset.described`,
+`apps/hearthp/data/model-table.json`; `identity/` (the iroh dialer and the
+account link) for paired Servers; the Providers page and onboarding's
+`/models/device`; Ash release 3 naming `generate`.
 
 **Check:** the Providers page lists this device's cards per kind and lets the
 person set the chat, utility, image, speech and transcription roles; a
 backend gets a streamed completion through `models.complete` and cancels it
-mid-stream; a realm submits an image job and its `job.progress` frames arrive
-on its stream; `generate` makes an image in Ash's chat; a paired Server's
-cards appear after the approval flow, dialled by endpoint id against this
-machine's own Server; Ollama and LM Studio appear when they run; a Codex card
-runs a completion with every approval refused; a chat model without vision
-gets a description of an attached image and "describe again" ignores the
-cache.
+mid-stream; a backend asks for JSON against a schema and gets it on a
+llama.cpp card, and the request on a card whose runtime refuses shows the
+runtime's reason; a realm submits an image job and its `job.progress` frames
+arrive on its stream; `generate` makes an image in Ash's chat; a paired
+Server's cards appear after the approval flow, dialled by endpoint id
+against this machine's own Server; Ollama and LM Studio appear when they
+run; a Codex card runs a completion with every approval refused; a chat
+model without vision gets a description of an attached image and "describe
+again" ignores the cache.
 
-## Slice 5 — compaction, budgets, children, sessions across apps, projects, memory, services, readers
+## Slice 5 — compaction, budgets, children, agents, sessions across apps, projects, memory, services, readers
 
-`compaction.ts`, `budget.ts`, `children.ts` with `delegate` and
-`sessions.create` in another app under its grant, fork, `projects/` with
-the `project` root, memory roots per project and user-wide,
-`lifetime: service` in the supervisor, `readers/`, their routes and pages;
-Ash release 4 naming `delegate`.
+`compaction.ts`, `budget.ts`, `children.ts` with `delegate`, `agents` and
+the `agent` parameter, `sessions.create` in another app under its grant
+with `starts` on the enable card, fork, `projects/` with the `project` root,
+memory roots per project and user-wide, `lifetime: service` in the
+supervisor with the services list in Settings, `readers/`, their routes and
+pages; Ash release 4 naming `delegate`.
 
 **Check:** compaction folds at the threshold and the summary is visible; a
 session hits a three-round budget and shows `budget.reached`; `delegate`
-spawns a child whose card is answered from the parent; a scratch service app
-with a `sessions.create` grant on Ash starts an Ash conversation from a
-timer with its window closed, the first message shows as app-originated,
-Ash's card parks the session until the window opens, and the service app
-receives `session.finished`; a fork copies an image and its description;
-Ash writes a memory in one session and reads it in a new session of the
-same project, and the entry shows as untrusted data in the harness view; a
-user-wide root attached by the person is read-only to Ash; a project rename
-moves its folder; an `.eml` reader claims its extension and a promoted
-reader serves every app.
+spawns a child whose card is answered from the parent; a scratch mail app
+with a `triage` agent and a drafting agent runs triage, which delegates to
+drafting with its own prompt and tools; a scratch service app that declares
+`starts: ["ash"]` gets the grant on its enable card, starts an Ash
+conversation from a timer with its window closed, the first message shows
+as app-originated, Ash's card parks the session until the window opens, and
+the service app receives `session.finished`; a fork copies an image and its
+description; Ash writes a memory in one session and reads it in a new
+session of the same project, and the entry shows as untrusted data in the
+harness view; a user-wide root attached by the person is read-only to Ash;
+a project rename moves its folder; an `.eml` reader claims its extension and
+a promoted reader serves every app.
 
-## Slice 6 — connectors, the catalogue, the bus, Browser
+## Slice 6 — connectors, the catalogue, the bus, Browser, Schedules
 
 `connectors/` with per-connector environments, connector folders delivered
-by the Marketplace and reused by id, the device grant, `oauth.login`; `capabilities/` index, find, call, suggestions;
-`market/` on api 2 with the regenerated seed and install suggestions; the
-Browser plugin rewritten in its own repository with offered capabilities,
-`executor: 'surface'` tools and the single executor; the Schedules app
-rewritten in its own repository on the bus, `sessions.create` and the
-service lifetime; Ash
+by the Marketplace and reused by id, the device grant, `oauth.login`;
+`surface/` with the command set and the desktop's executor for any app;
+`capabilities/` index, find, call, suggestions; `market/` on api 2 with the
+regenerated seed, connector installs, the install confirm's toggles for
+`recommends` and `starts`, and `recommendedAtFirstRun` read by the
+onboarding; the api's connector branch and `pack` over `connectors/*`; the
+Browser plugin rewritten in its own repository on `surface.command`; the
+Schedules app rewritten in its own repository on the bus, `sessions.create`,
+`projects.list`, `models.for`, `extensions` and the service lifetime; Ash
 release 5 naming `find_capability` and `call`, installed from the local
 catalogue; the Connectors page and the Marketplace view on the client.
 
 **Check:** an http connector signs in through the relay and its tools reach
-Ash after the first-use card; a stdio connector runs in its own environment
-with the `endpoints` set in the install form, and on a machine where the
-fence cannot run it the connector shows "unavailable" with the reason; a new
-tool on reconnect raises the bulk card from Settings; with a scratch "mail"
-app installed that offers `search` and `send`, Ash finds `search`, calls it
-after the Supervised card, and the typed result shows; `send` asks per call
-at Supervised and "always" mints the pinned grant; at Auto `send` goes
-through the review; with the mail app listed but not installed, Ash's call
-answers "not installed" and a suggestion chip appears at Full access too,
-and accepting it installs and shows the enable card; the Browser app's tools
-drive a tab from Ash with one executor, a handoff makes the page visible,
-and an authenticated origin raises the `origin` card once; Ash installs from
-the local catalogue; Ash asks Schedules over the bus for a picture every
-second day, the Schedules page shows it, the fired schedule starts an Ash
-session that generates the picture through the scratch picture app, and the
-run shows in the Schedules page.
+Ash after the first-use card; a stdio connector from a repository's
+`connectors/` folder installs, runs in its own environment with the
+`endpoints` it declares, and on a machine where the fence cannot run it
+shows "unavailable" with the reason; a new tool on reconnect raises the bulk
+card from Settings; Ash's install confirm offers Browser and Schedules with
+a toggle each, and a second app that recommends an installed connector
+reuses it; the Connectors page shows which apps use each one and marks the
+unused; with a scratch "mail" app installed that offers `search` and `send`,
+Ash finds `search`, calls it after the Supervised card, and the typed result
+shows; `send` asks per call at Supervised and "always" mints the pinned
+grant; at Auto `send` goes through the review; with the mail app listed but
+not installed, Ash's call answers "not installed" and a suggestion chip
+appears at Full access too, and accepting it installs and shows the enable
+card; the Browser plugin drives a tab from Ash with one executor, a handoff
+makes the page visible, and an authenticated origin raises the `origin` card
+once; Ash asks Schedules over the bus for a picture every second day, the
+Schedules page shows it, the fired schedule starts an Ash session that
+generates the picture through the scratch picture app, and the run shows in
+the Schedules page; the onboarding offers the entries the local catalogue
+marks for first run.
 
 ## Slice 7 — views
 
 `/views/:app/:view` documents and tokens, the view bridge in the realm
-preload, the shell-owned guest placement inline and in the sidebar, the
-Chromium sandbox on every guest, input paused under cards; the mail app's
-`message-list` view; `<Chat>` inside an `own` realm.
+preload, the shell-owned guest placement inline and in the sidebar, input
+paused under cards; the mail app's `message-list` view; `<Chat>` inside an
+`own` realm; `dev` and `pack` copy `views/`.
 
 **Check:** the mail app's view renders inline in Ash's chat after a `search`
 call and in the sidebar as a panel; a `ui/message` from the view lands in the
@@ -183,15 +204,17 @@ inside its realm and its cards are drawn by the shell above it.
 
 `build.mjs`, `link-resources.mjs`, `stage-resources.mjs`, `package.json`,
 `release.yml`, `stamp-version.mjs` as in `05-desktop-cli-docs.md`; the
-sixteen developer pages rewritten and the "check" pages corrected;
-`app.schema.json` generated and served; `seed-demo.ts` on the client; the
-verify workflow on the new `pack`; `docs/BACKLOG.md` updated line by line
-with the dispositions in `08-decisions.md`, section "Backlog"; `docs/rewrite/`
-deleted; `CLAUDE.md` and `AGENTS.md` restored to "BACKLOG.md only".
+developer and app pages rewritten and the "check" pages corrected; the
+root and desktop READMEs; `app.schema.json` generated and served;
+`seed-demo.ts` on the client; the verify workflow on the new `pack` with
+`connectors/`; `docs/BACKLOG.md` updated line by line with the dispositions
+in `08-decisions.md`; `docs/rewrite/` deleted; `CLAUDE.md` and `AGENTS.md`
+restored to "BACKLOG.md only".
 
 **Check:** a local Windows package installs, starts the daemon as a child,
-chats with Ash, and the updater's drain count reads the daemon; `try-release`
-passes; every Help link resolves; the merge to `main`.
+offers Ash from the onboarding, installs it from the Marketplace and chats;
+the updater's drain count reads the daemon; `try-release` passes; every Help
+link resolves; the merge to `main`.
 
 ## Slice 9 — after the merge, in this order
 
@@ -204,6 +227,7 @@ passes; every Help link resolves; the merge to `main`.
 3. Listening ports for services, with `listen` enforced by the environment.
 4. The `vm` environment provider, after the device tests in the VM report.
 5. The system-input helper, after Windows signing.
+6. Paid apps and plugins bundled with them, with the entitlement work.
 
 ## What each slice must not do
 

@@ -10,7 +10,7 @@ entry; the first two are derived from the manifest, never declared:
 | Entry | Derived from | Price |
 |---|---|---|
 | **App** | has `contributes.main` | free or paid |
-| **Plugin** | no `contributes.main`, and has `capabilities` or `contributes.panels` | free, or bundled with a paid app that its listing `requires`, so it installs only with that app |
+| **Plugin** | no `contributes.main`, and has `capabilities` or `contributes.panels` | free; a plugin bundled with a paid app waits on the entitlement work (D11, backlog) |
 | **Connector** | a Marketplace connector entry (an MCP server the person installs), never inside a package | always free |
 
 One repository may hold all three side by side, listed separately and
@@ -46,34 +46,35 @@ With one own tool it adds a `tools` entry and a `backend.js` that exports
 
 **Ash** becomes `app.json` plus `prompt/*.md`. It names `find_capability`,
 `call`, `generate`, `delegate` and the file and shell tools; `home` and
-`workspace` as roots; `browser` and `schedules` in `recommends`. Its
-`delegate` tool, its fence and artifact prompt text, its root selection by
-label and its `create_image` are gone (inventory, and the owner's request);
-an image is `generate` on the `image` role, and when no card holds that role
-`find_capability` offers an installed image app or suggests one from the
-Marketplace. Ash's manifest grows with the slices: `agent.tools` names only
-tools that exist at each slice, and Ash gets a release per slice that adds
-one (`07-order-of-work.md`).
+`workspace` as roots; `browser` and `schedules` in `recommends`. Its own
+`delegate` tool (replaced by the core's), its fence and artifact prompt
+text, its root selection by label and its `create_image` are gone
+(inventory, and the owner's request); an image is `generate` on the `image`
+role, and when no card holds that role `find_capability` offers an installed
+image app or suggests one from the Marketplace. Ash's manifest grows with
+the slices: `agent.tools` names only tools that exist at each slice, and Ash
+gets a release per slice that adds one (`07-order-of-work.md`).
 
 **Browser** becomes a Marketplace plugin in its own repository, listed in
-Ash's `recommends` so it is offered on Ash's install. Its tools are declared
-`executor: 'surface'`: the core sends the command as an `app.event` frame to
-**one** executor surface per session (today every attached surface executes
-every command, inventory); that surface answers with `user.tool_result` for
-the pending call, bound to it as the holder; the handoff makes the hidden
-page visible (inventory defect); a session whose executor is gone parks in
-`requires_action`. Its tools are offered capabilities, so Ash reaches them
-through the bus with the `origin` right minted per authenticated origin.
-Nothing in the daemon or the desktop names it.
+Ash's `recommends` so it is offered on Ash's install. Its tools are ordinary
+own tools declared `outbound`, whose bodies drive a tab through
+`surface.command`: the core sends each command to **one** executor surface
+per session (today every attached surface executes every command,
+inventory); the surface answers with the result and the page's origin; the
+handoff makes the hidden page visible (inventory defect); a session whose
+executor is gone parks in `requires_action`. Its tools are offered
+capabilities, so Ash reaches them through the bus with the `origin` right
+minted per authenticated origin. Nothing in the daemon or the desktop names
+it; the desktop executes the contract's command set for any app.
 
 **Schedules** becomes a Marketplace app in its own repository with nothing
 special about it (D10): a `service` lifetime for its timers, offered
 capabilities `create`, `suggest` and `list` that any agent calls over the
-bus, a `sessions.create` right on the apps it schedules (granted once per
-app from Settings or the install confirm), `projects.list` and `models.for`
-on those apps to file and model the sessions it starts, `extensions` to
-read the suggestions other apps declare in `extends.schedules`, a page over
-the realm bridge, and its own `app-data` for schedules, runs and pending
+bus, `starts` naming the apps it schedules (a `sessions.create` grant each,
+minted from the enable cards), `projects.list` and `models.for` on those
+apps to file and model the sessions it starts, `extensions` to read the
+suggestions other apps declare in `extends.schedules`, a page over the
+realm bridge, and its own `app-data` for schedules, runs and pending
 suggestions.
 
 The chain the product promises then needs nothing more from the core. Ash
@@ -83,14 +84,16 @@ other); Schedules stores it, or stores a suggestion that waits in its own
 UI until the person approves it; when the timer fires, Schedules calls
 `sessions.create { app: 'ash', message }` under its grant; Ash's turn runs
 with the message as `origin: 'app'`, calls `picture/generate` over the bus
-under Ash's own grants, and the image lands in that Ash session; Ash
-notifies the person, Schedules receives `session.finished` and records the
-run. Every hop is a capability call or a session right that the person
-granted once, and every link shows its chain on the card.
+under Ash's own grants, and the image lands in that Ash session; Schedules
+receives `session.finished`, records the run and notifies the person
+according to the schedule's setting. Every hop is a capability call or a
+session right that the person granted once, and every link shows its chain
+on the card.
 
 Nothing ships inside the platform as an app (D9). What a new install gets by
-default is a recommendation in the onboarding, installed from the
-Marketplace like everything else.
+default is what the catalogue marks `recommendedAtFirstRun`, offered in the
+onboarding and installed from the Marketplace like everything else; no app
+id is in code.
 
 ## 3. Capabilities and the bus
 
@@ -119,8 +122,9 @@ across installed apps and Marketplace listings. From a session:
 
 The reverse holds by symmetry: any agent app that names `call` may use Ash's
 capabilities if Ash offers any. Tool names on the wire are `app:<id>/<name>`;
-the model sees `<id>_<name>`; `_` is forbidden in ids and names, and a
-collision with a core tool name refuses the manifest.
+the model sees `<id>_<name>`; `_` is forbidden in app and connector ids so
+the name splits at the first `_`, and a collision with a core tool name
+refuses the manifest.
 
 ## 4. Connectors
 
@@ -163,19 +167,22 @@ every host. The cards stay the shell's.
 
 ## 6. Environments, services and native binaries
 
-Every app declares `environment.kind`; absent means `process`. `process` is
-built in this rewrite; `vm` is the later kind behind the same provider seam
-(`01-architecture.md`, section 5). The store shows the kind as one word and,
-per machine, whether it is available. An app whose environment cannot enforce
-what its manifest relies on shows "unavailable" with the reason, and its
-backend does not start; a chat-only app keeps chatting.
+An app with a backend or views declares `environment.kind`; an app without
+them has no environment. `process` is built in this rewrite; `vm` is the
+later kind behind the same provider seam (`01-architecture.md`, section 5).
+The store shows the kind as one word and, per machine, whether it is
+available. An app whose environment cannot enforce what its manifest relies
+on shows "unavailable" with the reason, and its backend does not start; a
+chat-only app keeps chatting.
 
-A `lifetime: service` app (slice 5) keeps its host running with no window
-and is stopped by disable, by the idle policy the person sets in Settings
-(a running call or job counts as busy), and at shutdown. This is the seam a
-mail client's IMAP IDLE and a long render need (P13). Listening ports are not
-in this rewrite: nothing in scope needs an inbound socket, and the fence
-cannot enforce `listen` today, so `ports` waits in the backlog with the VM.
+A `lifetime: service` app (slice 5) keeps its host running with no window.
+It stops only on disable, on crash quarantine and at shutdown; there is no
+idle policy for a service, because a service with timers that the platform
+stops is not a service. Settings shows every running service with its
+switch. This is the seam Schedules' timers, a mail client's IMAP IDLE and a
+long render need (P13). Listening ports are not in this rewrite: nothing in
+scope needs an inbound socket, and the fence cannot enforce `listen` today,
+so `ports` waits in the backlog with the VM.
 
 Native binaries are not in this rewrite. When the verified-source pipeline
 builds per-target artifacts (P14), the manifest gains a `binaries` field in
@@ -189,7 +196,7 @@ is reachable inside the fence, and the docs say so.
 | App | Manifest needs | Channel and routes | Status at the merge |
 |---|---|---|---|
 | **Ash** | agent block, roots `home` and `workspace`, `find_capability`, `call`, `generate`, `delegate` | none beyond the core tools | complete |
-| **Mail client** | `network` with the IMAP and SMTP hosts, `lifetime: service`, `tools` search, save_draft, send with the last two mutating, `capabilities.tools` and a `message-list` view, `uses` secrets, oauth, sessions | `net.connect` for IMAP and SMTP, `oauth.login` for XOAUTH2, `sessions.create` on new mail, `store` for the local index, `notify`; the view's `ui/call` to open a message | buildable after slice 6 (service lifetime from slice 5, `oauth.login` from slice 6), complete after slice 7 (its view) |
+| **Mail client** | `network` with the IMAP and SMTP hosts, `lifetime: service`, `tools` search, save_draft, send with the last two mutating, `capabilities.tools` and a `message-list` view, `uses` secrets, oauth, sessions; a `triage` agent under `agents` beside the drafting agent | `net.connect` for IMAP and SMTP, `oauth.login` for XOAUTH2, `sessions.create` on new mail, `store` for the local index, `notify`; the view's `ui/call` to open a message | buildable after slice 6 (sockets from slice 3, the service lifetime and `agents` from slice 5, `oauth.login` from slice 6), complete after slice 7 (its view) |
 | **Photo editor** | `models.image required`, own window, roots | `roots.request` from the realm, `assets.import` of a 300 MB file by handle, `GET /roots/:handle/file` with `Range`, `jobs.submit { image }` from the realm, `fs.export` to save | complete after slice 4 for generation; inpainting waits on hearthd's render route serving an init image and a mask |
 | **Plugin with skills, plus a connector in the same repository** | `capabilities.skills`; a `connectors/pdf-tools/` folder beside it with `connector.json` and a JavaScript entry; `recommends: ["pdf-tools"]` | none | complete after slice 6; `npx` and `uvx` entries are refused by the scan and the docs say why |
 | **Video editor** | `lifetime: service`, roots, `exec` | `exec.run` on a PATH ffmpeg with `exec.output` progress, `assets.import` for renders, `jobs.submit { transcription }` | complete after slice 5 for a PATH ffmpeg; a shipped ffmpeg waits on the binaries slice after the merge |

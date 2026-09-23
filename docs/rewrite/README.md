@@ -114,7 +114,7 @@ needs the runtime to own this?*
 | **Terminal** | A person's own shell in the client, outside every environment. |
 | **Artifact** | An HTML document an app publishes from a root for a panel to frame. |
 
-Nineteen nouns. Turn, Memory and Credential from the first draft are fields,
+Twenty nouns. Turn, Memory and Credential from the first draft are fields,
 not nouns: a turn is an id on frames and entries, memory is a root, and a
 credential is a secret on an app **(critique)**. Schedule is not a noun of
 the platform at all: schedules belong to the Schedules app, which starts
