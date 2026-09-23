@@ -418,8 +418,8 @@ facts, the stage-and-swap with the Windows retry, ENOSPC as `storage.full`,
 install phases as events, a connector install as consent, theme entries
 refused at the daemon. New: a stdio connector entry is downloaded, hashed
 and unpacked into `connectors/<id>/` by the same path as a package; an
-installed connector is reused by id; a package's `recommends` and `starts`
-are offered on the install confirm; recoverable adoption when a model
+installed connector is reused by id; a package's `recommends` are offered
+on the install confirm; recoverable adoption when a model
 requirement cannot be met by leaving the app `found` with the reason; the
 listing's `capabilities` summary; the catalogue's `recommendedAtFirstRun`
 field that the onboarding reads, so no app id is in code.

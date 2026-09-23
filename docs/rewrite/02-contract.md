@@ -385,7 +385,7 @@ closed list in `session.ts` (`unauthorized`, `scope`, `local-only`,
 | GET, PUT | `/apps/:id/store/:key` | R (own app) | the app's key-value store in `app-data/<id>/store.json` |
 | GET | `/capabilities?q=` | S | the index |
 | POST | `/capabilities/:app/:name/call` | S, R (own app as caller) | a capability call, chain `[surface|app, provider]` |
-| GET, POST | `/market`, `/market/refresh`, `/market/install/:id` | S / L | as today; install offers `recommends` and `starts` on the confirm |
+| GET, POST | `/market`, `/market/refresh`, `/market/install/:id` | S / L | as today; install offers `recommends` on the confirm |
 | POST | `/sandbox/setup` | L | the elevated Windows setup |
 | **Connectors** | | | |
 | all | `/connectors…` | S / L for install, attach, login, tool switches | as today, renamed; the list carries which apps use each |

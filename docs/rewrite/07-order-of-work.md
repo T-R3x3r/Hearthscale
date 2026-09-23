@@ -158,7 +158,7 @@ by the Marketplace and reused by id, the device grant, `oauth.login`;
 `surface/` with the command set and the desktop's executor for any app;
 `capabilities/` index, find, call, suggestions; `market/` on api 2 with the
 regenerated seed, connector installs, the install confirm's toggles for
-`recommends` and `starts`, and `recommendedAtFirstRun` read by the
+`recommends`, and `recommendedAtFirstRun` read by the
 onboarding; the api's connector branch and `pack` over `connectors/*`; the
 Browser plugin rewritten in its own repository on `surface.command`; the
 Schedules app rewritten in its own repository on the bus, `sessions.create`,
