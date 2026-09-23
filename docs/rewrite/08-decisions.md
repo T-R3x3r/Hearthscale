@@ -1,0 +1,91 @@
+# Decisions
+
+The plan rests on the decisions below. The first group was made by Simon in
+conversation on 2026-09-23. The second group is the plan's own defaults: each
+names the alternative, and each can be overturned before its slice starts
+without changing the rest of the plan. The third group is open and names the
+slice it blocks.
+
+## Decided
+
+| # | Decision |
+|---|---|
+| D1 | The platform backend is rewritten from scratch. Nothing is refactored in place. |
+| D2 | The core is modelled on Claude Managed Agents: agent definitions, environments, sessions as a state machine, a typed event log, custom tools that pause the session, files, memory, secrets held by the core, skills, budgets. |
+| D3 | The single-call model API stays beside the loop. An app that wants one completion never pays for a session. |
+| D4 | Non-text models (image, music, speech, transcription) are reached through one job primitive, and the loop gets them as tools over that primitive. |
+| D5 | Both execution environment kinds ship as declared kinds: `process` now, `vm` later. **The app declares which one it uses.** There is no automatic downgrade; an app whose kind, or whose enforcement needs, the machine cannot provide is unavailable, with the reason shown. |
+| D6 | The VM is not built in this rewrite. The rewrite builds the seams the VM needs (`01-architecture.md`, "Environments"). |
+| D7 | A pro DAW with native plugins and an inbound mail server are out of scope and the developer docs say so. A mail client with a local store and AI drafting is in scope; it is buildable after slice 5 (sockets, service lifetime, app OAuth) and complete after slice 7 (its view). |
+| D8 | The plan lives in `docs/rewrite/` until the rewrite ships, then it is deleted. |
+
+## Defaults this plan takes
+
+| # | Default | Alternative | Why the default |
+|---|---|---|---|
+| P1 | The core loop is the only agent loop for sessions. An app that wants its own loop uses the single-call API and gets no session. | Apps may bring a loop that writes into a session. | The loop is where consent is enforced. |
+| P2 | Agent definitions live in the manifest and version with the app. A session records the app version it started with. | Separate editable agent resources. | Simplest; the app version exists. |
+| P3 | The core's protocol is resources and events over HTTP plus SSE for surfaces and realms, JSON messages over the fork channel for apps, and the MCP Apps bridge for views, with sequence resume. | ACP or the Codex JSON-RPC as the host boundary. | ACP makes the client own files and terminals, the wrong direction for untrusted apps. |
+| P4 | Memory is a root: a folder the core creates per project (and one user-wide the person may attach), mounted with a mode, with `index.md` loaded as quoted untrusted data. The agent uses the file tools on it. | A memory API and a `memory` tool. | It is what the file tools already do; three fewer surfaces (**critique**). |
+| P5 | Model kinds become cards the person picks: chat, embedding, image, music, speech, transcription. An app states a requirement by kind and may recommend a model for download. Manifest inference slots are deleted. | Keep slots that the app pins. | One resolution path. |
+| P6 | Video: the job primitive fits it; the kind and the runtime family arrive together with a release, and nothing names either now. | Add a kind now. | No stub for a capability nothing serves. |
+| P7 | One package kind, the **app**. "Plugin" is a store label for an app with no window. A **connector** is an external MCP server with its per-app grant. An app's own tools are offered only as capabilities, never as a connector. `mcp.json` is accepted for http servers and node scripts inside the package. | Agent Plugins `plugin.json` as the manifest; `npx` and `uvx` servers. | One consent path per tool body; no run-time downloads. |
+| P8 | The level for a cross-app call is the strictest over the caller chain. | The caller's level. | Full access for one app must not widen another. |
+| P9 | At Auto, a cross-app call to a mutating or outbound capability goes through the review, which never asks. A grant never silences a mutating or outbound call at Supervised unless the person chose "always". | Runs silently after one yes. | Keeps the decided rule and the review's protection. |
+| P10 | An agent's install proposal is a **suggestion chip** beside the turn at every level, never a card; accepting it is a `local` act that installs and shows the enable card, and the turn continues without the app. | An install card at every level (breaks decided rule 5), or no proposals. | Rule 5 has no exception; a chip blocks nothing. |
+| P11 | An agent that names `find_capability` and `call` sees every installed app's offered capabilities and the Marketplace listings' summaries, with per-capability grants. Other agents see only what the person attached. | Attached only, for everyone. | Ash needs the catalogue; a single-purpose app does not. |
+| P12 | Another app's UI may appear inside Ash's chat and sidebar as that app's own guest with the view bridge, placed by the shell, Chromium sandbox on, in the MCP Apps protocol shape. | Results only as text and assets. | Converged vendor standard; guests already isolate. |
+| P13 | Background services are in scope (slice 5): a `lifetime: service` app keeps its host alive with no window under the idle policy. Listening ports are not in this rewrite. | Out of scope; or ports now. | A mail client and long renders need the lifetime; nothing in scope needs an inbound socket, and the fence cannot enforce `listen`. |
+| P14 | Native binaries: per-target artifacts built and hashed by the Marketplace's verified-source pipeline, run only inside the app's environment, in the slice that runs them. Nothing downloads at run time. `exec.run` resolves tools the person installed on PATH inside the fence. | Hash-checked run-time downloads. | The pipeline exists; no stub field. |
+| P15 | System-wide inputs: the principal, the right and the events are designed in prose (`04-apps.md`, section 8); nothing enters the contract until the helper slice after Windows signing. There is no `text.insert`. | Never, or now. | Costs nothing now; a retrofit costs a rework. |
+| P16 | The headless platform comes first. `hearthp` is its own process from slice 1; the desktop attaches through the discovery file and starts it as a child when none runs. | After the release, as the backlog said. | Scoped principals, services and the helper all need it. |
+| P17 | Every session has a budget in tokens and tool rounds; a child's budget is drawn from its parent's; an app's `models.complete` and jobs count against a per-app budget. | None. | Closes the round-cap backlog item; required for background agents. |
+| P18 | `<Chat>` (transcript plus composer) moves into `packages/ui` in slice 1, fed by a `ChatSource` the desktop fills from the client and a realm from its bridge. Cards stay the shell's. | Keep it in the desktop. | The chat is rewritten in slice 1 anyway; one rewrite, not two. |
+| P19 | The `process` kind is tightened: app backends have no direct network (HTTP through `net.fetch`, sockets through `net.connect`, both relayed and allowlisted), no child processes except through `exec.run` in the fence, no native addons, and the fence is what makes `network`, `listen` and `children` true. An app whose manifest relies on an enforcement the machine cannot report is unavailable there. | Keep Node's permission model alone. | Node's own docs call its permission model a seat belt (VM report). |
+| P20 | `hearthp` runs under the Electron binary as Node (`ELECTRON_RUN_AS_NODE`) when installed with the desktop. A standalone Node build is a later packaging decision. | Ship a second Node runtime now. | No second runtime to sign and update. |
+| P21 | Hono stays as the HTTP layer; `croner`, `fflate`, `zod`, `esbuild`, `@modelcontextprotocol/sdk`, `@napi-rs/keyring`, `@number0/iroh`, `node-pty`, `web-tree-sitter` + `tree-sitter-bash`, `unpdf`, `@anthropic-ai/sandbox-runtime` stay as dependencies. | Replace any of them. | Each is the smallest thing that does its job. |
+| P22 | The old data root is not migrated. A folder with files and no matching `format.json` is refused with the reason. | Migrate sessions and grants. | Rule 3. There are no third-party users yet. |
+| P23 | Session ids stay UUIDv7; entry ids stay short hex; asset ids are the content hash; the JSONL log with the tail repair, the SQLite index and the block-reserved sequence are carried over as designs. | A new store. | They are proven; only their owner changes. |
+| P24 | The Codex provider, the Ollama and LM Studio adapters and the OpenAI-compatible adapter are carried over as designs into the models module. | Drop cloud and subscription providers. | They are verified product surface. |
+| P25 | A yes from a non-`local` principal lets one call run and mints nothing; only a `local` answer mints the grant the core offered on the card; an answer never names a subject. | A paired device may mint. | The wire never widens (**critique**). |
+| P26 | `mutating` and `outbound` are enforced for the duration of a call by the host and the core; silence for a non-mutating, non-outbound tool applies only where the environment reports the enforcement. | Trust the flags. | A manifest fact must not buy silence. |
+| P27 | Remote surfaces (the iroh listener, pairing, `surface:<peer>`) are built after the merge, with the pairing confirm as a gesture in the desktop. The dialer to a paired Server stays in slice 4. | In slice 1. | No second machine to verify on; the realm token already gives the `local` scope a non-local principal to matter against. |
+| P28 | The static table of vendor-published parameter counts leaves code and becomes `bundled/model-table.json`, refreshed from the api. | Keep it in code. | Nothing in code names a model (rule 4). |
+
+## Open, and where each blocks
+
+| # | Question | Blocks |
+|---|---|---|
+| O1 | Memory scope visible to people: per project by default, plus a user-wide root the person attaches; confirm, or choose per app. | Slice 5. |
+| O2 | LibreOffice in the future VM image. | Nothing in this rewrite. |
+| O3 | Which app classes the store lists as unsupported beyond D7. | Slice 8 (the docs). |
+| O4 | Whether the Windows elevated sandbox step moves into the installer once signing exists. | Nothing in this rewrite. |
+| O5 | Whether a paired surface may answer a Supervised card for an app on the host machine (under P25 the answer runs the call and mints nothing). | Slice 9. |
+| O6 | The name of the client package on npm at launch. | Nothing; the workspace name is `@hearthscale/client`. |
+| O7 | The September design's "Rule L" was struck on 2026-09-01 in favour of one sentence: pairing is the only act that creates authority and it happens on the harness machine; every other call may narrow, refuse or revoke (`C:\Users\Bebob\hs-verify\arch\gaps.md:361, 757`). This plan implements that sentence as the `local` scope of `01-architecture.md` 4.2 plus P25. Confirm. | Slice 1. |
+| O8 | The model table as a data file (P28): confirm that a JSON data file of published parameter counts is not "code naming a model". | Slice 4. |
+| O9 | Readers: keep the format-claim mechanism (this plan), or replace it with capabilities that declare `formats` and let `read` route to them. The plan keeps readers because Simon kept the four unread manifest fields on purpose earlier and readers are a working feature; the critique argues the bus subsumes them. | Slice 5. |
+| O10 | The "always" option on a Supervised card for a mutating capability (P9): offer it, or ask every time with no durable grant for mutating calls at all. | Slice 6. |
+
+## Backlog dispositions
+
+For slice 8. Lines are `docs/BACKLOG.md` at `25318373`.
+
+| Lines | Item | Disposition |
+|---|---|---|
+| 65-67 | Long-running and streaming inference for slots | closed: `models.complete` streams, jobs |
+| 68 | A tool-round cap | closed: budgets |
+| 69-70 | `DELETE /account/link` | closed |
+| 71-72 | Offline discovery of nearby Servers | kept |
+| 73-75 | Recoverable app adoption | changed: an unmet model requirement leaves the app `found` with the reason |
+| 76-86 | The headless platform, remote surfaces over iroh | changed: headless closed; remote surfaces after the merge (slice 9) |
+| 87-89 | Per-session level, durable sandbox grants, per-tool "always allow", the level per turn | changed: "always" on a card mints a pinned grant (O10); the rest kept |
+| 90 | A better browser-profile measurement | kept |
+| 91-93 | Connector fencing on Windows | changed: an unfenceable connector is unavailable with the reason; the Node-under-sandbox-account probe is the open item |
+| 94-96 | Network for a local connector | closed: the install form sets `endpoints` |
+| 97-99 | Building an extension without the checkout | kept |
+| 100-101 | Idle app-host eviction; idle tabs; the browser panel on `WebContentsView` | changed: eviction closed; the rest kept |
+| 102-104 | A per-entry character count | kept |
+| 132-134 | `app.schema.json` at its `$id` | closed |
+| 154-156 | The model table from a URL | closed: `bundled/model-table.json` refreshed from the api |
+| new | Listening ports for services; native binaries per target; the `vm` kind; the system-input helper; remote surfaces | added, one line each, from slice 9 |

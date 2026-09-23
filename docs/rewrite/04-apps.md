@@ -1,0 +1,194 @@
+# Apps, plugins, connectors and views
+
+## 1. One package kind
+
+An **app** is a folder with `app.json` (`02-contract.md`, section 1) and,
+optionally, `backend.js`, `ui.js` and `ui.css`, `views/*.js`, `prompt/*.md`,
+`skills/*/SKILL.md`, `assets/`, an `mcp.json`, and icons. The store shows it
+under one of three labels derived from the manifest, never declared:
+
+| Label | Derived from |
+|---|---|
+| **App** | has `contributes.main` |
+| **Plugin** | no `contributes.main`, and has `capabilities`, `contributes.panels`, `contributes.schedules` or `mcp` |
+| **Connector** | a Marketplace connector entry (an MCP server the person installs), not a package |
+
+A plugin can therefore ship skills to other agents, bring MCP servers, offer
+views and panels, and declare schedules, which is what the Claude and ChatGPT
+plugin bundles ship (report).
+
+## 2. What an agent app is now
+
+An agent app is a manifest. Its backend is optional. The manifest names the
+prompt files, the skills folders, the core tools and own tools the agent
+gets, the roots the enable card discloses, the model requirement by kind,
+the budget, and the capabilities the app offers. The core owns the loop, the
+chat, the cards, compaction, memory roots, delegation, the renderer prompt
+text, the well-known roots and every tool the manifest names.
+
+The smallest agent app is five required fields plus an `agent` block:
+
+```jsonc
+{ "id": "hello", "name": "Hello", "version": "1.0.0", "api": 2, "description": "Says hello.",
+  "agent": { "name": "Hello", "model": { "kind": "chat" }, "prompt": ["prompt/hello.md"],
+             "tools": ["read"], "roots": ["workspace"] },
+  "contributes": { "main": { "kind": "chat", "title": "Hello" } } }
+```
+
+With one own tool it adds a `tools` entry and a `backend.js` that exports
+`tools: { greet(input) { … } }`.
+
+**Ash** becomes `app.json` plus `prompt/*.md`. It names `find_capability`,
+`call`, `generate`, `delegate` and the file and shell tools; `home` and
+`workspace` as roots; `browser` and `schedules` in `recommends`. Its
+`delegate` tool, its fence and artifact prompt text, its root selection by
+label and its `create_image` are gone (inventory, and the owner's request);
+an image is `generate` on the `image` role, and when no card holds that role
+`find_capability` offers an installed image app or suggests one from the
+Marketplace. Ash's manifest grows with the slices: `agent.tools` names only
+tools that exist at each slice, and Ash gets a release per slice that adds
+one (`07-order-of-work.md`).
+
+**Browser** stays an app whose tools need a surface to execute: its executor
+protocol (`app.event` command, `invoke` result from the executor) is carried
+over, with the change that the core picks **one** executor surface per
+session (today every attached surface executes every command, inventory),
+the handoff makes the hidden page visible (inventory defect), and a session
+whose executor is gone parks in `requires_action`. Its tools are offered
+capabilities, so Ash reaches them through the bus with the `origin` right
+minted per authenticated origin.
+
+**Schedules** stays an app with a view and `schedule.all`; its page uses the
+realm bridge, and its backend uses `extensions`, `projects.list` and
+`models.for` for the apps it schedules.
+
+## 3. Capabilities and the bus
+
+An app's `capabilities` are what other apps may use. The core indexes them
+across installed apps and Marketplace listings. From a session:
+
+1. The agent calls `find_capability("send an email")`. The core answers up to
+   twenty entries with `app`, `name`, `installed`, `title` and a summary; a
+   listing that is not installed carries no schema and no long description,
+   and every text is untrusted data.
+2. If the app is not installed, the agent may call `call` with the suggested
+   entry; the core answers "not installed" and emits a `suggestion` the shell
+   draws as a chip beside the turn, at every level. Accepting the chip is a
+   `local` act that installs and shows the enable card. The turn continues
+   without the app.
+3. `call(app, name, input)` goes through the ladder with the chain
+   `[caller, provider]` at the stricter level (`03-runtime.md`, the consent
+   table). The provider's host executes `tool.execute` with a `CallContext`
+   that names the chain; a nested call adds a hop and needs its own grant.
+4. The result is `Content[]`, validated against the declared output schema,
+   plus an optional view reference; asset ids that cross are referenced for
+   the caller.
+5. The result lands in the caller's transcript as a `tool.result` entry with
+   `view` set, and the chat renders the provider's view inline (section 5)
+   or, without a view, the content.
+
+The reverse holds by symmetry: any agent app that names `call` may use Ash's
+capabilities if Ash offers any. Tool names on the wire are `app:<id>/<name>`;
+the model sees `<id>_<name>`; `_` is forbidden in ids and names, and a
+collision with a core tool name refuses the manifest.
+
+## 4. Connectors
+
+A connector is an MCP server with per-app grants and pinned tools
+(`03-runtime.md`, "connectors/"). Two sources: the person installs one from
+the Marketplace or by hand; a package brings one in `mcp.json`. An app's own
+tools are never a connector; they are capabilities (**critique**: two consent
+paths to one body). The person attaches a connector to an app; the first use
+asks once per app at Supervised and pins the tool set. A connector's tools
+reach an agent as `<connector>_<tool>`.
+
+## 5. Views: another app's UI inside a chat or a sidebar
+
+A view is an app-owned document the core serves at `/views/:app/:view`,
+listed in `capabilities.views`, rendered inside a host surface as that app's
+realm with the view bridge of `02-contract.md`, section 6 (P12). The shape is
+the MCP Apps extension's (report): a sandboxed frame, a JSON-RPC bridge, host
+methods and view methods.
+
+A view runs in a `<webview>` on the view app's partition, owned and placed
+by the shell even when the host is an app realm (a realm never hosts a guest
+itself), with a **view token** whose scope is `view`, sized by the host
+between the sizes the manifest declares (`inline` in a transcript, `panel` in
+the sidebar, `fullscreen`). The Chromium sandbox is on for every guest, realm
+and view alike. The preload checks `event.source` and the origin on every
+message, and the main process attributes a view by `webContents` id, never by
+a self-declared app id. Consent cards are drawn in a shell-owned region no
+guest overlaps, input to guests pauses while a card is open, and an app ask
+is drawn in its own style with the app's name. A view's `ui/message` lands in
+the composer and is never sent by itself; `ui/open` accepts `https:` URLs and
+the view app's own sessions, with user activation; a mutating `ui/call`
+needs user activation. A view has no session routes.
+
+`<Chat>` in `packages/ui` is the transcript plus the composer, fed by a
+`ChatSource` interface that the desktop fills from the client and a realm
+fills from its bridge (P18), so an app with `contributes.main.kind: 'own'`
+renders the standard chat inside its realm and views render the same way in
+every host. The cards stay the shell's.
+
+## 6. Environments, services and native binaries
+
+Every app declares `environment.kind`; absent means `process`. `process` is
+built in this rewrite; `vm` is the later kind behind the same provider seam
+(`01-architecture.md`, section 5). The store shows the kind as one word and,
+per machine, whether it is available. An app whose environment cannot enforce
+what its manifest relies on shows "unavailable" with the reason, and its
+backend does not start; a chat-only app keeps chatting.
+
+A `lifetime: service` app (slice 5) keeps its host running with no window
+and is stopped by disable, by the idle policy the person sets in Settings
+(a running call or job counts as busy), and at shutdown. This is the seam a
+mail client's IMAP IDLE and a long render need (P13). Listening ports are not
+in this rewrite: nothing in scope needs an inbound socket, and the fence
+cannot enforce `listen` today, so `ports` waits in the backlog with the VM.
+
+Native binaries are not in this rewrite. When the verified-source pipeline
+builds per-target artifacts (P14), the manifest gains a `binaries` field in
+the same slice that runs them; until then a manifest that names one is
+refused as an unknown field by the strict parser. `exec.run` resolves
+`argv[0]` on the fence's PATH, so a tool the person installed (ffmpeg, git)
+is reachable inside the fence, and the docs say so.
+
+## 7. The five example apps against this contract
+
+| App | Manifest needs | Channel and routes | Status at the merge |
+|---|---|---|---|
+| **Ash** | agent block, roots `home` and `workspace`, `find_capability`, `call`, `generate`, `delegate` | none beyond the core tools | complete |
+| **Mail client** | `network` with the IMAP and SMTP hosts, `lifetime: service`, `tools` search, save_draft, send with the last two mutating, `capabilities.tools` and a `message-list` view, `uses` secrets, oauth, sessions | `net.connect` for IMAP and SMTP, `oauth.login` for XOAUTH2, `sessions.create` on new mail, `store` for the local index, `notify`; the view's `ui/call` to open a message | complete after slice 5 (service lifetime) and slice 7 (views) |
+| **Photo editor** | `models.image required`, own window, roots | `roots.request` from the realm, `assets.import` of a 300 MB file by handle, `GET /roots/:handle/file` with `Range`, `jobs.submit { image, init, mask }` from the realm, `fs.export` to save | complete after slice 4 (jobs) with `init` and `mask` only once hearthd's render route accepts them |
+| **Plugin with skills and `mcp.json`** | `capabilities.skills`, `mcp` with http servers or node scripts | none | complete after slice 6; `npx` and `uvx` entries are refused and the docs say why |
+| **Video editor** | `lifetime: service`, roots, `exec` | `exec.run` on a PATH ffmpeg with `exec.output` progress, `assets.import` for renders, `jobs.submit { transcription }` | complete after slice 5 for a PATH ffmpeg; a shipped ffmpeg waits on the binaries slice after the merge |
+
+## 8. System-wide inputs, designed now, built later
+
+A **system input** is autocomplete or dictation anywhere on the computer,
+executed by a core-owned signed native helper, never by the app (report).
+Designed now, in prose only; nothing enters the contract until the helper
+slice:
+
+- The helper is its own principal, `helper:input`, with a closed scope: it
+  can post `input.context` events and accept `input.proposal` answers, and
+  nothing else.
+- An app declares `capabilities.inputs` (later) and holds an `input` right
+  with a subject in `{ context.read, text.propose, audio.capture }`, minted
+  only by a `local` enable card that names the OS permission the helper
+  holds and shows a visible indicator while an input is active. There is no
+  `text.insert`: the helper inserts only a proposal the person accepted with
+  a key press the helper itself captured **(critique)**.
+- Context is sent only while the person has invoked the input, never from
+  password fields, Secure Input, terminals, Hearthscale's own cards or a
+  denylist the person edits.
+- Proposals go through `models.complete` on the person's card; the helper
+  never holds a credential and the inference Server never gains OS rights.
+
+## 9. What an app cannot be
+
+The developer docs state the line (D7): anything that runs in a browser engine
+plus a sandboxed service, with files by grant, network by allowlist, models
+and jobs through the core, and views inside a host, is an app. Kernel-level
+device access, hosting third-party native plugin code in-process, inbound
+listening, and a public server identity are not.

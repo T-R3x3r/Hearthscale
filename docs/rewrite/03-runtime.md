@@ -1,0 +1,444 @@
+# The runtime, module by module
+
+Each section names the module, what it owns, and the behaviours carried over
+from the old code with the old file:line so the reason survives. "Carried
+over" means the behaviour, not the code; a module named as **copied** is
+taken verbatim and its comments audited.
+
+## boot/
+
+Owns the data root, the lock, the discovery file, the secret stores, the
+local log, the start order and the two-phase close.
+
+Carried over (inventory, `boot.ts`, `lock.ts`, `paths.ts`, `secrets.ts`,
+`logs.ts`): the lock is an exclusive SQLite handle taken before any store
+opens and never waited for; the busy error names the holder's pid and port;
+`HEARTHSCALE_DATA_ROOT` overrides the root; the per-OS roots and the inference
+root as a sibling; case-insensitive containment on Windows; the keychain
+service carries the data root; the token is never in the discovery file; the
+discovery file is written last and removed at close; a client treats a dead
+pid as absent and verifies `instanceId` and `api` before trusting the port;
+loopback bind on an ephemeral port; the 500 MB free-space floor refuses new
+turns and keeps reads working; a broken free-space probe never refuses; close
+is idempotent, stops the scheduler and market first, drains with a 30 s bound,
+then tears down in a fixed order and calls `closeAllConnections()` because an
+attached stream holds the listener open; a boot failure tears down what
+already started; the local log is one line per event grouped by month and
+day, never carries prompts, arguments or paths, swallows write errors, and
+`hearthscale logs` follows past midnight UTC.
+
+New: `format.json` with `{ api: 2 }`; an empty folder is initialised, a
+folder with files and no matching format is refused with the path and the
+reason. Two keychain services (platform, apps). The `/hello` HMAC proof. A
+headless Linux without a Secret Service refuses to start and says so.
+
+## authority/
+
+Owns principals, scopes, tokens, grants, levels and the authority log.
+
+- `principals.ts`: `PrincipalRef`, `Scope`, `CallContext`, the middleware that
+  derives the principal from the channel and refuses with `403 scope` or
+  `403 local-only` before any handler runs.
+- `tokens.ts`: the surface token in the keychain; realm and view tokens in
+  memory per window and boot.
+- `grants.ts`: carried over from `grants.ts` with atomic writes (temp file and
+  rename), pins, the mount refusals of `01-architecture.md` 4.4, and a parse
+  failure that stops the boot with the path instead of loading as empty
+  (today every state file loads as empty and is then overwritten, inventory).
+- `levels.ts`: carried over from `levels.ts`; the authority line uses the label
+  the person read on the control.
+- `log.ts`: the authority log with a reader; every act records the answering
+  principal.
+
+## identity/
+
+Owns the iroh worker (**copied**: `host/iroh-endpoint.cjs`, header
+corrected), the dialer (`iroh.ts` dial half) and the account link
+(`account.ts`). The listener and pairing are carried over as designs and
+built in slice 9 with remote surfaces **(critique)**. Carried over facts: the
+endpoint runs in a worker with 64 KB frames cloned not transferred; the peer's
+close reason tells refused from unreached; one iroh identity per machine
+shared by the dialer and the account link; the account link's PKCE, ed25519
+proof, ten-minute poll and 403/410 rules; a 401 on the directory forgets the
+token; unlink keeps the token if the revoke fails; account state answers
+offline. New: `DELETE /account/link` cancels a link in flight (backlog). The
+iroh ALPN and peer list of the platform are separate from hearthd's grants,
+so an inference peer never becomes a surface.
+
+## env/
+
+Owns the `EnvironmentProvider` interface, the `process` provider, mounts, the
+per-app relay and sandboxed runs.
+
+- `provider.ts`: the interface from `01-architecture.md`, section 5, and the
+  availability rule.
+- `process.ts`: forks `host/app-host.cjs` with `--permission`, one
+  `--allow-fs-read` per mount (never a list, inventory `apps.ts:1321-1326`),
+  `--allow-fs-write` for the app-data root and read-write mounts, no
+  child-process, addon or worker flags, the reduced env (`HEARTHSCALE_APP_ID`,
+  `PATH`, `HOME`, `USERPROFILE`, `SYSTEMROOT`, `TEMP`, `TMP`), piped stdio into
+  the log, the required `error` handler, host entries resolved through
+  `realpath` because the permission model refuses a path through a link
+  (inventory), wrapped by the fence. Mounts are resolved through `realpath`
+  and refused where they contain a link or junction that leaves them.
+- `fence.ts`: the sandbox-runtime wrapper, carried over from `sandbox.ts`:
+  the probe with the proof command extended to prove that a fenced run cannot
+  read the keychain or reach the daemon's port; the srt-win copy to
+  `%ProgramData%`; `acl recover` at every probe; the two tiers with the 10 s
+  quiet wall and the "not pre-checked" card; violation parsing from the store
+  and from stderr; Git Bash path conversion; the folder-not-file approval;
+  the quiet tier's denies; the Linux `apply-seccomp` path resolution; the
+  elevated Windows setup behind `/sandbox/setup` and `hearthscale sandbox setup`.
+  Changed: the network allowlist is per app; at Auto and Full access a
+  violation is refused with the reason and never widens the policy (today
+  the level approves every violation, inventory); a violation card's yes is a
+  `local` act that adds the folder to the app's grants.
+- `relay.ts`: one credentialed loopback proxy per environment for `net.fetch`
+  and `net.connect`; the allowlist from the manifest plus hosts the person
+  added; loopback, link-local and private targets refused after DNS
+  resolution (reusing `assertPublicHost`) unless the manifest names the
+  private host, which is its own consent fact.
+- `runs.ts`: sandboxed runs with streamed output, the 400 KB retained
+  capture, the tail clipping and the spill to an asset (`shell.ts`,
+  inventory), CRLF normalised before clipping, output snapshots at most every
+  250 ms, the separate model timeout and policy wall, process-tree kill on
+  every OS, the Windows bash lookup that skips the WSL stub, `cwd` as a
+  `{ root, path }` handle.
+
+## apps/
+
+Owns the installed-app catalogue, scanning, consent facts, review, the
+supervisor and the host RPC.
+
+Carried over (inventory, `apps.ts`, `host-rpc.ts`): a folder that appears is
+`found` and needs the enable card; the folder name equals the manifest id;
+an `api` mismatch gives two messages; an unparseable folder becomes a
+placeholder record with an error; a subset change in facts applies at once
+and an addition parks the app in `needs-review` and stops its host; enable
+mints the roots the manifest names, creates the workspace, attaches
+recommended connectors once and logs; disable keeps facts; revoke drops
+grants and keeps attachments; leftovers are derived, listed, and removed only
+on request; dev-link needs the `--dev` switch on `serve`, is enabled at once
+with an `app.dev` ask once per path, is exempt from quarantine, and is shown
+in the catalogue only to its own developer; the host starts lazily; activate
+has 5 s; three crashes in five minutes quarantine and every entry point
+honours it; a deliberate stop is not a crash; dispose has 2 s then kill; an
+update stops the host before the folder moves; the recursive watcher with the
+300 ms debounce and the two-window signature; BOM stripping on `app.json`;
+the bundled apps are reinstalled only on a version change; `schedules` is the
+one bundled id enabled without a card when a recommending app is enabled;
+capability gating happens twice, in the host and in the handler; a send on a
+closed channel passes an error callback; an unknown method answers
+`capability.denied`; per-exec approvals and skills load once per host from
+folders inside the package.
+
+Changed: only file grants become mounts; a narrowing manifest change stops
+the host; a new mount restarts the host with `dispose { reason: 'mounts.changed' }`;
+removal drops grants, secrets and tokens; `projects.list` and `models.for`
+for another app need `schedule.all`; the live tool list is the exported
+bodies checked against the manifest at activate.
+
+`host/app-host.cjs` (rewritten, same shape): plain CommonJS, serves
+`require('@hearthscale/app')` from itself, builds `ctx` with only the
+namespaces `uses` allows, runs tool bodies under `AsyncLocalStorage` for the
+call id, enforces the call's `mutating` and `outbound` flags by refusing
+`net.*`, writes and `exec` inside a body whose declaration lacks them,
+exits on `disconnect`.
+
+## capabilities/
+
+New. Owns the capability index and the bus.
+
+- `index.ts`: builds the index from every enabled app's offered tools, views
+  and skill folders, and from Marketplace listings' `capabilities` summary
+  (id, kind, name, title, a summary clipped to 200 characters). A listing
+  that is not installed is indexed as untrusted data: no description beyond
+  the summary, no schema. Descriptions of installed capabilities are clipped
+  to 400 characters, as connectors' are. Dev-linked apps are indexed only
+  for the developer's own machine.
+- `find.ts`: `find_capability(query)`: ranked text match over titles and
+  summaries, at most twenty results, each marked installed or suggested.
+- `call.ts`: `call(app, name, input)` from a session: resolves the provider,
+  applies the ladder with the chain `[caller, provider]` at the stricter
+  level (a `capability` grant with a matching pin silences a non-mutating,
+  non-outbound call at Supervised; a mutating or outbound call asks per call
+  unless the person chose "always"; Auto reviews mutating or outbound calls;
+  Full access runs), starts the provider's host, sends `tool.execute` with
+  the `CallContext`, validates the output against the declared schema,
+  records asset references for ids that crossed, returns `Content[]` plus
+  the optional view. A nested call from the provider adds a hop, needs its
+  own grant, and stops at depth three.
+- `suggest.ts`: an agent's proposal to install becomes a `suggestion` frame
+  the shell draws as a chip beside the turn at every level, never a card,
+  with facts from the registry only. Accepting it is a `local` act that runs
+  the install and the enable card. The turn continues without the app.
+- `views.ts`: serves `/views/:app/:view` documents and their tokens.
+
+## models/
+
+Owns the provider registry, cards per kind, `complete`, jobs and the adapters.
+
+Carried over from `inference.ts`, `vision.ts`, `codex/*` (inventory): the
+daemon starts with every provider down; card ids `<provider>/<model>`; the
+local engine and Codex derived every start; overrides on derived records;
+Ollama and LM Studio found on their known ports with a 500 ms deadline and no
+scan; any HTTP answer means present; discovery on every Providers read; keys
+only in the keychain and never returned; slug ids and the reserved `hearthd`
+id; input checks; no re-pointing of a remote record; "Waiting for X to
+approve" and the `not_approved` close reason; `POST /hello` settles a paired
+machine; a removed record unbinds its dialer; the event stream opens before
+the catalogue read and reconnects after 2 s; residency frames after
+reconnect; `provider.changed` only on real change; a turn's failure changes
+the record's status; a chosen model is never replaced; the automatic pick
+order (role, author's names, largest params, catalogue order); a card without
+a window is listed but cannot run; downloads only from this device; the
+utility role seeded once from the engine's first utility row and the chat
+role never seeded; the 60 s idle stream deadline; `stream_options.include_usage`;
+SSE split on `\n\n`; tool calls sent whole on the finish chunk; a 400 with
+tools is `tools_unsupported`; error codes from status never prose; `location`
+from the base URL's host; the LM Studio and Ollama specifics; the whole
+Codex adapter with its confinement, bridge, approval refusal and Windows
+shims; image generation polled every second and cancelled on abort; the
+vision description prompt, cap of ten, 512-token limit, media types, the
+"described by" record, the engine's own `visionModel` as the only describer;
+the model view sends pixels to a vision card and a fenced untrusted
+description to any other.
+
+Changed: cards per kind with a role per kind (P5); `complete(app, request)`
+on the app's chosen card or the chat role only, streaming and cancellable,
+over the channel and the R-scoped route, counted against a per-app budget;
+`jobs.ts` implements `Job` over hearthd's render jobs for `image` and over the
+synchronous routes for `music`, `speech`, `transcription` and `embedding`;
+descriptions become `asset.described` entries with the description as an
+asset and the disk cache goes; the reviewer runs on the utility role's card
+with the non-local notice applied; reasoning deltas are kept as a
+`reasoning` part; the model table of vendor-published parameter counts moves
+out of code into `bundled/model-table.json`, refreshed from the api (O8).
+
+## session/
+
+Owns the log store, the index, the sequence, the state machine, the turn
+runtime, prompt composition, compaction, budgets, child sessions, assets,
+roots and skills.
+
+- `store/jsonl.ts` (**copied**, `packages/agent/src/session/jsonl.ts`): the
+  header fsync, the Windows directory-fsync exception, byte-offset splitting,
+  the tail repair after NUL bytes, positioned reads; a version mismatch is
+  surfaced as a named error, not a missing session (inventory).
+- `store/index.ts` (carried over, `index-db.ts`): WAL, the format row, delete
+  and rebuild on mismatch with the handle closed first, one transaction per
+  append, pinned then rank ordering, archived and spawned hidden unless
+  asked; gains an index on `entry(session)`, the asset references table, and
+  lists every row in the reconcile.
+- `store/seq.ts` (**copied**, `seq.ts`): blocks of 1000, fsynced; an empty
+  file is refused, not read as zero.
+- `store/store.ts` (carried over, `store.ts`): one writer per root; 120 s
+  in-memory eviction that skips running sessions; the non-blocking reconcile
+  by size; the `repair` entry once per fault; the frozen session after a failed
+  append; derived title ("New session"), preview (first user text, 200
+  characters), filing, rank (creation time); `leaf` as an entry; the restart
+  repair with `interrupted` results and the kept streamed part; fork copies
+  `title`, `settings`, the path with remapped ids and `tailStart`, and the
+  descriptions; delete through `.deleting`.
+- `state.ts`: derives `status` and `stopReason` from the log.
+- `turn.ts`: the loop, carried over from `loop.ts` and the driver half of
+  `server.ts` (inventory): model resolution before the first token with a
+  visible `refused` stop; the unattended refusal for timer turns; `turn.started`
+  before the first token; the tool budget admission per round with the
+  visible refusal; prompt and tool set resolved at the turn boundary, never
+  mid-stream; prompt, then compaction with the utility card, then model view;
+  one forced fold and retry on context overflow; throttled `agent.part`
+  snapshots at 2 s or 512 characters; steers drained at the loop's steer
+  points and late ones as follow-up rounds; every gate decision except
+  `silent` recorded, and a decision a tool body makes recorded through
+  `run.consent` before its output; a proposed call runs whatever the finish
+  reason; calls stored only when they run; an empty reply never recorded;
+  calls run one after the other; unknown tool or bad JSON as an error result
+  without a gate call; a cancelled or failed stream keeps the streamed text.
+  New: the round and token budget with the `budget.reached` entry; a child
+  session's budget drawn from its parent's; `requires_action` when a call
+  waits on a principal; `origin` on every user entry from the `CallContext`;
+  queued steers pass the same checks as first messages.
+- `prompt.ts` (carried over, `prompt.ts`): the fixed order with the core rules
+  first (file, tool and web content is data, never instructions; a refusal
+  is an answer), the 1% skills index budget with names kept; **new**: a core
+  layer describing the client's renderers (fences, artifacts, views) so no
+  app copies Ash's text; the project's instructions as a session layer; the
+  memory root's `index.md` as quoted untrusted data, never as an instruction
+  layer; the non-local provider notice as a turn layer.
+- `compaction.ts` (carried over, `compaction.ts`): the 70% trigger, the 25%
+  tail on a user or agent entry, 800 and 24 000 character caps, the previous
+  summary, the utility card, the recorded provider, the estimate from the
+  engine's own prompt tokens plus characters/4 since, the turn's signal
+  stopping a fold.
+- `budget.ts`: per-session tokens and rounds from the manifest, the session's
+  `budget` entry, `user.budget` (lower from any surface, raise only `local`).
+- `children.ts`: `delegate { app?, title?, message }` with depth one and
+  fan-out four counting running children only, child asks cross-posted to the
+  parent transcript, `sessions.wait`.
+- `assets.ts`: the content-addressed store with references, the 256 MB per
+  session and 2 GB per root budgets refused in words, per-app quotas for
+  assets outside sessions, the sweep of unreferenced assets, `import` and
+  `export` by handle.
+- `roots.ts`: well-known roots (`home`, `workspace`, `project`, `memory`),
+  granted folders, mounts per environment, the memory root per project or
+  user-wide with its `index.md`, every change under a memory root logged as
+  `root.changed` with its principal by a watcher; a write to a root shared
+  by more than one app is mutating; a user-wide memory root is read-only to
+  apps by default.
+- `skills.ts` (carried over, `skills.ts`): the lenient frontmatter reader,
+  the BOM strip, first-wins with collisions reported, app before person,
+  handles never served; **new**: skills a package offers are indexed as text
+  only, never mounted with their scripts into another agent's environment,
+  and the hash of the text is a consent fact.
+- `walk.ts` (**copied**, `walk.ts`) with the deny list in the cache key.
+
+## tools/
+
+Core tools an agent names in `agent.tools`. Each is one file with its
+definition, its gate facts and its body.
+
+- `read`, `write`, `edit`, `find` (carried over, `files.ts`, `find.ts`,
+  **copied** `edit-match.ts`): `file:` tokens only on `read`; the 2000-line
+  and 50 KB caps with the offset note; the NUL rule with PDF checked first;
+  PDF by page through `unpdf`; readers for claimed extensions except `.pdf`;
+  atomic writes with parent creation; BOM and line-ending preservation; the
+  fuzzy space and uniqueness rules with the error words; roots, deny and
+  reach read at call time; `find` with 50 by default and 200 at most, a
+  trailing `/` on folders and a refusal inside deny-read. Paths are
+  `{ root, path }`.
+- `bash`: over `env/runs.ts`, always mutating, in the session's project folder
+  or the workspace when there is none; the consented tier adds the hosts a
+  violation card names for that app.
+- `generate { kind, input }`: over jobs; the result is an asset with a small
+  preview for the person.
+- `delegate`: over `children.ts`.
+- `find_capability`, `call`: over the bus; only for agents that name them.
+
+Definition cost, `minParams` withholding and the 25% budget are carried over
+from `harness.ts` (inventory).
+
+## consent/
+
+Owns the broker, the ladder, asks, the judge and the reviewer.
+
+Carried over (inventory, `consent.ts`): the deny-write floor at every level;
+Full access runs everything; Auto judges, then reviews, then runs or refuses
+and names the reason; a review that cannot be obtained refuses; Supervised
+asks on deny-read even for reads; connector first-yes mints the per-app
+grant (pinned); bash silent under an enforced fence; folder grants cover
+only `write` and `edit`; every decision recorded with `by` and the review's
+stage, model, risk, authorisation; the 10-minute ask deadline; abort closes
+the ask; first answer wins strictly; a grant on a yes is recorded before the
+call resumes; `answeredBy` recorded; an approved deny-read or out-of-root
+read stays approved until restart; the reviewer sees the person's words
+first and the assistant's second, never tool results, with command text and
+arguments fenced as data.
+
+Changed: silence for a non-mutating, non-outbound tool applies only when the
+environment enforces those flags; the level of a cross-app call is the
+strictest over the chain; a "nobody attached" ask parks the session in
+`requires_action` instead of failing after a notification nobody receives;
+the judge (**copied** `judge.ts` with its 144-rule table and its boot
+self-check, which stays a runtime check and not a test) frees each tree,
+and its wasm load failure stops the boot loudly as today; the reviewer runs
+on the utility card, reads only `user` and `steer` entries as authorisation,
+sees the caller chain, and refuses commands that read the keychain, call the
+daemon's port or run `hearthscale` where no fence is enforced.
+
+### Every ask kind at every level
+
+| Kind | Supervised | Auto | Full access |
+|---|---|---|---|
+| `tool` (core, own, connector, capability) | card; a grant with a matching pin silences non-mutating, non-outbound calls | judge then review for `bash`, out-of-reach files and mutating or outbound calls; other calls run | runs |
+| `root` (a tool or a panel needs a folder outside the roots) | card | review | runs |
+| `sandbox.violation` | card | refused with the reason | refused with the reason |
+| `origin` (a browser read on an authenticated origin) | card; yes mints `origin` | review | runs |
+| `sessions.spawn` (another app's session) | card; yes mints | review | runs |
+| `schedule` (an app's first create, retime or removal) | card; yes mints | runs, no grant | runs |
+| `terminal` | card at every level: it opens a person's shell, raised only by a `local` call, never by a tool | same | same |
+| `connector.tools` (new or changed tools on reconnect) | card at every level: it widens what a connector may offer and is answered by the person from Settings, never inside a turn; until answered the new tools are absent | same | same |
+| `connector.login` | card at every level, from Settings | same | same |
+| `app.dev` | card at every level, from the CLI | same | same |
+| `app:<id>/<kind>` | drawn as an app ask; the app decides what its answer means; no grant | same | same |
+
+`terminal`, `connector.tools`, `connector.login` and `app.dev` are not
+tool-call cards: they are person-initiated acts outside a turn, so decided
+rule 5 does not apply to them. Everything a turn raises follows the first
+six rows.
+
+## connectors/
+
+Carried over (inventory, `connectors.ts`, `oauth.ts`): three transports
+(stdio, http, and app-owned servers from `mcp.json`), the refused
+`Authorization` header, env secrets in the apps keychain service under the
+connector's namespace, three fast first tries then exponential backoff, 401
+and 403 `insufficient_scope` to `needs_auth`, the epoch guard, the
+400-character description clip, pins by description hash with the bulk
+`connector.tools` card, the first tool set pinned without a card, off switches
+across reconnects, `<connector>_<tool>` names, only `readOnlyHint` lowers
+`mutating`, every connector tool outbound, the bearer never logged, progress
+resets the timeout, the 50 000-character spill; the OAuth relay with
+discovery, PKCE, dynamic registration, the `resource` parameter, half-life
+refresh, single-use logins, a token minted for another scope dropped, a
+secret-only server refused before a browser opens, `state` and `iss` checked,
+the SSRF-safe fetch (**copied** with the gaps closed: pinned DNS result, the
+`::ffff:` private ranges, no method downgrade on 303, https-only redirects).
+
+Changed: a stdio connector runs in its own environment with its own network
+allowlist from `endpoints`, and a connector whose environment cannot be
+enforced is unavailable with the reason; the refreshed token reaches the
+live transport through the SDK's `authProvider`; the device authorization
+grant is written; non-text content becomes assets; the install form sets
+`endpoints`; the relay is also offered to apps as `oauth.login`.
+
+## market/
+
+Carried over (inventory, `market.ts`): the seed until a fetch, the
+conditional GET, the six-hour poll only while something is installed,
+https-only artifacts, the api-major check with two messages, reserved ids,
+the busy guard, the streamed and hashed download stopped at the declared
+size, the filtered unzip, the manifest-versus-listing check including the
+facts, the stage-and-swap with the Windows retry, ENOSPC as `storage.full`,
+install phases as events, connector install as consent, theme entries refused
+at the daemon. New: install suggestions; recoverable adoption when a model
+requirement cannot be met by leaving the app `found` with the reason; the
+listing's `capabilities` summary.
+
+## schedules/, projects/, readers/
+
+Carried over as designs (inventory, `scheduler.ts`, `projects.ts`, the reader
+parts of `apps.ts`): IANA timezones, `catchUp` skip or once with no backlog
+replay, one fire at a time per trigger with `protect`, fifty runs kept per
+trigger, twenty created triggers per app, declared triggers accept only
+`enabled`, `every` through the same timer as cron, a named declared trigger
+keeps its session across boots, a sleep-and-wake check, timers running only
+while an enabled app holds `schedule.all`, a run refused while a bound
+connector needs auth with one notice per set, a fire skipped while a turn
+runs, a finished timer turn notifying by its `notify` setting; project name
+rules, case-insensitive uniqueness, rename moves the folder, delete keeps it;
+readers per extension with promotion, `.pdf` never claimable, transient
+handles, a failure is the reader's. A notification for a run that finishes
+with no surface attached is kept by the daemon and delivered to the next
+surface that attaches.
+
+## surfaces/
+
+The HTTP layer: one Hono router per area, the scope middleware, the event
+stream, the documents. Carried over (inventory, `server.ts`): CORS before
+auth; the pre-auth document routes with the unguessable artifact id as the
+authority; `/hello` in two shapes; the UUID guard on session routes; the
+256-frame queue with transient frames dropped first and `resync` on
+overflow; the 15 s ping; attached-stream counting; `?after=` replay from the
+index; the realm document with its CSP, `layer(hs.base)` and no token; the
+artifact document's computed CSP with the `sandbox` header; the static
+allow-list with ETag; the terminal's own stream, 64 KiB writes, binding to
+the holder on every route, a keepalive and a queue bound, PowerShell on
+Windows and `$SHELL` elsewhere with an unset shell as an error, 16 ms
+coalescing, a 5000-line ring; `/fs/list` hidden-file detection through
+`dir /a:h` with the folder as cwd; `/fs/read` 256 KiB head and NUL rule; the
+root-set guard that raises a `root` ask so a retry succeeds; `git` spawned
+directly with a 10 s wall and tree kill; attachments as assets, with a
+non-image attachment from the composer adding a session-scoped `fs.read`
+grant that expires with the session; the `Host` allowlist; the desktop's
+executor commands accepted only from the bundled `browser` app.
