@@ -97,9 +97,8 @@ absent by default, and absence means "none", never a substitute value.
 
   "uses": ["sessions", "sessions.spawn", "sessions.create", "secrets", "notifications",
            "readers", "roots", "exec", "catalogue", "oauth"],   // backend namespaces
-  "recommends": ["browser"],          // connector ids and package ids
+  "recommends": ["browser", "github"],   // Marketplace ids of packages and connectors this app works with
   "extends": { "schedules": { … } },  // a block another app reads through `extensions`
-  "mcp": "mcp.json",                  // servers this package brings (section 1.1)
   "onboarding": { "version": 1, "cards": [ … ] }
 }
 ```
@@ -143,17 +142,29 @@ What changed against api 1 and why:
   `tools[].grantable`, `uses: heartbeat|tools.file|tools.image|tools.shell|memory.session|addons|worker`,
   `sessions: 'one'`.
 
-### 1.1 `mcp.json`
+### 1.1 Connectors are Marketplace entries, never part of a package
 
-A package may bring MCP servers in an `mcp.json` in the Agent Plugins shape.
-The parser accepts two kinds of entry: an `http` server by URL, and a `stdio`
-server whose command is a JavaScript file inside the package, run by the
-platform's own Node under the `process` provider. Entries that name a binary,
-`npx` or `uvx` are refused with the reason, because nothing downloads or runs
-native code at run time (P14). Each server's outbound hosts come from the
-package's `environment.network`. Each server is a consent fact
-(`mcp:<name>:<kind>`) and is installed as a connector owned by the package,
-removed with it.
+A package never brings an MCP server inside itself. A connector is its own
+Marketplace entry with a global id (`github`), and a package names the
+connectors it works with in `recommends`; the install confirm offers them
+with a toggle each, and one that is already installed is reused, never
+installed twice (D11). A repository submitted to the Marketplace may hold an
+app, plugins and connectors side by side (`connectors/<id>/`), and the api
+lists each separately, so a connector a developer wrote for their app is
+installable and reusable by every other app from the day it is listed.
+
+A connector entry is one of: an `http` server by URL with its OAuth scope, or
+a `stdio` server whose folder holds a `connector.json` and a JavaScript
+entry the platform runs on its own Node under the `process` provider with
+the `endpoints` the entry declares. Entries that name a binary, `npx` or
+`uvx` are refused by the scan, because nothing downloads or runs native code
+at run time (P14). A connector is always free.
+
+A connector belongs to the person, not to an app: removing an app never
+removes a connector, the Connectors page shows which apps use each one and
+marks the unused ones, and only the person removes one. If a connector is
+delisted, installed copies keep working and a `recommends` that names it is
+shown as unavailable on new installs.
 
 ### 1.2 Consent facts
 
@@ -165,7 +176,7 @@ installer compares byte for byte with the listing (inventory). The format is
 `uses:secrets`, `model:chat:tools,vision`, `models:transcription:required`,
 `root:home`, `root:workspace`, `tool:send:mutating,outbound`,
 `capability:tool:send`, `capability:view:message-list`,
-`capability:skills:<hash>`, `mcp:pdf-tools:stdio`, `format:.eml`,
+`capability:skills:<hash>`, `recommends:github`, `format:.eml`,
 `extends:schedules`, `ask:handoff`.
 
 Each offered tool also has a `pin`, the hash of its name, description, input

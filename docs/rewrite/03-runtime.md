@@ -379,8 +379,8 @@ attached parks in `requires_action` until a surface attaches.
 
 ## connectors/
 
-Carried over (inventory, `connectors.ts`, `oauth.ts`): three transports
-(stdio, http, and app-owned servers from `mcp.json`), the refused
+Carried over (inventory, `connectors.ts`, `oauth.ts`): two transports
+(stdio from a connector folder the Marketplace delivers, http), the refused
 `Authorization` header, env secrets in the apps keychain service under the
 connector's namespace, three fast first tries then exponential backoff, 401
 and 403 `insufficient_scope` to `needs_auth`, the epoch guard, the
@@ -395,9 +395,12 @@ secret-only server refused before a browser opens, `state` and `iss` checked,
 the SSRF-safe fetch (**copied** with the gaps closed: pinned DNS result, the
 `::ffff:` private ranges, no method downgrade on 303, https-only redirects).
 
-Changed: a stdio connector runs in its own environment with its own network
-allowlist from `endpoints`, and a connector whose environment cannot be
-enforced is unavailable with the reason; the refreshed token reaches the
+Changed: a connector is never owned by an app; it is installed once by id,
+reused by every install that recommends it, and removed only by the person,
+with the Connectors page showing which apps use it; a stdio connector runs
+in its own environment with its own network allowlist from `endpoints`, and
+a connector whose environment cannot be enforced is unavailable with the
+reason; the refreshed token reaches the
 live transport through the SDK's `authProvider`; the device authorization
 grant is written; non-text content becomes assets; the install form sets
 `endpoints`; the relay is also offered to apps as `oauth.login`.

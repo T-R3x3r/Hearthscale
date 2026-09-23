@@ -4,18 +4,20 @@
 
 An **app** is a folder with `app.json` (`02-contract.md`, section 1) and,
 optionally, `backend.js`, `ui.js` and `ui.css`, `views/*.js`, `prompt/*.md`,
-`skills/*/SKILL.md`, `assets/`, an `mcp.json`, and icons. The store shows it
-under one of three labels derived from the manifest, never declared:
+`skills/*/SKILL.md`, `assets/` and icons. The store shows three kinds of
+entry; the first two are derived from the manifest, never declared:
 
-| Label | Derived from |
-|---|---|
-| **App** | has `contributes.main` |
-| **Plugin** | no `contributes.main`, and has `capabilities`, `contributes.panels` or `mcp` |
-| **Connector** | a Marketplace connector entry (an MCP server the person installs), not a package |
+| Entry | Derived from | Price |
+|---|---|---|
+| **App** | has `contributes.main` | free or paid |
+| **Plugin** | no `contributes.main`, and has `capabilities` or `contributes.panels` | free, or bundled with a paid app that its listing `requires`, so it installs only with that app |
+| **Connector** | a Marketplace connector entry (an MCP server the person installs), never inside a package | always free |
 
-A plugin can therefore ship skills to other agents, bring MCP servers, and
+One repository may hold all three side by side, listed separately and
+installable separately (D11). A plugin can ship skills to other agents and
 offer views and panels, which is what the Claude and ChatGPT plugin bundles
-ship (report). A plugin's panel may render the core's terminal
+ship (report); the MCP servers those bundles carry are connectors here, so
+any app reuses them. A plugin's panel may render the core's terminal
 through the bridge once the person grants it the `terminal` right on a
 folder; the shell process is always the core's, because it runs as the
 person outside every environment. The four core panels stay in the desktop
@@ -123,12 +125,13 @@ collision with a core tool name refuses the manifest.
 ## 4. Connectors
 
 A connector is an MCP server with per-app grants and pinned tools
-(`03-runtime.md`, "connectors/"). Two sources: the person installs one from
-the Marketplace or by hand; a package brings one in `mcp.json`. An app's own
-tools are never a connector; they are capabilities (**critique**: two consent
-paths to one body). The person attaches a connector to an app; the first use
-asks once per app at Supervised and pins the tool set. A connector's tools
-reach an agent as `<connector>_<tool>`.
+(`03-runtime.md`, "connectors/"), installed once from the Marketplace or by
+hand and shared by every app that the person attaches it to; an app's
+install confirm offers the connectors it `recommends`, and an installed one
+is reused. An app's own tools are never a connector; they are capabilities
+(**critique**: two consent paths to one body). The first use asks once per
+app at Supervised and pins the tool set. A connector's tools reach an agent
+as `<connector>_<tool>`.
 
 ## 5. Views: another app's UI inside a chat or a sidebar
 
@@ -188,7 +191,7 @@ is reachable inside the fence, and the docs say so.
 | **Ash** | agent block, roots `home` and `workspace`, `find_capability`, `call`, `generate`, `delegate` | none beyond the core tools | complete |
 | **Mail client** | `network` with the IMAP and SMTP hosts, `lifetime: service`, `tools` search, save_draft, send with the last two mutating, `capabilities.tools` and a `message-list` view, `uses` secrets, oauth, sessions | `net.connect` for IMAP and SMTP, `oauth.login` for XOAUTH2, `sessions.create` on new mail, `store` for the local index, `notify`; the view's `ui/call` to open a message | buildable after slice 6 (service lifetime from slice 5, `oauth.login` from slice 6), complete after slice 7 (its view) |
 | **Photo editor** | `models.image required`, own window, roots | `roots.request` from the realm, `assets.import` of a 300 MB file by handle, `GET /roots/:handle/file` with `Range`, `jobs.submit { image }` from the realm, `fs.export` to save | complete after slice 4 for generation; inpainting waits on hearthd's render route serving an init image and a mask |
-| **Plugin with skills and `mcp.json`** | `capabilities.skills`, `mcp` with http servers or node scripts | none | complete after slice 6; `npx` and `uvx` entries are refused and the docs say why |
+| **Plugin with skills, plus a connector in the same repository** | `capabilities.skills`; a `connectors/pdf-tools/` folder beside it with `connector.json` and a JavaScript entry; `recommends: ["pdf-tools"]` | none | complete after slice 6; `npx` and `uvx` entries are refused by the scan and the docs say why |
 | **Video editor** | `lifetime: service`, roots, `exec` | `exec.run` on a PATH ffmpeg with `exec.output` progress, `assets.import` for renders, `jobs.submit { transcription }` | complete after slice 5 for a PATH ffmpeg; a shipped ffmpeg waits on the binaries slice after the merge |
 
 ## 8. System-wide inputs, designed now, built later

@@ -133,8 +133,11 @@ is generated into `packages/app` and into `apps/landing` so its `$id` answers
 `apps/api` imports `parseManifest` and `consentFacts` from the contract in
 slice 0, so the workspace typechecks from the first commit. The scan reads
 `environment.network` where it read `disclosures.network`, emits the
-listing's `capabilities` summary, and re-runs over every listed package when
-the contract's major changes; listings on api 1 are delisted with a notice,
+listing's `capabilities` summary, lists a repository's `connectors/<id>/`
+folders as connector entries with their own artifacts under verified source,
+refuses a stdio connector whose entry is not JavaScript, honours a plugin's
+`requires` on install, and re-runs over every listed package when the
+contract's major changes; listings on api 1 are delisted with a notice,
 because the installer compares facts byte for byte. `packages/ui/src/market/facts.ts`
 renders the new fact strings. The registry seed `apps/hearthp/data/registry.json`
 is regenerated after the rescan. Nothing else on the site changes.
