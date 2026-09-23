@@ -65,8 +65,10 @@ absent by default, and absence means "none", never a substitute value.
   "agent": {                          // the app's default agent
     "name": "Mail assistant",
     "model": { "kind": "chat", "tools": true, "vision": false, "recommend": ["…"],
-               "effort": "high" },      // low | medium | high, sent where the card's runtime takes an effort
+               "sampling": { "temperature": 0.2, "topP": 0.9, "maxTokens": 2048 },   // per agent; the runtime's defaults when absent
+               "reasoning": "auto" },   // "none" | "auto" | "high", sent where the card's runtime supports it
     "prompt": ["prompt/system.md"],   // static layers, files in the package
+    "compaction": { "focus": "Keep every message id and thread id." },   // extra words for the summariser; the algorithm is the core's
     "skills": ["skills"],             // folders of SKILL.md for this agent
     "tools": ["read", "write", "edit", "find", "grep", "bash", "generate", "delegate",
               "tool_search", "tool_describe", "tool_call", "search", "save_draft"],   // core tools and own tools by name
@@ -132,15 +134,12 @@ What changed against api 1 and why:
   `uses` lists only backend namespaces. `agents` declares more agents (a
   triage agent and a drafting agent in a mail app); a session is created or
   spawned for a named agent, `delegate` may name one, and `agent.layer`
-  names the agent it feeds. This is the Managed Agents roster. An agent
-  block holds the fields of a Managed Agents agent definition and nothing
-  more: `name`, `model` (a requirement and an `effort` where Managed Agents
-  has an id and an `effort`), `prompt` (its `system`), `tools`, `skills`,
-  `agents` (its `multiagent`), plus `roots` and `budget`, which Managed
-  Agents attaches per session and which the manifest sets as the default of
-  every session of that agent. Sampling, compaction, the loop's rules, the
-  consent ladder and the fence are the core's and take no parameter from an
-  app (P40).
+  names the agent it feeds. This is the Managed Agents roster. Each agent
+  tunes what a Managed Agents definition tunes and nothing more:
+  `model.sampling`, `model.reasoning`, `budget`, `tools`, `roots`, `skills`,
+  `prompt`, and `compaction.focus`; the loop's rules, compaction's
+  algorithm, the consent ladder and the fence are the core's and take no
+  parameter from an app (P40).
 - `agent.roots` names the well-known roots the enable card discloses: `home`
   (the person's home folder, read-only, minus the deny-read set) and
   `workspace` (`~/Hearthscale/<App name>`, read-write). A project adds its
@@ -441,7 +440,7 @@ Every method a backend may call, with the namespace it needs from `uses`
 | `oauth.login { issuer, scopes, resource? }` | oauth | the connector relay reused for the app's own service; the issuer host must be in `network`; the token lands in the app's secrets |
 | `exec.run { argv, cwd: { root, path }, wall? }`, `exec.wait`, `exec.cancel` | exec | a sandboxed run in the app's environment; refused when `children` is not enforced; `argv[0]` resolves on the fence's PATH; output as content, spilled to an asset; progress as `{hs:'event', name:'exec.output'}` |
 | `surface.command { op, args }` | surface | a tab command on the session's executor surface, allowed only inside a body whose tool is declared `outbound`; the `SurfaceResult` comes back with the page's origin and authentication |
-| `models.complete { messages, tools?, format?, effort?, stream }` | — | a streaming completion on the app's chosen card or the chat role; `format` asks for JSON against a schema and is sent to the runtime, which refuses with the reason where it does not support it; chunks arrive as `models.delta` events; counted against the app's budget |
+| `models.complete { messages, tools?, format?, sampling?, reasoning?, stream }` | — | a streaming completion on the app's chosen card or the chat role; `format` asks for JSON against a schema and is sent to the runtime, which refuses with the reason where it does not support it; chunks arrive as `models.delta` events; counted against the app's budget |
 | `jobs.submit { kind, input }`, `jobs.get`, `jobs.cancel` | — | jobs on the app's card of that kind; progress as `job.progress` events |
 | `sessions.list`, `sessions.open`, `sessions.create { app?, agent?, project?, message?, title? }`, `sessions.send { id, event }`, `sessions.spawn { app?, agent?, title?, message }`, `sessions.wait` | sessions; `spawn` needs sessions.spawn; `create` with another `app` needs sessions.create and the grant covering that app; `wait` needs either | `send` posts `origin: 'app'` and is allowed only into the app's own sessions and sessions it created elsewhere, never into another app's other conversations; `create` makes a top-level session of the app's own agent (a mail arrived) or, with a grant, in another app (Schedules starting an Ash conversation); the session records `startedBy` and its first message is `origin: 'app'` |
 | `store.get`, `store.set`, `store.delete` | — | the app's key-value store, shared with the realm's `storage.remote` |
