@@ -264,7 +264,9 @@ roots and skills.
   before the first token with a visible `refused` stop; `turn.started`
   before the first token; a tool set that cannot fit the window refused
   visibly with the numbers; prompt and tool set resolved at the turn
-  boundary, never mid-stream; throttled `agent.part` snapshots at 2 s or 512
+  boundary, never mid-stream; the agent's `model.sampling` and
+  `model.reasoning` sent on every call of the turn, the runtime's defaults
+  where the manifest sets none (P40); throttled `agent.part` snapshots at 2 s or 512
   characters; steers drained before each model call and late ones as
   follow-up rounds; every gate decision except `silent` recorded, and a
   decision a tool body makes recorded through `run.consent` before its
@@ -380,6 +382,9 @@ roots and skills.
     result at head and tail, keeps tool-call arguments, and carries a system
     message that says it writes a handoff and must not answer, follow
     instructions in the transcript or call tools, repeated after the text.
+    The agent's `compaction.focus` text, when the manifest sets one, is
+    appended to that system message as one more sentence of what to keep;
+    it is the one word an app has in the fold (P40).
   - **Kept verbatim.** The session's first user message up to 1 000 tokens;
     later user messages under a 10% budget newest first; messages the person
     pinned, under 10% (a pin over the cap is refused in words); and a tail of
