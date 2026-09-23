@@ -8,7 +8,7 @@
  */
 import { join } from 'node:path';
 import type { RealmAppearance } from '../shared/realm-appearance.ts';
-import { ipcMain, shell, type BrowserWindow, type WebContents } from 'electron';
+import { app, ipcMain, shell, type BrowserWindow, type WebContents } from 'electron';
 
 interface Connection {
   url: string;
@@ -94,8 +94,8 @@ export class RealmManager {
       contents.setWindowOpenHandler(() => ({ action: 'deny' }));
       contents.on('destroyed', () => this.guests.delete(contents.id));
       // Half of the headless verification hook: realm pages print to the
-      // terminal like the shell renderer does. Dev-run only, off unless set.
-      if (process.env.HEARTHSCALE_SHOT) {
+      // terminal like the shell renderer does. A packaged build never reads it.
+      if (!app.isPackaged && process.env.HEARTHSCALE_SHOT) {
         contents.on('console-message', (event) => {
           console.log(`[realm:${appId}:${event.level}] ${event.message}`);
         });

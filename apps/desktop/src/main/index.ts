@@ -808,8 +808,8 @@ async function start(): Promise<void> {
 
   // Headless verification hook: capture the window to the given PNG every
   // few seconds and print the API token, so a build can be checked and
-  // driven without eyes on the screen. Dev-run only, off unless set.
-  if (process.env.HEARTHSCALE_SHOT) {
+  // driven without eyes on the screen. A packaged build never reads it.
+  if (!app.isPackaged && process.env.HEARTHSCALE_SHOT) {
     console.log(`verification token: ${conn.token}`);
     win.webContents.on('console-message', (event) => {
       console.log(`[renderer:${event.level}] ${event.message}`);
@@ -828,8 +828,8 @@ async function start(): Promise<void> {
   // The memory sampler: one JSON line every two seconds to the platform
   // data root, every Electron process with the surface it renders, and the
   // platform's Node children, which Electron's own metrics cannot see.
-  // Off unless set; nothing polls without it.
-  if (process.env.HEARTHSCALE_METRICS) {
+  // A packaged build never reads it; nothing polls without it.
+  if (!app.isPackaged && process.env.HEARTHSCALE_METRICS) {
     const file = join(platformDataRoot(), 'metrics.jsonl');
     const host = (url: string) => {
       try {
@@ -870,7 +870,9 @@ async function start(): Promise<void> {
   // Second half of the verification hook: a watched script file whose
   // content runs in the renderer on every change, so the real UI can be
   // driven — typed into, clicked — without eyes or hands on the machine.
-  if (process.env.HEARTHSCALE_DRIVE) {
+  // The script runs with the renderer's own reach, so a packaged build
+  // never reads it.
+  if (!app.isPackaged && process.env.HEARTHSCALE_DRIVE) {
     const drive = process.env.HEARTHSCALE_DRIVE;
     let last = '';
     watchFile(drive, { interval: 300 }, async () => {

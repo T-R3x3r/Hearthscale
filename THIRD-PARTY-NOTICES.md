@@ -8,28 +8,87 @@ full.
 
 ## Programs in this install
 
-| Component                            | Where                                                | Licence                                 |
-| ------------------------------------ | ---------------------------------------------------- | --------------------------------------- |
-| Electron (with Chromium and Node.js) | `Hearthscale.exe` and the runtime beside it          | MIT; Chromium BSD-3-Clause; Node.js MIT |
-| llama.cpp                            | `resources\inference\engines\llama.cpp-*`            | MIT                                     |
-| stable-diffusion.cpp                 | `resources\inference\engines\stable-diffusion.cpp-*` | MIT                                     |
-| Tauri                                | `resources\inference\Hearthscale Server.exe`         | MIT OR Apache-2.0                       |
+| Component                            | Where                                       | Licence                                 |
+| ------------------------------------ | ------------------------------------------- | --------------------------------------- |
+| Electron (with Chromium and Node.js) | `Hearthscale.exe` and the runtime beside it | MIT; Chromium BSD-3-Clause; Node.js MIT |
+| Tauri                                | `Hearthscale Server.exe`, the installer     | MIT OR Apache-2.0                       |
 
-## Libraries in the client and the platform
+## Programs the Server downloads on first use
 
-| Component                     | Licence                                              |
-| ----------------------------- | ---------------------------------------------------- |
-| React and React DOM           | MIT                                                  |
-| assistant-ui                  | MIT                                                  |
-| react-markdown, remark-gfm    | MIT                                                  |
-| Hono and @hono/node-server    | MIT                                                  |
-| Croner                        | MIT                                                  |
-| Model Context Protocol SDK    | MIT                                                  |
-| mvdan-sh                      | BSD-3-Clause                                         |
-| @napi-rs/keyring              | MIT                                                  |
-| @number0/iroh                 | MIT OR Apache-2.0                                    |
-| @anthropic-ai/sandbox-runtime | Apache-2.0                                           |
-| Remix Icon                    | Apache-2.0 declared; Remix Icon License v1.0 shipped |
+The Server fetches each runtime from its publisher's own release and verifies
+it against the digest in `engine-set.json`; nothing below is inside the
+installer.
+
+| Component                                                         | Source                                 | Licence                         |
+| ----------------------------------------------------------------- | -------------------------------------- | ------------------------------- |
+| llama.cpp                                                         | `ggml-org/llama.cpp` releases          | MIT                             |
+| stable-diffusion.cpp                                              | `leejet/stable-diffusion.cpp` releases | MIT                             |
+| whisper.cpp                                                       | `ggml-org/whisper.cpp` releases        | MIT                             |
+| sherpa-onnx, and its Kokoro and Piper voice packs                 | `k2-fsa/sherpa-onnx` releases          | Apache-2.0; voices as published |
+| uv                                                                | `astral-sh/uv` releases                | MIT OR Apache-2.0               |
+| CPython 3.12                                                      | uv's managed Python                    | PSF-2.0                         |
+| PyTorch                                                           | pytorch.org wheels                     | BSD-3-Clause                    |
+| Diffusers, Transformers, Accelerate, huggingface-hub, safetensors | PyPI                                   | Apache-2.0                      |
+| NumPy, SoundFile                                                  | PyPI                                   | BSD-3-Clause                    |
+
+## Libraries in the client, the platform, the CLI and the Server's pages
+
+| Component                                                                                   | Licence               |
+| ------------------------------------------------------------------------------------------- | --------------------- |
+| @anthropic-ai/sandbox-runtime                                                               | Apache-2.0            |
+| @assistant-ui/react                                                                         | MIT                   |
+| @floating-ui/dom                                                                            | MIT                   |
+| @modelcontextprotocol/sdk                                                                   | MIT                   |
+| @napi-rs/keyring                                                                            | MIT                   |
+| @number0/iroh                                                                               | MIT OR Apache-2.0     |
+| @paper-design/shaders-react                                                                 | Apache-2.0            |
+| @tauri-apps/api                                                                             | Apache-2.0 OR MIT     |
+| @xterm/xterm, @xterm/addon-fit, @xterm/addon-web-links                                      | MIT                   |
+| Croner                                                                                      | MIT                   |
+| DOMPurify                                                                                   | MPL-2.0 OR Apache-2.0 |
+| electron-updater                                                                            | MIT                   |
+| esbuild                                                                                     | MIT                   |
+| fflate                                                                                      | MIT                   |
+| Hono and @hono/node-server                                                                  | MIT                   |
+| input-otp                                                                                   | MIT                   |
+| Mermaid                                                                                     | MIT                   |
+| node-pty                                                                                    | MIT                   |
+| React and React DOM                                                                         | MIT                   |
+| react-markdown, remark-gfm, remark-directive, rehype-raw, rehype-sanitize, unist-util-visit | MIT                   |
+| Shiki                                                                                       | MIT                   |
+| tree-sitter-bash, web-tree-sitter                                                           | MIT                   |
+| unpdf                                                                                       | MIT                   |
+| Vega, Vega-Lite, vega-interpreter                                                           | BSD-3-Clause          |
+
+## Libraries in the cloud service and the site
+
+| Component                                    | Licence    |
+| -------------------------------------------- | ---------- |
+| Better Auth and @better-auth/drizzle-adapter | MIT        |
+| Drizzle ORM                                  | Apache-2.0 |
+| Express                                      | MIT        |
+| MiniSearch                                   | MIT        |
+| node-postgres (pg)                           | MIT        |
+| Zod                                          | MIT        |
+
+## Rust crates in the Server, its shell and the installer
+
+| Crate                                                                                                                                                                                               | Licence           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| anyhow, base64, bzip2, clap, flate2, fs4, futures-util, hex, iroh, iroh-mdns-address-lookup, keyring, rand, reqwest, serde, serde_json, sha1, sha2, tar, tempfile, unicode-width, ureq, windows-sys | MIT OR Apache-2.0 |
+| axum, crossterm, data-encoding, http-body-util, hyper, hyper-util, inquire, open, ratatui, rfd, tokio, tower-http, tracing, tracing-subscriber, winreg, zip                                         | MIT               |
+| arboard                                                                                                                                                                                             | MIT OR Apache-2.0 |
+| tauri, tauri-plugin-single-instance                                                                                                                                                                 | Apache-2.0 OR MIT |
+
+## Fonts and icons
+
+| Component                    | Licence                                              |
+| ---------------------------- | ---------------------------------------------------- |
+| Inter                        | SIL Open Font License 1.1                            |
+| JetBrains Mono               | SIL Open Font License 1.1                            |
+| Remix Icon                   | Apache-2.0 declared; Remix Icon License v1.0 shipped |
+| LobeHub icons (vendor logos) | MIT; each logo its owner's mark                      |
+| Simple Icons (vendor logos)  | CC0-1.0; each logo its owner's mark                  |
 
 ## Notices that travel with copied material
 
