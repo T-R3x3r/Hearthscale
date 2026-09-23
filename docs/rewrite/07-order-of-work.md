@@ -137,8 +137,8 @@ reader serves every app.
 
 ## Slice 6 — connectors, the catalogue, the bus, Browser
 
-`connectors/` with per-connector environments, `mcp.json` servers, the
-device grant, `oauth.login`; `capabilities/` index, find, call, suggestions;
+`connectors/` with per-connector environments, connector folders delivered
+by the Marketplace and reused by id, the device grant, `oauth.login`; `capabilities/` index, find, call, suggestions;
 `market/` on api 2 with the regenerated seed and install suggestions; the
 Browser plugin rewritten in its own repository with offered capabilities,
 `executor: 'surface'` tools and the single executor; the Schedules app
