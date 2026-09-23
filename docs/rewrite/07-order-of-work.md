@@ -71,9 +71,17 @@ boot, on the new `AskKind` union (the `schedule` card goes);
 the client; the Permissions page on the client; Ash release 2 naming the
 file and shell tools and its roots.
 
-**Check:** Ash reads and edits a file in the workspace, runs a command in the
-fence, and a Supervised card names the path outside its roots; a yes adds the
-grant and Permissions lists it; Auto refuses a high-risk command with the
+**Check:** Ash reads a file and cites a line by its number, finds files by a
+glob, greps the workspace for a string and gets grouped hits, edits a file
+and sees the changed region in the tool result, runs a command in the fence
+that times out at its declared limit with the exit shown, and a Supervised
+card names the path outside its roots; three reads in one message run
+concurrently and their results land in call order; an attempt at the same
+call three times in a row is refused with the reason; killing the engine
+mid-turn retries and continues; the system prompt and the `tools` array are
+byte-identical between two turns of one session while the turn block on the
+newest message carries the date; a yes adds the grant and Permissions lists
+it; Auto refuses a high-risk command with the
 review's reason and never asks; Full access runs it; an attached PDF is read
 by page; a written image renders in the chat; a terminal opens in a granted
 folder and a second window gets `terminal.bound` in words; the diff panel
@@ -133,8 +141,14 @@ memory roots per project and user-wide, `lifetime: service` in the
 supervisor with the services list in Settings, `readers/`, their routes and
 pages; Ash release 4 naming `delegate`.
 
-**Check:** on an 8k card, a long tool loop clears old tool output at the
-first tier without a model call and the placeholder shows in the chat; the
+**Check:** `delegate` starts two children in the background with only their
+task text, the parent waits for both, each child's final answer arrives as a
+message from that child, a child stopped by its budget comes back marked
+partial, and a child's card shows in the parent naming the child; a memory
+fact written in one session appears in the index with its hook and is
+readable, editable and deletable from the Memory page; on an 8k card, a
+long tool loop clears old tool output at the first tier without a model
+call and the placeholder shows in the chat; the
 fold runs mid-turn at its threshold, the card opens to a summary with its
 sections, the Files and Attachments sections list the paths and handles the
 session touched, and the person's first message is quoted in it; a 50 KB

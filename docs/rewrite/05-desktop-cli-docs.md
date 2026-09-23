@@ -46,7 +46,12 @@ The desktop's look is final. What changes is how it talks to the platform.
   shows as a card too; cleared tool output shows a one-line placeholder; a
   pin action on any message; "Summarise now" with an optional focus. The
   context meter reads the platform's estimate from the harness route
-  instead of computing its own (today the two disagree, report). Tool lines take their words from the
+  instead of computing its own (today the two disagree, report); the harness
+  view shows the measured cost of every prompt layer, the listing, the
+  eager and deferred tool counts and the loaded tools. A child session's
+  finished answer shows in the parent as a message from the child, and the
+  subagent strip shows running children. A Memory page in Settings lists
+  the memory files for reading, editing and deleting. Tool lines take their words from the
   tool's `title` in the manifest, so the word table keyed on the `browser_`
   prefix goes (D9). The ask cards, the subagent strip and the model picker
   stay in the desktop shell and are rewritten against the new shapes when

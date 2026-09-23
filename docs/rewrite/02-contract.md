@@ -67,7 +67,7 @@ absent by default, and absence means "none", never a substitute value.
     "model": { "kind": "chat", "tools": true, "vision": false, "recommend": ["…"] },
     "prompt": ["prompt/system.md"],   // static layers, files in the package
     "skills": ["skills"],             // folders of SKILL.md for this agent
-    "tools": ["read", "write", "edit", "find", "bash", "generate", "delegate",
+    "tools": ["read", "write", "edit", "find", "grep", "bash", "generate", "delegate",
               "tool_search", "tool_describe", "tool_call", "search", "save_draft"],   // core tools and own tools by name
     "roots": ["home", "workspace"],   // the well-known roots the enable card discloses
     "budget": { "tokens": 2000000, "rounds": 200 },

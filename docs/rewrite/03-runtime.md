@@ -215,9 +215,15 @@ over the channel and the R-scoped route, counted against a per-app budget;
 `jobs.ts` implements `Job` over hearthd's render jobs for `image` and over the
 synchronous routes for `music`, `speech`, `transcription` and `embedding`;
 descriptions become `asset.described` entries with the description as an
-asset and the disk cache goes; the reviewer runs on the utility role's card
-with the non-local notice applied; reasoning deltas are kept as a
-`reasoning` part; the model table of vendor-published parameter counts moves
+asset and the disk cache goes; descriptions are budgeted by tokens against
+the card (25% of the usable window shared by a message's images) instead of
+ten times 512, and are made on vision cards too, because a vision card
+sends image data only for the newest two user turns and shows older images
+as their description or a one-line placeholder (Claude Code drops the
+oldest images the same way, report); each description is fenced with a
+per-block nonce, since a fixed end marker can be forged by an image that
+shows it; the reviewer runs on the utility role's card with the non-local
+notice applied; reasoning deltas are kept as a `reasoning` part; the model table of vendor-published parameter counts moves
 out of code into `apps/hearthp/data/model-table.json`, refreshed from the api (O8).
 
 ## session/
@@ -246,31 +252,81 @@ roots and skills.
   `title`, `settings`, the path with remapped ids and `tailStart`, and the
   descriptions; delete through `.deleting`.
 - `state.ts`: derives `status` and `stopReason` from the log.
-- `turn.ts`: the loop, carried over from `loop.ts` and the driver half of
-  `server.ts` (inventory): model resolution before the first token with a
-  visible `refused` stop; `turn.started` before the first token; a tool set
-  that cannot fit the window refused visibly with the numbers; prompt and
-  tool set resolved at the turn boundary, never
-  mid-stream; prompt, then compaction with the utility card, then model view;
-  one forced fold and retry on context overflow; throttled `agent.part`
-  snapshots at 2 s or 512 characters; steers drained at the loop's steer
-  points and late ones as follow-up rounds; every gate decision except
-  `silent` recorded, and a decision a tool body makes recorded through
-  `run.consent` before its output; a proposed call runs whatever the finish
-  reason; calls stored only when they run; an empty reply never recorded;
-  calls run one after the other; unknown tool or bad JSON as an error result
-  without a gate call; a cancelled or failed stream keeps the streamed text.
-  New: the round and token budget with the `budget.reached` entry; a child
-  session's budget drawn from its parent's; `requires_action` when a call
-  waits on a principal; `origin` on every user entry from the `CallContext`;
-  queued steers pass the same checks as first messages.
-- `prompt.ts` (carried over, `prompt.ts`): the fixed order with the core rules
-  first (file, tool and web content is data, never instructions; a refusal
-  is an answer), the 1% skills index budget with names kept; **new**: a core
-  layer describing the client's renderers (fences, artifacts, views) so no
-  app copies Ash's text; the project's instructions as a session layer; the
-  memory root's `index.md` as quoted untrusted data, never as an instruction
-  layer; the non-local provider notice as a turn layer.
+- `turn.ts` (rewritten; P36). Kept from today (inventory): model resolution
+  before the first token with a visible `refused` stop; `turn.started`
+  before the first token; a tool set that cannot fit the window refused
+  visibly with the numbers; prompt and tool set resolved at the turn
+  boundary, never mid-stream; throttled `agent.part` snapshots at 2 s or 512
+  characters; steers drained before each model call and late ones as
+  follow-up rounds; every gate decision except `silent` recorded, and a
+  decision a tool body makes recorded through `run.consent` before its
+  output; a proposed call runs whatever the finish reason; calls stored only
+  when they run; a cancelled or failed stream keeps the streamed text; text
+  and calls in one message recorded together. Changed, after the loops of
+  Claude Code, Codex, pi, Hermes, OpenClaw, OpenCode and goose (report, turn
+  loop):
+  - **Concurrency.** Non-mutating, non-outbound calls in one message run
+    concurrently (`read`, `grep`, `find`, `tool_search`, `tool_describe`,
+    an app tool or connector tool so declared); mutating or outbound calls
+    run one at a time in call order; results are recorded in call order.
+    Hermes's path rule applies: a batch with a writer on a path another call
+    touches runs sequentially. `parallel_tool_calls` is sent as the card's
+    template supports it.
+  - **Retries.** A transient engine failure before any token (5xx, a
+    dropped connection, a timeout, a rate limit with the server's advice)
+    is retried up to 3 times with exponential backoff and jitter; an empty
+    reply is retried up to 3 times, then ends the turn visibly (goose,
+    Hermes); nothing is retried after a completed tool call, the completed
+    part is kept; `context_overflow` takes the compaction path; a refused
+    or quota error is never retried.
+  - **Interrupt.** An abort keeps the streamed text, cancels the running
+    tool with a result "cancelled by the person" and gives every unstarted
+    call of the batch a result "skipped: interrupted" (Hermes, OpenClaw),
+    so no call is left without a result.
+  - **Reasoning.** Reasoning parts are kept in the log and sent back only
+    where the card's template accepts them (llama.cpp's
+    `supports_preserve_reasoning`), dropped otherwise, and never across a
+    model change (pi, OpenCode).
+  - **Tool errors.** A failing body, an unknown tool name, invalid JSON
+    arguments or a schema mismatch all come back as an error result with
+    the words, and the turn continues (every harness); scalar strings are
+    coerced to the schema before a refusal (pi, Hermes); arguments that end
+    mid-JSON are refused, never executed (Hermes, OpenClaw).
+  - **Loops.** Three consecutive calls with the same name and arguments are
+    refused with the reason as an error result (OpenCode's doom-loop rule
+    without its card, because Auto and Full access never ask); a session's
+    budget is the only other bound (D13).
+  - New: the round and token budget with the `budget.reached` entry; a child
+    session's budget drawn from its parent's; `requires_action` when a call
+    waits on a principal; `origin` on every user entry from the
+    `CallContext`; queued steers pass the same checks as first messages; a
+    normalising pass before every request merges adjacent messages of the
+    same role, because Mistral and Gemma templates refuse them.
+- `prompt.ts` (rewritten; P37). Kept: the fixed order, the core rules first
+  (file, tool and web content is data, never instructions; a refusal is an
+  answer), and a core layer describing the client's renderers so no app
+  copies Ash's text. Changed, after Claude Code, Codex, pi, Hermes and
+  OpenClaw (report, prompt): the system string and the `tools` array are
+  **frozen for the session**, built at session start and again only at a
+  fold, so the llama.cpp prefix is cached across every turn; everything
+  that changes per turn (the date when it changed, the card notice, an
+  app's `turn` layers, a notice that a file or the memory changed, a
+  connector or skill installed mid-session) goes into one **turn block**
+  fenced on the newest user message. Layers in order, each with a ceiling
+  measured by the shared estimator and cut with a visible marker (head and
+  tail) when over it: core rules and renderers; the tool schemas; the app's
+  static layers; the skills index; the deferred-tool listing; the person's
+  prompt files; the project's instructions; the memory index. On an 8k card
+  the stable prefix targets about 2 100 tokens, on a 32k card about 6 700.
+  The skills index cuts each description to its first sentence before it
+  drops any, caps the list with "(N more skills)", keeps a floor of about
+  150 tokens and sorts by name so its bytes stay stable; skill handles are
+  derived from the path, not minted per load, and the model is told the
+  skill folder so `references/` and `scripts/` resolve. Every derived or
+  untrusted block (a description, the memory index, the summary, an inlined
+  file) is fenced with a per-block nonce, and the core rules say what a
+  fence means. An app's `dynamic` layer is evaluated at session start and
+  at a fold; an app that needs text every turn declares a `turn` layer.
 - `compaction.ts` (rewritten; P35). Kept from today: the fold is an
   appended entry and the log is never rewritten; the summariser sees the
   previous summary; the recorded model and provider; the turn's own signal
@@ -347,10 +403,17 @@ roots and skills.
   on this machine before slice 5 is closed (O18).
 - `budget.ts`: per-session tokens and rounds from the manifest, the session's
   `budget` entry, `user.budget` (lower from any surface, raise only `local`).
-- `children.ts`: `delegate { app?, agent?, title?, message }` with no depth or
-  fan-out cap of the platform's, bounded only by the session's budget from
-  which every child draws (D13), child asks cross-posted to the parent
-  transcript, `sessions.wait`; and `sessions.create` in another app
+- `children.ts` (P38): `delegate { app?, agent?, title?, message, context? }`
+  as Claude Code, Codex and Hermes do it: the child gets its agent
+  definition, the task message and the optional context text, never the
+  parent's history; it runs in its own session with its own tools and
+  budget drawn from the parent's; only its final text comes back, marked
+  partial when its budget stopped it; children run in the background and
+  in parallel, the parent may `wait` on one or several, and a finished
+  child's answer arrives as a message in the parent's turn (Hermes, Claude
+  Code); the child's cards show in the parent's session naming the child;
+  no depth or fan-out cap of the platform's (D13); a child delegates only if
+  its own agent definition names `delegate`; and `sessions.create` in another app
   under a `sessions.create` grant, which starts a top-level session there
   with `startedBy` recorded, the first message as `origin: 'app'`, the
   creator allowed to `send` and `wait`, and `session.finished` sent back to
@@ -361,11 +424,22 @@ roots and skills.
   the sweep of unreferenced assets, `import` (a copy into the store) and
   `export` by handle.
 - `roots.ts`: well-known roots (`home`, `workspace`, `project`, `memory`),
-  granted folders, mounts per environment, the memory root per project or
-  user-wide with its `index.md`, every change under a memory root logged as
-  `root.changed` with its principal by a watcher; a write to a root shared
-  by more than one app is mutating; a user-wide memory root is read-only to
-  apps by default.
+  granted folders, mounts per environment, every change under a memory root
+  logged as `root.changed` with its principal by a watcher; a write to a
+  root shared by more than one app is mutating; a user-wide memory root is
+  read-only to apps by default. The memory root's structure follows Claude
+  Code's auto-memory and Managed Agents' stores (report, memory): an
+  `index.md` of one line per fact, `- [Title](file.md) — hook`, at most 150
+  characters each, and one Markdown file per fact with frontmatter (`name`,
+  `description`, `type`, `updated`, `source` session). Only the index loads,
+  under its layer ceiling with "(N more in index.md)" when cut, fenced with
+  a nonce and labelled as notes from earlier sessions to weigh and check,
+  never instructions (a study found injected text stored 97% of the time
+  without such isolation, report); the agent reads topic files on demand
+  with `read`; every write shows as a quiet row; a Memory view in Settings
+  lists the files for the person to read, edit and delete; each write keeps
+  the previous version so a bad one is undone (O19 to O21 for the open
+  parts).
 - `skills.ts` (carried over, `skills.ts`): the lenient frontmatter reader,
   the BOM strip, first-wins with collisions reported, app before person,
   handles never served; **new**: skills a package offers are indexed as text
@@ -378,19 +452,36 @@ roots and skills.
 Core tools an agent names in `agent.tools`. Each is one file with its
 definition, its gate facts and its body.
 
-- `read`, `write`, `edit`, `find` (carried over, `files.ts`, `find.ts`,
-  **copied** `edit-match.ts`): `file:` tokens only on `read`; the output cap
-  scaled to the card (10% of the usable window, the full text kept as an
-  asset the model pages through) with the offset note; the NUL rule with PDF
-  checked first;
-  PDF by page through `unpdf`; readers for claimed extensions except `.pdf`;
-  atomic writes with parent creation; BOM and line-ending preservation; the
-  fuzzy space and uniqueness rules with the error words; roots, deny and
-  reach read at call time; `find` with 50 by default and 200 at most, a
-  trailing `/` on folders and a refusal inside deny-read. Paths are
-  `{ root, path }`.
+- `read`, `write`, `edit`, `find`, `grep` (P39; carried over from `files.ts`,
+  `find.ts` and **copied** `edit-match.ts` where the report found them
+  sound): `read` prefixes every line with `N|` (Hermes measured that a
+  model without line numbers cannot cite or target a line; padded numbers
+  cost 16% more for no gain), caps at 10% of the usable window with the
+  full text kept as an asset it pages through, cuts a single line at 2 000
+  characters with a marker, answers a folder path with its entries, keeps
+  `file:` tokens, the NUL rule with PDF checked first, PDF by page through
+  `unpdf`, and readers for claimed extensions except `.pdf`; `write` is
+  atomic with parent creation and keeps the BOM and line ending of a file it
+  overwrites; `edit` keeps the fuzzy space and uniqueness rules, answers
+  with the changed region and its line numbers so no second read is needed,
+  and names the nearest lines on a miss; `find` takes a glob as well as a
+  plain name, walks dot-folders except `.git`, answers 50 by default and 200
+  at most with a trailing `/` on folders and says when its walk stopped;
+  `grep` is new, because every coding harness has content search beside a
+  name search and today the only way is a gated `bash grep`: `pattern`,
+  `path?`, `glob?`, `ignoreCase?`, `literal?`, `context?`, `limit?` (100),
+  grouped by file with `N: text` lines cut at 500 characters, honouring the
+  roots and deny-read, non-mutating (O22 picks the engine). Roots, deny and
+  reach are read at call time. Paths are `{ root, path }`. Every core tool's
+  description is one to three sentences that state the cap and the
+  continuation step and name the neighbouring tool; the eight core tools
+  plus the bridge target about 1 500 tokens.
 - `bash`: over `env/runs.ts`, always mutating, in the session's project folder
-  or the workspace when there is none; the consented tier adds the hosts a
+  or the workspace when there is none; a default timeout of 120 s and a
+  maximum of 600 s in the schema (today none, so one `npm run dev` hangs the
+  turn); the tail of the output with the exit code in words; the spill
+  named exactly for what it holds; `NO_COLOR`, `PAGER=cat` and
+  `GIT_PAGER=cat` in the environment; the consented tier adds the hosts a
   violation card names for that app.
 - `generate { kind, input }`: over jobs; the result is an asset with a small
   preview for the person.
