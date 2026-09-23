@@ -277,8 +277,9 @@ roots and skills.
   fan-out four counting running children only, child asks cross-posted to the
   parent transcript, `sessions.wait`.
 - `assets.ts`: the content-addressed store with references, the 256 MB per
-  session and 2 GB per root budgets refused in words, per-app quotas for
-  assets outside sessions, the sweep of unreferenced assets, `import` and
+  session and 2 GB per root budgets refused in words, the root budget as a
+  Settings control (backlog), per-app quotas for assets outside sessions,
+  the sweep of unreferenced assets, `import` (a copy into the store) and
   `export` by handle.
 - `roots.ts`: well-known roots (`home`, `workspace`, `project`, `memory`),
   granted folders, mounts per environment, the memory root per project or
@@ -350,7 +351,7 @@ daemon's port or run `hearthscale` where no fence is enforced.
 
 | Kind | Supervised | Auto | Full access |
 |---|---|---|---|
-| `tool` (core, own, connector, capability) | card; a grant with a matching pin silences non-mutating, non-outbound calls | judge then review for `bash`, out-of-reach files and mutating or outbound calls; other calls run | runs |
+| `tool` (core, own, connector, capability) | card; a grant with a matching pin silences the call (`01-architecture.md` 4.4 says what mints one); an app's own non-mutating, non-outbound tool runs silently only while the app holds no read-write mount beyond its app-data root; `bash` under an enforced fence runs quietly and the fence raises `sandbox.violation` instead | judge then review for `bash`, out-of-reach files and mutating or outbound calls; other calls run | runs |
 | `root` (a tool or a panel needs a folder outside the roots) | card | review | runs |
 | `sandbox.violation` | card | refused with the reason | refused with the reason |
 | `origin` (a browser read on an authenticated origin) | card; yes mints `origin` | review | runs |
@@ -360,12 +361,17 @@ daemon's port or run `hearthscale` where no fence is enforced.
 | `connector.tools` (new or changed tools on reconnect) | card at every level: it widens what a connector may offer and is answered by the person from Settings, never inside a turn; until answered the new tools are absent | same | same |
 | `connector.login` | card at every level, from Settings | same | same |
 | `app.dev` | card at every level, from the CLI | same | same |
-| `app:<id>/<kind>` | drawn as an app ask; the app decides what its answer means; no grant | same | same |
+| `app:<id>/<kind>` | drawn as an app question in the transcript, in the app's own style; no grant | same, because it is a question the app asks, not a permission card (O11) | same |
 
 `terminal`, `connector.tools`, `connector.login` and `app.dev` are not
 tool-call cards: they are person-initiated acts outside a turn, so decided
-rule 5 does not apply to them. Everything a turn raises follows the first
-six rows.
+rule 5 does not apply to them. An app question (the Browser's handoff) is
+the app asking the person something during its own work; it never widens
+authority, and whether it may appear at Auto and Full access is O11.
+Everything else a turn raises follows the first six rows. A timer turn whose
+call needs a card while no surface is attached parks in `requires_action`
+until a surface attaches; the unattended refusal applies only to providers
+whose policy forbids unattended runs (Codex).
 
 ## connectors/
 

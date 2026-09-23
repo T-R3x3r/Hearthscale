@@ -16,7 +16,7 @@ slice it blocks.
 | D4 | Non-text models (image, music, speech, transcription) are reached through one job primitive, and the loop gets them as tools over that primitive. |
 | D5 | Both execution environment kinds ship as declared kinds: `process` now, `vm` later. **The app declares which one it uses.** There is no automatic downgrade; an app whose kind, or whose enforcement needs, the machine cannot provide is unavailable, with the reason shown. |
 | D6 | The VM is not built in this rewrite. The rewrite builds the seams the VM needs (`01-architecture.md`, "Environments"). |
-| D7 | A pro DAW with native plugins and an inbound mail server are out of scope and the developer docs say so. A mail client with a local store and AI drafting is in scope; it is buildable after slice 5 (sockets, service lifetime, app OAuth) and complete after slice 7 (its view). |
+| D7 | A pro DAW with native plugins and an inbound mail server are out of scope and the developer docs say so. A mail client with a local store and AI drafting is in scope; it is buildable after slice 6 (sockets and the service lifetime from slice 5, app OAuth from slice 6) and complete after slice 7 (its view). |
 | D8 | The plan lives in `docs/rewrite/` until the rewrite ships, then it is deleted. |
 
 ## Defaults this plan takes
@@ -41,7 +41,7 @@ slice it blocks.
 | P16 | The headless platform comes first. `hearthp` is its own process from slice 1; the desktop attaches through the discovery file and starts it as a child when none runs. | After the release, as the backlog said. | Scoped principals, services and the helper all need it. |
 | P17 | Every session has a budget in tokens and tool rounds; a child's budget is drawn from its parent's; an app's `models.complete` and jobs count against a per-app budget. | None. | Closes the round-cap backlog item; required for background agents. |
 | P18 | `<Chat>` (transcript plus composer) moves into `packages/ui` in slice 1, fed by a `ChatSource` the desktop fills from the client and a realm from its bridge. Cards stay the shell's. | Keep it in the desktop. | The chat is rewritten in slice 1 anyway; one rewrite, not two. |
-| P19 | The `process` kind is tightened: app backends have no direct network (HTTP through `net.fetch`, sockets through `net.connect`, both relayed and allowlisted), no child processes except through `exec.run` in the fence, no native addons, and the fence is what makes `network`, `listen` and `children` true. An app whose manifest relies on an enforcement the machine cannot report is unavailable there. | Keep Node's permission model alone. | Node's own docs call its permission model a seat belt (VM report). |
+| P19 | The `process` kind is tightened: app backends have no direct network (HTTP through `net.fetch`, sockets through `net.connect`, both relayed and allowlisted), no child processes except through `exec.run` in the fence, no native addons, and the fence is what makes `network` and `children` true. An app whose manifest relies on an enforcement the machine cannot report is unavailable there. | Keep Node's permission model alone. | Node's own docs call its permission model a seat belt (VM report). |
 | P20 | `hearthp` runs under the Electron binary as Node (`ELECTRON_RUN_AS_NODE`) when installed with the desktop. A standalone Node build is a later packaging decision. | Ship a second Node runtime now. | No second runtime to sign and update. |
 | P21 | Hono stays as the HTTP layer; `croner`, `fflate`, `zod`, `esbuild`, `@modelcontextprotocol/sdk`, `@napi-rs/keyring`, `@number0/iroh`, `node-pty`, `web-tree-sitter` + `tree-sitter-bash`, `unpdf`, `@anthropic-ai/sandbox-runtime` stay as dependencies. | Replace any of them. | Each is the smallest thing that does its job. |
 | P22 | The old data root is not migrated. A folder with files and no matching `format.json` is refused with the reason. | Migrate sessions and grants. | Rule 3. There are no third-party users yet. |
@@ -66,6 +66,8 @@ slice it blocks.
 | O8 | The model table as a data file (P28): confirm that a JSON data file of published parameter counts is not "code naming a model". | Slice 4. |
 | O9 | Readers: keep the format-claim mechanism (this plan), or replace it with capabilities that declare `formats` and let `read` route to them. The plan keeps readers because Simon kept the four unread manifest fields on purpose earlier and readers are a working feature; the critique argues the bus subsumes them. | Slice 5. |
 | O10 | The "always" option on a Supervised card for a mutating capability (P9): offer it, or ask every time with no durable grant for mutating calls at all. | Slice 6. |
+| O11 | An app's own question to the person (`app:<id>/<kind>`, the Browser's handoff) during a turn: allowed at Auto and Full access because it is not a permission card and widens nothing (this plan), or refused there under decided rule 5. | Slice 6 (the Browser). |
+| O12 | Full access on a machine where no fence is enforced: available with the fence shown as absent (this plan), or unavailable until the fence is set up. | Slice 2. |
 
 ## Backlog dispositions
 

@@ -49,12 +49,12 @@ Marketplace. Ash's manifest grows with the slices: `agent.tools` names only
 tools that exist at each slice, and Ash gets a release per slice that adds
 one (`07-order-of-work.md`).
 
-**Browser** stays an app whose tools need a surface to execute: its executor
-protocol (`app.event` command, `invoke` result from the executor) is carried
-over, with the change that the core picks **one** executor surface per
-session (today every attached surface executes every command, inventory),
-the handoff makes the hidden page visible (inventory defect), and a session
-whose executor is gone parks in `requires_action`. Its tools are offered
+**Browser** stays an app whose tools need a surface to execute. The core
+sends the command as an `app.event` frame to **one** executor surface per
+session (today every attached surface executes every command, inventory);
+that surface answers with `user.tool_result` for the pending call, bound to
+it as the holder; the handoff makes the hidden page visible (inventory
+defect); a session whose executor is gone parks in `requires_action`. Its tools are offered
 capabilities, so Ash reaches them through the bus with the `origin` right
 minted per authenticated origin.
 
@@ -158,8 +158,8 @@ is reachable inside the fence, and the docs say so.
 | App | Manifest needs | Channel and routes | Status at the merge |
 |---|---|---|---|
 | **Ash** | agent block, roots `home` and `workspace`, `find_capability`, `call`, `generate`, `delegate` | none beyond the core tools | complete |
-| **Mail client** | `network` with the IMAP and SMTP hosts, `lifetime: service`, `tools` search, save_draft, send with the last two mutating, `capabilities.tools` and a `message-list` view, `uses` secrets, oauth, sessions | `net.connect` for IMAP and SMTP, `oauth.login` for XOAUTH2, `sessions.create` on new mail, `store` for the local index, `notify`; the view's `ui/call` to open a message | complete after slice 5 (service lifetime) and slice 7 (views) |
-| **Photo editor** | `models.image required`, own window, roots | `roots.request` from the realm, `assets.import` of a 300 MB file by handle, `GET /roots/:handle/file` with `Range`, `jobs.submit { image, init, mask }` from the realm, `fs.export` to save | complete after slice 4 (jobs) with `init` and `mask` only once hearthd's render route accepts them |
+| **Mail client** | `network` with the IMAP and SMTP hosts, `lifetime: service`, `tools` search, save_draft, send with the last two mutating, `capabilities.tools` and a `message-list` view, `uses` secrets, oauth, sessions | `net.connect` for IMAP and SMTP, `oauth.login` for XOAUTH2, `sessions.create` on new mail, `store` for the local index, `notify`; the view's `ui/call` to open a message | buildable after slice 6 (service lifetime from slice 5, `oauth.login` from slice 6), complete after slice 7 (its view) |
+| **Photo editor** | `models.image required`, own window, roots | `roots.request` from the realm, `assets.import` of a 300 MB file by handle, `GET /roots/:handle/file` with `Range`, `jobs.submit { image }` from the realm, `fs.export` to save | complete after slice 4 for generation; inpainting waits on hearthd's render route serving an init image and a mask |
 | **Plugin with skills and `mcp.json`** | `capabilities.skills`, `mcp` with http servers or node scripts | none | complete after slice 6; `npx` and `uvx` entries are refused and the docs say why |
 | **Video editor** | `lifetime: service`, roots, `exec` | `exec.run` on a PATH ffmpeg with `exec.output` progress, `assets.import` for renders, `jobs.submit { transcription }` | complete after slice 5 for a PATH ffmpeg; a shipped ffmpeg waits on the binaries slice after the merge |
 

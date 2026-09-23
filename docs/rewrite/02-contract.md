@@ -50,7 +50,7 @@ absent by default, and absence means "none", never a substitute value.
   "description": "…", "icon": "icon.svg" | {"light": "…", "dark": "…"},
   "license": "…", "categories": ["…"], "payment": "free", "author": "…",
 
-  "environment": {                    // absent: { kind: "process", network: [] }
+  "environment": {                    // required when the package has backend.js, views or mcp; absent otherwise
     "kind": "process",                // or "vm"
     "network": ["imap.gmail.com:993", "smtp.gmail.com:587", "oauth2.googleapis.com"],
     "lifetime": "service"             // absent: the host lives while a window or a call needs it
@@ -228,12 +228,11 @@ different style, labelled with the app, and can carry no grant.
 ProviderKind = 'hearthd' | 'ollama' | 'lmstudio' | 'openai-compatible' | 'codex'
 ModelKind = 'chat' | 'embedding' | 'image' | 'music' | 'speech' | 'transcription'
 ModelCard = { id: '<provider>/<model>', kind, provider, label, contextTokens?, params?, vision?, tools?, location, state }
-Roles = Partial<Record<ModelKind, CardId>>          // plus `utility` and `vision` for chat-class duties
+Roles = Partial<Record<ModelKind | 'utility', CardId>>   // descriptions use the engine's own vision model
 Job = { id, kind, app, session?, status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled',
         progress?: { fraction?, previews?: AssetId[] }, result?: AssetId[], error?, submittedAt, finishedAt? }
-JobInput = { image: { prompt, size?, init?: AssetId, mask?: AssetId, strength? },
-             music: { prompt, seconds }, speech: { text, voice? }, transcription: { audio: AssetId, language? },
-             embedding: { texts: string[] } }
+JobInput = { image: { prompt, size? }, music: { prompt, seconds }, speech: { text, voice? },
+             transcription: { audio: AssetId, language? }, embedding: { texts: string[] } }
 ```
 
 `rerank` and `video` are not kinds until an adapter exists **(critique)**.
@@ -363,13 +362,13 @@ Every method a backend may call, with the namespace it needs from `uses`
 | `agent.layer { name, text, volatility }` | (an `agent` block) | adds a dynamic prompt layer |
 | `roots.list`, `roots.request { purpose, shape }` | roots | mounts; `request` raises the `root` card |
 | `fs.read { root, path, offset?, limit? }`, `fs.list`, `fs.write`, `fs.edit`, `fs.export { asset, root, path }` | roots | inside mounts only; writes only on read-write mounts |
-| `assets.get { id, range? }`, `assets.put { bytes, mediaType, name? }`, `assets.import { root, path }` | — | assets; `import` hashes a file in place and returns the id without moving bytes over the channel |
+| `assets.get { id, range? }`, `assets.put { bytes, mediaType, name? }`, `assets.import { root, path }` | — | assets; `import` copies a file from a mount into the store in the core, hashed and deduplicated, without moving bytes over the channel; it counts against the budget, so multi-gigabyte media stays in mounts and only results are imported |
 | `net.fetch { url, init }` | (`environment.network`) | executed by the core relay; a host outside the list is refused with the host named |
 | `net.connect { host, port, tls }`, `net.write { conn, bytes }`, `net.close { conn }` | (`environment.network`) | a TCP or TLS stream relayed by the core; data arrives as `{hs:'event', name:'net.data'}`; the same allowlist |
 | `oauth.login { issuer, scopes, resource? }` | oauth | the connector relay reused for the app's own service; the issuer host must be in `network`; the token lands in the app's secrets |
 | `exec.run { argv, cwd: { root, path }, wall? }`, `exec.wait`, `exec.cancel` | exec | a sandboxed run in the app's environment; refused when `children` is not enforced; `argv[0]` resolves on the fence's PATH; output as content, spilled to an asset; progress as `{hs:'event', name:'exec.output'}` |
 | `models.complete { messages, tools?, stream }` | — | a streaming completion on the app's chosen card or the chat role; chunks arrive as `models.delta` events; counted against the app's budget |
-| `jobs.submit { kind, input }`, `jobs.get`, `jobs.cancel` | — | jobs on the app's card of that kind; progress as `jobs.progress` events |
+| `jobs.submit { kind, input }`, `jobs.get`, `jobs.cancel` | — | jobs on the app's card of that kind; progress as `job.progress` events |
 | `sessions.list`, `sessions.open`, `sessions.create { project? }`, `sessions.send { id, event }`, `sessions.spawn { app?, title?, message }`, `sessions.wait` | sessions; `spawn` and `wait` need sessions.spawn | `send` posts `origin: 'app'`; `create` makes a top-level session of the app's own kind (a mail arrived, a render finished) |
 | `store.get`, `store.set`, `store.delete` | — | the app's key-value store, shared with the realm's `storage.remote` |
 | `secrets.get`, `secrets.set` | secrets | the second keychain service, `app:<id>/<name>` |
@@ -389,7 +388,7 @@ Core to app: `activate { app, version, api, mounts, environment }`,
 (a private call from the app's own realm), `reader.invoke`,
 `event { name, data }` (`connector.changed`, `session.deleted`,
 `schedules.changed`, `root.changed`, `net.data`, `exec.output`, `models.delta`,
-`jobs.progress`), `dispose { reason }`.
+`job.progress`), `dispose { reason }`.
 
 A backend exports its bodies; there is no registration call:
 
@@ -425,7 +424,7 @@ the daemon with the realm token:
 | `sessions.list/open/create/send/entries/leaf/fork` | the R-scoped session routes |
 | `events(listener)` | the filtered stream |
 | `assets.get/put`, `files.read(root, path, range)` | `/assets…`, `/roots/:handle/file` |
-| `roots.list`, `roots.request` | `GET /grants` (R), `POST /sessions/:id/roots`? no: `roots.request` opens the shell's picker, and the pick is a `local` act by the person |
+| `roots.list`, `roots.request` | `GET /grants` (R); `request` opens the shell's picker, and the pick is a `local` act by the person that adds the grant |
 | `models.complete`, `jobs.*` | the R-scoped model routes |
 | `storage.get/set` (local), `storage.remote.get/set` | `localStorage` on the partition; `/apps/:id/store/:key` |
 | `open({ session } | { url } | { view, key })` | shell IPC; `url` must be `https:` and needs user activation |
@@ -464,7 +463,7 @@ onto hearthd's render jobs for `image` and onto the synchronous music,
 speech, transcription and embedding routes for the others; a synchronous
 route is a job that completes in one step. `AudioSpeechRequest` is
 `deny_unknown_fields` on the Rust side, so the speech adapter sends nothing
-extra. The image adapter's `init`, `mask` and `strength` fields are sent only
-when hearthd's render route accepts them; until then the parser refuses a
-job input that names them, with the reason. If a later release adds
-asynchronous music or video routes to hearthd, only the adapter changes.
+extra. Image editing inputs (an init image, a mask, a strength) enter
+`JobInput` in the release where hearthd's render route serves them. If a
+later release adds asynchronous music or video routes to hearthd, only the
+adapter changes.

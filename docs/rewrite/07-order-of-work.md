@@ -37,26 +37,33 @@ prints the new consent facts for a scratch manifest.
 `authority/` (the surface token, the scope middleware with `surface` and
 `local`, the authority log and its reader), `models/` with the hearthd chat
 adapter only and the chat role, `session/store`, `state.ts`, `turn.ts` with
-no tools, `prompt.ts`, `surfaces/` with `/hello`, `/events`, `/sessions…`,
-`/models`, the HMAC proof; `packages/client` for those routes; the desktop
-main attaches to the child daemon and no longer imports the platform;
-`<Chat>` in `packages/ui` with the composer, on the new entries; Ash as a
-manifest with a prompt, dev-linked (there is no market yet).
+no tools, `prompt.ts`, `apps/` as the catalogue only (scan of `<data>/apps`,
+consent facts, the enable card, no host yet), `surfaces/` with `/hello`,
+`/events`, `/sessions…`, `/models`, `/apps`, `/asks`, the HMAC proof;
+`packages/client` for those routes; the desktop main attaches to the child
+daemon and no longer imports the platform; `<Chat>` in `packages/ui` with
+the composer, on the new entries, and the enable card in the shell; Ash as a
+manifest with a prompt, copied into `<data>/apps/ash` by hand (dev-link and
+the market come later).
 
-**Check:** the desktop starts the daemon, attaches, and Ash answers a message
-in the real window with streamed text; a restart of the daemon mid-turn shows
-the interrupted reply on reload; `hearthscale doctor` prints the daemon,
-`hearthscale authority` prints the boot's self-pairing; `hearthscale chat`
-answers on the chat role.
+**Check:** the desktop starts the daemon, attaches, shows Ash's enable card
+with its facts, and after the yes Ash answers a message in the real window
+with streamed text; a restart of the daemon mid-turn shows the interrupted
+reply on reload; `hearthscale doctor` prints the daemon; `hearthscale authority`
+prints the token minting and the enable; `hearthscale chat` answers on the
+chat role.
 
 ## Slice 2 — tools, consent, assets, roots
 
-`tools/` read, write, edit, find, bash over `env/runs.ts` and the fence;
-`consent/` broker, ladder, judge, reviewer, asks; the cards in the shell's
-region with `GET /asks` at boot; `session/assets.ts` and attachments;
-`session/roots.ts` with `home`, `workspace` and `project`; `/fs`, `/vcs` and
-`/terminals` routes and the right panel on the client; the Permissions page
-on the client; Ash release 2 naming the file and shell tools and its roots.
+`tools/` read, write, edit, find, bash over `env/runs.ts` and `env/fence.ts`
+(the sandbox-runtime wrapper and its probe; the provider interface and the
+app host come in slice 3); `consent/` broker, ladder, judge, reviewer, asks,
+with the utility role added to `models/` for the reviewer and titles; the
+cards in the shell's region with `GET /asks` at boot; `session/assets.ts`
+and attachments; `session/roots.ts` with `home` and `workspace`; `/fs`,
+`/vcs` and `/terminals` routes and the right panel on the client; the
+Permissions page on the client; Ash release 2 naming the file and shell
+tools and its roots.
 
 **Check:** Ash reads and edits a file in the workspace, runs a command in the
 fence, and a Supervised card names the path outside its roots; a yes adds the
@@ -68,9 +75,9 @@ shows a repo under a granted root.
 
 ## Slice 3 — apps and environments
 
-`env/` provider, `process.ts`, `fence.ts` with the extended proof, `relay.ts`
-with `net.fetch` and `net.connect`; `apps/` scan, consent facts, review,
-supervisor, host RPC, `host/app-host.cjs`, `packages/app` types; realm and
+`env/` provider, `process.ts`, the fence's extended proof, `relay.ts`
+with `net.fetch` and `net.connect`; `apps/` review, supervisor, host RPC,
+`host/app-host.cjs`, `packages/app` types; realm and
 view tokens, the realm bridge and `realms.ts` rework, `/apps/:id/invoke`,
 `/apps/:id/store/:key`, the R-scoped routes; the App settings page on the
 client with environment enforcement; `hearthscale dev`; the api scan on
@@ -92,7 +99,8 @@ store; the api's local harness scans the package and prints the facts.
 
 `models/` with every adapter carried over, cards and roles per kind,
 `complete` over the channel and the R-scoped route with the per-app budget,
-`jobs.ts`, `generate`, image descriptions as `asset.described`; the Providers
+`jobs.ts`, `generate`, image descriptions as `asset.described`; `identity/`
+(the iroh dialer and the account link) for paired Servers; the Providers
 page and onboarding's `/models/device`; Ash release 3 naming `generate`.
 
 **Check:** the Providers page lists this device's cards per kind and lets the
@@ -109,8 +117,9 @@ cache.
 ## Slice 5 — compaction, budgets, children, schedules, projects, memory, services, readers
 
 `compaction.ts`, `budget.ts`, `children.ts` with `delegate`, fork,
-`schedules/`, `projects/`, memory roots per project and user-wide,
-`lifetime: service` in the supervisor, `readers/`, their routes and pages;
+`schedules/`, `projects/` with the `project` root, memory roots per project
+and user-wide, `lifetime: service` in the supervisor, `readers/`, their
+routes and pages;
 Ash release 4 naming `delegate`; the Schedules app rewritten on api 2 with
 its view through the realm bridge.
 

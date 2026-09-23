@@ -126,7 +126,11 @@ boundary honest: the fence probe proves that a fenced run cannot read the
 keychain or reach the daemon's port before the fence is reported as enforced,
 and where no fence is enforced the judge and the reviewer refuse any command
 that reads the keychain, calls the daemon's port or runs `hearthscale`
-(`too_destructive`).
+(`too_destructive`). At Full access on a machine with no enforced fence
+neither barrier exists: the model then holds the person's own authority,
+which is what the level control says in words ("Runs everything without
+asking"), and Settings shows the fence as absent beside it. Whether Full
+access should be unavailable on such a machine is O12.
 
 ### 4.2 Scopes and where authority is created
 
@@ -186,8 +190,9 @@ A card shows the chain in words: "Ash → Mail: send".
 
 ### 4.4 Grants
 
-`Grant = { principal, right, subject, label, createdAt, pin? }`. Rights are a
-closed union:
+`Grant = { principal, right, subject, label, createdAt, pin?, session?, expiresAt? }`.
+A grant with `session` belongs to that session and ends with it (an
+attachment's read). Rights are a closed union:
 
 `fs.read`, `fs.write`, `net.host`, `origin`, `connector`, `capability`
 (subject `app:<id>/<name>`), `sessions.spawn`, `terminal`, `panel.place`,
@@ -197,11 +202,15 @@ An `fs.write` grant implies `fs.read`. Grants belong to one principal and are
 compared by principal, right and subject. A `capability` or `connector` grant
 carries a `pin`, the hash of the tool's name, description, schemas and flags;
 a change leaves the grant pending until a person confirms it, as connector
-pins do today. A grant on a **mutating or outbound** capability, connector
-tool or own tool never silences a Supervised card by itself: Supervised asks
-per call, and the card offers "always" as a `local` act that mints the grant.
-A grant is minted only by a `local` call or by a `local` yes on a card; Auto
-and Full access never mint (carried over, `apps.ts:1972-1998`).
+pins do today. Holding a grant with a matching pin silences the Supervised
+card for that tool. What mints the grant differs by tool: for a
+non-mutating, non-outbound capability the first `local` yes mints it; for a
+**mutating or outbound** capability only the card's "always" option mints
+it, so by default Supervised asks per call (O10); for a connector the first
+`local` yes mints the per-app grant over the pinned tool set, because the
+person installed and attached that server (carried over). A grant is minted
+only by a `local` call or by a `local` yes on a card; Auto and Full access
+never mint (carried over, `apps.ts:1972-1998`).
 
 A file grant whose subject contains or equals the data root, a deny-read
 path, or a path that resolves through a link or junction outside itself is
@@ -244,7 +253,8 @@ The daemon computes `enforces()` per kind once per boot and shows it on
 `/hello`, in Settings and on every app's card. **An app is available only if
 every enforcement its manifest relies on is reported true**: a manifest with
 a non-empty `network` list needs `network`; a backend at all needs `files`
-and `children`; a `service` lifetime needs `network` and `listen`. Otherwise
+and `children`; a `service` lifetime needs `network`. Nothing in this rewrite
+needs `listen`, and no provider reports it true until ports ship. Otherwise
 the app is unavailable with the reason, its backend does not start, and a
 transcript-only app keeps chatting. There is no "not enforced" running state
 (D5).
@@ -254,8 +264,14 @@ model for files with one `--allow-fs-read` per mount and `--allow-fs-write`
 for the app-data root and every read-write mount, no child-process, addon or
 worker flags, wrapped by the sandbox fence (bubblewrap, seatbelt, or the
 Windows sandbox account when the probe shows the Node binary is reachable from
-it). The fence, not Node, is what makes `network`, `listen` and `children`
-true. All outbound traffic from a backend goes through the core: HTTP through
+it). The fence, not Node, is what makes `network` and `children` true. The
+flags of a tool call are enforced where the core can see the call: `net.*`,
+`exec.run` and session writes are refused inside a body whose declaration
+lacks the flag; a direct write to a read-write mount inside a `process` host
+cannot be stopped per call, so at Supervised an app's own non-mutating tool
+runs silently only while the app holds no read-write mount beyond its
+app-data root (`03-runtime.md`, the consent table). All outbound traffic from
+a backend goes through the core: HTTP through
 `net.fetch`, TCP and TLS through `net.connect` handles, both checked against
 the manifest's `network` list and executed by the core's per-app relay. Child
 processes exist only through `exec.run`, a sandboxed run that refuses when
