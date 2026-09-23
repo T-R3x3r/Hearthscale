@@ -50,7 +50,7 @@ enforced on a machine is unavailable there, never quietly downgraded.
 |---|---|
 | [`01-architecture.md`](01-architecture.md) | Process model, packages, layers, the nouns, principals and authority, environments, the protocol shapes, on disk |
 | [`02-contract.md`](02-contract.md) | The new `packages/contract` platform half: the manifest, the session API routes and scopes, the events, the app channel, the realm bridge, the client package |
-| [`03-runtime.md`](03-runtime.md) | `hearthp` module by module, the consent table, and the behaviours carried over from the old code |
+| [`03-hearthp.md`](03-hearthp.md) | `hearthp` module by module, the consent table, and the behaviours carried over from the old code |
 | [`04-apps.md`](04-apps.md) | What an app, a plugin and a connector are now; Ash, Browser and Schedules on the new contract; the five example apps; views; what the VM and the system-input helper need now |
 | [`05-desktop-cli-docs.md`](05-desktop-cli-docs.md) | The desktop's new client, the CLI, the documentation pages, release and staging, the api |
 | [`06-deletions.md`](06-deletions.md) | The ledger: every file and behaviour that is deleted, and what replaces it |

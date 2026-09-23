@@ -1,4 +1,4 @@
-# The runtime, module by module
+# The daemon, module by module
 
 Each section names the module, what it owns, and the behaviours carried over
 from the old code with the old file:line so the reason survives. "Carried

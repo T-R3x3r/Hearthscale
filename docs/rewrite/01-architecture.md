@@ -239,7 +239,7 @@ The authority log gains a reader, `GET /authority?after=` and
 
 `manual` (Supervised), `auto` (Auto), `skip` (Full access), global with a
 per-app override, as today. Auto and Full access never raise a card. The
-ladder and the table of every ask kind at every level are in `03-runtime.md`,
+ladder and the table of every ask kind at every level are in `03-hearthp.md`,
 "Consent". Nothing an app declares lowers scrutiny: `mutating` and
 `outbound` are enforced for the duration of the call (a tool declared
 `outbound: false` cannot use `net.*` while it runs; a tool declared
@@ -284,7 +284,7 @@ flags of a tool call are enforced where the core can see the call: `net.*`,
 lacks the flag; a direct write to a read-write mount inside a `process` host
 cannot be stopped per call, so at Supervised an app's own non-mutating tool
 runs silently only while the app holds no read-write mount beyond its
-app-data root (`03-runtime.md`, the consent table). All outbound traffic from
+app-data root (`03-hearthp.md`, the consent table). All outbound traffic from
 a backend goes through the core: HTTP through
 `net.fetch`, TCP and TLS through `net.connect` handles, both checked against
 the manifest's `network` list and executed by the core's per-app relay. Child

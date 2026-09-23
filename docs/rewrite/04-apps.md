@@ -114,7 +114,7 @@ across installed apps and Marketplace listings. From a session:
    `local` act that installs and shows the enable card. The turn continues
    without the app.
 3. `tool_call` goes through the ladder with the chain
-   `[caller, provider]` at the stricter level (`03-runtime.md`, the consent
+   `[caller, provider]` at the stricter level (`03-hearthp.md`, the consent
    table). The provider's host executes `tool.execute` with a `CallContext`
    that names the chain; a nested call adds a hop and needs its own grant.
 4. The result is `Content[]`, validated against the declared output schema,
@@ -133,7 +133,7 @@ refuses the manifest.
 ## 4. Connectors
 
 A connector is an MCP server with per-app grants and pinned tools
-(`03-runtime.md`, "connectors/"), installed once from the Marketplace or by
+(`03-hearthp.md`, "connectors/"), installed once from the Marketplace or by
 hand and shared by every app that the person attaches it to; an app's
 install confirm offers the connectors it `recommends`, and an installed one
 is reused. An app's own tools are never a connector; they are capabilities
@@ -142,7 +142,7 @@ app at Supervised and pins the tool set. A connector's tools reach an agent
 as index lines named `<connector>_<tool>`, found and called through the
 same bridge as other apps' capabilities, so a connector with sixty
 tools costs a small model sixty short lines, not sixty schemas
-(`03-runtime.md`, "Deferred tools").
+(`03-hearthp.md`, "Deferred tools").
 
 ## 5. Views: another app's UI inside a chat or a sidebar
 
