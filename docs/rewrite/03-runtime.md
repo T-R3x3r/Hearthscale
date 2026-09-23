@@ -318,12 +318,34 @@ definition, its gate facts and its body.
 - `generate { kind, input }`: over jobs; the result is an asset with a small
   preview for the person.
 - `delegate`: over `children.ts`.
-- `find_capability`, `call`: over the bus; only for agents that name them.
+- `find_capability`, `call`: over the bus for other apps' capabilities and
+  over the connector supervisor for connector tools; the only way an agent
+  reaches either; only for agents that name them.
 
 Definition cost is measured as today (`packages/platform/src/harness.ts`,
 inventory) and shown on the harness view; no policy withholds a tool from a
 card. A tool set whose definitions do not fit the card's window refuses the
 turn with the numbers, because nothing else can be done (D13).
+
+### Deferred tools
+
+The `tools` array a model sees holds only the core tools the agent names and
+the app's own tools, so the prompt prefix stays fixed and cached across
+rounds (a change to `tools` re-runs the whole prompt on llama.cpp's chat
+templates, report). Every other callable is **deferred**: connector tools
+and other apps' offered capabilities never enter the array. The model sees
+them as one index line each in a session prompt layer, `source.tool — first
+sentence`, at most 80 characters, under a budget of 3% of the window capped
+at 2 000 tokens, shortened source by source when it does not fit, and
+reaches them through two fixed tools: `find_capability(query)` answers up to
+twenty entries with the full input schema of each, and `call(source, name,
+input)` invokes one. The core validates the input against the schema before
+the ladder sees it. A found schema lands in the history as a tool result and
+stays there until compaction; the manifest declares nothing (P34). This is
+the pattern Hermes and OpenClaw run on local models and the one the MCP
+client guidance recommends for hosts; Anthropic's server-side deferral is
+the same idea done inside the API (report, deferred tools). Cards and the
+transcript show the real tool name, never `call`.
 
 ## consent/
 
@@ -389,7 +411,9 @@ connector's namespace, three fast first tries then exponential backoff, 401
 and 403 `insufficient_scope` to `needs_auth`, the epoch guard, the
 400-character description clip, pins by description hash with the bulk
 `connector.tools` card, the first tool set pinned without a card, off switches
-across reconnects, `<connector>_<tool>` names, only `readOnlyHint` lowers
+across reconnects, `<connector>_<tool>` names in the index and on cards
+(the tools themselves are deferred behind `find_capability` and `call`),
+only `readOnlyHint` lowers
 `mutating`, every connector tool outbound, the bearer never logged, progress
 resets the timeout, the 50 000-character spill; the OAuth relay with
 discovery, PKCE, dynamic registration, the `resource` parameter, half-life

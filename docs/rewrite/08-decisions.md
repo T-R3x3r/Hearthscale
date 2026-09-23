@@ -62,6 +62,7 @@ slice it blocks.
 | P31 | `_` is forbidden in app ids and connector ids only; a tool name may keep `_` and the model-visible name splits at the first `_`. | Forbid it in tool names and rename the examples. | Third-party MCP tool names use `_`. |
 | P32 | `format` on `models.complete` is sent to the runtime, which refuses with the reason where it does not support it; no card flag. | A `format` flag on the card reported by the provider. | No new hearthd surface. |
 | P33 | A parked ask (no surface attached) has no deadline. | The deadline starts when a surface attaches. | Simplest; the session is visibly parked. |
+| P34 | Connector tools and other apps' capabilities are deferred: the model's `tools` array holds only the core tools the agent names and the app's own tools; deferred tools appear as one index line each under a 3% budget capped at 2 000 tokens and are reached through the fixed `find_capability` and `call` pair. The manifest declares nothing. | Load every connector tool's schema into `tools` as today; or a per-tool `defer` flag. | A fixed `tools` array keeps the prompt cache on llama.cpp; small windows cannot hold sixty schemas; it is the pattern local-model runtimes and the MCP host guidance converge on (report). |
 
 ## Open, and where each blocks
 
@@ -82,6 +83,8 @@ slice it blocks.
 | O13 | A standalone `hearthp` download like the headless Server archive (`install-hearthp.sh` and `.ps1`, a Node runtime shipped or a single executable). Not in the plan; the daemon is a process from slice 1 and runs under the Electron binary when installed with the desktop. Recommendation: add it to slice 8 as one packaging item if a terminal-only platform is wanted at launch. | Slice 8. |
 | O14 | The `artifacts` plugin listed today (`T-R3x3r/hearthscale-artifacts`): rewrite its repository on api 2 in slice 7 with views (recommended), or delist it. | Slice 6 (the reseeded catalogue). |
 | O15 | The OpenAI-compatible adapter (a cloud key the person pastes into Providers): keep it in the platform (this plan), or delete it with Codex and bring every cloud model through the Server's endpoint later. | Slice 4. |
+| O16 | An "always loaded" switch per connector on the Connectors page, which puts that connector's schemas into the `tools` array for every agent the person attached it to (costs window, saves a round trip). This plan has no switch. | Slice 6. |
+| O17 | Two measurements before the deferred design is fixed: the prompt re-run cost on this machine when `tools` changes between rounds, and how often the curated small models succeed at "find, then call". If small models fail the two-step often, the index gets the input schema inline for the cheapest sources. | Slice 6. |
 
 ## Later, outside this rewrite
 

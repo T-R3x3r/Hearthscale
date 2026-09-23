@@ -138,7 +138,10 @@ install confirm offers the connectors it `recommends`, and an installed one
 is reused. An app's own tools are never a connector; they are capabilities
 (**critique**: two consent paths to one body). The first use asks once per
 app at Supervised and pins the tool set. A connector's tools reach an agent
-as `<connector>_<tool>`.
+as index lines named `<connector>_<tool>`, found and called through the
+same two fixed tools as other apps' capabilities, so a connector with sixty
+tools costs a small model sixty short lines, not sixty schemas
+(`03-runtime.md`, "Deferred tools").
 
 ## 5. Views: another app's UI inside a chat or a sidebar
 
