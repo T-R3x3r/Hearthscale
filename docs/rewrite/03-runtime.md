@@ -20,7 +20,7 @@ discovery file is written last and removed at close; a client treats a dead
 pid as absent and verifies `instanceId` and `api` before trusting the port;
 loopback bind on an ephemeral port; the 500 MB free-space floor refuses new
 turns and keeps reads working; a broken free-space probe never refuses; close
-is idempotent, stops the scheduler and market first, drains with a 30 s bound,
+is idempotent, stops the market first, drains with a 30 s bound,
 then tears down in a fixed order and calls `closeAllConnections()` because an
 attached stream holds the listener open; a boot failure tears down what
 already started; the local log is one line per event grouped by month and
@@ -135,7 +135,7 @@ folders inside the package.
 Changed: only file grants become mounts; a narrowing manifest change stops
 the host; a new mount restarts the host with `dispose { reason: 'mounts.changed' }`;
 removal drops grants, secrets and tokens; `projects.list` and `models.for`
-for another app need `schedule.all`; the live tool list is the exported
+for another app need a `sessions.create` grant on it; the live tool list is the exported
 bodies checked against the manifest at activate.
 
 `host/app-host.cjs` (rewritten, same shape): plain CommonJS, serves

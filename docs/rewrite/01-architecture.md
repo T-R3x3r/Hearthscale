@@ -4,7 +4,7 @@
 
 | Process | Count | Owns | Started by |
 |---|---|---|---|
-| **`hearthp`** | 1 per data root | The loopback listener, principals and grants, the session log, the loop, core tools, consent, environments, the app supervisor, the connector supervisor, the catalogue, models and jobs, the market, schedules, the static server for app UI and the design system | The desktop as a child process when no daemon answers the discovery file; a terminal (`hearthscale serve`) |
+| **`hearthp`** | 1 per data root | The loopback listener, principals and grants, the session log, the loop, core tools, consent, environments, the app supervisor, the connector supervisor, the catalogue, models and jobs, the market, the static server for app UI and the design system | The desktop as a child process when no daemon answers the discovery file; a terminal (`hearthscale serve`) |
 | **App host** | 0..1 per running app | One app's backend inside its environment | `hearthp`, lazily, on first need |
 | **Connector host** | 0..1 per enabled stdio connector | One MCP server inside its own environment | `hearthp` |
 | **Sandboxed run** | transient | One command from the `bash` tool or `exec.run` | The environment provider |
