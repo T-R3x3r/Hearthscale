@@ -115,8 +115,8 @@ Carried over (inventory, `apps.ts`, `host-rpc.ts`): a folder that appears is
 an `api` mismatch gives two messages; an unparseable folder becomes a
 placeholder record with an error; a subset change in facts applies at once
 and an addition parks the app in `needs-review` and stops its host; enable
-mints the roots the manifest names and the `sessions.create` grants for the
-installed targets of `starts`, creates the workspace and logs; disable keeps facts; revoke drops
+mints the roots the manifest names and, for `uses: sessions.create`, the
+grant on `*`, creates the workspace and logs; disable keeps facts; revoke drops
 grants and keeps attachments; leftovers are derived, listed, and removed only
 on request; dev-link needs the `--dev` switch on `serve`, is enabled at once
 with an `app.dev` ask once per path, is exempt from quarantine, and is shown
@@ -440,11 +440,11 @@ trigger keeping its session across restarts, a sleep-and-wake check, a fire
 skipped while the target session runs, notifying by a per-schedule setting)
 and its `croner` dependency are the Schedules app's design, carried into its
 own repository. What the platform gives it is generic: a `service` lifetime
-so its timers run with no window, `sessions.create` on the apps it schedules,
-`projects.list` and `models.for` on those apps, `session.finished` back,
-`extensions` for the suggestions other apps declare in `extends.schedules`,
+so its timers run with no window, `sessions.create` covering every agent
+app, `projects.list` and `models.for` on those apps, `session.finished` back,
 and its own offered capabilities (`create`, `suggest`, `list`) that any agent
-calls over the bus.
+or backend calls over the bus, which is also how another app hands it a
+suggestion.
 
 ## surface/
 

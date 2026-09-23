@@ -128,8 +128,8 @@ again" ignores the cache.
 ## Slice 5 — compaction, budgets, children, agents, sessions across apps, projects, memory, services, readers
 
 `compaction.ts`, `budget.ts`, `children.ts` with `delegate`, `agents` and
-the `agent` parameter, `sessions.create` in another app under its grant
-with `starts` on the enable card, fork, `projects/` with the `project` root,
+the `agent` parameter, `sessions.create` in another app under the grant the
+enable card mints for `uses: sessions.create`, narrowable in Settings, fork, `projects/` with the `project` root,
 memory roots per project and user-wide, `lifetime: service` in the
 supervisor with the services list in Settings, `readers/`, their routes and
 pages; Ash release 4 naming `delegate`.
@@ -138,11 +138,13 @@ pages; Ash release 4 naming `delegate`.
 session hits a three-round budget and shows `budget.reached`; `delegate`
 spawns a child whose card is answered from the parent; a scratch mail app
 with a `triage` agent and a drafting agent runs triage, which delegates to
-drafting with its own prompt and tools; a scratch service app that declares
-`starts: ["ash"]` gets the grant on its enable card, starts an Ash
+drafting with its own prompt and tools; a scratch service app with
+`uses: sessions.create` gets the grant on its enable card, starts an Ash
 conversation from a timer with its window closed, the first message shows
-as app-originated, Ash's card parks the session until the window opens, and
-the service app receives `session.finished`; a fork copies an image and its
+as app-originated, Ash's card parks the session until the window opens, the
+service app receives `session.finished`, and after the person narrows the
+grant in Settings to another app the next start in Ash is refused with the
+reason; a fork copies an image and its
 description; Ash writes a memory in one session and reads it in a new
 session of the same project, and the entry shows as untrusted data in the
 harness view; a user-wide root attached by the person is read-only to Ash;
@@ -160,7 +162,7 @@ regenerated seed, connector installs, the install confirm's toggles for
 onboarding; the api's connector branch and `pack` over `connectors/*`; the
 Browser plugin rewritten in its own repository on `surface.command`; the
 Schedules app rewritten in its own repository on the bus, `sessions.create`,
-`projects.list`, `models.for`, `extensions` and the service lifetime; Ash
+`projects.list`, `models.for` and the service lifetime; Ash
 release 5 naming `find_capability` and `call`, installed from the local
 catalogue; the Connectors page and the Marketplace view on the client.
 
@@ -183,8 +185,11 @@ makes the page visible, and an authenticated origin raises the `origin` card
 once; Ash asks Schedules over the bus for a picture every second day, the
 Schedules page shows it, the fired schedule starts an Ash session that
 generates the picture through the scratch picture app, and the run shows in
-the Schedules page; the onboarding offers the entries the local catalogue
-marks for first run.
+the Schedules page; a scratch app hands Schedules a suggestion by calling
+its `suggest` capability and the suggestion waits in the Schedules page;
+the onboarding offers the entries the local catalogue marks for first run;
+the docs page's "Ask in…" button names Ash, lists both when a second chat
+app is installed, and disappears when none is.
 
 ## Slice 7 — views
 

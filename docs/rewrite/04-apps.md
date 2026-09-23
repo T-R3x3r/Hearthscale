@@ -70,12 +70,13 @@ it; the desktop executes the contract's command set for any app.
 **Schedules** becomes a Marketplace app in its own repository with nothing
 special about it (D10): a `service` lifetime for its timers, offered
 capabilities `create`, `suggest` and `list` that any agent calls over the
-bus, `starts` naming the apps it schedules (a `sessions.create` grant each,
-minted from the enable cards), `projects.list` and `models.for` on those
-apps to file and model the sessions it starts, `extensions` to read the
-suggestions other apps declare in `extends.schedules`, a page over the
+bus, `uses: sessions.create` so it may start conversations in any agent
+app (one grant, narrowable in Settings), `projects.list` and `models.for`
+on those apps to file and model the sessions it starts, a page over the
 realm bridge, and its own `app-data` for schedules, runs and pending
-suggestions.
+suggestions. An app that wants to hand it a suggestion calls its `suggest`
+capability, found through the catalogue, so it works with any app that
+offers one.
 
 The chain the product promises then needs nothing more from the core. Ash
 is told "generate a picture with Picture every second day": Ash calls

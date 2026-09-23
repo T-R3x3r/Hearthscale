@@ -205,11 +205,12 @@ attachment's read). Rights are a closed union:
 (subject `app:<id>/<name>`), `sessions.spawn` (a child session in another
 app), `sessions.create` (a top-level conversation in another app, subject
 `app:<id>`; what Schedules holds on Ash), `terminal`, `panel.place`,
-`reader`. A `sessions.create` grant is minted from the manifest's `starts`
-list: the enable card discloses "may start conversations in X" for each
-installed target and mints per yes; when a target is installed later, its
-own enable card lists the apps that declared it and mints there. It is
-never raised inside a turn.
+`reader`. A `sessions.create` grant is minted by the enable card of an app
+whose manifest lists `sessions.create` in `uses`: the card says "may start
+conversations in your other apps", the grant's subject is `*` (every app
+with an agent, now or later), and Settings lets the person narrow it to
+named apps. No manifest names a target, and the grant is never raised
+inside a turn (D12).
 
 An `fs.write` grant implies `fs.read`. Grants belong to one principal and are
 compared by principal, right and subject. A `capability` or `connector` grant

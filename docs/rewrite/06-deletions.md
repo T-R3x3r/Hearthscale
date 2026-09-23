@@ -45,7 +45,8 @@ the listed gaps closed), `packages/platform/src/deny-read.ts`.
 | Manifest inference slots, `ctx.inference.run`, the plan holding, target, repair, `apps.json.inference` | `app.ts:166-249`; `apps.ts:651-1100` | cards per kind (P5) |
 | `publishes`, the `app` connector transport, `isPlugin` as "has `publishes`" | `app.ts:412-414`; `connectors.ts:340-365`; `apps.ts:1145-1181` | an app's tools are capabilities; one consent path; `isPlugin` is "no `contributes.main`" |
 | `recommends` attaching connectors at enable; `apps.json.recommended`; `ENABLED_ON_RECOMMEND` | `apps.ts:161-163, 258-264, 1183-1207` | offered on the install confirm with a toggle each; no app is enabled without a card (D9, D11) |
-| `projects.list` and `models.for` open to every app | `apps.ts:2332-2345`; `app-host.cjs:311-313` | a `sessions.create` grant on the named app |
+| `projects.list` and `models.for` open to every app | `apps.ts:2332-2345`; `app-host.cjs:311-313` | a `sessions.create` grant covering the named app |
+| `extends` and `ctx.extensions()` | `app.ts`; `apps.ts:2307`; `app-host.cjs:309` | nothing: a manifest never names another app; data for another app goes through its capability (D12) |
 | `contributes.main.kind: 'core-session'` | `app.ts:89` | `'chat'` |
 | `SandboxPolicy` | `contract/src/platform.ts:565-577` | never imported |
 | `tool_result.spill`, `display` | `platform.ts:281` | never written; content is typed |

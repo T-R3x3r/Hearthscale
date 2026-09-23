@@ -106,12 +106,16 @@ absent by default, and absence means "none", never a substitute value.
 
   "uses": ["sessions", "sessions.spawn", "sessions.create", "secrets", "notifications",
            "readers", "roots", "exec", "catalogue", "oauth", "surface"],   // backend namespaces
-  "starts": ["ash"],                  // apps this app may start conversations in (a `sessions.create` grant each)
   "recommends": ["browser", "github"],   // Marketplace ids of packages and connectors this app works with
-  "extends": { "schedules": { … } },  // a block another app reads through `extensions`
   "onboarding": { "version": 1, "cards": [ … ] }
 }
 ```
+
+No manifest field names another app for interoperation. An app reaches other
+apps only through the catalogue (`find_capability`, `call`) and through the
+`sessions.create` namespace, both of which work with apps that did not exist
+when the manifest was written (D12). `recommends` names Marketplace ids only
+to offer installs; it grants nothing and routes nothing.
 
 What changed against api 1 and why:
 
@@ -140,12 +144,15 @@ What changed against api 1 and why:
   `surface.command` (section 5) when its tool is declared `outbound`; the
   core routes by the call, never by an app's name.
 - `capabilities` is what the catalogue indexes and what another app may call.
-- `starts` is new: the apps this app may start conversations in. The enable
-  card discloses each installed target and a `local` yes mints the
-  `sessions.create` grant; a target installed later lists the apps that
-  declared it on its own enable card.
+- `uses: sessions.create` is new: the enable card discloses "may start
+  conversations in your other apps" and a `local` yes mints one
+  `sessions.create` grant with subject `*`, which Settings can narrow to
+  named apps afterwards. No target is named in the manifest (D12).
 - `recommends` names Marketplace packages and connectors that the install
   confirm offers with a toggle each; it attaches nothing at enable (D11).
+- `extends` and `extensions` are deleted: an app that wants to give another
+  app data (a suggestion to a schedules app) calls that app's capability,
+  found through the catalogue, so it works with whichever app offers it.
 - `contributes.main.kind: 'chat'` replaces `core-session`; `askKinds` becomes
   `contributes.asks`; `publishes` is deleted (an app's tools are offered as
   capabilities, never as a second connector, **critique**);
@@ -194,8 +201,8 @@ installer compares byte for byte with the listing (inventory). The format is
 `uses:secrets`, `model:chat:tools,vision`, `agent:triage:model:chat`,
 `models:transcription:required`, `root:home`, `root:workspace`,
 `tool:send:mutating,outbound`, `capability:tool:send`,
-`capability:view:message-list`, `capability:skills:<hash>`, `starts:ash`,
-`recommends:github`, `format:.eml`, `extends:schedules`, `ask:handoff`.
+`capability:view:message-list`, `capability:skills:<hash>`,
+`uses:sessions.create`, `recommends:github`, `format:.eml`, `ask:handoff`.
 
 Each offered tool also has a `pin`, the hash of its name, description, input
 and output schemas and flags, stored beside the grant that names it.
@@ -416,7 +423,7 @@ Every method a backend may call, with the namespace it needs from `uses`
 | `surface.command { op, args }` | surface | a tab command on the session's executor surface, allowed only inside a body whose tool is declared `outbound`; the `SurfaceResult` comes back with the page's origin and authentication |
 | `models.complete { messages, tools?, format?, stream }` | — | a streaming completion on the app's chosen card or the chat role; `format` asks for JSON against a schema and is sent to the runtime, which refuses with the reason where it does not support it; chunks arrive as `models.delta` events; counted against the app's budget |
 | `jobs.submit { kind, input }`, `jobs.get`, `jobs.cancel` | — | jobs on the app's card of that kind; progress as `job.progress` events |
-| `sessions.list`, `sessions.open`, `sessions.create { app?, agent?, project?, message?, title? }`, `sessions.send { id, event }`, `sessions.spawn { app?, agent?, title?, message }`, `sessions.wait` | sessions; `spawn` needs sessions.spawn; `create` with another `app` needs sessions.create and a `sessions.create` grant on that app; `wait` needs either | `send` posts `origin: 'app'` and is allowed only into the app's own sessions and sessions it created elsewhere, never into another app's other conversations; `create` makes a top-level session of the app's own agent (a mail arrived) or, with a grant, in another app (Schedules starting an Ash conversation); the session records `startedBy` and its first message is `origin: 'app'` |
+| `sessions.list`, `sessions.open`, `sessions.create { app?, agent?, project?, message?, title? }`, `sessions.send { id, event }`, `sessions.spawn { app?, agent?, title?, message }`, `sessions.wait` | sessions; `spawn` needs sessions.spawn; `create` with another `app` needs sessions.create and the grant covering that app; `wait` needs either | `send` posts `origin: 'app'` and is allowed only into the app's own sessions and sessions it created elsewhere, never into another app's other conversations; `create` makes a top-level session of the app's own agent (a mail arrived) or, with a grant, in another app (Schedules starting an Ash conversation); the session records `startedBy` and its first message is `origin: 'app'` |
 | `store.get`, `store.set`, `store.delete` | — | the app's key-value store, shared with the realm's `storage.remote` |
 | `secrets.get`, `secrets.set` | secrets | the second keychain service, `app:<id>/<name>` |
 | `ask { kind, session?, facts }` | (`contributes.asks`) | `AskAnswer`; drawn as an app ask, no grant |
@@ -425,7 +432,7 @@ Every method a backend may call, with the namespace it needs from `uses`
 | `readers.register { format }` → disposer | readers | — |
 | `artifacts.publish { root, path }` | roots | an artifact id for `/artifacts/:id` |
 | `capabilities.find { query }`, `capabilities.call { app, name, input }` | catalogue | the bus, with this app as the caller |
-| `apps.list`, `extensions`, `projects.list { app }`, `models.for { app }` | — / — / a `sessions.create` grant on that app / the same | enabled apps with capability names; the `extends` blocks other apps aim at this app; another app's projects and card, so the creator of a session there can file and model it |
+| `apps.list`, `projects.list { app }`, `models.for { app }` | — / a `sessions.create` grant covering that app / the same | enabled apps with capability names and whether each has an agent; another app's projects and card, so the creator of a session there can file and model it |
 | `tool.progress { callId, output }` | — | a `run.output` frame |
 
 Core to app: `activate { app, version, api, mounts, environment }`,

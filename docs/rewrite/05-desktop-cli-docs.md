@@ -45,9 +45,11 @@ The desktop's look is final. What changes is how it talks to the platform.
   prefix goes (D9). The ask cards, the subagent strip and the model picker
   stay in the desktop shell and are rewritten against the new shapes when
   their slice lands; the `schedule` card goes with the `schedule` right.
-- The docs button reads "Ask" followed by the selected app's name, not a
-  fixed app; `contributes.main` has no default kind; a plugin's Help opens
-  the apps page.
+- The docs page's "Ask Ash" button becomes "Ask in…": the desktop lists the
+  installed apps whose manifest has an agent and a chat main view, shows one
+  button carrying that app's name when there is one, a menu when there are
+  several, and nothing when there are none; `contributes.main` has no
+  default kind; a plugin's Help opens the apps page.
 - Ask cards: one component per kind over the `AskKind` union, drawn in the
   shell's own region wherever the person is (today only inside the chat,
   inventory), with `GET /asks` at boot and on resync so no card is lost, and
@@ -55,11 +57,11 @@ The desktop's look is final. What changes is how it talks to the platform.
 - The event stream passes `hello.seq` as the first `after`.
 - Settings pages: Providers gains the role per kind; the App page shows the
   environment kind and enforcement, the offered capabilities, the views it
-  hosts, the memory roots, the apps it may start conversations in, and loses
-  the inference-slot section, the Publishes section and the publisher
-  lookups; the enable card and the install confirm draw `recommends` and
-  `starts` with a toggle each and lose the scheduler, heartbeat, addons and
-  worker words; Permissions
+  hosts, the memory roots, the apps it may start conversations in (all, or
+  the ones the person narrowed to), and loses the inference-slot section,
+  the Publishes section and the publisher lookups; the enable card and the
+  install confirm draw `recommends` with a toggle each and lose the
+  scheduler, heartbeat, addons and worker words; Permissions
   lists every right including `sessions.create` and `origin`, listens to
   `grant.changed`, and gets the quarantine Enable control; Connectors listens
   to `connector.changed` instead of polling, shows which apps use each
