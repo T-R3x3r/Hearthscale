@@ -11,7 +11,7 @@ one's check passed.
 
 Effort is not estimated. The sizes that exist: the old platform, agent and
 SDK are about 22 000 lines; the desktop's client code that changes is about
-6 000 lines; the two bundled apps are about 3 200 lines; Ash is 172.
+6 000 lines; Browser and Schedules are about 3 200 lines; Ash is 172.
 
 ## Slice 0 — the deletion and the skeleton
 
@@ -120,8 +120,8 @@ cache.
 `schedules/`, `projects/` with the `project` root, memory roots per project
 and user-wide, `lifetime: service` in the supervisor, `readers/`, their
 routes and pages;
-Ash release 4 naming `delegate`; the Schedules app rewritten on api 2 with
-its view through the realm bridge.
+Ash release 4 naming `delegate`; the Schedules app rewritten in its own
+repository on api 2 with its view through the realm bridge.
 
 **Check:** compaction folds at the threshold and the summary is visible; a
 session hits a three-round budget and shows `budget.reached`; `delegate`
@@ -139,7 +139,8 @@ its extension and a promoted reader serves every app.
 `connectors/` with per-connector environments, `mcp.json` servers, the
 device grant, `oauth.login`; `capabilities/` index, find, call, suggestions;
 `market/` on api 2 with the regenerated seed and install suggestions; the
-Browser app rewritten with offered capabilities and the single executor; Ash
+Browser plugin rewritten in its own repository with offered capabilities,
+`executor: 'surface'` tools and the single executor; Ash
 release 5 naming `find_capability` and `call`, installed from the local
 catalogue; the Connectors page and the Marketplace view on the client.
 

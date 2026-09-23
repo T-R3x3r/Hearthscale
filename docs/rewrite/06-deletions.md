@@ -131,9 +131,9 @@ not copied: its content becomes `bundled/model-table.json` (O8).
 
 | Item | Replaced by |
 |---|---|
-| `bundled/browser` (1 429 lines), `bundled/schedules` (1 764 lines) on api 1 | rewritten on api 2 |
+| `bundled/browser` (1 429 lines), `bundled/schedules` (1 764 lines), the `bundled/` folder, its workspace members, `installBundledApps`, `ENABLED_ON_RECOMMEND`, the desktop's name check on `browser` for executor commands | Marketplace packages in their own repositories, rewritten on api 2; `executor: 'surface'` on tools; `recommends` on install confirms (D9) |
 | Ash 0.3.x: `delegate` tool, fence and artifact prompt text, root selection by label substring, `create_image` | a manifest with prompt files; core tools |
-| `bundled/registry.json` seed with api-1 entries and the placeholder GitHub `clientId` | regenerated from the rescanned registry; the GitHub row waits on the app registration (backlog) |
+| `bundled/registry.json` seed with api-1 entries and the placeholder GitHub `clientId` | `apps/hearthp/data/registry.json`, regenerated from the rescanned registry; the GitHub row waits on the app registration (backlog) |
 
 ### Documentation
 
@@ -147,6 +147,6 @@ hearthd half of `packages/contract`; `market.ts` and its Marketplace shapes;
 `packages/ui` except the items above; `apps/desktop` except the items above;
 `apps/api` except the scan's imports and the `capabilities` summary;
 `apps/installer`; `tools/release/*` except the staging halves named in
-`05-desktop-cli-docs.md`; `bundled/registry.json` as a file; the readers
+`05-desktop-cli-docs.md`; the registry seed as a file (moved); the readers
 mechanism (O9); the `.design-sync` vocabulary; every `hs-*` class in
 `packages/ui/CLASSES.md`.

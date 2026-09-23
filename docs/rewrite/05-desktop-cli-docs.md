@@ -109,17 +109,18 @@ is generated into `packages/app` and into `apps/landing` so its `$id` answers
 - `apps/hearthp/build.mjs` bundles the daemon and CLI to
   `apps/desktop/resources/hearthp/hearthp.mjs`, with `web-tree-sitter` and
   `tree-sitter-bash` external (today bundled by mistake, inventory), and
-  stages `host/`, `bundled/`, `bundled/model-table.json` and `packages/ui/dist`
-  beside it. `link-resources.mjs` links that one folder; `stage-resources.mjs`
-  drops its platform half.
+  stages `host/`, `data/` (the registry seed and the model table) and
+  `packages/ui/dist` beside it. `link-resources.mjs` links that one folder;
+  `stage-resources.mjs` drops its platform half. The `bundled/` folder and
+  its workspace members are deleted.
 - `electron-builder`: `extraResources` for `hearthp/` only; the platform's
   native dependencies leave `apps/desktop/package.json` except the keyring;
   `asarUnpack` shrinks to the desktop's own natives; the `@number0` copy moves
   under `hearthp/`.
 - `stamp-version.mjs` stamps `apps/hearthp` and `packages/contract`.
 - `release.yml` read-back checks `hearthp/hearthp.mjs`, all three host
-  entries, the iroh binding, `bundled/*/backend.js`, `bundled/registry.json`,
-  `bundled/model-table.json` and the `ui/` folder.
+  entries, the iroh binding, `data/registry.json`, `data/model-table.json`
+  and the `ui/` folder.
 - The AppArmor profile on Linux follows the AppImage as today; the Windows
   `bin/hearthscale.cmd` shim runs `hearthp.mjs`.
 - `apps/landing/scripts/seed-demo.ts`, which imports platform sources today,
@@ -135,5 +136,5 @@ slice 0, so the workspace typechecks from the first commit. The scan reads
 listing's `capabilities` summary, and re-runs over every listed package when
 the contract's major changes; listings on api 1 are delisted with a notice,
 because the installer compares facts byte for byte. `packages/ui/src/market/facts.ts`
-renders the new fact strings. The registry seed `bundled/registry.json` is
-regenerated after the rescan. Nothing else on the site changes.
+renders the new fact strings. The registry seed `apps/hearthp/data/registry.json`
+is regenerated after the rescan. Nothing else on the site changes.

@@ -76,7 +76,8 @@ absent by default, and absence means "none", never a substitute value.
       "mutating": false, "outbound": false, "timeoutMs": 30000, "minParams": null,
       "view": "message-list" },
     { "name": "send", "title": "Send", "description": "…", "input": {…},
-      "mutating": true, "outbound": true }
+      "mutating": true, "outbound": true },
+    { "name": "open_page", "…": "…", "executor": "surface" }   // runs on the attached surface, not in the backend
   ],
 
   "capabilities": {                   // what this app offers to other apps; indexed by the core
@@ -124,7 +125,10 @@ What changed against api 1 and why:
   or the user-wide store (P4). Other folders come from cards and grants.
 - `models` states requirements per kind. Inference slots are deleted (P5).
 - `tools` declares every tool the app implements once; `capabilities.tools`
-  names the ones offered to others. A private tool never enters the index.
+  names the ones offered to others. A private tool never enters the index. A
+  tool with `executor: 'surface'` is executed by the session's executor
+  surface (a browser tab, a screen), which answers with `user.tool_result`
+  as the holder; the core routes by this flag, never by an app's name.
 - `capabilities` is what the catalogue indexes and what another app may call.
 - `contributes.main.kind: 'chat'` replaces `core-session`; `heartbeat` becomes
   a schedule with `every`; `askKinds` becomes `contributes.asks`; `publishes`
@@ -428,6 +432,7 @@ the daemon with the realm token:
 | `models.complete`, `jobs.*` | the R-scoped model routes |
 | `storage.get/set` (local), `storage.remote.get/set` | `localStorage` on the partition; `/apps/:id/store/:key` |
 | `open({ session } | { url } | { view, key })` | shell IPC; `url` must be `https:` and needs user activation |
+| `terminals.open/write/resize/close`, `terminals.stream` | the `/terminals…` routes, only for an app that holds a `terminal` right on the folder (a `local` card); the shell process stays the core's, the plugin renders it |
 | `ready()` | the handshake |
 
 A realm has no `localhost` network of its own: its CSP `connect-src` is

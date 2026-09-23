@@ -10,7 +10,7 @@
 | **Sandboxed run** | transient | One command from the `bash` tool or `exec.run` | The environment provider |
 | **iroh worker** | 1 | The QUIC endpoint on its own thread, dial mode only until remote surfaces ship | `hearthp` |
 | **`hearthd`** | 1, possibly on another machine | Engines, models, plans, jobs | Out of scope, reached over the inference contract |
-| **Desktop** | 0..n | Windows, realms, the chat, cards, panels, the browser executor | The person |
+| **Desktop** | 0..n | Windows, realms, the chat, cards, panels, the executor of surface tools | The person |
 
 The desktop is a client. It never hosts the platform in-process. In
 development `pnpm --filter @hearthscale/desktop dev` starts `hearthp` from
@@ -67,8 +67,11 @@ packages/
                     the desktop, the CLI and any surface. Replaces api.ts.
   ui/               Gains <Chat> (transcript plus composer), the card set drawn by
                     the shell, and the view frame.
-bundled/            browser, schedules: rewritten on the new contract.
 ```
+
+There is no `bundled/` folder and no app id in code (D9). Browser and
+Schedules become Marketplace packages in their own repositories like Ash;
+`apps/hearthp/data/` holds only the registry seed and the model table.
 
 `packages/agent` and `packages/app-sdk` are deleted; their content lives in
 `apps/hearthp/src/session`, `apps/hearthp/src/tools` and `packages/app`. There is

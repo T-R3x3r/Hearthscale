@@ -18,6 +18,7 @@ slice it blocks.
 | D6 | The VM is not built in this rewrite. The rewrite builds the seams the VM needs (`01-architecture.md`, "Environments"). |
 | D7 | A pro DAW with native plugins and an inbound mail server are out of scope and the developer docs say so. A mail client with a local store and AI drafting is in scope; it is buildable after slice 6 (sockets and the service lifetime from slice 5, app OAuth from slice 6) and complete after slice 7 (its view). |
 | D8 | The plan lives in `docs/rewrite/` until the rewrite ships, then it is deleted. |
+| D9 | No app is hardcoded and nothing ships inside the platform as an app. Ash, Browser and Schedules are Marketplace packages in their own repositories, plain folders like any third-party package; Browser is a plugin Ash recommends. Nothing in code names an app id, and what a new install gets by default is an onboarding recommendation. The `bundled/` folder goes. |
 
 ## Defaults this plan takes
 
@@ -50,7 +51,7 @@ slice it blocks.
 | P25 | A yes from a non-`local` principal lets one call run and mints nothing; only a `local` answer mints the grant the core offered on the card; an answer never names a subject. | A paired device may mint. | The wire never widens (**critique**). |
 | P26 | `mutating` and `outbound` are enforced for the duration of a call by the host and the core; silence for a non-mutating, non-outbound tool applies only where the environment reports the enforcement. | Trust the flags. | A manifest fact must not buy silence. |
 | P27 | Remote surfaces (the iroh listener, pairing, `surface:<peer>`) are built after the merge, with the pairing confirm as a gesture in the desktop. The dialer to a paired Server stays in slice 4. | In slice 1. | No second machine to verify on; the realm token already gives the `local` scope a non-local principal to matter against. |
-| P28 | The static table of vendor-published parameter counts leaves code and becomes `bundled/model-table.json`, refreshed from the api. | Keep it in code. | Nothing in code names a model (rule 4). |
+| P28 | The static table of vendor-published parameter counts leaves code and becomes `apps/hearthp/data/model-table.json`, refreshed from the api. | Keep it in code. | Nothing in code names a model (rule 4). |
 
 ## Open, and where each blocks
 
@@ -68,6 +69,7 @@ slice it blocks.
 | O10 | The "always" option on a Supervised card for a mutating capability (P9): offer it, or ask every time with no durable grant for mutating calls at all. | Slice 6. |
 | O11 | An app's own question to the person (`app:<id>/<kind>`, the Browser's handoff) during a turn: allowed at Auto and Full access because it is not a permission card and widens nothing (this plan), or refused there under decided rule 5. | Slice 6 (the Browser). |
 | O12 | Full access on a machine where no fence is enforced: available with the fence shown as absent (this plan), or unavailable until the fence is set up. | Slice 2. |
+| O13 | A standalone `hearthp` download like the headless Server archive (`install-hearthp.sh` and `.ps1`, a Node runtime shipped or a single executable). Not in the plan; the daemon is a process from slice 1 and runs under the Electron binary when installed with the desktop. Recommendation: add it to slice 8 as one packaging item if a terminal-only platform is wanted at launch. | Slice 8. |
 
 ## Backlog dispositions
 
@@ -89,5 +91,5 @@ For slice 8. Lines are `docs/BACKLOG.md` at `25318373`.
 | 100-101 | Idle app-host eviction; idle tabs; the browser panel on `WebContentsView` | changed: eviction closed; the rest kept |
 | 102-104 | A per-entry character count | kept |
 | 132-134 | `app.schema.json` at its `$id` | closed |
-| 154-156 | The model table from a URL | closed: `bundled/model-table.json` refreshed from the api |
+| 154-156 | The model table from a URL | closed: `apps/hearthp/data/model-table.json` refreshed from the api |
 | new | Listening ports for services; native binaries per target; the `vm` kind; the system-input helper; remote surfaces | added, one line each, from slice 9 |

@@ -125,9 +125,9 @@ has 5 s; three crashes in five minutes quarantine and every entry point
 honours it; a deliberate stop is not a crash; dispose has 2 s then kill; an
 update stops the host before the folder moves; the recursive watcher with the
 300 ms debounce and the two-window signature; BOM stripping on `app.json`;
-the bundled apps are reinstalled only on a version change; `schedules` is the
-one bundled id enabled without a card when a recommending app is enabled;
-capability gating happens twice, in the host and in the handler; a send on a
+a package's `recommends` are offered on its install confirm with a toggle
+each and enabled through their own enable cards (no app id is named in code
+and nothing is enabled without a card, D9); capability gating happens twice, in the host and in the handler; a send on a
 closed channel passes an error callback; an unknown method answers
 `capability.denied`; per-exec approvals and skills load once per host from
 folders inside the package.
@@ -213,7 +213,7 @@ descriptions become `asset.described` entries with the description as an
 asset and the disk cache goes; the reviewer runs on the utility role's card
 with the non-local notice applied; reasoning deltas are kept as a
 `reasoning` part; the model table of vendor-published parameter counts moves
-out of code into `bundled/model-table.json`, refreshed from the api (O8).
+out of code into `apps/hearthp/data/model-table.json`, refreshed from the api (O8).
 
 ## session/
 
@@ -446,5 +446,6 @@ coalescing, a 5000-line ring; `/fs/list` hidden-file detection through
 root-set guard that raises a `root` ask so a retry succeeds; `git` spawned
 directly with a 10 s wall and tree kill; attachments as assets, with a
 non-image attachment from the composer adding a session-scoped `fs.read`
-grant that expires with the session; the `Host` allowlist; the desktop's
-executor commands accepted only from the bundled `browser` app.
+grant that expires with the session; the `Host` allowlist; executor
+commands routed to the session's executor surface for any tool declared
+`executor: 'surface'`, and their results accepted only from that surface.

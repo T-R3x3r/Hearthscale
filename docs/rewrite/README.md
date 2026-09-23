@@ -5,8 +5,8 @@ scratch. It is the one exception to the rule that `docs/` holds only
 `BACKLOG.md`; it is deleted when the rewrite has shipped.
 
 The rewrite replaces `packages/platform`, `packages/agent`, `packages/app-sdk`,
-`apps/hearthp`, the platform half of `packages/contract`, the two bundled
-apps, Ash, and the desktop's client of the platform. It does not touch the
+`apps/hearthp`, the platform half of `packages/contract`, the `bundled/`
+folder, Browser, Schedules, Ash, and the desktop's client of the platform. It does not touch the
 inference Server (`apps/inference`), the installer, the site, the api, the
 design system or the Marketplace's registry, except where a wire shape they
 share with the platform changes, and every such place is named.

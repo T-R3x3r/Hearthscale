@@ -15,7 +15,11 @@ under one of three labels derived from the manifest, never declared:
 
 A plugin can therefore ship skills to other agents, bring MCP servers, offer
 views and panels, and declare schedules, which is what the Claude and ChatGPT
-plugin bundles ship (report).
+plugin bundles ship (report). A plugin's panel may render the core's terminal
+through the bridge once the person grants it the `terminal` right on a
+folder; the shell process is always the core's, because it runs as the
+person outside every environment. The four core panels stay in the desktop
+because they are finished UI, and a plugin can offer its own beside them.
 
 ## 2. What an agent app is now
 
@@ -49,18 +53,24 @@ Marketplace. Ash's manifest grows with the slices: `agent.tools` names only
 tools that exist at each slice, and Ash gets a release per slice that adds
 one (`07-order-of-work.md`).
 
-**Browser** stays an app whose tools need a surface to execute. The core
-sends the command as an `app.event` frame to **one** executor surface per
-session (today every attached surface executes every command, inventory);
-that surface answers with `user.tool_result` for the pending call, bound to
-it as the holder; the handoff makes the hidden page visible (inventory
-defect); a session whose executor is gone parks in `requires_action`. Its tools are offered
-capabilities, so Ash reaches them through the bus with the `origin` right
-minted per authenticated origin.
+**Browser** becomes a Marketplace plugin in its own repository, listed in
+Ash's `recommends` so it is offered on Ash's install. Its tools are declared
+`executor: 'surface'`: the core sends the command as an `app.event` frame to
+**one** executor surface per session (today every attached surface executes
+every command, inventory); that surface answers with `user.tool_result` for
+the pending call, bound to it as the holder; the handoff makes the hidden
+page visible (inventory defect); a session whose executor is gone parks in
+`requires_action`. Its tools are offered capabilities, so Ash reaches them
+through the bus with the `origin` right minted per authenticated origin.
+Nothing in the daemon or the desktop names it.
 
-**Schedules** stays an app with a view and `schedule.all`; its page uses the
-realm bridge, and its backend uses `extensions`, `projects.list` and
-`models.for` for the apps it schedules.
+**Schedules** becomes a Marketplace app in its own repository with a view
+and `schedule.all`; its page uses the realm bridge, and its backend uses
+`extensions`, `projects.list` and `models.for` for the apps it schedules.
+
+Nothing ships inside the platform as an app (D9). What a new install gets by
+default is a recommendation in the onboarding, installed from the
+Marketplace like everything else.
 
 ## 3. Capabilities and the bus
 
