@@ -83,7 +83,7 @@ absent by default, and absence means "none", never a substitute value.
   "tools": [                          // the app's own tools; bodies live in backend.js
     { "name": "search", "title": "Search mail", "description": "…",
       "input": { /* JSON schema */ }, "output": { /* JSON schema, optional */ },
-      "mutating": false, "outbound": false, "timeoutMs": 30000, "minParams": null,
+      "mutating": false, "outbound": false, "timeoutMs": 30000,
       "view": "message-list" },
     { "name": "send", "title": "Send", "description": "…", "input": {…},
       "mutating": true, "outbound": true }
@@ -164,6 +164,13 @@ What changed against api 1 and why:
   `formats[].title/magic`, `dev`, `agent.description`, `homepage`,
   `tools[].grantable`, `uses: heartbeat|tools.file|tools.image|tools.shell|memory.session|addons|worker|scheduler|scheduler.all`,
   `sessions: 'one'`.
+- Deleted because the platform imposes no model policy on an app (D13):
+  `tools[].minParams`, the tool-definition budget of a quarter of the
+  window, the delegation depth and fan-out caps, and any "only on models
+  above N parameters" rule. What remains is physical or app-declared: a card
+  needs a context window to run, a tool set larger than the window refuses
+  the turn with the numbers, and the app's `budget` bounds a session and its
+  children.
 
 ### 1.1 Connectors are Marketplace entries, never part of a package
 
@@ -269,7 +276,7 @@ ask (no surface attached) has no deadline.
 ### Providers, cards, roles and jobs
 
 ```
-ProviderKind = 'hearthd' | 'ollama' | 'lmstudio' | 'openai-compatible' | 'codex'
+ProviderKind = 'hearthd' | 'ollama' | 'lmstudio' | 'openai-compatible'
 ModelKind = 'chat' | 'embedding' | 'image' | 'music' | 'speech' | 'transcription'
 ModelCard = { id: '<provider>/<model>', kind, provider, label, contextTokens?, params?, vision?, tools?, location, state }
 Roles = Partial<Record<ModelKind | 'utility', CardId>>   // descriptions use the engine's own vision model

@@ -51,9 +51,11 @@ With one own tool it adds a `tools` entry and a `backend.js` that exports
 text, its root selection by label and its `create_image` are gone
 (inventory, and the owner's request); an image is `generate` on the `image`
 role, and when no card holds that role `find_capability` offers an installed
-image app or suggests one from the Marketplace. Ash's manifest grows with
-the slices: `agent.tools` names only tools that exist at each slice, and Ash
-gets a release per slice that adds one (`07-order-of-work.md`).
+image app or suggests one from the Marketplace. Ash names `delegate` for
+every card; whether a small model delegates well is Ash's concern, not the
+platform's (D13). Ash's manifest grows with the slices: `agent.tools` names
+only tools that exist at each slice, and Ash gets a release per slice that
+adds one (`07-order-of-work.md`).
 
 **Browser** becomes a Marketplace plugin in its own repository, listed in
 Ash's `recommends` so it is offered on Ash's install. Its tools are ordinary

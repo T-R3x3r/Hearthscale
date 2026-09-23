@@ -59,6 +59,8 @@ the listed gaps closed), `packages/platform/src/deny-read.ts`.
 | `ctx.sandbox.provideProvider`, `record.sandboxProvider` | `app-host.cjs:275`; `apps.ts:1811` | written and never read |
 | `consentedFacts` format for api 1 | `app.ts:681-` | `consentFacts` over the new fields |
 | The `vision-cache` and `DescriptionEntry` by handle | `vision.ts:195-211` | `asset.described` |
+| The Codex provider: `codex/index.ts` (757 lines), `codex/bridge.ts` (142), `codex/protocol.ts` (238), `host/codex-bridge.cjs` (93), the `codex` provider kind and its derived record, the `binPath` and `account` fields, the unattended-run refusal, the Providers page's Codex row, `codexBridgePath` in the desktop | `packages/platform/src/codex/*`; `host/codex-bridge.cjs`; `inference.ts:233-245, 424-433, 1537-1550`; `contract/src/control.ts:149`; `Providers.tsx:511-541`; `main/index.ts:110` | nothing: local models only; cloud models come later through the Server's endpoint (D14) |
+| `tools[].minParams`, the 25% tool-definition budget, the `withheld` list on the harness view, the delegation depth-one and fan-out-four caps, Ash's "delegate only above 100B" rule | `contract/src/app.ts:76`; `harness.ts:14, 62-73`; `apps.ts:85-90, 1962-1970`; Ash's `app.json` | nothing: the app decides; only the window and the app's budget bound a session (D13) |
 | `MarketConnectorEntry` without an artifact; `market.ts` importing `ConnectorConfig` from `platform.ts`; the db comment that a connector has no repository and no owner | `contract/src/market.ts:11, 140-155`; `packages/db/src/schema.ts:190-194` | connector entries with artifact fields; `ConnectorConfig` in `session.ts` (D11) |
 
 ### Routes

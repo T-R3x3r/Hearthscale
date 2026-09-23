@@ -178,9 +178,9 @@ New. Owns the capability index and the bus.
 
 Owns the provider registry, cards per kind, `complete`, jobs and the adapters.
 
-Carried over from `inference.ts`, `vision.ts`, `codex/*` (inventory): the
+Carried over from `inference.ts` and `vision.ts` (inventory): the
 daemon starts with every provider down; card ids `<provider>/<model>`; the
-local engine and Codex derived every start; overrides on derived records;
+local engine derived every start; overrides on derived records;
 Ollama and LM Studio found on their known ports with a 500 ms deadline and no
 scan; any HTTP answer means present; discovery on every Providers read; keys
 only in the keychain and never returned; slug ids and the reserved `hearthd`
@@ -196,9 +196,8 @@ utility role seeded once from the engine's first utility row and the chat
 role never seeded; the 60 s idle stream deadline; `stream_options.include_usage`;
 SSE split on `\n\n`; tool calls sent whole on the finish chunk; a 400 with
 tools is `tools_unsupported`; error codes from status never prose; `location`
-from the base URL's host; the LM Studio and Ollama specifics; the whole
-Codex adapter with its confinement, bridge, approval refusal and Windows
-shims; image generation polled every second and cancelled on abort; the
+from the base URL's host; the LM Studio and Ollama specifics; image
+generation polled every second and cancelled on abort; the
 vision description prompt, cap of ten, 512-token limit, media types, the
 "described by" record, the engine's own `visionModel` as the only describer;
 the model view sends pixels to a vision card and a fenced untrusted
@@ -243,9 +242,9 @@ roots and skills.
 - `state.ts`: derives `status` and `stopReason` from the log.
 - `turn.ts`: the loop, carried over from `loop.ts` and the driver half of
   `server.ts` (inventory): model resolution before the first token with a
-  visible `refused` stop; `turn.started`
-  before the first token; the tool budget admission per round with the
-  visible refusal; prompt and tool set resolved at the turn boundary, never
+  visible `refused` stop; `turn.started` before the first token; a tool set
+  that cannot fit the window refused visibly with the numbers; prompt and
+  tool set resolved at the turn boundary, never
   mid-stream; prompt, then compaction with the utility card, then model view;
   one forced fold and retry on context overflow; throttled `agent.part`
   snapshots at 2 s or 512 characters; steers drained at the loop's steer
@@ -273,14 +272,14 @@ roots and skills.
   stopping a fold.
 - `budget.ts`: per-session tokens and rounds from the manifest, the session's
   `budget` entry, `user.budget` (lower from any surface, raise only `local`).
-- `children.ts`: `delegate { app?, agent?, title?, message }` with depth one and
-  fan-out four counting running children only, child asks cross-posted to the
-  parent transcript, `sessions.wait`; and `sessions.create` in another app
+- `children.ts`: `delegate { app?, agent?, title?, message }` with no depth or
+  fan-out cap of the platform's, bounded only by the session's budget from
+  which every child draws (D13), child asks cross-posted to the parent
+  transcript, `sessions.wait`; and `sessions.create` in another app
   under a `sessions.create` grant, which starts a top-level session there
   with `startedBy` recorded, the first message as `origin: 'app'`, the
   creator allowed to `send` and `wait`, and `session.finished` sent back to
-  the creator with the last reply. A Codex card refuses a turn whose session
-  no person started (carried over, `inference.ts:424-433`).
+  the creator with the last reply.
 - `assets.ts`: the content-addressed store with references, the 256 MB per
   session and 2 GB per root budgets refused in words, the root budget as a
   Settings control (backlog), per-app quotas for assets outside sessions,
@@ -321,8 +320,10 @@ definition, its gate facts and its body.
 - `delegate`: over `children.ts`.
 - `find_capability`, `call`: over the bus; only for agents that name them.
 
-Definition cost, `minParams` withholding and the 25% budget are carried over
-from `harness.ts` (inventory).
+Definition cost is measured as today (`packages/platform/src/harness.ts`,
+inventory) and shown on the harness view; no policy withholds a tool from a
+card. A tool set whose definitions do not fit the card's window refuses the
+turn with the numbers, because nothing else can be done (D13).
 
 ## consent/
 

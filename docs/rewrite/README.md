@@ -108,7 +108,7 @@ needs the runtime to own this?*
 | **Asset** | A content-addressed file the core holds: attachments, generated media, spills, outputs. |
 | **Skill** | A `SKILL.md` folder, from an app, a package or the person. |
 | **Job** | An asynchronous generation on a model card: submit, progress, cancel, result assets. |
-| **Provider** | A source of model cards: this device's Server, a paired Server, a local runtime, a cloud endpoint, a subscription. A role picks one card per kind. |
+| **Provider** | A source of model cards: this device's Server, a paired Server, a local runtime, an OpenAI-compatible endpoint. A role picks one card per kind. |
 | **Project** | A folder plus instructions that groups sessions of one app. |
 | **Suggestion** | A non-blocking proposal the shell shows beside a turn: an install the agent suggested. |
 | **Terminal** | A person's own shell in the client, outside every environment. |

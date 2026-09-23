@@ -43,7 +43,7 @@ apps/
       capabilities/ The capability index (installed and Marketplace), find, call,
                     install suggestions, views.
       models/       Provider registry, cards per kind, `complete`, jobs, the
-                    OpenAI-compatible, Ollama, LM Studio, Codex and hearthd adapters.
+                    hearthd, Ollama, LM Studio and OpenAI-compatible adapters.
       surface/      Surface commands: an app's tool body drives a tab on the
                     session's executor surface through a fixed command set.
       session/      Log store, index, sequence, state, turn runtime, prompt

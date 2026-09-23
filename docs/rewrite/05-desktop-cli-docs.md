@@ -55,7 +55,9 @@ The desktop's look is final. What changes is how it talks to the platform.
   inventory), with `GET /asks` at boot and on resync so no card is lost, and
   with input to guests paused while a card is open.
 - The event stream passes `hello.seq` as the first `after`.
-- Settings pages: Providers gains the role per kind; the App page shows the
+- Settings pages: Providers gains the role per kind and loses the Codex
+  row and its sign-in state; the harness view shows tool costs with no
+  withheld list; the App page shows the
   environment kind and enforcement, the offered capabilities, the views it
   hosts, the memory roots, the apps it may start conversations in (all, or
   the ones the person narrowed to), and loses the inference-slot section,

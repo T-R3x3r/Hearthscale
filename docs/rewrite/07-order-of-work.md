@@ -121,9 +121,8 @@ runtime's reason; a realm submits an image job and its `job.progress` frames
 arrive on its stream; `generate` makes an image in Ash's chat; a paired
 Server's cards appear after the approval flow, dialled by endpoint id
 against this machine's own Server; Ollama and LM Studio appear when they
-run; a Codex card runs a completion with every approval refused; a chat
-model without vision gets a description of an attached image and "describe
-again" ignores the cache.
+run; a chat model without vision gets a description of an attached image
+and "describe again" ignores the cache.
 
 ## Slice 5 — compaction, budgets, children, agents, sessions across apps, projects, memory, services, readers
 
@@ -136,7 +135,8 @@ pages; Ash release 4 naming `delegate`.
 
 **Check:** compaction folds at the threshold and the summary is visible; a
 session hits a three-round budget and shows `budget.reached`; `delegate`
-spawns a child whose card is answered from the parent; a scratch mail app
+spawns a child whose card is answered from the parent, on a small card too,
+and a child of a child works until the parent's budget runs out; a scratch mail app
 with a `triage` agent and a drafting agent runs triage, which delegates to
 drafting with its own prompt and tools; a scratch service app with
 `uses: sessions.create` gets the grant on its enable card, starts an Ash

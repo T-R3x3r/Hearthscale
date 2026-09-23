@@ -20,6 +20,8 @@ slice it blocks.
 | D8 | The plan lives in `docs/rewrite/` until the rewrite ships, then it is deleted. |
 | D9 | No app is hardcoded and nothing ships inside the platform as an app. Ash, Browser and Schedules are Marketplace packages in their own repositories, plain folders like any third-party package; Browser is a plugin Ash recommends. Nothing in code names an app id; what a new install is offered comes from a catalogue flag. The `bundled/` folder goes. |
 | D10 | The platform has no scheduler and no special rule for Schedules. Schedules is an app with a service lifetime and its own timers; other apps create or suggest schedules in it over the bus; it starts conversations in other apps under a `sessions.create` right the person grants once per app. The manifest's schedule fields, the `scheduler` namespaces, the `schedule` right and card, and the core scheduler are deleted. Any app may hold `sessions.create` on another, so the same seam serves a mail app that starts a drafting conversation or a render that reports into a chat. |
+| D13 | The platform imposes no model policy on an app. No tool is withheld by parameter count, no tool budget below the window, no delegation depth or fan-out cap, no "only above N parameters" rule. An app names its tools, declares its budget and decides whether its agent delegates; a tool set that cannot fit the card's window refuses the turn with the numbers, and that is the only platform-side limit. |
+| D14 | Local models only in the platform's providers: this device's Server, paired Servers, Ollama, LM Studio, and the OpenAI-compatible adapter for a key the person holds. The Codex subscription provider is deleted. Cloud models, when they come, arrive as a Server-side addition to its endpoint and touch no app. |
 | D12 | No manifest field names another app for interoperation. Apps reach each other only through the catalogue and through rights whose subject is "any app": `uses: sessions.create` mints one grant on `*` that Settings can narrow; data for another app goes through that app's capability found at run time. `starts` and `extends` do not exist. The docs page's "Ask" button lists whichever installed apps have an agent and a chat main view. |
 | D11 | Connectors are Marketplace entries with a global id, never part of a package. A repository may list an app, plugins and connectors separately; a package names connectors in `recommends`; an installed connector is reused, never duplicated; a connector belongs to the person and is removed only by the person; a delisted connector keeps working where installed. Connectors are always free. Apps may be paid, and a plugin may be bundled with a paid app so it installs only with it; the entitlement work that makes both real stays in the backlog and comes as one item (slice 9). |
 
@@ -50,7 +52,7 @@ slice it blocks.
 | P21 | Hono stays as the HTTP layer; `fflate`, `zod`, `esbuild`, `@modelcontextprotocol/sdk`, `@napi-rs/keyring`, `@number0/iroh`, `node-pty`, `web-tree-sitter` + `tree-sitter-bash`, `unpdf`, `@anthropic-ai/sandbox-runtime` stay as dependencies; `croner` leaves with the scheduler and goes to the Schedules app. | Replace any of them. | Each is the smallest thing that does its job; nothing stays without a caller. |
 | P22 | The old data root is not migrated. A folder with files and no matching `format.json` is refused with the reason. | Migrate sessions and grants. | Rule 3. There are no third-party users yet. |
 | P23 | Session ids stay UUIDv7; entry ids stay short hex; asset ids are the content hash; the JSONL log with the tail repair, the SQLite index and the block-reserved sequence are carried over as designs. | A new store. | They are proven; only their owner changes. |
-| P24 | The Codex provider, the Ollama and LM Studio adapters and the OpenAI-compatible adapter are carried over as designs into the models module. A Codex card refuses a turn in a session no person started, and the starting app sees the refusal. | Drop cloud and subscription providers; allow Codex for app-started sessions. | They are verified product surface; the vendor's unattended rule stands. |
+| P24 | The Ollama and LM Studio adapters and the OpenAI-compatible adapter are carried over as designs into the models module (D14). | Drop the OpenAI-compatible adapter too and route every cloud key through the Server later (O15). | Ollama and LM Studio are local runtimes people already run; the key adapter is verified product surface. |
 | P25 | A yes from a non-`local` principal lets one call run and mints nothing; only a `local` answer mints the grant the core offered on the card; an answer never names a subject. | A paired device may mint. | The wire never widens (**critique**). |
 | P26 | `mutating` and `outbound` are enforced for the duration of a call by the host and the core where the call is visible to them; an app's own non-mutating tool runs silently at Supervised only while the app holds no read-write mount beyond its app-data root. | Trust the flags. | A manifest fact must not buy silence. |
 | P27 | Remote surfaces (the iroh listener, pairing, `surface:<peer>`) are built after the merge, with the pairing confirm as a gesture in the desktop. The dialer to a paired Server stays in slice 4. | In slice 1. | No second machine to verify on; the realm token already gives the `local` scope a non-local principal to matter against. |
@@ -79,6 +81,16 @@ slice it blocks.
 | O12 | Full access on a machine where no fence is enforced: available with the fence shown as absent (this plan), or unavailable until the fence is set up. | Slice 2. |
 | O13 | A standalone `hearthp` download like the headless Server archive (`install-hearthp.sh` and `.ps1`, a Node runtime shipped or a single executable). Not in the plan; the daemon is a process from slice 1 and runs under the Electron binary when installed with the desktop. Recommendation: add it to slice 8 as one packaging item if a terminal-only platform is wanted at launch. | Slice 8. |
 | O14 | The `artifacts` plugin listed today (`T-R3x3r/hearthscale-artifacts`): rewrite its repository on api 2 in slice 7 with views (recommended), or delist it. | Slice 6 (the reseeded catalogue). |
+| O15 | The OpenAI-compatible adapter (a cloud key the person pastes into Providers): keep it in the platform (this plan), or delete it with Codex and bring every cloud model through the Server's endpoint later. | Slice 4. |
+
+## Later, outside this rewrite
+
+Matching the person's hardware to the best model automatically, from a
+maintained dataset of hardware and model measurements pulled from the site
+at install time and kept current with new models. It needs nothing from the
+app contract: an app states requirements by kind and may `recommend`
+models, the Server picks per hardware tier today, and a dataset only changes
+how the Server picks. One backlog line in slice 8.
 
 ## Backlog dispositions
 
@@ -103,6 +115,7 @@ For slice 8. Lines are `docs/BACKLOG.md` at `25318373`.
 | 113-115 | `@` outside the workspace; slash commands; nested children; a control over the artifact budget | changed: the root budget control closed; the rest kept |
 | 132-134 | `app.schema.json` at its `$id` | closed |
 | 145-146 | Ratings, download counts, paid apps, a review queue, a kill switch | changed: paid apps and plugins bundled with them are allowed as listing facts (D11); the rest kept |
-| 154-156 | The model table from a URL | closed: `apps/hearthp/data/model-table.json` refreshed from the api |
+| 154-156 | The Claude subscription as a provider; reasoning effort; the model table from a URL | changed: the subscription provider is out with Codex (D14), cloud comes through the Server later; the table closed: `apps/hearthp/data/model-table.json` refreshed from the api |
+| new | Hardware-to-model matching from a maintained dataset on the site | added |
 | 157-158 | Paid plans, entitlements, seats and billing | changed: adds the paid app and the plugin bundled with it (D11, slice 9) |
 | new | Listening ports for services; native binaries per target; the `vm` kind; the system-input helper; remote surfaces; a standalone `hearthp` download (O13) | added, one line each, from slice 9 |
