@@ -379,8 +379,10 @@ Core tools an agent names in `agent.tools`. Each is one file with its
 definition, its gate facts and its body.
 
 - `read`, `write`, `edit`, `find` (carried over, `files.ts`, `find.ts`,
-  **copied** `edit-match.ts`): `file:` tokens only on `read`; the 2000-line
-  and 50 KB caps with the offset note; the NUL rule with PDF checked first;
+  **copied** `edit-match.ts`): `file:` tokens only on `read`; the output cap
+  scaled to the card (10% of the usable window, the full text kept as an
+  asset the model pages through) with the offset note; the NUL rule with PDF
+  checked first;
   PDF by page through `unpdf`; readers for claimed extensions except `.pdf`;
   atomic writes with parent creation; BOM and line-ending preservation; the
   fuzzy space and uniqueness rules with the error words; roots, deny and
