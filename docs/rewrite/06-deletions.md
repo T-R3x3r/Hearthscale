@@ -85,6 +85,7 @@ the listed gaps closed), `packages/platform/src/deny-read.ts`.
 | Item | Where today | Reason |
 |---|---|---|
 | The turn driver inside the HTTP server | `server.ts:2579-2890` | `session/turn.ts` |
+| Today's compaction: the 70%/25% rule of the raw window, the 800 and 24 000 character cuts that drop the first request, attachments' handles, image descriptions, refusals and tool arguments, the fold that returns null when one entry is large, the check only at turn start, the swallowed fold error, the empty summary appended, the summary sent as the person's words, the client's own context estimate | `packages/agent/src/compaction.ts`; `server.ts:2671-2680, 2845-2869`; `store.ts:440-471`; `ChatView.tsx:515-530, 1010-1030` | the two-tier design in `03-runtime.md` (P35) |
 | One full-authority bearer token as the only identity | `server.ts:333-348` | scoped tokens |
 | Realm calls tagged by URL path as `surface:local` | `apps/desktop/src/main/realms.ts:109-117, 208-225` | realm and view tokens |
 | Realm guests with `sandbox: false` | `realms.ts:83` | the Chromium sandbox on every guest |

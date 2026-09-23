@@ -40,7 +40,13 @@ The desktop's look is final. What changes is how it talks to the platform.
 - `<Chat>` in `packages/ui` replaces the transcript and composer inside
   `ChatView.tsx` in slice 1, driven by the client's event iterator and the new
   entry types (`Content[]`, `view`, `origin`, `agent.part` used on reload,
-  `budget.reached`, `reasoning` parts). Tool lines take their words from the
+  `budget.reached`, `reasoning` parts). A fold shows as a card, "Earlier
+  messages were summarised to fit this model", that opens to the summary,
+  names the model and says when the summary left the machine; a failed fold
+  shows as a card too; cleared tool output shows a one-line placeholder; a
+  pin action on any message; "Summarise now" with an optional focus. The
+  context meter reads the platform's estimate from the harness route
+  instead of computing its own (today the two disagree, report). Tool lines take their words from the
   tool's `title` in the manifest, so the word table keyed on the `browser_`
   prefix goes (D9). The ask cards, the subagent strip and the model picker
   stay in the desktop shell and are rewritten against the new shapes when

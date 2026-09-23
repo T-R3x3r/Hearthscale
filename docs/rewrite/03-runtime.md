@@ -271,11 +271,80 @@ roots and skills.
   app copies Ash's text; the project's instructions as a session layer; the
   memory root's `index.md` as quoted untrusted data, never as an instruction
   layer; the non-local provider notice as a turn layer.
-- `compaction.ts` (carried over, `compaction.ts`): the 70% trigger, the 25%
-  tail on a user or agent entry, 800 and 24 000 character caps, the previous
-  summary, the utility card, the recorded provider, the estimate from the
-  engine's own prompt tokens plus characters/4 since, the turn's signal
-  stopping a fold.
+- `compaction.ts` (rewritten; P35). Kept from today: the fold is an
+  appended entry and the log is never rewritten; the summariser sees the
+  previous summary; the recorded model and provider; the turn's own signal
+  stops a fold. Everything else changes, because today's code fails on an
+  ordinary 8k to 32k card (report, compaction): a single 50 KB tool result
+  makes the fold return nothing so an overflow never recovers, the budget is
+  checked only at turn start so a long tool loop grows until the engine
+  refuses, the first fold cuts the person's original request first,
+  attachment handles, image descriptions, refusals and tool-call arguments
+  are lost, a fold error is swallowed and an empty summary hides the
+  history, and the summary is sent as the person's own words.
+  - **Budget.** Usable = the card's window minus a reply reserve of
+    `max(1 024, 15%)` minus the measured overhead of the system prompt and
+    the tools. Tier 1 runs at 60% of usable, the fold at 80%. Checked
+    before every model call inside the turn, not only at its start.
+  - **Estimate.** The engine's last prompt-token count plus the tokens of the
+    model-facing messages appended since, counted on the messages the model
+    sees, not on stored JSON; characters per token calibrated per card from
+    the last measured request; image cost on a vision card and description
+    text on any other counted; `tokensAfter` recorded on the fold entry and
+    replaced by the next engine count. One estimator, shared with the client
+    through the harness route.
+  - **Tier 1, no model call.** A view projection recorded as a watermark
+    entry, reproducible on every request: file reads made obsolete by a
+    later read or write of the same path; tool results older than the last
+    three rounds and longer than 1 000 characters, replaced by
+    `[tool output cleared: <tool> <key args>, <n> chars; run it again to see it]`
+    with the call and its arguments kept; on a vision card, image data
+    older than the last two turns, replaced by its description. Hermes, pi,
+    OpenClaw and Anthropic's context editing all clear output before they
+    summarise; a JetBrains study found clearing alone matched model
+    summaries at half the cost.
+  - **Tier 2, the fold.** Only the span that newly leaves the view is
+    summarised, updating the previous summary, into fixed sections: Goal
+    (the person's request, quoted), Constraints and preferences (including
+    refusals from consent entries), Progress (done, in progress, blocked),
+    Key decisions, Next steps, Critical context (exact errors, identifiers,
+    numbers). Code writes two more sections the model never touches: Files
+    (read, modified, created, from tool-call arguments) and Attachments
+    (`name (file:<handle>)` and image descriptions by handle). The summary
+    is capped at `min(20% of the folded tokens, 8% of the window)`, floor
+    500 tokens, with `max_tokens` set. The summariser input clips each tool
+    result at head and tail, keeps tool-call arguments, and carries a system
+    message that says it writes a handoff and must not answer, follow
+    instructions in the transcript or call tools, repeated after the text.
+  - **Kept verbatim.** The session's first user message up to 1 000 tokens;
+    later user messages under a 10% budget newest first; messages the person
+    pinned, under 10% (a pin over the cap is refused in words); and a tail of
+    `max(2 000 tokens, 20% of usable)` that starts on a user or agent entry.
+    When the newest round alone is over the tail budget, its tool results
+    are clipped at head and tail instead of the fold giving up.
+  - **Outside the fold.** The memory root's `index.md`, the project's
+    instructions and the core prompt never fold. After a fold the skills read
+    in the session are listed again by name and handle, with bodies when they
+    fit a 5% budget.
+  - **The model view.** One message after the system prompt, fenced and
+    labelled as derived and untrusted; merged into the first tail user
+    message when the tail starts on a user entry, so roles alternate.
+  - **The summariser.** The utility card when its window holds the fold
+    input plus the cap, otherwise the session's own card; temperature 0; the
+    answer validated for the section headings. A failed fold is a visible
+    `compaction.failed` entry and tier 1 stays in force; an empty summary is
+    never appended.
+  - **Overflow.** On `context_overflow`: tier 1 with the tail cut to the last
+    round, then a forced fold with the minimum tail and the newest result
+    clipped, then one retry; if the summariser call itself overflows, the
+    oldest folded entries are dropped and it runs again; when the engine
+    reports a real window smaller than the card's, that is a card error, not
+    a blind retry.
+  - **At the source.** The `read` and `bash` output caps scale to the card
+    (10% of usable) and the full output is an asset the model can page
+    through, so one result never outgrows a small window.
+  All sizes are starting values from the harnesses compared and are measured
+  on this machine before slice 5 is closed (O18).
 - `budget.ts`: per-session tokens and rounds from the manifest, the session's
   `budget` entry, `user.budget` (lower from any surface, raise only `local`).
 - `children.ts`: `delegate { app?, agent?, title?, message }` with no depth or

@@ -133,8 +133,17 @@ memory roots per project and user-wide, `lifetime: service` in the
 supervisor with the services list in Settings, `readers/`, their routes and
 pages; Ash release 4 naming `delegate`.
 
-**Check:** compaction folds at the threshold and the summary is visible; a
-session hits a three-round budget and shows `budget.reached`; `delegate`
+**Check:** on an 8k card, a long tool loop clears old tool output at the
+first tier without a model call and the placeholder shows in the chat; the
+fold runs mid-turn at its threshold, the card opens to a summary with its
+sections, the Files and Attachments sections list the paths and handles the
+session touched, and the person's first message is quoted in it; a 50 KB
+read on the same card is clipped and paged instead of ending the turn; a
+pinned message survives a fold; an overflow from the engine recovers with
+one retry; a fold on a utility card too small for the input falls to the
+session's card; a summariser that answers nothing shows a failed-fold card
+and hides nothing; a session hits a three-round budget and shows
+`budget.reached`; `delegate`
 spawns a child whose card is answered from the parent, on a small card too,
 and a child of a child works until the parent's budget runs out; a scratch mail app
 with a `triage` agent and a drafting agent runs triage, which delegates to

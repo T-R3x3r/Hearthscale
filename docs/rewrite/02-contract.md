@@ -230,7 +230,8 @@ Entry = { seq, id, at, type, session, parent?, by: PrincipalRef, origin, ...payl
 | `tool` | `result { callId, content: Content[], isError, wrote?, origins?, view? }` | yes |
 | `consent` | `decision { callId, by, answeredBy?, stage?, review?, ask?, grant? }` | no |
 | `asset` | `described { asset, model, text | reason }` | no |
-| `compaction` | `folded { tailStart, summary, tokensBefore, model }` | no |
+| `compaction` | `cleared { watermark }` (tier 1, no model call), `folded { tailStart, summary, sections, tokensBefore, tokensAfter, model, provider }`, `failed { reason, model }` | no |
+| `pin` | `set { entry }`, `cleared { entry }` (a person's act; pinned messages survive every fold) | no |
 | `repair` | `interrupted { calls }`, `tail { cut, skipped }` | `interrupted` yes |
 | `app` | `entry { app, kind, data, context?, view? }` | yes |
 | `budget` | `reached { what }` | yes |
@@ -354,7 +355,8 @@ closed list in `session.ts` (`unauthorized`, `scope`, `local-only`,
 | GET | `/sessions/:id/entries?path=leaf&after=` | S, R (own app) | NDJSON |
 | POST | `/sessions/:id/events` | S, R (own app) | `user.message { parts, model?, expectedLeaf? }` (origin from 4.3), `user.interrupt`, `user.tool_result { callId, content, origins? }` (holder only), `user.budget` (lower only unless L) |
 | POST | `/sessions/:id/roots` | L | attach `{ handle }` or a folder the person picked (the picker is the consent) |
-| POST | `/sessions/:id/leaf`, `/fork`, `/compact` | S, R (own app) | as today |
+| POST | `/sessions/:id/leaf`, `/fork`, `/compact { focus? }` | S, R (own app) | as today; `compact` takes an optional focus text, capped |
+| POST | `/sessions/:id/pin` | S | pin or unpin an entry |
 | PATCH | `/sessions/:id` | S | title, filing |
 | DELETE | `/sessions/:id`, `/sessions?app=` | S | delete |
 | GET | `/sessions/:id/harness` | S, R (own app) | the tool budget on the next card |
