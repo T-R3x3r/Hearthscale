@@ -68,13 +68,13 @@ the listed gaps closed), `packages/platform/src/deny-read.ts`.
 | Route | `server.ts` | Reason |
 |---|---|---|
 | `GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/images/generations`, `GET/POST /control/renders/*` (the relay for token holders) | 536-548 | the per-app model API and jobs; no caller in the repo (inventory) |
-| `POST /grant` open to any authenticated caller | 983 | `local` scope |
+| `POST /grant` open to any authenticated caller | 983 | the surface scope: only a surface adds a grant |
 | `DELETE /reader/:ext` | 1634 | promote with `null` does it; no caller |
 | `GET /session?updatedAfter=` | 594 | no caller |
 | `GET /app/:id/inference`, `POST …/prepare`, `PUT …/target`, `POST …/repair` | 1459-1487 | slots end |
 | `POST /session/:id/describe` | 725 | `POST /assets/:id/describe` |
 | `GET /session/:id/file/:name` | 916 | `GET /assets/:id` |
-| `POST /app/:id/root` | 1398 | `POST /sessions/:id/roots` as a `local` act |
+| `POST /app/:id/root` | 1398 | `POST /sessions/:id/roots` as a surface act |
 | `POST /app/:id/call` | 1904 | `POST /apps/:id/invoke` (private), `POST /capabilities/:app/:name/call` (offered), `POST /surface/commands/:id` (the executor's answer) |
 | `/hello.catalogSeq`, `.index`, `.identity`, `.node` | 356-361 | read by nothing |
 | `core` principal branches over HTTP | 737, 970, 2146 | unreachable |
@@ -160,7 +160,7 @@ the listed gaps closed), `packages/platform/src/deny-read.ts`.
 | Item | Replaced by |
 |---|---|
 | Ash 0.3.x: its own `delegate` tool, the fence and artifact prompt text, root selection by label substring, `create_image` | a manifest with prompt files; core tools |
-| `bundled/registry.json` seed with api-1 entries, the placeholder GitHub `clientId`, and the `artifacts` plugin on api 1 | `apps/hearthp/data/registry.json`, regenerated from the rescanned registry; the GitHub row waits on the app registration (backlog); the `artifacts` plugin delisted until its repository is on api 2 (O14) |
+| `bundled/registry.json` seed with api-1 entries, the placeholder GitHub `clientId`, and the `artifacts` plugin on api 1 | `apps/hearthp/data/registry.json`, regenerated from the rescanned registry; the GitHub row waits on the app registration (backlog); the `artifacts` plugin delisted for good (O14) |
 
 ### Documentation
 

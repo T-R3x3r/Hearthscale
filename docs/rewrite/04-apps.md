@@ -111,7 +111,7 @@ across installed apps and Marketplace listings. From a session:
 2. If the app is not installed, the agent may `tool_call` the suggested
    entry; the core answers "not installed" and emits a `suggestion` the shell
    draws as a chip beside the turn, at every level. Accepting the chip is a
-   `local` act that installs and shows the enable card. The turn continues
+   surface act that installs and shows the enable card. The turn continues
    without the app.
 3. `tool_call` goes through the ladder with the chain
    `[caller, provider]` at the stricter level (`03-hearthp.md`, the consent
@@ -224,7 +224,7 @@ slice:
   nothing else.
 - An app declares `capabilities.inputs` (later) and holds an `input` right
   with a subject in `{ context.read, text.propose, audio.capture }`, minted
-  only by a `local` enable card that names the OS permission the helper
+  only by an enable card that names the OS permission the helper
   holds and shows a visible indicator while an input is active. There is no
   `text.insert`: the helper inserts only a proposal the person accepted with
   a key press the helper itself captured **(critique)**.

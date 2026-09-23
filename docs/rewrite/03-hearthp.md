@@ -37,8 +37,8 @@ headless Linux without a Secret Service refuses to start and says so.
 Owns principals, scopes, tokens, grants, levels and the authority log.
 
 - `principals.ts`: `PrincipalRef`, `Scope`, `CallContext`, the middleware that
-  derives the principal from the channel and refuses with `403 scope` or
-  `403 local-only` before any handler runs.
+  derives the principal from the channel and refuses with `403 scope`
+  before any handler runs.
 - `tokens.ts`: the surface token in the keychain; realm and view tokens in
   memory per window and boot.
 - `grants.ts`: carried over from `grants.ts` with atomic writes (temp file and
@@ -92,7 +92,7 @@ per-app relay and sandboxed runs.
   Changed: the network allowlist is per app; at Auto and Full access a
   violation is refused with the reason and never widens the policy (today
   the level approves every violation, inventory); a violation card's yes is a
-  `local` act that adds the folder to the app's grants.
+  surface act that adds the folder to the app's grants.
 - `relay.ts`: one credentialed loopback proxy per environment for `net.fetch`
   and `net.connect`; the allowlist from the manifest plus hosts the person
   added; loopback, link-local and private targets refused after DNS
@@ -176,7 +176,7 @@ New. Owns the capability index and the bus.
   own grant, and stops at depth three.
 - `suggest.ts`: an agent's proposal to install becomes a `suggestion` frame
   the shell draws as a chip beside the turn at every level, never a card,
-  with facts from the registry only. Accepting it is a `local` act that runs
+  with facts from the registry only. Accepting it is a surface act that runs
   the install and the enable card. The turn continues without the app.
 - `views.ts`: serves `/views/:app/:view` documents and their tokens.
 
@@ -326,7 +326,10 @@ roots and skills.
   measured by the shared estimator and cut with a visible marker (head and
   tail) when over it: core rules and renderers; the tool schemas; the app's
   static layers; the skills index; the deferred-tool listing; the person's
-  prompt files; the project's instructions; the memory index. On an 8k card
+  prompt files; the project's instructions, which are the project's
+  instructions text plus the `AGENTS.md` at the project folder's root, or at
+  the workspace root when the session has no project, read as fenced
+  untrusted text (O25); the memory index. On an 8k card
   the stable prefix targets about 2 100 tokens, on a 32k card about 6 700.
   The skills index cuts each description to its first sentence before it
   drops any, caps the list with "(N more skills)", keeps a floor of about
@@ -415,7 +418,7 @@ roots and skills.
   All sizes are starting values from the harnesses compared and are measured
   on this machine before slice 5 is closed (O18).
 - `budget.ts`: per-session tokens and rounds from the manifest, the session's
-  `budget` entry, `user.budget` (lower from any surface, raise only `local`).
+  `budget` entry, `user.budget` (a realm may only lower).
 - `children.ts` (P38): `delegate { app?, agent?, title?, message, context? }`
   as Claude Code, Codex and Hermes do it: the child gets its agent
   definition, the task message and the optional context text, never the
@@ -450,9 +453,10 @@ roots and skills.
   never instructions (a study found injected text stored 97% of the time
   without such isolation, report); the agent reads topic files on demand
   with `read`; every write shows as a quiet row; a Memory view in Settings
-  lists the files for the person to read, edit and delete; each write keeps
-  the previous version so a bad one is undone (O19 to O21 for the open
-  parts).
+  lists the files for the person to read, edit and delete, and holds the
+  Memory switch, on by default: off, no agent gets a memory root, no index
+  is loaded and a write to it is refused with the reason (O19); each write
+  keeps the previous version so a bad one is undone.
 - `skills.ts` (carried over, `skills.ts`): the lenient frontmatter reader,
   the BOM strip, first-wins with collisions reported, app before person,
   handles never served; **new**: skills a package offers are indexed as text
@@ -583,11 +587,11 @@ daemon's port or run `hearthscale` where no fence is enforced.
 | `sandbox.violation` | card | refused with the reason | refused with the reason |
 | `origin` (a browser read on an authenticated origin) | card; yes mints `origin` | review | runs |
 | `sessions.spawn` (a child in another app) | card; yes mints | review | runs |
-| `terminal` | card at every level: it opens a person's shell, raised only by a `local` call, never by a tool | same | same |
+| `terminal` | card at every level: it opens a person's shell, raised only by a surface call, never by a tool | same | same |
 | `connector.tools` (new or changed tools on reconnect) | card at every level: it widens what a connector may offer and is answered by the person from Settings, never inside a turn; until answered the new tools are absent | same | same |
 | `connector.login` | card at every level, from Settings | same | same |
 | `app.dev` | card at every level, from the CLI | same | same |
-| `app:<id>/<kind>` | drawn as an app question in the transcript, in the app's own style; no grant | O11 | O11 |
+| `app:<id>/<kind>` | drawn as an app question in the transcript, in the app's own style; no grant | answered with its first option, no card, recorded as an entry | same |
 
 `terminal`, `connector.tools`, `connector.login` and `app.dev` are not
 tool-call cards: they are person-initiated acts outside a turn, so decided
@@ -595,7 +599,9 @@ rule 5 does not apply to them. `sessions.create` grants come from enable
 cards, never from a turn (`01-architecture.md` 4.4); a turn that lacks one
 is refused with the reason. An app question (the Browser's handoff) is the
 app asking the person something during its own work; it never widens
-authority, and whether it may appear at Auto and Full access is O11.
+authority, and at Auto and Full access it is answered with its first option
+without a card (O11), so an app that needs the person's hands (a handoff)
+sends a notification instead of asking.
 Everything else a turn raises follows the first five rows. A turn in a
 session no person started whose call needs a card while no surface is
 attached parks in `requires_action` until a surface attaches; a parked ask

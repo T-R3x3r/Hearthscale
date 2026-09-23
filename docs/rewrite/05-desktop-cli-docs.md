@@ -51,7 +51,8 @@ The desktop's look is final. What changes is how it talks to the platform.
   eager and deferred tool counts and the loaded tools. A child session's
   finished answer shows in the parent as a message from the child, and the
   subagent strip shows running children. A Memory page in Settings lists
-  the memory files for reading, editing and deleting. Tool lines take their words from the
+  the memory files for reading, editing and deleting and holds the Memory
+  switch, on by default, that turns memory off for every agent (O19). Tool lines take their words from the
   tool's `title` in the manifest, so the word table keyed on the `browser_`
   prefix goes (D9). The ask cards, the subagent strip and the model picker
   stay in the desktop shell and are rewritten against the new shapes when
@@ -210,5 +211,4 @@ db comment that a connector has no repository and no owner goes.
 version, size, licence and repository; no app-transport row) and the
 openapi description change with them. The registry seed
 `apps/hearthp/data/registry.json` is regenerated after the rescan; the
-`artifacts` plugin listed today is delisted until its repository is on api
-2 (O14). Nothing else on the site changes.
+`artifacts` plugin listed today is delisted for good (O14). Nothing else on the site changes.

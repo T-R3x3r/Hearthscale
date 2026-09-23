@@ -38,8 +38,7 @@ prints the new consent facts for a scratch manifest.
 
 ## Slice 1 — Ash chats headless
 
-`authority/` (the surface token, the scope middleware with `surface` and
-`local`, the authority log and its reader), `models/` with the hearthd chat
+`authority/` (the surface token, the scope middleware, the authority log and its reader), `models/` with the hearthd chat
 adapter only and the chat role, `session/store`, `state.ts`, `turn.ts` with
 no tools, `prompt.ts`, `apps/` as the catalogue only (scan of `<data>/apps`,
 consent facts, the enable card, no host yet), `surfaces/` with `/hello`,

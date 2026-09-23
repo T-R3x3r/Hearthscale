@@ -90,7 +90,7 @@ smallest working product first and add a layer the moment something needs it.
 | Layer | Modules | Contents |
 |---|---|---|
 | **L0 Inference plane** | `hearthd` (finished) | OpenAI-shaped completion routes, render jobs, audio routes, plans, engines. |
-| **L1 Authority** | `boot`, `authority`, `identity` | The headless process, principals with scopes, the `local` scope, the call context with origin and caller chain, grants, levels, the authority log. |
+| **L1 Authority** | `boot`, `authority`, `identity` | The headless process, principals with scopes, the call context with origin and caller chain, grants, levels, the authority log. |
 | **L2 Environments and resources** | `env`, `session/assets`, `session/roots` | Environments and what they enforce, roots as mounts, the per-app network policy and socket relay, content-addressed assets, secrets. |
 | **L3 Model API** | `models` | `complete` on the app's card, streaming and cancellable, per app principal; `jobs.*` for every non-text kind. |
 | **L4 Session runtime** | `session`, `tools`, `consent`, `connectors`, `projects`, `readers` | Agent definitions from the manifest, sessions as a state machine, the typed log with sequence resume, `requires_action`, interrupt and steer, child sessions and sessions one app starts in another, compaction, skills, budgets, the reviewer on the utility card. |
@@ -106,7 +106,7 @@ channel, never from a request body:
 
 | Channel | Principal | Scope |
 |---|---|---|
-| Loopback HTTP with the surface token | `surface:local` | `surface`, `local` |
+| Loopback HTTP with the surface token | `surface:local` | `surface` |
 | Loopback HTTP with a realm token for app X | `app:X`, origin `realm` | `realm` |
 | Loopback HTTP with a view token for app X hosted by app H | `view:H/X` | `view` |
 | The app host's fork channel | `app:X` | `app` |
@@ -124,8 +124,8 @@ from `surface:local`, are held in memory by the daemon and the desktop's main
 process for one window and one boot, and are revoked when the app is disabled
 or removed or the window closes. No token ever enters a document.
 
-What `local` really means: any process of the person's OS user that can read
-the surface token. The plan does not pretend otherwise. Two things keep that
+What the surface token really means on the host machine: any process of the
+person's OS user that can read it holds the person's authority. The plan does not pretend otherwise. Two things keep that
 boundary honest: the fence probe proves that a fenced run cannot read the
 keychain or reach the daemon's port before the fence is reported as enforced,
 and where no fence is enforced the judge and the reviewer refuse any command
@@ -143,18 +143,22 @@ A route declares the scopes that may call it. The invariant, in one sentence:
 the wire, a realm, a view and an app can narrow, refuse, revoke and answer,
 never widen.** Concretely:
 
-- Every write that creates or widens durable reach is `local`: adding a
-  grant, setting a level, enabling, dev-linking, installing or removing an
+- Every write that creates or widens durable reach is a surface act: adding
+  a grant, setting a level, enabling, dev-linking, installing or removing an
   app, attaching, installing or signing in a connector, creating or editing
   a skill, a prompt layer or a provider, attaching a root to a
   session, raising a budget, opening a terminal, minting a token, promoting a
-  reader, linking the account, shutting down. A write that only narrows
-  (disable, revoke, delete, lower a budget, abort) is `surface`.
-- **A yes from a non-`local` principal lets that one call run and mints
-  nothing.** Only a `local` answer can mint the grant the core offered on the
-  card. An answer never names a subject: the card carries the options the
-  core computed, and the answer picks one.
-- An app principal may never call any `local` route. A realm may create and
+  reader, linking the account, shutting down. An app, a realm or a view
+  never makes one; a realm may only narrow its own app (disable, revoke,
+  delete, lower a budget, abort).
+- **Every paired surface is the person.** Pairing is a gesture on the host
+  machine and is the only act that creates a surface's authority; from then
+  on the surface's calls and answers carry the person's full authority
+  wherever the daemon runs, and unpairing on the host machine revokes
+  everything the peer held (O5, O7). A yes from a surface mints what the
+  card offered. An answer never names a subject: the card carries the
+  options the core computed, and the answer picks one.
+- An app principal may never call any surface route. A realm may create and
   drive its own app's sessions, read its own app's assets and grants, call
   its own backend, call models and jobs on its own app's cards, and call
   another app's capability with its own app as the caller. A view may call
@@ -218,12 +222,12 @@ carries a `pin`, the hash of the tool's name, description, schemas and flags;
 a change leaves the grant pending until a person confirms it, as connector
 pins do today. Holding a grant with a matching pin silences the Supervised
 card for that tool. What mints the grant differs by tool: for a
-non-mutating, non-outbound capability the first `local` yes mints it; for a
+non-mutating, non-outbound capability the first surface yes mints it; for a
 **mutating or outbound** capability only the card's "always" option mints
 it, so by default Supervised asks per call (O10); for a connector the first
-`local` yes mints the per-app grant over the pinned tool set, because the
+surface yes mints the per-app grant over the pinned tool set, because the
 person installed and attached that server (carried over). A grant is minted
-only by a `local` call or by a `local` yes on a card; Auto and Full access
+only by a surface call or by a surface yes on a card; Auto and Full access
 never mint (carried over, `apps.ts:1972-1998`).
 
 A file grant whose subject contains or equals the data root, a deny-read

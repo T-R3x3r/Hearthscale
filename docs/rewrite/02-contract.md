@@ -155,7 +155,7 @@ What changed against api 1 and why:
   core routes by the call, never by an app's name.
 - `capabilities` is what the catalogue indexes and what another app may call.
 - `uses: sessions.create` is new: the enable card discloses "may start
-  conversations in your other apps" and a `local` yes mints one
+  conversations in your other apps" and a yes on that card mints one
   `sessions.create` grant with subject `*`, which Settings can narrow to
   named apps afterwards. No target is named in the manifest (D12).
 - `recommends` names Marketplace packages and connectors that the install
@@ -345,10 +345,11 @@ frames:
 
 ## 4. The session API (`surfaces/`)
 
-Scopes: **S** surface, **L** local only (`surface:local`), **R** realm of the
-app named in the route, **V** view. Every write is **L** unless it only
-narrows. Errors are `{ error: '<code>', message }` everywhere. Codes are a
-closed list in `session.ts` (`unauthorized`, `scope`, `local-only`,
+Scopes: **S** surface (every surface the person paired, the loopback
+surface included), **R** realm of the app named in the route, **V** view.
+Every write that creates or widens is **S**; a realm may only narrow its
+own app. Errors are `{ error: '<code>', message }` everywhere. Codes are a
+closed list in `session.ts` (`unauthorized`, `scope`,
 `not-found`, `stale-leaf`, `turn-running`, `storage.full`, `unavailable`,
 `refused`, `busy`, `invalid`).
 
@@ -357,14 +358,14 @@ closed list in `session.ts` (`unauthorized`, `scope`, `local-only`,
 | GET | `/hello` | none / S | `{ api, instanceId }`; with a token adds `seq`, `environments`, `sandbox`, `running` |
 | GET | `/events?after=` | S, R (filtered to the app) | the stream |
 | GET | `/authority?after=` | S | the authority log |
-| POST | `/shutdown` | L | drain and exit |
+| POST | `/shutdown` | S | drain and exit |
 | **Sessions** | | | |
-| POST | `/sessions` | L, R (own app; no roots, no budget above the manifest's) | create `{ app, agent?, project?, title?, message?, budget? }` |
+| POST | `/sessions` | S, R (own app; no roots, no budget above the manifest's) | create `{ app, agent?, project?, title?, message?, budget? }` |
 | GET | `/sessions?app=&archived=&spawnedBy=` | S, R (own app) | list |
 | GET | `/sessions/:id` | S, R (own app) | summary |
 | GET | `/sessions/:id/entries?path=leaf&after=` | S, R (own app) | NDJSON |
-| POST | `/sessions/:id/events` | S, R (own app) | `user.message { parts, model?, expectedLeaf? }` (origin from 4.3), `user.interrupt`, `user.tool_result { callId, content, origins? }` (holder only), `user.budget` (lower only unless L) |
-| POST | `/sessions/:id/roots` | L | attach `{ handle }` or a folder the person picked (the picker is the consent) |
+| POST | `/sessions/:id/events` | S, R (own app) | `user.message { parts, model?, expectedLeaf? }` (origin from 4.3), `user.interrupt`, `user.tool_result { callId, content, origins? }` (holder only), `user.budget` (a realm may only lower) |
+| POST | `/sessions/:id/roots` | S | attach `{ handle }` or a folder the person picked (the picker is the consent) |
 | POST | `/sessions/:id/leaf`, `/fork`, `/compact { focus? }` | S, R (own app) | as today; `compact` takes an optional focus text, capped |
 | POST | `/sessions/:id/pin` | S | pin or unpin an entry |
 | PATCH | `/sessions/:id` | S | title, filing |
@@ -378,42 +379,42 @@ closed list in `session.ts` (`unauthorized`, `scope`, `local-only`,
 | GET | `/roots/:handle/file?path=` | R (own app) | ranged read of a file inside a granted root, for large files |
 | **Asks and suggestions** | | | |
 | GET | `/asks` | S | open asks |
-| POST | `/asks/:id` | S (mints only when L) | answer |
-| GET | `/suggestions`, POST `/suggestions/:id/accept` | S / L | install suggestions |
+| POST | `/asks/:id` | S | answer |
+| GET | `/suggestions`, POST `/suggestions/:id/accept` | S | install suggestions |
 | **Authority** | | | |
 | GET | `/grants` | S, R (own app) | list |
-| POST | `/grants` | L | add `{ principal, right, subject, label }`; the caller is the channel, the grantee is the body |
+| POST | `/grants` | S | add `{ principal, right, subject, label }`; the caller is the channel, the grantee is the body |
 | POST | `/grants/revoke` | S | revoke |
-| GET, PUT | `/levels` | S / L | levels |
-| POST | `/tokens` | L | `{ app, view?, host? }` → a realm or view token |
+| GET, PUT | `/levels` | S | levels |
+| POST | `/tokens` | S | `{ app, view?, host? }` → a realm or view token |
 | **Models and jobs** | | | |
 | GET | `/models` | S, R (own app's choices) | cards, roles, per-app choices |
 | GET | `/models/device` | S | this device's library and tiers (relays hearthd `/control/models`) |
-| PUT | `/models/roles/:kind`, `/models/apps/:app/:kind` | L | roles and per-app cards |
-| POST | `/models/pull` | L | download a card's model |
-| GET, POST, PATCH, DELETE | `/providers…` | S / L for create and edit | as today |
+| PUT | `/models/roles/:kind`, `/models/apps/:app/:kind` | S | roles and per-app cards |
+| POST | `/models/pull` | S | download a card's model |
+| GET, POST, PATCH, DELETE | `/providers…` | S | as today |
 | POST | `/models/complete` | S, R (own app's card) | one streaming completion; `format` as in section 5 |
 | POST | `/jobs`, GET `/jobs/:id`, POST `/jobs/:id/cancel` | S, R (own app's card) | jobs |
 | **Apps, capabilities, market** | | | |
 | GET | `/apps`, `/apps/:id`, `/apps/leftover` | S, R | catalogue, leftovers |
-| POST | `/apps/:id/enable`, `/disable`, `/revoke` | L / S / S | state |
-| DELETE | `/apps/:id`, `/apps/leftover/:id` | L | remove |
-| POST | `/apps/dev` | L | dev-link |
+| POST | `/apps/:id/enable`, `/disable`, `/revoke` | S | state |
+| DELETE | `/apps/:id`, `/apps/leftover/:id` | S | remove |
+| POST | `/apps/dev` | S | dev-link |
 | GET | `/apps/:id/environment` | S, R (own) | kind, enforcement, mounts, network |
 | POST | `/apps/:id/invoke` | R (own app) | `{ method, params }` to the app's own backend; private, never indexed |
 | GET, PUT | `/apps/:id/store/:key` | R (own app) | the app's key-value store in `app-data/<id>/store.json` |
 | GET | `/capabilities?q=` | S | the index |
 | POST | `/capabilities/:app/:name/call` | S, R (own app as caller) | a capability call, chain `[surface|app, provider]` |
-| GET, POST | `/market`, `/market/refresh`, `/market/install/:id` | S / L | as today; install offers `recommends` on the confirm |
-| POST | `/sandbox/setup` | L | the elevated Windows setup |
+| GET, POST | `/market`, `/market/refresh`, `/market/install/:id` | S | as today; install offers `recommends` on the confirm |
+| POST | `/sandbox/setup` | S | the elevated Windows setup |
 | **Connectors** | | | |
-| all | `/connectors…` | S / L for install, attach, login, tool switches | as today, renamed; the list carries which apps use each |
+| all | `/connectors…` | S | as today, renamed; the list carries which apps use each |
 | **Projects, readers, skills, account** | | | |
-| all | `/projects…`, `/readers…`, `/skills`, `/account…` | S for reads, disable and delete; L for create, edit, promote, link; `/account/link` gains DELETE | as today, renamed |
+| all | `/projects…`, `/readers…`, `/skills`, `/account…` | S; `/account/link` gains DELETE | as today, renamed |
 | **Local machine surfaces** | | | |
 | GET | `/fs/list`, `/fs/read`, `/fs/find` | S | as today, with the root-set check on `list` too |
 | GET | `/vcs/repo`, `/refs`, `/diff` | S | as today; `base` validated as a ref name |
-| POST | `/terminals` | L | open |
+| POST | `/terminals` | S | open |
 | all | `/terminals/:id…` | S, bound to the holder on every route | as today, with a keepalive and a queue bound |
 | **Documents** | | | |
 | GET | `/apps/:id/ui/*`, `/ui/*`, `/realm/:id`, `/views/:app/:view`, `/artifacts/:id` | pre-auth by unguessable id or by realm | documents; artifacts are served with `Content-Security-Policy: sandbox allow-scripts`; realm and view `connect-src` is `'self'`; a `Host` allowlist on every route |
@@ -497,12 +498,12 @@ the daemon with the realm token:
 | `sessions.list/open/create/send/entries/leaf/fork` | the R-scoped session routes |
 | `events(listener)` | the filtered stream |
 | `assets.get/put`, `files.read(root, path, range)` | `/assets…`, `/roots/:handle/file` |
-| `roots.list`, `roots.request` | `GET /grants` (R); `request` opens the shell's picker, and the pick is a `local` act by the person that adds the grant |
+| `roots.list`, `roots.request` | `GET /grants` (R); `request` opens the shell's picker, and the pick is the person's act on a surface that adds the grant |
 | `models.complete`, `jobs.*` | the R-scoped model routes |
 | `capabilities.call(name, input)` | `POST /capabilities/:app/:name/call` with this app as the caller |
 | `storage.get/set` (local), `storage.remote.get/set` | `localStorage` on the partition; `/apps/:id/store/:key` |
 | `open({ session } | { url } | { view, key })` | shell IPC; `url` must be `https:` and needs user activation |
-| `terminals.open/write/resize/close`, `terminals.stream` | the `/terminals…` routes, only for an app that holds a `terminal` right on the folder (a `local` card); the shell process stays the core's, the plugin renders it |
+| `terminals.open/write/resize/close`, `terminals.stream` | the `/terminals…` routes, only for an app that holds a `terminal` right on the folder (a card answered on a surface); the shell process stays the core's, the plugin renders it |
 | `ready()` | the handshake |
 
 A realm has no `localhost` network of its own: its CSP `connect-src` is
