@@ -73,9 +73,17 @@ it is missing. Nothing here is scheduled.
 - **Recoverable app adoption.** An install is one stage-and-swap
   transaction; an app whose inference slots fail to prepare is not adopted
   in a recoverable state.
-- **The iroh accept listener, and pairing a second desktop as a remote
-  surface.** The dial half ships; `/surface/pair*` and `hearthscale pair`
-  exist, but the client never accepts.
+- **The headless platform, and remote surfaces over iroh.** Planned after
+  the release: `hearthp` runs on its own in a terminal, with no desktop,
+  and a second desktop pairs with it over iroh and drives its sessions,
+  apps and asks. The dial half ships (a paired Server is reached by its
+  endpoint id). The accept half is in the tree but never runs: both
+  callers of `startPlatform` pass `iroh: false`, so the `IrohListener`,
+  `pairing.ts`, `surfaces.json`, the `/surface*` routes, the peer-key
+  principal, the `surface/pairing` event, the discovery file's endpoint
+  id, the platform's `/v1` relay and the CLI's `pair` and `unpair` are
+  unreachable until the listener is bound by a platform that has a reason
+  to accept.
 - **A per-session permission level; durable grants for sandbox path
   approvals; a per-tool "always allow"; a level shown per turn in the
   transcript.**
