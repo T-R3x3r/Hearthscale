@@ -57,7 +57,7 @@ apps/
       readers/      Format claims and promotion.
       surfaces/     The HTTP API (one router per area), the event stream, realm,
                     view and artifact documents, the fs, vcs and terminal routes.
-    host/           app-host.cjs, codex-bridge.cjs, iroh-endpoint.cjs: plain
+    host/           app-host.cjs and iroh-endpoint.cjs: plain
                     CommonJS entries that run outside the bundle.
 packages/
   contract/         Unchanged hearthd half. Rewritten platform half:

@@ -165,7 +165,7 @@ so its `$id` answers (backlog). The root `README.md` and
   keyring; `asarUnpack` shrinks to the desktop's own natives.
 - `stamp-version.mjs` stamps `apps/hearthp` and `packages/contract`.
 - `release.yml` read-back drops the `bundled/schedules/*`, `host/*` and
-  `cli.mjs` entries and checks `hearthp/hearthp.mjs`, all three host entries
+  `cli.mjs` entries and checks `hearthp/hearthp.mjs`, both host entries
   under `hearthp/host`, the iroh binding, `data/registry.json`,
   `data/model-table.json` and the `ui/` folder.
 - The AppArmor profile on Linux follows the AppImage as today; the Windows
