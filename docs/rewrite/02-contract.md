@@ -56,8 +56,8 @@ absent by default, and absence means "none", never a substitute value.
     "lifetime": "service"             // absent: the host lives while a window or a call needs it
   },
 
-  "agent": {                          // present only for an agent app
-    "name": "Mail assistant",
+  "agent": {                          // the app's default agent; `agents: { "<name>": {…} }` declares more,
+    "name": "Mail assistant",         // each with its own prompt, tools, model and budget, picked per session
     "model": { "kind": "chat", "tools": true, "vision": false, "recommend": ["…"] },
     "prompt": ["prompt/system.md"],   // static layers, files in the package
     "skills": ["skills"],             // folders of SKILL.md for this agent
@@ -112,7 +112,10 @@ What changed against api 1 and why:
   cannot enforce it. `lifetime: service` keeps the host alive with no window
   (slice 5).
 - `agent.prompt`, `agent.skills`, `agent.tools`, `agent.roots` and
-  `agent.budget` make an agent app declarative. `agent.tools` names core tools
+  `agent.budget` make an agent app declarative. An app may declare several
+  agents under `agents` (a triage agent and a drafting agent in a mail
+  app); a session is created or spawned for a named agent, and `delegate`
+  may name one, which is the Managed Agents roster. `agent.tools` names core tools
   and the app's own tools; naming `bash` implies the sandboxed shell, naming
   `call` implies `catalogue`, naming `delegate` implies `sessions.spawn`, so
   `uses` lists only backend namespaces.
@@ -371,9 +374,9 @@ Every method a backend may call, with the namespace it needs from `uses`
 | `net.connect { host, port, tls }`, `net.write { conn, bytes }`, `net.close { conn }` | (`environment.network`) | a TCP or TLS stream relayed by the core; data arrives as `{hs:'event', name:'net.data'}`; the same allowlist |
 | `oauth.login { issuer, scopes, resource? }` | oauth | the connector relay reused for the app's own service; the issuer host must be in `network`; the token lands in the app's secrets |
 | `exec.run { argv, cwd: { root, path }, wall? }`, `exec.wait`, `exec.cancel` | exec | a sandboxed run in the app's environment; refused when `children` is not enforced; `argv[0]` resolves on the fence's PATH; output as content, spilled to an asset; progress as `{hs:'event', name:'exec.output'}` |
-| `models.complete { messages, tools?, stream }` | — | a streaming completion on the app's chosen card or the chat role; chunks arrive as `models.delta` events; counted against the app's budget |
+| `models.complete { messages, tools?, format?, stream }` | — | a streaming completion on the app's chosen card or the chat role; `format` asks for JSON against a schema where the card's runtime supports it (llama.cpp's `response_format`), refused with the reason where it does not; chunks arrive as `models.delta` events; counted against the app's budget |
 | `jobs.submit { kind, input }`, `jobs.get`, `jobs.cancel` | — | jobs on the app's card of that kind; progress as `job.progress` events |
-| `sessions.list`, `sessions.open`, `sessions.create { app?, project?, message?, title? }`, `sessions.send { id, event }`, `sessions.spawn { app?, title?, message }`, `sessions.wait` | sessions; `spawn` and `wait` need sessions.spawn; `create` with another `app` needs sessions.create and a `sessions.create` grant on that app | `send` posts `origin: 'app'`; `create` makes a top-level session in the app's own kind (a mail arrived) or, with a grant, in another app (Schedules starting an Ash conversation); the session records `startedBy`, its first message is `origin: 'app'`, and the creator may `send` to it and `wait` on it |
+| `sessions.list`, `sessions.open`, `sessions.create { app?, agent?, project?, message?, title? }`, `sessions.send { id, event }`, `sessions.spawn { app?, agent?, title?, message }`, `sessions.wait` | sessions; `spawn` and `wait` need sessions.spawn; `create` with another `app` needs sessions.create and a `sessions.create` grant on that app | `send` posts `origin: 'app'` and is allowed only into the app's own sessions and sessions it created elsewhere, never into another app's other conversations; `create` makes a top-level session of the app's own agent (a mail arrived) or, with a grant, in another app (Schedules starting an Ash conversation); the session records `startedBy` and its first message is `origin: 'app'` |
 | `store.get`, `store.set`, `store.delete` | — | the app's key-value store, shared with the realm's `storage.remote` |
 | `secrets.get`, `secrets.set` | secrets | the second keychain service, `app:<id>/<name>` |
 | `ask { kind, session?, facts }` | (`contributes.asks`) | `AskAnswer`; drawn as an app ask, no grant |
