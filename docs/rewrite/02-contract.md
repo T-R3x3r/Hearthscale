@@ -92,15 +92,13 @@ absent by default, and absence means "none", never a substitute value.
     "panels": [ { "id": "…", "title": "…", "icon": "…", "instances": "one" | "many", "offersTo": "*" | ["ash"] } ],
     "corePanels": ["browser", "files", "diff", "terminal"],
     "asks": [ { "kind": "handoff", "title": "…" } ],
-    "schedules": [ { "id": "…", "spec": "…" | null, "every": "15m" | null, "prompt": "…",
-                     "session": "new" | "named", "catchUp": "skip" | "once" } ],
     "formats": [ { "id": "eml", "extensions": [".eml"] } ]
   },
 
-  "uses": ["sessions", "sessions.spawn", "secrets", "notifications", "readers",
-           "schedule", "schedule.all", "roots", "exec", "catalogue", "oauth"],   // backend namespaces
+  "uses": ["sessions", "sessions.spawn", "sessions.create", "secrets", "notifications",
+           "readers", "roots", "exec", "catalogue", "oauth"],   // backend namespaces
   "recommends": ["browser"],          // connector ids and package ids
-  "extends": { "schedules": { … } },
+  "extends": { "schedules": { … } },  // a block another app reads through `extensions`
   "mcp": "mcp.json",                  // servers this package brings (section 1.1)
   "onboarding": { "version": 1, "cards": [ … ] }
 }
@@ -130,10 +128,12 @@ What changed against api 1 and why:
   surface (a browser tab, a screen), which answers with `user.tool_result`
   as the holder; the core routes by this flag, never by an app's name.
 - `capabilities` is what the catalogue indexes and what another app may call.
-- `contributes.main.kind: 'chat'` replaces `core-session`; `heartbeat` becomes
-  a schedule with `every`; `askKinds` becomes `contributes.asks`; `publishes`
-  is deleted (an app's tools are offered as capabilities, never as a second
-  connector, **critique**).
+- `contributes.main.kind: 'chat'` replaces `core-session`; `askKinds` becomes
+  `contributes.asks`; `publishes` is deleted (an app's tools are offered as
+  capabilities, never as a second connector, **critique**);
+  `contributes.schedules` and `heartbeat` are deleted because the platform
+  has no scheduler: an app that wants a timed run asks the Schedules app
+  over the bus, or runs its own timers as a service (D10).
 - Deleted because unread or unenforced (inventory): `partKinds`,
   `statusItems`, `immersive`, `panels[].kind`, `askKinds[].fields/choices/title`,
   `formats[].title/magic`, `dev`, `agent.description`, `homepage`,
@@ -162,8 +162,8 @@ installer compares byte for byte with the listing (inventory). The format is
 `uses:secrets`, `model:chat:tools,vision`, `models:transcription:required`,
 `root:home`, `root:workspace`, `tool:send:mutating,outbound`,
 `capability:tool:send`, `capability:view:message-list`,
-`capability:skills:<hash>`, `mcp:pdf-tools:stdio`, `schedule:<id>:<spec>`,
-`format:.eml`, `extends:schedules`, `ask:handoff`.
+`capability:skills:<hash>`, `mcp:pdf-tools:stdio`, `format:.eml`,
+`extends:schedules`, `ask:handoff`.
 
 Each offered tool also has a `pin`, the hash of its name, description, input
 and output schemas and flags, stored beside the grant that names it.
@@ -179,7 +179,7 @@ Entry = { seq, id, at, type, session, parent?, by: PrincipalRef, origin, ...payl
 | Domain | Types | Tree? |
 |---|---|---|
 | `session` | `created { app, appVersion, project?, forkedFrom?, spawnedBy? }`, `title`, `filing { project, pinned, archived, rank }`, `settings { model? }`, `leaf { to }`, `roots { attached: [{ handle, mode }] }`, `budget { tokens, rounds }` | no |
-| `user` | `message { parts: (text | asset)[] }`, origin `user | steer | schedule | app | realm` | yes |
+| `user` | `message { parts: (text | asset)[] }`, origin `user | steer | app | realm` | yes |
 | `agent` | `message { parts: (text | reasoning)[], toolCalls?, usage, stop, model, provider, environment }`, `part { partId, text }` | `message` yes, `part` no |
 | `tool` | `result { callId, content: Content[], isError, wrote?, origins?, view? }` | yes |
 | `consent` | `decision { callId, by, answeredBy?, stage?, review?, ask?, grant? }` | no |
@@ -199,7 +199,7 @@ authenticated, which feeds the `origin` right (carried over from the
 ### Sessions
 
 ```
-Session = { id, app, appVersion, project?, title, preview, model?, createdAt, updatedAt,
+Session = { id, app, appVersion, project?, startedBy?: PrincipalRef, title, preview, model?, createdAt, updatedAt,
             status: 'idle' | 'running' | 'requires_action' | 'terminated',
             stopReason?: 'end_turn' | 'budget' | 'cancelled' | 'error' | 'app_disabled' | 'app_update' | 'interrupted' | 'unattended',
             leaf, entries, bytes, pinned, archived, rank, forkedFrom?, spawnedBy?, budget, roots }
@@ -216,7 +216,7 @@ attached. Only the principal the call was sent to may post its result
 ```
 Ask = { id, kind, principal, chain, session?, turn?, facts, options: AskOption[], openedAt, deadline }
 AskKind = 'tool' | 'root' | 'connector.tools' | 'connector.login' | 'sessions.spawn'
-        | 'terminal' | 'schedule' | 'app.dev' | 'sandbox.violation' | 'origin' | `app:<id>/<kind>`
+        | 'sessions.create' | 'terminal' | 'app.dev' | 'sandbox.violation' | 'origin' | `app:<id>/<kind>`
 AskOption = { id, label, grant?: { right, subject } }     // computed by the core, never by the answerer
 AskAnswer = { allow: boolean, option?: string }
 ```
@@ -340,8 +340,8 @@ closed list in `session.ts` (`unauthorized`, `scope`, `local-only`,
 | POST | `/sandbox/setup` | L | the elevated Windows setup |
 | **Connectors** | | | |
 | all | `/connectors…` | S / L for install, attach, login, tool switches | as today, renamed |
-| **Projects, schedules, readers, skills, account** | | | |
-| all | `/projects…`, `/schedules…`, `/readers…`, `/skills`, `/account…` | S for reads, disable and delete; L for create, edit, promote, link; `/account/link` gains DELETE | as today, renamed |
+| **Projects, readers, skills, account** | | | |
+| all | `/projects…`, `/readers…`, `/skills`, `/account…` | S for reads, disable and delete; L for create, edit, promote, link; `/account/link` gains DELETE | as today, renamed |
 | **Local machine surfaces** | | | |
 | GET | `/fs/list`, `/fs/read`, `/fs/find` | S | as today, with the root-set check on `list` too |
 | GET | `/vcs/repo`, `/refs`, `/diff` | S | as today; `base` validated as a ref name |
@@ -373,17 +373,16 @@ Every method a backend may call, with the namespace it needs from `uses`
 | `exec.run { argv, cwd: { root, path }, wall? }`, `exec.wait`, `exec.cancel` | exec | a sandboxed run in the app's environment; refused when `children` is not enforced; `argv[0]` resolves on the fence's PATH; output as content, spilled to an asset; progress as `{hs:'event', name:'exec.output'}` |
 | `models.complete { messages, tools?, stream }` | — | a streaming completion on the app's chosen card or the chat role; chunks arrive as `models.delta` events; counted against the app's budget |
 | `jobs.submit { kind, input }`, `jobs.get`, `jobs.cancel` | — | jobs on the app's card of that kind; progress as `job.progress` events |
-| `sessions.list`, `sessions.open`, `sessions.create { project? }`, `sessions.send { id, event }`, `sessions.spawn { app?, title?, message }`, `sessions.wait` | sessions; `spawn` and `wait` need sessions.spawn | `send` posts `origin: 'app'`; `create` makes a top-level session of the app's own kind (a mail arrived, a render finished) |
+| `sessions.list`, `sessions.open`, `sessions.create { app?, project?, message?, title? }`, `sessions.send { id, event }`, `sessions.spawn { app?, title?, message }`, `sessions.wait` | sessions; `spawn` and `wait` need sessions.spawn; `create` with another `app` needs sessions.create and a `sessions.create` grant on that app | `send` posts `origin: 'app'`; `create` makes a top-level session in the app's own kind (a mail arrived) or, with a grant, in another app (Schedules starting an Ash conversation); the session records `startedBy`, its first message is `origin: 'app'`, and the creator may `send` to it and `wait` on it |
 | `store.get`, `store.set`, `store.delete` | — | the app's key-value store, shared with the realm's `storage.remote` |
 | `secrets.get`, `secrets.set` | secrets | the second keychain service, `app:<id>/<name>` |
 | `ask { kind, session?, facts }` | (`contributes.asks`) | `AskAnswer`; drawn as an app ask, no grant |
 | `events.emit { name, session?, data, durable }` | — | `app.entry` or `app.event` |
 | `notify { title, body, session? }` | notifications | an OS notification prefixed with the app's name, through the surfaces |
-| `schedule.*`, `schedules.*` | schedule, schedule.all | as today, subject from the calling principal |
 | `readers.register { format }` → disposer | readers | — |
 | `artifacts.publish { root, path }` | roots | an artifact id for `/artifacts/:id` |
 | `capabilities.find { query }`, `capabilities.call { app, name, input }` | catalogue | the bus, with this app as the caller |
-| `apps.list`, `extensions`, `projects.list { app }`, `models.for { app }` | — / — / schedule.all / schedule.all | enabled apps with capability names; the `extends` blocks aimed at this app; another app's projects and card, for `schedule.all` holders only |
+| `apps.list`, `extensions`, `projects.list { app }`, `models.for { app }` | — / — / a `sessions.create` grant on that app / the same | enabled apps with capability names; the `extends` blocks other apps aim at this app; another app's projects and card, so the creator of a session there can file and model it |
 | `tool.progress { callId, output }` | — | a `run.output` frame |
 
 Core to app: `activate { app, version, api, mounts, environment }`,
@@ -391,8 +390,8 @@ Core to app: `activate { app, version, api, mounts, environment }`,
 `tool.cancel`, `agent.evaluate { layer, session }`, `invoke { method, params, context }`
 (a private call from the app's own realm), `reader.invoke`,
 `event { name, data }` (`connector.changed`, `session.deleted`,
-`schedules.changed`, `root.changed`, `net.data`, `exec.output`, `models.delta`,
-`job.progress`), `dispose { reason }`.
+`session.finished` for a session this app started elsewhere, `root.changed`,
+`net.data`, `exec.output`, `models.delta`, `job.progress`), `dispose { reason }`.
 
 A backend exports its bodies; there is no registration call:
 

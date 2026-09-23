@@ -39,7 +39,7 @@ not copied: its content becomes `bundled/model-table.json` (O8).
 | Manifest inference slots, `ctx.inference.run`, the plan holding, target, repair, `apps.json.inference` | `app.ts:166-249`; `apps.ts:651-1100` | cards per kind (P5) |
 | `publishes` and the `app` connector transport | `app.ts`; `connectors.ts:340-365`; `apps.ts:1145-1181` | an app's tools are capabilities; one consent path |
 | `contributes.main.kind: 'core-session'` | `app.ts:89` | `'chat'` |
-| `contributes.heartbeat` | `app.ts` | a schedule with `every` |
+| `contributes.schedules`, `contributes.heartbeat`, `uses: schedule`, `schedule.all`, the `schedule` grant and ask, `scheduler.ts`, `schedules.json`, the `/schedule*` routes and the timers-only-while-held rule | `app.ts`; `scheduler.ts` (522 lines); `boot.ts:426-440`; `apps.ts:2134-2303` | the platform has no scheduler; the Schedules app owns them (D10) |
 | `SandboxPolicy` | `contract/src/platform.ts:565-577` | never imported |
 | `tool_result.spill`, `display` | `platform.ts:281` | never written; content is typed |
 | `AskAnswer.grant` chosen by the answerer | `platform.ts` | the core computes the options |

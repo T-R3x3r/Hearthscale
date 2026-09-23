@@ -50,7 +50,7 @@ The desktop's look is final. What changes is how it talks to the platform.
 - Settings pages: Providers gains the role per kind; the App page shows the
   environment kind and enforcement, the offered capabilities, the views it
   hosts, the memory roots, and loses the inference-slot section; Permissions
-  lists every right including `schedule` and `origin`, listens to
+  lists every right including `sessions.create` and `origin`, listens to
   `grant.changed`, and gets the quarantine Enable control; Connectors listens
   to `connector.changed` instead of polling and the install form sets
   `endpoints`; every page reads the one error shape and shows refusals.

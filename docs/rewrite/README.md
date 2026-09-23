@@ -110,10 +110,12 @@ needs the runtime to own this?*
 | **Job** | An asynchronous generation on a model card: submit, progress, cancel, result assets. |
 | **Provider** | A source of model cards: this device's Server, a paired Server, a local runtime, a cloud endpoint, a subscription. A role picks one card per kind. |
 | **Project** | A folder plus instructions that groups sessions of one app. |
-| **Schedule** | A trigger that starts a turn: cron, one-shot, or every N minutes. |
+| **Suggestion** | A non-blocking proposal the shell shows beside a turn: an install the agent suggested. |
 | **Terminal** | A person's own shell in the client, outside every environment. |
 | **Artifact** | An HTML document an app publishes from a root for a panel to frame. |
 
-Twenty nouns. Turn, Memory and Credential from the first draft are fields,
+Nineteen nouns. Turn, Memory and Credential from the first draft are fields,
 not nouns: a turn is an id on frames and entries, memory is a root, and a
-credential is a secret on an app **(critique)**.
+credential is a secret on an app **(critique)**. Schedule is not a noun of
+the platform at all: schedules belong to the Schedules app, which starts
+conversations in other apps like any app may (D10).

@@ -51,7 +51,6 @@ apps/
       consent/      The broker, the ladder, asks, the judge, the reviewer.
       connectors/   MCP supervisor, OAuth relay, pins, per-app grants.
       market/       Registry fetch, install, updates, install suggestions.
-      schedules/    Triggers, runs, catch-up.
       projects/     Project records and folders.
       readers/      Format claims and promotion.
       surfaces/     The HTTP API (one router per area), the event stream, realm,
@@ -92,7 +91,7 @@ smallest working product first and add a layer the moment something needs it.
 | **L1 Authority** | `boot`, `authority`, `identity` | The headless process, principals with scopes, the `local` scope, the call context with origin and caller chain, grants, levels, the authority log. |
 | **L2 Environments and resources** | `env`, `session/assets`, `session/roots` | Environments and what they enforce, roots as mounts, the per-app network policy and socket relay, content-addressed assets, secrets. |
 | **L3 Model API** | `models` | `complete` on the app's card, streaming and cancellable, per app principal; `jobs.*` for every non-text kind. |
-| **L4 Session runtime** | `session`, `tools`, `consent`, `connectors`, `schedules`, `projects`, `readers` | Agent definitions from the manifest, sessions as a state machine, the typed log with sequence resume, `requires_action`, interrupt and steer, child sessions, compaction, skills, budgets, the reviewer on the utility card. |
+| **L4 Session runtime** | `session`, `tools`, `consent`, `connectors`, `projects`, `readers` | Agent definitions from the manifest, sessions as a state machine, the typed log with sequence resume, `requires_action`, interrupt and steer, child sessions and sessions one app starts in another, compaction, skills, budgets, the reviewer on the utility card. |
 | **L5 Catalogue and bus** | `capabilities`, `market`, `apps` | The capability index, `find_capability`, routed `call` with the caller chain, install suggestions, structured results, views. |
 | **L6 Surfaces** | `surfaces`, desktop, CLI, `packages/client`, `packages/ui` | The API and event stream, `<Chat>`, the desktop shell, later remote surfaces and the system-input helper. |
 
@@ -109,7 +108,7 @@ channel, never from a request body:
 | Loopback HTTP with a realm token for app X | `app:X`, origin `realm` | `realm` |
 | Loopback HTTP with a view token for app X hosted by app H | `view:H/X` | `view` |
 | The app host's fork channel | `app:X` | `app` |
-| In-process work for an app (a scheduled turn, a child session, the reviewer) | `app:X` with the origin that started it | `app` |
+| In-process work for an app (a child session, a session another app started, the reviewer) | `app:X` with the origin that started it | `app` |
 | The iroh listener (slice 9) | `surface:<peer>` | `surface` |
 
 `core` is never the principal of a tool call, a capability call or a grant
@@ -144,8 +143,8 @@ never widen.** Concretely:
 
 - Every write that creates or widens durable reach is `local`: adding a
   grant, setting a level, enabling, dev-linking, installing or removing an
-  app, attaching, installing or signing in a connector, creating or editing a
-  schedule, a skill, a prompt layer or a provider, attaching a root to a
+  app, attaching, installing or signing in a connector, creating or editing
+  a skill, a prompt layer or a provider, attaching a root to a
   session, raising a budget, opening a terminal, minting a token, promoting a
   reader, linking the account, shutting down. A write that only narrows
   (disable, revoke, delete, lower a budget, abort) is `surface`.
@@ -166,7 +165,7 @@ Every tool call, capability call, session write and job carries a
 `CallContext`:
 
 ```
-{ principal, origin: 'user' | 'steer' | 'schedule' | 'agent' | 'app' | 'realm' | 'view',
+{ principal, origin: 'user' | 'steer' | 'agent' | 'app' | 'realm' | 'view',
   chain: PrincipalRef[],        // outermost first, at most three deep
   session?, turn?, call? }
 ```
@@ -181,13 +180,15 @@ Origin rules:
   inside that realm (`navigator.userActivation` checked in the preload,
   forwarded over IPC); then it is `user`. A view never posts messages; its
   `ui/message` lands in the composer.
-- Text an app posts through the channel is `app`. An app entry with `context`
-  reaches the model as a user-role message whose text is fenced as app
-  content and is not authorisation.
+- Text an app posts through the channel is `app`, including the first
+  message of a session that one app starts in another (Schedules starting
+  an Ash conversation). It reaches the model as a user-role message whose
+  text is fenced as app content and is not authorisation; a card such a
+  session raises parks it in `requires_action` until a surface answers.
 - Every nested call adds the provider to the chain. Each hop needs its own
   grant from the previous principal. The level in force is the strictest over
-  the chain. The subject of a schedule or a session write is always the
-  principal that makes the call, never the outermost caller.
+  the chain. The subject of a session write is always the principal that
+  makes the call, never the outermost caller.
 
 A card shows the chain in words: "Ash → Mail: send".
 
@@ -198,8 +199,10 @@ A grant with `session` belongs to that session and ends with it (an
 attachment's read). Rights are a closed union:
 
 `fs.read`, `fs.write`, `net.host`, `origin`, `connector`, `capability`
-(subject `app:<id>/<name>`), `sessions.spawn`, `terminal`, `panel.place`,
-`reader`, `schedule`.
+(subject `app:<id>/<name>`), `sessions.spawn` (a child session in another
+app), `sessions.create` (a top-level conversation in another app, subject
+`app:<id>`; what Schedules holds on Ash), `terminal`, `panel.place`,
+`reader`.
 
 An `fs.write` grant implies `fs.read`. Grants belong to one principal and are
 compared by principal, right and subject. A `capability` or `connector` grant
@@ -340,7 +343,7 @@ hearthp.lock           the exclusive SQLite lock
 format.json            { api: 2 }; an empty folder is initialised, a folder with
                        files and no matching format.json is refused with the reason
 authority.jsonl        the authority log
-grants.json  levels.json  projects.json  schedules.json
+grants.json  levels.json  projects.json
 apps.json              consent state per app
 apps/<id>/             installed packages
 app-data/<id>/         the app's writable root (store.json, its own files)

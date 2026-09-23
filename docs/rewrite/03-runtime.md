@@ -275,7 +275,12 @@ roots and skills.
   `budget` entry, `user.budget` (lower from any surface, raise only `local`).
 - `children.ts`: `delegate { app?, title?, message }` with depth one and
   fan-out four counting running children only, child asks cross-posted to the
-  parent transcript, `sessions.wait`.
+  parent transcript, `sessions.wait`; and `sessions.create` in another app
+  under a `sessions.create` grant, which starts a top-level session there
+  with `startedBy` recorded, the first message as `origin: 'app'`, the
+  creator allowed to `send` and `wait`, and `session.finished` sent back to
+  the creator with the last reply. A Codex card refuses a turn whose session
+  no person started (carried over, `inference.ts:424-433`).
 - `assets.ts`: the content-addressed store with references, the 256 MB per
   session and 2 GB per root budgets refused in words, the root budget as a
   Settings control (backlog), per-app quotas for assets outside sessions,
@@ -355,8 +360,8 @@ daemon's port or run `hearthscale` where no fence is enforced.
 | `root` (a tool or a panel needs a folder outside the roots) | card | review | runs |
 | `sandbox.violation` | card | refused with the reason | refused with the reason |
 | `origin` (a browser read on an authenticated origin) | card; yes mints `origin` | review | runs |
-| `sessions.spawn` (another app's session) | card; yes mints | review | runs |
-| `schedule` (an app's first create, retime or removal) | card; yes mints | runs, no grant | runs |
+| `sessions.spawn` (a child in another app) | card; yes mints | review | runs |
+| `sessions.create` (a conversation in another app) | card at every level, because it is raised from the person's install confirm or Settings, not from a turn; a turn without the grant is refused with the reason | same | same |
 | `terminal` | card at every level: it opens a person's shell, raised only by a `local` call, never by a tool | same | same |
 | `connector.tools` (new or changed tools on reconnect) | card at every level: it widens what a connector may offer and is answered by the person from Settings, never inside a turn; until answered the new tools are absent | same | same |
 | `connector.login` | card at every level, from Settings | same | same |
@@ -368,10 +373,9 @@ tool-call cards: they are person-initiated acts outside a turn, so decided
 rule 5 does not apply to them. An app question (the Browser's handoff) is
 the app asking the person something during its own work; it never widens
 authority, and whether it may appear at Auto and Full access is O11.
-Everything else a turn raises follows the first six rows. A timer turn whose
-call needs a card while no surface is attached parks in `requires_action`
-until a surface attaches; the unattended refusal applies only to providers
-whose policy forbids unattended runs (Codex).
+Everything else a turn raises follows the first six rows. A turn in a
+session no person started whose call needs a card while no surface is
+attached parks in `requires_action` until a surface attaches.
 
 ## connectors/
 
@@ -411,22 +415,26 @@ at the daemon. New: install suggestions; recoverable adoption when a model
 requirement cannot be met by leaving the app `found` with the reason; the
 listing's `capabilities` summary.
 
-## schedules/, projects/, readers/
+## projects/, readers/
 
-Carried over as designs (inventory, `scheduler.ts`, `projects.ts`, the reader
-parts of `apps.ts`): IANA timezones, `catchUp` skip or once with no backlog
-replay, one fire at a time per trigger with `protect`, fifty runs kept per
-trigger, twenty created triggers per app, declared triggers accept only
-`enabled`, `every` through the same timer as cron, a named declared trigger
-keeps its session across boots, a sleep-and-wake check, timers running only
-while an enabled app holds `schedule.all`, a run refused while a bound
-connector needs auth with one notice per set, a fire skipped while a turn
-runs, a finished timer turn notifying by its `notify` setting; project name
-rules, case-insensitive uniqueness, rename moves the folder, delete keeps it;
-readers per extension with promotion, `.pdf` never claimable, transient
-handles, a failure is the reader's. A notification for a run that finishes
-with no surface attached is kept by the daemon and delivered to the next
-surface that attaches.
+Carried over as designs (inventory, `projects.ts`, the reader parts of
+`apps.ts`): project name rules, case-insensitive uniqueness, rename moves
+the folder, delete keeps it; readers per extension with promotion, `.pdf`
+never claimable, transient handles, a failure is the reader's. A
+notification posted while no surface is attached is kept by the daemon and
+delivered to the next surface that attaches.
+
+There is no scheduler in the platform (D10). The behaviours of today's
+`scheduler.ts` (inventory: IANA timezones, `catchUp` skip or once with no
+backlog replay, one fire at a time per trigger, fifty runs kept, a named
+trigger keeping its session across restarts, a sleep-and-wake check, a fire
+skipped while the target session runs, notifying by a per-schedule setting)
+are the Schedules app's design, carried into its own repository. What the
+platform gives it is generic: a `service` lifetime so its timers run with no
+window, `sessions.create` on the apps it schedules, `projects.list` and
+`models.for` on those apps, `session.finished` back, `extensions` for the
+suggestions other apps declare in `extends.schedules`, and its own offered
+capabilities (`create`, `suggest`, `list`) that any agent calls over the bus.
 
 ## surfaces/
 

@@ -10,12 +10,12 @@ under one of three labels derived from the manifest, never declared:
 | Label | Derived from |
 |---|---|
 | **App** | has `contributes.main` |
-| **Plugin** | no `contributes.main`, and has `capabilities`, `contributes.panels`, `contributes.schedules` or `mcp` |
+| **Plugin** | no `contributes.main`, and has `capabilities`, `contributes.panels` or `mcp` |
 | **Connector** | a Marketplace connector entry (an MCP server the person installs), not a package |
 
-A plugin can therefore ship skills to other agents, bring MCP servers, offer
-views and panels, and declare schedules, which is what the Claude and ChatGPT
-plugin bundles ship (report). A plugin's panel may render the core's terminal
+A plugin can therefore ship skills to other agents, bring MCP servers, and
+offer views and panels, which is what the Claude and ChatGPT plugin bundles
+ship (report). A plugin's panel may render the core's terminal
 through the bridge once the person grants it the `terminal` right on a
 folder; the shell process is always the core's, because it runs as the
 person outside every environment. The four core panels stay in the desktop
@@ -64,9 +64,27 @@ page visible (inventory defect); a session whose executor is gone parks in
 through the bus with the `origin` right minted per authenticated origin.
 Nothing in the daemon or the desktop names it.
 
-**Schedules** becomes a Marketplace app in its own repository with a view
-and `schedule.all`; its page uses the realm bridge, and its backend uses
-`extensions`, `projects.list` and `models.for` for the apps it schedules.
+**Schedules** becomes a Marketplace app in its own repository with nothing
+special about it (D10): a `service` lifetime for its timers, offered
+capabilities `create`, `suggest` and `list` that any agent calls over the
+bus, a `sessions.create` right on the apps it schedules (granted once per
+app from Settings or the install confirm), `projects.list` and `models.for`
+on those apps to file and model the sessions it starts, `extensions` to
+read the suggestions other apps declare in `extends.schedules`, a page over
+the realm bridge, and its own `app-data` for schedules, runs and pending
+suggestions.
+
+The chain the product promises then needs nothing more from the core. Ash
+is told "generate a picture with Picture every second day": Ash calls
+`schedules/create` over the bus (a capability call, consented like any
+other); Schedules stores it, or stores a suggestion that waits in its own
+UI until the person approves it; when the timer fires, Schedules calls
+`sessions.create { app: 'ash', message }` under its grant; Ash's turn runs
+with the message as `origin: 'app'`, calls `picture/generate` over the bus
+under Ash's own grants, and the image lands in that Ash session; Ash
+notifies the person, Schedules receives `session.finished` and records the
+run. Every hop is a capability call or a session right that the person
+granted once, and every link shows its chain on the card.
 
 Nothing ships inside the platform as an app (D9). What a new install gets by
 default is a recommendation in the onboarding, installed from the

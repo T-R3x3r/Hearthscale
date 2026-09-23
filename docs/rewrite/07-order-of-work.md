@@ -114,25 +114,26 @@ runs a completion with every approval refused; a chat model without vision
 gets a description of an attached image and "describe again" ignores the
 cache.
 
-## Slice 5 — compaction, budgets, children, schedules, projects, memory, services, readers
+## Slice 5 — compaction, budgets, children, sessions across apps, projects, memory, services, readers
 
-`compaction.ts`, `budget.ts`, `children.ts` with `delegate`, fork,
-`schedules/`, `projects/` with the `project` root, memory roots per project
-and user-wide, `lifetime: service` in the supervisor, `readers/`, their
-routes and pages;
-Ash release 4 naming `delegate`; the Schedules app rewritten in its own
-repository on api 2 with its view through the realm bridge.
+`compaction.ts`, `budget.ts`, `children.ts` with `delegate` and
+`sessions.create` in another app under its grant, fork, `projects/` with
+the `project` root, memory roots per project and user-wide,
+`lifetime: service` in the supervisor, `readers/`, their routes and pages;
+Ash release 4 naming `delegate`.
 
 **Check:** compaction folds at the threshold and the summary is visible; a
 session hits a three-round budget and shows `budget.reached`; `delegate`
-spawns a child whose card is answered from the parent; a fork copies an image
-and its description; Ash writes a memory in one session and reads it in a new
-session of the same project, and the entry shows as untrusted data in the
-harness view; a user-wide root attached by the person is read-only to Ash; a
-heartbeat declared in a manifest keeps its named session across a daemon
-restart; a service app stays alive with its window closed and is stopped by
-the idle policy; a project rename moves its folder; an `.eml` reader claims
-its extension and a promoted reader serves every app.
+spawns a child whose card is answered from the parent; a scratch service app
+with a `sessions.create` grant on Ash starts an Ash conversation from a
+timer with its window closed, the first message shows as app-originated,
+Ash's card parks the session until the window opens, and the service app
+receives `session.finished`; a fork copies an image and its description;
+Ash writes a memory in one session and reads it in a new session of the
+same project, and the entry shows as untrusted data in the harness view; a
+user-wide root attached by the person is read-only to Ash; a project rename
+moves its folder; an `.eml` reader claims its extension and a promoted
+reader serves every app.
 
 ## Slice 6 — connectors, the catalogue, the bus, Browser
 
@@ -140,7 +141,9 @@ its extension and a promoted reader serves every app.
 device grant, `oauth.login`; `capabilities/` index, find, call, suggestions;
 `market/` on api 2 with the regenerated seed and install suggestions; the
 Browser plugin rewritten in its own repository with offered capabilities,
-`executor: 'surface'` tools and the single executor; Ash
+`executor: 'surface'` tools and the single executor; the Schedules app
+rewritten in its own repository on the bus, `sessions.create` and the
+service lifetime; Ash
 release 5 naming `find_capability` and `call`, installed from the local
 catalogue; the Connectors page and the Marketplace view on the client.
 
@@ -157,7 +160,10 @@ answers "not installed" and a suggestion chip appears at Full access too,
 and accepting it installs and shows the enable card; the Browser app's tools
 drive a tab from Ash with one executor, a handoff makes the page visible,
 and an authenticated origin raises the `origin` card once; Ash installs from
-the local catalogue.
+the local catalogue; Ash asks Schedules over the bus for a picture every
+second day, the Schedules page shows it, the fired schedule starts an Ash
+session that generates the picture through the scratch picture app, and the
+run shows in the Schedules page.
 
 ## Slice 7 — views
 
