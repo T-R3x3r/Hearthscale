@@ -7,6 +7,7 @@
 //
 //   node web/brand/generate-terminal-mark.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
+import { URL } from 'node:url';
 
 const ROWS = 6;
 

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { isPlugin, type AppCatalogEntry } from '@hearthscale/contract';
 import { SelectionDialog, Toggle, UiIcon } from '@hearthscale/ui';
 import { AppIcon } from '../../appIcons.tsx';
-import { createGrant, listApps } from '../../api.ts';
+import { createGrant, listApps, nameOfApp } from '../../api.ts';
 
 export function FileGrantDialog({
   paths,
@@ -56,7 +56,7 @@ export function FileGrantDialog({
       } catch (error) {
         pending.push(id);
         failures.push(
-          `${apps.find((app) => app.manifest.id === id)?.manifest.name ?? id}: ${error instanceof Error ? error.message : String(error)}`,
+          `${nameOfApp(apps, id)}: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
     }

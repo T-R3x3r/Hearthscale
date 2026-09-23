@@ -95,6 +95,11 @@ export const removeLeftover = (id: string) =>
 
 export const listApps = () => api<AppCatalogEntry[]>('/app');
 
+/** An app's name for its id; the id itself for an app the catalogue does
+ *  not list. */
+export const nameOfApp = (apps: AppCatalogEntry[], id: string): string =>
+  apps.find((a) => a.manifest.id === id)?.manifest.name ?? id;
+
 /** The merged catalogue: every provider, every model card under the one
  *  id scheme, the role defaults and what each app resolves to. The
  *  renderer never opens its own connection to an engine. */

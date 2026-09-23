@@ -19,7 +19,7 @@ import { execFile as execFileCallback } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promisify } from 'node:util';
 import { existsSync, watch } from 'node:fs';
-import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
@@ -745,24 +745,25 @@ async function logs(): Promise<void> {
     );
   let file = fileOf(new Date());
   let offset = 0;
+  /** Prints the whole lines written to the file since the last read. The
+   *  day's file appears with its first line. */
+  const read = async () => {
+    const bytes = await readFile(file).catch(() => null);
+    const end = bytes ? bytes.lastIndexOf(0x0a) + 1 : 0;
+    if (!bytes || end <= offset) return;
+    const text = bytes.subarray(offset, end).toString('utf8');
+    offset = end;
+    for (const line of text.split('\n')) {
+      if (line && (!appFilter || line.includes(`[app:${appFilter}]`))) console.log(line);
+    }
+  };
   const drain = async () => {
+    await read();
     const today = fileOf(new Date());
-    if (today !== file) {
-      file = today;
-      offset = 0;
-    }
-    try {
-      const size = (await stat(file)).size;
-      if (size <= offset) return;
-      const text = (await readFile(file, 'utf8')).slice(offset);
-      offset = size;
-      for (const line of text.split('\n')) {
-        if (!line) continue;
-        if (!appFilter || line.includes(`[app:${appFilter}]`)) console.log(line);
-      }
-    } catch {
-      // The day's file appears with its first line.
-    }
+    if (today === file) return;
+    file = today;
+    offset = 0;
+    await read();
   };
   await drain();
   setInterval(() => void drain(), 1000);

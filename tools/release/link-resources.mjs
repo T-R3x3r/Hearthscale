@@ -1,5 +1,5 @@
-// Links the design system's build, the bundled apps and the two host
-// entries into `apps/desktop/resources`: the part of the resources tree a
+// Links the design system's build, the bundled apps and the app host's
+// folder into `apps/desktop/resources`: the part of the resources tree a
 // development run needs, and the part `stage-resources.mjs` links before it
 // copies the inference programs.
 //

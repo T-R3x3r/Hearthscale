@@ -87,6 +87,7 @@ import {
   listGrants,
   listProjects,
   listSessions,
+  nameOfApp,
   patchProject,
   patchSession,
   refreshMarket,
@@ -584,11 +585,7 @@ export function Shell() {
     if (next) setOpenLists((m) => ({ ...m, [next]: true }));
   }, [shellApps, selAppId]);
 
-  /** An app's name for its id; the id itself for an app the catalog lost. */
-  const appNameOf = useCallback(
-    (id: string) => apps.find((a) => a.manifest.id === id)?.manifest.name ?? id,
-    [apps],
-  );
+  const appNameOf = useCallback((id: string) => nameOfApp(apps, id), [apps]);
 
   const closeMenus = useCallback(() => {
     setMenu((m) => {
@@ -2232,6 +2229,7 @@ function GlobalAskBody({
   };
   const row: CSSProperties = { display: 'flex', justifyContent: 'flex-end', gap: 8 };
   const text: CSSProperties = { fontSize: 'var(--fs-row)', color: 'var(--text)', lineHeight: 1.6 };
+  const app = ask.principal.kind === 'app' ? appNameOf(ask.principal.id) : 'The app';
 
   if (ask.kind === 'connector.tools') {
     return (
@@ -2324,7 +2322,6 @@ function GlobalAskBody({
   }
 
   if (ask.kind === 'schedule') {
-    const app = ask.principal.kind === 'app' ? appNameOf(ask.principal.id) : 'The app';
     return (
       <>
         <span style={text}>
@@ -2345,7 +2342,6 @@ function GlobalAskBody({
   const want = ask.facts.want;
   if (ask.kind === 'root' && !ask.facts.path && ask.facts.shape && want) {
     const file = ask.facts.shape === 'file';
-    const app = ask.principal.kind === 'app' ? appNameOf(ask.principal.id) : 'The app';
     const choose = async () => {
       const [path] = await window.hearthscale.pick(file ? 'files' : 'folder');
       if (path) onAnswer({ allow: true, grant: { path, capability: want } });
@@ -2370,7 +2366,6 @@ function GlobalAskBody({
 
   if (ask.kind === 'root' && ask.facts.shape === 'folder' && ask.facts.path) {
     const path = ask.facts.path;
-    const app = ask.principal.kind === 'app' ? appNameOf(ask.principal.id) : 'The app';
     return (
       <>
         <span style={text}>

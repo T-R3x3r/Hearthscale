@@ -121,25 +121,28 @@ export interface AppContributes {
   heartbeat?: { every: string; prompt: string };
 }
 
-export type AppCapability =
-  | 'sessions'
-  | 'sessions.spawn'
-  | 'memory.session'
-  | 'secrets'
-  | 'scheduler'
-  /** Sees and changes every app's schedules: the surface that lists and
-   *  authors them holds this, and the timers run only while an enabled
-   *  app holds it. */
-  | 'scheduler.all'
-  | 'heartbeat'
-  | 'notifications'
-  | 'readers'
-  | 'roots'
-  | 'exec'
-  | 'addons'
-  | 'worker'
-  | 'tools.file'
-  | 'tools.image';
+/** The capabilities `uses` may name. `scheduler.all` sees and changes
+ *  every app's schedules: the surface that lists and authors them holds
+ *  it, and the timers run only while an enabled app holds it. */
+export const APP_CAPABILITIES = [
+  'sessions',
+  'sessions.spawn',
+  'memory.session',
+  'secrets',
+  'scheduler',
+  'scheduler.all',
+  'heartbeat',
+  'notifications',
+  'readers',
+  'roots',
+  'exec',
+  'addons',
+  'worker',
+  'tools.file',
+  'tools.image',
+] as const;
+
+export type AppCapability = (typeof APP_CAPABILITIES)[number];
 
 /** What an agent needs of a model, stated as capability. An app never
  *  names a model the user must have: the platform picks the best card on
@@ -532,6 +535,13 @@ export function parseAppManifest(value: unknown): AppManifest {
           );
         }
       }
+    }
+  }
+  if (m.uses !== undefined) {
+    if (!Array.isArray(m.uses)) throw new Error('"uses" must be a list');
+    const unknown = m.uses.find((u) => !(APP_CAPABILITIES as readonly unknown[]).includes(u));
+    if (unknown !== undefined) {
+      throw new Error(`"uses" names "${String(unknown)}", which is not a capability`);
     }
   }
   if (m.sandbox !== undefined && m.sandbox !== 'core' && m.sandbox !== 'own') {

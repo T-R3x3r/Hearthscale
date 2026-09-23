@@ -49,11 +49,11 @@ export interface AppClient {
   /** This app's own sessions only. */
   session(id: string): { entries(): Promise<JsonValue[]> };
   storage: {
-    get(key: string): JsonValue | null;
+    get(key: string): JsonValue;
     set(key: string, value: JsonValue): void;
     /** The one core-owned store, shared with the backend's `ctx.store`. */
     remote: {
-      get(key: string): Promise<JsonValue | null>;
+      get(key: string): Promise<JsonValue>;
       set(key: string, value: JsonValue): Promise<void>;
     };
   };

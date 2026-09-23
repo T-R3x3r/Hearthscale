@@ -20,6 +20,7 @@ import {
   connectorAction,
   installMarketEntry,
   listConnectors,
+  nameOfApp,
   removeConnector,
   setConnectorToolOn,
   upsertConnector,
@@ -127,8 +128,7 @@ export function ConnectorsPage({
   ];
 
   /** The apps that have this connector attached, by their own names. */
-  const usedBy = (c: ConnectorInfo) =>
-    c.bindings.map((b) => apps.find((a) => a.manifest.id === b.app)?.manifest.name ?? b.app);
+  const usedBy = (c: ConnectorInfo) => c.bindings.map((b) => nameOfApp(apps, b.app));
 
   /** Where the server comes from, in one line. */
   const where = (c: ConnectorInfo) =>

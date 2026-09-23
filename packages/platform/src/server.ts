@@ -20,6 +20,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { streamSSE, stream as streamBody } from 'hono/streaming';
 import {
+  APP_ID_PATTERN,
   PLATFORM_API,
   type AppLeftover,
   type AskAnswer,
@@ -271,7 +272,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     await stopTurn(id);
     const app = store.summary(id)?.app;
     await store.delete(id);
-    if (app) options.apps.noticeSessionDeleted(app, id);
+    if (app) options.apps.notice(app, 'session.deleted', [id]);
     bus.emit({ type: 'session/deleted', sessionId: id });
   };
 
@@ -364,9 +365,10 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   const apps = options.apps;
 
-  /** A session's agent, or why it has none: `app-disabled` for an app
-   *  that is off, or the backend's own failure to start. */
-  const agentOf = async (app: string, sessionId: string): Promise<AgentInstance | string> => {
+  /** An app's agent, or why it has none: `app-disabled` for an app that
+   *  runs no agent now — off, declaring none, awaiting review or
+   *  quarantined — or the backend's own failure to start. */
+  const agentOf = async (app: string, sessionId?: string): Promise<AgentInstance | string> => {
     try {
       return (await apps.agent(app, sessionId)) ?? 'app-disabled';
     } catch (e) {
@@ -1276,7 +1278,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       return c.json({ error: `the connector is not listing a tool named "${name}"` }, 404);
     }
     for (const binding of options.connectors.bindingsOf(id)) {
-      apps.noticeConnectorChanged(binding.app, id);
+      apps.notice(binding.app, 'connector.changed', [id]);
     }
     return c.json({ on: body.on });
   });
@@ -1290,7 +1292,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (!(await options.connectors.setAttached(appId, connector, true))) {
       return c.json({ error: `no connector "${connector}"` }, 404);
     }
-    apps.noticeConnectorChanged(appId, connector);
+    apps.notice(appId, 'connector.changed', [connector]);
     bumpCatalog();
     return c.json({ attached: true });
   });
@@ -1302,7 +1304,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const connector = c.req.param('connector');
     await options.connectors.setAttached(appId, connector, false);
     await dropUseGrant(appId, connector);
-    apps.noticeConnectorChanged(appId, connector);
+    apps.notice(appId, 'connector.changed', [connector]);
     bumpCatalog();
     return c.json({ attached: false });
   });
@@ -1317,7 +1319,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (!(await options.connectors.setBindingDisabled(appId, connector, body.disabled))) {
       return c.json({ error: 'not attached' }, 404);
     }
-    apps.noticeConnectorChanged(appId, connector);
+    apps.notice(appId, 'connector.changed', [connector]);
     bumpCatalog();
     return c.json({ disabled: body.disabled });
   });
@@ -1436,6 +1438,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   app.delete('/app/leftover/:id', async (c) => {
     const id = c.req.param('id');
+    if (!APP_ID_PATTERN.test(id)) return c.json({ error: 'no such app id' }, 400);
     // A folder that came back between the render and the click makes this a
     // live app again, and a live app is not removed here.
     if (apps.record(id)) return c.json({ error: 'the app is installed again' }, 409);
@@ -1649,8 +1652,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     if (sessionId) {
       const summary = store.summary(sessionId);
       if (!summary) return c.json({ error: 'no such session' }, 404);
-      const agent = await apps.agent(summary.app, sessionId).catch(() => null);
-      if (!agent) return c.json({ error: 'app-disabled', app: summary.app }, 409);
+      const agent = await agentOf(summary.app, sessionId);
+      if (typeof agent === 'string') return c.json({ error: agent, app: summary.app }, 409);
       const index = await agent.skills();
       return c.json({ skills: index.carried, collisions: index.collisions });
     }
@@ -2506,7 +2509,8 @@ ${styles}
     const bare = line
       .replace(/^(title|name)\s*:\s*/i, '')
       .replace(/^#+\s*/, '')
-      .replace(/[*_`]+/g, '')
+      .replace(/[*`]+/g, '')
+      .replace(/(^|\s)_+|_+(?=\s|$)/g, '$1')
       .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
       .replace(/[.。!?:;,]+$/g, '')
       .replace(/\s+/g, ' ')
@@ -2897,8 +2901,10 @@ ${styles}
     // A fire dispatched before the scheduler's timer stopped still lands
     // here, and a schedule may not add a turn to a draining set.
     if (!options.accepting()) return { outcome: 'skipped', error: 'Hearthscale was shutting down' };
-    const agent = await apps.agent(spec.app).catch(() => null);
-    if (!agent) return { outcome: 'skipped', error: `${spec.app} is not enabled` };
+    const agent = await agentOf(spec.app);
+    if (agent === 'app-disabled')
+      return { outcome: 'skipped', error: `${spec.app} is not enabled` };
+    if (typeof agent === 'string') return { outcome: 'failed', error: agent };
     if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) {
       return { outcome: 'skipped', error: 'the disk is below the free-space floor' };
     }
@@ -3022,8 +3028,9 @@ ${styles}
     const summary = store.summary(sessionId);
     if (!summary) throw new Error('no such session');
     if (active.get(sessionId)) throw new Error('the session is already running a turn');
-    const agent = await apps.agent(summary.app, sessionId).catch(() => null);
-    if (!agent) throw new Error(`app-disabled: ${summary.app}`);
+    const agent = await agentOf(summary.app, sessionId);
+    if (agent === 'app-disabled') throw new Error(`app-disabled: ${summary.app}`);
+    if (typeof agent === 'string') throw new Error(agent);
     if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) throw new Error('storage.full');
     const by: Principal =
       typeof origin === 'object' ? { kind: 'app', id: origin.agent } : { kind: 'core' };

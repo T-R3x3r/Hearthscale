@@ -2400,9 +2400,9 @@ function PermissionAsk({
   const origin = ask.kind === 'origin.read' ? (ask.facts.origin ?? '') : null;
   const connector = ask.kind === 'connector.use' ? (ask.facts.connector ?? '') : null;
   /** A `sessions.spawn` ask: the app the agent would work through. */
-  const spawnApp = ask.kind === 'sessions.spawn' ? (ask.facts.app ?? '') : null;
+  const spawnApp = ask.kind === 'sessions.spawn' ? appNameOf(ask.facts.app ?? '') : null;
   /** An app-declared ask (`app:<id>/<kind>`): the app that raised it. */
-  const appAsk = ask.kind.startsWith('app:') ? ask.kind.slice(4).split('/')[0] : null;
+  const appAsk = ask.kind.startsWith('app:') ? appNameOf(ask.kind.slice(4).split('/')[0]) : null;
   /** The kinds with no sentence of their own take the gate's own. */
   const plain = origin === null && connector === null && spawnApp === null && !appAsk;
   const who = ask.principal.kind === 'app' ? appNameOf(ask.principal.id) : 'The agent';

@@ -580,7 +580,8 @@ export class AppSupervisor {
   /** Ids the machine still holds state for with no folder to run. */
   async leftoverIds(): Promise<string[]> {
     const held = new Set<string>(Object.keys(this.state));
-    for (const id of await readdir(this.options.appDataDir).catch(() => [])) held.add(id);
+    const folders = await readdir(this.options.appDataDir, { withFileTypes: true }).catch(() => []);
+    for (const folder of folders) if (folder.isDirectory()) held.add(folder.name);
     for (const b of this.options.connectors.list().flatMap((c) => c.bindings)) held.add(b.app);
     for (const g of this.options.grants.list()) {
       if (g.principal.kind === 'app') held.add(g.principal.id);
@@ -595,8 +596,7 @@ export class AppSupervisor {
    *  sessions.
    *  Only ever from an explicit request — never on a timer or at boot,
    *  because an app whose folder merely moved must keep its work. */
-  async removeLeftover(id: string): Promise<boolean> {
-    if (this.records.has(id)) return false;
+  async removeLeftover(id: string): Promise<void> {
     const principal: Principal = { kind: 'app', id };
     for (const grant of this.options.grants.list()) {
       if (grant.principal.kind === 'app' && grant.principal.id === id) {
@@ -612,7 +612,6 @@ export class AppSupervisor {
     await this.options.authority.append('app.removed', id, { app: id });
     this.options.emit({ type: 'app/changed', app: id });
     this.options.emit({ type: 'grant/changed' });
-    return true;
   }
 
   /** Whether the consent record survives for an id. */
@@ -1261,7 +1260,7 @@ export class AppSupervisor {
     const manifest = parseAppManifest(
       JSON.parse(stripBom(await readFile(join(dir, 'app.json'), 'utf8'))),
     );
-    if (this.records.has(manifest.id)) await this.stopHost(manifest.id, 'relinked');
+    await this.stopHost(manifest.id, 'relinked');
     const record: AppRecord = {
       dir,
       manifest,
@@ -1442,7 +1441,8 @@ export class AppSupervisor {
   // ---- The agent --------------------------------------------------------
 
   /** The app's agent, with the host running; null when the app is not
-   *  enabled, has no agent, or cannot start. */
+   *  enabled, is held for review or quarantine, or declares no agent.
+   *  Throws the backend's own error when its host cannot start. */
   async agent(id: string, sessionId?: string): Promise<AgentInstance | null> {
     const record = this.records.get(id);
     if (!record || !record.enabled || record.review || record.quarantined) return null;
@@ -1662,33 +1662,28 @@ export class AppSupervisor {
     return runId;
   }
 
-  /** Fires the app's `ctx.connectors.onChange` hooks; a stopped host has
-   *  nothing to hear and needs nothing. */
-  noticeConnectorChanged(app: string, slot: string): void {
+  /** Fires one kind of the app's hooks: `connector.changed` its
+   *  `ctx.connectors.onChange`, `session.deleted` its
+   *  `ctx.sessions.onDeleted`, `schedules.changed` its
+   *  `ctx.schedules.onChange`. A stopped host has nothing to hear and needs
+   *  nothing. */
+  notice(
+    app: string,
+    kind: 'connector.changed' | 'session.deleted' | 'schedules.changed',
+    args: string[],
+  ): void {
     const host = this.records.get(app)?.host;
     if (!host) return;
-    void host.rpc
-      .call('notice', { kind: 'connector.changed', args: [slot] }, 5_000)
-      .catch(() => {});
+    void host.rpc.call('notice', { kind, args }, 5_000).catch(() => {});
   }
 
-  /** Fires the app's `ctx.sessions.onDeleted` hooks. */
-  noticeSessionDeleted(app: string, sessionId: string): void {
-    const host = this.records.get(app)?.host;
-    if (!host) return;
-    void host.rpc
-      .call('notice', { kind: 'session.deleted', args: [sessionId] }, 5_000)
-      .catch(() => {});
-  }
-
-  /** Fires the `ctx.schedules.onChange` hooks of every running app that
-   *  holds `scheduler.all`. */
+  /** Fires the `ctx.schedules.onChange` hooks of every app that holds
+   *  `scheduler.all`. */
   noticeSchedulesChanged(): void {
     for (const record of this.records.values()) {
-      if (!record.host || !record.manifest.uses?.includes('scheduler.all')) continue;
-      void record.host.rpc
-        .call('notice', { kind: 'schedules.changed', args: [] }, 5_000)
-        .catch(() => {});
+      if (record.manifest.uses?.includes('scheduler.all')) {
+        this.notice(record.manifest.id, 'schedules.changed', []);
+      }
     }
   }
 
@@ -1861,7 +1856,10 @@ export class AppSupervisor {
         const allowed =
           isInside(picked, dataDir) || disclosed.some((d) => d !== null && isInside(picked, d));
         if (!allowed) {
-          await this.options.grants.revoke(principal, want, picked);
+          if (resolution.grantAdded) {
+            await this.options.grants.revoke(principal, want, picked);
+            this.options.emit({ type: 'grant/changed' });
+          }
           await this.options.log.write(
             `app:${id}`,
             'warn',

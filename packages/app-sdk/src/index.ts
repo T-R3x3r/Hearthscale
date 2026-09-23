@@ -239,10 +239,10 @@ export interface AppContext {
   };
   store: {
     /** The value, or null for a key never set. */
-    get(key: string): Promise<JsonValue | null>;
+    get(key: string): Promise<JsonValue>;
     set(key: string, value: JsonValue): Promise<void>;
     delete(key: string): Promise<void>;
-    sessionGet(sessionId: string, key: string): Promise<JsonValue | null>;
+    sessionGet(sessionId: string, key: string): Promise<JsonValue>;
     sessionSet(sessionId: string, key: string, value: JsonValue): Promise<void>;
   };
   connectors: {

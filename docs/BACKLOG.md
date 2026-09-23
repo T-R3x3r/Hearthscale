@@ -13,7 +13,9 @@ it is missing. Nothing here is scheduled.
   electron-builder `mac` block, the entitlements and the signing hook in
   `apps/desktop/scripts/after-pack.mjs` exist, but no runner builds, signs,
   notarises or enumerates a Mac artefact, and nothing has run on a Mac:
-  the daemon, the engines, the sandbox fence (`sandbox-exec`), the client.
+  the daemon, the engines, the sandbox fence (`sandbox-exec`), the client,
+  the launchd agent of `hearthd service`. `install-hearthd.sh` names a
+  macOS archive no leg builds.
 - **A macOS transcription engine.** whisper.cpp publishes no macOS binary
   in its releases (only an xcframework), so `engine-set.json` has no
   `darwin-arm64` whisper.cpp row; a Mac has speech but no transcription.
@@ -23,8 +25,9 @@ it is missing. Nothing here is scheduled.
   the device flow and the repository, issue and pull-request permissions.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
   which has no Vulkan device and no AppArmor: the Vulkan engine verdict, the
-  AppArmor unprivileged-userns trap on Ubuntu 24.04, and the Linux hardware
-  tier have not been seen on a real Linux desktop.
+  AppArmor unprivileged-userns trap on Ubuntu 24.04, the Linux hardware
+  tier and the systemd user unit of `hearthd service` have not been seen on
+  a real Linux desktop.
 - **The live deploy.** `deploy.yml` is dispatched by hand. The rebuilt site,
   the documentation, the marketplace's migrations (`0014` to `0017`) and the
   store's live pages have not been deployed since the site was rebuilt.
@@ -52,19 +55,10 @@ it is missing. Nothing here is scheduled.
   keeps warning against the dead router.
 - **Serving the engine on the local network.** Never as an open bind; the
   remote path is iroh with pairing.
-- **The headless install on a released build.** The archives, the
-  one-line installs and `hearthd service` are written and were verified
-  against a local feed and under WSL2; no published release carries
-  `hearthd-<os>-<arch>` yet, so the commands the download page prints
-  answer 404 until the first release built from this tree.
 - **`hearthd` on the PATH of a computer with the client.** The client
   package carries `hearthd.exe` beside the Server it starts, and nothing
   puts it on the user's PATH; the Windows installer puts only the
   client's `bin` folder, with `hearthscale`, there.
-- **The headless install on macOS and Linux, by hand.** The systemd user
-  unit and the launchd agent are written and unrun: no Linux desktop and
-  no Mac. `install-hearthd.sh` names a macOS archive the release does not
-  build yet.
 
 ### Platform and apps
 
@@ -92,10 +86,9 @@ it is missing. Nothing here is scheduled.
 - **Network for a local connector on macOS and Linux.** A stdio connector
   runs fenced to `config.endpoints`, which the install form cannot set, so
   one installed by hand reaches no network.
-- **Building an extension without the source checkout.** The SDK
-  packages and the `hearthscale` command are not published, the repository
-  is private, the installed `hearthscale` cannot build an app (esbuild is
-  not shipped), and an installed desktop refuses development links.
+- **Building an extension without the source checkout.** The installed
+  `hearthscale` cannot build an app (esbuild is not shipped), and an
+  installed desktop refuses development links.
 - **Evicting idle app-host forks; discarding idle browser tabs; the browser
   panel on `WebContentsView`.**
 - **A per-entry character count cached by entry id for the composer's

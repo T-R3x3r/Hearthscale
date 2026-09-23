@@ -335,17 +335,20 @@ export function AppPage({
           {(attached.length === 0 || unattachedRecommends.length > 0) && (
             <span className="hs-setrow hs-settings-note">
               {attached.length === 0 && 'Nothing attached. '}
-              {unattachedRecommends.map((c) => (
-                <span key={c}>
-                  {isInstalled(c)
-                    ? `${c} is worth attaching. `
-                    : offeredRecommends.includes(c)
-                      ? `${c} is worth attaching; the Marketplace installs it. `
-                      : `${c} is worth attaching; enable ${
-                          apps.find((a) => a.manifest.id === c)?.manifest.name ?? c
-                        } first. `}
-                </span>
-              ))}
+              {unattachedRecommends.map((c) => {
+                const publisher = apps.find((a) => a.manifest.publishes?.connector === c);
+                return (
+                  <span key={c}>
+                    {isInstalled(c)
+                      ? `${c} is worth attaching. `
+                      : offeredRecommends.includes(c)
+                        ? `${c} is worth attaching; the Marketplace installs it. `
+                        : publisher && publisher.state !== 'enabled'
+                          ? `${c} is worth attaching; enable ${publisher.manifest.name} first. `
+                          : `${c} is worth attaching; no app here or in the Marketplace provides it. `}
+                  </span>
+                );
+              })}
             </span>
           )}
           {attached.map((c) => {

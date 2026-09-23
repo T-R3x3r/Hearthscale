@@ -14,7 +14,7 @@ import type { EntryRow } from './registry.js';
  * `hearthscale pack` does and compares every file with the release's asset.
  * The run leaves its outcome as a file in that repository, which the api
  * reads on its poll: a match writes the listing's verified mark, a mismatch
- * a warning on the scan, and neither withholds anything.
+ * a warning on the scan and no mark, and neither withholds the release.
  */
 
 /** Whether the verify repository is reachable from this api. */
@@ -107,7 +107,9 @@ export function unverified(entry: MarketEntry | null): MarketEntry | null {
 
 /** Reads the outcome of every run in flight: a match becomes the entry's
  *  verified mark, with the source named where it is public; a mismatch
- *  becomes a warning on the version's scan. */
+ *  becomes a warning on the version's scan and takes any mark off. The
+ *  entry is written only where a mark comes off: any other write could
+ *  put back a version replaced since the read. */
 export async function readVerifications(): Promise<void> {
   const db = getDb();
   if (!db || !canVerify()) return;
@@ -142,9 +144,10 @@ export async function readVerifications(): Promise<void> {
           : `the build could not be verified from ${source}: ${outcome.reason}`,
       };
       await noteOnScan(row.id, tag, finding);
+      const cleared = unverified(entry);
       await db
         .update(marketEntry)
-        .set({ entry: unverified(entry), verifyTag: null })
+        .set({ ...(cleared !== entry && { entry: cleared }), verifyTag: null })
         .where(eq(marketEntry.id, row.id));
     } catch (e) {
       console.error(`[market] reading the verification of ${row.id}:`, e);

@@ -350,7 +350,7 @@ export async function startPlatform(options: PlatformOptions): Promise<PlatformH
     bus.subscribe((event) => {
       if (event.type !== 'connector/status') return;
       for (const binding of connectors.bindingsOf(event.connector)) {
-        apps.noticeConnectorChanged(binding.app, binding.connector);
+        apps.notice(binding.app, 'connector.changed', [binding.connector]);
       }
     });
     await installBundledApps(options.bundledDir, join(dataRoot, 'apps'));
