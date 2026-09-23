@@ -209,6 +209,14 @@ vision description prompt, cap of ten, 512-token limit, media types, the
 the model view sends pixels to a vision card and a fenced untrusted
 description to any other.
 
+A card's `contextTokens` is the window **one request** gets, never the
+pool: llama.cpp's router shares one `n_ctx` across its parallel slots (four
+by default), so the platform reads the per-slot window and the slot count
+from the Server and sizes compaction, the read caps, the listing budget and
+the image budget on that number; delegated children on the same card queue
+on its slots, so with one slot they run one at a time. Where the Server
+reports only the pool today, the contract must say which it means (O26).
+
 Changed: cards per kind with a role per kind (P5); `complete(app, request)`
 on the app's chosen card or the chat role only, streaming and cancellable,
 over the channel and the R-scoped route, counted against a per-app budget;
