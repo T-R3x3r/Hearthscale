@@ -28,7 +28,8 @@ src/
                grants, levels, the principals and scopes a route admits
   session/     the JSONL session store and its index, the prompt, the model
                view of a session, the turn runner with its tool loop, roots,
-               the asset store, recovery at boot
+               the asset store, compaction, the budgets of a session tree,
+               the children `delegate` starts, recovery at boot
   models/      the provider registry (this device's Server, paired Servers, Ollama,
                LM Studio, OpenAI-compatible endpoints), the cards per kind, one
                streaming completion, the jobs, the image describer
