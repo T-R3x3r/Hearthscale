@@ -1,0 +1,97 @@
+/**
+ * The `hearthscale` command: one entry for the daemon and the CLI.
+ * `serve` runs the daemon in the foreground; the commands that run alone
+ * read files or build packages; every other command is a client of the
+ * running daemon.
+ *
+ *   hearthscale serve [--data-root <dir>] [--port <n>]   run the daemon
+ *   hearthscale logs [app]                               follow the daemon's local log
+ *   hearthscale pack [dir]                               the release zips, the tag and the consent facts
+ */
+import { resolve } from 'node:path';
+import { startDaemon } from './boot/boot.ts';
+import { DataRootBusyError } from './boot/lock.ts';
+import { platformDataRoot } from './boot/paths.ts';
+import { logs } from './commands/logs.ts';
+import { packFolder } from './commands/pack.ts';
+
+const USAGE =
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] | logs [app] | pack [dir]>';
+
+/** `--name value` pairs and the positional words of a command line. */
+function parseArgs(argv: string[]): { flags: Map<string, string>; words: string[] } {
+  const flags = new Map<string, string>();
+  const words: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg.startsWith('--')) {
+      const value = argv[i + 1];
+      if (value === undefined || value.startsWith('--')) {
+        throw new Error(`${arg} needs a value`);
+      }
+      flags.set(arg.slice(2), value);
+      i++;
+    } else {
+      words.push(arg);
+    }
+  }
+  return { flags, words };
+}
+
+async function serve(argv: string[]): Promise<void> {
+  const { flags, words } = parseArgs(argv);
+  if (words.length > 0) throw new Error(USAGE);
+  const port = flags.has('port') ? Number(flags.get('port')) : 0;
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error(`--port ${flags.get('port')} is not a port`);
+  }
+  const dataRoot = flags.has('data-root') ? resolve(flags.get('data-root')!) : platformDataRoot();
+  let daemon;
+  try {
+    daemon = await startDaemon({ dataRoot, port });
+  } catch (error) {
+    if (error instanceof DataRootBusyError) {
+      console.error(`refused: ${error.message.slice('data-root-busy: '.length)}`);
+      process.exitCode = 1;
+      return;
+    }
+    throw error;
+  }
+  console.log(`hearthp listening on 127.0.0.1:${daemon.port}`);
+  console.log(`data root ${daemon.dataRoot}`);
+  const stop = () => {
+    console.log('closing');
+    void daemon.close().then(
+      () => process.exit(0),
+      (error: unknown) => {
+        console.error(error instanceof Error ? error.message : String(error));
+        process.exit(1);
+      },
+    );
+  };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  await new Promise<never>(() => {});
+}
+
+const [, , command, ...rest] = process.argv;
+
+try {
+  switch (command) {
+    case 'serve':
+      await serve(rest);
+      break;
+    case 'logs':
+      await logs(platformDataRoot(), rest[0]);
+      break;
+    case 'pack':
+      await packFolder(resolve(rest[0] ?? '.'));
+      break;
+    default:
+      console.log(USAGE);
+      process.exitCode = command ? 1 : 0;
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}

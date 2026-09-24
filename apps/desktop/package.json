@@ -6,11 +6,10 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "install-electron && pnpm --filter @hearthscale/ui build && pnpm --filter @hearthscale/schedules-ui build && node ../../tools/release/link-resources.mjs && electron-vite dev",
+    "dev": "install-electron && pnpm --filter @hearthscale/ui build && node ../../tools/release/link-resources.mjs && electron-vite dev",
     "build": "electron-vite build",
     "package": "node ../../tools/release/package.mjs",
-    "start": "electron-vite preview",
-    "typecheck": "tsc --noEmit"
+    "start": "electron-vite preview"
   },
   "build": {
     "appId": "com.hearthscale.client",
@@ -65,19 +64,8 @@
         "to": "inference"
       },
       {
-        "from": "../../packages/platform/host",
-        "to": "host"
-      },
-      {
         "from": "../../packages/ui/dist",
         "to": "ui"
-      },
-      {
-        "from": "../../bundled",
-        "to": "bundled",
-        "filter": [
-          "!*/ui/**"
-        ]
       },
       {
         "from": "../../node_modules/@number0",
@@ -177,7 +165,6 @@
   },
   "devDependencies": {
     "@hearthscale/contract": "workspace:*",
-    "@hearthscale/platform": "workspace:*",
     "@hearthscale/ui": "workspace:*",
     "@types/node": "^26.2.0",
     "@types/react": "^19.3.0",

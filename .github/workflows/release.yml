@@ -131,10 +131,6 @@ jobs:
 
       - run: pnpm --filter @hearthscale/ui build
 
-      # A bundled app's page is built from its `ui/` folder and is not
-      # checked in, and the client carries the built page.
-      - run: pnpm --filter @hearthscale/schedules-ui build
-
       - run: pnpm --filter hearthp build
 
       - run: pnpm --filter @hearthscale/desktop build
@@ -212,7 +208,6 @@ jobs:
               ;;
           esac
           for entry in icon.ico icon.png THIRD-PARTY-NOTICES.md themes fonts ui/ui.css \
-                       bundled/schedules/ui.js bundled/schedules/ui.css \
                        host/app-host.cjs host/iroh-endpoint.cjs node_modules/@number0/iroh \
                        app.asar.unpacked/hearthp/cli.mjs inference/catalog.json \
                        "${own[@]}"; do

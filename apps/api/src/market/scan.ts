@@ -4,12 +4,13 @@ import { unzipSync } from 'fflate';
 import {
   archiveFilter,
   checkThemeFiles,
-  consentedFacts,
+  consentFacts,
   isPlugin,
-  parseAppManifest,
+  packageProblems,
+  parseManifest,
   parseThemeManifest,
   perScheme,
-  type AppManifest,
+  type Manifest,
   type MarketPackageEntry,
   type MarketThemeEntry,
   type Schemed,
@@ -20,8 +21,9 @@ import { folderAt, rawAddress, type GitHubRelease, type GitHubRepo } from './git
 
 /**
  * The scan: one zip of a release, read as the built code the machine will
- * run, against the archive rules, the manifest, the imports it may take, the
- * code it may not run, the hosts it discloses, concealment, and the pictures
+ * run, against the archive rules, the manifest, the files it names, the
+ * imports it may take, the code it may not run, the hosts its environment
+ * allows, concealment, and the pictures
  * and text beside it in the repository at the tag — in the package's own
  * folder where the repository holds several. An error withholds the version;
  * a warning is shown and lets it through. Nothing a publisher wrote is
@@ -206,11 +208,9 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
     kind: isPlugin(manifest) ? ('plugin' as const) : ('app' as const),
   };
 
+  for (const problem of packageProblems(manifest, files)) f.error('manifest', problem);
   if (files['backend.js']) checkBackend(f, text('backend.js'), manifest);
   if (files['ui.js']) checkUi(f, text('ui.js'), manifest);
-  if (!files['backend.js'] && !files['ui.js']) {
-    f.error('imports', 'the archive holds neither backend.js nor ui.js');
-  }
 
   if (manifest.icon === undefined) {
     f.error('pictures', 'the manifest names no icon; a listing needs one');
@@ -227,7 +227,7 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   const pictures = await readPictures(f, repo, tag, folder, manifest.icon ?? null);
 
   if (f.failed) return { findings: f.list, passed: false, named, entry: null };
-  const facts = consentedFacts(manifest);
+  const facts = await consentFacts(manifest, files);
   f.pass('manifest', `${facts.length} consent facts`);
   return {
     findings: f.list,
@@ -239,7 +239,7 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
       name: manifest.name,
       version: manifest.version,
       api: manifest.api,
-      description: manifest.description!,
+      description: manifest.description,
       categories: manifest.categories!,
       payment: manifest.payment!,
       author: manifest.author ?? repo.owner.login,
@@ -250,10 +250,10 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   };
 }
 
-function readApp(f: Findings, json: string, tag: string): AppManifest | null {
-  let manifest: AppManifest;
+function readApp(f: Findings, json: string, tag: string): Manifest | null {
+  let manifest: Manifest;
   try {
-    manifest = parseAppManifest(JSON.parse(json));
+    manifest = parseManifest(JSON.parse(json));
   } catch (e) {
     f.error('manifest', e instanceof Error ? e.message : String(e), 'app.json');
     return null;
@@ -265,7 +265,6 @@ function readApp(f: Findings, json: string, tag: string): AppManifest | null {
       'app.json',
     );
   }
-  if (!manifest.description) f.error('manifest', 'a listing needs a "description"', 'app.json');
   if (!manifest.categories) f.error('manifest', 'a listing needs "categories"', 'app.json');
   if (!manifest.payment) f.error('manifest', 'a listing needs "payment"', 'app.json');
   if (!manifest.license) f.error('manifest', 'a listing needs "license"', 'app.json');
@@ -295,7 +294,7 @@ function readTheme(f: Findings, json: string, tag: string): ThemeManifest | null
 const NODE_MODULES = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 
 /** What `backend.js` may require: the app SDK and Node's own modules. */
-function checkBackend(f: Findings, code: string, manifest: AppManifest): void {
+function checkBackend(f: Findings, code: string, manifest: Manifest): void {
   const file = 'backend.js';
   let outside = 0;
   for (const m of code.matchAll(/\brequire\(\s*(['"])([^'"]+)\1\s*\)/g)) {
@@ -314,7 +313,7 @@ function checkBackend(f: Findings, code: string, manifest: AppManifest): void {
 }
 
 /** What `ui.js` may import: nothing outside the archive. */
-function checkUi(f: Findings, code: string, manifest: AppManifest): void {
+function checkUi(f: Findings, code: string, manifest: Manifest): void {
   const file = 'ui.js';
   const imports =
     /\b(?:import|export)\b[^'";]*?\bfrom\s*(['"])([^'"]+)\1|\bimport\s*(['"])([^'"]+)\3/g;
@@ -333,7 +332,7 @@ function checkUi(f: Findings, code: string, manifest: AppManifest): void {
 }
 
 /** Dynamic code, the network, and concealment, over one bundle. */
-function checkCode(f: Findings, code: string, file: string, manifest: AppManifest): void {
+function checkCode(f: Findings, code: string, file: string, manifest: Manifest): void {
   const dynamic: [RegExp, string][] = [
     [/\beval\s*\(/g, 'calls eval'],
     [/\bnew\s+Function\s*\(/g, 'builds a function from a string'],
@@ -362,7 +361,7 @@ function checkCode(f: Findings, code: string, file: string, manifest: AppManifes
     }
   }
 
-  const disclosed = manifest.disclosures.network;
+  const disclosed = manifest.environment?.network ?? [];
   const named = new Map<string, number>();
   for (const m of code.matchAll(/\b(?:https?|wss?):\/\/([a-z0-9.-]+)(?::\d+)?/gi)) {
     const host = m[1]!.toLowerCase();
@@ -371,12 +370,12 @@ function checkCode(f: Findings, code: string, file: string, manifest: AppManifes
   }
   for (const [host, line] of named) {
     if (!discloses(disclosed, host)) {
-      f.error('network', `names ${host}, which "disclosures.network" does not list`, file, line);
+      f.error('network', `names ${host}, which "environment.network" does not list`, file, line);
     }
   }
   for (const pattern of disclosed) {
     if (![...named.keys()].some((host) => discloses([pattern], host))) {
-      f.warning('network', `discloses ${pattern}, which ${file} never names`, file);
+      f.warning('network', `allows ${pattern}, which ${file} never names`, file);
     }
   }
   if (named.size > 0 && ![...named.keys()].some((h) => !discloses(disclosed, h))) {
@@ -384,11 +383,11 @@ function checkCode(f: Findings, code: string, file: string, manifest: AppManifes
   }
 }
 
-/** Whether a disclosure pattern — a host, or `*.` and a domain — covers a
- *  host the code names. */
+/** Whether an allowed host — a host with an optional port, or `*.` and a
+ *  domain — covers a host the code names. */
 function discloses(patterns: string[], host: string): boolean {
   return patterns.some((p) => {
-    const pattern = p.toLowerCase();
+    const pattern = p.toLowerCase().replace(/:\d+$/, '');
     return pattern.startsWith('*.')
       ? host === pattern.slice(2) || host.endsWith(pattern.slice(1))
       : host === pattern;

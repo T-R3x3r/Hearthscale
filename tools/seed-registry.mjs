@@ -1,4 +1,4 @@
-// Writes `bundled/registry.json`, the catalogue a first run browses before
+// Writes `apps/hearthp/data/registry.json`, the catalogue a first run browses before
 // it has fetched one, from the live catalogue: the entries named on the
 // command line, with each icon fetched and inlined as a `data:` URL so a
 // machine with no network still draws the cards.
@@ -39,6 +39,6 @@ for (const id of args) {
   const entry = entries.find((e) => e.id === id);
   seed.push(entry.kind === 'connector' ? entry : { ...entry, icon: await inlineIcon(entry.icon) });
 }
-const file = fileURLToPath(new URL('../bundled/registry.json', import.meta.url));
+const file = fileURLToPath(new URL('../apps/hearthp/data/registry.json', import.meta.url));
 writeFileSync(file, `${JSON.stringify({ entries: seed }, null, 2)}\n`);
 console.log(`wrote ${seed.length} entries to ${file}`);

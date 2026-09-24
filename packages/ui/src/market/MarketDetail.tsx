@@ -395,9 +395,7 @@ export function information(entry: MarketEntry): { label: string; value: string;
       { label: 'Transport', value: t.kind },
       t.kind === 'http'
         ? { label: 'URL', value: t.url }
-        : t.kind === 'stdio'
-          ? { label: 'Runs', value: `${t.command} ${(t.args ?? []).join(' ')}`.trim() }
-          : { label: 'App', value: t.app },
+        : { label: 'Runs', value: `${t.command} ${(t.args ?? []).join(' ')}`.trim() },
       ...(entry.config.scope ? [{ label: 'Scope', value: entry.config.scope }] : []),
     ];
   }

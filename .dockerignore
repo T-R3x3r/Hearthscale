@@ -10,7 +10,6 @@ docs
 # hundreds of megabytes to the build context on every web deploy.
 apps/desktop
 apps/inference
-bundled
 examples
 tools
 .design-sync

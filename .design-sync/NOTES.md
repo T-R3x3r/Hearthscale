@@ -23,8 +23,8 @@ One intentional drift: the app's header and modal-close buttons are 32px and
 pixel-identical.
 
 **Consumption status (2026-09-17):** `apps/desktop`, the Server dashboard
-(`apps/inference/shell/ui`), the installer window (`apps/installer/ui`) and the
-Schedules page (`bundled/schedules/ui`) import `@hearthscale/ui`; `apps/api`
+(`apps/inference/shell/ui`) and the installer window (`apps/installer/ui`)
+import `@hearthscale/ui`; `apps/api`
 renders its link page from `@hearthscale/ui/server`. The site and the web app
 are deleted for a redesign from a clean sheet; the components only the site
 rendered (`ChatBubble`, `HearthAvatar` and its rig, `StatusDot`, `MenuGlyph`,

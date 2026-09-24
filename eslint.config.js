@@ -11,8 +11,6 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/target/**',
-      // A bundled app's page, built by Vite beside its manifest.
-      'bundled/*/ui.js',
       // electron-vite's build output and the client's staged resources tree
       // (links to built output and copied programs, filled by
       // tools/release/stage-resources.mjs).
@@ -36,9 +34,9 @@ export default tseslint.config(
     },
   },
   {
-    // App backend halves and the forked app host: plain CommonJS that Node
-    // loads directly — no bundler, no TypeScript.
-    files: ['bundled/*/backend.js', 'packages/platform/host/*.cjs'],
+    // The forked app host and the iroh worker: plain CommonJS entries that
+    // Node loads directly, outside the daemon's bundle.
+    files: ['apps/hearthp/host/*.cjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'commonjs',
@@ -46,15 +44,6 @@ export default tseslint.config(
     },
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
-    },
-  },
-  {
-    // App client halves: ES modules a realm document imports.
-    files: ['bundled/*/ui.js'],
-    languageOptions: {
-      ecmaVersion: 2022,
-      sourceType: 'module',
-      globals: { ...globals.browser },
     },
   },
   {
