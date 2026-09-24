@@ -1,7 +1,7 @@
 /**
- * The content-addressed asset store: bytes under `<data>/assets/<sha256>`
- * and the authoritative registry `<data>/assets.db` beside them, with one
- * reference per owner. The core is the sole writer. Publication writes
+ * The content-addressed asset store: bytes under `<data>/assets/<xx>/<sha256>`,
+ * fanned out by the hash's first two characters, and the authoritative
+ * registry `<data>/assets.db` beside them, with one reference per owner. The core is the sole writer. Publication writes
  * bytes to a partial file, hashes while writing, fsyncs, renames into
  * place, and commits the row and the first reference in one transaction
  * before it answers. Cleanup runs at boot and after a release that leaves
@@ -64,7 +64,21 @@ export class AssetStore {
 
   /** The path of an asset's bytes. */
   path(id: string): string {
-    return join(this.dir, id);
+    return join(this.dir, id.slice(0, 2), id);
+  }
+
+  /** Every asset the registry holds, for the person-run check. */
+  all(): Asset[] {
+    const rows = this.db.prepare(`SELECT id FROM assets`).all() as { id: string }[];
+    return rows.map((r) => this.get(r.id)!);
+  }
+
+  /** The assets an owner holds a reference to. */
+  ownedBy(owner: AssetOwner): Asset[] {
+    const rows = this.db
+      .prepare(`SELECT asset_id FROM asset_refs WHERE owner_kind = ? AND owner_id = ?`)
+      .all(owner.kind, owner.id) as { asset_id: string }[];
+    return rows.map((r) => this.get(r.asset_id)!);
   }
 
   get(id: string): Asset | null {
@@ -138,6 +152,7 @@ export class AssetStore {
         } finally {
           await handle.close();
         }
+        await mkdir(join(this.dir, id.slice(0, 2)), { recursive: true });
         await rename(partial, this.path(id));
       }
       this.db.exec('BEGIN');
@@ -202,9 +217,12 @@ export class AssetStore {
       await rm(this.path(id), { force: true });
       this.db.prepare(`DELETE FROM assets WHERE id = ?`).run(id);
     }
-    for (const name of await readdir(this.dir)) {
-      if (!SHA256.test(name)) continue;
-      if (!this.get(name)) await rm(this.path(name), { force: true });
+    for (const shard of await readdir(this.dir)) {
+      if (!/^[0-9a-f]{2}$/.test(shard)) continue;
+      for (const name of await readdir(join(this.dir, shard))) {
+        if (!SHA256.test(name) || this.get(name)) continue;
+        await rm(join(this.dir, shard, name), { force: true });
+      }
     }
     for (const name of await readdir(join(this.dir, '.partial'))) {
       const file = join(this.dir, '.partial', name);

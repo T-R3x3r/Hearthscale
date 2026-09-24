@@ -19,6 +19,9 @@ export type PlatformEvent =
   | { type: 'app.changed'; id: string; state: AppState; available: boolean; reason?: string }
   | { type: 'grant.changed' }
   | { type: 'level.changed' }
+  /** An ask outside any session opened or closed; a window re-reads
+   *  `GET /asks`. */
+  | { type: 'ask.changed' }
   | { type: 'provider.changed'; provider: string }
   | {
       type: 'model.residency';

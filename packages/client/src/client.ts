@@ -8,8 +8,11 @@ import type {
   AppRecord,
   Ask,
   AskAnswer,
+  Asset,
   AttachedHello,
   AuthorityEntry,
+  FsListing,
+  FsRead,
   CompletionDelta,
   CompletionRequest,
   Entry,
@@ -28,7 +31,13 @@ import type {
   SessionEvent,
   SessionRoot,
   SurfaceAttachment,
+  TerminalFrame,
+  TerminalSnapshot,
   UserPart,
+  VcsDiff,
+  VcsDiffQuery,
+  VcsRefs,
+  VcsRepo,
 } from '@hearthscale/contract';
 import { checkAnswer, httpTransport, sseFrames, type Transport } from './transport.ts';
 
@@ -99,6 +108,42 @@ export interface Client {
   sandbox: {
     /** The one elevated step on Windows. */
     setup(): Promise<{ cancelled: boolean; status: string }>;
+  };
+  assets: {
+    /** Uploads bytes into a session; the answer is the asset. */
+    upload(session: string, name: string, mediaType: string, bytes: Uint8Array): Promise<Asset>;
+    /** The bytes of an asset a reference keeps. */
+    bytes(id: string, signal: AbortSignal): Promise<Uint8Array>;
+  };
+  fs: {
+    list(path?: string): Promise<FsListing>;
+    /** The head of a file, for the window of an app; a refusal raises a
+     *  card the retry succeeds after. */
+    read(path: string, app: string): Promise<FsRead>;
+    find(
+      session: string,
+      q: string,
+      limit?: number,
+    ): Promise<{ entries: { path: string; dir: boolean }[]; truncated: boolean }>;
+  };
+  vcs: {
+    repo(path: string, app: string): Promise<VcsRepo | null>;
+    refs(root: string, app: string): Promise<VcsRefs>;
+    diff(query: VcsDiffQuery, app: string): Promise<VcsDiff>;
+  };
+  terminals: {
+    open(body: {
+      id: string;
+      app: string;
+      cwd: string;
+      cols: number;
+      rows: number;
+    }): Promise<TerminalSnapshot>;
+    /** The snapshot, then the output, then the exit; ends when the signal aborts. */
+    stream(id: string, signal: AbortSignal): AsyncIterable<TerminalFrame>;
+    write(id: string, data: string): Promise<void>;
+    resize(id: string, cols: number, rows: number): Promise<void>;
+    close(id: string): Promise<void>;
   };
   models: {
     list(): Promise<ModelsAnswer>;
@@ -201,6 +246,67 @@ export function connect(
     },
     sandbox: {
       setup: () => call('POST', '/sandbox/setup'),
+    },
+    assets: {
+      upload: async (session, name, mediaType, bytes) => {
+        const path = `/assets${query({ session, name })}`;
+        const answer = await transport.upload(path, bytes, mediaType);
+        checkAnswer(answer, path);
+        return answer.body as Asset;
+      },
+      bytes: async (id, signal) => {
+        const body = await transport.stream('GET', `/assets/${id}`, undefined, signal);
+        const chunks: Uint8Array[] = [];
+        const reader = body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+        }
+        const out = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+        let at = 0;
+        for (const chunk of chunks) {
+          out.set(chunk, at);
+          at += chunk.byteLength;
+        }
+        return out;
+      },
+    },
+    fs: {
+      list: (path) => call('GET', `/fs/list${query({ path })}`),
+      read: (path, app) => call('GET', `/fs/read${query({ path, app })}`),
+      find: (session, q, limit) => call('GET', `/fs/find${query({ session, q, limit })}`),
+    },
+    vcs: {
+      repo: async (path, app) => {
+        const answer = await transport.request('GET', `/vcs/repo${query({ path, app })}`);
+        if (answer.status === 404) return null;
+        checkAnswer(answer, '/vcs/repo');
+        return answer.body as VcsRepo;
+      },
+      refs: (root, app) => call('GET', `/vcs/refs${query({ root, app })}`),
+      diff: (q, app) => {
+        const search = new URLSearchParams({ root: q.root, scope: q.scope, app });
+        if (q.base) search.set('base', q.base);
+        for (const path of q.paths ?? []) search.append('paths', path);
+        return call('GET', `/vcs/diff?${search.toString()}`);
+      },
+    },
+    terminals: {
+      open: (body) => call('POST', '/terminals', body),
+      stream: async function* (id, signal) {
+        const body = await transport.stream('GET', `/terminals/${id}/stream`, undefined, signal);
+        yield* sseFrames<TerminalFrame>(body, signal);
+      },
+      write: async (id, data) => {
+        await call('POST', `/terminals/${id}/write`, { data });
+      },
+      resize: async (id, cols, rows) => {
+        await call('POST', `/terminals/${id}/resize`, { cols, rows });
+      },
+      close: async (id) => {
+        await call('DELETE', `/terminals/${id}`);
+      },
     },
     models: {
       list: () => call('GET', '/models'),

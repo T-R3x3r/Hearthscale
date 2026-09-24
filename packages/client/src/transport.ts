@@ -17,6 +17,8 @@ export interface Answer {
 }
 
 export interface Transport {
+  /** One request whose body is bytes, for an upload. */
+  upload(path: string, bytes: Uint8Array, mediaType: string): Promise<Answer>;
   request(method: string, path: string, body?: unknown): Promise<Answer>;
   /** The answer's bytes as they arrive; a refusal throws `ClientError`. */
   stream(
@@ -91,6 +93,18 @@ export function httpTransport(url: string, token: string): Transport {
         throw new ClientError('refused', `${path} answered no body`, res.status, {});
       }
       return res.body;
+    },
+    async upload(path, bytes, mediaType) {
+      const res = await fetch(`${url}${path}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': mediaType },
+        body: bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength,
+        ) as ArrayBuffer,
+      });
+      const text = await res.text();
+      return { status: res.status, body: parseJson(text), text };
     },
   };
 }

@@ -185,7 +185,18 @@ export {
 
 export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
 export { Chat, type ChatProps, type ChatSource } from './chat/Chat.js';
-export { Composer, type ComposerProps } from './chat/Composer.js';
+export { Composer, type ComposerAttachment, type ComposerProps } from './chat/Composer.js';
+export { Panel, type PanelProps } from './panel/Panel.js';
+export {
+  PANEL_DEFAULT,
+  newTabId,
+  type DiffSource,
+  type PanelKind,
+  type PanelRefusal,
+  type PanelSource,
+  type PanelState,
+  type PanelTab,
+} from './panel/types.js';
 export { Markdown } from './chat/markdown.js';
 export {
   SettingsTabs,

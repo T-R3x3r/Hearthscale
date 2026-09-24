@@ -1,8 +1,9 @@
 /**
  * The `read` tool: a file's lines, each prefixed with its number, under a
- * cap that scales to the window; a folder's entries; a PDF page by page.
- * A NUL anywhere marks a file as binary, checked after the PDF magic,
- * because a document can carry pages of ASCII before its first stream.
+ * cap that scales to the window; a folder's entries; a PDF page by page;
+ * an attachment by its asset id. A NUL anywhere marks a file as binary,
+ * checked after the PDF magic, because a document can carry pages of
+ * ASCII before its first stream.
  */
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { extname } from 'node:path';
@@ -46,35 +47,89 @@ async function readPdf(bytes: Buffer, pages: string | undefined, cap: number): P
   return out;
 }
 
+/** The lines of a file's bytes, or its pages for a PDF, under the cap. */
+async function readBytes(
+  bytes: Buffer,
+  name: string,
+  args: Record<string, unknown>,
+  cap: number,
+): Promise<string> {
+  if (extname(name).toLowerCase() === '.pdf' || bytes.subarray(0, 1024).includes(PDF_MAGIC)) {
+    return readPdf(bytes, args.pages === undefined ? undefined : String(args.pages), cap);
+  }
+  if (bytes.includes(0)) throw new Error(`${name} is a binary file`);
+
+  const lines = new TextDecoder().decode(bytes).split(/\r?\n/);
+  // A file that ends with a newline has no empty last line.
+  if (lines.length > 1 && lines.at(-1) === '') lines.pop();
+  const offset = numberArg(args, 'offset');
+  const limit = numberArg(args, 'limit');
+  const start = offset ? Math.max(0, Math.floor(offset) - 1) : 0;
+  if (start >= lines.length) {
+    throw new Error(`offset ${offset} is beyond the end of the file (${lines.length} lines)`);
+  }
+  const wanted =
+    limit === undefined ? lines.length : Math.min(start + Math.floor(limit), lines.length);
+  const shown: string[] = [];
+  let size = 0;
+  let end = start;
+  for (; end < wanted; end++) {
+    let line = lines[end]!;
+    if (line.length > LINE_CAP) {
+      line = `${line.slice(0, LINE_CAP)} […cut: ${line.length - LINE_CAP} more characters on this line]`;
+    }
+    size += Buffer.byteLength(line) + String(end + 1).length + 2;
+    if (size > cap && shown.length > 0) break;
+    shown.push(line);
+  }
+  let out = numbered(shown, start + 1);
+  if (end < lines.length) {
+    out += `\n\n[Showing lines ${start + 1}-${end} of ${lines.length}. Use offset=${end + 1} to continue.]`;
+  }
+  return out;
+}
+
 export const readTool: CoreTool = {
   definition: {
     name: 'read',
     description:
-      'Reads a file as numbered lines (N|text), or lists a folder. Output stops at a cap and says how to continue with offset; a PDF is read page by page with pages="3-5". Use find or grep to locate a file first.',
+      'Reads a file as numbered lines (N|text), or lists a folder, or reads an attachment by its asset id. Output stops at a cap and says how to continue with offset; a PDF is read page by page with pages="3-5". Use find or grep to locate a file first.',
     parameters: {
       type: 'object',
       properties: {
         root: { type: 'string', description: 'The root handle the path is inside' },
         path: { type: 'string', description: 'The path inside the root; "" for the root itself' },
+        asset: {
+          type: 'string',
+          description: 'An attachment’s asset id, instead of root and path',
+        },
         offset: { type: 'number', description: 'The first line to read (1-based)' },
         limit: { type: 'number', description: 'How many lines to read' },
         pages: { type: 'string', description: 'For a PDF: a page or a range, such as "2-4"' },
       },
-      required: ['root', 'path'],
+      required: [],
     },
   },
   mutating: false,
   outbound: false,
   target: (args, roots) =>
-    resolveIn(roots, stringArg(args, 'root'), stringArg(args, 'path', false)),
+    typeof args.asset === 'string' && args.asset
+      ? null
+      : resolveIn(roots, stringArg(args, 'root'), stringArg(args, 'path', false)),
   async body(args, run) {
+    const cap = outputCap(run.contextTokens);
+    if (typeof args.asset === 'string' && args.asset) {
+      const held = await run.readAsset(args.asset);
+      if (!held)
+        throw new Error(`this session holds no attachment with the asset id ${args.asset}`);
+      return text(await readBytes(held.bytes, held.name ?? args.asset, args, cap));
+    }
     const resolved = resolveForBody(
       run.roots,
       stringArg(args, 'root'),
       stringArg(args, 'path', false),
     );
     const target = resolved.path;
-    const cap = outputCap(run.contextTokens);
     const info = await stat(target);
     if (info.isDirectory()) {
       // A protected folder the ladder let through lists its own entries;
@@ -89,43 +144,6 @@ export const readTool: CoreTool = {
     }
     const bytes = await readFile(target);
     run.markRead(target);
-    if (extname(target).toLowerCase() === '.pdf' || bytes.subarray(0, 1024).includes(PDF_MAGIC)) {
-      return text(
-        await readPdf(bytes, args.pages === undefined ? undefined : String(args.pages), cap),
-      );
-    }
-    if (bytes.includes(0)) throw new Error(`${target} is a binary file`);
-
-    const lines = bytes
-      .toString('utf8')
-      .replace(/^\uFEFF/, '')
-      .split(/\r?\n/);
-    // A file that ends with a newline has no empty last line.
-    if (lines.length > 1 && lines.at(-1) === '') lines.pop();
-    const offset = numberArg(args, 'offset');
-    const limit = numberArg(args, 'limit');
-    const start = offset ? Math.max(0, Math.floor(offset) - 1) : 0;
-    if (start >= lines.length) {
-      throw new Error(`offset ${offset} is beyond the end of the file (${lines.length} lines)`);
-    }
-    const wanted =
-      limit === undefined ? lines.length : Math.min(start + Math.floor(limit), lines.length);
-    const shown: string[] = [];
-    let size = 0;
-    let end = start;
-    for (; end < wanted; end++) {
-      let line = lines[end]!;
-      if (line.length > LINE_CAP) {
-        line = `${line.slice(0, LINE_CAP)} […cut: ${line.length - LINE_CAP} more characters on this line]`;
-      }
-      size += Buffer.byteLength(line) + String(end + 1).length + 2;
-      if (size > cap && shown.length > 0) break;
-      shown.push(line);
-    }
-    let out = numbered(shown, start + 1);
-    if (end < lines.length) {
-      out += `\n\n[Showing lines ${start + 1}-${end} of ${lines.length}. Use offset=${end + 1} to continue.]`;
-    }
-    return text(out);
+    return text(await readBytes(bytes, target, args, cap));
   },
 };

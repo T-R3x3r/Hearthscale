@@ -18,6 +18,7 @@
  * resumes at its batch when every dispatched call has a result.
  */
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import type {
   AgentDefinition,
   AgentPart,
@@ -840,6 +841,20 @@ export class TurnRunner {
           name,
         );
         return { kind: 'asset', asset: asset.id, mediaType, name };
+      },
+      readAsset: async (id) => {
+        const { assets } = this.options;
+        if (!assets.held(id, { kind: 'session', id: sessionId })) return null;
+        const asset = assets.get(id);
+        if (!asset) return null;
+        const reference = asset.references.find(
+          (r) => r.owner.kind === 'session' && r.owner.id === sessionId,
+        );
+        return {
+          bytes: await readFile(assets.path(id)),
+          mediaType: asset.mediaType,
+          ...(reference?.name && { name: reference.name }),
+        };
       },
       hasRead: (path) => state.readPaths.has(pathKey(path)) || turnRead.has(pathKey(path)),
       markRead: (path) => {

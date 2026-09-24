@@ -15,6 +15,7 @@ hearthscale chat <text>                              one turn on a fresh session
 hearthscale logs [app]                               follow the daemon's local log
 hearthscale pack [dir]                               the release zips, the tag and the consent facts
 hearthscale sandbox status|setup                     the fence's probe; the one elevated step
+hearthscale fsck                                     check and repair a data root while no daemon runs it
 ```
 
 ```
@@ -31,7 +32,10 @@ src/
   env/         sandboxed runs and the fence over the sandbox runtime
   tools/       the core tools: read, write, edit, find, grep, bash
   consent/     the ladder, the judge, the reviewer and the durable asks
-  surfaces/    the HTTP server and its route files
+  surfaces/    the HTTP server and its route files: sessions, models, apps,
+               the authority (asks, grants, levels, the sandbox setup), the
+               assets, and the files, repositories and terminals a window's
+               panel reads
   commands/    the CLI commands
 ```
 
@@ -73,4 +77,14 @@ the TypeScript source through tsx.
   in `boot/paths.ts` is that list.
 - Every attachment lives while its event stream is open; a client that
   registers and never opens the stream is ended after the 10 s grace, and
-  its token answers `unauthorized` from then.
+  its token answers `unauthorized` from then. A terminal belongs to the
+  attachment that opened it and closes with it; every other attachment
+  gets `terminal.bound` on its routes.
+- Assets are content-addressed under `assets/<xx>/<sha256>` with their rows
+  and references in `assets.db`; a session's delete releases every
+  reference it holds, and the bytes go with the last reference. The bytes
+  are written before the row, so a crash between the two leaves a file
+  with no row, which `fsck` reports and the boot's sweep removes.
+- `fsck` refuses to run while a daemon holds the root's lock; it rebuilds
+  `index.db` from the session folders, so references, which live in
+  `assets.db`, survive the rebuild.

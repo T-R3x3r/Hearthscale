@@ -2,11 +2,12 @@
  * The `write` tool: an atomic write with parent creation. A file that
  * exists keeps its byte-order mark and its line ending, and is overwritten
  * only when the session has read it, so a model never replaces what it
- * has not seen.
+ * has not seen. A written picture is also kept as an asset, so the chat
+ * renders it.
  */
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { resolveForBody, resolveIn } from '../session/roots.ts';
 import { detectLineEnding, restoreLineEndings, stripBom } from './edit-match.ts';
 import { stringArg, text, type CoreTool } from './types.ts';
@@ -16,6 +17,25 @@ export async function atomicWrite(target: string, data: string | Buffer): Promis
   const temp = join(dirname(target), `.${basename(target)}.${randomBytes(4).toString('hex')}.tmp`);
   await writeFile(temp, data);
   await rename(temp, target);
+}
+
+/** The media type of a picture, by its extension; null for anything else. */
+export function imageMediaType(path: string): string | null {
+  switch (extname(path).toLowerCase()) {
+    case '.png':
+      return 'image/png';
+    case '.jpg':
+    case '.jpeg':
+      return 'image/jpeg';
+    case '.gif':
+      return 'image/gif';
+    case '.webp':
+      return 'image/webp';
+    case '.svg':
+      return 'image/svg+xml';
+    default:
+      return null;
+  }
 }
 
 export const writeTool: CoreTool = {
@@ -59,6 +79,9 @@ export const writeTool: CoreTool = {
     await atomicWrite(target, data);
     run.wrote(target);
     run.markRead(target);
-    return text(`Wrote ${Buffer.byteLength(data)} bytes to ${target}`);
+    const mediaType = imageMediaType(target);
+    const answer = text(`Wrote ${Buffer.byteLength(data)} bytes to ${target}`);
+    if (mediaType) answer.push(await run.spill(Buffer.from(data), basename(target), mediaType));
+    return answer;
   },
 };

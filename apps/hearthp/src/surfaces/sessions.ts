@@ -18,6 +18,7 @@ import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import { folderHandle, type Roots } from '../session/roots.ts';
+import type { AssetStore } from '../session/assets.ts';
 import { Refusal, scoped, type Variables } from '../authority/principals.ts';
 import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
 import type { ModelRegistry } from '../models/registry.ts';
@@ -37,22 +38,41 @@ export interface SessionRoutesOptions {
   grants: GrantStore;
   authority: AuthorityLog;
   roots: Roots;
+  assets: AssetStore;
 }
 
-/** The text parts of a posted message, checked. */
-function checkParts(value: unknown): UserPart[] {
+/** The parts of a posted message, checked: text, and attachments the
+ *  session holds a reference to. */
+function checkParts(value: unknown, session: string, assets: AssetStore): UserPart[] {
   if (!Array.isArray(value) || value.length === 0)
     throw new Refusal('invalid', 'parts is required');
   const parts: UserPart[] = [];
-  for (const part of value as { kind?: unknown; text?: unknown }[]) {
+  for (const part of value as {
+    kind?: unknown;
+    text?: unknown;
+    asset?: unknown;
+    name?: unknown;
+  }[]) {
     if (part?.kind === 'text' && typeof part.text === 'string') {
       parts.push({ kind: 'text', text: part.text });
       continue;
     }
-    throw new Refusal('invalid', 'a part is { kind: "text", text }');
+    if (part?.kind === 'asset' && typeof part.asset === 'string') {
+      const asset = assets.get(part.asset);
+      if (!asset || !assets.held(part.asset, { kind: 'session', id: session })) {
+        throw new Refusal('invalid', `this session holds no attachment ${part.asset}`);
+      }
+      const name = typeof part.name === 'string' && part.name ? part.name : part.asset.slice(0, 8);
+      parts.push({ kind: 'asset', asset: part.asset, name, mediaType: asset.mediaType });
+      continue;
+    }
+    throw new Refusal(
+      'invalid',
+      'a part is { kind: "text", text } or { kind: "asset", asset, name }',
+    );
   }
-  if (!parts.some((p) => p.kind === 'text' && p.text.trim())) {
-    throw new Refusal('invalid', 'the message has no text');
+  if (!parts.some((p) => (p.kind === 'text' && p.text.trim()) || p.kind === 'asset')) {
+    throw new Refusal('invalid', 'the message has no text and no attachment');
   }
   return parts;
 }
@@ -67,6 +87,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   const removeSession = async (id: string): Promise<void> => {
     await turns.stop(id);
     await store.delete(id);
+    await options.assets.releaseAll({ kind: 'session', id });
     bus.emit({ type: 'session.deleted', id });
   };
 
@@ -108,7 +129,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     }
     bus.emit({ type: 'session.changed', session: id });
     if (body.message !== undefined) {
-      const parts = checkParts((body.message as { parts?: unknown })?.parts);
+      const parts = checkParts((body.message as { parts?: unknown })?.parts, id, options.assets);
       await turns.post(id, { parts, by, origin: 'user' });
     }
     return c.json(store.summary(id), 201);
@@ -170,7 +191,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     }
     if (event.type !== 'user.message')
       throw new Refusal('invalid', 'the event is user.message or user.interrupt');
-    const parts = checkParts(event.parts);
+    const parts = checkParts(event.parts, id, options.assets);
     const agent = apps.agentOf(summary.app);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) {

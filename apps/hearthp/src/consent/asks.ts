@@ -105,6 +105,27 @@ export class Asks {
     return this.wait(ask, input.origin, input.signal);
   }
 
+  /** Opens an ask that belongs to no session: a surface's own click on a
+   *  file or a folder outside every root. It lives in memory only, so a
+   *  restart drops it, and windows learn of it through `ask.changed`. */
+  askOutside(
+    input: Omit<OpenAskInput, 'session' | 'turn' | 'callId' | 'origin' | 'signal'>,
+  ): Promise<AskResolution> {
+    const now = Date.now();
+    const ask: Ask = {
+      id: randomUUID(),
+      kind: input.kind,
+      principal: input.principal,
+      chain: input.chain,
+      facts: input.facts,
+      options: input.options,
+      openedAt: new Date(now).toISOString(),
+      deadline: new Date(now + ASK_DEADLINE_MS).toISOString(),
+    };
+    this.options.bus.emit({ type: 'ask.changed' });
+    return this.wait(ask, 'user', new AbortController().signal);
+  }
+
   /** Registers an ask the log holds open after a restart and parks the
    *  caller on it; a deadline already past expires it at once. */
   restore(ask: Ask, origin: Origin, signal: AbortSignal): Promise<AskResolution> {
@@ -193,7 +214,12 @@ export class Asks {
   }
 
   private async finish(held: OpenAsk, resolution: AskResolution): Promise<void> {
-    const session = held.ask.session!;
+    const session = held.ask.session;
+    if (!session) {
+      this.options.bus.emit({ type: 'ask.changed' });
+      held.resolve(resolution);
+      return;
+    }
     try {
       this.emit(
         await this.options.store.append(

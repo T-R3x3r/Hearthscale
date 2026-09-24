@@ -11,7 +11,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { Entry } from '@napi-rs/keyring';
 import { ipcMain, type WebContents } from 'electron';
 import { PLATFORM_API, type DiscoveryFile } from '@hearthscale/contract';
@@ -59,6 +59,40 @@ async function readDiscovery(dataRoot: string): Promise<DiscoveryFile | null> {
   }
 }
 
+/** The media type of a picked file, by its extension. */
+function mediaTypeOf(name: string): string {
+  switch (extname(name).toLowerCase()) {
+    case '.pdf':
+      return 'application/pdf';
+    case '.png':
+      return 'image/png';
+    case '.jpg':
+    case '.jpeg':
+      return 'image/jpeg';
+    case '.gif':
+      return 'image/gif';
+    case '.webp':
+      return 'image/webp';
+    case '.svg':
+      return 'image/svg+xml';
+    case '.md':
+    case '.markdown':
+      return 'text/markdown';
+    case '.txt':
+    case '.log':
+      return 'text/plain';
+    case '.csv':
+      return 'text/csv';
+    case '.json':
+      return 'application/json';
+    case '.html':
+    case '.htm':
+      return 'text/html';
+    default:
+      return 'application/octet-stream';
+  }
+}
+
 export class Daemon {
   private state: DaemonState = { kind: 'starting' };
   private child: ChildProcess | null = null;
@@ -85,6 +119,14 @@ export class Daemon {
         this.openStream(event.sender, method, path, body),
     );
     ipcMain.on('hs:platform:stream-abort', (_event, id: string) => this.streams.get(id)?.abort());
+    ipcMain.handle(
+      'hs:platform:upload',
+      (event, path: string, bytes: Uint8Array, mediaType: string) =>
+        this.upload(event.sender, path, bytes, mediaType),
+    );
+    ipcMain.handle('hs:platform:upload-file', (event, path: string, session: string) =>
+      this.uploadFile(event.sender, path, session),
+    );
   }
 
   current(): DaemonState {
@@ -257,6 +299,7 @@ export class Daemon {
     path: string,
     body: unknown,
     signal?: AbortSignal,
+    raw?: { bytes: Uint8Array; mediaType: string },
   ): Promise<Response> {
     const held = this.windows.get(sender.id);
     if (this.state.kind !== 'running' || !held?.attachment) {
@@ -273,9 +316,18 @@ export class Daemon {
         method,
         headers: {
           authorization: `Bearer ${token}`,
-          ...(body !== undefined && { 'content-type': 'application/json' }),
+          ...(raw
+            ? { 'content-type': raw.mediaType }
+            : body !== undefined && { 'content-type': 'application/json' }),
         },
-        ...(body !== undefined && { body: JSON.stringify(body) }),
+        ...(raw
+          ? {
+              body: raw.bytes.buffer.slice(
+                raw.bytes.byteOffset,
+                raw.bytes.byteOffset + raw.bytes.byteLength,
+              ) as ArrayBuffer,
+            }
+          : body !== undefined && { body: JSON.stringify(body) }),
         ...(signal && { signal }),
       }).catch((e: unknown) => {
         if (signal?.aborted)
@@ -308,6 +360,48 @@ export class Daemon {
         });
     }
     return held.registering;
+  }
+
+  /** One upload on a window's attachment: the bytes are the body. */
+  private async upload(sender: WebContents, path: string, bytes: Uint8Array, mediaType: string) {
+    let res: Response;
+    try {
+      res = await this.authorized(sender, 'POST', path, undefined, undefined, { bytes, mediaType });
+    } catch (e) {
+      if (e instanceof ClientError) {
+        return { status: e.status, body: { error: e.code, message: e.message }, text: '' };
+      }
+      throw e;
+    }
+    const text = await res.text();
+    let parsed: unknown = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
+    }
+    return { status: res.status, body: parsed, text };
+  }
+
+  /** A file the person picked, read here and uploaded into a session on
+   *  the window's attachment, so its bytes never pass through a renderer. */
+  private async uploadFile(sender: WebContents, path: string, session: string) {
+    const bytes = new Uint8Array(await readFile(path));
+    const name = basename(path);
+    const target = `/assets?session=${encodeURIComponent(session)}&name=${encodeURIComponent(name)}`;
+    return this.upload(sender, target, bytes, mediaTypeOf(name));
+  }
+
+  /** The bytes of an asset, fetched on any window's attachment for the
+   *  `hs-asset://` scheme a renderer draws pictures from. */
+  async assetResponse(id: string, range: string | null): Promise<Response> {
+    const held = [...this.windows.values()].find((h) => h.attachment);
+    if (this.state.kind !== 'running' || !held?.attachment) {
+      return new Response(null, { status: 503 });
+    }
+    return fetch(`${this.state.url}/assets/${encodeURIComponent(id)}`, {
+      headers: { authorization: `Bearer ${held.attachment.token}`, ...(range && { range }) },
+    });
   }
 
   private async request(sender: WebContents, method: string, path: string, body?: unknown) {

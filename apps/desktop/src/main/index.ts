@@ -17,6 +17,7 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
+  protocol,
   screen,
   shell,
 } from 'electron';
@@ -24,6 +25,16 @@ import { BUILT_IN, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import { readTheme } from '../shared/theme.ts';
 import { Daemon } from './daemon.ts';
+
+// Pictures the platform keeps as assets draw from their own scheme, so a
+// renderer never holds the attachment token: the main process fetches the
+// bytes on a window's attachment and answers the request.
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'hs-asset',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+  },
+]);
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
 import { startUpdates } from './updates.ts';
@@ -91,6 +102,9 @@ async function start(): Promise<void> {
     entry: join(RESOURCES, 'hearthp', 'hearthp.mjs'),
     log: (line) => console.log(line),
   });
+  protocol.handle('hs-asset', (request) =>
+    daemon.assetResponse(new URL(request.url).hostname, request.headers.get('range')),
+  );
   try {
     await daemon.start();
   } catch (e) {
@@ -211,6 +225,15 @@ async function start(): Promise<void> {
     const owner = BrowserWindow.fromWebContents(event.sender);
     const picked = await dialog.showOpenDialog(owner ?? win, { properties: ['openDirectory'] });
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
+  });
+  // Files the person picks to attach: the paths go to the daemon
+  // supervisor, which reads and uploads them on the window's attachment.
+  ipcMain.handle('hs:pick-files', async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    const picked = await dialog.showOpenDialog(owner ?? win, {
+      properties: ['openFile', 'multiSelections'],
+    });
+    return picked.canceled ? [] : picked.filePaths;
   });
   ipcMain.handle('hs:open-external', (_event, url: string) => {
     if (!/^https?:\/\//i.test(url)) return;
@@ -435,9 +458,17 @@ async function start(): Promise<void> {
     win.webContents.on('console-message', (event) => {
       console.log(`[renderer:${event.level}] ${event.message}`);
     });
+    // A window another one fully covers stops painting, and then has no
+    // surface to capture; the frames it paints regardless keep the file
+    // current.
+    win.webContents.setBackgroundThrottling(false);
     setInterval(async () => {
-      const image = await win.capturePage();
-      await writeFile(process.env.HEARTHSCALE_SHOT!, image.toPNG());
+      try {
+        const image = await win.capturePage();
+        await writeFile(process.env.HEARTHSCALE_SHOT!, image.toPNG());
+      } catch {
+        return;
+      }
     }, 2500);
   }
 

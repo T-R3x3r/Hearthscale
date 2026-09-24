@@ -13,6 +13,7 @@
  *   hearthscale logs [app]                               follow the daemon's local log
  *   hearthscale pack [dir]                               the release zips, the tag and the consent facts
  *   hearthscale sandbox status|setup                     the fence's probe; the one elevated step
+ *   hearthscale fsck                                     check and repair a data root, alone
  */
 import { resolve } from 'node:path';
 import { startDaemon } from './boot/boot.ts';
@@ -26,9 +27,10 @@ import { logs } from './commands/logs.ts';
 import { modelRole } from './commands/model.ts';
 import { packFolder } from './commands/pack.ts';
 import { sandbox } from './commands/sandbox.ts';
+import { fsck } from './commands/fsck.ts';
 
 const USAGE =
-  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] | stop | doctor | authority | model role <kind> [card] | chat <text> | logs [app] | pack [dir] | sandbox status|setup>';
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] | stop | doctor | authority | model role <kind> [card] | chat <text> | logs [app] | pack [dir] | sandbox status|setup | fsck>';
 
 /** `--name value` pairs and the positional words of a command line. */
 function parseArgs(argv: string[]): { flags: Map<string, string>; words: string[] } {
@@ -119,6 +121,9 @@ try {
       break;
     case 'sandbox':
       await sandbox(platformDataRoot(), rest[0]);
+      break;
+    case 'fsck':
+      await fsck(platformDataRoot());
       break;
     default:
       console.log(USAGE);

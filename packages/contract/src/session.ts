@@ -383,6 +383,76 @@ export type CompletionDelta =
   | { text: string; reasoning?: boolean }
   | { done: true; toolCalls?: ToolCall[]; usage?: Usage; stop: CompletionStop; error?: string };
 
+// ---------- Files, repositories and terminals ----------
+
+/** One folder as `GET /fs/list` answers it. */
+export interface FsListing {
+  path: string;
+  /** The drive or volume the path sits on, where walking up ends. */
+  root: string;
+  dirs: string[];
+  files: string[];
+}
+
+/** The head of one file as `GET /fs/read` answers it. */
+export interface FsRead {
+  path: string;
+  size: number;
+  binary: boolean;
+  text?: string;
+}
+
+/** What one repository answers about itself. */
+export interface VcsRepo {
+  root: string;
+  /** The checked-out branch, empty where HEAD is detached. */
+  branch: string;
+}
+
+export interface VcsRefs {
+  current: string;
+  branches: string[];
+}
+
+export interface VcsDiffQuery {
+  root: string;
+  scope: 'working' | 'staged' | 'branch';
+  /** The ref a `branch` scope compares the current branch against. */
+  base?: string;
+  /** Root-relative pathspecs the patch is narrowed to. */
+  paths?: string[];
+}
+
+export interface VcsDiff {
+  patch: string;
+  /** The cap cut the patch; what came back is whole files up to the cut. */
+  truncated: boolean;
+}
+
+/** One terminal as `POST /terminals` answers it and as its stream's first
+ *  frame carries it. The id is the client's own: a panel re-attaches by
+ *  it and is given the scrollback. */
+export interface TerminalSnapshot {
+  id: string;
+  /** The app whose window the terminal was opened in; the grant names it. */
+  app: string;
+  /** The folder the shell started in; `cd` leaves it. */
+  cwd: string;
+  /** The shell's own name: PowerShell, zsh, bash. */
+  shell: string;
+  status: 'running' | 'exited';
+  /** The scrollback, capped at the core's line ring. */
+  history: string;
+  exitCode: number | null;
+}
+
+/** A frame on `GET /terminals/:id/stream`: the snapshot once, then the
+ *  bytes as they come, then the exit. */
+export type TerminalFrame =
+  | { type: 'snapshot'; snapshot: TerminalSnapshot }
+  | { type: 'output'; data: string }
+  | { type: 'exited'; exitCode: number };
+
 // ---------- Assets ----------
 
 export interface AssetOwner {

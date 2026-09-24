@@ -19,7 +19,9 @@ import {
 } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
 import { TOOL_WORDS } from '../AskCard.js';
-import { Composer } from './Composer.js';
+import { Composer, type ComposerAttachment } from './Composer.js';
+import { FileChip } from '../FileChip.js';
+import { DocGlyph } from '../shell-icons.js';
 import { Markdown } from './markdown.js';
 import {
   leafOf,
@@ -28,6 +30,7 @@ import {
   rowsOf,
   siblingsOf,
   type AgentRow,
+  type RowAsset,
   type ToolRow,
 } from './rows.js';
 
@@ -39,6 +42,8 @@ export interface ChatSource {
   events(listener: (event: PlatformEvent) => void): () => void;
   post(session: string, event: SessionEvent): Promise<unknown>;
   leaf(session: string, to: string | null, expectedLeaf: string | null): Promise<unknown>;
+  /** Where a picture kept as an asset draws from. */
+  assetUrl(asset: string): string;
 }
 
 export interface ChatProps {
@@ -50,6 +55,10 @@ export interface ChatProps {
   ensureSession: () => Promise<string>;
   draft: string;
   onDraftChange: (text: string) => void;
+  /** The attachments riding the next message, uploaded by the host. */
+  attachments: ComposerAttachment[];
+  onAttach: () => void;
+  onRemoveAttachment: (asset: string) => void;
   /** What sits left of the composer's button. */
   composerLeading?: ReactNode;
   /** The opening screen's headline. */
@@ -209,8 +218,10 @@ export function Chat(props: ChatProps) {
   const leaf = leafOf(path);
 
   const send = async (text: string) => {
-    if (!text.trim()) return;
+    const attachments = props.attachments;
+    if (!text.trim() && attachments.length === 0) return;
     props.onDraftChange('');
+    for (const a of attachments) props.onRemoveAttachment(a.asset);
     setFailure(null);
     const wasRunning = running;
     try {
@@ -222,7 +233,15 @@ export function Chat(props: ChatProps) {
       }
       await source.post(id, {
         type: 'user.message',
-        parts: [{ kind: 'text', text }],
+        parts: [
+          ...(text.trim() ? [{ kind: 'text' as const, text }] : []),
+          ...attachments.map((a) => ({
+            kind: 'asset' as const,
+            asset: a.asset,
+            name: a.name,
+            mediaType: a.mediaType,
+          })),
+        ],
         ...(sessionId && !wasRunning && { expectedLeaf: leaf }),
       });
     } catch (e) {
@@ -345,6 +364,8 @@ export function Chat(props: ChatProps) {
                   key={row.id}
                   id={row.id}
                   text={row.text}
+                  attachments={row.attachments}
+                  assetUrl={source.assetUrl}
                   locked={running}
                   editing={editing?.id === row.id ? editing.text : null}
                   onEditChange={(text) => setEditing({ id: row.id, text })}
@@ -371,6 +392,7 @@ export function Chat(props: ChatProps) {
                 <ToolLine
                   key={row.id}
                   row={row}
+                  assetUrl={source.assetUrl}
                   open={openTools[row.id] ?? false}
                   onToggle={() => setOpenTools((m) => ({ ...m, [row.id]: !m[row.id] }))}
                 />
@@ -389,6 +411,8 @@ export function Chat(props: ChatProps) {
             <UserBubble
               id="pending"
               text={pending}
+              attachments={[]}
+              assetUrl={source.assetUrl}
               locked
               editing={null}
               onEditChange={() => {}}
@@ -479,6 +503,9 @@ export function Chat(props: ChatProps) {
                 running={running}
                 onStop={interrupt}
                 placeholder="Ask anything, or tell it what to do"
+                attachments={props.attachments}
+                onAttach={props.onAttach}
+                onRemoveAttachment={props.onRemoveAttachment}
                 leading={props.composerLeading}
               />
             </div>
@@ -539,6 +566,8 @@ function formatElapsed(ms: number): string {
 const UserBubble = memo(function UserBubble({
   id,
   text,
+  attachments,
+  assetUrl,
   locked,
   editing,
   onEditChange,
@@ -550,6 +579,8 @@ const UserBubble = memo(function UserBubble({
 }: {
   id: string;
   text: string;
+  attachments: RowAsset[];
+  assetUrl: (asset: string) => string;
   /** No branch actions while a turn runs or the row is not yet in the log. */
   locked: boolean;
   editing: string | null;
@@ -585,7 +616,29 @@ const UserBubble = memo(function UserBubble({
           rows={Math.min(12, Math.max(1, editing.split('\n').length))}
         />
       ) : (
-        <span className="hs-user-bubble">{text}</span>
+        <>
+          {attachments.length > 0 && (
+            <div className="hs-user-files">
+              {attachments.map((a) =>
+                a.mediaType.startsWith('image/') ? (
+                  <img
+                    key={a.asset}
+                    className="hs-chat-picture"
+                    src={assetUrl(a.asset)}
+                    alt={a.name ?? ''}
+                  />
+                ) : (
+                  <FileChip
+                    key={a.asset}
+                    mark={<DocGlyph size={14} />}
+                    name={a.name ?? a.asset.slice(0, 8)}
+                  />
+                ),
+              )}
+            </div>
+          )}
+          {text && <span className="hs-user-bubble">{text}</span>}
+        </>
       )}
       <div className="hs-abar hs-user-actions">
         {pager && (
@@ -657,10 +710,12 @@ function callSummary(name: string, argumentsText: string): string {
  *  and how it ended; open, the arguments and the result. */
 const ToolLine = memo(function ToolLine({
   row,
+  assetUrl,
   open,
   onToggle,
 }: {
   row: ToolRow;
+  assetUrl: (asset: string) => string;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -700,6 +755,20 @@ const ToolLine = memo(function ToolLine({
           {open ? <ChevronDownGlyph size={11} /> : <ChevronRightGlyph size={11} />}
         </span>
       </div>
+      {row.result?.assets.some((a) => a.mediaType.startsWith('image/')) && (
+        <div className="hs-chat-pictures">
+          {row.result.assets
+            .filter((a) => a.mediaType.startsWith('image/'))
+            .map((a) => (
+              <img
+                key={a.asset}
+                className="hs-chat-picture"
+                src={assetUrl(a.asset)}
+                alt={a.name ?? ''}
+              />
+            ))}
+        </div>
+      )}
       {open && (
         <div className="hs-tool-details">
           <pre className="hs-tool-pre">{row.arguments}</pre>

@@ -83,7 +83,7 @@ export function AskCard({ ask, appName, onAnswer }: AskCardProps) {
   const detail = [
     facts.denyRead && 'This folder holds credentials or a browser profile.',
     facts.unfenced && 'No fence holds this command: it runs with your own access.',
-    ask.kind === 'root' && 'The folder is outside every folder this session reaches.',
+    ask.kind === 'root' && `The folder is outside every folder ${appName} reaches.`,
   ].filter(Boolean);
   const [first, ...rest] = ask.options;
   return (

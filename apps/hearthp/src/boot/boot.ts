@@ -21,6 +21,8 @@ import { Asks } from '../consent/asks.ts';
 import { checkJudgeTable } from '../consent/judge.ts';
 import { Ladder } from '../consent/ladder.ts';
 import { Fence } from '../env/fence.ts';
+import { Terminals } from '../env/terminals.ts';
+import { Reach } from '../consent/reach.ts';
 import { ModelRegistry } from '../models/registry.ts';
 import { AssetStore } from '../session/assets.ts';
 import { EventBus } from '../session/bus.ts';
@@ -77,7 +79,10 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       secrets.set('bootstrap', bootstrapToken);
       await authority.append({ kind: 'core' }, { type: 'token.minted', kind: 'bootstrap' });
     }
+    const terminals = new Terminals();
+    started.push(() => terminals.closeAll());
     const attachments = new Attachments((attachment, reason) => {
+      terminals.closeFor(attachment.id);
       void authority.append(
         { kind: 'core' },
         { type: 'surface.detached', id: attachment.id, reason },
@@ -154,6 +159,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       bus,
       windows: () => attachments.list().filter((a) => a.commands).length,
     });
+    const reach = new Reach({ grants, asks, denyRead, workspaceDir: join(dataRoot, 'workspace') });
     const ladder: Ladder = new Ladder({
       levels,
       grants,
@@ -216,6 +222,10 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       levels,
       fence,
       roots,
+      assets,
+      terminals,
+      reach,
+      denyRead,
       shutdown: () => void close().then(() => process.exit(0)),
     });
     started.push(() => server.close());

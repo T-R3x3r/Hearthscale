@@ -8,12 +8,20 @@
  */
 import type { AgentStop, DecisionBy, Entry, ToolOutcome, Usage } from '@hearthscale/contract';
 
+/** An attachment as a row carries it. */
+export interface RowAsset {
+  asset: string;
+  name?: string;
+  mediaType: string;
+}
+
 export interface UserRow {
   kind: 'user';
   id: string;
   parent: string | null;
   at: string;
   text: string;
+  attachments: RowAsset[];
 }
 
 export interface AgentRow {
@@ -42,7 +50,7 @@ export interface ToolRow {
   name: string;
   /** JSON-encoded, as the model emitted them. */
   arguments: string;
-  result?: { text: string; isError: boolean; outcome: ToolOutcome };
+  result?: { text: string; isError: boolean; outcome: ToolOutcome; assets: RowAsset[] };
   decision?: { decision: 'run' | 'refused'; decidedBy: DecisionBy; reason?: string };
   /** A card is open for this call. */
   waiting: boolean;
@@ -54,7 +62,7 @@ export type Row = UserRow | AgentRow | ToolRow;
 
 /** The text of a prompt: its text parts, one per line. */
 export function promptText(entry: Extract<Entry, { type: 'user.message' }>): string {
-  return entry.parts.map((p) => (p.kind === 'text' ? p.text : `[${p.name}]`)).join('\n');
+  return entry.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n');
 }
 
 /** A result's text as the transcript shows it. */
@@ -102,6 +110,9 @@ export function rowsOf(path: Entry[], all: Entry[]): Row[] {
         parent: entry.parent,
         at: entry.at,
         text: promptText(entry),
+        attachments: entry.parts.flatMap((p) =>
+          p.kind === 'asset' ? [{ asset: p.asset, name: p.name, mediaType: p.mediaType }] : [],
+        ),
       });
       continue;
     }
@@ -145,7 +156,16 @@ export function rowsOf(path: Entry[], all: Entry[]): Row[] {
         name: call.name,
         arguments: call.arguments,
         ...(result && {
-          result: { text: resultText(result), isError: result.isError, outcome: result.outcome },
+          result: {
+            text: resultText(result),
+            isError: result.isError,
+            outcome: result.outcome,
+            assets: result.content.flatMap((c) =>
+              c.kind === 'asset'
+                ? [{ asset: c.asset, ...(c.name && { name: c.name }), mediaType: c.mediaType }]
+                : [],
+            ),
+          },
         }),
         ...(decision && {
           decision: {

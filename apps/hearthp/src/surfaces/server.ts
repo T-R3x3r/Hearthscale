@@ -41,10 +41,17 @@ import type { GrantStore } from '../authority/grants.ts';
 import type { LevelStore } from '../authority/levels.ts';
 import type { Fence } from '../env/fence.ts';
 import type { Roots } from '../session/roots.ts';
+import type { AssetStore } from '../session/assets.ts';
+import type { Terminals } from '../env/terminals.ts';
+import type { Reach } from '../consent/reach.ts';
 import { appRoutes } from './apps.ts';
+import { assetRoutes } from './assets.ts';
 import { authorityRoutes } from './authority.ts';
+import { fileRoutes } from './files.ts';
 import { modelRoutes } from './models.ts';
 import { sessionRoutes } from './sessions.ts';
+import { terminalRoutes } from './terminals.ts';
+import { vcsRoutes } from './vcs.ts';
 
 /** How many frames one stream may queue before it is told to resync. */
 const STREAM_QUEUE_MAX = 256;
@@ -68,6 +75,10 @@ export interface ServerOptions {
   levels: LevelStore;
   fence: Fence;
   roots: Roots;
+  assets: AssetStore;
+  terminals: Terminals;
+  reach: Reach;
+  denyRead: string[];
   /** Drains and exits; called by `POST /shutdown`. */
   shutdown(): void;
 }
@@ -269,10 +280,26 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       grants: options.grants,
       authority: options.authority,
       roots: options.roots,
+      assets: options.assets,
     }),
   );
   app.route('/models', modelRoutes(options.models));
   app.route('/apps', appRoutes(options.apps));
+  app.route('/assets', assetRoutes({ assets: options.assets, store }));
+  app.route(
+    '/fs',
+    fileRoutes({ reach: options.reach, denyRead: options.denyRead, store, apps: options.apps }),
+  );
+  app.route('/vcs', vcsRoutes(options.reach));
+  app.route(
+    '/terminals',
+    terminalRoutes({
+      terminals: options.terminals,
+      reach: options.reach,
+      grants: options.grants,
+      asks: options.asks,
+    }),
+  );
   app.route(
     '/',
     authorityRoutes({

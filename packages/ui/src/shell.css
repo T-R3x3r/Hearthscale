@@ -1863,6 +1863,33 @@
   border-radius: 3px;
 }
 
+/* The composer's attach button and the pictures a message or a result
+   carries. */
+.hs-composer-attach {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-row);
+  cursor: pointer;
+  color: var(--mut);
+}
+
+.hs-chat-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 2px 8px 4px 34px;
+}
+
+.hs-chat-picture {
+  max-width: min(100%, 420px);
+  max-height: 320px;
+  border-radius: var(--r-ctl);
+  background: var(--hov);
+  object-fit: contain;
+}
+
 .hs-menu-position {
   position: absolute;
   z-index: 40;

@@ -3,8 +3,8 @@
 // externals carry binaries or wasm a bundle cannot hold and are resolved
 // at run time from the directories above the bundle: the keychain, the
 // sandbox runtime with its vendored helpers, the bash grammar and its
-// parser, and `esbuild`, which only `pack` and `dev` use to build an app's
-// own sources.
+// parser, the pty, and `esbuild`, which only `pack` and `dev` use to build
+// an app's own sources.
 //
 // The banner gives the bundled CommonJS dependencies a real `require`,
 // which esbuild's ESM output otherwise leaves throwing. It binds
@@ -27,6 +27,7 @@ await build({
     '@anthropic-ai/sandbox-runtime',
     'web-tree-sitter',
     'tree-sitter-bash',
+    'node-pty',
   ],
   banner: {
     js: "import { createRequire as nodeCreateRequire } from 'node:module';\nconst require = nodeCreateRequire(import.meta.url);",

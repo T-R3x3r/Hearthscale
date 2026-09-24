@@ -7,6 +7,7 @@
  * transport, exactly like every other surface.
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type { DaemonState, StreamOpened } from '../main/daemon.ts';
@@ -80,6 +81,18 @@ contextBridge.exposeInMainWorld('hearthscale', {
       ipcRenderer.invoke('hs:platform:request', method, path, body),
     streamOpen: (method: string, path: string, body?: unknown): Promise<StreamOpened> =>
       ipcRenderer.invoke('hs:platform:stream-open', method, path, body),
+    upload: (
+      path: string,
+      bytes: Uint8Array,
+      mediaType: string,
+    ): Promise<{ status: number; body: unknown; text: string }> =>
+      ipcRenderer.invoke('hs:platform:upload', path, bytes, mediaType),
+    /** Reads a file the person picked and uploads it into a session. */
+    uploadFile: (
+      path: string,
+      session: string,
+    ): Promise<{ status: number; body: unknown; text: string }> =>
+      ipcRenderer.invoke('hs:platform:upload-file', path, session),
     streamAbort: (id: string): void => ipcRenderer.send('hs:platform:stream-abort', id),
     onStream: (fn: (id: string, frame: StreamFrame) => void): (() => void) => {
       const listener = (_event: unknown, id: string, frame: StreamFrame) => fn(id, frame);
@@ -100,6 +113,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
   },
   /** The OS family, for the grab bar's per-OS layout. */
   platformName: process.platform,
+  /** The person's home folder, where a terminal with no folder starts. */
+  home: homedir(),
   /** Opens a folder with the OS file manager. Resolves to an empty string
    *  on success, an error message otherwise. */
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
@@ -107,6 +122,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
   /** The OS folder picker; null when the person cancelled. */
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
+  /** The OS file picker; empty when the person cancelled. */
+  pickFiles: (): Promise<string[]> => ipcRenderer.invoke('hs:pick-files'),
   /** What supervision of the Server app has to say about this device's
    *  engine. */
   serverStatus: (): Promise<ServerAppStatus> => ipcRenderer.invoke('hs:server:status'),

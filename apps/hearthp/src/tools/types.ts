@@ -25,6 +25,9 @@ export interface ToolRun {
   onUpdate?: (text: string) => void;
   /** Keeps a capture the answer could not carry whole. */
   spill(bytes: Uint8Array, name: string, mediaType: string): Promise<Content>;
+  /** The bytes of an asset the session holds a reference to; null for one
+   *  it does not. */
+  readAsset(id: string): Promise<{ bytes: Buffer; mediaType: string; name?: string } | null>;
   /** Whether the session has read a path since it started. */
   hasRead(path: string): boolean;
   markRead(path: string): void;

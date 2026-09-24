@@ -116,6 +116,7 @@
     "PackageGlyph": "src/shell-icons.tsx",
     "PageTitle": "src/Typography.tsx",
     "PaletteGlyph": "src/shell-icons.tsx",
+    "Panel": "src/panel/Panel.tsx",
     "PanelClosedGlyph": "src/shell-icons.tsx",
     "PanelOpenGlyph": "src/shell-icons.tsx",
     "PencilGlyph": "src/shell-icons.tsx",

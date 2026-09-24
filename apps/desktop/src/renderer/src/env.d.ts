@@ -27,6 +27,15 @@ interface Window {
         body?: unknown,
       ): Promise<{ status: number; body: unknown; text: string }>;
       streamOpen(method: string, path: string, body?: unknown): Promise<StreamOpened>;
+      upload(
+        path: string,
+        bytes: Uint8Array,
+        mediaType: string,
+      ): Promise<{ status: number; body: unknown; text: string }>;
+      uploadFile(
+        path: string,
+        session: string,
+      ): Promise<{ status: number; body: unknown; text: string }>;
       streamAbort(id: string): void;
       onStream(fn: (id: string, frame: StreamFrame) => void): () => void;
       daemon(): Promise<DaemonState>;
@@ -55,7 +64,9 @@ interface Window {
     };
     openPath(path: string): Promise<string>;
     openExternal(url: string): Promise<void>;
+    home: string;
     pickFolder(): Promise<string | null>;
+    pickFiles(): Promise<string[]>;
     serverStatus(): Promise<{
       conflict: string | null;
       stopped: { exitCode: number | null; lastLine: string } | null;

@@ -36,7 +36,11 @@ export function messagesOf(path: Entry[], turnBlock: string): ChatMessage[] {
     switch (entry.type) {
       case 'user.message': {
         const text = entry.parts
-          .map((p) => (p.kind === 'text' ? p.text : `[attachment: ${p.name}]`))
+          .map((p) =>
+            p.kind === 'text'
+              ? p.text
+              : `[attachment "${p.name}" (${p.mediaType}), asset ${p.asset}: read it with read { asset: "${p.asset}" }]`,
+          )
           .join('\n');
         messages.push({ role: 'user', content: text });
         newestUser = messages.length - 1;

@@ -15,6 +15,7 @@ import {
 import type {
   AppRecord,
   Ask,
+  Asset,
   HarnessView as HarnessData,
   ModelsAnswer,
   PlatformEvent,
@@ -31,6 +32,10 @@ import {
   HarnessView,
   LaptopGlyph,
   MenuSurface,
+  PANEL_DEFAULT,
+  Panel,
+  PanelOpenGlyph,
+  PanelClosedGlyph,
   MItem,
   MSection,
   MDivider,
@@ -44,8 +49,12 @@ import {
   TrashGlyph,
   UiIcon,
   type ChatSource,
+  type ComposerAttachment,
   type MenuAnchor,
+  type PanelSource,
+  type PanelState,
 } from '@hearthscale/ui';
+import { useAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PlatformEvents } from '../events.ts';
 import { EnableCard } from './EnableCard.tsx';
@@ -97,6 +106,10 @@ interface SessionMemory {
   draft?: string;
   /** The card the next message runs on, chosen before the session exists. */
   model?: string;
+  /** The attachments riding the next message, already uploaded. */
+  attachments?: ComposerAttachment[];
+  /** The right panel's tabs and width. */
+  panel?: PanelState;
 }
 
 export function Shell() {
@@ -157,8 +170,9 @@ export function Shell() {
   const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const listeners = useRef(new Set<(event: PlatformEvent) => void>());
 
-  // The open cards, read whole at boot and on every resync so none is
-  // lost; between those, the durable ask entries move the list.
+  // The open cards, read whole at boot, on every resync and whenever a
+  // card outside any session opens or closes; between those, the durable
+  // ask entries move the list.
   const refreshAsks = useCallback(async () => {
     setAsks(await client.asks.list());
   }, []);
@@ -257,6 +271,9 @@ export function Shell() {
             break;
           case 'app.changed':
             void refreshApps().catch(() => {});
+            break;
+          case 'ask.changed':
+            void refreshAsks().catch(() => {});
             break;
           case 'model.residency':
           case 'provider.changed':
@@ -434,6 +451,88 @@ export function Shell() {
   const mem = memory[memKey] ?? {};
   const patchMem = (patch: SessionMemory) =>
     setMemory((m) => ({ ...m, [memKey]: { ...(m[memKey] ?? {}), ...patch } }));
+  const { prefs } = useAppearance();
+
+  // An attachment is uploaded as soon as it is picked, into the session
+  // the composer belongs to; a new chat creates its session for it.
+  const attachPaths = async (paths: string[]) => {
+    if (paths.length === 0) return;
+    const id = await ensureSession();
+    const key = id;
+    for (const path of paths) {
+      const answer = await window.hearthscale.platform.uploadFile(path, id);
+      if (answer.status >= 300) continue;
+      const asset = answer.body as Asset;
+      const name = path.split(/[\\/]/).pop() ?? asset.id.slice(0, 8);
+      setMemory((m) => ({
+        ...m,
+        [key]: {
+          ...(m[key] ?? {}),
+          attachments: [
+            ...(m[key]?.attachments ?? []).filter((a) => a.asset !== asset.id),
+            { asset: asset.id, name, mediaType: asset.mediaType },
+          ],
+        },
+      }));
+    }
+  };
+  const removeAttachment = (asset: string) =>
+    patchMem({ attachments: (mem.attachments ?? []).filter((a) => a.asset !== asset) });
+
+  const panelState = mem.panel ?? PANEL_DEFAULT;
+  const patchPanel = (patch: Partial<PanelState>) =>
+    patchMem({ panel: { ...panelState, ...patch } });
+
+  // The panel reads files, repositories and terminals through the client,
+  // for the app whose window this is.
+  const panelSource = useMemo<PanelSource>(
+    () => ({
+      home: window.hearthscale.home,
+      paint: `${prefs.scheme}/${prefs.light ?? ''}/${prefs.dark ?? ''}`,
+      fsList: (path) => client.fs.list(path),
+      fsRead: (path) =>
+        client.fs.read(path, selAppId ?? '').catch((e: unknown) => {
+          throw e instanceof ClientError ? { code: e.code, message: e.message } : e;
+        }),
+      repos: async () => {
+        const subjects = new Set<string>();
+        for (const grant of await client.grants.list()) {
+          if (grant.right === 'fs.read' || grant.right === 'fs.write') subjects.add(grant.subject);
+        }
+        const found = new Map<string, { root: string; branch: string }>();
+        for (const subject of subjects) {
+          const head = await client.vcs.repo(subject, selAppId ?? '').catch(() => null);
+          if (head) found.set(head.root, head);
+        }
+        return [...found.values()];
+      },
+      refs: (root) => client.vcs.refs(root, selAppId ?? ''),
+      diff: (query) => client.vcs.diff(query, selAppId ?? ''),
+      terminalOpen: (body) =>
+        client.terminals.open({ ...body, app: selAppId ?? '' }).catch((e: unknown) => {
+          throw e instanceof ClientError ? { code: e.code, message: e.message } : e;
+        }),
+      terminalStream: (id, onFrame, onGone) => {
+        const controller = new AbortController();
+        void (async () => {
+          try {
+            for await (const frame of client.terminals.stream(id, controller.signal))
+              onFrame(frame);
+          } catch (e) {
+            if (e instanceof ClientError && e.status === 404) onGone();
+          }
+        })();
+        return () => controller.abort();
+      },
+      terminalWrite: (id, data) => client.terminals.write(id, data),
+      terminalResize: (id, cols, rows) => client.terminals.resize(id, cols, rows),
+      terminalClose: (id) => client.terminals.close(id),
+      openPath: (path) => void window.hearthscale.openPath(path),
+      openExternal: (url) => void window.hearthscale.openExternal(url),
+      events: subscribeTurn,
+    }),
+    [selAppId, prefs.scheme, prefs.light, prefs.dark, subscribeTurn],
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -673,6 +772,7 @@ export function Shell() {
         }
       },
       leaf: (id, to, expectedLeaf) => client.sessions.leaf(id, { to, expectedLeaf }),
+      assetUrl: (asset) => `hs-asset://${asset}/`,
     }),
     [subscribeTurn],
   );
@@ -850,6 +950,19 @@ export function Shell() {
                       )}
 
                       <span style={{ flex: 1 }} />
+                      {showChat && (
+                        <span
+                          className="hs-tipwrap hs-hovmut hs-toolbar-button"
+                          onClick={() => patchPanel({ open: !panelState.open })}
+                        >
+                          {panelState.open ? (
+                            <PanelOpenGlyph size={16} />
+                          ) : (
+                            <PanelClosedGlyph size={16} />
+                          )}
+                          <Tip style={{ top: 34, right: 0 }} title="Toggle the panel" />
+                        </span>
+                      )}
                       {showChat && selSession && meter && (
                         <ContextMeter
                           used={meter.used}
@@ -923,6 +1036,9 @@ export function Shell() {
                             ensureSession={ensureSession}
                             draft={mem.draft ?? ''}
                             onDraftChange={(text) => patchMem({ draft: text })}
+                            attachments={mem.attachments ?? []}
+                            onAttach={() => void window.hearthscale.pickFiles().then(attachPaths)}
+                            onRemoveAttachment={removeAttachment}
                             greeting={greeting}
                           />
                         ) : showEnable ? (
@@ -935,6 +1051,19 @@ export function Shell() {
                           </div>
                         )}
                       </div>
+                      {showChat && (
+                        <Panel
+                          state={panelState}
+                          onChange={patchPanel}
+                          source={panelSource}
+                          onAttach={(path) => void attachPaths([path])}
+                          onQuote={(shell, text) =>
+                            patchMem({
+                              draft: `${mem.draft ? `${mem.draft}\n\n` : ''}From ${shell}:\n\`\`\`\n${text}\n\`\`\`\n`,
+                            })
+                          }
+                        />
+                      )}
                     </div>
                   </>
                 )}

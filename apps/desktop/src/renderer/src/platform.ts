@@ -46,6 +46,7 @@ function stream(id: string): ReadableStream<Uint8Array> {
 
 const transport: Transport = {
   request: (method, path, body) => window.hearthscale.platform.request(method, path, body),
+  upload: (path, bytes, mediaType) => window.hearthscale.platform.upload(path, bytes, mediaType),
   async stream(method, path, body, signal) {
     const opened = await window.hearthscale.platform.streamOpen(method, path, body);
     if ('refused' in opened) {
