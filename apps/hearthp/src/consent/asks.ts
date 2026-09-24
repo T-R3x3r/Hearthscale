@@ -105,6 +105,18 @@ export class Asks {
       ),
     );
     this.options.bus.emit({ type: 'session.changed', session: input.session });
+    if (parked) {
+      // With no window attached the card waits; the notice reaches the
+      // next window that attaches and names the conversation.
+      const title = this.options.store.summary(input.session)?.title ?? 'a conversation';
+      this.options.bus.emit({
+        type: 'notify',
+        app: input.principal.kind === 'app' ? input.principal.id : '',
+        title: 'Waiting for your answer',
+        body: `${title} needs a permission before it can go on.`,
+        session: input.session,
+      });
+    }
     return this.wait(ask, input.origin, input.signal);
   }
 

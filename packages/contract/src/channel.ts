@@ -119,16 +119,26 @@ export interface ChannelToCore {
   'jobs.cancel': { params: { id: string }; result: Job };
   'sessions.list': {
     params: Record<never, never>;
-    result: { id: string; title: string; createdAt: string; updatedAt: string }[];
+    result: { id: string; app: string; title: string; createdAt: string; updatedAt: string }[];
   };
   'sessions.open': {
     params: { id: string };
     result: { id: string; title: string; entries: unknown[] };
   };
   'sessions.create': {
-    params: { title?: string; message?: string };
+    params: { app?: string; agent?: string; project?: string; title?: string; message?: string };
     result: { id: string };
   };
+  'projects.list': {
+    params: { app?: string };
+    result: { id: string; name: string; folder: string }[];
+  };
+  'models.for': {
+    params: { app?: string };
+    result: { id: string; name: string; provider: string }[];
+  };
+  'readers.register': { params: { format: string }; result: null };
+  'readers.unregister': { params: { format: string }; result: null };
   'sessions.send': { params: { id: string; text: string }; result: null };
   'sessions.wait': {
     params: { id: string };
@@ -162,6 +172,12 @@ export interface ChannelToHost {
   };
   'tool.cancel': { params: { callId: string }; result: null };
   invoke: { params: { method: string; params: unknown; context: CallContext }; result: unknown };
+  /** A file of a claimed format, read through the app's reader; the bytes
+   *  are base64. */
+  'reader.invoke': {
+    params: { format: string; name: string; bytes: string };
+    result: { text: string };
+  };
   dispose: { params: { reason: string }; result: null };
 }
 

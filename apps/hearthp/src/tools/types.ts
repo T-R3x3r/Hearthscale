@@ -36,6 +36,12 @@ export interface ToolRun {
   wrote(path: string): void;
   /** Records model tokens the body spent, against the session's budget. */
   charge(usage: Usage): void;
+  /** The text of a file through the reader an installed app claims for
+   *  its extension; null when no reader claims it. */
+  convert(extension: string, name: string, bytes: Buffer): Promise<string | null>;
+  /** Keeps the previous version of a file under a memory root before it
+   *  changes; nothing happens elsewhere. */
+  keepPrevious(path: string): Promise<void>;
   /** The app the call runs for. */
   app: string;
   /** What let the call run: a body that pre-checks under a fence does so

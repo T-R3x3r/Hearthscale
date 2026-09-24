@@ -5,7 +5,8 @@
 import type { ReactNode } from 'react';
 import { UiIcon } from '@hearthscale/ui';
 
-export type CorePageId = 'general' | 'appearance' | 'keys' | 'providers' | 'permissions';
+export type CorePageId =
+  'general' | 'appearance' | 'keys' | 'providers' | 'permissions' | 'memory' | 'skills';
 
 export const CORE_PAGES: { id: CorePageId; name: string; icon: ReactNode; group: string }[] = [
   { id: 'general', name: 'General', icon: <UiIcon name="general" />, group: 'General' },
@@ -18,6 +19,8 @@ export const CORE_PAGES: { id: CorePageId; name: string; icon: ReactNode; group:
     icon: <UiIcon name="permissions" />,
     group: 'Platform',
   },
+  { id: 'memory', name: 'Memory', icon: <UiIcon name="memory" />, group: 'Platform' },
+  { id: 'skills', name: 'Skills', icon: <UiIcon name="skills" />, group: 'Platform' },
 ];
 
 /** The page id of one installed app's page. */

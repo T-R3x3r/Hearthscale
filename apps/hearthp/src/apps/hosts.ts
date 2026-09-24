@@ -253,6 +253,35 @@ export class HostSupervisor {
     this.running.get(app)?.env.channel.event(name, data);
   }
 
+  /** A file of a claimed format, read through the app's reader. */
+  async readerInvoke(
+    app: string,
+    params: { format: string; name: string; bytes: string },
+  ): Promise<{ text: string }> {
+    const running = await this.ensure(app);
+    return running.env.channel.request('reader.invoke', params, TOOL_MS) as Promise<{
+      text: string;
+    }>;
+  }
+
+  /** Starts every enabled service that is not up, so its timers run with
+   *  no window and no call; a service that fails to start is logged and
+   *  tried again at the next change. */
+  async ensureServices(): Promise<void> {
+    for (const record of this.options.catalogue.records()) {
+      if (record.state !== 'enabled' || !record.available) continue;
+      if (record.manifest.environment?.lifetime !== 'service') continue;
+      if (this.running.has(record.id)) continue;
+      await this.ensure(record.id).catch(async (e) => {
+        await this.options.log.write(
+          `app:${record.id}`,
+          'error',
+          `service did not start: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      });
+    }
+  }
+
   /** The running call a request names, when it names one of this host's. */
   callOf(running: Running, callId: string | undefined): RunningCall | null {
     if (!callId) return null;

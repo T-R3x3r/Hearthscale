@@ -107,6 +107,20 @@ const FIXED: SettingsHit[] = [
     keywords: 'font typography',
   },
   {
+    id: 'memory-switch',
+    page: 'memory',
+    title: 'Memory',
+    sub: 'Whether agents keep notes between conversations',
+    keywords: 'remember notes facts forget off',
+  },
+  {
+    id: 'skills-list',
+    page: 'skills',
+    title: 'Skills',
+    sub: 'The skill folders agents can read',
+    keywords: 'SKILL.md agent skills folder',
+  },
+  {
     id: 'device',
     page: 'providers',
     title: 'This device',

@@ -18,6 +18,7 @@ import {
   PaletteGlyph,
   PlugGlyph,
   SkillsGlyph,
+  MemoryGlyph,
   type GlyphProps,
 } from './shell-icons.js';
 
@@ -28,6 +29,7 @@ export type UiIconName =
   | 'providers'
   | 'connectors'
   | 'skills'
+  | 'memory'
   | 'permissions'
   | 'about'
   | 'archive'
@@ -44,6 +46,7 @@ const ICONS: Record<UiIconName, ComponentType<GlyphProps>> = {
   providers: PackageGlyph,
   connectors: PlugGlyph,
   skills: SkillsGlyph,
+  memory: MemoryGlyph,
   permissions: LockClosedGlyph,
   about: DocGlyph,
   archive: ArchiveGlyph,

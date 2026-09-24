@@ -93,6 +93,7 @@ export interface CreateOptions {
   budget: Budget;
   project?: string;
   startedBy?: PrincipalRef;
+  forkedFrom?: { session: string; leaf: string };
   /** A child: the call that delegated it and the root of its tree. */
   spawnedBy?: { session: string; callId: string; parentLeaf: string | null };
   authoritySession?: string;
@@ -237,6 +238,7 @@ export class SessionStore {
       authoritySession: options.authoritySession ?? id,
       ...(options.project && { project: options.project }),
       ...(options.startedBy && { startedBy: options.startedBy }),
+      ...(options.forkedFrom && { forkedFrom: options.forkedFrom }),
       ...(options.spawnedBy && { spawnedBy: options.spawnedBy }),
     };
     const bytes = await createLog(this.dir(id), first);

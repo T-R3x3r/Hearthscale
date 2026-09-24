@@ -14,8 +14,10 @@ import { AppPage } from './pages/App.tsx';
 import { AppearancePage } from './pages/Appearance.tsx';
 import { GeneralPage } from './pages/General.tsx';
 import { KeybindingsPage } from './pages/Keybindings.tsx';
+import { MemoryPage } from './pages/Memory.tsx';
 import { PermissionsPage } from './pages/Permissions.tsx';
 import { ProvidersPage } from './pages/Providers.tsx';
+import { SkillsPage } from './pages/Skills.tsx';
 
 export function SettingsView(props: {
   page: string;
@@ -128,6 +130,10 @@ export function SettingsView(props: {
     <ProvidersPage />
   ) : props.page === 'permissions' ? (
     <PermissionsPage />
+  ) : props.page === 'memory' ? (
+    <MemoryPage apps={props.apps} />
+  ) : props.page === 'skills' ? (
+    <SkillsPage />
   ) : appRecord ? (
     <AppPage
       key={appRecord.id}

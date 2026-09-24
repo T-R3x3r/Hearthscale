@@ -6,7 +6,7 @@
  * ASCII before its first stream.
  */
 import { readFile, readdir, stat } from 'node:fs/promises';
-import { extname } from 'node:path';
+import { basename, extname } from 'node:path';
 import { isInside, isInsideAny } from './paths.ts';
 import { resolveForBody, resolveIn } from '../session/roots.ts';
 import { numberArg, outputCap, stringArg, text, type CoreTool } from './types.ts';
@@ -154,6 +154,9 @@ export const readTool: CoreTool = {
     }
     const bytes = await readFile(target);
     run.markRead(target);
+    const ext = extname(target).toLowerCase();
+    const converted = ext === '.pdf' ? null : await run.convert(ext, basename(target), bytes);
+    if (converted !== null) return text(await readBytes(Buffer.from(converted), target, args, cap));
     return text(await readBytes(bytes, target, args, cap));
   },
 };

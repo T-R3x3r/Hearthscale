@@ -130,9 +130,20 @@ export interface AppContext {
   };
   notify?(notice: { title: string; body: string; session?: string }): Promise<void>;
   sessions?: {
-    list(): Promise<{ id: string; title: string; createdAt: string; updatedAt: string }[]>;
+    /** This app's sessions and the ones it started in other apps. */
+    list(): Promise<
+      { id: string; app: string; title: string; createdAt: string; updatedAt: string }[]
+    >;
     open(id: string): Promise<{ id: string; title: string; entries: unknown[] }>;
-    create(body: { title?: string; message?: string }): Promise<{ id: string }>;
+    /** A conversation in this app, or in another app under the
+     *  `sessions.create` grant, for a named agent and in a project. */
+    create(body: {
+      app?: string;
+      agent?: string;
+      project?: string;
+      title?: string;
+      message?: string;
+    }): Promise<{ id: string }>;
     send(id: string, text: string): Promise<void>;
     wait(id: string): Promise<{ turn: string; stopReason: string; text: string }>;
     on(event: 'deleted', fn: (id: string) => void): () => void;
@@ -149,6 +160,22 @@ export interface AppContext {
      *  the chat role; `format` asks for JSON against a schema. A call
      *  inside a tool body counts against that session's budget. */
     complete(request: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionDelta>;
+    /** The chat cards an app's sessions may run on: this app's, or
+     *  another app's under the `sessions.create` grant. */
+    for(app?: string): Promise<{ id: string; name: string; provider: string }[]>;
+  };
+  /** With `sessions.create`: the projects of an app this one may start
+   *  conversations in. */
+  projects?: {
+    list(app?: string): Promise<{ id: string; name: string; folder: string }[]>;
+  };
+  /** With `readers`: a reader for a format the manifest declares under
+   *  `contributes.formats`; the read tool hands it the file's bytes. */
+  readers?: {
+    register(
+      format: string,
+      read: (bytes: Uint8Array, name: string) => Promise<string> | string,
+    ): () => void;
   };
   jobs: {
     /** One job on the card this app runs that kind on. */

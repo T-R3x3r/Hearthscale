@@ -314,6 +314,8 @@ export type AuthorityAct =
   | { type: 'level.set'; app?: string; level: PermissionLevel | null; label: string }
   | { type: 'ask.answered'; ask: string; kind: AskKind; option: string; allow: boolean }
   | { type: 'root.attached'; session: string; path: string }
+  | { type: 'memory.switched'; enabled: boolean }
+  | { type: 'memory.userWide'; app: string; on: boolean }
   | { type: 'account.linked'; api: string; endpointId: string; label: string }
   | { type: 'account.unlinked'; api: string };
 
@@ -355,6 +357,83 @@ export interface AppLeftover {
   appData: boolean;
   grants: number;
   level: boolean;
+}
+
+// ---------- Projects, memory, skills, readers ----------
+
+/** One project: a folder under its app's workspace that files sessions
+ *  and carries instructions their prompts read. */
+export interface ProjectRecord {
+  id: string;
+  app: string;
+  name: string;
+  instructions: string;
+  rank: number;
+  createdAt: string;
+  folder: string;
+}
+
+/** One file of a memory store, as the Memory page lists it. */
+export interface MemoryFile {
+  /** The path inside the store. */
+  name: string;
+  bytes: number;
+  updatedAt: string;
+  /** Whether a previous version is kept, so the last change can be undone. */
+  previous: boolean;
+}
+
+/** One memory store: an app's notes for one project, or its user-wide
+ *  notes outside any project. */
+export interface MemoryStore {
+  app: string;
+  /** `project-<id>` or `user`. */
+  scope: string;
+  project: string | null;
+  path: string;
+  files: MemoryFile[];
+}
+
+export interface MemoryState {
+  /** The Memory switch: off, no agent gets a memory root. */
+  enabled: boolean;
+  /** The apps the person gave their user-wide store, read-only. */
+  userWide: string[];
+  stores: MemoryStore[];
+}
+
+/** One skill folder the index carries. */
+export interface SkillRow {
+  name: string;
+  description: string;
+  /** The folder that holds SKILL.md. */
+  path: string;
+  source: 'user' | 'app';
+  app?: string;
+}
+
+/** One name declared twice: which owner's copy the index carries. An
+ *  owner is an app id, or `user` for the person's own folder. */
+export interface SkillCollision {
+  name: string;
+  kept: string;
+  dropped: string[];
+}
+
+export interface SkillIndex {
+  skills: SkillRow[];
+  collisions: SkillCollision[];
+}
+
+/** One extension an installed app's reader claims. */
+export interface ReaderClaim {
+  app: string;
+  format: string;
+  extension: string;
+  /** Whether the reader serves every app, through a `reader` grant. */
+  promoted: boolean;
+  /** Whether the app's host has registered the reader right now. */
+  live: boolean;
 }
 
 // ---------- Models ----------
@@ -656,7 +735,7 @@ export interface SessionRoot {
   handle: string;
   path: string;
   mode: 'read' | 'read-write';
-  kind: 'home' | 'workspace' | 'project' | 'memory' | 'folder';
+  kind: 'home' | 'workspace' | 'project' | 'memory' | 'skill' | 'folder';
 }
 
 export type StopReason =

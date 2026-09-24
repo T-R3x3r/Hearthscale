@@ -25,6 +25,10 @@ export type PlatformEvent =
   | { type: 'run.output'; session: string; callId: string; output: string }
   | { type: 'grant.changed' }
   | { type: 'level.changed' }
+  | { type: 'project.changed' }
+  | { type: 'reader.changed' }
+  /** A file under a memory root changed, by an agent or the person. */
+  | { type: 'root.changed'; app: string; path: string }
   /** An ask outside any session opened or closed; a window re-reads
    *  `GET /asks`. */
   | { type: 'ask.changed' }

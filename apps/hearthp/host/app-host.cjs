@@ -317,6 +317,7 @@ function buildContext(params) {
     },
     models: {
       complete: (request, signal) => completion(request, signal),
+      for: (app) => rpc('models.for', app ? { app } : {}),
     },
     jobs: {
       submit: (kind, input) => rpc('jobs.submit', { kind, input }),
@@ -377,8 +378,36 @@ function buildContext(params) {
           : onEvent('session.finished', fn),
     };
   }
+  if (uses.has('sessions.create')) {
+    ctx.projects = {
+      list: (app) => rpc('projects.list', app ? { app } : {}),
+    };
+  }
+  if (uses.has('readers')) {
+    ctx.readers = {
+      register: (format, read) => {
+        readers.set(format, read);
+        void rpc('readers.register', { format });
+        return () => {
+          readers.delete(format);
+          void rpc('readers.unregister', { format });
+        };
+      },
+    };
+  }
   return ctx;
 }
+
+/** The live readers, by format id. */
+const readers = new Map();
+
+handlers.set('reader.invoke', async ({ format, name, bytes }) => {
+  const read = readers.get(format);
+  if (!read) throw new Error(`no live reader for "${format}"`);
+  const text = await read(fromB64(bytes), name);
+  if (typeof text !== 'string') throw new Error('a reader answers a string');
+  return { text };
+});
 
 // ---- What the core calls -------------------------------------------------
 

@@ -20,6 +20,8 @@ import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import { folderHandle, type Roots } from '../session/roots.ts';
 import type { AssetStore } from '../session/assets.ts';
+import { forkSession } from '../session/fork.ts';
+import type { ProjectStore } from '../projects/projects.ts';
 import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
 import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
 import type { ModelRegistry } from '../models/registry.ts';
@@ -40,6 +42,7 @@ export interface SessionRoutesOptions {
   authority: AuthorityLog;
   roots: Roots;
   assets: AssetStore;
+  projects: ProjectStore;
 }
 
 /** The parts of a posted message, checked: text, and attachments the
@@ -145,9 +148,14 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       title?: unknown;
       message?: unknown;
       budget?: unknown;
+      project?: unknown;
     };
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
     ownApp(c.get('caller'), body.app);
+    if (body.project !== undefined && (typeof body.project !== 'string' || !body.project))
+      throw new Refusal('invalid', 'project names one of the app’s projects');
+    if (typeof body.project === 'string' && options.projects.get(body.project)?.app !== body.app)
+      throw new Refusal('not-found', 'no such project in this app');
     if (body.agent !== undefined && (typeof body.agent !== 'string' || !body.agent))
       throw new Refusal('invalid', 'agent names one of the app’s agents');
     const agentName = typeof body.agent === 'string' ? body.agent : 'agent';
@@ -163,6 +171,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       appVersion: agent.version,
       agent: agentName,
       budget,
+      ...(typeof body.project === 'string' && { project: body.project }),
       by,
       origin,
     });
@@ -328,6 +337,28 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   // A folder the person picked joins the session's roots; the picker was
   // the consent, so no card is raised. The data root, a deny-read folder
   // and a path that leaves itself through a link are refused.
+  app.post('/:id/fork', async (c) => {
+    surfaceOnly(c);
+    const id = c.req.param('id');
+    own(c, id);
+    const body = (await c.req.json().catch(() => ({}))) as { leaf?: unknown };
+    if (body.leaf !== undefined && (typeof body.leaf !== 'string' || !body.leaf))
+      throw new Refusal('invalid', 'leaf names an entry');
+    let forked: string;
+    try {
+      forked = await forkSession(
+        { store, assets: options.assets },
+        id,
+        typeof body.leaf === 'string' ? body.leaf : null,
+        c.get('caller').principal,
+      );
+    } catch (e) {
+      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
+    }
+    bus.emit({ type: 'session.changed', session: forked });
+    return c.json(store.summary(forked), 201);
+  });
+
   app.post('/:id/roots', async (c) => {
     surfaceOnly(c);
     const id = c.req.param('id');

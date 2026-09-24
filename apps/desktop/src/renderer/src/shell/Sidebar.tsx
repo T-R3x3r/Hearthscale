@@ -1,10 +1,11 @@
 /**
- * The sidebar: the enabled apps, each opening its sessions behind the app
- * row. Rows select and drag between two rows; an app row drags to re-rank
- * the app. The drag is hand-rolled on mouse events, so a row that leaves
- * the rendered window mid-drag changes nothing.
+ * The sidebar: the enabled apps, each opening its projects and sessions
+ * behind the app row. Rows select and drag between two rows; an app row
+ * drags to re-rank the app. The drag is hand-rolled on mouse events, so
+ * a row that leaves the rendered window mid-drag changes nothing.
  */
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -13,12 +14,13 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
-import type { Session } from '@hearthscale/contract';
+import type { ProjectRecord, Session } from '@hearthscale/contract';
 import {
   DotsGlyph,
   PinGlyph,
   GearGlyph,
   PlusGlyph,
+  ProjectGlyph,
   SessionStatusGlyph,
   SidebarRowMetrics,
 } from '@hearthscale/ui';
@@ -27,6 +29,8 @@ export interface ShellApp {
   id: string;
   name: string;
   logo: ReactNode;
+  /** Whether the app files sessions into projects. */
+  projects: boolean;
 }
 
 /** Where a drag lands: the app row un-files nothing and keeps the order,
@@ -52,8 +56,23 @@ export interface SidebarProps {
   onSessionClick: (id: string, mods: { shift: boolean; ctrl: boolean }, order: string[]) => void;
   /** Makes one row the whole selection without opening it. */
   onSelectRow: (id: string) => void;
-  onNewSession: (appId: string) => void;
+  onNewSession: (appId: string, project: string | null) => void;
+  /** The app row's `+` for an app with projects: a conversation or a project. */
+  onNewChoice: (appId: string, e: ReactMouseEvent<HTMLElement>) => void;
   onSessionMenu: (id: string, e: ReactMouseEvent<HTMLElement>) => void;
+  projects: ProjectRecord[];
+  openProjects: Record<string, boolean>;
+  onToggleProject: (id: string) => void;
+  menuProject: string | null;
+  onProjectMenu: (id: string, e: ReactMouseEvent<HTMLElement>) => void;
+  /** The project whose name is being edited in place. */
+  renamingProject: string | null;
+  onRenameProject: (id: string, name: string) => void;
+  onRenameProjectCancel: () => void;
+  /** The app a new project is being named for. */
+  creatingProject: string | null;
+  onCreateProject: (appId: string, name: string) => void;
+  onCreateProjectCancel: () => void;
   onDragging: (active: boolean) => void;
   /** The dragged rows in their visible order, and where they landed. */
   onDrop: (ids: string[], target: DropTarget) => void;
@@ -149,10 +168,12 @@ function RowAction({
  *  non-empty value and discards an empty one. */
 function NameField({
   initial,
+  placeholder,
   onCommit,
   onCancel,
 }: {
   initial: string;
+  placeholder?: string;
   onCommit: (value: string) => void;
   onCancel: () => void;
 }) {
@@ -161,6 +182,7 @@ function NameField({
       className="hs-in hs-sidebar-name"
       autoFocus
       defaultValue={initial}
+      placeholder={placeholder}
       onFocus={(e) => e.currentTarget.select()}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
@@ -187,9 +209,16 @@ const byRank = (a: { pinned: boolean; rank: number }, b: { pinned: boolean; rank
 export function Sidebar(props: SidebarProps) {
   const [rowHeights, setRowHeights] = useState({ session: 0, subagent: 0, project: 0 });
 
-  /** One app's block: its top-level sessions, pinned first, then by rank. */
+  /** One app's block: its top-level sessions outside any project, pinned
+   *  first, then by rank; the projects draw their own members. */
   const rowsOf = (app: ShellApp): Session[] =>
-    props.sessions.filter((s) => s.app === app.id && !s.spawnedBy).sort(byRank);
+    props.sessions
+      .filter((s) => s.app === app.id && !s.spawnedBy && !(app.projects && s.project))
+      .sort(byRank);
+  const membersOf = (app: ShellApp, project: string): Session[] =>
+    props.sessions
+      .filter((s) => s.app === app.id && !s.spawnedBy && s.project === project)
+      .sort(byRank);
 
   // The DOM is the first thing to break at about 5,000 rows, so a long
   // block renders only the window the scroll position shows, with spacers
@@ -574,6 +603,60 @@ export function Sidebar(props: SidebarProps) {
     );
   };
 
+  const renderProject = (project: ProjectRecord, open: boolean, count: number, appId: string) => {
+    const pMenuOpen = props.menuProject === project.id;
+    return (
+      <div key={project.id} className="hs-project-slot">
+        <div
+          className={`hs-projrow hs-hovbox-ink hs-inkmut hs-project-row${pMenuOpen ? ' hs-boxsel' : ''}`}
+          onClick={() => props.onToggleProject(project.id)}
+        >
+          <span className="hs-project-mark">
+            <ProjectGlyph open={open} empty={count === 0} size={16} />
+          </span>
+          {props.renamingProject === project.id ? (
+            <NameField
+              initial={project.name}
+              onCommit={(value) => props.onRenameProject(project.id, value)}
+              onCancel={props.onRenameProjectCancel}
+            />
+          ) : (
+            <span className="hs-stitle hs-session-label">
+              {project.name}
+              {!open && count > 0 && <span className="hs-project-count">{count}</span>}
+            </span>
+          )}
+          <span className="hs-rowact hs-session-actions" data-open={pMenuOpen ? 'true' : 'false'}>
+            <RowAction onClick={(e) => props.onProjectMenu(project.id, e)}>
+              <DotsGlyph size={16} />
+            </RowAction>
+            <RowAction tight onClick={() => props.onNewSession(appId, project.id)}>
+              <span style={{ marginRight: -6, display: 'grid', placeItems: 'center' }}>
+                <PlusGlyph size={16} />
+              </span>
+            </RowAction>
+          </span>
+        </div>
+      </div>
+    );
+  };
+
+  const renderNewProject = (appId: string) => (
+    <div key="new-project" className="hs-project-slot">
+      <div className="hs-projrow hs-project-create">
+        <span className="hs-project-create-mark">
+          <ProjectGlyph open={false} empty size={16} />
+        </span>
+        <NameField
+          initial=""
+          placeholder="Project name"
+          onCommit={(value) => props.onCreateProject(appId, value)}
+          onCancel={props.onCreateProjectCancel}
+        />
+      </div>
+    </div>
+  );
+
   /** The bar under an app's block while more than one of its rows is
    *  selected: the count and what the selection can do. */
   const renderBar = (count: number) => {
@@ -663,7 +746,12 @@ export function Sidebar(props: SidebarProps) {
                     <GearGlyph size={14} />
                   </span>
                 </RowAction>
-                <RowAction tight onClick={() => props.onNewSession(p.id)}>
+                <RowAction
+                  tight
+                  onClick={(e) =>
+                    p.projects ? props.onNewChoice(p.id, e) : props.onNewSession(p.id, null)
+                  }
+                >
                   <span style={{ marginRight: -6, display: 'grid', placeItems: 'center' }}>
                     <PlusGlyph size={16} />
                   </span>
@@ -678,6 +766,21 @@ export function Sidebar(props: SidebarProps) {
                       else blockRefs.current.delete(p.id);
                     }}
                   >
+                    {p.projects && props.creatingProject === p.id && renderNewProject(p.id)}
+                    {p.projects &&
+                      props.projects
+                        .filter((pr) => pr.app === p.id)
+                        .map((pr) => {
+                          const members = membersOf(p, pr.id);
+                          const isOpen = props.openProjects[pr.id] ?? false;
+                          const memberOrder = members.map((m) => m.id);
+                          return (
+                            <Fragment key={pr.id}>
+                              {renderProject(pr, isOpen, members.length, p.id)}
+                              {isOpen && members.map((m) => renderSession(m, p.id, memberOrder))}
+                            </Fragment>
+                          );
+                        })}
                     {start > 0 && (
                       <div style={{ height: start * rowHeights.session, flex: 'none' }} />
                     )}

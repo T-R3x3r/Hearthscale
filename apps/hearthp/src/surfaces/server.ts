@@ -58,6 +58,13 @@ import { modelRoutes } from './models.ts';
 import { sessionRoutes } from './sessions.ts';
 import { terminalRoutes } from './terminals.ts';
 import { vcsRoutes } from './vcs.ts';
+import { projectRoutes } from './projects.ts';
+import { memoryRoutes } from './memory.ts';
+import { skillRoutes } from './skills.ts';
+import { readerRoutes } from './readers.ts';
+import type { ProjectStore } from '../projects/projects.ts';
+import type { Memory } from '../session/memory.ts';
+import type { Readers } from '../readers/readers.ts';
 
 /** How many frames one stream may queue before it is told to resync. */
 const STREAM_QUEUE_MAX = 256;
@@ -92,6 +99,11 @@ export interface ServerOptions {
   terminals: Terminals;
   reach: Reach;
   denyRead: string[];
+  projects: ProjectStore;
+  memory: Memory;
+  readers: Readers;
+  /** `<data>/skills`, the person's own skills. */
+  personSkillsDir: string;
   /** Drains and exits; called by `POST /shutdown`. */
   shutdown(): void;
 }
@@ -205,6 +217,16 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     return c.json({ closing: true });
   });
 
+  // A notice posted while no window is attached waits here for the next
+  // window's stream, so a card raised with every window closed is not
+  // lost.
+  const keptNotices: PlatformEvent[] = [];
+  bus.subscribe((event) => {
+    if (event.type !== 'notify') return;
+    if (attachments.list().some((a) => a.commands)) return;
+    keptNotices.push(event);
+  });
+
   // The stream: replay from the index after `after`, then follow the bus.
   // Transient frames drop first when the queue fills; a durable frame
   // never silently does, so an overflow tells the client to resync. A
@@ -232,7 +254,11 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
           return event.app === realmApp;
         case 'job.progress':
           return event.job.app === realmApp;
+        case 'root.changed':
+          return event.app === realmApp;
         case 'grant.changed':
+        case 'project.changed':
+        case 'reader.changed':
         case 'resync':
           return true;
         default:
@@ -296,6 +322,9 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         }
         replayedTo = cursor;
       }
+      if (realmApp === null && attachment.commands) {
+        for (const notice of keptNotices.splice(0)) enqueue(notice);
+      }
 
       while (!closed) {
         const next = queue.shift();
@@ -326,8 +355,13 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       authority: options.authority,
       roots: options.roots,
       assets: options.assets,
+      projects: options.projects,
     }),
   );
+  app.route('/projects', projectRoutes({ projects: options.projects, apps: options.apps, bus }));
+  app.route('/memory', memoryRoutes({ memory: options.memory, authority: options.authority }));
+  app.route('/skills', skillRoutes({ apps: options.apps, personDir: options.personSkillsDir }));
+  app.route('/readers', readerRoutes(options.readers));
   app.route('/models', modelRoutes({ models: options.models, jobs: options.jobs, store }));
   app.route('/account', accountRoutes(options.account));
   const appRouteOptions = {

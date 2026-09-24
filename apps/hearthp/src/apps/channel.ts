@@ -45,6 +45,8 @@ import { isInside } from '../tools/paths.ts';
 import { atomicWrite } from '../tools/write.ts';
 import type { AppCatalogue } from './catalogue.ts';
 import { HostSupervisor, type Running, type RunningCall } from './hosts.ts';
+import type { ProjectStore } from '../projects/projects.ts';
+import type { Readers } from '../readers/readers.ts';
 
 /** The most one `fs.read` answers. */
 const READ_MAX_BYTES = 256 * 1024;
@@ -68,6 +70,8 @@ export interface ChannelDeps {
   jobs: Jobs;
   bus: EventBus;
   log: LocalLog;
+  projects: ProjectStore;
+  readers: Readers;
 }
 
 type Params<M extends keyof ChannelToCore> = ChannelToCore[M]['params'];
@@ -134,10 +138,34 @@ export function channelHandlers(deps: ChannelDeps) {
       return target;
     };
 
+    /** Whether this app started the session in another app. */
+    const startedHere = (s: { startedBy?: PrincipalRef }) =>
+      s.startedBy?.kind === 'app' && s.startedBy.id === app;
+    /** A session of this app, or one it started elsewhere. */
     const ownSession = (id: string) => {
       const summary = deps.store.summary(id);
-      if (!summary || summary.app !== app) throw denied('not a session of this app');
+      if (!summary || (summary.app !== app && !startedHere(summary)))
+        throw denied('not a session of this app');
       return summary;
+    };
+    /** Another app this one may start conversations in, under its
+     *  `sessions.create` grant: every app, or the ones the person named. */
+    const creatableIn = (target: string): string => {
+      if (target === app) return target;
+      needs('sessions.create');
+      const record = deps.catalogue.record(target);
+      if (!record || record.state !== 'enabled') throw new Error(`no enabled app "${target}"`);
+      if (!record.manifest.agent) throw new Error(`${record.manifest.name} has no agent`);
+      const rights = deps.grants
+        .forPrincipal(principal)
+        .filter((g) => g.right === 'sessions.create')
+        .map((g) => g.subject);
+      if (!rights.includes('*') && !rights.includes(`app:${target}`)) {
+        throw denied(
+          `${manifest.name} may not start conversations in ${record.manifest.name}; the person narrowed it in Settings`,
+        );
+      }
+      return target;
     };
 
     /** A fenced run tripped over paths or hosts: Supervised asks, the
@@ -596,12 +624,16 @@ export function channelHandlers(deps: ChannelDeps) {
 
       'sessions.list': async () => {
         needs('sessions');
-        return deps.store.list({ app }).map((s) => ({
-          id: s.id,
-          title: s.title,
-          createdAt: s.createdAt,
-          updatedAt: s.updatedAt,
-        }));
+        return deps.store
+          .list()
+          .filter((s) => s.app === app || startedHere(s))
+          .map((s) => ({
+            id: s.id,
+            app: s.app,
+            title: s.title,
+            createdAt: s.createdAt,
+            updatedAt: s.updatedAt,
+          }));
       },
 
       'sessions.open': async (p) => {
@@ -614,13 +646,20 @@ export function channelHandlers(deps: ChannelDeps) {
       'sessions.create': async (p, call) => {
         needs('sessions');
         mutating(call);
-        const agent = deps.catalogue.agentOf(app);
+        const target = creatableIn(typeof p.app === 'string' && p.app ? p.app : app);
+        const agentName = typeof p.agent === 'string' && p.agent ? p.agent : 'agent';
+        const agent = deps.catalogue.agentOf(target, agentName);
         if (typeof agent === 'string') throw new Error(agent);
+        const project = typeof p.project === 'string' && p.project ? p.project : null;
+        if (project && deps.projects.get(project)?.app !== target) {
+          throw new Error(`no project ${project} in ${target}`);
+        }
         const id = await deps.store.create({
-          app,
+          app: target,
           appVersion: agent.version,
-          agent: 'agent',
+          agent: agentName,
           budget: agent.agent.budget ?? {},
+          ...(project && { project }),
           startedBy: principal,
           by: principal,
           origin: 'app',
@@ -673,6 +712,39 @@ export function channelHandlers(deps: ChannelDeps) {
             agent: r.manifest.agent !== undefined,
             capabilities: r.manifest.capabilities?.tools ?? [],
           })),
+
+      'projects.list': async (p) => {
+        const target = creatableIn(typeof p.app === 'string' && p.app ? p.app : app);
+        return deps.projects
+          .list(target)
+          .map((r) => ({ id: r.id, name: r.name, folder: r.folder }));
+      },
+
+      'models.for': async (p) => {
+        const target = creatableIn(typeof p.app === 'string' && p.app ? p.app : app);
+        const record = deps.catalogue.record(target);
+        if (!record?.manifest.agent) throw new Error(`${target} has no agent`);
+        return deps.models
+          .cards()
+          .filter((c) => c.kind === 'chat' && typeof deps.models.usableChat(c.id) !== 'string')
+          .map((c) => ({ id: c.id, name: c.label, provider: c.provider }));
+      },
+
+      'readers.register': async (p) => {
+        needs('readers');
+        const format = str(p.format, 'format');
+        if (!manifest.contributes?.formats?.some((f) => f.id === format)) {
+          throw new Error(`the manifest declares no format "${format}"`);
+        }
+        deps.readers.register(app, format);
+        return null;
+      },
+
+      'readers.unregister': async (p) => {
+        needs('readers');
+        deps.readers.unregister(app, str(p.format, 'format'));
+        return null;
+      },
     };
 
     return async (method: string, params: unknown, callId?: string): Promise<unknown> => {

@@ -19,6 +19,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type {
   AgentDefinition,
   AgentPart,
@@ -30,6 +31,8 @@ import type {
   Origin,
   PrincipalRef,
   SessionRoot,
+  ProjectRecord,
+  SkillRow,
   StopReason,
   ToolCall,
   UserPart,
@@ -60,6 +63,10 @@ import { EventBus } from './bus.ts';
 import { Compaction, thresholdsOf, type Projection } from './compaction.ts';
 import { buildPrefix, dateFact, turnBlock, type Prefix } from './prompt.ts';
 import { rootWords, type Roots } from './roots.ts';
+import type { Memory } from './memory.ts';
+import { mergeSkills, scanSkills, skillRoots, skillsIndex } from './skills.ts';
+import type { ProjectStore } from '../projects/projects.ts';
+import type { Readers } from '../readers/readers.ts';
 import { shortId } from './store/ids.ts';
 import { pathKey, type Loaded, type SessionStore } from './store/store.ts';
 import { messagesOf, type ViewOptions } from './view.ts';
@@ -126,6 +133,11 @@ export interface TurnOptions {
   denyRead: string[];
   /** `<data>/prompt`, the person's prompt files. */
   personPromptDir: string;
+  /** `<data>/skills`, the person's own skills. */
+  personSkillsDir: string;
+  projects: ProjectStore;
+  memory: Memory;
+  readers: Readers;
   /** This daemon's boot, named as the executor of every call it runs. */
   instanceId: string;
 }
@@ -142,6 +154,8 @@ interface HeldPrefix {
   model: string;
   contextTokens: number;
   rootsKey: string;
+  /** A hash of the memory index the prefix carries. */
+  memoryKey: string;
   prefix: Prefix;
   tools: CoreTool[];
   roots: SessionRoot[];
@@ -310,19 +324,27 @@ export class TurnRunner {
 
   /** Waits for the running turns, or for the bound, whichever comes
    *  first; answers how many are still running. */
+  /** A turn waiting on a card is left as it is at shutdown: the log holds
+   *  the open card, and the next boot restores it with its id. */
+  private parked(sessionId: string): boolean {
+    return this.options.store.summary(sessionId)?.status === 'requires_action';
+  }
+
   async drain(ms: number): Promise<number> {
-    if (this.active.size === 0) return 0;
+    const running = [...this.active].filter(([id]) => !this.parked(id));
+    if (running.length === 0) return 0;
     await Promise.race([
-      Promise.all([...this.active.values()].map((t) => t.done.catch(() => {}))),
+      Promise.all(running.map(([, t]) => t.done.catch(() => {}))),
       new Promise<void>((resolve) => setTimeout(resolve, ms).unref()),
     ]);
-    return this.active.size;
+    return [...this.active].filter(([id]) => !this.parked(id)).length;
   }
 
   /** The one abort on the shutdown path: what the drain's bound left. */
   async closeAll(): Promise<void> {
     await Promise.all(
-      [...this.active.values()].map((turn) => {
+      [...this.active].map(([id, turn]) => {
+        if (this.parked(id)) return Promise.resolve();
         turn.controller.abort();
         return turn.done.catch(() => {});
       }),
@@ -494,14 +516,63 @@ export class TurnRunner {
     return next;
   }
 
-  /** The roots a session reaches now. */
-  private rootsOf(state: Loaded, agent: AgentDefinition): SessionRoot[] {
-    return this.options.roots.rootsFor(
-      state.created.app,
-      agent,
-      state.roots,
-      state.created.authoritySession,
-    );
+  /** The project a session is filed in, when it still exists. */
+  private projectOf(state: Loaded): ProjectRecord | null {
+    const id = state.filing?.project ?? state.created.project ?? null;
+    return id ? this.options.projects.get(id) : null;
+  }
+
+  /** The skills an agent carries: its app's folders first, then the
+   *  person's own where the name is still free. */
+  private async skillsOf(state: Loaded, agent: AgentDefinition): Promise<SkillRow[]> {
+    const dir = this.options.apps.dir(state.created.app);
+    const lists: SkillRow[][] = [];
+    for (const folder of agent.skills ?? []) {
+      if (dir)
+        lists.push(await scanSkills(join(dir, folder), { source: 'app', app: state.created.app }));
+    }
+    lists.push(await scanSkills(this.options.personSkillsDir, { source: 'user' }));
+    return mergeSkills(lists).skills;
+  }
+
+  /** The roots a session reaches now: the well-known and granted ones,
+   *  the project's folder, the memory store and the skill folders. */
+  private async rootsOf(
+    state: Loaded,
+    agent: AgentDefinition,
+    skills: SkillRow[],
+  ): Promise<SessionRoot[]> {
+    const project = this.projectOf(state);
+    const memory = await this.options.memory.rootFor(state.created.app, agent, project?.id ?? null);
+    return [
+      ...this.options.roots.rootsFor(
+        state.created.app,
+        agent,
+        state.roots,
+        state.created.authoritySession,
+      ),
+      ...(project
+        ? [
+            {
+              handle: 'project',
+              path: project.folder,
+              mode: 'read-write' as const,
+              kind: 'project' as const,
+            },
+          ]
+        : []),
+      ...(memory ? [memory] : []),
+      ...skillRoots(skills),
+    ];
+  }
+
+  /** The project's instructions and the AGENTS.md at the project folder's
+   *  root, or at the workspace root when the session has no project. */
+  private async projectText(state: Loaded): Promise<string> {
+    const project = this.projectOf(state);
+    const folder = project?.folder ?? this.options.roots.workspaceDir(state.created.app);
+    const agents = await readFile(join(folder, 'AGENTS.md'), 'utf8').catch(() => '');
+    return [project?.instructions.trim() ?? '', agents.trim()].filter(Boolean).join('\n\n');
   }
 
   /** The prefix for a definition, rebuilt when the revision, the card, its
@@ -512,7 +583,12 @@ export class TurnRunner {
     agent: { agent: AgentDefinition; version: string; revision: string },
     card: ResolvedCard,
   ): Promise<HeldPrefix> {
-    const roots = this.rootsOf(state, agent.agent);
+    const skills = await this.skillsOf(state, agent.agent);
+    const roots = await this.rootsOf(state, agent.agent, skills);
+    const project = await this.projectText(state);
+    const memoryRoot = roots.find((r) => r.kind === 'memory');
+    const memory = memoryRoot ? ((await this.options.memory.index(memoryRoot.path)) ?? '') : '';
+    const memoryKey = createHash('sha256').update(memory).digest('hex');
     const names = agent.agent.tools ?? [];
     const manifest = this.options.apps.manifest(state.created.app);
     const tools = [
@@ -531,6 +607,8 @@ export class TurnRunner {
     const rootsKey = createHash('sha256')
       .update(JSON.stringify(roots))
       .update(tools.map((t) => t.definition.name).join(','))
+      .update(project)
+      .update(memoryKey)
       .digest('hex');
     const held = this.prefixes.get(sessionId);
     if (
@@ -549,12 +627,16 @@ export class TurnRunner {
       contextTokens: card.contextTokens,
       tools: tools.map((t) => t.definition),
       roots: rootWords(roots),
+      skills: skillsIndex(skills, Math.floor(card.contextTokens * 0.05)),
+      project,
+      memory,
     });
     const fresh: HeldPrefix = {
       revision: agent.revision,
       model: card.id,
       contextTokens: card.contextTokens,
       rootsKey,
+      memoryKey,
       prefix,
       tools,
       roots,
@@ -632,7 +714,9 @@ export class TurnRunner {
 
     // The definition the turn runs under is recorded before the turn that
     // uses it, so a fold or a restart rebuilds the same prefix.
+    const heldBefore = this.prefixes.get(sessionId);
     let held = await this.hold(sessionId, state, agent, card);
+    const memoryChanged = heldBefore !== undefined && heldBefore.memoryKey !== held.memoryKey;
     const definition = state.definition;
     if (
       !definition ||
@@ -657,6 +741,7 @@ export class TurnRunner {
     }
 
     const facts = this.turnFacts(state, new Date());
+    if (memoryChanged) facts.push('Your memory index changed since your previous turn.');
     let batch: Pending[] | null = null;
     if (resumeTurn === null) {
       this.emitEntry(
@@ -1186,6 +1271,9 @@ export class TurnRunner {
           output: (usage?.output ?? 0) + spent.output,
         };
       },
+      convert: (extension, name, bytes) =>
+        this.options.readers.convert(appId, extension, name, bytes),
+      keepPrevious: (path) => this.options.memory.keepPrevious(path),
       violation: async (facts) => {
         const verdict = await ladder.violation(
           {
@@ -1221,6 +1309,7 @@ export class TurnRunner {
     try {
       const content = await tool.body(call.args, run);
       await result(content, false, 'completed', { wrote, read, usage });
+      for (const path of wrote) this.options.memory.changed(path);
     } catch (e) {
       if (e instanceof HostLost) {
         await result(

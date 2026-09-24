@@ -75,6 +75,7 @@ export const writeTool: CoreTool = {
       const { bom, text: old } = stripBom(await readFile(target, 'utf8'));
       data = bom + restoreLineEndings(content.replace(/\r\n/g, '\n'), detectLineEnding(old));
     }
+    await run.keepPrevious(target);
     await mkdir(dirname(target), { recursive: true });
     await atomicWrite(target, data);
     run.wrote(target);

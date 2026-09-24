@@ -7,7 +7,14 @@
  * the removal.
  */
 import { useCallback, useContext, useEffect, useState } from 'react';
-import type { AppEnvironment, AppRecord, Grant, LevelState, Session } from '@hearthscale/contract';
+import type {
+  AppEnvironment,
+  AppRecord,
+  Grant,
+  LevelState,
+  ReaderClaim,
+  Session,
+} from '@hearthscale/contract';
 import { isPlugin } from '@hearthscale/contract';
 import {
   InfoRow,
@@ -63,6 +70,9 @@ export function AppPage({
   const [grants, setGrants] = useState<Grant[]>([]);
   const [levels, setLevels] = useState<LevelState | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [readers, setReaders] = useState<ReaderClaim[]>([]);
+  /** Every enabled app with an agent, for the conversations this one may start. */
+  const [agentApps, setAgentApps] = useState<AppRecord[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [doomed, setDoomed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -86,6 +96,14 @@ export function AppPage({
       .list({ app: id })
       .then(setSessions)
       .catch(() => {});
+    void client.readers
+      .list()
+      .then((all) => setReaders(all.filter((r) => r.app === id)))
+      .catch(() => {});
+    void client.apps
+      .list()
+      .then((all) => setAgentApps(all.filter((a) => a.state === 'enabled' && !!a.manifest.agent)))
+      .catch(() => {});
   }, [id]);
   useEffect(refresh, [refresh]);
   useEffect(
@@ -96,7 +114,8 @@ export function AppPage({
           event.type === 'level.changed' ||
           event.type === 'session.changed' ||
           event.type === 'session.deleted' ||
-          (event.type === 'app.changed' && event.id === id)
+          event.type === 'reader.changed' ||
+          event.type === 'app.changed'
         ) {
           refresh();
         }
@@ -223,6 +242,14 @@ export function AppPage({
           <SettingsSection>Environment</SettingsSection>
           <SettingsCard>
             <FactRow label="Kind" value={manifest.environment.kind} />
+            <FactRow
+              label="Lifetime"
+              value={
+                manifest.environment.lifetime === 'service'
+                  ? 'Service: runs from boot with no window and no call'
+                  : 'Runs while a window or a call needs it'
+              }
+            />
             {environment && (
               <>
                 <FactRow
@@ -330,6 +357,130 @@ export function AppPage({
         </>
       )}
 
+      {app.state === 'enabled' && readers.length > 0 && (
+        <>
+          <SettingsSection>Readers</SettingsSection>
+          <SettingsCard>
+            {readers.map((r) => (
+              <div
+                key={r.extension}
+                className="hs-setrow"
+                style={{ display: 'flex', alignItems: 'center', gap: 14 }}
+              >
+                <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+                    {r.extension} files
+                  </span>
+                  <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+                    {r.promoted ? 'Read for every app' : 'Read for this app only'}
+                    {r.live ? '' : ' · the reader is not running'}
+                  </span>
+                </span>
+                <Toggle
+                  checked={r.promoted}
+                  disabled={busy}
+                  onChange={(on) =>
+                    void act(() =>
+                      on
+                        ? client.readers.promote(id, r.extension)
+                        : client.readers.demote(id, r.extension),
+                    )
+                  }
+                />
+              </div>
+            ))}
+          </SettingsCard>
+        </>
+      )}
+
+      {app.state === 'enabled' && manifest.uses?.includes('sessions.create') && (
+        <>
+          <SettingsSection>Conversations in other apps</SettingsSection>
+          <SettingsCard>
+            {(() => {
+              const rights = grants.filter((g) => g.right === 'sessions.create');
+              const every = rights.some((g) => g.subject === '*');
+              const named = rights.map((g) => g.subject.replace(/^app:/, ''));
+              const allows = (target: string) => every || named.includes(target);
+              const setEvery = (on: boolean) =>
+                act(async () => {
+                  for (const g of rights) await client.grants.revoke(g);
+                  if (on) {
+                    await client.grants.add({
+                      principal: { kind: 'app', id },
+                      right: 'sessions.create',
+                      subject: '*',
+                      label: `${manifest.name} may start conversations in your other apps`,
+                    });
+                  }
+                });
+              const setOne = (target: string, on: boolean) =>
+                act(async () => {
+                  if (every) {
+                    for (const g of rights) await client.grants.revoke(g);
+                    for (const a of agentApps) {
+                      if (a.id === id || (a.id === target && !on)) continue;
+                      await client.grants.add({
+                        principal: { kind: 'app', id },
+                        right: 'sessions.create',
+                        subject: `app:${a.id}`,
+                        label: `${manifest.name} may start conversations in ${a.manifest.name}`,
+                      });
+                    }
+                    return;
+                  }
+                  const held = rights.find((g) => g.subject === `app:${target}`);
+                  if (held && !on) await client.grants.revoke(held);
+                  if (!held && on) {
+                    await client.grants.add({
+                      principal: { kind: 'app', id },
+                      right: 'sessions.create',
+                      subject: `app:${target}`,
+                      label: `${manifest.name} may start conversations in ${agentApps.find((a) => a.id === target)?.manifest.name ?? target}`,
+                    });
+                  }
+                });
+              return (
+                <>
+                  <div
+                    className="hs-setrow"
+                    style={{ display: 'flex', alignItems: 'center', gap: 14 }}
+                  >
+                    <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+                        Every app with an agent, now or later
+                      </span>
+                      <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+                        Off, only the apps ticked below.
+                      </span>
+                    </span>
+                    <Toggle checked={every} disabled={busy} onChange={(on) => void setEvery(on)} />
+                  </div>
+                  {agentApps
+                    .filter((a) => a.id !== id)
+                    .map((a) => (
+                      <div
+                        key={a.id}
+                        className="hs-setrow"
+                        style={{ display: 'flex', alignItems: 'center', gap: 14 }}
+                      >
+                        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+                          {a.manifest.name}
+                        </span>
+                        <Toggle
+                          checked={allows(a.id)}
+                          disabled={busy}
+                          onChange={(on) => void setOne(a.id, on)}
+                        />
+                      </div>
+                    ))}
+                </>
+              );
+            })()}
+          </SettingsCard>
+        </>
+      )}
+
       {manifest.agent && (
         <>
           <SettingsSection>Sessions</SettingsSection>
@@ -338,6 +489,15 @@ export function AppPage({
               title="Conversations"
               sub="Stored on this machine, in the platform's session log."
               value={`${sessions.length} session${sessions.length === 1 ? '' : 's'} (${bytesWords(bytes)})`}
+            />
+            <InfoRow
+              title="Memory"
+              sub={
+                manifest.agent.roots?.includes('memory')
+                  ? 'Notes per project, and your user-wide notes when you give them on the Memory page.'
+                  : 'This agent keeps no notes between conversations.'
+              }
+              value={manifest.agent.roots?.includes('memory') ? 'On the Memory page' : 'None'}
             />
             <div className="hs-setrow hs-settings-actions">
               <SettingsButton

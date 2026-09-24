@@ -38,6 +38,10 @@ import type {
   PrincipalRef,
   ProviderPatch,
   ProviderSummary,
+  ProjectRecord,
+  MemoryState,
+  ReaderClaim,
+  SkillIndex,
   Right,
   Roles,
   Session,
@@ -76,6 +80,8 @@ export interface Client {
       app: string;
       /** One of the app's named agents; the default when absent. */
       agent?: string;
+      /** The project the session is filed in from the start. */
+      project?: string;
       title?: string;
       message?: { parts: UserPart[] };
       /** Narrows the manifest's budget for this session. */
@@ -106,6 +112,35 @@ export interface Client {
     /** Folds the history now; the fold or its failure arrives as an entry. */
     compact(id: string, focus?: string): Promise<void>;
     pin(id: string, entry: string, pinned: boolean): Promise<void>;
+    /** A new session that starts with a copy of the path to `leaf`, or
+     *  to the current leaf. */
+    fork(id: string, leaf?: string): Promise<Session>;
+  };
+  projects: {
+    list(app?: string): Promise<ProjectRecord[]>;
+    create(app: string, name: string): Promise<ProjectRecord>;
+    patch(
+      id: string,
+      body: { name?: string; instructions?: string; rank?: number },
+    ): Promise<ProjectRecord>;
+    delete(id: string): Promise<void>;
+  };
+  memory: {
+    get(): Promise<MemoryState>;
+    setEnabled(enabled: boolean): Promise<void>;
+    setUserWide(app: string, on: boolean): Promise<void>;
+    read(app: string, scope: string, name: string): Promise<string>;
+    write(app: string, scope: string, name: string, text: string): Promise<void>;
+    delete(app: string, scope: string, name: string): Promise<void>;
+    undo(app: string, scope: string, name: string): Promise<void>;
+  };
+  skills: {
+    list(): Promise<SkillIndex>;
+  };
+  readers: {
+    list(): Promise<ReaderClaim[]>;
+    promote(app: string, extension: string): Promise<void>;
+    demote(app: string, extension: string): Promise<void>;
   };
   asks: {
     list(): Promise<Ask[]>;
@@ -297,6 +332,48 @@ export function connect(
       },
       pin: async (id, entry, pinned) => {
         await call('POST', `/sessions/${id}/pin`, { entry, pinned });
+      },
+      fork: (id, leaf) => call('POST', `/sessions/${id}/fork`, leaf ? { leaf } : {}),
+    },
+    projects: {
+      list: (app) => call('GET', `/projects${query({ app })}`),
+      create: (app, name) => call('POST', '/projects', { app, name }),
+      patch: (id, body) => call('PATCH', `/projects/${id}`, body),
+      delete: async (id) => {
+        await call('DELETE', `/projects/${id}`);
+      },
+    },
+    memory: {
+      get: () => call('GET', '/memory'),
+      setEnabled: async (enabled) => {
+        await call('PUT', '/memory', { enabled });
+      },
+      setUserWide: async (app, on) => {
+        await call('PUT', '/memory', { userWide: { app, on } });
+      },
+      read: async (app, scope, name) =>
+        (await call<{ text: string }>('GET', `/memory/${app}/${scope}/file${query({ name })}`))
+          .text,
+      write: async (app, scope, name, text) => {
+        await call('PUT', `/memory/${app}/${scope}/file`, { name, text });
+      },
+      delete: async (app, scope, name) => {
+        await call('DELETE', `/memory/${app}/${scope}/file${query({ name })}`);
+      },
+      undo: async (app, scope, name) => {
+        await call('POST', `/memory/${app}/${scope}/undo`, { name });
+      },
+    },
+    skills: {
+      list: () => call('GET', '/skills'),
+    },
+    readers: {
+      list: () => call('GET', '/readers'),
+      promote: async (app, extension) => {
+        await call('POST', '/readers/promote', { app, extension });
+      },
+      demote: async (app, extension) => {
+        await call('POST', '/readers/demote', { app, extension });
       },
     },
     asks: {

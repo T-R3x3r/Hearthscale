@@ -34,6 +34,10 @@ function words(entry: AuthorityEntry): string {
       return `${entry.at} ${by} answered a ${entry.kind} card: ${entry.allow ? entry.option : 'no'}`;
     case 'root.attached':
       return `${entry.at} ${by} attached ${entry.path} to session ${entry.session}`;
+    case 'memory.switched':
+      return `${entry.at} ${by} switched memory ${entry.enabled ? 'on' : 'off'}`;
+    case 'memory.userWide':
+      return `${entry.at} ${by} ${entry.on ? 'gave' : 'took'} the user-wide memory ${entry.on ? 'to' : 'from'} ${entry.app}`;
     case 'account.linked':
       return `${entry.at} linked to ${entry.api} as ${entry.label} (endpoint ${entry.endpointId})`;
     case 'account.unlinked':

@@ -40,12 +40,16 @@ src/
   env/         the environment provider interface, the process provider that
                forks the app host, the per-app network relay, sandboxed runs,
                the fence over the sandbox runtime, terminals, git
-  tools/       the core tools: read, write, edit, find, grep, bash, generate
+  tools/       the core tools: read, write, edit, find, grep, bash, generate,
+               delegate
   consent/     the ladder, the judge, the reviewer and the durable asks
+  projects/    the project records and their folders under an app's workspace
+  readers/     the file formats installed apps' backends read for the read
+               tool, and their promotion
   surfaces/    the HTTP server and its route files: sessions, models, apps,
                the authority (asks, grants, levels, the sandbox setup), the
-               assets, and the files, repositories and terminals a window's
-               panel reads
+               assets, projects, memory, skills, readers, and the files,
+               repositories and terminals a window's panel reads
   commands/    the CLI commands
 ```
 

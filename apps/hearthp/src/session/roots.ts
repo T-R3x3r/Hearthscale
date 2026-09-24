@@ -126,11 +126,26 @@ export function resolveForBody(
   return resolved;
 }
 
-/** The roots as the prompt lists them for the model. */
+/** The memory root's own words: what its files are and how to keep them. */
+function memoryWords(root: SessionRoot): string {
+  const shape =
+    'index.md holds one line per fact, `- [Title](file.md) — hook`, at most 150 characters; each fact is one Markdown file with frontmatter (name, description, type, updated).';
+  return root.mode === 'read-write'
+    ? `The memory root holds your notes from earlier sessions. ${shape} When you learn a durable fact worth keeping, write its file and add its line to index.md; read a topic file when its line matters.`
+    : `The memory root holds the person's notes, read only. ${shape} Read a topic file when its line matters.`;
+}
+
+/** The roots as the prompt lists them for the model. Skill roots are
+ *  named by the skills index instead. */
 export function rootWords(roots: SessionRoot[]): string {
-  if (roots.length === 0) return 'This session reaches no folders.';
-  const lines = roots.map(
+  const listed = roots.filter((r) => r.kind !== 'skill');
+  if (listed.length === 0) return 'This session reaches no folders.';
+  const lines = listed.map(
     (r) => `- ${r.handle}: ${r.path} (${r.mode === 'read-write' ? 'read and write' : 'read only'})`,
   );
-  return `The folders your file tools reach, each by the root handle you pass as "root":\n${lines.join('\n')}`;
+  const memory = listed.find((r) => r.kind === 'memory');
+  return [
+    `The folders your file tools reach, each by the root handle you pass as "root":\n${lines.join('\n')}`,
+    ...(memory ? [memoryWords(memory)] : []),
+  ].join('\n\n');
 }

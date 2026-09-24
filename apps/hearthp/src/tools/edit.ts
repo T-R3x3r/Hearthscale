@@ -113,6 +113,7 @@ export const editTool: CoreTool = {
         : '';
       throw new Error(`${message}${missed}`);
     }
+    await run.keepPrevious(target);
     await atomicWrite(target, bom + restoreLineEndings(after, ending));
     run.wrote(target);
     run.markRead(target);

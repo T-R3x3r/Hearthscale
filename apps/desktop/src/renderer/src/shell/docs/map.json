@@ -24,13 +24,13 @@
       "path": "app/settings/permissions",
       "rows": ["sandbox", "level"]
     },
-    "schedules": {
-      "path": "app/use/schedules",
-      "rows": []
-    },
     "skills": {
       "path": "app/extend/skills",
       "rows": []
+    },
+    "memory": {
+      "path": "app/settings/memory",
+      "rows": ["memory-switch"]
     }
   },
   "concepts": {

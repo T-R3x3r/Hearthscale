@@ -36,6 +36,9 @@ import { Budgets } from '../session/budget.ts';
 import { EventBus } from '../session/bus.ts';
 import { recoverOpenTurns } from '../session/recovery.ts';
 import { Roots } from '../session/roots.ts';
+import { Memory } from '../session/memory.ts';
+import { ProjectStore } from '../projects/projects.ts';
+import { Readers } from '../readers/readers.ts';
 import { SessionStore } from '../session/store/store.ts';
 import { TurnRunner } from '../session/turn.ts';
 import { startServer } from '../surfaces/server.ts';
@@ -190,6 +193,13 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     const account = new AccountClient({ secrets, irohSecret, authority, log });
 
     const roots = new Roots({ dataRoot, grants });
+    const projects = new ProjectStore({
+      file: join(dataRoot, 'projects.json'),
+      workspaceOf: (app) => roots.workspaceDir(app),
+    });
+    await projects.load();
+    const memory = new Memory({ dataRoot, emit: (event) => bus.emit(event) });
+    await memory.load();
     const apps = new AppCatalogue({
       appsDir: join(dataRoot, 'apps'),
       appDataDir: join(dataRoot, 'app-data'),
@@ -223,6 +233,13 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     });
     started.push(() => hosts.stopAll('shutdown'));
     await apps.init();
+    const readers = new Readers({
+      catalogue: apps,
+      grants,
+      hosts,
+      authority,
+      emit: (event) => bus.emit(event),
+    });
 
     const asks = new Asks({
       store,
@@ -257,6 +274,10 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       fence,
       denyRead,
       personPromptDir: join(dataRoot, 'prompt'),
+      personSkillsDir: join(dataRoot, 'skills'),
+      projects,
+      memory,
+      readers,
       instanceId,
     });
     const channel = channelHandlers({
@@ -275,12 +296,16 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       jobs,
       bus,
       log,
+      projects,
+      readers,
     });
     // A grant that becomes a new mount restarts the host that lacks it;
-    // a session an app started reports its end to that app.
+    // a session an app started reports its end to that app; an app that
+    // becomes a service, or comes back, is started.
     started.push(
       bus.subscribe((event) => {
         if (event.type === 'grant.changed') void hosts.mountsChanged();
+        if (event.type === 'app.changed') void hosts.ensureServices();
         if (event.type === 'session.deleted') {
           for (const running of hosts.list())
             hosts.event(running.app, 'session.deleted', { id: event.id });
@@ -343,6 +368,10 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       roots,
       assets,
       terminals,
+      projects,
+      memory,
+      readers,
+      personSkillsDir: join(dataRoot, 'skills'),
       reach,
       denyRead,
       shutdown: () => void close().then(() => process.exit(0)),
@@ -364,6 +393,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       await log.write('recovery', 'info', `session ${session}: turn ${turn} resumes at its calls`);
       turns.resume(session, app, turn, origin);
     }
+    // The services run from boot, with no window and no call to wake them.
+    void hosts.ensureServices();
     return { dataRoot, port: server.port, instanceId, close };
   } catch (error) {
     await teardown();
