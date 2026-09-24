@@ -5,7 +5,7 @@
 `control.ts` (hello, health, engines, catalogue, `ControlEvent`, plans,
 render jobs), `generation.ts` (`AudioSpeechRequest`, `ImageGeneration*`),
 `model-settings.ts`, `model-tasks.ts`. One field changes on both sides
-(section 8, O26): the catalogue's chat row reports the per-request window
+(section 8, O26): the catalogue's chat row gains the per-request window
 and the slot count beside the pool. `apps/inference/hearthd/src/contract.rs`
 mirrors that change and nothing else. The Server dashboard imports them by name
 (inventory).
@@ -128,7 +128,7 @@ What changed against api 1 and why:
   `addons` and `worker` capabilities. The network allowlist is enforced by the
   core's relay; an app that needs it is unavailable where the environment
   cannot enforce it. `lifetime: service` keeps the host alive with no window
-  (slice 5).
+  (slice 5c).
 - `agent.prompt`, `agent.skills`, `agent.tools`, `agent.roots` and
   `agent.budget` make an agent app declarative. `agent.tools` names core tools
   and the app's own tools; naming `bash` implies the sandboxed shell, naming
@@ -212,7 +212,7 @@ shown as unavailable on new installs.
 
 ### 1.2 Consent facts
 
-`consentFacts(manifest)` produces the strings the store shows and the
+`consentFacts(manifest, files)` produces the strings the store shows and the
 installer compares byte for byte with the listing (inventory). The format is
 `<kind>:<value>`, flags comma-separated and present only when set:
 
@@ -221,7 +221,12 @@ installer compares byte for byte with the listing (inventory). The format is
 `models:transcription:required`, `root:home`, `root:workspace`,
 `tool:send:mutating,outbound`, `capability:tool:send`,
 `capability:view:message-list`, `capability:skills:<hash>`,
-`uses:sessions.create`, `recommends:github`, `format:.eml`, `ask:handoff`.
+`uses:sessions.create`, `recommends:github`, `format:.eml`, `ask:handoff`,
+and one `tool:core:<name>` per core tool the agent names, so an update that
+adds `bash` parks the app in `needs-review`. The skills hash is SHA-256 over
+the offered `SKILL.md` files, each as `path\0bytes`, sorted by path; `files`
+is the package's file list, which `pack`, the scan and the installer all
+have.
 
 Each offered tool also has a `pin`, the hash of its name, description, input
 and output schemas and flags, stored beside the grant that names it.
@@ -245,7 +250,7 @@ Entry = { seq, id, at, type, session, parent?, by: PrincipalRef, origin, ...payl
 | `turn` | `started { turn, model, provider, location, revision }`, `finished { turn, stopReason }` | no |
 | `call` | `prepared { callId, turn?, name, arguments, context, pin? }`, `dispatched { callId, executor: { principal, instance } }` | no |
 | `user` | `message { parts: (text | asset)[] }`, origin `user | steer | app | realm` | yes |
-| `agent` | `message { parts: (text | reasoning)[], toolCalls?, usage, stop, model, provider, environment }`, `part { partId, text }` | `message` yes, `part` no |
+| `agent` | `message { parts: (text | reasoning)[], toolCalls?, usage, stop, model, provider }`, `part { partId, text }` | `message` yes, `part` no |
 | `tool` | `result { callId, content: Content[], isError, outcome, wrote?, origins?, view? }` | yes |
 | `consent` | `decision { callId, by, stage?, review: { verdict, reason, authorisedBy: EntryId[] }?, ask?, grant?, usage? }` | no |
 | `ask` | `opened { ask }`, `closed { id, outcome, answeredBy?, option?, grant? }` | no |
@@ -262,8 +267,22 @@ Entry = { seq, id, at, type, session, parent?, by: PrincipalRef, origin, ...payl
 `tool.result.outcome` is `completed | failed | cancelled | skipped | unknown`.
 `Content` is a closed union: `text`, `asset` (id plus media type), `json`
 (structured output), `resource_link`. A tool result is never a bare string.
-`usage` is `{ input, output, cached? }` in tokens as the runtime reported
-them, or as the shared estimator counted them with `estimated: true`.
+`usage` is `{ input, output, cached?, estimated? }` in tokens as the runtime
+reported them, or as the shared estimator counted them with `estimated: true`.
+
+Two records outside the session log share the entry envelope:
+
+```
+AuthorityEntry = { seq, at, by: PrincipalRef, type, ...payload }
+  surface.registered { id, commands } · surface.detached { id, reason: 'closed' | 'detached' | 'restart' }
+  token.minted { kind: 'bootstrap' | 'realm' | 'view', app? } · app.enabled { app } · and one type per later act
+  (a grant added or revoked, a level set, a connector attached, a card answered, an executor bound)
+AppRecord = { id, manifest, facts, state: 'found' | 'needs-review' | 'enabled' | 'disabled' | 'quarantined' | 'error',
+              available, reason?, dev }
+```
+
+`GET /authority?after=` pages the authority log by `seq`; `GET /apps` lists
+`AppRecord`s.
 
 `tool.result.wrote` lists the paths a call changed, for the summariser's
 Files section and the "file changed" turn notice. `origins` lists the
@@ -277,7 +296,7 @@ inventory).
 Session = { id, app, appVersion, agent, project?, startedBy?: PrincipalRef, title, preview, model?, createdAt, updatedAt,
             status: 'idle' | 'running' | 'requires_action' | 'terminated', stopReason?,
             leaf, entries, bytes, pinned, archived, rank, forkedFrom?, spawnedBy?, authoritySession,
-            budget: { tokens?, rounds? }, usage: { tokens, rounds, reserved }, roots, lastTurn? }
+            budget: { tokens?, rounds? }, spent: { tokens, rounds, reserved }, roots, lastTurn? }
 ```
 
 `requires_action` is a wait on a card, or on an attachment that can run the
@@ -296,7 +315,8 @@ A session's **definition** is the agent block it runs under, pinned by
 `revision`: the app version for an installed app, and `<appVersion>+<n>` for
 a dev-link, where `n` counts the watcher's signature changes. The core
 writes `session.definition` at creation and whenever it adopts a new
-revision, card or per-request window, always between turns (`03-hearthp.md`,
+revision, card or per-request window, always between turns; a fold rebuilds
+the prefix on the definition already recorded (`03-hearthp.md`,
 `prompt.ts`).
 
 ### Calls and recovery
@@ -352,7 +372,8 @@ One `tool` kind covers a core tool, an app's own tool, a connector tool and
 another app's capability; `facts.source` and `chain` say which
 **(critique)**. An app-declared ask (`app:<id>/<kind>`) is drawn in a visibly
 different style, labelled with the app, and can carry no grant. A parked
-ask (no surface attached) has no deadline.
+ask (no live attachment with `commands: true`, so no window to draw it) has
+no deadline.
 
 A child's ask names the child as `session`; the shell draws it in the root
 conversation, which it finds through the child's `authoritySession`. The
@@ -361,7 +382,10 @@ id into the grant's `session`, `always` grants durably, once creates no
 grant. When a grant that covers a pending card arrives, that card closes
 with the grant as its answer and its call resumes; other cards stay. An
 answer cannot change the grantee, the right, the subject or the scope
-(`01-architecture.md` 4.4).
+(`01-architecture.md` 4.2). The options per kind: `tool` and `root` offer
+once, session and always; `origin`, `sessions.spawn` and
+`sandbox.violation` offer yes, which mints, and no; the rest offer yes and
+no.
 
 ### Budgets
 
@@ -376,9 +400,9 @@ the sum of the `usage` fields the log already holds (`agent.message`,
 In-flight requests are reserved in memory under the single session writer:
 before a request the core adds its input estimate plus `maxTokens` (or the
 remaining per-request window) and, for a loop request, one round, checks
-`limit − spent − reserved` on every ancestor, and refuses with
-`budget.reached` when the sum would not leave room for the input plus one
-output token. Concurrent children therefore wait on each other's
+`limit − spent − reserved` on every ancestor, and refuses the request,
+writing `budget.reached`, when the sum would not leave room for the input
+plus one output token. Concurrent children therefore wait on each other's
 reservations rather than overspend. A settled request replaces its
 reservation with the usage the runtime reported, or the estimator's count
 when it reported none. A reservation lost to a crash charges nothing. Only
@@ -414,16 +438,17 @@ SurfaceCommand = { id, session, app, callId, op: 'open' | 'navigate' | 'evaluate
 SurfaceResult  = { id, origin?, authenticated?, result?, asset?, error? }
 ```
 
-An attachment is one registered client: a desktop window or one CLI
-command. It is live while its event stream is open and ends when the stream
-closes, when it detaches, or when the daemon restarts. `commands` says
-whether it can execute surface commands; the desktop registers `true`, the
-CLI `false`.
+An attachment is one registered client: a desktop window, the desktop's
+tray, or one CLI command. It is live while its event stream is open, plus
+the grace of `01-architecture.md` 4.1, and ends when the stream stays
+closed, when it detaches, or when the daemon restarts. `commands: true`
+means a desktop window, which can draw cards and execute surface commands;
+the tray and the CLI register `false`.
 
 A session's **executor** is the live attachment with `commands: true` that
-posted the turn's newest `user` message; when it is gone, the first live
-attachment with `commands: true` that opens the session becomes the
-executor. The binding is held in memory. The core sends each command to the
+posted the turn's newest `user` message; when there is none, or it is gone,
+the first live attachment with `commands: true` that reads the session's
+entries becomes the executor. The binding is held in memory. The core sends each command to the
 executor only, as a `surface.command` frame, and accepts the answer from
 that attachment only. An undispatched command waits in `requires_action`
 for an executor; a dispatched command whose executor ended settles
@@ -515,7 +540,7 @@ creates or widens is **S**; a realm may only narrow its own app. Errors are
 
 | Method | Route | Scope | Purpose |
 |---|---|---|---|
-| GET | `/hello?nonce=` | none / S | `{ api, instanceId, proof }` where `proof` is the HMAC-SHA256 of `nonce` keyed by the bootstrap token; with an attachment token adds `seq`, `environments`, `sandbox`, `running` |
+| GET | `/hello?nonce=` | none / S | `{ api, instanceId, proof }` where `proof` is the HMAC-SHA256 of `nonce` keyed by the bootstrap token; with an attachment token adds `seq`, `attachments: SurfaceAttachment[]`, `environments`, `sandbox`, `running` |
 | POST | `/surfaces` | the bootstrap token, or an authenticated paired peer (slice 9) | register `{ commands }`; returns `{ surface: SurfaceAttachment, token }` with a core-generated id |
 | DELETE | `/surfaces/:id` | S (that attachment) | detach: revoke its realm and view tokens, close its terminals, end its executor bindings |
 | GET | `/events?after=` | S, R (filtered to the app) | the stream; an attachment's liveness |
@@ -526,13 +551,13 @@ creates or widens is **S**; a realm may only narrow its own app. Errors are
 | GET | `/sessions?app=&archived=&spawnedBy=` | S, R (own app) | list |
 | GET | `/sessions/:id` | S, R (own app) | summary |
 | GET | `/sessions/:id/entries?path=leaf&after=` | S, R (own app) | NDJSON |
-| POST | `/sessions/:id/events` | S, R (own app) | `user.message { parts, model?, expectedLeaf? }` (origin from 4.3), `user.interrupt`, `user.budget` (a realm may only lower) |
+| POST | `/sessions/:id/events` | S, R (own app) | `user.message { parts, model?, expectedLeaf? }` (origin from `01-architecture.md` 4.3), `user.interrupt`, `user.budget` (a realm may only lower) |
 | POST | `/sessions/:id/roots` | S | attach `{ handle }` or a folder the person picked (the picker is the consent) |
 | POST | `/sessions/:id/leaf`, `/fork`, `/compact { focus? }` | S, R (own app) | as today; `compact` takes an optional focus text, capped |
 | POST | `/sessions/:id/pin` | S | pin or unpin an entry |
-| PATCH | `/sessions/:id` | S | title, filing |
+| PATCH | `/sessions/:id` | S | title, filing, `model` (the card the next turn uses) |
 | DELETE | `/sessions/:id`, `/sessions?app=` | S | delete |
-| GET | `/sessions/:id/harness` | S, R (own app) | the prompt as the next turn will send it: each layer's text and measured cost, the listing, the eager and deferred tool counts, the loaded tools, the prefix hash, the context estimate |
+| GET | `/sessions/:id/harness` | S, R (own app) | the prompt as the next turn will send it: each layer's text and measured cost, the listing, the eager and deferred tool counts, the loaded tools, the turn block the next turn will carry, the prefix hash, the context estimate, `spent` |
 | POST | `/surfaces/commands/:id` | S (the executor the command was sent to) | a `SurfaceResult` |
 | **Assets and files** | | | |
 | POST | `/assets?session=` | S, R | upload into a session (S) or for the app (R); returns the id |
@@ -549,14 +574,14 @@ creates or widens is **S**; a realm may only narrow its own app. Errors are
 | POST | `/grants` | S | add `{ principal, right, subject, label }`; the caller is the channel, the grantee is the body |
 | POST | `/grants/revoke` | S | revoke |
 | GET, PUT | `/levels` | S | levels |
-| POST | `/tokens` | S | `{ app, view?, host?, instance }` → a realm or view token bound to the calling attachment and to `instance`, the `webContents` id the desktop's main process registered for that guest |
+| POST | `/tokens` | S | `{ app, view?, host?, instance }` → a realm or view token bound to the calling attachment and to `instance`: for a realm the guest's `webContents` id, for a view the view-instance id the desktop's main process minted when it framed it |
 | **Models and jobs** | | | |
 | GET | `/models` | S, R (own app's choices) | cards, roles, per-app choices |
 | GET | `/models/device` | S | this device's library and tiers (relays hearthd `/control/models`) |
-| PUT | `/models/roles/:kind`, `/models/apps/:app/:kind` | S | roles and per-app cards |
+| PUT | `/models/roles/:kind`, `/models/apps/:app/:kind` | S | `{ card: CardId | null }`; roles and per-app cards, stored in `providers.json` |
 | POST | `/models/pull` | S | download a card's model |
 | GET, POST, PATCH, DELETE | `/providers…` | S | as today |
-| POST | `/models/complete` | S, R (own app's card) | one streaming completion; `format` as in section 5 |
+| POST | `/models/complete` | S, R (own app's card) | one streaming completion; the body is the channel method's parameters (section 5), the answer an SSE stream of `models.delta` frames ending in `{ usage, stop }` |
 | POST | `/jobs`, GET `/jobs/:id`, POST `/jobs/:id/cancel` | S, R (own app's card) | jobs |
 | **Apps, capabilities, market** | | | |
 | GET | `/apps`, `/apps/:id`, `/apps/leftover` | S, R | catalogue, leftovers |
@@ -567,7 +592,7 @@ creates or widens is **S**; a realm may only narrow its own app. Errors are
 | POST | `/apps/:id/invoke` | R (own app) | `{ method, params }` to the app's own backend; private, never indexed |
 | GET, PUT | `/apps/:id/store/:key` | R (own app) | the app's key-value store in `app-data/<id>/store.json` |
 | GET | `/capabilities?q=` | S | the index |
-| POST | `/capabilities/:app/:name/call` | S, R (own app as caller), V (the view's provider) | a capability call, chain `[surface|app|view, provider]` |
+| POST | `/capabilities/:app/:name/call` | S, R (own app as caller), V (the view's provider) | a capability call, chain `[surface|app, provider]`, or `[host app, view app]` from a view |
 | GET, POST | `/market`, `/market/refresh`, `/market/install/:id` | S | as today; install offers `recommends` on the confirm |
 | POST | `/sandbox/setup` | S | the elevated Windows setup |
 | **Connectors** | | | |
@@ -606,7 +631,7 @@ Every method a backend may call, with the namespace it needs from `uses`
 | `agent.layer { agent?, name, text, volatility }` | (an `agent` block) | adds a dynamic prompt layer to the named agent, or the default |
 | `roots.list`, `roots.request { purpose, shape }` | roots | mounts; `request` raises the `root` card |
 | `fs.read { root, path, offset?, limit? }`, `fs.list`, `fs.write`, `fs.edit`, `fs.export { asset, root, path }` | roots | inside mounts only; writes only on read-write mounts |
-| `assets.get { id, range? }`, `assets.put { bytes, mediaType, name? }`, `assets.import { root, path }` | — | assets; `import` copies a file from a mount into the store in the core, hashed and deduplicated, without moving bytes over the channel; it counts against the budget, so multi-gigabyte media stays in mounts and only results are imported |
+| `assets.get { id, range? }`, `assets.put { bytes, mediaType, name? }`, `assets.import { root, path }` | — | assets; `import` copies a file from a mount into the store in the core, hashed and deduplicated, without moving bytes over the channel; it counts against the asset quota, so multi-gigabyte media stays in mounts and only results are imported |
 | `assets.release { id }` | — | drop this app's own reference; the bytes stay while another owner references them |
 | `net.fetch { url, init }` | (`environment.network`) | executed by the core relay; a host outside the list is refused with the host named |
 | `net.connect { host, port, tls }`, `net.startTls { conn }`, `net.write { conn, bytes }`, `net.close { conn }` | (`environment.network`) | a TCP or TLS stream relayed by the core; `startTls` upgrades that existing TCP connection; data and lifecycle events as specified below; the same allowlist |
@@ -632,7 +657,7 @@ Core to app: `activate { app, version, api, mounts, environment }`,
 (a private call from the app's own realm), `reader.invoke`,
 `event { name, data }` (`connector.changed`, `session.deleted`,
 `session.finished` for a session this app started elsewhere, `root.changed`,
-`net.data`, `net.end`, `net.error`, `net.closed`, `exec.output`, `models.delta`, `job.progress`, `surface.result`),
+`net.data`, `net.end`, `net.error`, `net.closed`, `exec.output`, `models.delta`, `job.progress`),
 `dispose { reason }`.
 
 ### Relayed sockets
@@ -689,6 +714,7 @@ the daemon with the realm token:
 | `invoke(method, params)` | `POST /apps/:id/invoke` |
 | `sessions.list/open/create/send/entries/leaf/fork` | the R-scoped session routes |
 | `events(listener)` | the filtered stream |
+| `composer.draft(listener)` | shell IPC: text a hosted view sent with `ui/message`, for the realm's `<Chat>` composer |
 | `assets.get/put/release`, `files.read(root, path, range)` | `/assets…`, `/roots/:handle/file` |
 | `roots.list`, `roots.request` | `GET /grants` (R); `request` opens the shell's picker, and the pick is the person's act on a surface that adds the grant |
 | `models.complete`, `jobs.*` | the R-scoped model routes |
@@ -750,10 +776,13 @@ SDK references: [App](https://apps.extensions.modelcontextprotocol.io/api/classe
 
 ## 7. The client package (`packages/client`)
 
-`@hearthscale/client` exports `connect({ url, token })` returning a typed
-client with one method per route, an `events(after)` async iterator with the
-resync and `hello.seq` handling built in, and the types re-exported from the
-contract. The desktop renderer, the desktop main process and the CLI use it.
+`@hearthscale/client` exports `connect({ url, token })` and
+`connect({ transport })` returning a typed client with one method per
+route, an `events(after)` async iterator with the resync and `hello.seq`
+handling built in, and the types re-exported from the contract. The
+desktop's main process and the CLI connect by URL and token; the desktop
+renderer connects over an IPC transport main provides, so the window's
+attachment token and its one event stream stay in main.
 A realm does not hold a client; it holds the bridge. The hand-copied types in
 `api.ts`, `settings/*`, `app-sdk` and `packages/ui` are deleted in favour of
 imports (inventory).
@@ -773,7 +802,7 @@ extra. The one change hearthd makes for this plan (O26): its catalogue row for a
 loaded or planned chat model reports `contextTokens` as the window one
 request gets and `slots` as the parallel slot count, beside the pool it
 reports today, in `control.ts` and `contract.rs` in the same commit, built
-and staged into `apps/desktop/resources/inference` in slice 2, because the
+and staged into `apps/desktop/resources/inference` in slice 2a, because the
 read caps and compaction are sized on that number from then on. Image
 editing inputs (an init image, a mask, a strength) enter `JobInput` in the
 release where hearthd's render route serves them. If a

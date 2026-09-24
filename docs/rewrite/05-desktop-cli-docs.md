@@ -17,8 +17,11 @@ The desktop's look is final. What changes is how it talks to the platform.
   `02-contract.md` section 4 says; a daemon another process started is
   re-attached through the discovery file the same way. Quit sends
   `POST /shutdown` only for a daemon the desktop started and no other surface
-  holds; while the tray runs with no window, main keeps one attachment of
-  its own so parked asks reach a notification. The desktop's `dev` script
+  holds; `hearthscale stop` on that child shows the same bar; while the tray
+  runs with no window, main keeps one attachment of its own with
+  `commands: false` so a parked ask reaches a notification; after a restart
+  main resumes each window's stream with its old token first and registers
+  again on `unauthorized`. The desktop's `dev` script
   passes `--dev` to the child; a packaged build never does. Main owns each
   window's attachment and its realm and view tokens (`01-architecture.md`
   4.1).
@@ -48,7 +51,7 @@ The desktop's look is final. What changes is how it talks to the platform.
 - `api.ts` is deleted in slice 1; every component imports
   `@hearthscale/client`, whose methods arrive slice by slice. Until its
   slice lands, a part whose routes do not exist leaves the navigation: the
-  right panel and Permissions until slice 2b, the App settings page until
+  Permissions until slice 2a, the right panel until slice 2b, the App settings page until
   slice 3, Providers and the onboarding until slice 4, Connectors and the
   Marketplace view until slice 6a. The hand-copied types go with `api.ts`. The four raw fetches outside `api.ts`
   (`ChatView.tsx:2228, 2249`, `RightPanel.tsx:1325, 1551, 1632, 1671`) go
@@ -74,8 +77,8 @@ The desktop's look is final. What changes is how it talks to the platform.
   switch, on by default, that turns memory off for every agent (O19). Tool lines take their words from the
   tool's `title` in the manifest, so the word table keyed on the `browser_`
   prefix goes (D9). The ask cards, the subagent strip and the model picker
-  stay in the desktop shell and are rewritten against the new shapes when
-  their slice lands; the `schedule` card goes with the `schedule` right.
+  are `packages/ui` components the desktop shell draws, rewritten against
+  the new shapes when their slice lands; the `schedule` card goes with the `schedule` right.
 - The docs page's "Ask Ash" button becomes "Ask in…": the desktop lists the
   installed apps whose manifest has an agent and a chat main view, shows one
   button carrying that app's name when there is one, a menu when there are
@@ -141,9 +144,9 @@ Commands, in the window's words:
 | `account [link|unlink|cancel]` | as today plus cancel | client |
 | `connector login <id>` | as today | client |
 | `sandbox status|setup` | as today | alone |
-| `model role <kind> [card]` | shows or sets a role (`PUT /models/roles/:kind`); in slice 1 the only way to set the chat role | client |
+| `model role <kind> [card]` | without a card prints the role and the cards of that kind; with one sets it (`PUT /models/roles/:kind`); in slice 1 the only way to set the chat role | client |
 | `chat` | one completion on the chat role through `/models/complete` | client |
-| `fsck` | rewritten for the api-2 log, index, assets and roots, importing the shared tree-entry set | alone |
+| `fsck` | rewritten for api 2: repairs each log's tail, rebuilds `index.db`, reports asset rows without bytes and bytes without rows, references to sessions that no longer exist, and root folders with no grant, importing the shared tree-entry set | alone |
 
 `findDaemon` loses its fallback to the dev root with the fixed token `dev`
 (inventory): a dev daemon writes a discovery file like any other.
@@ -181,10 +184,11 @@ so its `$id` answers (backlog). The root `README.md` and
 ## 4. Release and staging
 
 - `apps/hearthp/build.mjs` bundles the daemon and CLI to
-  `apps/desktop/resources/hearthp/hearthp.mjs`, with `web-tree-sitter` and
+  `apps/hearthp/dist/hearthp.mjs`, with `web-tree-sitter` and
   `tree-sitter-bash` external (today bundled by mistake, inventory), and
-  stages `host/`, `data/` (the registry seed) and
-  `packages/ui/dist` beside it. `link-resources.mjs` links that one folder
+  stages `host/`, `data/` (the registry seed) and `packages/ui/dist` beside
+  it; the desktop's `dev` script runs it first. `link-resources.mjs` points
+  `apps/desktop/resources/hearthp` at that folder
   (its `bundled` link goes in slice 0, its `platform/host` link in slice 1);
   `stage-resources.mjs` keeps only its inference copies and drops the
   import of the link script.

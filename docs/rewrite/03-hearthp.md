@@ -25,7 +25,8 @@ then tears down in a fixed order and calls `closeAllConnections()` because an
 attached stream holds the listener open; a boot failure tears down what
 already started; the local log is one line per event grouped by month and
 day, never carries prompts, arguments or paths, swallows write errors, and
-`hearthscale logs` follows past midnight UTC.
+`hearthscale logs` follows past midnight UTC; it writes one line per
+refused token naming the attachment id.
 
 New: `format.json` with `{ api: 2 }`; an empty folder is initialised, a
 folder with files and no matching format is refused with the path and the
@@ -101,6 +102,11 @@ per-app relay and sandboxed runs.
   resolution (reusing `assertPublicHost`) unless the manifest names the
   private host, which is its own consent fact. Socket ownership, TLS upgrade
   and lifecycle follow `02-contract.md` section 5; no protocol parsers here.
+- `fence.ts`: the sandbox-runtime wrapper and its probe. The probe runs one
+  fenced `node -e` that tries to read the platform keychain service and to
+  `fetch` the daemon's loopback port; the fence is reported as enforced only
+  when both fail, and `hearthscale sandbox status` prints the result of
+  each try.
 - `runs.ts`: sandboxed runs with streamed output, the 400 KB retained
   capture, the tail clipping and the spill to an asset (`shell.ts`,
   inventory), CRLF normalised before clipping, output snapshots at most every
@@ -311,7 +317,7 @@ roots and skills.
     Hermes's path rule applies: a batch with a writer on a path another call
     touches runs sequentially. `parallel_tool_calls` is sent as the card's
     template supports it.
-  - **Retries.** A transient engine failure before any token (5xx, a
+  - **Retries.** With a backoff of 1 s, 2 s and 4 s, a transient engine failure before any token (5xx, a
     dropped connection, a timeout, a rate limit with the server's advice)
     is retried up to 3 times with exponential backoff and jitter; an empty
     reply is retried up to 3 times, then ends the turn visibly (goose,
@@ -376,8 +382,9 @@ roots and skills.
   at each prompt rebuild; an app that needs text every turn declares a `turn` layer.
   The prefix is rebuilt when the session's revision (`02-contract.md`,
   "Sessions"), its card or its per-request window differs from the recorded
-  `session.definition`, checked between turns and after a fold, and the new
-  definition is recorded before the turn that uses it. A card change
+  `session.definition`, checked between turns, and the new definition is
+  recorded before the turn that uses it; a fold rebuilds the prefix on the
+  definition already recorded. A card change
   recomputes the window, the estimate and the fold thresholds, folding
   first or refusing with the numbers when the history will not fit. Grants
   are read at dispatch; a deferred tool whose pin changed since it was
@@ -421,7 +428,7 @@ roots and skills.
     Key decisions, Next steps, Critical context (exact errors, identifiers,
     numbers). Code writes two more sections the model never touches: Files
     (read, modified, created, from tool-call arguments) and Attachments
-    (`name (file:<handle>)` and image descriptions by handle). The summary
+    (`name (asset:<id>)` and image descriptions by asset id). The summary
     is capped at `min(20% of the folded tokens, 8% of the window)`, floor
     500 tokens, with `max_tokens` set. The summariser input clips each tool
     result at head and tail, keeps tool-call arguments, and carries a system
@@ -458,7 +465,7 @@ roots and skills.
     (10% of usable) and the full output is an asset the model can page
     through, so one result never outgrows a small window.
   All sizes are starting values from the harnesses compared and are measured
-  on this machine before slice 5 is closed (O18).
+  on this machine before slice 5a is closed (O18).
 - `budget.ts`: the limits of a session and its ancestors, the in-memory
   reservations under the session writer, and the sum of the log's `usage`
   fields, as in `02-contract.md` "Budgets". `user.budget` changes limits
@@ -481,8 +488,7 @@ roots and skills.
   reply; reconnect reconciles through list/open/wait, never reruns the session.
 - `assets.ts`: the content-addressed store, `import` by copy and `export` by
   handle; 256 MB per session, 256 MB per app outside sessions and 2 GB per
-  data root, refused in words, the data-root limit set on the Storage row
-  of Settings. Owns the shared `assets.db`, its references, `release` and
+  data root, refused in words; the limits are fixed. Owns the shared `assets.db`, its references, `release` and
   the cleanup order in `02-contract.md`, "Assets", on `node:sqlite`.
 - `roots.ts`: well-known roots (`home`, `workspace`, `project`, `memory`),
   granted folders, mounts per environment, every change under a memory root
@@ -614,8 +620,8 @@ grant (pinned); bash silent under an enforced fence; folder grants cover
 only `write` and `edit`; every decision recorded with `by` and the review's
 stage, model, risk, authorisation; the 10-minute ask deadline; abort closes
 the ask; first answer wins strictly; a grant on a yes is recorded before the
-call resumes; `answeredBy` recorded; an approved deny-read or out-of-root
-read stays approved until restart; the reviewer sees the person's words
+call resumes; `answeredBy` recorded; a once answer on a deny-read or
+out-of-root read covers that call only; the reviewer sees the person's words
 first and the assistant's second, never tool results, with command text and
 arguments fenced as data.
 
@@ -636,7 +642,7 @@ daemon's port or run `hearthscale` where no fence is enforced.
 
 | Kind | Supervised | Auto | Full access |
 |---|---|---|---|
-| `tool` (core, own, connector, capability) | card; a grant with a matching pin silences the call (`01-architecture.md` 4.4 says what mints one); an app's own non-mutating, non-outbound tool runs silently only while the app holds no read-write mount beyond its app-data root; `bash` under an enforced fence runs quietly and the fence raises `sandbox.violation` instead | judge then review for `bash`, out-of-reach files and mutating or outbound calls; other calls run | runs |
+| `tool` (core, own, connector, capability) | card, except that a read inside the roots and a write under a root the app holds `fs.write` on run silently; a grant with a matching pin silences the call (`01-architecture.md` 4.4 says what mints one); an app's own non-mutating, non-outbound tool runs silently only while the app holds no read-write mount beyond its app-data root; `bash` under an enforced fence runs quietly and the fence raises `sandbox.violation` instead | judge then review for `bash`, out-of-reach files and mutating or outbound calls; other calls run | runs |
 | `root` (a tool or a panel needs a folder outside the roots) | card | review | runs |
 | `sandbox.violation` | card | refused with the reason | refused with the reason |
 | `origin` (a browser read on an authenticated origin) | card; yes mints `origin` | review | runs |

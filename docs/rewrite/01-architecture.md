@@ -29,7 +29,7 @@ from today (`boot.ts:489-515`, inventory).
 apps/
   hearthp/          The daemon and the `hearthscale` CLI: one bundle, one entry,
                     `serve` runs the daemon and every other command is a client of it
-                    except `sandbox`, `fsck`, `pack` and `publish`, which run alone.
+                    except `sandbox`, `fsck`, `logs`, `pack` and `publish`, which run alone.
     src/
       main.ts       Command parsing.
       boot/         Data root, lock, discovery file, secret store, local log, close.
@@ -48,7 +48,7 @@ apps/
                     session's executor surface through a fixed command set.
       session/      Log store, index, sequence, state, turn runtime, prompt
                     composition, compaction, budgets, child sessions, assets, skills.
-      tools/        Core tools: read, write, edit, find, bash, generate, delegate,
+      tools/        Core tools: read, write, edit, find, grep, bash, generate, delegate,
                     tool_search, tool_describe, tool_call.
       consent/      The broker, the ladder, asks, the judge, the reviewer.
       connectors/   MCP supervisor, OAuth relay, pins, per-app grants.
@@ -66,8 +66,8 @@ packages/
                     app.schema.json generated from the parser.
   client/           @hearthscale/client: a typed client of the session API for
                     the desktop, the CLI and any surface. Replaces api.ts.
-  ui/               Gains <Chat> (transcript plus composer), the card set drawn by
-                    the shell, and the view frame.
+  ui/               Gains <Chat> (transcript plus composer), the card components
+                    the shell draws, and the view frame.
 ```
 
 There is no `bundled/` folder and no app id in code (D9). Browser and
@@ -95,7 +95,7 @@ smallest working product first and add a layer the moment something needs it.
 | **L3 Model API** | `models` | `complete` on the app's card, streaming and cancellable, per app principal; `jobs.*` for every non-text kind. |
 | **L4 Session runtime** | `session`, `tools`, `consent`, `connectors`, `projects`, `readers` | Agent definitions from the manifest, sessions as a state machine, the typed log with sequence resume, `requires_action`, interrupt and steer, child sessions and sessions one app starts in another, compaction, skills, budgets, the reviewer on the utility card. |
 | **L5 Catalogue and bus** | `capabilities`, `market`, `apps` | The capability index, the `tool_search`, `tool_describe` and `tool_call` bridge, routed calls with the caller chain, install suggestions, structured results, views. |
-| **L6 Surfaces** | `surfaces`, desktop, CLI, `packages/client`, `packages/ui` | The API and event stream, `<Chat>`, the desktop shell, later remote surfaces and the system-input helper. |
+| **L6 Surfaces** | `surfaces`, `surface`, desktop, CLI, `packages/client`, `packages/ui` | The API and event stream, `<Chat>`, the desktop shell, later remote surfaces and the system-input helper. |
 
 ## 4. Principals and authority
 
@@ -125,12 +125,14 @@ routes accept only attachment tokens. A remote attachment (slice 9) makes
 the same exchange proving its paired peer; every attachment has the same
 `surface` authority.
 
-An attachment is live while its event stream is open; the stream closing,
-`DELETE /surfaces/:id` or a daemon restart ends it, and its token then
-answers `unauthorized`. Tokens live in memory for one boot. A client that
-reconnects its stream within the resync window keeps its id; a new window
-or a new boot gets a new one (`02-contract.md`, section 4, says how a client
-registers again).
+An attachment is live while its event stream is open, and for a grace of
+10 s after the stream closes, so a dropped connection or the daemon's own
+`resync` close reopens with the same token and keeps its id. After the
+grace, `DELETE /surfaces/:id` or a daemon restart, the attachment has ended,
+the authority log records `surface.detached`, and its token answers
+`unauthorized`. Tokens live in memory for one boot. A new window or a new
+boot gets a new id (`02-contract.md`, section 4, says how a client registers
+again).
 
 `POST /tokens` mints a realm or view token bound to the calling attachment
 and to the guest's `webContents` id, held by the desktop's main process and

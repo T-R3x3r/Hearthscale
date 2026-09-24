@@ -166,7 +166,7 @@ a card's size comes only from what its provider publishes (P28, O8).
 
 ### Documentation
 
-The twenty developer pages and the eleven app-side pages named in
+The twenty developer pages and the ten app-side pages named in
 `05-desktop-cli-docs.md`, section 3, are deleted or rewritten with their
 screenshots; `docs-dates.mjs` reruns. The root `README.md` and
 `apps/desktop/README.md` are rewritten.

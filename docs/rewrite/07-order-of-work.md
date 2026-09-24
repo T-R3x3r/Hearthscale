@@ -8,7 +8,9 @@ something a person runs and checks in the real client, the CLI or the
 daemon's own output, with only what exists at that point; a slice builds a
 seam, a field or a method in the slice that first uses it. No slice starts
 before the previous one's check passed. Scratch data roots are deleted
-between slices; the branch migrates nothing.
+between slices; the branch migrates nothing. Until the shim exists in slice
+8, `hearthscale …` in a check means `pnpm --filter hearthp cli …`. A pure
+module the ledger copies is copied in the slice that first calls it.
 
 Effort is not estimated. The sizes that exist: the old platform, agent and
 SDK are about 22 000 lines; the desktop's client code that changes is about
@@ -27,9 +29,10 @@ its `zod` parser, `session.ts` with the discovery shape and
 market files onto `manifest.ts` and the kept `market.ts`: the scan reads
 `environment.network` and drops the backend-or-ui rule in this slice. Delete
 `seed-demo.ts`, so `pnpm typecheck` passes with the desktop's renderer and
-main temporarily excluded from the typecheck (they return in slice 1). Copy
-the pure modules listed in the ledger into their new homes. `hearthscale
-serve` and `logs`. Update `pnpm-workspace.yaml`, the root scripts,
+main's `typecheck` scripts removed until slice 1. `ConnectorConfig` moves
+without its `app` transport. `hearthscale serve` binding its port and
+serving the tokenless `/hello`, `logs`, and `pack` for one package folder
+and `plugins/*`. Update `pnpm-workspace.yaml`, the root scripts,
 `tools/seed-registry.mjs` and the layout in `CLAUDE.md` and `AGENTS.md`.
 
 **Check:** `pnpm typecheck` and `pnpm lint` pass on the branch;
@@ -44,13 +47,12 @@ follows the daemon's log.
 `authority/` (the bootstrap token, `POST /surfaces` and `DELETE
 /surfaces/:id` with one attachment per window and per CLI command, the
 scope middleware, the authority log with its `AuthorityEntry` shape:
-`surface.registered | detached { id }`, `app.enabled`, `token.minted` and
-every later act, and its reader), `models/` with the hearthd chat adapter
+`AuthorityEntry` of `02-contract.md` section 2, and its reader), `models/` with the hearthd chat adapter
 only, the chat role, `PUT /models/roles/:kind` and `/models/complete` for a
 surface, `session/store` with the index's open-turn row, `state.ts`,
 `turn.ts` with no tools but with `user.interrupt`, steers, `turn.started`
 and `turn.finished` as entries, `prompt.ts` writing `session.definition` at
-creation and the revision on every `turn.started`, `/leaf`, `apps/` as the
+creation and the revision on every `turn.started`, `/leaf`, `apps/` with `AppRecord` as the
 catalogue only (scan of `<data>/apps`, consent facts, the enable card, no
 host yet), `surfaces/` with `/hello?nonce=` and its proof, `/events`,
 `/sessions…`, `/models`, `/apps`, `/authority`; `packages/client` created
@@ -61,7 +63,8 @@ here for those routes, with the register-again procedure of
 attaches to the child daemon, spawns it from that folder with `--dev` from
 the dev script, shows the crash bar, and does not import the platform;
 `api.ts` deleted with the parts that leave the navigation until their slice
-(`05-desktop-cli-docs.md`, section 1); `<Chat>` in `packages/ui` with the
+(`05-desktop-cli-docs.md`, section 1), the renderer's client over main's IPC
+transport; `store/jsonl.ts` and `store/seq.ts` copied; `<Chat>` in `packages/ui` with the
 composer, on the new entries, with tool words from the manifest; the
 enable card in the shell; `hearthscale doctor`, `stop`, `authority`,
 `model role`, `chat`; Ash as a manifest with a prompt, copied into
@@ -70,23 +73,30 @@ enable card in the shell; `hearthscale doctor`, `stop`, `authority`,
 **Check:** the desktop starts the daemon, attaches, shows Ash's enable card
 with its facts, and after the yes Ash answers a message in the real window
 with streamed text; a steer typed mid-turn lands as a follow-up round and an
-interrupt ends the turn with the text kept; a restart of the daemon mid-turn
-shows the interrupted reply on reload and the crash bar's Restart brings
-every window back on its own new attachment; `hearthscale doctor` prints the
-daemon and its live attachments; `hearthscale model role chat <card>` sets
-the role and `hearthscale chat` answers on it; `hearthscale authority` prints
-two windows and a CLI command registering with distinct ids, the token
-minting and the enable; a window whose stream reconnects keeps its id, and
-after a daemon restart its old token answers `unauthorized` in the log
-before the window registers again.
+interrupt ends the turn with the text kept; editing an earlier message
+makes a branch that a reload shows; killing the daemon's pid from
+`hearthp.json` mid-turn shows the interrupted reply on reload and the crash
+bar's Restart brings every window back on its own new attachment, with one
+`unauthorized` line per old token in the daemon's log; `hearthscale stop`
+ends the daemon and shows the bar; `hearthscale doctor` prints the daemon
+and its live attachments from `/hello`; `hearthscale model role chat`
+lists the cards, `model role chat <card>` sets the role and `hearthscale
+chat` answers on it; `hearthscale authority` prints two windows and a CLI
+command registering with distinct ids and `commands` flags, the bootstrap
+token's minting and the enable; a window whose stream is cut by
+`hearthscale serve --port` being restarted behind it within the grace keeps
+its id.
 
 ## Slice 2a — tools, consent, recovery
 
 `tools/` read, write, edit, find, grep, bash over `env/runs.ts` and
-`env/fence.ts` (the sandbox-runtime wrapper, its probe and the extended
-proof that a fenced run cannot read the keychain or reach the port; the
-provider interface and the app host come in slice 3); `POST /sandbox/setup`
-and `hearthscale sandbox`; `consent/` broker, ladder, judge, reviewer, asks
+`env/fence.ts` (the sandbox-runtime wrapper and its probe; the provider
+interface and the app host come in slice 3), with `walk.ts`, `edit-match.ts`,
+the judge and `deny-read.ts` copied; `POST /sandbox/setup` and `hearthscale
+sandbox`; `session/roots.ts` with `home` and `workspace` and the enable
+card's root mint; asset publication, the `assets.db` registry and session
+references (uploads and `read { asset }` come in 2b); `grants.ts` and the
+`/grants` routes; `consent/` broker, ladder, judge, reviewer, asks
 and the `/asks` routes, the level control and `/levels`, with the utility
 role added to `models/` for the reviewer and titles; the cards in the
 shell's region with `GET /asks` at boot, on the new `AskKind` union (the
@@ -95,43 +105,46 @@ recovery of `02-contract.md` section 2; `/sessions/:id/harness` with each
 layer's text and the prefix hash, the harness view, the context meter and
 the model picker on the client; the Permissions page on the client; hearthd
 reporting the per-request window and the slot count (O26), rebuilt and
-staged; Ash release 2 naming the file and shell tools.
+staged; Ash release 2 naming the file and shell tools and its roots.
 
 **Check:** Ash reads a file and cites a line by its number, finds files by a
 glob, greps the workspace for a string and gets grouped hits, edits a file
 and sees the changed region in the tool result, refuses to overwrite a file
 it has not read, runs a command in the fence that times out at its declared
 limit with the exit shown, and a Supervised card names the path outside its
-roots; three reads in one message run concurrently and their results land
-in call order; an attempt at the same call three times in a row is refused
-with the reason; killing the engine while a tool runs retries the next
-request and continues; the harness view shows the same prefix hash and the
+roots; three reads in one message run concurrently, their three
+`call.dispatched` lines precede the first `tool.result` in `session.jsonl`,
+and their results land in call order; an attempt at the same call three
+times in a row is refused with the reason; killing the llama.cpp child
+while a tool runs retries the next request after the backoff and
+continues; `hearthscale sandbox status` prints both probe tries as failed; the harness view shows the same prefix hash and the
 same layer text on two turns of one session while the turn block on the
-newest message carries the date; a yes adds the grant and Permissions lists
-it; Auto refuses a high-risk command with the review's reason and never
+newest message carries the date; an "always" answer on a `root` card adds
+the grant and Permissions lists it; Auto refuses a high-risk command with the review's reason and never
 asks; Full access runs it; after a restart an open card keeps its id and
-answers once across two windows; a model change rebuilds the prompt and
-the window calculation before the next turn, and the harness view shows the
-new window as hearthd's per-request number; a dispatched call with a lost
-reply, made by stopping the daemon while a `bash` sleeps, shows "Interrupted;
-outcome unknown" after the restart and is not rerun; a saved result projects
-once after a crash, made by stopping the daemon and cutting `session.jsonl`
-after the `tool.result` line, then restarting.
+answers once across two windows; a model change through the picker
+rebuilds the prompt and the window calculation before the next turn, and
+the harness view shows the new window as hearthd's per-request number; a
+dispatched call with a lost reply, made by killing the daemon's process
+while a `bash` sleeps, shows "Interrupted; outcome unknown" after the
+restart and is not rerun; a saved result projects once after a crash, made
+by killing the process, cutting `session.jsonl` after the `tool.result`
+line, deleting `index.db` and restarting.
 
 ## Slice 2b — assets, roots, the right panel
 
-`session/assets.ts` with the shared durable `assets.db` registry, composer
-uploads into the session, `read { asset }` and `pages`; `session/roots.ts`
-with `home` and `workspace`; `/fs`, `/vcs` and `/terminals` routes and the
-right panel on the client; `hearthscale fsck` on the api-2 log, index,
-assets and roots; Ash release 2 naming its roots.
+Composer uploads into the session, `read { asset }` and `pages`, images in
+the chat; `/fs`, `/vcs` and `/terminals` routes and the right panel on the
+client; `hearthscale fsck` on the api-2 log, index, assets and roots.
 
 **Check:** an attached PDF is read by page; a written image renders in the
 chat; a terminal opens in a granted folder and a second window gets
 `terminal.bound` in words; the diff panel shows a repo under a granted root;
 an attachment removed from the composer before sending is released when its
-session is deleted; asset references survive an `index.db` rebuild, and
-bytes shared by two sessions survive until the second is deleted; a crash
+session is deleted, seen as the file under `assets/xx/<hash>` (the hash from
+`certutil -hashfile`) going at the next boot; asset references survive an
+`index.db` rebuild, and bytes shared by two sessions survive until the
+second is deleted; a crash
 between file publication and registry commit, made by stopping the daemon
 and dropping a hashed file into `assets/xx/` with no row, leaves only that
 file for `fsck` to report and cleanup to remove at the next boot.
@@ -162,13 +175,14 @@ and EOF or host death releases the handle; a backend that calls
 `child_process` fails under the permission model; `exec.run` runs `echo` in
 the fence and a violation card names a path outside the app's mounts, while
 at Auto the same violation is refused with the reason; a manifest with a
-non-empty `network` shows "unavailable" on a machine where the probe reports
-`network: false`; three crashes quarantine the app and Settings shows the
+non-empty `network` shows "unavailable" on this machine before
+`hearthscale sandbox setup` has run; three crashes quarantine the app and Settings shows the
 Enable control; a realm calls its own backend through `invoke` and reads its
 store; a realm opens over the chat and a card still draws above it with the
-realm's input paused; a replacement host cannot answer an interrupted call;
-an app update ends the app's running turn with `app_update` and the next
-turn runs on the new revision; a dev-link prompt edit rebuilds the prefix
+realm's input paused; killing the app host's pid while its tool sleeps
+ends the call as unknown and the restarted host cannot answer it; a
+dev-link of the package with a bumped version ends the app's running turn
+with `app_update` and the next turn runs on the new revision; a dev-link prompt edit rebuilds the prefix
 without a version bump and without ending a running turn; an app's asset
 outside any session survives a restart and an index rebuild.
 
@@ -233,7 +247,7 @@ with its own prompt and tools; a child inherits the root's grants, a
 session grant answered on one child's card covers its sibling's pending
 card, a once answer covers one call, and a revocation in Permissions stops
 the next child call; the reviewer's decision names the root's user entries
-it relied on, visible in the authority log.
+it relied on, visible in the session's `consent.decision` entry.
 
 ## Slice 5c — sessions across apps, services, projects, memory, readers
 
@@ -242,7 +256,8 @@ it relied on, visible in the authority log.
 `project` root; memory roots per project and user-wide with the Memory page
 and its switch; `AGENTS.md` as a fenced layer (O25); `lifetime: service` in
 the supervisor with the services list in Settings; `readers/`, their routes
-and pages; `/skills`, `capabilities.skills` and the Skills page.
+and pages; `/skills` and the Skills page (`capabilities.skills` joins the
+catalogue in 6a).
 
 **Check:** a scratch service app with `uses: sessions.create` gets the grant
 on its enable card, starts an Ash conversation from a timer with every
@@ -266,7 +281,8 @@ skill folder the person adds appears in the skills index.
 `connectors/` with per-connector environments, connector folders delivered
 by the Marketplace and reused by id, attach and detach per app, the device
 grant, `oauth.login` and the OAuth loopback in main; `capabilities/` index
-on `stemmer` BM25, find, call, suggestions; `market/` on api 2 with the
+on `stemmer` BM25 over tools, views and `capabilities.skills`, find, call,
+suggestions; `market/` on api 2 with the
 regenerated seed, connector installs, the install confirm's toggles for
 `recommends`, and `recommendedAtFirstRun` read by the onboarding; the api's
 `capabilities` summary and connector branch and `pack` over `connectors/*`;
@@ -287,9 +303,9 @@ unchanged between rounds; a stdio connector from a repository's
 shows "unavailable" with the reason; a new tool on reconnect raises the bulk
 card from Settings while remaining discoverable with its pending status and
 blocked from execution until accepted; a changed schema answers
-`schema.changed` until described again; Ash's install confirm offers Browser
-and Schedules with a toggle each, and a second app that recommends an
-installed connector reuses it; the Connectors page shows which apps each is
+`schema.changed` until described again; a scratch app's install confirm
+offers the two scratch packages it recommends with a toggle each, and a
+second app that recommends an installed connector reuses it; the Connectors page shows which apps each is
 attached to and marks the unused; with a scratch "mail" app installed that
 offers `search` and `send`, Ash finds `search`, calls it after the
 Supervised card, and the typed result shows, while its private tool is
@@ -311,8 +327,9 @@ executor for any app; the Browser plugin rewritten in its own repository on
 sent the message receives the commands, a handoff makes the page visible,
 and an authenticated origin raises the `origin` card once; closing that
 window mid-command ends the call as "Interrupted; outcome unknown" and the
-next command from a new turn runs in the other window; a command typed from
-the CLI parks in `requires_action` until a window opens the session.
+next command from a new turn runs in the other window; a turn started by
+a scratch service app with no window open parks its command in
+`requires_action` until a window reads the session.
 
 ## Slice 6c — Schedules
 

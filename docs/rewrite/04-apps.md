@@ -10,7 +10,7 @@ entry; the first two are derived from the manifest, never declared:
 | Entry | Derived from | Price |
 |---|---|---|
 | **App** | has `contributes.main` | free or paid |
-| **Plugin** | no `contributes.main`, and has `capabilities` or `contributes.panels` | free; a plugin bundled with a paid app waits on the entitlement work (D11, backlog) |
+| **Plugin** | no `contributes.main` | free; a plugin bundled with a paid app waits on the entitlement work (D11, backlog) |
 | **Connector** | a Marketplace connector entry (an MCP server the person installs), never inside a package | always free |
 
 One repository may hold all three side by side, listed separately and
@@ -181,7 +181,7 @@ detach revoke the instance.
 `ViewFrame` reports bounds and clipping on resize, scroll, zoom, tab and
 sidebar changes. Main clips native containers to the visible slot, hides
 offscreen ones while keeping layout space, and returns focus to the host on
-close. Size requests respect slot, viewport and declared placements. Consent
+close. Size requests respect the slot, the viewport and the declared `sizes`. Consent
 cards occupy a shell region no guest overlaps; guests lose input while a
 card is open.
 
@@ -205,7 +205,7 @@ available. An app whose environment cannot enforce what its manifest relies
 on shows "unavailable" with the reason, and its backend does not start; a
 chat-only app keeps chatting.
 
-A `lifetime: service` app (slice 5) keeps its host running with no window.
+A `lifetime: service` app (slice 5c) keeps its host running with no window.
 It stops only on disable, on crash quarantine and at shutdown; there is no
 idle policy for a service, because a service with timers that the platform
 stops is not a service. Settings shows every running service with its
