@@ -6,6 +6,7 @@
  * refuse two in a row.
  */
 import type { ChatMessage, Content, Entry } from '@hearthscale/contract';
+import { fenced } from './prompt.ts';
 
 /** A result's text as the model reads it. */
 export function contentText(content: Content[]): string {
@@ -44,6 +45,11 @@ export function messagesOf(path: Entry[], turnBlock: string): ChatMessage[] {
           .join('\n');
         messages.push({ role: 'user', content: text });
         newestUser = messages.length - 1;
+        break;
+      }
+      case 'app.entry': {
+        if (entry.context === undefined) break;
+        messages.push({ role: 'user', content: fenced(`app:${entry.app}`, entry.context) });
         break;
       }
       case 'agent.message': {

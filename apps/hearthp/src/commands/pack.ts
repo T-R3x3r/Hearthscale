@@ -46,10 +46,14 @@ export async function filesUnder(dir: string): Promise<Record<string, Uint8Array
 const CARRIED = ['prompt', 'skills', 'assets', 'views', 'icon.svg', 'icon.png', 'ui.css'];
 
 /** Bundles `backend.ts` and `ui.tsx` when present, otherwise mirrors the
- *  plain files. The build lands outside the project folder, always. */
+ *  plain files. The build lands outside the project folder, always, and
+ *  the folder itself stays in place across builds: a watcher on it keeps
+ *  its handle. */
 export async function buildPackage(source: string, out: string): Promise<void> {
-  await rm(out, { recursive: true, force: true });
   await mkdir(out, { recursive: true });
+  for (const entry of await readdir(out)) {
+    await rm(join(out, entry), { recursive: true, force: true });
+  }
   // Parsed for its errors only: a broken manifest stops the build here.
   parseManifest(JSON.parse(await readFile(join(source, 'app.json'), 'utf8')));
   await cp(join(source, 'app.json'), join(out, 'app.json'));

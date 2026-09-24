@@ -4,7 +4,29 @@
  * scratch daemon and a real one can exist at once.
  */
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Whether this code runs from the bundle, `dist/hearthp.mjs`, or from
+ *  the workspace's sources. */
+const here = fileURLToPath(import.meta.url);
+const bundled = basename(here) === 'hearthp.mjs';
+
+/** The app host's script, a plain CommonJS file outside the bundle:
+ *  `host/` beside the bundle, `apps/hearthp/host/` in the workspace. */
+export function hostScriptPath(): string {
+  return bundled
+    ? join(dirname(here), 'host', 'app-host.cjs')
+    : join(dirname(here), '..', '..', 'host', 'app-host.cjs');
+}
+
+/** The design system's build, served to realms: `ui/` beside the bundle,
+ *  `packages/ui/dist` in the workspace. */
+export function uiDistDir(): string {
+  return bundled
+    ? join(dirname(here), 'ui')
+    : join(dirname(here), '..', '..', '..', '..', 'packages', 'ui', 'dist');
+}
 
 export function platformDataRoot(): string {
   if (process.env.HEARTHSCALE_DATA_ROOT) return resolve(process.env.HEARTHSCALE_DATA_ROOT);

@@ -4,12 +4,13 @@
  * read files or build packages; every other command is a client of the
  * running daemon, found through the discovery file of the data root.
  *
- *   hearthscale serve [--data-root <dir>] [--port <n>]   run the daemon
+ *   hearthscale serve [--data-root <dir>] [--port <n>] [--dev]   run the daemon
  *   hearthscale stop                                     drain and stop the daemon
  *   hearthscale doctor                                   the daemon, its apps, providers and engine
  *   hearthscale authority                                tail the authority log
  *   hearthscale model role <kind> [card]                 read or set the card a kind runs on
  *   hearthscale chat <text>                              one completion on the chat role
+ *   hearthscale dev [dir]                                build and dev-link a project, rebuilding on change
  *   hearthscale logs [app]                               follow the daemon's local log
  *   hearthscale pack [dir]                               the release zips, the tag and the consent facts
  *   hearthscale sandbox status|setup                     the fence's probe; the one elevated step
@@ -22,6 +23,7 @@ import { platformDataRoot } from './boot/paths.ts';
 import { authority } from './commands/authority.ts';
 import { chat } from './commands/chat.ts';
 import { withDaemon } from './commands/daemon.ts';
+import { dev } from './commands/dev.ts';
 import { doctor } from './commands/doctor.ts';
 import { logs } from './commands/logs.ts';
 import { modelRole } from './commands/model.ts';
@@ -30,28 +32,42 @@ import { sandbox } from './commands/sandbox.ts';
 import { fsck } from './commands/fsck.ts';
 
 const USAGE =
-  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] | stop | doctor | authority | model role <kind> [card] | chat <text> | logs [app] | pack [dir] | sandbox status|setup | fsck>';
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | chat <text> | dev [dir] | logs [app] | pack [dir] | sandbox status|setup | fsck>';
 
-/** `--name value` pairs and the positional words of a command line. */
-function parseArgs(argv: string[]): { flags: Map<string, string>; words: string[] } {
+/** The switches that take no value. */
+const SWITCHES = new Set(['dev']);
+
+/** `--name value` pairs, `--switch` words and the positional words of a
+ *  command line. */
+function parseArgs(argv: string[]): {
+  flags: Map<string, string>;
+  switches: Set<string>;
+  words: string[];
+} {
   const flags = new Map<string, string>();
+  const switches = new Set<string>();
   const words: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg.startsWith('--')) {
+      const name = arg.slice(2);
+      if (SWITCHES.has(name)) {
+        switches.add(name);
+        continue;
+      }
       const value = argv[i + 1];
       if (value === undefined || value.startsWith('--')) throw new Error(`${arg} needs a value`);
-      flags.set(arg.slice(2), value);
+      flags.set(name, value);
       i++;
     } else {
       words.push(arg);
     }
   }
-  return { flags, words };
+  return { flags, switches, words };
 }
 
 async function serve(argv: string[]): Promise<void> {
-  const { flags, words } = parseArgs(argv);
+  const { flags, switches, words } = parseArgs(argv);
   if (words.length > 0) throw new Error(USAGE);
   const port = flags.has('port') ? Number(flags.get('port')) : 0;
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
@@ -60,7 +76,7 @@ async function serve(argv: string[]): Promise<void> {
   const dataRoot = flags.has('data-root') ? resolve(flags.get('data-root')!) : platformDataRoot();
   let daemon;
   try {
-    daemon = await startDaemon({ dataRoot, port });
+    daemon = await startDaemon({ dataRoot, port, dev: switches.has('dev') });
   } catch (error) {
     if (error instanceof DataRootBusyError) {
       console.error(`refused: ${error.message.slice('data-root-busy: '.length)}`);
@@ -112,6 +128,9 @@ try {
       break;
     case 'chat':
       await chat(platformDataRoot(), rest.join(' '));
+      break;
+    case 'dev':
+      await dev(platformDataRoot(), resolve(rest[0] ?? '.'));
       break;
     case 'logs':
       await logs(platformDataRoot(), rest[0]);

@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import {
   BrowserWindow,
   Menu,
+  Notification,
   Tray,
   app,
   dialog,
@@ -21,10 +22,14 @@ import {
   screen,
   shell,
 } from 'electron';
-import { BUILT_IN, themeColor } from '../shared/palette.ts';
+import type { RealmAppearance } from '@hearthscale/contract';
+import { fontFaces } from '../shared/font-faces.ts';
+import { BUILT_IN, GLASS, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import { readTheme } from '../shared/theme.ts';
+import { readWornAppearance } from '../shared/worn-appearance.ts';
 import { Daemon } from './daemon.ts';
+import { Realms } from './realms.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
 // renderer never holds the attachment token: the main process fetches the
@@ -100,6 +105,7 @@ async function start(): Promise<void> {
 
   const daemon = new Daemon({
     entry: join(RESOURCES, 'hearthp', 'hearthp.mjs'),
+    dev: !app.isPackaged,
     log: (line) => console.log(line),
   });
   protocol.handle('hs-asset', (request) =>
@@ -175,6 +181,37 @@ async function start(): Promise<void> {
   // theme has to agree with the colourway or a plate lands invisible.
   nativeTheme.themeSource = source;
 
+  // What a realm wears: the shell's own appearance, resolved for the
+  // scheme in effect, as sheets and values the realm's preload applies.
+  const iconsDir = join(sharedDir, 'icons');
+  const fontsDir = join(sharedDir, 'fonts');
+  const realmAppearance = (): RealmAppearance => {
+    const prefs = readAppearance(sharedDir);
+    const scheme: 'light' | 'dark' =
+      prefs.scheme === 'system'
+        ? nativeTheme.shouldUseDarkColors
+          ? 'dark'
+          : 'light'
+        : prefs.scheme;
+    const worn = readWornAppearance(
+      prefs,
+      [themesDir, bundledThemes],
+      [iconsDir],
+      [fontsDir, join(RESOURCES, 'fonts')],
+    );
+    return {
+      scheme,
+      theme: worn.theme?.css ?? '',
+      colourway: worn[scheme] ?? '',
+      fontFaces: worn.font ? fontFaces(worn.font) : '',
+      fontApp: worn.font?.app ?? null,
+      fontMono: worn.font?.mono ?? null,
+      glass: (prefs.glass - GLASS.default) / (GLASS.max - GLASS.default),
+      chatSize: prefs.chatSize,
+      zoom: prefs.uiSize / 100,
+    };
+  };
+
   const win = new BrowserWindow({
     width: 1360,
     height: 860,
@@ -191,9 +228,10 @@ async function start(): Promise<void> {
       ? { trafficLightPosition: { x: 13, y: 15 } }
       : { titleBarOverlay: captionOverlay(symbol) }),
     webPreferences: {
-      preload: join(import.meta.dirname, '../preload/index.mjs'),
-      // ESM preloads need the sandbox off; context isolation stays on and
-      // is the boundary that matters.
+      preload: join(import.meta.dirname, '../preload/index.cjs'),
+      // The shell's preload reads theme folders and the keybindings file
+      // with Node's own modules, which the sandbox has none of; context
+      // isolation stays on and is the boundary that matters.
       sandbox: false,
     },
   });
@@ -207,6 +245,26 @@ async function start(): Promise<void> {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await daemon.addWindow(win.webContents);
+  const realms = new Realms(win, daemon, { appearance: realmAppearance });
+  // The renderer reads the catalogue; the realms need the names for their
+  // own facts. A daemon that stopped takes every realm with it.
+  ipcMain.on(
+    'hs:realm:catalogue',
+    (event, entries: { id: string; name: string; version: string }[]) => {
+      if (event.sender === win.webContents) realms.setCatalogue(entries);
+    },
+  );
+  ipcMain.on('hs:realm:drop-app', (event, id: string) => {
+    if (event.sender === win.webContents && typeof id === 'string') realms.dropApp(id);
+  });
+  daemon.onStateChanged((state) => {
+    if (state.kind !== 'running') realms.dropAll();
+  });
+  // An OS notification an app asked for, prefixed with the app's name.
+  ipcMain.on('hs:notify', (event, title: string, body: string) => {
+    if (event.sender !== win.webContents || !Notification.isSupported()) return;
+    new Notification({ title: String(title), body: String(body) }).show();
+  });
 
   // The shell owns every shortcut, so no application menu exists: one
   // would register accelerators under the hidden title bar.
@@ -313,6 +371,7 @@ async function start(): Promise<void> {
     win.setBackgroundColor(next.bg);
     // Where the system draws the symbols, they follow the colourway too.
     if (process.platform === 'linux') win.setTitleBarOverlay(captionOverlay(next.symbol));
+    realms.applyAppearance();
   };
   nativeTheme.on('updated', recolorFrame);
 

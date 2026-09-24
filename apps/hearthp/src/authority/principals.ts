@@ -3,7 +3,8 @@
  * token the request carries, never from its body; a route declares the
  * scopes that may call it, and the middleware refuses before any handler
  * runs: `unauthorized` for no token or an ended one, `scope` for a caller
- * whose scope the route is not open to.
+ * whose scope the route is not open to. A realm token names its app: a
+ * realm-scoped route serves that app and refuses every other.
  */
 import type { Context, MiddlewareHandler } from 'hono';
 import type { ErrorBody, ErrorCode, PrincipalRef, SurfaceAttachment } from '@hearthscale/contract';
@@ -14,8 +15,11 @@ export type Scope = 'surface' | 'realm' | 'view' | 'app';
 export interface Caller {
   principal: PrincipalRef;
   scope: Scope;
-  /** The attachment behind a surface principal. */
+  /** The attachment behind a surface principal, or the one a realm's
+   *  window holds. */
   attachment?: SurfaceAttachment;
+  /** The app a realm token names, and the guest instance it is bound to. */
+  realm?: { app: string; instance: string };
 }
 
 export type Variables = { caller: Caller };
@@ -72,8 +76,8 @@ export function bearerOf(c: Context): string | null {
 
 /**
  * Derives the caller from the token. A route the middleware does not
- * cover answers before any token; the rest need a live attachment, and a
- * refused token is one log line naming the attachment it belonged to.
+ * cover answers before any token; the rest need a live attachment or a
+ * realm of one, and a refused token is one log line.
  */
 export function authenticate(
   attachments: Attachments,
@@ -81,16 +85,25 @@ export function authenticate(
 ): MiddlewareHandler<{ Variables: Variables }> {
   return async (c, next) => {
     const token = bearerOf(c);
-    const attachment = token ? attachments.resolve(token) : null;
-    if (!token || !attachment) {
+    const resolved = token ? attachments.resolve(token) : null;
+    if (!token || !resolved) {
       if (token) onRefused(token);
       return refuse(c, 'unauthorized', 'no live attachment holds this token', 401);
     }
-    c.set('caller', {
-      principal: { kind: 'surface', id: attachment.id },
-      scope: 'surface',
-      attachment,
-    });
+    if (resolved.kind === 'realm') {
+      c.set('caller', {
+        principal: { kind: 'app', id: resolved.realm.app },
+        scope: 'realm',
+        attachment: resolved.attachment,
+        realm: { app: resolved.realm.app, instance: resolved.realm.instance },
+      });
+    } else {
+      c.set('caller', {
+        principal: { kind: 'surface', id: resolved.attachment.id },
+        scope: 'surface',
+        attachment: resolved.attachment,
+      });
+    }
     return next();
   };
 }
@@ -104,4 +117,11 @@ export function scoped(...scopes: Scope[]): MiddlewareHandler<{ Variables: Varia
     }
     return next();
   };
+}
+
+/** A realm reaches its own app only; a surface reaches every app. */
+export function ownApp(caller: Caller, app: string): void {
+  if (caller.scope === 'realm' && caller.realm?.app !== app) {
+    throw new Refusal('scope', 'a realm reaches its own app only');
+  }
 }

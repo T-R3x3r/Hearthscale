@@ -13,6 +13,8 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PLATFORM_API, type ReviewRecord } from '@hearthscale/contract';
 import { AppCatalogue } from '../apps/catalogue.ts';
+import { channelHandlers } from '../apps/channel.ts';
+import { HostSupervisor } from '../apps/hosts.ts';
 import { GrantStore } from '../authority/grants.ts';
 import { LevelStore } from '../authority/levels.ts';
 import { AuthorityLog } from '../authority/log.ts';
@@ -21,6 +23,8 @@ import { Asks } from '../consent/asks.ts';
 import { checkJudgeTable } from '../consent/judge.ts';
 import { Ladder } from '../consent/ladder.ts';
 import { Fence } from '../env/fence.ts';
+import { ProcessProvider } from '../env/process.ts';
+import { Relay } from '../env/relay.ts';
 import { Terminals } from '../env/terminals.ts';
 import { Reach } from '../consent/reach.ts';
 import { ModelRegistry } from '../models/registry.ts';
@@ -36,8 +40,8 @@ import { describeHolder, removeDiscovery, writeDiscovery } from './discovery.ts'
 import { ensureFormat } from './format.ts';
 import { acquireDataRootLock } from './lock.ts';
 import { LocalLog } from './log.ts';
-import { inferenceDataRoot, protectedDataRootEntries } from './paths.ts';
-import { checkKeychain, platformSecrets, platformService } from './secrets.ts';
+import { hostScriptPath, inferenceDataRoot, protectedDataRootEntries, uiDistDir } from './paths.ts';
+import { appsSecrets, checkKeychain, platformSecrets, platformService } from './secrets.ts';
 
 /** How long the close waits for running turns. */
 const DRAIN_MS = 30_000;
@@ -46,6 +50,8 @@ export interface DaemonOptions {
   dataRoot: string;
   /** 0 binds an ephemeral port. */
   port: number;
+  /** Whether dev-links are admitted. */
+  dev: boolean;
 }
 
 export interface DaemonHandle {
@@ -81,13 +87,16 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     }
     const terminals = new Terminals();
     started.push(() => terminals.closeAll());
-    const attachments = new Attachments((attachment, reason) => {
-      terminals.closeFor(attachment.id);
-      void authority.append(
-        { kind: 'core' },
-        { type: 'surface.detached', id: attachment.id, reason },
-      );
-    });
+    const attachments = new Attachments(
+      (attachment, reason) => {
+        terminals.closeFor(attachment.id);
+        void authority.append(
+          { kind: 'core' },
+          { type: 'surface.detached', id: attachment.id, reason },
+        );
+      },
+      (realm) => hosts.unhold(realm.app, realm.token),
+    );
 
     // The judge's table is checked at every boot; a wrong rule stops the
     // daemon loudly rather than running a command it should not.
@@ -130,8 +139,11 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       appDataDir: join(dataRoot, 'app-data'),
       keychainService: platformService(dataRoot),
       daemonPort: () => port,
+      log,
     });
     started.push(() => fence.close());
+    const provider = new ProcessProvider({ fence, hostPath: hostScriptPath(), log });
+    const relay = new Relay(log);
 
     const models = new ModelRegistry({
       dataRoot,
@@ -144,12 +156,36 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     const roots = new Roots({ dataRoot, grants });
     const apps = new AppCatalogue({
       appsDir: join(dataRoot, 'apps'),
+      appDataDir: join(dataRoot, 'app-data'),
       stateFile: join(dataRoot, 'apps.json'),
+      dev: options.dev,
       log,
       authority,
+      grants,
+      levels,
       emit: (event) => bus.emit(event),
+      enforces: () => provider.enforces(),
       onEnabled: (id) => roots.ensureWorkspace(id),
+      // A change that stops the app's host also ends its turns with the
+      // reason and closes its realms, so nothing runs on a definition
+      // that is gone.
+      onChanged: async (id, change) => {
+        if (change === 'update' || change === 'review') await turns.endFor(id, 'app_update');
+        if (change === 'disabled' || change === 'removed') await turns.endFor(id, 'app_disabled');
+        await hosts.stop(id, change);
+        attachments.endRealmsOf(id);
+      },
+      releaseAssets: (id) => assets.releaseAll({ kind: 'app', id }),
     });
+    const hosts: HostSupervisor = new HostSupervisor({
+      provider,
+      catalogue: apps,
+      grants,
+      appDataDir: join(dataRoot, 'app-data'),
+      log,
+      handlers: (running) => channel(running),
+    });
+    started.push(() => hosts.stopAll('shutdown'));
     await apps.init();
 
     const asks = new Asks({
@@ -174,6 +210,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       store,
       models,
       apps,
+      hosts,
       bus,
       log,
       ladder,
@@ -184,6 +221,42 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       personPromptDir: join(dataRoot, 'prompt'),
       instanceId,
     });
+    const channel = channelHandlers({
+      catalogue: apps,
+      hosts,
+      grants,
+      levels,
+      asks,
+      assets,
+      relay,
+      fence,
+      secrets: appsSecrets(dataRoot),
+      store,
+      turns,
+      bus,
+      log,
+    });
+    // A grant that becomes a new mount restarts the host that lacks it;
+    // a session an app started reports its end to that app.
+    started.push(
+      bus.subscribe((event) => {
+        if (event.type === 'grant.changed') void hosts.mountsChanged();
+        if (event.type === 'session.deleted') {
+          for (const running of hosts.list())
+            hosts.event(running.app, 'session.deleted', { id: event.id });
+        }
+        if (event.type === 'entry' && event.entry.type === 'turn.finished') {
+          const summary = store.summary(event.entry.session);
+          if (summary?.startedBy?.kind === 'app') {
+            hosts.event(summary.startedBy.id, 'session.finished', {
+              session: event.entry.session,
+              turn: event.entry.turn,
+              stopReason: event.entry.stopReason,
+            });
+          }
+        }
+      }),
+    );
 
     let closing: Promise<void> | null = null;
     const runClose = async (): Promise<void> => {
@@ -215,6 +288,10 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       bus,
       store,
       apps,
+      hosts,
+      provider,
+      uiDir: uiDistDir(),
+      appDataDir: join(dataRoot, 'app-data'),
       models,
       turns,
       asks,
@@ -241,9 +318,9 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       api: PLATFORM_API,
     });
     await log.write('boot', 'info', `listening on 127.0.0.1:${server.port} as ${instanceId}`);
-    for (const { session, turn, origin } of recovered.resumed) {
+    for (const { session, app, turn, origin } of recovered.resumed) {
       await log.write('recovery', 'info', `session ${session}: turn ${turn} resumes at its calls`);
-      turns.resume(session, turn, origin);
+      turns.resume(session, app, turn, origin);
     }
     return { dataRoot, port: server.port, instanceId, close };
   } catch (error) {

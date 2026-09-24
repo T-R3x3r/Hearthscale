@@ -11,7 +11,7 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { AskOption, PrincipalRef, TerminalFrame } from '@hearthscale/contract';
 import type { GrantStore } from '../authority/grants.ts';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
 import type { Asks } from '../consent/asks.ts';
 import { Reach } from '../consent/reach.ts';
 import { shellPath, type Terminals } from '../env/terminals.ts';
@@ -31,7 +31,7 @@ export interface TerminalRoutesOptions {
 export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables: Variables }> {
   const { terminals, reach, grants, asks } = options;
   const app = new Hono<{ Variables: Variables }>();
-  app.use('*', scoped('surface'));
+  app.use('*', scoped('surface', 'realm'));
 
   /** The cards open per folder, so one click raises one card. */
   const asking = new Set<string>();
@@ -57,6 +57,7 @@ export function terminalRoutes(options: TerminalRoutesOptions): Hono<{ Variables
     };
     if (typeof body.id !== 'string' || !body.id) throw new Refusal('invalid', 'id is required');
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
+    ownApp(c.get('caller'), body.app);
     if (typeof body.cwd !== 'string' || !body.cwd) throw new Refusal('invalid', 'cwd is required');
     if (!Number.isInteger(body.cols) || !Number.isInteger(body.rows)) {
       throw new Refusal('invalid', 'cols and rows are required');

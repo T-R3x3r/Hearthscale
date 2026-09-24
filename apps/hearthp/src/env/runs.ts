@@ -40,6 +40,11 @@ export function findBash(): string {
   throw new Error('no bash shell was found; install Git for Windows or add bash to PATH');
 }
 
+/** POSIX single-quoting, for an argv joined into one bash command. */
+export function shellQuote(arg: string): string {
+  return `'${arg.replace(/'/g, `'\\''`)}'`;
+}
+
 /** The last lines of a capture within `maxBytes`, CRLF normalised first. */
 export function clipTail(raw: string, maxBytes: number): { text: string; clipped: boolean } {
   const lines = raw.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');

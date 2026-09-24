@@ -3,6 +3,7 @@
  * source a host fills so the panel reads files, repositories and
  * terminals through the platform without holding a token itself.
  */
+import type { ReactNode } from 'react';
 import type {
   FsListing,
   FsRead,
@@ -15,7 +16,17 @@ import type {
   VcsRepo,
 } from '@hearthscale/contract';
 
-export type PanelKind = 'files' | 'diff' | 'terminal';
+/** The three core panels, and an app's own panel drawn in its realm. */
+export type PanelKind = 'files' | 'diff' | 'terminal' | 'app';
+
+/** One panel an app declares, as the launcher offers it. */
+export interface AppPanel {
+  app: string;
+  id: string;
+  title: string;
+  /** A many-instance panel opens once per key. */
+  instances: 'one' | 'many';
+}
 
 /** What a diff tab reads: a repository the person granted, one of the
  *  three scopes `git` answers, the base a `branch` scope compares against,
@@ -38,6 +49,9 @@ export interface PanelTab {
   /** The folder a terminal tab's shell started in, written on the first
    *  attach so the tab keeps naming the folder it opened. */
   term?: { cwd: string };
+  /** The app and panel an app tab draws, with the instance key of a
+   *  many-instance panel. */
+  app?: { app: string; panel: string; key?: string };
 }
 
 export interface PanelState {
@@ -102,4 +116,8 @@ export interface PanelSource {
   openExternal(url: string): void;
   /** Every event the host receives, for the retries a card's answer allows. */
   events(listener: (event: PlatformEvent) => void): () => void;
+  /** The panels the apps of this window offer to the launcher. */
+  appPanels: AppPanel[];
+  /** Draws an app tab: the host places the app's realm in it. */
+  renderApp(tab: PanelTab): ReactNode;
 }

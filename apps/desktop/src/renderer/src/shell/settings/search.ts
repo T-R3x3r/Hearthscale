@@ -4,7 +4,7 @@
  * machine. A hit names the row it lands on through `data-row`.
  */
 import { useMemo } from 'react';
-import { CORE_PAGES } from './corePages.tsx';
+import { CORE_PAGES, appPage } from './corePages.tsx';
 import { COMMANDS, displayCombo } from '../keybindings.ts';
 
 export interface SettingsHit {
@@ -136,7 +136,10 @@ const FIXED: SettingsHit[] = [
   })),
 ];
 
-export function useSettingsIndex(open: boolean): SettingsHit[] {
+export function useSettingsIndex(
+  open: boolean,
+  apps: { id: string; name: string; description: string }[],
+): SettingsHit[] {
   return useMemo(() => {
     // A theme folder is found once for every kind its files make it, and a
     // folder whose sheets failed the lint is found as none of them.
@@ -145,6 +148,7 @@ export function useSettingsIndex(open: boolean): SettingsHit[] {
       : [];
     return [
       ...CORE_PAGES.map((p) => ({ id: 'page', page: p.id, title: p.name })),
+      ...apps.map((a) => ({ id: 'page', page: appPage(a.id), title: a.name, sub: a.description })),
       ...FIXED,
       ...themes.flatMap((t) =>
         (
@@ -159,7 +163,7 @@ export function useSettingsIndex(open: boolean): SettingsHit[] {
           .map(([, id, sub]) => ({ id, page: 'appearance', title: t.name, sub })),
       ),
     ];
-  }, [open]);
+  }, [open, apps]);
 }
 
 export function searchSettings(index: SettingsHit[], query: string): SettingsHit[] {

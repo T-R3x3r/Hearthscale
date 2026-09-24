@@ -20,6 +20,7 @@ import {
   type PlatformEvent,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
+import type { HostSupervisor } from '../apps/hosts.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import {
   Refusal,
@@ -44,7 +45,9 @@ import type { Roots } from '../session/roots.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { Terminals } from '../env/terminals.ts';
 import type { Reach } from '../consent/reach.ts';
-import { appRoutes } from './apps.ts';
+import type { EnvironmentProvider } from '../env/provider.ts';
+import { appRoutes, tokenRoutes } from './apps.ts';
+import { realmRoutes } from './realm.ts';
 import { assetRoutes } from './assets.ts';
 import { authorityRoutes } from './authority.ts';
 import { fileRoutes } from './files.ts';
@@ -68,6 +71,11 @@ export interface ServerOptions {
   bus: EventBus;
   store: SessionStore;
   apps: AppCatalogue;
+  hosts: HostSupervisor;
+  provider: EnvironmentProvider;
+  /** The design system's build, served to realms. */
+  uiDir: string;
+  appDataDir: string;
   models: ModelRegistry;
   turns: TurnRunner;
   asks: Asks;
@@ -110,6 +118,10 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   });
   app.use('*', cors({ origin: '*', allowHeaders: ['authorization', 'content-type'] }));
 
+  // The documents a realm loads answer before any token: an app's page
+  // and its fixed files by the app's id, and the design system's build.
+  app.route('/', realmRoutes({ apps: options.apps, uiDir: options.uiDir }));
+
   // `/hello` answers before any token, with the proof of the daemon's
   // identity when the client sent a nonce; with an attachment token it
   // adds what an attached client reads at boot.
@@ -123,14 +135,15 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       }),
     };
     const token = bearerOf(c);
-    const attachment = token ? attachments.resolve(token) : null;
-    if (!attachment) return c.json(hello);
+    const resolved = token ? attachments.resolve(token) : null;
+    if (resolved?.kind !== 'surface') return c.json(hello);
     const attached: AttachedHello = {
       ...hello,
       seq: store.currentSeq(),
       attachments: attachments.list(),
       running: options.turns.running(),
       sandbox: options.fence.status(),
+      environments: [{ kind: options.provider.kind, enforces: options.provider.enforces() }],
     };
     return c.json(attached);
   });
@@ -189,18 +202,43 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   // The stream: replay from the index after `after`, then follow the bus.
   // Transient frames drop first when the queue fills; a durable frame
-  // never silently does, so an overflow tells the client to resync.
-  app.get('/events', scoped('surface'), (c) => {
+  // never silently does, so an overflow tells the client to resync. A
+  // realm's stream carries its own app's events and nothing else.
+  app.get('/events', scoped('surface', 'realm'), (c) => {
     const afterRaw = c.req.query('after');
     const after = afterRaw === undefined ? null : Number(afterRaw);
-    const attachment = c.get('caller').attachment!;
+    const caller = c.get('caller');
+    const attachment = caller.attachment!;
+    const realmApp = caller.scope === 'realm' ? caller.realm!.app : null;
+    const visible = (event: PlatformEvent): boolean => {
+      if (realmApp === null) return true;
+      switch (event.type) {
+        case 'entry':
+          return store.summary(event.entry.session)?.app === realmApp;
+        case 'text.delta':
+        case 'run.output':
+          return store.summary(event.session)?.app === realmApp;
+        case 'session.changed':
+          return store.summary(event.session)?.app === realmApp;
+        case 'app.changed':
+          return event.id === realmApp;
+        case 'app.event':
+        case 'notify':
+          return event.app === realmApp;
+        case 'grant.changed':
+        case 'resync':
+          return true;
+        default:
+          return false;
+      }
+    };
     return streamSSE(c, async (stream) => {
       const queue: PlatformEvent[] = [];
       let wake: (() => void) | null = null;
       let closed = false;
       let overflowed = false;
       const enqueue = (event: PlatformEvent) => {
-        if (closed || overflowed) return;
+        if (closed || overflowed || !visible(event)) return;
         if (queue.length >= STREAM_QUEUE_MAX) {
           for (let i = queue.length - 1; i >= 0; i--) {
             if (queue[i]!.type === 'text.delta') queue.splice(i, 1);
@@ -217,7 +255,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         wake?.();
       };
       const unsubscribe = bus.subscribe(enqueue);
-      const streamClosed = attachments.streamOpened(attachment.id);
+      const streamClosed = realmApp === null ? attachments.streamOpened(attachment.id) : () => {};
       const ping = setInterval(() => void stream.write(': ping\n\n'), 15_000);
       stream.onAbort(() => {
         closed = true;
@@ -228,7 +266,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       });
 
       let replayedTo = 0;
-      if (after !== null && Number.isFinite(after)) {
+      if (after !== null && Number.isFinite(after) && realmApp === null) {
         if (after > store.currentSeq()) {
           await stream.writeSSE({ data: JSON.stringify({ type: 'resync' }) });
           return;
@@ -284,7 +322,18 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     }),
   );
   app.route('/models', modelRoutes(options.models));
-  app.route('/apps', appRoutes(options.apps));
+  const appRouteOptions = {
+    apps: options.apps,
+    hosts: options.hosts,
+    provider: options.provider,
+    asks: options.asks,
+    attachments,
+    authority: options.authority,
+    bus,
+    appDataDir: options.appDataDir,
+  };
+  app.route('/apps', appRoutes(appRouteOptions));
+  app.route('/tokens', tokenRoutes(appRouteOptions));
   app.route('/assets', assetRoutes({ assets: options.assets, store }));
   app.route(
     '/fs',

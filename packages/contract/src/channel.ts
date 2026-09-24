@@ -1,0 +1,158 @@
+/**
+ * The app channel: what crosses between the core and an app's host, as
+ * JSON messages over the host's own listener. Every value is JSON, every
+ * file is a handle inside a mount, every large blob an asset id; no
+ * callable and no host path crosses. A request carries the id of the tool
+ * call it runs under, when it runs under one, so the core can hold the
+ * call's flags against what the body asks for.
+ */
+import type { CallContext, Content, Mount } from './session.ts';
+
+/** The envelope both ways. */
+export type ChannelMessage =
+  | { hs: 'req'; id: number; method: string; params: unknown; call?: string }
+  | { hs: 'res'; id: number; ok: true; value: unknown }
+  | { hs: 'res'; id: number; ok: false; error: string }
+  | { hs: 'event'; name: string; data: unknown };
+
+/** A path inside a mount, as the channel names files. */
+export interface MountPath {
+  root: string;
+  path: string;
+}
+
+/** What a tool body answers: content for the model, the origins a
+ *  browser call touched, and the view that renders the result. */
+export interface ToolAnswer {
+  content: Content[];
+  origins?: { origin: string; authenticated: boolean }[];
+  view?: string;
+}
+
+/** What `net.fetch` takes and answers. Bodies cross as base64. */
+export interface FetchParams {
+  url: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+export interface FetchAnswer {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+}
+
+/** The methods a host calls on the core, each with its parameters and
+ *  its answer. The namespace the manifest's `uses` must name is in the
+ *  contract's prose; a method outside it answers `capability.denied`. */
+export interface ChannelToCore {
+  log: { params: { level: 'debug' | 'info' | 'warn' | 'error'; message: string }; result: null };
+  'roots.list': { params: Record<never, never>; result: Mount[] };
+  'roots.request': {
+    params: { purpose: string; shape: 'folder' | 'file' };
+    result: Mount | null;
+  };
+  'fs.read': {
+    params: MountPath & { offset?: number; limit?: number };
+    result: { text: string; lines: number };
+  };
+  'fs.list': { params: MountPath; result: { dirs: string[]; files: string[] } };
+  'fs.write': { params: MountPath & { text: string }; result: null };
+  'fs.edit': { params: MountPath & { old: string; new: string }; result: null };
+  'fs.export': { params: MountPath & { asset: string }; result: null };
+  'assets.get': {
+    params: { id: string; range?: { offset: number; length: number } };
+    result: { bytes: string; mediaType: string };
+  };
+  'assets.put': { params: { bytes: string; mediaType: string; name?: string }; result: string };
+  'assets.import': { params: MountPath & { mediaType: string }; result: string };
+  'assets.release': { params: { id: string }; result: null };
+  'net.fetch': { params: FetchParams; result: FetchAnswer };
+  'net.connect': {
+    params: { host: string; port: number; tls: boolean };
+    result: { conn: string; state: 'plain' | 'tls' };
+  };
+  'net.startTls': { params: { conn: string }; result: { conn: string; state: 'tls' } };
+  'net.write': { params: { conn: string; bytes: string }; result: null };
+  /** The host took this many bytes of `net.data`; reads paused past the
+   *  bound resume. */
+  'net.ack': { params: { conn: string; bytes: number }; result: null };
+  'net.close': { params: { conn: string }; result: null };
+  'exec.run': {
+    params: { argv: string[]; cwd: MountPath; wall?: number };
+    result: { run: string };
+  };
+  'exec.wait': { params: { run: string }; result: { exitCode: number; output: string } };
+  'exec.cancel': { params: { run: string }; result: null };
+  'store.get': { params: { key: string }; result: unknown };
+  'store.set': { params: { key: string; value: unknown }; result: null };
+  'store.delete': { params: { key: string }; result: null };
+  'secrets.get': { params: { name: string }; result: string | null };
+  'secrets.set': { params: { name: string; value: string }; result: null };
+  'events.emit': {
+    params: { name: string; session?: string; data: unknown; durable: boolean; context?: string };
+    result: null;
+  };
+  notify: { params: { title: string; body: string; session?: string }; result: null };
+  'tool.progress': { params: { output: string }; result: null };
+  'sessions.list': {
+    params: Record<never, never>;
+    result: { id: string; title: string; createdAt: string; updatedAt: string }[];
+  };
+  'sessions.open': {
+    params: { id: string };
+    result: { id: string; title: string; entries: unknown[] };
+  };
+  'sessions.create': {
+    params: { title?: string; message?: string };
+    result: { id: string };
+  };
+  'sessions.send': { params: { id: string; text: string }; result: null };
+  'sessions.wait': {
+    params: { id: string };
+    result: { turn: string; stopReason: string; text: string };
+  };
+  'apps.list': {
+    params: Record<never, never>;
+    result: { id: string; name: string; agent: boolean; capabilities: string[] }[];
+  };
+}
+
+/** The methods the core calls on a host. */
+export interface ChannelToHost {
+  activate: {
+    params: {
+      app: string;
+      version: string;
+      api: number;
+      mounts: Mount[];
+      environment: { kind: string; network: string[] };
+      uses: string[];
+      /** The tools the manifest declares, whose bodies the backend must
+       *  export, one for one. */
+      tools: string[];
+    };
+    result: null;
+  };
+  'tool.execute': {
+    params: { callId: string; name: string; input: unknown; context: CallContext };
+    result: ToolAnswer;
+  };
+  'tool.cancel': { params: { callId: string }; result: null };
+  invoke: { params: { method: string; params: unknown; context: CallContext }; result: unknown };
+  dispose: { params: { reason: string }; result: null };
+}
+
+/** The events the core sends a host. */
+export type ChannelEvent =
+  | { name: 'net.data'; data: { conn: string; bytes: string } }
+  | { name: 'net.end'; data: { conn: string } }
+  | { name: 'net.error'; data: { conn: string; code: string; message: string } }
+  | { name: 'net.closed'; data: { conn: string } }
+  | { name: 'exec.output'; data: { run: string; output: string } }
+  | { name: 'session.deleted'; data: { id: string } }
+  | {
+      name: 'session.finished';
+      data: { session: string; turn: string; stopReason: string; lastReplyEntry?: string };
+    };

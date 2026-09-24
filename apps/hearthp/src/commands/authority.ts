@@ -16,6 +16,14 @@ function words(entry: AuthorityEntry): string {
       return `${entry.at} ${by} minted a ${entry.kind} token${entry.app ? ` for ${entry.app}` : ''}`;
     case 'app.enabled':
       return `${entry.at} ${by} enabled ${entry.app}`;
+    case 'app.disabled':
+      return `${entry.at} ${by} disabled ${entry.app}`;
+    case 'app.revoked':
+      return `${entry.at} ${by} revoked every grant of ${entry.app}`;
+    case 'app.removed':
+      return `${entry.at} ${by} removed ${entry.app}`;
+    case 'app.dev-linked':
+      return `${entry.at} ${by} dev-linked ${entry.app} from ${entry.path}`;
     case 'grant.added':
       return `${entry.at} ${by} granted ${principalWords(entry.grant.principal)} ${entry.grant.right} on ${entry.grant.subject}${entry.grant.session ? ' for one session' : ''}`;
     case 'grant.revoked':

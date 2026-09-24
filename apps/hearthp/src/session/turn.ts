@@ -37,6 +37,8 @@ import type {
 } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
+import { HostLost, type HostSupervisor } from '../apps/hosts.ts';
+import { appTools } from '../apps/tools.ts';
 import type { Ladder } from '../consent/ladder.ts';
 import { reviewAction } from '../consent/reviewer.ts';
 import type { Fence } from '../env/fence.ts';
@@ -72,15 +74,39 @@ interface Queued {
 }
 
 interface ActiveTurn {
+  app: string;
+  /** The turn's id once its body has minted it. */
+  id: string;
   controller: AbortController;
   queue: Queued[];
   done: Promise<void>;
+  /** The reason an abort from outside the conversation ends the turn
+   *  with: an app update or a disable, instead of a cancel. */
+  stopWith: StopReason | null;
+}
+
+/** What a turn ended with, for a waiter. */
+export interface TurnEnd {
+  turn: string;
+  stopReason: StopReason;
+  /** The last reply's text. */
+  text: string;
+}
+
+/** A dispatched call whose executor ended without an answer: the turn
+ *  stops for explicit follow-up, never a replay. */
+class TurnInterrupted extends Error {
+  constructor() {
+    super('a dispatched call has no answer');
+    this.name = 'TurnInterrupted';
+  }
 }
 
 export interface TurnOptions {
   store: SessionStore;
   models: ModelRegistry;
   apps: AppCatalogue;
+  hosts: HostSupervisor;
   bus: EventBus;
   log: LocalLog;
   ladder: Ladder;
@@ -140,6 +166,7 @@ export class TurnRunner {
   /** One chain of tree appends per session, so concurrent results each
    *  take the leaf the previous one left. */
   private readonly chains = new Map<string, Promise<unknown>>();
+  private readonly waiters = new Map<string, Set<(end: TurnEnd) => void>>();
   private accepting = true;
 
   constructor(private readonly options: TurnOptions) {}
@@ -175,23 +202,67 @@ export class TurnRunner {
       { by: message.by, origin: message.origin, fsync: true },
     );
     this.emitEntry(entry);
-    this.start(sessionId, (turn) => this.run(sessionId, turn, message.origin, null));
+    this.start(sessionId, state.created.app, (turn) =>
+      this.run(sessionId, turn, message.origin, null),
+    );
     return 'started';
   }
 
   /** Continues a turn the log holds open: its batch runs on from the
    *  calls without a result, with the open cards kept under their ids. */
-  resume(sessionId: string, turnId: string, origin: Origin): void {
-    this.start(sessionId, (turn) => this.run(sessionId, turn, origin, turnId));
+  resume(sessionId: string, app: string, turnId: string, origin: Origin): void {
+    this.start(sessionId, app, (turn) => this.run(sessionId, turn, origin, turnId));
   }
 
-  private start(sessionId: string, body: (turn: ActiveTurn) => Promise<void>): void {
+  private start(sessionId: string, app: string, body: (turn: ActiveTurn) => Promise<void>): void {
     const controller = new AbortController();
-    const turn: ActiveTurn = { controller, queue: [], done: Promise.resolve() };
+    const turn: ActiveTurn = {
+      app,
+      id: '',
+      controller,
+      queue: [],
+      done: Promise.resolve(),
+      stopWith: null,
+    };
     this.active.set(sessionId, turn);
     turn.done = body(turn).finally(() => {
       this.active.delete(sessionId);
       this.options.bus.emit({ type: 'session.changed', session: sessionId });
+    });
+  }
+
+  /** Ends every running turn of an app with the reason: an update or a
+   *  disable, which is not a cancel by the person. Resolves once those
+   *  turns have written their last entry, so the app's host can stop
+   *  after the calls it holds have settled. */
+  async endFor(app: string, reason: StopReason): Promise<void> {
+    const ending: Promise<void>[] = [];
+    for (const turn of this.active.values()) {
+      if (turn.app !== app) continue;
+      turn.stopWith = reason;
+      turn.queue.length = 0;
+      turn.controller.abort();
+      ending.push(turn.done.catch(() => {}));
+    }
+    await Promise.all(ending);
+  }
+
+  /** Resolves when the session's running turn ends; a session with no
+   *  running turn answers its last turn at once. */
+  async wait(sessionId: string): Promise<TurnEnd> {
+    if (!this.active.has(sessionId)) {
+      const state = await this.options.store.open(sessionId);
+      if (!state?.lastTurn) throw new Error('this session has not run a turn');
+      return {
+        turn: state.lastTurn.id,
+        stopReason: state.lastTurn.stopReason,
+        text: lastReply(state.entries),
+      };
+    }
+    return new Promise<TurnEnd>((resolve) => {
+      const set = this.waiters.get(sessionId) ?? new Set();
+      set.add(resolve);
+      this.waiters.set(sessionId, set);
     });
   }
 
@@ -299,11 +370,20 @@ export class TurnRunner {
   private async hold(
     sessionId: string,
     state: Loaded,
-    agent: { agent: AgentDefinition; version: string },
+    agent: { agent: AgentDefinition; version: string; revision: string },
     card: ResolvedCard,
   ): Promise<HeldPrefix> {
     const roots = this.rootsOf(state, agent.agent);
-    const tools = coreTools(agent.agent.tools ?? [], this.options.fence);
+    const names = agent.agent.tools ?? [];
+    const manifest = this.options.apps.manifest(state.created.app);
+    const tools = [
+      ...coreTools(names, this.options.fence),
+      ...(manifest
+        ? appTools(state.created.app, manifest, this.options.hosts).filter((t) =>
+            names.includes(t.definition.name),
+          )
+        : []),
+    ];
     const rootsKey = createHash('sha256')
       .update(JSON.stringify(roots))
       .update(tools.map((t) => t.definition.name).join(','))
@@ -311,7 +391,7 @@ export class TurnRunner {
     const held = this.prefixes.get(sessionId);
     if (
       held &&
-      held.revision === agent.version &&
+      held.revision === agent.revision &&
       held.model === card.id &&
       held.contextTokens === card.contextTokens &&
       held.rootsKey === rootsKey
@@ -327,7 +407,7 @@ export class TurnRunner {
       roots: rootWords(roots),
     });
     const fresh: HeldPrefix = {
-      revision: agent.version,
+      revision: agent.revision,
       model: card.id,
       contextTokens: card.contextTokens,
       rootsKey,
@@ -360,6 +440,7 @@ export class TurnRunner {
     const by: PrincipalRef = { kind: 'core' };
     const signal = turn.controller.signal;
     const turnId = resumeTurn ?? shortId();
+    turn.id = turnId;
     const state = await store.open(sessionId);
     if (!state) return;
     const appId = state.created.app;
@@ -372,6 +453,12 @@ export class TurnRunner {
           { by, origin, fsync: true },
         ),
       );
+      const waiters = this.waiters.get(sessionId);
+      if (waiters) {
+        this.waiters.delete(sessionId);
+        const end: TurnEnd = { turn: turnId, stopReason, text: lastReply(state.entries) };
+        for (const resolve of waiters) resolve(end);
+      }
     };
     const refuse = async (error: string): Promise<void> => {
       const leaf = await store.leaf(sessionId);
@@ -455,7 +542,7 @@ export class TurnRunner {
         if (batch && batch.length > 0) {
           const outcome = await this.runBatch(
             sessionId,
-            turnId,
+            turn,
             appId,
             state,
             held,
@@ -466,13 +553,13 @@ export class TurnRunner {
           );
           batch = null;
           if (outcome === 'cancelled') {
-            stopReason = 'cancelled';
+            stopReason = turn.stopWith ?? 'cancelled';
             break;
           }
         }
         batch = null;
         if (signal.aborted) {
-          stopReason = 'cancelled';
+          stopReason = turn.stopWith ?? 'cancelled';
           break;
         }
         await this.drainSteers(sessionId, turn);
@@ -529,7 +616,7 @@ export class TurnRunner {
           ),
         );
         if (outcome.stop === 'cancelled') {
-          stopReason = 'cancelled';
+          stopReason = turn.stopWith ?? 'cancelled';
           break;
         }
         if (outcome.stop === 'error') {
@@ -603,12 +690,16 @@ export class TurnRunner {
         if (signal.aborted || turn.queue.length === 0) break;
       }
     } catch (e) {
-      stopReason = 'error';
-      await log.write(
-        'turn',
-        'error',
-        `${sessionId}: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      if (e instanceof TurnInterrupted) {
+        stopReason = 'interrupted';
+      } else {
+        stopReason = 'error';
+        await log.write(
+          'turn',
+          'error',
+          `${sessionId}: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      }
     }
     await finish(stopReason);
   }
@@ -664,7 +755,7 @@ export class TurnRunner {
    *  before every call settled. */
   private async runBatch(
     sessionId: string,
-    turnId: string,
+    turn: ActiveTurn,
     appId: string,
     state: Loaded,
     held: HeldPrefix,
@@ -693,7 +784,7 @@ export class TurnRunner {
         isWriter(call) && paths[i] !== null && paths.some((p, k) => k !== i && p === paths[i]),
     );
     const settle = (call: Pending) =>
-      this.runCall(sessionId, turnId, appId, state, roots, call, turnRead, origin, signal);
+      this.runCall(sessionId, turn, appId, state, roots, call, turnRead, origin, signal);
     if (conflicts) {
       for (const call of batch) await settle(call);
     } else {
@@ -709,7 +800,7 @@ export class TurnRunner {
    *  its result, each durable before the next step. */
   private async runCall(
     sessionId: string,
-    turnId: string,
+    turn: ActiveTurn,
     appId: string,
     state: Loaded,
     roots: SessionRoot[],
@@ -720,6 +811,7 @@ export class TurnRunner {
   ): Promise<void> {
     const { store, ladder } = this.options;
     const by: PrincipalRef = { kind: 'core' };
+    const turnId = turn.id;
     const result = (
       content: Content[],
       isError: boolean,
@@ -747,6 +839,12 @@ export class TurnRunner {
       });
     if (signal.aborted)
       return result([{ kind: 'text', text: 'skipped: interrupted' }], true, 'skipped');
+    const cancelled =
+      turn.stopWith === 'app_update'
+        ? 'cancelled: the app was updated'
+        : turn.stopWith === 'app_disabled'
+          ? 'cancelled: the app was disabled'
+          : 'cancelled by the person';
     if (call.refusal || !call.tool) {
       return result([{ kind: 'text', text: call.refusal ?? 'refused' }], true, 'failed');
     }
@@ -788,15 +886,27 @@ export class TurnRunner {
     if (signal.aborted)
       return result([{ kind: 'text', text: 'skipped: interrupted' }], true, 'skipped');
 
+    // A body that runs in an app's host binds to the host instance that
+    // takes it; a host that cannot start fails the call in words.
+    let executor: { principal: PrincipalRef; instance: string } = {
+      principal: { kind: 'core' },
+      instance: this.options.instanceId,
+    };
+    if (tool.executor) {
+      try {
+        executor = { principal: { kind: 'app', id: appId }, instance: await tool.executor() };
+      } catch (e) {
+        return result(
+          [{ kind: 'text', text: e instanceof Error ? e.message : String(e) }],
+          true,
+          'failed',
+        );
+      }
+    }
     this.emitEntry(
       await store.append(
         sessionId,
-        {
-          type: 'call.dispatched',
-          callId: call.callId,
-          turn: turnId,
-          executor: { principal: { kind: 'core' }, instance: this.options.instanceId },
-        },
+        { type: 'call.dispatched', callId: call.callId, turn: turnId, executor },
         { by, origin, fsync: true },
       ),
     );
@@ -890,11 +1000,22 @@ export class TurnRunner {
       const content = await tool.body(call.args, run);
       await result(content, false, 'completed', { wrote, read });
     } catch (e) {
+      if (e instanceof HostLost) {
+        await result(
+          [
+            {
+              kind: 'text',
+              text: 'Interrupted; outcome unknown: the app host ended before it answered.',
+            },
+          ],
+          true,
+          'unknown',
+          { wrote, read },
+        );
+        throw new TurnInterrupted();
+      }
       if (signal.aborted) {
-        return result([{ kind: 'text', text: 'cancelled by the person' }], true, 'cancelled', {
-          wrote,
-          read,
-        });
+        return result([{ kind: 'text', text: cancelled }], true, 'cancelled', { wrote, read });
       }
       const content: Content[] =
         e instanceof ToolFailure
@@ -1076,4 +1197,17 @@ export class TurnRunner {
       );
     });
   }
+}
+
+/** The text of the newest reply in a session's entries. */
+function lastReply(entries: Entry[]): string {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i]!;
+    if (entry.type !== 'agent.message') continue;
+    return entry.parts
+      .filter((p) => p.kind === 'text')
+      .map((p) => p.text)
+      .join('');
+  }
+  return '';
 }

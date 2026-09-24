@@ -7,7 +7,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { Hono } from 'hono';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { SessionStore } from '../session/store/store.ts';
 
@@ -22,12 +22,23 @@ export interface AssetRoutesOptions {
 export function assetRoutes(options: AssetRoutesOptions): Hono<{ Variables: Variables }> {
   const { assets, store } = options;
   const app = new Hono<{ Variables: Variables }>();
-  app.use('*', scoped('surface'));
+  app.use('*', scoped('surface', 'realm'));
 
+  // A surface uploads into a session; a realm uploads for its app, or
+  // into one of its app's sessions.
   app.post('/', async (c) => {
+    const caller = c.get('caller');
     const session = c.req.query('session');
-    if (!session) throw new Refusal('invalid', 'session is required');
-    if (!store.summary(session)) throw new Refusal('not-found', 'no such session');
+    if (session) {
+      const summary = store.summary(session);
+      if (!summary) throw new Refusal('not-found', 'no such session');
+      ownApp(caller, summary.app);
+    } else if (caller.scope !== 'realm') {
+      throw new Refusal('invalid', 'session is required');
+    }
+    const owner = session
+      ? { kind: 'session' as const, id: session }
+      : { kind: 'app' as const, id: caller.realm!.app };
     const name = c.req.query('name')?.trim();
     const mediaType =
       c.req.header('content-type')?.split(';')[0]?.trim() || 'application/octet-stream';
@@ -36,17 +47,33 @@ export function assetRoutes(options: AssetRoutesOptions): Hono<{ Variables: Vari
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     if (bytes.byteLength === 0) throw new Refusal('invalid', 'the upload is empty');
     try {
-      const asset = await assets.publish(bytes, mediaType, { kind: 'session', id: session }, name);
+      const asset = await assets.publish(bytes, mediaType, owner, name);
       return c.json(asset, 201);
     } catch (e) {
       throw new Refusal('storage.full', e instanceof Error ? e.message : String(e));
     }
   });
 
+  // A realm drops its app's own reference; another owner's stays.
+  app.post('/:id/release', scoped('realm'), async (c) => {
+    await assets.release(c.req.param('id'), { kind: 'app', id: c.get('caller').realm!.app });
+    return c.json({ released: true });
+  });
+
   app.get('/:id', async (c) => {
     const id = c.req.param('id');
     const asset = assets.get(id);
     if (!asset || asset.references.length === 0) throw new Refusal('not-found', 'no such asset');
+    const caller = c.get('caller');
+    if (caller.scope === 'realm') {
+      const own = caller.realm!.app;
+      const reachable = asset.references.some(
+        (r) =>
+          (r.owner.kind === 'app' && r.owner.id === own) ||
+          (r.owner.kind === 'session' && store.summary(r.owner.id)?.app === own),
+      );
+      if (!reachable) throw new Refusal('not-found', 'no such asset');
+    }
     const path = assets.path(id);
     const size = (await stat(path).catch(() => null))?.size;
     if (size === undefined) throw new Refusal('unavailable', 'the asset’s bytes are missing');

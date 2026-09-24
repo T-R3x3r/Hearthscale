@@ -9,6 +9,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { format, resolveConfig } from 'prettier';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
 // Resolved rather than joined: a hoisted install puts the package in the
@@ -50,9 +51,9 @@ const lines = names.map((name) => {
   return `  '${name}': '${d}',`;
 });
 
-writeFileSync(
-  OUT,
-  `/**
+// Formatted the way the repository's formatter would, so a build leaves
+// the file as the commit holds it.
+const source = `/**
  * The Remix Icon paths the shell draws, by their names on
  * https://remixicon.com/ (Apache-2.0), on the 24-unit viewBox. Written by
  * \`scripts/remix-icons.mjs\` from the \`remixicon\` package; not edited by hand.
@@ -60,6 +61,6 @@ writeFileSync(
 export const REMIX: Record<string, string> = {
 ${lines.join('\n')}
 };
-`,
-);
+`;
+writeFileSync(OUT, await format(source, { ...(await resolveConfig(OUT)), filepath: OUT }));
 console.log(`remix-paths.ts: ${names.length} icons`);

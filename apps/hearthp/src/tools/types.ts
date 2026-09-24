@@ -60,6 +60,10 @@ export interface CoreTool {
   /** The absolute path the call would touch, a path outside every root,
    *  or the refusal in words; null for a tool that touches no path. */
   target(args: Record<string, unknown>, roots: SessionRoot[]): Target | Outside | string | null;
+  /** The executor instance a call binds to before dispatch, for a tool
+   *  whose body runs in an app's host; absent for a core tool, which the
+   *  daemon itself executes. */
+  executor?(): Promise<string>;
   body(args: Record<string, unknown>, run: ToolRun): Promise<Content[]>;
 }
 

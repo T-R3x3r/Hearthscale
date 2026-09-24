@@ -22,4 +22,6 @@ export * from './model-tasks.ts';
 export * from './manifest.ts';
 export * from './session.ts';
 export * from './events.ts';
+export * from './channel.ts';
+export * from './bridge.ts';
 export * from './market.ts';

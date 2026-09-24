@@ -65,6 +65,29 @@ interface Window {
     openPath(path: string): Promise<string>;
     openExternal(url: string): Promise<void>;
     home: string;
+    realm: {
+      place(placement: {
+        key: string;
+        app: string;
+        slot: { kind: 'main' | 'panel'; id?: string; key?: string };
+        bounds: { x: number; y: number; width: number; height: number } | null;
+        visible: boolean;
+      }): void;
+      drop(key: string): void;
+      dropApp(id: string): void;
+      catalogue(entries: { id: string; name: string; version: string }[]): void;
+      onOpenSession(fn: (session: string) => void): () => void;
+      onPanel(
+        fn: (request: {
+          app: string;
+          action: 'open' | 'close';
+          id: string;
+          key?: string;
+          title?: string;
+        }) => void,
+      ): () => void;
+    };
+    notify(title: string, body: string): void;
     pickFolder(): Promise<string | null>;
     pickFiles(): Promise<string[]>;
     serverStatus(): Promise<{

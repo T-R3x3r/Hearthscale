@@ -1,0 +1,627 @@
+/**
+ * The core's side of the app channel: every method a host may call, each
+ * gated twice. The manifest's `uses` decides which namespaces exist, and
+ * a request made inside a tool body is held against that body's flags:
+ * `net.*` needs `outbound`, a write, an export, a run or a session write
+ * needs `mutating`. Files are handles inside mounts; assets are ids owned
+ * by the app; the relay carries every byte out; a sandboxed run raises a
+ * violation card at Supervised and is refused at Auto and Full access.
+ */
+import { readFile, readdir, stat } from 'node:fs/promises';
+import { isAbsolute, resolve } from 'node:path';
+import { join } from 'node:path';
+import type {
+  AskOption,
+  ChannelEvent,
+  ChannelToCore,
+  Entry,
+  MountPath,
+  PrincipalRef,
+  UserPart,
+} from '@hearthscale/contract';
+import type { GrantStore } from '../authority/grants.ts';
+import { LEVEL_LABELS, type LevelStore } from '../authority/levels.ts';
+import type { LocalLog } from '../boot/log.ts';
+import type { KeychainStore } from '../boot/secrets.ts';
+import type { Asks } from '../consent/asks.ts';
+import type { Fence } from '../env/fence.ts';
+import type { Relay } from '../env/relay.ts';
+import type { AssetStore } from '../session/assets.ts';
+import type { EventBus } from '../session/bus.ts';
+import type { SessionStore } from '../session/store/store.ts';
+import type { TurnRunner } from '../session/turn.ts';
+import {
+  applyEdits,
+  detectLineEnding,
+  normalizeToLF,
+  restoreLineEndings,
+  stripBom,
+} from '../tools/edit-match.ts';
+import { isInside } from '../tools/paths.ts';
+import { atomicWrite } from '../tools/write.ts';
+import type { AppCatalogue } from './catalogue.ts';
+import { HostSupervisor, type Running, type RunningCall } from './hosts.ts';
+
+/** The most one `fs.read` answers. */
+const READ_MAX_BYTES = 256 * 1024;
+/** The wall a sandboxed run gets by default and at most. */
+const RUN_WALL_MS = 120_000;
+const RUN_WALL_MAX_MS = 600_000;
+
+export interface ChannelDeps {
+  catalogue: AppCatalogue;
+  hosts: HostSupervisor;
+  grants: GrantStore;
+  levels: LevelStore;
+  asks: Asks;
+  assets: AssetStore;
+  relay: Relay;
+  fence: Fence;
+  secrets: KeychainStore;
+  store: SessionStore;
+  turns: TurnRunner;
+  bus: EventBus;
+  log: LocalLog;
+}
+
+type Params<M extends keyof ChannelToCore> = ChannelToCore[M]['params'];
+type Result<M extends keyof ChannelToCore> = ChannelToCore[M]['result'];
+
+/** A refusal in the channel's words: the code first. */
+function denied(what: string): Error {
+  return new Error(`capability.denied: ${what}`);
+}
+
+function asObject(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error('params is an object');
+  return value as Record<string, unknown>;
+}
+
+function str(value: unknown, name: string): string {
+  if (typeof value !== 'string') throw new Error(`"${name}" is a string`);
+  return value;
+}
+
+/** Builds the request handler for one running host. */
+export function channelHandlers(deps: ChannelDeps) {
+  return (running: Running) => {
+    const { app } = running;
+    const principal: PrincipalRef = { kind: 'app', id: app };
+    const manifest = deps.catalogue.manifest(app)!;
+    const uses = new Set(manifest.uses ?? []);
+    const dataDir = join(running.spec.appDataDir);
+    const runs = new Map<
+      string,
+      { done: Promise<{ exitCode: number; output: string }>; controller: AbortController }
+    >();
+    let nextRun = 1;
+    const emit = (event: ChannelEvent) => running.env.channel.event(event.name, event.data);
+
+    const needs = (namespace: string) => {
+      if (!uses.has(namespace as never)) throw denied(`the manifest does not use "${namespace}"`);
+    };
+    const mutating = (call: RunningCall | null) => {
+      if (call && !call.flags.mutating) throw denied('this tool is not declared mutating');
+    };
+    const outbound = (call: RunningCall | null) => {
+      if (call && !call.flags.outbound) throw denied('this tool is not declared outbound');
+    };
+    const allowedHosts = () => [
+      ...running.spec.network,
+      ...deps.grants
+        .forPrincipal(principal)
+        .filter((g) => g.right === 'net.host')
+        .map((g) => g.subject),
+    ];
+
+    /** The absolute path a mount handle and a path name, confined. */
+    const inMount = (at: MountPath, write: boolean): string => {
+      const mount = running.spec.mounts.find((m) => m.handle === at.root);
+      if (!mount) throw new Error(`"${at.root}" is not a mount of this app`);
+      if (write && mount.mode !== 'read-write') throw new Error(`"${at.root}" is read-only`);
+      if (isAbsolute(at.path)) throw new Error('a path inside a mount is relative');
+      const target = resolve(mount.path, at.path || '.');
+      if (!isInside(target, mount.path)) throw new Error(`"${at.path}" leaves the mount`);
+      return target;
+    };
+
+    const ownSession = (id: string) => {
+      const summary = deps.store.summary(id);
+      if (!summary || summary.app !== app) throw denied('not a session of this app');
+      return summary;
+    };
+
+    /** A fenced run tripped over paths or hosts: Supervised asks, the
+     *  other levels refuse with the reason and never widen the fence. */
+    const violation = async (
+      call: RunningCall | null,
+      command: string,
+      facts: { paths?: string[]; hosts?: string[] },
+    ): Promise<string | null> => {
+      const level = deps.levels.levelFor(app);
+      const what = [
+        ...(facts.paths ?? []).map((p) => `write to ${p}`),
+        ...(facts.hosts ?? []).map((h) => `reach ${h}`),
+      ].join(', ');
+      if (level !== 'manual') {
+        return `refused: the fenced program tried to ${what}; ${LEVEL_LABELS[level]} never widens the fence`;
+      }
+      const options: AskOption[] = [{ id: 'yes', label: 'Allow' }];
+      const askFacts = { tool: 'exec', command, ...facts };
+      const session = call?.context.session;
+      const resolution =
+        session && call?.context.turn && call.context.call
+          ? await deps.asks.ask({
+              session,
+              turn: call.context.turn,
+              callId: call.context.call,
+              kind: 'sandbox.violation',
+              principal,
+              chain: [principal],
+              facts: askFacts,
+              options,
+              origin: 'app',
+              signal: new AbortController().signal,
+            })
+          : await deps.asks.askOutside({
+              kind: 'sandbox.violation',
+              principal,
+              chain: [principal],
+              facts: askFacts,
+              options,
+            });
+      return resolution.allow ? null : 'refused: the person did not allow this program';
+    };
+
+    const handlers: {
+      [M in keyof ChannelToCore]: (
+        params: Params<M>,
+        call: RunningCall | null,
+      ) => Promise<Result<M>>;
+    } = {
+      log: async (p) => {
+        const level = p.level === 'debug' ? 'info' : p.level;
+        await deps.log.write(`app:${app}`, level, str(p.message, 'message'));
+        return null;
+      },
+
+      'roots.list': async () => {
+        needs('roots');
+        return deps.hosts.mountsOf(app);
+      },
+
+      // The card offers the pick; a folder the person picks becomes a
+      // grant, and the grant becomes a mount at the restart that follows.
+      'roots.request': async (p) => {
+        needs('roots');
+        const before = new Set(deps.hosts.mountsOf(app).map((m) => m.handle));
+        const resolution = await deps.asks.askOutside({
+          kind: 'root',
+          principal,
+          chain: [principal],
+          facts: {
+            purpose: str(p.purpose, 'purpose'),
+            shape: p.shape === 'file' ? 'file' : 'folder',
+          },
+          options: [{ id: 'pick', label: 'Choose a folder' }],
+        });
+        if (!resolution.allow) return null;
+        return deps.hosts.mountsOf(app).find((m) => !before.has(m.handle)) ?? null;
+      },
+
+      'fs.read': async (p) => {
+        needs('roots');
+        const target = inMount(p, false);
+        const bytes = await readFile(target);
+        if (bytes.includes(0)) throw new Error(`${p.path} is a binary file`);
+        const lines = new TextDecoder().decode(bytes.subarray(0, READ_MAX_BYTES)).split(/\r?\n/);
+        const start = p.offset ? Math.max(0, Math.floor(p.offset) - 1) : 0;
+        const end =
+          p.limit === undefined
+            ? lines.length
+            : Math.min(lines.length, start + Math.floor(p.limit));
+        return { text: lines.slice(start, end).join('\n'), lines: lines.length };
+      },
+
+      'fs.list': async (p) => {
+        needs('roots');
+        const target = inMount(p, false);
+        const entries = await readdir(target, { withFileTypes: true });
+        return {
+          dirs: entries
+            .filter((e) => e.isDirectory())
+            .map((e) => e.name)
+            .sort(),
+          files: entries
+            .filter((e) => !e.isDirectory())
+            .map((e) => e.name)
+            .sort(),
+        };
+      },
+
+      'fs.write': async (p, call) => {
+        needs('roots');
+        mutating(call);
+        const target = inMount(p, true);
+        await atomicWrite(target, str(p.text, 'text'));
+        return null;
+      },
+
+      'fs.edit': async (p, call) => {
+        needs('roots');
+        mutating(call);
+        const target = inMount(p, true);
+        const raw = await readFile(target, 'utf8');
+        const { bom, text } = stripBom(raw);
+        const ending = detectLineEnding(text);
+        const edited = applyEdits(
+          normalizeToLF(text),
+          [{ oldText: str(p.old, 'old'), newText: str(p.new, 'new') }],
+          target,
+        );
+        await atomicWrite(target, bom + restoreLineEndings(edited, ending));
+        return null;
+      },
+
+      'fs.export': async (p, call) => {
+        needs('roots');
+        mutating(call);
+        const target = inMount(p, true);
+        const id = str(p.asset, 'asset');
+        if (!deps.assets.held(id, { kind: 'app', id: app }))
+          throw new Error(`this app holds no asset ${id}`);
+        await atomicWrite(target, await readFile(deps.assets.path(id)));
+        return null;
+      },
+
+      'assets.get': async (p) => {
+        const id = str(p.id, 'id');
+        const asset = deps.assets.get(id);
+        const heldByApp = deps.assets.held(id, { kind: 'app', id: app });
+        const heldBySession = deps.store
+          .list({ app })
+          .some((s) => deps.assets.held(id, { kind: 'session', id: s.id }));
+        if (!asset || (!heldByApp && !heldBySession))
+          throw new Error(`this app holds no asset ${id}`);
+        const bytes = await readFile(deps.assets.path(id));
+        const slice = p.range
+          ? bytes.subarray(p.range.offset, p.range.offset + p.range.length)
+          : bytes;
+        return { bytes: slice.toString('base64'), mediaType: asset.mediaType };
+      },
+
+      'assets.put': async (p) => {
+        const asset = await deps.assets.publish(
+          Buffer.from(str(p.bytes, 'bytes'), 'base64'),
+          str(p.mediaType, 'mediaType'),
+          { kind: 'app', id: app },
+          typeof p.name === 'string' ? p.name : undefined,
+        );
+        return asset.id;
+      },
+
+      'assets.import': async (p) => {
+        needs('roots');
+        const target = inMount(p, false);
+        const asset = await deps.assets.publish(
+          await readFile(target),
+          str(p.mediaType, 'mediaType'),
+          { kind: 'app', id: app },
+          p.path.split(/[\\/]/).pop(),
+        );
+        return asset.id;
+      },
+
+      'assets.release': async (p) => {
+        await deps.assets.release(str(p.id, 'id'), { kind: 'app', id: app });
+        return null;
+      },
+
+      'net.fetch': async (p, call) => {
+        outbound(call);
+        return deps.relay.fetch(app, allowedHosts(), p);
+      },
+
+      'net.connect': async (p, call) => {
+        outbound(call);
+        return deps.relay.connect(
+          { app, instance: running.env.instance },
+          allowedHosts(),
+          { host: str(p.host, 'host'), port: Number(p.port), tls: p.tls === true },
+          emit,
+        );
+      },
+
+      'net.startTls': async (p, call) => {
+        outbound(call);
+        return deps.relay.startTls(str(p.conn, 'conn'), running.env.instance);
+      },
+
+      'net.write': async (p, call) => {
+        outbound(call);
+        await deps.relay.write(
+          str(p.conn, 'conn'),
+          running.env.instance,
+          Buffer.from(str(p.bytes, 'bytes'), 'base64'),
+        );
+        return null;
+      },
+
+      'net.ack': async (p) => {
+        deps.relay.drained(str(p.conn, 'conn'), running.env.instance, Number(p.bytes));
+        return null;
+      },
+
+      'net.close': async (p) => {
+        await deps.relay.close(str(p.conn, 'conn'), running.env.instance);
+        return null;
+      },
+
+      // One program under the quiet tier; what it trips over goes to the
+      // card, and a yes widens the app's consented tier for the rerun.
+      'exec.run': async (p, call) => {
+        needs('exec');
+        mutating(call);
+        if (
+          !Array.isArray(p.argv) ||
+          p.argv.length === 0 ||
+          p.argv.some((a) => typeof a !== 'string')
+        ) {
+          throw new Error('argv is a list of strings');
+        }
+        const cwd = inMount(p.cwd, false);
+        const wallMs = Math.min(RUN_WALL_MAX_MS, Math.max(1_000, p.wall ?? RUN_WALL_MS));
+        const id = `r${nextRun++}`;
+        const controller = new AbortController();
+        const onOutput = (output: string) =>
+          emit({ name: 'exec.output', data: { run: id, output } });
+        const done = (async () => {
+          const first = await running.env.run({
+            argv: p.argv,
+            cwd,
+            wallMs,
+            signal: controller.signal,
+            onOutput,
+          });
+          const tripped = first.violations.paths.length > 0 || first.violations.hosts.length > 0;
+          if (!tripped || first.outcome.aborted) {
+            return { exitCode: first.outcome.code ?? -1, output: first.outcome.output };
+          }
+          const refused = await violation(call, p.argv.join(' '), {
+            ...(first.violations.paths.length && { paths: first.violations.paths }),
+            ...(first.violations.hosts.length && { hosts: first.violations.hosts }),
+          });
+          if (refused) throw new Error(refused);
+          deps.fence.approve(app, first.violations.paths, first.violations.hosts);
+          const second = await running.env.runConsented({
+            argv: p.argv,
+            cwd,
+            wallMs,
+            signal: controller.signal,
+            onOutput,
+          });
+          return { exitCode: second.code ?? -1, output: second.output };
+        })();
+        runs.set(id, { done, controller });
+        void done.catch(() => {});
+        return { run: id };
+      },
+
+      'exec.wait': async (p) => {
+        const run = runs.get(str(p.run, 'run'));
+        if (!run) throw new Error(`no run ${String(p.run)}`);
+        try {
+          return await run.done;
+        } finally {
+          runs.delete(p.run);
+        }
+      },
+
+      'exec.cancel': async (p) => {
+        runs.get(str(p.run, 'run'))?.controller.abort();
+        return null;
+      },
+
+      'store.get': async (p) => (await readStore(dataDir))[str(p.key, 'key')] ?? null,
+
+      'store.set': async (p) => {
+        const data = await readStore(dataDir);
+        data[str(p.key, 'key')] = p.value;
+        await atomicWrite(join(dataDir, 'store.json'), `${JSON.stringify(data, null, 2)}\n`);
+        return null;
+      },
+
+      'store.delete': async (p) => {
+        const data = await readStore(dataDir);
+        delete data[str(p.key, 'key')];
+        await atomicWrite(join(dataDir, 'store.json'), `${JSON.stringify(data, null, 2)}\n`);
+        return null;
+      },
+
+      'secrets.get': async (p) => {
+        needs('secrets');
+        return deps.secrets.get(`app:${app}/${str(p.name, 'name')}`);
+      },
+
+      'secrets.set': async (p) => {
+        needs('secrets');
+        deps.secrets.set(`app:${app}/${str(p.name, 'name')}`, str(p.value, 'value'));
+        return null;
+      },
+
+      'events.emit': async (p) => {
+        const name = str(p.name, 'name');
+        if (p.durable) {
+          if (typeof p.session !== 'string') throw new Error('a durable event names a session');
+          ownSession(p.session);
+          const entry = await deps.store.append(
+            p.session,
+            {
+              type: 'app.entry',
+              parent: await deps.store.leaf(p.session),
+              app,
+              kind: name,
+              data: p.data,
+              ...(typeof p.context === 'string' && { context: p.context }),
+            },
+            { by: principal, origin: 'app' },
+          );
+          deps.bus.emit({ type: 'entry', entry });
+          return null;
+        }
+        if (typeof p.session === 'string') ownSession(p.session);
+        deps.bus.emit({
+          type: 'app.event',
+          app,
+          name,
+          ...(typeof p.session === 'string' && { session: p.session }),
+          data: p.data,
+        });
+        return null;
+      },
+
+      notify: async (p) => {
+        needs('notifications');
+        deps.bus.emit({
+          type: 'notify',
+          app,
+          title: str(p.title, 'title'),
+          body: str(p.body, 'body'),
+          ...(typeof p.session === 'string' && { session: p.session }),
+        });
+        return null;
+      },
+
+      'tool.progress': async (p, call) => {
+        if (call?.onOutput) call.onOutput(str(p.output, 'output'));
+        if (call?.context.session && call.context.call) {
+          deps.bus.emit({
+            type: 'run.output',
+            session: call.context.session,
+            callId: call.context.call,
+            output: str(p.output, 'output'),
+          });
+        }
+        return null;
+      },
+
+      'sessions.list': async () => {
+        needs('sessions');
+        return deps.store.list({ app }).map((s) => ({
+          id: s.id,
+          title: s.title,
+          createdAt: s.createdAt,
+          updatedAt: s.updatedAt,
+        }));
+      },
+
+      'sessions.open': async (p) => {
+        needs('sessions');
+        const summary = ownSession(str(p.id, 'id'));
+        const entries = (await deps.store.entries(summary.id)) ?? [];
+        return { id: summary.id, title: summary.title, entries };
+      },
+
+      'sessions.create': async (p, call) => {
+        needs('sessions');
+        mutating(call);
+        const agent = deps.catalogue.agentOf(app);
+        if (typeof agent === 'string') throw new Error(agent);
+        const id = await deps.store.create({
+          app,
+          appVersion: agent.version,
+          agent: 'agent',
+          budget: agent.agent.budget ?? {},
+          startedBy: principal,
+          by: principal,
+          origin: 'app',
+        });
+        if (typeof p.title === 'string' && p.title.trim()) {
+          deps.bus.emit({
+            type: 'entry',
+            entry: await deps.store.append(
+              id,
+              { type: 'session.title', title: p.title.trim().slice(0, 200) },
+              { by: principal, origin: 'app' },
+            ),
+          });
+        }
+        deps.bus.emit({ type: 'session.changed', session: id });
+        if (typeof p.message === 'string' && p.message.trim()) {
+          const parts: UserPart[] = [{ kind: 'text', text: p.message }];
+          await deps.turns.post(id, { parts, by: principal, origin: 'app' });
+        }
+        return { id };
+      },
+
+      'sessions.send': async (p, call) => {
+        needs('sessions');
+        mutating(call);
+        const summary = ownSession(str(p.id, 'id'));
+        const text = str(p.text, 'text');
+        if (!text.trim()) throw new Error('the message is empty');
+        await deps.turns.post(summary.id, {
+          parts: [{ kind: 'text', text }],
+          by: principal,
+          origin: 'app',
+        });
+        return null;
+      },
+
+      'sessions.wait': async (p) => {
+        needs('sessions');
+        const summary = ownSession(str(p.id, 'id'));
+        return deps.turns.wait(summary.id);
+      },
+
+      'apps.list': async () =>
+        deps.catalogue
+          .records()
+          .filter((r) => r.state === 'enabled')
+          .map((r) => ({
+            id: r.id,
+            name: r.manifest.name,
+            agent: r.manifest.agent !== undefined,
+            capabilities: r.manifest.capabilities?.tools ?? [],
+          })),
+    };
+
+    return async (method: string, params: unknown, callId?: string): Promise<unknown> => {
+      const handler = handlers[method as keyof ChannelToCore] as
+        ((p: unknown, call: RunningCall | null) => Promise<unknown>) | undefined;
+      if (!handler) throw denied(`no method ${method}`);
+      const call = deps.hosts.callOf(running, callId);
+      return handler(asObject(params), call);
+    };
+  };
+}
+
+/** The app's key-value store, `app-data/<id>/store.json`. */
+async function readStore(dataDir: string): Promise<Record<string, unknown>> {
+  try {
+    return JSON.parse(await readFile(join(dataDir, 'store.json'), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    return {};
+  }
+}
+
+/** The text an `app.entry` with context shows the model. */
+export function appEntryText(entry: Extract<Entry, { type: 'app.entry' }>): string | null {
+  return entry.context ?? null;
+}
+
+/** Reads a store value for the realm's store route. */
+export async function storeGet(dataDir: string, key: string): Promise<unknown> {
+  return (await readStore(dataDir))[key] ?? null;
+}
+
+export async function storeSet(dataDir: string, key: string, value: unknown): Promise<void> {
+  const data = await readStore(dataDir);
+  data[key] = value;
+  await stat(dataDir).catch(() => null);
+  await atomicWrite(join(dataDir, 'store.json'), `${JSON.stringify(data, null, 2)}\n`);
+}

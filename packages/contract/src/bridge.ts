@@ -1,0 +1,90 @@
+/**
+ * The realm bridge: what an app's `ui.js` receives, served by the shell's
+ * preload for the realm. Every method is a JSON message to the desktop's
+ * main process, attributed by the guest's `webContents` id and forwarded
+ * to the daemon with the realm token, which never enters the document.
+ */
+import type { Mount, Session, TerminalFrame, TerminalSnapshot } from './session.ts';
+
+/** Which surface the page is asked to draw into. */
+export interface RealmSlot {
+  kind: 'main' | 'panel';
+  /** The panel's id, on a panel slot. */
+  id?: string;
+  /** The instance a many-instance panel was opened with. */
+  key?: string;
+}
+
+/** Draws into the slot's element and answers how to undo it. The
+ *  element's type is the page's own DOM type; this file names none. */
+export type SlotRenderer<E = object> = (element: E, slot: RealmSlot) => (() => void) | void;
+
+export interface RealmAppearance {
+  scheme: 'light' | 'dark';
+  /** The theme's own sheet and the colourway, as `@layer` bodies. */
+  theme: string;
+  colourway: string;
+  /** The `@font-face` rules of the worn font set. */
+  fontFaces: string;
+  fontApp: string | null;
+  fontMono: string | null;
+  glass: number;
+  chatSize: number;
+  zoom: number;
+}
+
+/** A realm's client: what `ui.js`'s default export is called with. */
+export interface RealmClient<E = object> {
+  app: { id: string; name: string; version: string };
+  /** The main view's renderer; answers the way to unregister it. */
+  view(render: SlotRenderer<E>): () => void;
+  /** One panel's renderer, by the id the manifest declares. */
+  panel(id: string, render: SlotRenderer<E>): () => void;
+  /** Hears the slot as it stands and each time the shell restates it. */
+  slot(fn: (slot: RealmSlot) => void): () => void;
+  panels: {
+    open(o: { id: string; key?: string; title?: string }): Promise<void>;
+    close(o: { id: string; key?: string }): Promise<void>;
+  };
+  /** A private call into the app's own backend. */
+  invoke(method: string, params?: unknown): Promise<unknown>;
+  sessions: {
+    list(): Promise<Session[]>;
+    open(id: string): Promise<Session>;
+    create(body: { title?: string; message?: string }): Promise<Session>;
+    send(id: string, text: string): Promise<void>;
+    entries(id: string): Promise<unknown[]>;
+  };
+  /** This app's events, by name or `'*'`; answers the way to stop. */
+  events(name: string, fn: (data: unknown) => void): () => void;
+  assets: {
+    get(id: string): Promise<{ bytes: Uint8Array; mediaType: string }>;
+    put(bytes: Uint8Array, mediaType: string, name?: string): Promise<string>;
+    release(id: string): Promise<void>;
+  };
+  roots: {
+    list(): Promise<Mount[]>;
+    /** Opens the shell's folder picker; the pick is the person's act. */
+    request(purpose: string, mode: 'read' | 'read-write'): Promise<Mount | null>;
+  };
+  storage: {
+    get(key: string): unknown;
+    set(key: string, value: unknown): void;
+    /** The one core-owned store, shared with the backend's `store`. */
+    remote: {
+      get(key: string): Promise<unknown>;
+      set(key: string, value: unknown): Promise<void>;
+    };
+  };
+  /** A session in the shell, or an `https:` page in the browser. */
+  open(target: { session: string } | { url: string }): Promise<void>;
+  terminals: {
+    open(body: { id: string; cwd: string; cols: number; rows: number }): Promise<TerminalSnapshot>;
+    stream(id: string, onFrame: (frame: TerminalFrame) => void, onGone: () => void): () => void;
+    write(id: string, data: string): Promise<void>;
+    resize(id: string, cols: number, rows: number): Promise<void>;
+    close(id: string): Promise<void>;
+  };
+  /** The handshake: the page has registered its renderers. */
+  ready(): void;
+}

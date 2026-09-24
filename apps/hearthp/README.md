@@ -6,12 +6,13 @@ other command is a client of the running daemon, found through the
 discovery file `<data>/hearthp.json`.
 
 ```
-hearthscale serve [--data-root <dir>] [--port <n>]   run the daemon
+hearthscale serve [--data-root <dir>] [--port <n>] [--dev]   run the daemon; --dev admits dev-links
 hearthscale stop                                     ask the daemon to drain and close
 hearthscale doctor                                   the daemon, its attachments, the apps, the models, the engine
 hearthscale authority                                follow the authority log
 hearthscale model role <kind> [card]                 the cards of a kind; set the role
 hearthscale chat <text>                              one turn on a fresh session, streamed
+hearthscale dev [dir]                                build a project outside it, dev-link the build, rebuild on change
 hearthscale logs [app]                               follow the daemon's local log
 hearthscale pack [dir]                               the release zips, the tag and the consent facts
 hearthscale sandbox status|setup                     the fence's probe; the one elevated step
@@ -28,8 +29,12 @@ src/
                view of a session, the turn runner with its tool loop, roots,
                the asset store, recovery at boot
   models/      the model registry over hearthd's control and generation routes
-  apps/        the app catalogue: the scan of <data>/apps and apps.json
-  env/         sandboxed runs and the fence over the sandbox runtime
+  apps/        the app catalogue (the scan of <data>/apps, the dev-links,
+               states, reviews, updates, quarantine), the host supervisor,
+               the core's side of the app channel, the app tools the loop runs
+  env/         the environment provider interface, the process provider that
+               forks the app host, the per-app network relay, sandboxed runs,
+               the fence over the sandbox runtime, terminals, git
   tools/       the core tools: read, write, edit, find, grep, bash
   consent/     the ladder, the judge, the reviewer and the durable asks
   surfaces/    the HTTP server and its route files: sessions, models, apps,
@@ -38,6 +43,11 @@ src/
                panel reads
   commands/    the CLI commands
 ```
+
+`host/app-host.cjs` is the app host: plain CommonJS that runs outside the
+bundle, under Node's permission model and inside the fence where the
+machine runs Node in it. `build.mjs` copies it to `dist/host/` and the
+design system's build to `dist/ui/` beside the bundle.
 
 In the workspace: `pnpm --filter hearthp cli <command>`, or
 `node apps/hearthp/bin/hearthscale.mjs <command>` from any directory; both run
@@ -88,3 +98,25 @@ the TypeScript source through tsx.
 - `fsck` refuses to run while a daemon holds the root's lock; it rebuilds
   `index.db` from the session folders, so references, which live in
   `assets.db`, survive the rebuild.
+- The app channel is a named pipe on Windows and a socket in the temp
+  folder elsewhere, created by the host and connected by the core, because
+  the Windows fence passes no stdin to the child it starts and blocks every
+  loopback socket, and only the host's own listener crosses it. The pipe's
+  name crosses as a plain word: a path in a fenced command's environment
+  loses its backslashes on the way through the shell.
+- The fence forwards no environment to a fenced child. Everything a host or
+  the Node probe needs, `ELECTRON_RUN_AS_NODE` included, rides inside the
+  command line as shell assignments.
+- The fence's read grants are ACL stamps on Windows, and a stamp on a tree
+  every local account already reads (`Program Files`, `ProgramData`,
+  `Windows`) fails without an administrator, so those trees are never
+  stamped. A folder removed and created again loses its stamp until the
+  daemon restarts; `hearthscale dev` clears its build folder's contents
+  instead of the folder for that reason.
+- The fence holds one network policy for the machine: an app's host and a
+  consented shell run of another app that overlap in time share the hosts
+  the later one stamped.
+- A change to an app's `app.json`, `backend.js`, `ui.js`, `ui.css`,
+  `views/` or `assets/` is an update, which stops the host and ends the
+  app's turns with `app_update`; a change under `prompt/` or `skills/` only
+  moves the revision, which the next turn adopts.

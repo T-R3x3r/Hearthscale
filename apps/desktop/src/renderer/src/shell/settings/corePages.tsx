@@ -19,6 +19,15 @@ export const CORE_PAGES: { id: CorePageId; name: string; icon: ReactNode; group:
   },
 ];
 
-export function pageName(page: string): string {
+/** The page id of one installed app's page. */
+export const appPage = (id: string) => `app:${id}`;
+
+export function appOfPage(page: string): string | null {
+  return page.startsWith('app:') ? page.slice(4) : null;
+}
+
+export function pageName(page: string, apps: { id: string; name: string }[]): string {
+  const app = appOfPage(page);
+  if (app !== null) return apps.find((a) => a.id === app)?.name ?? app;
   return CORE_PAGES.find((p) => p.id === page)?.name ?? '';
 }

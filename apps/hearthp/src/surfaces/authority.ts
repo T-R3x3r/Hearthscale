@@ -37,6 +37,17 @@ function checkPrincipal(value: unknown): PrincipalRef {
 export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variables: Variables }> {
   const { asks, grants, levels, authority, bus } = options;
   const app = new Hono<{ Variables: Variables }>();
+
+  app.get('/grants', scoped('surface', 'realm'), (c) => {
+    const caller = c.get('caller');
+    const all = grants.list();
+    return c.json(
+      caller.scope === 'realm'
+        ? all.filter((g) => g.principal.kind === 'app' && g.principal.id === caller.realm!.app)
+        : all,
+    );
+  });
+
   app.use('*', scoped('surface'));
 
   app.get('/asks', (c) => c.json(asks.list()));
@@ -54,8 +65,6 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
     if (!answered) throw new Refusal('not-found', 'no open ask with this id and option');
     return c.json({ answered: true });
   });
-
-  app.get('/grants', (c) => c.json(grants.list()));
 
   app.post('/grants', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {

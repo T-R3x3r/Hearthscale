@@ -52,6 +52,13 @@ export function principalWords(principal: PrincipalRef): string {
  *  a running turn, an app posting through the channel, or a realm. */
 export type Origin = 'user' | 'steer' | 'app' | 'realm';
 
+/** `POST /tokens`: a realm token bound to the calling attachment and to
+ *  the guest's `webContents` id. */
+export interface RealmTokenRequest {
+  app: string;
+  instance: string;
+}
+
 /** What every tool call, session write and job carries: who acts, where
  *  the words came from, and the chain of principals the call crossed,
  *  outermost first. */
@@ -155,6 +162,9 @@ export interface AskFacts {
   hosts?: string[];
   /** The quiet run outlived its wall, so nothing was pre-checked. */
   notPreChecked?: true;
+  /** What a backend wants a folder for, on a `root` card it raised. */
+  purpose?: string;
+  shape?: 'folder' | 'file';
 }
 
 export interface Ask {
@@ -180,14 +190,48 @@ export interface AskAnswer {
 
 /** What the fence proved, once per boot: a fenced run tried to read the
  *  platform keychain and to reach the daemon's port, and the fence is
- *  enforced only when both were blocked. */
+ *  enforced only when both were blocked. The third try runs the Node
+ *  binary inside the fence, which is what an app host needs. */
 export interface SandboxReport {
   enforced: boolean;
   status: string;
   tries: {
     keychain: 'blocked' | 'reachable' | 'untested';
     port: 'blocked' | 'reachable' | 'untested';
+    node: 'ran' | 'failed' | 'untested';
   };
+}
+
+// ---------- Environments ----------
+
+export type EnvironmentKind = 'process' | 'vm';
+
+/** What an environment kind enforces on this machine, computed once per
+ *  boot. An app is available only when every enforcement its manifest
+ *  relies on is true. */
+export interface Enforcement {
+  files: boolean;
+  network: boolean;
+  listen: boolean;
+  children: boolean;
+  reason?: string;
+}
+
+/** One folder an app's host reaches, by the handle its channel names. */
+export interface Mount {
+  handle: string;
+  path: string;
+  mode: 'read' | 'read-write';
+}
+
+/** `GET /apps/:id/environment`: the kind, what it enforces, the mounts
+ *  and the hosts the relay may reach, and the running host when one is. */
+export interface AppEnvironment {
+  kind: EnvironmentKind;
+  enforces: Enforcement;
+  mounts: Mount[];
+  network: string[];
+  host?: { pid: number; since: string };
 }
 
 // ---------- Errors ----------
@@ -246,6 +290,8 @@ export interface AttachedHello extends Hello {
   /** Sessions with a turn running now. */
   running: string[];
   sandbox: SandboxReport;
+  /** Every environment kind this daemon runs, with what it enforces. */
+  environments: { kind: EnvironmentKind; enforces: Enforcement }[];
 }
 
 // ---------- The authority log ----------
@@ -256,6 +302,10 @@ export type AuthorityAct =
   | { type: 'surface.detached'; id: string; reason: 'closed' | 'detached' | 'restart' }
   | { type: 'token.minted'; kind: 'bootstrap' | 'realm' | 'view'; app?: string }
   | { type: 'app.enabled'; app: string }
+  | { type: 'app.disabled'; app: string }
+  | { type: 'app.revoked'; app: string }
+  | { type: 'app.removed'; app: string }
+  | { type: 'app.dev-linked'; app: string; path: string }
   | { type: 'grant.added'; grant: Grant }
   | { type: 'grant.revoked'; grant: Grant }
   | { type: 'level.set'; app?: string; level: PermissionLevel | null; label: string }
@@ -279,12 +329,27 @@ export interface AppRecord {
   /** The consent facts the person accepted, or null before the first
    *  enable. */
   facts: string[] | null;
+  /** The facts an update added that the person has not accepted. */
+  review?: string[];
   state: AppState;
   /** Whether this machine can run the app as its manifest needs. */
   available: boolean;
   reason?: string;
-  /** Whether the folder is a developer's dev-link. */
+  /** The definition a session pins: the version for an installed app,
+   *  `<version>+<n>` for a dev-link, where `n` counts its changes. */
+  revision: string;
+  /** Whether the folder is a developer's dev-link, and where it is. */
   dev: boolean;
+  devPath?: string;
+}
+
+/** An id the machine still holds state for with no folder to run. */
+export interface AppLeftover {
+  id: string;
+  consent: boolean;
+  appData: boolean;
+  grants: number;
+  level: boolean;
 }
 
 // ---------- Models ----------
@@ -685,6 +750,15 @@ export type Entry = EntryBase &
         option?: string;
         allow?: boolean;
         grant?: Grant;
+      }
+    | {
+        type: 'app.entry';
+        parent: string | null;
+        app: string;
+        kind: string;
+        data: unknown;
+        /** Text the model sees for the entry; absent, it is display only. */
+        context?: string;
       }
     | { type: 'budget.reached'; parent: string | null; turn: string; what: 'tokens' | 'rounds' }
     | { type: 'repair.interrupted'; parent: string | null; turn: string; calls: string[] }

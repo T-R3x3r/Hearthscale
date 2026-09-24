@@ -372,6 +372,35 @@
   min-width: 0;
 }
 
+/* Where an app's realm draws: the box the shell-owned view over it is
+   placed and clipped to. It fills its slot; the view paints, the box does
+   not. */
+.hs-realm-slot {
+  position: absolute;
+  inset: 0;
+}
+
+/* An app's own panel: a slot the size of the panel's view. */
+.hs-panel-app {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The plate an app's settings page carries beside its name. */
+.hs-settings-plate {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--r-card);
+  background: var(--hov);
+  box-shadow:
+    inset 0 1px 0 var(--glossline),
+    var(--ring);
+  color: var(--text);
+}
+
 /* The main view with no app to draw: a glyph, a title and one line that
    points at the Marketplace, centred on the view. */
 .hs-empty-view {

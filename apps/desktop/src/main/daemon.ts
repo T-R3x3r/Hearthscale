@@ -26,9 +26,11 @@ export type DaemonState =
   | { kind: 'running'; url: string; instanceId: string; owned: boolean }
   | { kind: 'stopped'; reason: string };
 
-/** What opening a stream answers: the stream's id, or the refusal. */
+/** What opening a stream answers: the stream's id with the answer's
+ *  media type, or the refusal. */
 export type StreamOpened =
-  { id: string } | { refused: { code: string; message: string; status: number } };
+  | { id: string; mediaType?: string }
+  | { refused: { code: string; message: string; status: number } };
 
 /** One window's attachment. */
 interface WindowAttachment {
@@ -42,6 +44,16 @@ interface HeldWindow {
   contents: WebContents;
   attachment: WindowAttachment | null;
   registering: Promise<WindowAttachment> | null;
+}
+
+/** A realm guest inside a window: its app and the realm token minted on
+ *  the window's attachment, held here and never in the guest. */
+interface HeldGuest {
+  contents: WebContents;
+  app: string;
+  owner: number;
+  token: string | null;
+  minting: Promise<string> | null;
 }
 
 /** Reads the discovery file; a file whose pid is dead is treated as
@@ -98,6 +110,7 @@ export class Daemon {
   private child: ChildProcess | null = null;
   private quitting = false;
   private readonly windows = new Map<number, HeldWindow>();
+  private readonly guests = new Map<number, HeldGuest>();
   private readonly streams = new Map<string, AbortController>();
   private streamSeq = 0;
 
@@ -105,6 +118,8 @@ export class Daemon {
     private readonly options: {
       /** The daemon's bundle in the resources tree. */
       entry: string;
+      /** Whether a started child admits dev-links. */
+      dev: boolean;
       log(line: string): void;
     },
   ) {
@@ -160,15 +175,19 @@ export class Daemon {
   }
 
   private async spawnChild(dataRoot: string): Promise<void> {
-    const child = spawn(process.execPath, [this.options.entry, 'serve'], {
-      env: {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: '1',
-        NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
+    const child = spawn(
+      process.execPath,
+      [this.options.entry, 'serve', ...(this.options.dev ? ['--dev'] : [])],
+      {
+        env: {
+          ...process.env,
+          ELECTRON_RUN_AS_NODE: '1',
+          NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
       },
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-    });
+    );
     this.child = child;
     const startedAt = Date.now();
     let lastError = '';
@@ -245,11 +264,19 @@ export class Daemon {
     return this.state;
   }
 
+  private readonly stateListeners = new Set<(state: DaemonState) => void>();
+
+  /** Hears every state change in this process. */
+  onStateChanged(fn: (state: DaemonState) => void): void {
+    this.stateListeners.add(fn);
+  }
+
   private setState(state: DaemonState): void {
     this.state = state;
     for (const held of this.windows.values()) {
       if (!held.contents.isDestroyed()) held.contents.send('hs:daemon:changed', state);
     }
+    for (const fn of this.stateListeners) fn(state);
   }
 
   private async registerWindow(url: string): Promise<WindowAttachment> {
@@ -280,6 +307,45 @@ export class Daemon {
     });
   }
 
+  /** A client on one window's attachment, for an act the window's person
+   *  makes outside its renderer: the picker a realm asked for. */
+  windowClient(contents: WebContents): Client | null {
+    const held = this.windows.get(contents.id);
+    if (this.state.kind !== 'running' || !held?.attachment) return null;
+    return connect({ url: this.state.url, token: held.attachment.token });
+  }
+
+  /** Adds a realm guest: a token for its app is minted on the owning
+   *  window's attachment and bound to the guest's instance. */
+  async addGuest(contents: WebContents, app: string, owner: WebContents): Promise<void> {
+    const guest: HeldGuest = { contents, app, owner: owner.id, token: null, minting: null };
+    this.guests.set(contents.id, guest);
+    contents.once('destroyed', () => this.guests.delete(contents.id));
+    guest.token = await this.mintRealm(guest);
+  }
+
+  dropGuest(contents: WebContents): void {
+    this.guests.delete(contents.id);
+  }
+
+  private mintRealm(guest: HeldGuest): Promise<string> {
+    if (!guest.minting) {
+      guest.minting = (async () => {
+        const owner = this.windows.get(guest.owner);
+        if (this.state.kind !== 'running' || !owner?.attachment) {
+          throw new Error('the window holds no attachment to mint a realm token on');
+        }
+        const client = connect({ url: this.state.url, token: owner.attachment.token });
+        const token = await client.tokens.realm(guest.app, String(guest.contents.id));
+        guest.token = token;
+        return token;
+      })().finally(() => {
+        guest.minting = null;
+      });
+    }
+    return guest.minting;
+  }
+
   /** A client on any window's attachment, for what this process does on
    *  its own: the updater's drain count and the quit. */
   anyClient(): Client | null {
@@ -302,7 +368,9 @@ export class Daemon {
     raw?: { bytes: Uint8Array; mediaType: string },
   ): Promise<Response> {
     const held = this.windows.get(sender.id);
-    if (this.state.kind !== 'running' || !held?.attachment) {
+    const guest = this.guests.get(sender.id);
+    const token = held?.attachment?.token ?? guest?.token ?? null;
+    if (this.state.kind !== 'running' || token === null) {
       throw new ClientError(
         'unavailable',
         this.state.kind === 'stopped' ? this.state.reason : 'The platform is not running.',
@@ -340,10 +408,15 @@ export class Daemon {
         }
         throw new ClientError('unavailable', e instanceof Error ? e.message : String(e), 503, {});
       });
-    const first = await call(held.attachment.token);
+    const first = await call(token);
     if (first.status !== 401) return first;
     await first.body?.cancel();
-    return call((await this.reregister(held, url)).token);
+    // A guest's token ends with its window's attachment: the window
+    // registers again first, then the guest is minted a new one.
+    if (held) return call((await this.reregister(held, url)).token);
+    const owner = this.windows.get(guest!.owner);
+    if (owner && this.state.kind === 'running') await this.reregister(owner, url);
+    return call(await this.mintRealm(guest!));
   }
 
   /** Moves a window to a new attachment once, however many of its calls
@@ -465,6 +538,7 @@ export class Daemon {
     const send = (frame: unknown) => {
       if (!sender.isDestroyed()) sender.send('hs:platform:stream', id, frame);
     };
+    const mediaType = res.headers.get('content-type')?.split(';')[0]?.trim();
     void (async () => {
       const reader = res.body!.getReader();
       try {
@@ -480,7 +554,7 @@ export class Daemon {
         this.streams.delete(id);
       }
     })();
-    return { id };
+    return { id, ...(mediaType && { mediaType }) };
   }
 
   /** Whether another surface holds an attachment, read from the daemon. */

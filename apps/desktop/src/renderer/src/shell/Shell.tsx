@@ -48,16 +48,19 @@ import {
   Tip,
   TrashGlyph,
   UiIcon,
+  type AppPanel,
   type ChatSource,
   type ComposerAttachment,
   type MenuAnchor,
   type PanelSource,
   type PanelState,
+  type PanelTab,
 } from '@hearthscale/ui';
 import { useAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PlatformEvents } from '../events.ts';
 import { EnableCard } from './EnableCard.tsx';
+import { RealmSlot } from './RealmSlot.tsx';
 import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
 import { DocsNav } from './docs/DocsNav.tsx';
@@ -71,6 +74,7 @@ import {
   displayCombo,
   useKeybindingOverrides,
 } from './keybindings.ts';
+import { appPage } from './settings/corePages.tsx';
 import { SettingsNav } from './settings/SettingsNav.tsx';
 import { SettingsView } from './settings/SettingsView.tsx';
 import { searchSettings, useSettingsIndex } from './settings/search.ts';
@@ -270,7 +274,11 @@ export function Shell() {
             setMemory((m) => dropKey(m, event.id));
             break;
           case 'app.changed':
+            if (event.state !== 'enabled') window.hearthscale.realm.dropApp(event.id);
             void refreshApps().catch(() => {});
+            break;
+          case 'notify':
+            window.hearthscale.notify(event.title, event.body);
             break;
           case 'ask.changed':
             void refreshAsks().catch(() => {});
@@ -440,7 +448,12 @@ export function Shell() {
     setSettings({ page, query: '', reveal: null });
   };
   const setSettingsQuery = (query: string) => setSettings((s) => (s ? { ...s, query } : s));
-  const settingsIndex = useSettingsIndex(settings !== null);
+  const appsForIndex = useMemo(
+    () =>
+      apps.map((a) => ({ id: a.id, name: a.manifest.name, description: a.manifest.description })),
+    [apps],
+  );
+  const settingsIndex = useSettingsIndex(settings !== null, appsForIndex);
   const settingsHits = settings?.query.trim()
     ? searchSettings(settingsIndex, settings.query)
     : null;
@@ -482,6 +495,21 @@ export function Shell() {
   const panelState = mem.panel ?? PANEL_DEFAULT;
   const patchPanel = (patch: Partial<PanelState>) =>
     patchMem({ panel: { ...panelState, ...patch } });
+  // The panels the enabled apps of this window declare, for the launcher.
+  const appPanels = useMemo<AppPanel[]>(
+    () =>
+      apps
+        .filter((a) => a.state === 'enabled' && a.available)
+        .flatMap((a) =>
+          (a.manifest.contributes?.panels ?? []).map((p) => ({
+            app: a.id,
+            id: p.id,
+            title: p.title,
+            instances: p.instances ?? 'one',
+          })),
+        ),
+    [apps],
+  );
 
   // The panel reads files, repositories and terminals through the client,
   // for the app whose window this is.
@@ -530,8 +558,82 @@ export function Shell() {
       openPath: (path) => void window.hearthscale.openPath(path),
       openExternal: (url) => void window.hearthscale.openExternal(url),
       events: subscribeTurn,
+      appPanels,
+      renderApp: (tab: PanelTab) =>
+        tab.app ? (
+          <RealmSlot
+            realmKey={`panel:${tab.id}`}
+            app={tab.app.app}
+            slot={{ kind: 'panel', id: tab.app.panel, ...(tab.app.key && { key: tab.app.key }) }}
+            covered={asks.length > 0}
+          />
+        ) : null,
     }),
-    [selAppId, prefs.scheme, prefs.light, prefs.dark, subscribeTurn],
+    [selAppId, prefs.scheme, prefs.light, prefs.dark, subscribeTurn, appPanels, asks.length],
+  );
+
+  // A realm opens and closes tabs of its own panels in this window; a
+  // many-instance panel opens once per key.
+  const patchPanelRef = useRef(patchPanel);
+  patchPanelRef.current = patchPanel;
+  const panelStateRef = useRef(panelState);
+  panelStateRef.current = panelState;
+  useEffect(
+    () =>
+      window.hearthscale.realm.onPanel((request) => {
+        const state = panelStateRef.current;
+        const found = state.tabs.find(
+          (t) =>
+            t.kind === 'app' &&
+            t.app?.app === request.app &&
+            t.app.panel === request.id &&
+            (t.app.key ?? '') === (request.key ?? ''),
+        );
+        if (request.action === 'close') {
+          if (!found) return;
+          const tabs = state.tabs.filter((t) => t.id !== found.id);
+          patchPanelRef.current({
+            tabs,
+            active: state.active === found.id ? (tabs.at(-1)?.id ?? null) : state.active,
+          });
+          return;
+        }
+        const declared = apps
+          .find((a) => a.id === request.app)
+          ?.manifest.contributes?.panels?.find((p) => p.id === request.id);
+        if (!declared) return;
+        if (found) {
+          patchPanelRef.current({
+            open: true,
+            active: found.id,
+            ...(request.title && {
+              tabs: state.tabs.map((t) =>
+                t.id === found.id ? { ...t, title: request.title! } : t,
+              ),
+            }),
+          });
+          return;
+        }
+        const id = crypto.randomUUID().slice(0, 8);
+        patchPanelRef.current({
+          open: true,
+          active: id,
+          tabs: [
+            ...state.tabs,
+            {
+              id,
+              kind: 'app',
+              title: request.title ?? declared.title,
+              app: {
+                app: request.app,
+                panel: request.id,
+                ...(request.key && { key: request.key }),
+              },
+            },
+          ],
+        });
+      }),
+    [apps],
   );
 
   useEffect(() => {
@@ -559,6 +661,13 @@ export function Shell() {
   };
 
   const selApp = apps.find((a) => a.id === selAppId) ?? null;
+  useEffect(() => {
+    window.hearthscale.realm.catalogue(
+      apps.map((a) => ({ id: a.id, name: a.manifest.name, version: a.manifest.version })),
+    );
+  }, [apps]);
+  const openSessionRef = useRef<(id: string) => void>(() => {});
+  useEffect(() => window.hearthscale.realm.onOpenSession((id) => openSessionRef.current(id)), []);
   // The picker offers the chat cards the owning app's agent can run on,
   // grouped by provider.
   const agentNeed = selApp?.manifest.agent?.model;
@@ -582,8 +691,14 @@ export function Shell() {
   const showChat =
     selApp !== null &&
     selApp.state === 'enabled' &&
+    selApp.available &&
     selApp.manifest.contributes?.main?.kind === 'chat';
-  const showEnable = selApp !== null && selApp.state !== 'enabled';
+  const showOwn =
+    selApp !== null &&
+    selApp.state === 'enabled' &&
+    selApp.available &&
+    selApp.manifest.contributes?.main?.kind === 'own';
+  const showEnable = selApp !== null && !showChat && !showOwn;
 
   const openSession = (id: string) => {
     const s = sessions.find((x) => x.id === id);
@@ -591,6 +706,7 @@ export function Shell() {
     setUnread((set) => dropFrom(set, id));
     if (s) setSelAppId(s.app);
   };
+  openSessionRef.current = openSession;
 
   const selectOnly = (id: string | null) => {
     setSelected(new Set(id ? [id] : []));
@@ -700,6 +816,7 @@ export function Shell() {
 
   const openApp = (appId: string) => {
     setSelAppId(appId);
+    setOpenLists((m) => ({ ...m, [appId]: true }));
     const list = sessions.filter((s) => s.app === appId);
     setSelSession(list.length ? list[0]!.id : null);
     selectOnly(list.length ? list[0]!.id : null);
@@ -845,6 +962,11 @@ export function Shell() {
                 page={settings.page}
                 query={settings.query}
                 visiblePages={settingsPages}
+                apps={apps.map((a) => ({
+                  id: a.id,
+                  name: a.manifest.name,
+                  plugin: !a.manifest.contributes?.main,
+                }))}
                 onPage={setSettingsPage}
                 onQuery={setSettingsQuery}
                 onBack={closeSettings}
@@ -877,6 +999,7 @@ export function Shell() {
                 menuSession={menuSession}
                 onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
                 onOpenApp={openApp}
+                onAppSettings={(id) => openSettings(appPage(id))}
                 onNewSession={newSession}
                 onSessionMenu={(id, e) => {
                   setMenuSession(id);
@@ -906,6 +1029,8 @@ export function Shell() {
                   <SettingsView
                     page={settings.page}
                     query={settings.query}
+                    apps={apps}
+                    onAppsChanged={() => void refreshApps()}
                     reveal={settings.reveal}
                     hits={settingsHits}
                     collapsed={collapsed}
@@ -1041,7 +1166,14 @@ export function Shell() {
                             onRemoveAttachment={removeAttachment}
                             greeting={greeting}
                           />
-                        ) : showEnable ? (
+                        ) : showOwn && selApp ? (
+                          <RealmSlot
+                            realmKey={`main:${selApp.id}`}
+                            app={selApp.id}
+                            slot={{ kind: 'main' }}
+                            covered={asks.length > 0}
+                          />
+                        ) : showEnable && selApp ? (
                           <EnableCard app={selApp} onEnabled={() => void refreshApps()} />
                         ) : (
                           <div className="hs-empty-view">
@@ -1051,7 +1183,7 @@ export function Shell() {
                           </div>
                         )}
                       </div>
-                      {showChat && (
+                      {(showChat || showOwn) && (
                         <Panel
                           state={panelState}
                           onChange={patchPanel}

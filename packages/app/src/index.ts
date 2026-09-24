@@ -1,0 +1,164 @@
+/**
+ * `@hearthscale/app`: the types an app's backend and its page import. The
+ * running implementation lives in the app host, which serves this import
+ * from itself, so an app bundles nothing of the platform. Everything here
+ * is wire-shaped: every method is asynchronous, every value is JSON, files
+ * are handles inside mounts, and no callable crosses to the core.
+ */
+import type {
+  CallContext,
+  Content,
+  FetchAnswer,
+  FetchParams,
+  Mount,
+  MountPath,
+  RealmAppearance,
+  RealmClient as Client,
+  RealmSlot,
+  SlotRenderer as Renderer,
+  ToolAnswer,
+} from '@hearthscale/contract';
+
+export type {
+  CallContext,
+  Content,
+  FetchAnswer,
+  FetchParams,
+  Mount,
+  MountPath,
+  RealmAppearance,
+  RealmSlot,
+  ToolAnswer,
+};
+
+/** What `ui.js`'s default export is called with, drawing into DOM elements. */
+export type RealmClient = Client<HTMLElement>;
+export type SlotRenderer = Renderer<HTMLElement>;
+
+/** A relayed TCP or TLS stream. Bytes have no message boundaries; the
+ *  protocol on top is the app's. */
+export interface Connection {
+  readonly id: string;
+  readonly state: 'plain' | 'tls';
+  write(bytes: Uint8Array | string): Promise<void>;
+  /** Upgrades the same socket to TLS after the app's protocol exchange. */
+  startTls(): Promise<void>;
+  close(): Promise<void>;
+  on(event: 'data', fn: (bytes: Uint8Array) => void): () => void;
+  on(event: 'end' | 'closed', fn: () => void): () => void;
+  on(event: 'error', fn: (error: { code: string; message: string }) => void): () => void;
+}
+
+/** A sandboxed run of one program in the app's environment. */
+export interface Run {
+  readonly id: string;
+  wait(): Promise<{ exitCode: number; output: string }>;
+  cancel(): Promise<void>;
+  on(event: 'output', fn: (output: string) => void): () => void;
+}
+
+/** What a backend reaches. A namespace the manifest's `uses` does not
+ *  name is absent from this object. */
+export interface AppContext {
+  readonly app: { id: string; version: string };
+  readonly api: number;
+  /** The folders the host reaches, by handle. */
+  readonly mounts: Mount[];
+  /** Aborts when the host is disposed. */
+  readonly signal: AbortSignal;
+  log(level: 'debug' | 'info' | 'warn' | 'error', message: string): Promise<void>;
+  roots?: {
+    list(): Promise<Mount[]>;
+    /** Raises the folder card; the person's pick becomes a mount, and the
+     *  host restarts with it. */
+    request(purpose: string, shape: 'folder' | 'file'): Promise<Mount | null>;
+  };
+  fs?: {
+    read(path: MountPath, options?: { offset?: number; limit?: number }): Promise<string>;
+    list(path: MountPath): Promise<{ dirs: string[]; files: string[] }>;
+    write(path: MountPath, text: string): Promise<void>;
+    edit(path: MountPath, oldText: string, newText: string): Promise<void>;
+    /** Copies an asset's bytes to a path inside a read-write mount. */
+    export(asset: string, path: MountPath): Promise<void>;
+  };
+  assets: {
+    get(
+      id: string,
+      range?: { offset: number; length: number },
+    ): Promise<{ bytes: Uint8Array; mediaType: string }>;
+    put(bytes: Uint8Array | string, mediaType: string, name?: string): Promise<string>;
+    /** Copies a file from a mount into the store, in the core. */
+    import(path: MountPath, mediaType: string): Promise<string>;
+    release(id: string): Promise<void>;
+  };
+  net?: {
+    fetch(params: FetchParams): Promise<FetchAnswer>;
+    connect(host: string, port: number, tls: boolean): Promise<Connection>;
+  };
+  exec?: {
+    run(argv: string[], cwd: MountPath, options?: { wall?: number }): Promise<Run>;
+  };
+  store: {
+    get(key: string): Promise<unknown>;
+    set(key: string, value: unknown): Promise<void>;
+    delete(key: string): Promise<void>;
+  };
+  secrets?: {
+    get(name: string): Promise<string | null>;
+    set(name: string, value: string): Promise<void>;
+  };
+  events: {
+    /** A durable entry in one of the app's own sessions, or a transient
+     *  event for the app's realms. */
+    emit(event: {
+      name: string;
+      session?: string;
+      data: unknown;
+      durable: boolean;
+      context?: string;
+    }): Promise<void>;
+  };
+  notify?(notice: { title: string; body: string; session?: string }): Promise<void>;
+  sessions?: {
+    list(): Promise<{ id: string; title: string; createdAt: string; updatedAt: string }[]>;
+    open(id: string): Promise<{ id: string; title: string; entries: unknown[] }>;
+    create(body: { title?: string; message?: string }): Promise<{ id: string }>;
+    send(id: string, text: string): Promise<void>;
+    wait(id: string): Promise<{ turn: string; stopReason: string; text: string }>;
+    on(event: 'deleted', fn: (id: string) => void): () => void;
+    on(
+      event: 'finished',
+      fn: (result: { session: string; turn: string; stopReason: string }) => void,
+    ): () => void;
+  };
+  apps: {
+    list(): Promise<{ id: string; name: string; agent: boolean; capabilities: string[] }[]>;
+  };
+}
+
+/** What a tool body runs with. */
+export interface ToolRun {
+  readonly callId: string;
+  readonly context: CallContext;
+  readonly signal: AbortSignal;
+  /** A snapshot of the output so far, drawn under the tool's row. */
+  progress(output: string): void;
+}
+
+/** A tool body: the input the model sent, checked by the body, and the
+ *  answer for the model: text, content, or content with origins and a
+ *  view. */
+export type ToolBody = (
+  input: unknown,
+  run: ToolRun,
+) => Promise<string | Content[] | ToolAnswer> | string | Content[] | ToolAnswer;
+
+/** What `backend.js` exports. `activate` has five seconds; a body a
+ *  manifest tool lacks, or a manifest tool with no body, fails activation
+ *  with the name. */
+export interface Backend {
+  activate?(ctx: AppContext): Promise<void> | void;
+  deactivate?(): Promise<void> | void;
+  tools?: Record<string, ToolBody>;
+  invoke?: Record<string, (params: unknown, ctx: AppContext) => Promise<unknown> | unknown>;
+}

@@ -5,7 +5,9 @@
  * is live while its event stream is open and for a grace after the stream
  * closes, so a dropped connection reopens with the same token and keeps
  * its id; after the grace, a detach or a restart, it has ended and its
- * token answers `unauthorized`.
+ * token answers `unauthorized`. A realm token is minted for one app's
+ * guest inside one window, bound to that attachment and to the guest's
+ * instance, and ends with the attachment or the app.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { SurfaceAttachment } from '@hearthscale/contract';
@@ -15,20 +17,37 @@ export const ATTACHMENT_GRACE_MS = 10_000;
 
 export type DetachReason = 'closed' | 'detached' | 'restart';
 
+/** What a realm token names. */
+export interface RealmToken {
+  token: string;
+  app: string;
+  /** The guest's `webContents` id, as the desktop's main process bound it. */
+  instance: string;
+  attachment: string;
+}
+
 interface Live {
   attachment: SurfaceAttachment;
   token: string;
   /** Open event streams; the grace timer runs while this is zero. */
   streams: number;
   grace: NodeJS.Timeout | null;
+  realms: Set<string>;
 }
+
+/** What a token resolves to: an attachment, or a realm of one. */
+export type Resolved =
+  | { kind: 'surface'; attachment: SurfaceAttachment }
+  | { kind: 'realm'; attachment: SurfaceAttachment; realm: RealmToken };
 
 export class Attachments {
   private readonly byToken = new Map<string, Live>();
   private readonly byId = new Map<string, Live>();
+  private readonly realms = new Map<string, RealmToken>();
 
   constructor(
     private readonly onEnded: (attachment: SurfaceAttachment, reason: DetachReason) => void,
+    private readonly onRealmEnded: (realm: RealmToken) => void,
   ) {}
 
   /** Registers one attachment; the grace runs from now, because a client
@@ -40,6 +59,7 @@ export class Attachments {
       token: randomBytes(32).toString('hex'),
       streams: 0,
       grace: null,
+      realms: new Set(),
     };
     this.byToken.set(live.token, live);
     this.byId.set(attachment.id, live);
@@ -47,9 +67,14 @@ export class Attachments {
     return { surface: attachment, token: live.token };
   }
 
-  /** The live attachment a token names, or null. */
-  resolve(token: string): SurfaceAttachment | null {
-    return this.byToken.get(token)?.attachment ?? null;
+  /** The live attachment or realm a token names, or null. */
+  resolve(token: string): Resolved | null {
+    const live = this.byToken.get(token);
+    if (live) return { kind: 'surface', attachment: live.attachment };
+    const realm = this.realms.get(token);
+    const holder = realm ? this.byId.get(realm.attachment) : undefined;
+    if (!realm || !holder) return null;
+    return { kind: 'realm', attachment: holder.attachment, realm };
   }
 
   get(id: string): SurfaceAttachment | null {
@@ -58,6 +83,37 @@ export class Attachments {
 
   list(): SurfaceAttachment[] {
     return [...this.byId.values()].map((live) => live.attachment);
+  }
+
+  /** Mints a realm token for an app's guest inside an attachment. */
+  mintRealm(attachmentId: string, app: string, instance: string): RealmToken | null {
+    const live = this.byId.get(attachmentId);
+    if (!live) return null;
+    const realm: RealmToken = {
+      token: randomBytes(32).toString('hex'),
+      app,
+      instance,
+      attachment: attachmentId,
+    };
+    this.realms.set(realm.token, realm);
+    live.realms.add(realm.token);
+    return realm;
+  }
+
+  /** Every realm token of an app ends: the app was disabled, updated or
+   *  removed. */
+  endRealmsOf(app: string): void {
+    for (const realm of [...this.realms.values()]) {
+      if (realm.app === app) this.endRealm(realm.token);
+    }
+  }
+
+  private endRealm(token: string): void {
+    const realm = this.realms.get(token);
+    if (!realm) return;
+    this.realms.delete(token);
+    this.byId.get(realm.attachment)?.realms.delete(token);
+    this.onRealmEnded(realm);
   }
 
   /** One event stream opened; the attachment is live while any is. */
@@ -84,13 +140,15 @@ export class Attachments {
     live.grace.unref();
   }
 
-  /** Ends one attachment: its token answers `unauthorized` from now. */
+  /** Ends one attachment: its token and its realms' answer
+   *  `unauthorized` from now. */
   end(id: string, reason: DetachReason): boolean {
     const live = this.byId.get(id);
     if (!live) return false;
     if (live.grace) clearTimeout(live.grace);
     this.byId.delete(id);
     this.byToken.delete(live.token);
+    for (const token of [...live.realms]) this.endRealm(token);
     this.onEnded(live.attachment, reason);
     return true;
   }

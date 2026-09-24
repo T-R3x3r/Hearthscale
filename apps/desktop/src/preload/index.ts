@@ -120,6 +120,39 @@ contextBridge.exposeInMainWorld('hearthscale', {
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
+  /** The realms the shell draws: where each one's slot lies, and what a
+   *  realm asked the shell for. */
+  realm: {
+    place: (placement: unknown): void => ipcRenderer.send('hs:realm:place', placement),
+    drop: (key: string): void => ipcRenderer.send('hs:realm:drop', key),
+    dropApp: (id: string): void => ipcRenderer.send('hs:realm:drop-app', id),
+    catalogue: (entries: { id: string; name: string; version: string }[]): void =>
+      ipcRenderer.send('hs:realm:catalogue', entries),
+    onOpenSession: (fn: (session: string) => void): (() => void) => {
+      const listener = (_event: unknown, session: string) => fn(session);
+      ipcRenderer.on('hs:realm-open-session', listener);
+      return () => {
+        ipcRenderer.off('hs:realm-open-session', listener);
+      };
+    },
+    onPanel: (
+      fn: (request: {
+        app: string;
+        action: 'open' | 'close';
+        id: string;
+        key?: string;
+        title?: string;
+      }) => void,
+    ): (() => void) => {
+      const listener = (_event: unknown, request: Parameters<typeof fn>[0]) => fn(request);
+      ipcRenderer.on('hs:realm-panel', listener);
+      return () => {
+        ipcRenderer.off('hs:realm-panel', listener);
+      };
+    },
+  },
+  /** An OS notification, in the person's own notification centre. */
+  notify: (title: string, body: string): void => ipcRenderer.send('hs:notify', title, body),
   /** The OS folder picker; null when the person cancelled. */
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
   /** The OS file picker; empty when the person cancelled. */

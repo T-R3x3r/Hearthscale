@@ -31,6 +31,12 @@ export const platformService = (dataRoot: string) => `hearthscale-platform (${da
 
 export const platformSecrets = (dataRoot: string) => new KeychainStore(platformService(dataRoot));
 
+/** The keychain service the apps' secrets live under, one account per
+ *  `app:<id>/<name>`. */
+export const appsService = (dataRoot: string) => `hearthscale-apps (${dataRoot})`;
+
+export const appsSecrets = (dataRoot: string) => new KeychainStore(appsService(dataRoot));
+
 /** A keychain that answers at all, checked once at boot: a headless
  *  Linux with no Secret Service refuses to start and says so, because
  *  there is no plaintext token file. */

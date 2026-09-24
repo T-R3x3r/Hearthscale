@@ -161,3 +161,10 @@ it is missing. Nothing here is scheduled.
   replaces the router process only when a model is loaded; a completion on
   a model it still lists as resident answers 502 until then, so the
   platform's three retries end the turn visibly instead of continuing.
+- **A backend's `roots.request` answers after the restart it causes.** A
+  folder the person picks becomes a grant, the grant a mount, and a new
+  mount restarts the host, so the calling body never sees the answer; the
+  restarted host lists the mount instead.
+- **The fence's network policy is one per machine.** An app's host and a
+  consented shell run of another app that overlap in time share the hosts
+  the later one stamped, because the sandbox runtime holds one policy.

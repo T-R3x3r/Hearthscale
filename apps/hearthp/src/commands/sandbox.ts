@@ -6,6 +6,7 @@
  */
 import { join } from 'node:path';
 import { readDiscovery } from '../boot/discovery.ts';
+import { LocalLog } from '../boot/log.ts';
 import { platformService } from '../boot/secrets.ts';
 import { Fence, setupWindowsSandbox } from '../env/fence.ts';
 import { denyReadRoots } from '../tools/deny-read.ts';
@@ -39,6 +40,7 @@ export async function sandbox(dataRoot: string, verb: string | undefined): Promi
       keychainService: platformService(dataRoot),
       // With no daemon up, the port try proves nothing and stays untested.
       daemonPort: () => 1,
+      log: new LocalLog(join(dataRoot, 'logs')),
     });
     try {
       report = await fence.probe();

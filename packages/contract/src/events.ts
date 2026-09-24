@@ -17,6 +17,12 @@ export type PlatformEvent =
   | { type: 'session.changed'; session: string }
   | { type: 'session.deleted'; id: string }
   | { type: 'app.changed'; id: string; state: AppState; available: boolean; reason?: string }
+  /** A transient event an app's backend emitted for its realms. */
+  | { type: 'app.event'; app: string; name: string; session?: string; data: unknown }
+  /** An OS notification an app asked for, through the surfaces. */
+  | { type: 'notify'; app: string; title: string; body: string; session?: string }
+  /** A snapshot of a running tool call's output. */
+  | { type: 'run.output'; session: string; callId: string; output: string }
   | { type: 'grant.changed' }
   | { type: 'level.changed' }
   /** An ask outside any session opened or closed; a window re-reads

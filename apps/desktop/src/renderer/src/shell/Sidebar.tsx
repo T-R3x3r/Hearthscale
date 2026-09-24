@@ -17,6 +17,7 @@ import type { Session } from '@hearthscale/contract';
 import {
   DotsGlyph,
   PinGlyph,
+  GearGlyph,
   PlusGlyph,
   SessionStatusGlyph,
   SidebarRowMetrics,
@@ -44,6 +45,8 @@ export interface SidebarProps {
   menuSession: string | null;
   onToggleList: (appId: string) => void;
   onOpenApp: (appId: string) => void;
+  /** The app's settings page. */
+  onAppSettings: (appId: string) => void;
   /** A click on a session row with its modifiers and the app's visible
    *  session order, which a Shift range spans. */
   onSessionClick: (id: string, mods: { shift: boolean; ctrl: boolean }, order: string[]) => void;
@@ -648,11 +651,18 @@ export function Sidebar(props: SidebarProps) {
                 className="hs-plugrow hs-hovbox hs-inktext hs-app-row"
                 data-drop-app={p.id}
                 onMouseDown={(e) => pressRow(e, 'app', p.id, p.id)}
-                onClick={() => props.onToggleList(p.id)}
+                onClick={() =>
+                  props.selectedApp === p.id ? props.onToggleList(p.id) : props.onOpenApp(p.id)
+                }
               >
                 <span className="hs-sidebar-mark">{p.logo}</span>
                 {p.name}
                 <span style={{ flex: 1 }} />
+                <RowAction tight onClick={() => props.onAppSettings(p.id)}>
+                  <span style={{ display: 'grid', placeItems: 'center' }}>
+                    <GearGlyph size={14} />
+                  </span>
+                </RowAction>
                 <RowAction tight onClick={() => props.onNewSession(p.id)}>
                   <span style={{ marginRight: -6, display: 'grid', placeItems: 'center' }}>
                     <PlusGlyph size={16} />

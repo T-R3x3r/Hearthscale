@@ -22,6 +22,13 @@ export async function doctor(dataRoot: string): Promise<void> {
     for (const attachment of hello.attachments) {
       console.log(`attachment ${attachment.id} · commands ${attachment.commands}`);
     }
+    for (const environment of hello.environments) {
+      const e = environment.enforces;
+      console.log(
+        `environment ${environment.kind} · files ${e.files} · network ${e.network} · children ${e.children} · listen ${e.listen}` +
+          (e.reason ? ` · ${e.reason}` : ''),
+      );
+    }
     for (const app of await client.apps.list()) {
       console.log(
         `${app.id}@${app.manifest.version} · ${app.state} · ${app.available ? 'available' : `unavailable: ${app.reason}`}` +

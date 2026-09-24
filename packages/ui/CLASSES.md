@@ -207,3 +207,6 @@ wide and wraps beneath the title and repository subtitle in narrower panes.
   `badge` or the noninteractive `icon` at the right of a menu row.
 - `.hs-model-execution` — elapsed time and determinate/indeterminate progress.
 - `.hs-server-log` — selectable bounded technical event viewer.
+- `.hs-realm-slot` — the box an app's realm is placed over; fills its slot.
+- `.hs-panel-app` — an app's own panel inside the right panel; holds a realm slot.
+- `.hs-settings-plate` — the 52px plate beside an app's name on its settings page.

@@ -21,6 +21,7 @@ import {
   PlusGlyph,
   TerminalGlyph,
 } from '../shell-icons.js';
+import { UiIcon } from '../ui-icons.js';
 import { DiffTab } from './DiffTab.js';
 import { FilesTab } from './FilesTab.js';
 import { TerminalTab } from './TerminalTab.js';
@@ -41,7 +42,7 @@ const clampWidth = (w: number) => Math.max(PANEL_WIDTH.min, Math.min(PANEL_WIDTH
 const panelWidth = (pct: number) =>
   `max(min(${pct}%, calc(100% - ${PANEL_WIDTH.mainLeast}px)), ${PANEL_WIDTH.least}px)`;
 
-const KINDS: { kind: PanelKind; label: string; tab: string; mark: ReactNode }[] = [
+const KINDS: { kind: Exclude<PanelKind, 'app'>; label: string; tab: string; mark: ReactNode }[] = [
   {
     kind: 'files',
     label: 'Files',
@@ -161,6 +162,8 @@ export function Panel({ state, onChange, source, onAttach, onQuote }: PanelProps
       <BranchGlyph size={13} />
     ) : tab.kind === 'terminal' ? (
       <TerminalGlyph size={13} />
+    ) : tab.kind === 'app' ? (
+      <UiIcon name="app" size={13} />
     ) : tab.path ? (
       <DocGlyph size={13} />
     ) : (
@@ -235,6 +238,26 @@ export function Panel({ state, onChange, source, onAttach, onQuote }: PanelProps
                   <span className="hs-flex-spacer" />
                 </div>
               ))}
+              {source.appPanels.map((panel) => (
+                <div
+                  key={`${panel.app}/${panel.id}`}
+                  className="hs-glassbtn hs-panel-open"
+                  onClick={() =>
+                    openTab({
+                      id: newTabId(),
+                      kind: 'app',
+                      title: panel.title,
+                      app: { app: panel.app, panel: panel.id },
+                    })
+                  }
+                >
+                  <span className="hs-panel-muted-icon" style={{ display: 'flex' }}>
+                    <UiIcon name="app" size={16} />
+                  </span>
+                  <span>{panel.title}</span>
+                  <span className="hs-flex-spacer" />
+                </div>
+              ))}
             </div>
           )}
 
@@ -253,6 +276,8 @@ export function Panel({ state, onChange, source, onAttach, onQuote }: PanelProps
                 />
               ) : tab.kind === 'diff' ? (
                 <DiffTab tab={tab} source={source} onPatch={(patch) => patchTab(tab.id, patch)} />
+              ) : tab.kind === 'app' ? (
+                <div className="hs-rview hs-panel-app">{source.renderApp(tab)}</div>
               ) : (
                 <TerminalTab
                   tab={tab}

@@ -288,6 +288,22 @@ importers:
         specifier: ^5.4.10
         version: 5.4.21(@types/node@26.2.0)(lightningcss@1.32.0)
 
+  packages/app:
+    dependencies:
+      '@hearthscale/contract':
+        specifier: workspace:*
+        version: link:../contract
+    devDependencies:
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.1
+      typescript:
+        specifier: ^5.6.3
+        version: 5.9.3
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+
   packages/client:
     dependencies:
       '@hearthscale/contract':

@@ -19,7 +19,7 @@ import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import { folderHandle, type Roots } from '../session/roots.ts';
 import type { AssetStore } from '../session/assets.ts';
-import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
 import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
@@ -80,9 +80,20 @@ function checkParts(value: unknown, session: string, assets: AssetStore): UserPa
 export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: Variables }> {
   const { store, apps, models, turns, bus } = options;
   const app = new Hono<{ Variables: Variables }>();
-  app.use('*', scoped('surface'));
+  app.use('*', scoped('surface', 'realm'));
 
   const emitEntry = (entry: Entry) => bus.emit({ type: 'entry', entry });
+  /** The session a route names, which a realm reaches only for its own app. */
+  const own = (c: { get(key: 'caller'): Variables['caller'] }, id: string) => {
+    const summary = store.summary(id);
+    if (!summary) throw new Refusal('not-found', 'no such session');
+    ownApp(c.get('caller'), summary.app);
+    return summary;
+  };
+  const surfaceOnly = (c: { get(key: 'caller'): Variables['caller'] }) => {
+    if (c.get('caller').scope !== 'surface')
+      throw new Refusal('scope', 'this route is not open to the realm scope');
+  };
 
   const removeSession = async (id: string): Promise<void> => {
     await turns.stop(id);
@@ -107,37 +118,40 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       message?: unknown;
     };
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
+    ownApp(c.get('caller'), body.app);
     const agent = apps.agentOf(body.app);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     const by = c.get('caller').principal;
+    const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
     const id = await store.create({
       app: body.app,
       appVersion: agent.version,
       agent: 'agent',
       budget: agent.agent.budget ?? {},
       by,
-      origin: 'user',
+      origin,
     });
     if (typeof body.title === 'string' && body.title.trim()) {
       emitEntry(
         await store.append(
           id,
           { type: 'session.title', title: body.title.trim().slice(0, 200) },
-          { by, origin: 'user' },
+          { by, origin },
         ),
       );
     }
     bus.emit({ type: 'session.changed', session: id });
     if (body.message !== undefined) {
       const parts = checkParts((body.message as { parts?: unknown })?.parts, id, options.assets);
-      await turns.post(id, { parts, by, origin: 'user' });
+      await turns.post(id, { parts, by, origin });
     }
     return c.json(store.summary(id), 201);
   });
 
   app.get('/', (c) => {
     const parent = c.req.query('spawnedBy');
-    const appId = c.req.query('app');
+    const caller = c.get('caller');
+    const appId = caller.scope === 'realm' ? caller.realm!.app : c.req.query('app');
     return c.json(
       store.list({
         ...(appId && { app: appId }),
@@ -148,6 +162,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   });
 
   app.delete('/', async (c) => {
+    surfaceOnly(c);
     const appId = c.req.query('app');
     if (!appId) throw new Refusal('invalid', 'app is required');
     const doomed = [...store.list({ app: appId }), ...store.list({ app: appId, archived: true })];
@@ -155,18 +170,14 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     return c.json({ deleted: doomed.length });
   });
 
-  app.get('/:id', (c) => {
-    const summary = store.summary(c.req.param('id'));
-    if (!summary) throw new Refusal('not-found', 'no such session');
-    return c.json(summary);
-  });
+  app.get('/:id', (c) => c.json(own(c, c.req.param('id'))));
 
   // The transcript, one JSON entry per line: a bounded response whatever
   // the session's size. `?path=leaf` narrows to the current branch and
   // `?after=<seq>` to the increment a client is missing.
   app.get('/:id/entries', async (c) => {
     const id = c.req.param('id');
-    if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
+    own(c, id);
     const entries =
       c.req.query('path') === 'leaf' ? await store.leafPath(id) : await store.entries(id);
     if (!entries) throw new Refusal('not-found', 'no such session');
@@ -180,11 +191,11 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
 
   app.post('/:id/events', async (c) => {
     const id = c.req.param('id');
-    const summary = store.summary(id);
-    if (!summary) throw new Refusal('not-found', 'no such session');
+    const summary = own(c, id);
     const event = (await c.req.json().catch(() => ({}))) as Partial<SessionEvent> &
       Record<string, unknown>;
     const by: PrincipalRef = c.get('caller').principal;
+    const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
     if (event.type === 'user.interrupt') {
       if (!turns.interrupt(id)) throw new Refusal('invalid', 'no turn is running');
       return c.json({ interrupted: true });
@@ -210,13 +221,13 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
             await store.append(
               id,
               { type: 'session.settings', model: event.model },
-              { by, origin: 'user' },
+              { by, origin },
             ),
           );
         }
       }
     }
-    const outcome = await turns.post(id, { parts, by, origin: 'user' });
+    const outcome = await turns.post(id, { parts, by, origin });
     bus.emit({ type: 'session.changed', session: id });
     return c.json({ [outcome]: true }, 202);
   });
@@ -225,7 +236,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   // cost, the tool costs, the prefix hash and the context estimate.
   app.get('/:id/harness', async (c) => {
     const id = c.req.param('id');
-    if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
+    own(c, id);
     const view = await turns.harness(id);
     if (typeof view === 'string') throw new Refusal('refused', view);
     return c.json(view);
@@ -235,6 +246,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   // the consent, so no card is raised. The data root, a deny-read folder
   // and a path that leaves itself through a link are refused.
   app.post('/:id/roots', async (c) => {
+    surfaceOnly(c);
     const id = c.req.param('id');
     const state = await store.open(id);
     if (!state) throw new Refusal('not-found', 'no such session');
@@ -267,8 +279,8 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
 
   app.post('/:id/leaf', async (c) => {
     const id = c.req.param('id');
+    own(c, id);
     if (turns.isRunning(id)) throw new Refusal('turn-running', 'a turn is running');
-    if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
     const body = (await c.req.json().catch(() => ({}))) as { to?: unknown; expectedLeaf?: unknown };
     if (body.to !== null && typeof body.to !== 'string')
       throw new Refusal('invalid', 'to is an entry id or null');
@@ -293,6 +305,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   // filing entry over the current values; a model appends a settings
   // entry.
   app.patch('/:id', async (c) => {
+    surfaceOnly(c);
     const id = c.req.param('id');
     const summary = store.summary(id);
     if (!summary) throw new Refusal('not-found', 'no such session');
@@ -352,6 +365,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   });
 
   app.delete('/:id', async (c) => {
+    surfaceOnly(c);
     const id = c.req.param('id');
     if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
     await removeSession(id);

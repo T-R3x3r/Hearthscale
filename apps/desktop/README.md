@@ -57,6 +57,21 @@ directory. Only the icons, the colourways, the fonts and the notices are
 committed. `package` runs the release job's own step list and writes the
 installer to `%LOCALAPPDATA%\hearthscale-package`.
 
+## Realms
+
+An app whose `contributes.main.kind` is `own`, and an app's own panel, draw
+in a realm: a shell-owned `WebContentsView` on the app's storage partition
+(`src/main/realms.ts`), under the Chromium sandbox, loading the daemon's
+`/realm/<id>` document with `src/preload/realm.ts` as its only bridge. The
+shell renderer draws an empty `RealmSlot` where the realm belongs and tells
+main its bounds and whether a card covers it; main places the view, clips
+it to the slot, and hides it under a card, which is also what takes its
+input away. A guest's calls go through the same IPC channels as the
+window's, attributed by its `webContents`; main holds a realm token minted
+for it on the window's attachment (`POST /tokens`) and the guest never sees
+it. The realm's appearance is the shell's, resolved in main and sent as
+sheets and values.
+
 ## Rules
 
 - **The renderer is identical on all three OSes.** Anything that differs per
@@ -81,6 +96,12 @@ installer to `%LOCALAPPDATA%\hearthscale-package`.
   `src/main/` or `src/preload/` needs the dev run started again.
 - The main process's tool shell may carry `ELECTRON_RUN_AS_NODE`; a dev run
   started with it set is Node, not Electron, and shows no window.
+- The preloads are CommonJS (`out/preload/*.cjs`): the realm's runs under
+  the Chromium sandbox, which loads no ES module preload, and both are built
+  by one config.
+- A realm slot that unmounts and mounts again inside one frame drops and
+  places its view again; a token minted for the dropped guest is left to
+  the attachment it was minted on, which ends it.
 - The owned Server's stdin must stay piped to the desktop. Closing that pipe
   on Quit, or losing it when the desktop crashes, stops the hidden Server.
   Ignoring stdin lets a hidden Server outlive its owner without a tray.

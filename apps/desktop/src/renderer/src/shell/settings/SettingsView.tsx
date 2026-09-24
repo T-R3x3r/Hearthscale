@@ -5,10 +5,12 @@
  * first and leaves the mode second.
  */
 import { useEffect, useRef, useState } from 'react';
+import type { AppRecord } from '@hearthscale/contract';
 import { GearGlyph, SideNarrowGlyph, SideWideGlyph, Tip } from '@hearthscale/ui';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
-import { pageName } from './corePages.tsx';
+import { appOfPage, pageName } from './corePages.tsx';
 import type { SettingsHit } from './search.ts';
+import { AppPage } from './pages/App.tsx';
 import { AppearancePage } from './pages/Appearance.tsx';
 import { GeneralPage } from './pages/General.tsx';
 import { KeybindingsPage } from './pages/Keybindings.tsx';
@@ -17,6 +19,9 @@ import { PermissionsPage } from './pages/Permissions.tsx';
 export function SettingsView(props: {
   page: string;
   query: string;
+  /** The installed apps, for their pages. */
+  apps: AppRecord[];
+  onAppsChanged: () => void;
   /** A `data-row` to scroll to and flash once the page is up. */
   reveal: string | null;
   /** The search results while the query has text; null otherwise. */
@@ -81,7 +86,10 @@ export function SettingsView(props: {
     if (hit.id !== 'page') setFlash(hit.id);
   };
 
-  const crumb = props.hits ? 'Search' : pageName(props.page);
+  const appNames = props.apps.map((a) => ({ id: a.id, name: a.manifest.name }));
+  const crumb = props.hits ? 'Search' : pageName(props.page, appNames);
+  const pageApp = appOfPage(props.page);
+  const appRecord = pageApp ? (props.apps.find((a) => a.id === pageApp) ?? null) : null;
   const body = props.hits ? (
     <>
       <span className="hs-settings-title">Search</span>
@@ -97,7 +105,7 @@ export function SettingsView(props: {
           onClick={() => goto(hit)}
         >
           <span className="hs-search-result-title">
-            <span className="hs-search-result-category">{pageName(hit.page)}</span>
+            <span className="hs-search-result-category">{pageName(hit.page, appNames)}</span>
             {hit.id !== 'page' && (
               <>
                 <span className="hs-search-result-separator">›</span>
@@ -117,6 +125,13 @@ export function SettingsView(props: {
     <KeybindingsPage />
   ) : props.page === 'permissions' ? (
     <PermissionsPage />
+  ) : appRecord ? (
+    <AppPage
+      key={appRecord.id}
+      app={appRecord}
+      onChanged={props.onAppsChanged}
+      onRemoved={() => props.onPage('general')}
+    />
   ) : null;
 
   return (

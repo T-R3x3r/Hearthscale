@@ -11,8 +11,9 @@
 // `createRequire` under a name of its own: esbuild does not parse the
 // banner, so a bundled module importing that same name would declare it
 // twice and the file would no longer parse.
-import { build } from 'esbuild';
+import { cpSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 
 await build({
   entryPoints: [fileURLToPath(new URL('src/main.ts', import.meta.url))],
@@ -32,4 +33,13 @@ await build({
   banner: {
     js: "import { createRequire as nodeCreateRequire } from 'node:module';\nconst require = nodeCreateRequire(import.meta.url);",
   },
+});
+
+// The app host runs outside the bundle, from `host/` beside it, and the
+// design system's build is served to realms from `ui/` beside it.
+const dist = fileURLToPath(new URL('dist/', import.meta.url));
+mkdirSync(`${dist}host`, { recursive: true });
+cpSync(fileURLToPath(new URL('host/app-host.cjs', import.meta.url)), `${dist}host/app-host.cjs`);
+cpSync(fileURLToPath(new URL('../../packages/ui/dist/', import.meta.url)), `${dist}ui`, {
+  recursive: true,
 });

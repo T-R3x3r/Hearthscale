@@ -91,7 +91,7 @@ const CORE_TOOL_WORDS: Record<string, string> = {
 
 /** The consent facts in words: what the manifest declares, as the person
  *  reads it. */
-function factLines(m: Manifest): string[] {
+export function factLines(m: Manifest): string[] {
   const lines: string[] = [];
   if (m.environment) {
     lines.push(`Runs code in a ${m.environment.kind} environment`);

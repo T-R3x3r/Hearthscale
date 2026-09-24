@@ -5,6 +5,8 @@
  * desktop's main process and the CLI call with the bootstrap token.
  */
 import type {
+  AppEnvironment,
+  AppLeftover,
   AppRecord,
   Ask,
   AskAnswer,
@@ -157,6 +159,19 @@ export interface Client {
     list(): Promise<AppRecord[]>;
     get(id: string): Promise<AppRecord>;
     enable(id: string): Promise<AppRecord>;
+    disable(id: string): Promise<AppRecord>;
+    /** Drops every grant of the app; it stays enabled. */
+    revoke(id: string): Promise<void>;
+    remove(id: string): Promise<void>;
+    leftovers(): Promise<AppLeftover[]>;
+    removeLeftover(id: string): Promise<void>;
+    /** Dev-links a built folder; the first link of a path raises a card. */
+    dev(path: string): Promise<AppRecord>;
+    environment(id: string): Promise<AppEnvironment>;
+  };
+  tokens: {
+    /** A realm token for an app's guest, bound to this attachment. */
+    realm(app: string, instance: string): Promise<string>;
   };
   /**
    * The event stream from `after`, following the daemon across drops. A
@@ -320,6 +335,23 @@ export function connect(
       list: () => call('GET', '/apps'),
       get: (id) => call('GET', `/apps/${id}`),
       enable: (id) => call('POST', `/apps/${id}/enable`),
+      disable: (id) => call('POST', `/apps/${id}/disable`),
+      revoke: async (id) => {
+        await call('POST', `/apps/${id}/revoke`);
+      },
+      remove: async (id) => {
+        await call('DELETE', `/apps/${id}`);
+      },
+      leftovers: () => call('GET', '/apps/leftover'),
+      removeLeftover: async (id) => {
+        await call('DELETE', `/apps/leftover/${id}`);
+      },
+      dev: (path) => call('POST', '/apps/dev', { path }),
+      environment: (id) => call('GET', `/apps/${id}/environment`),
+    },
+    tokens: {
+      realm: async (app, instance) =>
+        (await call<{ token: string }>('POST', '/tokens', { app, instance })).token,
     },
     events: (after, signal) => follow(transport, after, signal),
   };

@@ -4,13 +4,15 @@
  * draws a group's header, the rail draws a hairline. Wide 236px ↔ rail
  * 60px, the same two widths as the session sidebar it stands in for.
  */
-import { BackGlyph, NavHeader, NavRow, SettingsSearch } from '@hearthscale/ui';
-import { CORE_PAGES } from './corePages.tsx';
+import { BackGlyph, NavHeader, NavRow, SettingsSearch, UiIcon } from '@hearthscale/ui';
+import { CORE_PAGES, appPage } from './corePages.tsx';
 
 export function SettingsNav(props: {
   collapsed: boolean;
   page: string;
   query: string;
+  /** The installed apps, one page each under the Apps group. */
+  apps: { id: string; name: string; plugin: boolean }[];
   /** With a query, only the pages that hold a hit; null shows every page. */
   visiblePages: Set<string> | null;
   onPage: (page: string) => void;
@@ -18,7 +20,15 @@ export function SettingsNav(props: {
   onBack: () => void;
 }) {
   const show = (page: string) => !props.visiblePages || props.visiblePages.has(page);
-  const coreRows = CORE_PAGES.filter((p) => show(p.id));
+  const coreRows = [
+    ...CORE_PAGES,
+    ...props.apps.map((a) => ({
+      id: appPage(a.id),
+      name: a.name,
+      icon: <UiIcon name={a.plugin ? 'plugin' : 'app'} />,
+      group: 'Apps',
+    })),
+  ].filter((p) => show(p.id));
   /** True where a core row starts a group: the expanded column draws the
    *  header here, and the rail its hairline. */
   const opensGroup = (i: number) => i === 0 || coreRows[i - 1]!.group !== coreRows[i]!.group;

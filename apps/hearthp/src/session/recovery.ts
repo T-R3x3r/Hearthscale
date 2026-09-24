@@ -14,7 +14,7 @@ export interface Recovered {
   /** Sessions whose turn ended interrupted. */
   interrupted: string[];
   /** Turns the runner continues once it exists. */
-  resumed: { session: string; turn: string; origin: Origin }[];
+  resumed: { session: string; app: string; turn: string; origin: Origin }[];
 }
 
 export async function recoverOpenTurns(store: SessionStore): Promise<Recovered> {
@@ -97,7 +97,7 @@ export async function recoverOpenTurns(store: SessionStore): Promise<Recovered> 
     }
 
     if (prepared.size > 0) {
-      recovered.resumed.push({ session: row.id, turn, origin });
+      recovered.resumed.push({ session: row.id, app: state.created.app, turn, origin });
       continue;
     }
 

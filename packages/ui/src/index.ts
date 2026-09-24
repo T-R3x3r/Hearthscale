@@ -190,6 +190,7 @@ export { Panel, type PanelProps } from './panel/Panel.js';
 export {
   PANEL_DEFAULT,
   newTabId,
+  type AppPanel,
   type DiffSource,
   type PanelKind,
   type PanelRefusal,

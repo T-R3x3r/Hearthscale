@@ -31,13 +31,26 @@ import {
   type SandboxRuntimeConfig,
 } from '@anthropic-ai/sandbox-runtime';
 import type { SandboxReport } from '@hearthscale/contract';
+import type { LocalLog } from '../boot/log.ts';
 import { isInsideAny } from '../tools/paths.ts';
-import { findBash, run } from './runs.ts';
+import { findBash, run, shellQuote } from './runs.ts';
 
 const execFileAsync = promisify(execFile);
 
 /** The quiet tier's wall; a longer command goes to the card. */
 export const QUIET_WALL_MS = 10_000;
+
+/** The trees every local account reads on Windows, where a read grant
+ *  for the sandbox account changes nothing. */
+const WORLD_READABLE =
+  process.platform === 'win32'
+    ? [
+        process.env.ProgramFiles,
+        process.env['ProgramFiles(x86)'],
+        process.env.ProgramData,
+        process.env.SystemRoot,
+      ].filter((p): p is string => typeof p === 'string' && p.length > 0)
+    : [];
 
 /** The vendored `apply-seccomp`, which the Linux fence execs by path from
  *  inside the namespace; the unpacked copy beside an archive is the file. */
@@ -82,6 +95,7 @@ export interface FenceOptions {
   /** The daemon's port the probe tries to reach; read when the probe
    *  runs, because the listener binds after the fence is built. */
   daemonPort(): number;
+  log: LocalLog;
 }
 
 interface SessionSets {
@@ -122,7 +136,7 @@ export class Fence {
       this.report ?? {
         enforced: false,
         status: 'The fence has not been probed.',
-        tries: { keychain: 'untested', port: 'untested' },
+        tries: { keychain: 'untested', port: 'untested', node: 'untested' },
       }
     );
   }
@@ -131,11 +145,17 @@ export class Fence {
     return this.report?.enforced === true;
   }
 
+  /** Whether an app host can run inside the fence: the fence is enforced
+   *  and the Node binary ran inside it. */
+  hostable(): boolean {
+    return this.enforced() && this.report?.tries.node === 'ran';
+  }
+
   private async probeNow(): Promise<SandboxReport> {
     const none = (status: string): SandboxReport => ({
       enforced: false,
       status,
-      tries: { keychain: 'untested', port: 'untested' },
+      tries: { keychain: 'untested', port: 'untested', node: 'untested' },
     });
     if (process.platform === 'win32') {
       try {
@@ -231,20 +251,21 @@ export class Fence {
       return {
         enforced: false,
         status: `Not enforced, so every shell command asks: the fenced probe did not start (${e instanceof Error ? e.message : String(e)})`,
-        tries: { keychain: 'untested', port: 'untested' },
+        tries: { keychain: 'untested', port: 'untested', node: 'untested' },
       };
     }
     if (fenced.wallTimedOut) {
       return {
         enforced: false,
         status: 'Not enforced, so every shell command asks: the fenced probe did not finish.',
-        tries: { keychain: 'untested', port: 'untested' },
+        tries: { keychain: 'untested', port: 'untested', node: 'untested' },
       };
     }
     const inside = parse(fenced.output);
     const keychain: Try = outside.keychain === 'reachable' ? inside.keychain : 'untested';
     const port: Try = outside.port === 'reachable' ? inside.port : 'untested';
     const enforced = keychain === 'blocked' && port === 'blocked';
+    const node = enforced ? await this.nodeTry() : 'untested';
     const where =
       process.platform === 'win32'
         ? 'a dedicated sandbox account, filesystem ACLs and a network fence'
@@ -256,10 +277,97 @@ export class Fence {
     return {
       enforced,
       status: enforced
-        ? `Enforced through ${where}: a fenced command cannot read the keychain or reach the platform.`
+        ? `Enforced through ${where}: a fenced command cannot read the keychain or reach the platform.${node === 'ran' ? ' App backends run inside it.' : ' App backends cannot run inside it, so an app that needs the network is unavailable.'}`
         : `Not enforced, so every shell command asks: keychain ${words(keychain)}, platform port ${words(port)}.`,
-      tries: { keychain, port },
+      tries: { keychain, port, node },
     };
+  }
+
+  /** Whether the Node binary the daemon runs on starts inside the fence,
+   *  which is what an app host needs. Its folder joins the read set. */
+  private async nodeTry(): Promise<SandboxReport['tries']['node']> {
+    const node = process.execPath;
+    this.grantRead(dirname(node));
+    try {
+      // The fence forwards no environment, so the switch that makes the
+      // Electron binary run as Node rides inside the command.
+      const asNode = process.env.ELECTRON_RUN_AS_NODE ? 'ELECTRON_RUN_AS_NODE=1 ' : '';
+      const wrapped = await this.wrap(
+        `${asNode}${shellQuote(node)} --preserve-symlinks-main -e 'process.exit(0)'`,
+        { cwd: this.tempDir, app: 'probe', tier: 'quiet' },
+      );
+      const outcome = await run({
+        argv: wrapped.argv,
+        env: wrapped.env,
+        cwd: this.tempDir,
+        wallMs: QUIET_WALL_MS,
+        maxBytes: 8_000,
+        signal: new AbortController().signal,
+      });
+      if (outcome.code === 0) return 'ran';
+      await this.options.log.write(
+        'fence',
+        'warn',
+        `the Node binary did not run inside the fence (exit ${outcome.code}${outcome.wallTimedOut ? ', wall' : ''}): ${outcome.output.replace(/\s+/g, ' ').slice(0, 300)}`,
+      );
+      return 'failed';
+    } catch (e) {
+      await this.options.log.write(
+        'fence',
+        'warn',
+        `the Node try did not start: ${e instanceof Error ? e.message : String(e)}`,
+      );
+      return 'failed';
+    }
+  }
+
+  /** A folder every fenced run may read from now on. A folder every
+   *  local account already reads is left alone: stamping a grant there
+   *  needs an administrator and buys nothing. */
+  private grantRead(dir: string): void {
+    if (this.session.read.has(dir) || isInsideAny(dir, WORLD_READABLE)) return;
+    this.session.read.add(dir);
+    this.dirty = true;
+  }
+
+  /** Wraps a long-lived host for one app: it reads its program, its
+   *  package and its read-only mounts, writes its own data folder and its
+   *  read-write mounts, and reaches no host. On Windows the write set is
+   *  session-wide, so the other apps' data folders are denied per exec. */
+  async wrapHost(
+    command: string,
+    opts: { app: string; read: string[]; write: string[] },
+  ): Promise<{ argv: string[]; env: NodeJS.ProcessEnv }> {
+    for (const dir of opts.read) this.grantRead(dir);
+    for (const dir of opts.write) {
+      if (this.session.write.has(dir)) continue;
+      this.session.read.add(dir);
+      this.session.write.add(dir);
+      this.dirty = true;
+    }
+    await this.ensureSession(undefined, []);
+    const own = new Set([...opts.write, this.tempDir]);
+    const override: Partial<SandboxRuntimeConfig> =
+      process.platform === 'win32'
+        ? {
+            filesystem: {
+              denyRead: [],
+              allowWrite: [],
+              denyWrite: [...this.session.write, this.options.appDataDir].filter(
+                (p) => !own.has(p) && !isInsideAny(p, [...own]),
+              ),
+            },
+          }
+        : this.posixPolicy([...own]);
+    const { argv: wrapped, env } = await SandboxManager.wrapWithSandboxArgv(
+      command,
+      findBash(),
+      override,
+      undefined,
+      opts.write[0] ?? this.tempDir,
+      { commandId: randomUUID(), commandText: `host ${opts.app}` },
+    );
+    return { argv: wrapped, env: { ...process.env, ...env } };
   }
 
   /** A card approval widens what one app's consented runs may write and
