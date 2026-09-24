@@ -177,6 +177,9 @@ export {
 } from './settings.js';
 
 export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
+export { Chat, type ChatProps, type ChatSource } from './chat/Chat.js';
+export { Composer, type ComposerProps } from './chat/Composer.js';
+export { Markdown } from './chat/markdown.js';
 export {
   SettingsTabs,
   SettingsBreadcrumbs,

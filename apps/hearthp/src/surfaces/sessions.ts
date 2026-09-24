@@ -1,0 +1,283 @@
+/**
+ * The session routes: create, list, read, the events a surface posts into
+ * a session, the leaf, the filing and the delete. Session ids are UUIDs
+ * minted here; anything else in `:id` never reaches the store.
+ */
+import { Hono } from 'hono';
+import { stream } from 'hono/streaming';
+import type { Entry, PrincipalRef, SessionEvent, UserPart } from '@hearthscale/contract';
+import type { AppCatalogue } from '../apps/catalogue.ts';
+import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
+import type { ModelRegistry } from '../models/registry.ts';
+import type { EventBus } from '../session/bus.ts';
+import type { SessionStore } from '../session/store/store.ts';
+import type { TurnRunner } from '../session/turn.ts';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface SessionRoutesOptions {
+  store: SessionStore;
+  apps: AppCatalogue;
+  models: ModelRegistry;
+  turns: TurnRunner;
+  bus: EventBus;
+  dataRoot: string;
+}
+
+/** The text parts of a posted message, checked. */
+function checkParts(value: unknown): UserPart[] {
+  if (!Array.isArray(value) || value.length === 0)
+    throw new Refusal('invalid', 'parts is required');
+  const parts: UserPart[] = [];
+  for (const part of value as { kind?: unknown; text?: unknown }[]) {
+    if (part?.kind === 'text' && typeof part.text === 'string') {
+      parts.push({ kind: 'text', text: part.text });
+      continue;
+    }
+    throw new Refusal('invalid', 'a part is { kind: "text", text }');
+  }
+  if (!parts.some((p) => p.kind === 'text' && p.text.trim())) {
+    throw new Refusal('invalid', 'the message has no text');
+  }
+  return parts;
+}
+
+export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: Variables }> {
+  const { store, apps, models, turns, bus } = options;
+  const app = new Hono<{ Variables: Variables }>();
+  app.use('*', scoped('surface'));
+
+  const emitEntry = (entry: Entry) => bus.emit({ type: 'entry', entry });
+
+  const removeSession = async (id: string): Promise<void> => {
+    await turns.stop(id);
+    await store.delete(id);
+    bus.emit({ type: 'session.deleted', id });
+  };
+
+  app.use('/:id', async (c, next) => {
+    if (!UUID.test(c.req.param('id'))) throw new Refusal('not-found', 'no such session');
+    return next();
+  });
+  app.use('/:id/*', async (c, next) => {
+    if (!UUID.test(c.req.param('id'))) throw new Refusal('not-found', 'no such session');
+    return next();
+  });
+
+  app.post('/', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      app?: unknown;
+      title?: unknown;
+      message?: unknown;
+    };
+    if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
+    const agent = apps.agentOf(body.app);
+    if (typeof agent === 'string') throw new Refusal('refused', agent);
+    const by = c.get('caller').principal;
+    const id = await store.create({
+      app: body.app,
+      appVersion: agent.version,
+      agent: 'agent',
+      budget: agent.agent.budget ?? {},
+      by,
+      origin: 'user',
+    });
+    if (typeof body.title === 'string' && body.title.trim()) {
+      emitEntry(
+        await store.append(
+          id,
+          { type: 'session.title', title: body.title.trim().slice(0, 200) },
+          { by, origin: 'user' },
+        ),
+      );
+    }
+    bus.emit({ type: 'session.changed', session: id });
+    if (body.message !== undefined) {
+      const parts = checkParts((body.message as { parts?: unknown })?.parts);
+      await turns.post(id, { parts, by, origin: 'user' });
+    }
+    return c.json(store.summary(id), 201);
+  });
+
+  app.get('/', (c) => {
+    const parent = c.req.query('spawnedBy');
+    const appId = c.req.query('app');
+    return c.json(
+      store.list({
+        ...(appId && { app: appId }),
+        archived: c.req.query('archived') === 'true',
+        ...(parent !== undefined && { spawnedBy: parent === '' ? null : parent }),
+      }),
+    );
+  });
+
+  app.delete('/', async (c) => {
+    const appId = c.req.query('app');
+    if (!appId) throw new Refusal('invalid', 'app is required');
+    const doomed = [...store.list({ app: appId }), ...store.list({ app: appId, archived: true })];
+    for (const row of doomed) await removeSession(row.id);
+    return c.json({ deleted: doomed.length });
+  });
+
+  app.get('/:id', (c) => {
+    const summary = store.summary(c.req.param('id'));
+    if (!summary) throw new Refusal('not-found', 'no such session');
+    return c.json(summary);
+  });
+
+  // The transcript, one JSON entry per line: a bounded response whatever
+  // the session's size. `?path=leaf` narrows to the current branch and
+  // `?after=<seq>` to the increment a client is missing.
+  app.get('/:id/entries', async (c) => {
+    const id = c.req.param('id');
+    if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
+    const entries =
+      c.req.query('path') === 'leaf' ? await store.leafPath(id) : await store.entries(id);
+    if (!entries) throw new Refusal('not-found', 'no such session');
+    const after = Number(c.req.query('after'));
+    const chosen = Number.isFinite(after) ? entries.filter((e) => e.seq > after) : entries;
+    c.header('content-type', 'application/x-ndjson');
+    return stream(c, async (body) => {
+      for (const entry of chosen) await body.write(`${JSON.stringify(entry)}\n`);
+    });
+  });
+
+  app.post('/:id/events', async (c) => {
+    const id = c.req.param('id');
+    const summary = store.summary(id);
+    if (!summary) throw new Refusal('not-found', 'no such session');
+    const event = (await c.req.json().catch(() => ({}))) as Partial<SessionEvent> &
+      Record<string, unknown>;
+    const by: PrincipalRef = c.get('caller').principal;
+    if (event.type === 'user.interrupt') {
+      if (!turns.interrupt(id)) throw new Refusal('invalid', 'no turn is running');
+      return c.json({ interrupted: true });
+    }
+    if (event.type !== 'user.message')
+      throw new Refusal('invalid', 'the event is user.message or user.interrupt');
+    const parts = checkParts(event.parts);
+    const agent = apps.agentOf(summary.app);
+    if (typeof agent === 'string') throw new Refusal('refused', agent);
+    if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) {
+      throw new Refusal('storage.full', 'the disk is below the 500 MB free-space floor');
+    }
+    if (!turns.isRunning(id)) {
+      const leaf = await store.leaf(id);
+      if (event.expectedLeaf !== undefined && event.expectedLeaf !== leaf) {
+        return c.json({ error: 'stale-leaf', message: 'the branch moved', leaf }, 409);
+      }
+      if (typeof event.model === 'string') {
+        if (!models.card(event.model))
+          throw new Refusal('invalid', `no model "${event.model}" in the catalogue`);
+        if (summary.model !== event.model) {
+          emitEntry(
+            await store.append(
+              id,
+              { type: 'session.settings', model: event.model },
+              { by, origin: 'user' },
+            ),
+          );
+        }
+      }
+    }
+    const outcome = await turns.post(id, { parts, by, origin: 'user' });
+    bus.emit({ type: 'session.changed', session: id });
+    return c.json({ [outcome]: true }, 202);
+  });
+
+  app.post('/:id/leaf', async (c) => {
+    const id = c.req.param('id');
+    if (turns.isRunning(id)) throw new Refusal('turn-running', 'a turn is running');
+    if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
+    const body = (await c.req.json().catch(() => ({}))) as { to?: unknown; expectedLeaf?: unknown };
+    if (body.to !== null && typeof body.to !== 'string')
+      throw new Refusal('invalid', 'to is an entry id or null');
+    const current = await store.leaf(id);
+    if (body.expectedLeaf !== undefined && body.expectedLeaf !== current) {
+      return c.json({ error: 'stale-leaf', message: 'the branch moved', leaf: current }, 409);
+    }
+    if (body.to !== null && !(await store.entryExists(id, body.to)))
+      throw new Refusal('not-found', 'no such entry');
+    emitEntry(
+      await store.append(
+        id,
+        { type: 'session.leaf', to: body.to },
+        { by: c.get('caller').principal, origin: 'user' },
+      ),
+    );
+    bus.emit({ type: 'session.changed', session: id });
+    return c.json({ leaf: body.to });
+  });
+
+  // A title appends a title entry; any filing field appends one complete
+  // filing entry over the current values; a model appends a settings
+  // entry.
+  app.patch('/:id', async (c) => {
+    const id = c.req.param('id');
+    const summary = store.summary(id);
+    if (!summary) throw new Refusal('not-found', 'no such session');
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const by = c.get('caller').principal;
+    const filing = ['project', 'pinned', 'archived', 'rank'].some((k) => k in body);
+    if (body.title === undefined && body.model === undefined && !filing) {
+      throw new Refusal('invalid', 'nothing to change');
+    }
+    if (body.title !== undefined) {
+      if (typeof body.title !== 'string' || !body.title.trim())
+        throw new Refusal('invalid', 'title is a non-empty string');
+      emitEntry(
+        await store.append(
+          id,
+          { type: 'session.title', title: body.title.trim().slice(0, 200) },
+          { by, origin: 'user' },
+        ),
+      );
+    }
+    if (body.model !== undefined) {
+      if (body.model !== null && (typeof body.model !== 'string' || !models.card(body.model))) {
+        throw new Refusal('invalid', `no model "${String(body.model)}" in the catalogue`);
+      }
+      emitEntry(
+        await store.append(
+          id,
+          { type: 'session.settings', model: body.model as string | null },
+          { by, origin: 'user' },
+        ),
+      );
+    }
+    if (filing) {
+      const project = body.project === undefined ? (summary.project ?? null) : body.project;
+      const pinned = body.pinned === undefined ? summary.pinned : body.pinned;
+      const archived = body.archived === undefined ? summary.archived : body.archived;
+      const rank = body.rank === undefined ? summary.rank : body.rank;
+      if (
+        (project !== null && typeof project !== 'string') ||
+        typeof pinned !== 'boolean' ||
+        typeof archived !== 'boolean' ||
+        typeof rank !== 'number' ||
+        !Number.isFinite(rank)
+      ) {
+        throw new Refusal('invalid', 'project, pinned, archived or rank has the wrong type');
+      }
+      emitEntry(
+        await store.append(
+          id,
+          { type: 'session.filing', project, pinned, archived, rank },
+          { by, origin: 'user' },
+        ),
+      );
+    }
+    bus.emit({ type: 'session.changed', session: id });
+    return c.json(store.summary(id));
+  });
+
+  app.delete('/:id', async (c) => {
+    const id = c.req.param('id');
+    if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
+    await removeSession(id);
+    return c.json({ deleted: true });
+  });
+
+  return app;
+}

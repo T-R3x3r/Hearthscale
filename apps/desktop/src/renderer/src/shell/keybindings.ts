@@ -80,7 +80,7 @@ export function modifiersOf(e: KeyboardEvent): string[] {
   return parts;
 }
 
-const MAC = window.hearthscale.platform === 'darwin';
+const MAC = window.hearthscale.platformName === 'darwin';
 const LABELS: Record<string, string> = MAC
   ? { Control: '⌃', Shift: '⇧', Alt: '⌥', Meta: '⌘' }
   : { Control: 'Ctrl', Shift: 'Shift', Alt: 'Alt', Meta: 'Win' };

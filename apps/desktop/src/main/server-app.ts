@@ -10,7 +10,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
-import { inferenceDataRoot, readInferenceToken } from '@hearthscale/platform';
+import { inferenceDataRoot } from './data-root.ts';
+import { readInferenceToken } from './inference-token.ts';
 
 const ENGINE_URL = `http://127.0.0.1:${LOOPBACK_PORT}`;
 

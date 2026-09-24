@@ -18,7 +18,6 @@ import {
   GearGlyph,
   HelpGlyph,
   Lockup,
-  PersonGlyph,
   ProgressGlyph,
   RestartGlyph,
   ServerGlyph,
@@ -161,18 +160,16 @@ function UpdateMark({ updates }: { updates: ReturnType<typeof useUpdates> }) {
 }
 
 export function TitleBar({
-  onAccount,
   onHelp,
   settingsOpen,
   onSettings,
 }: {
-  onAccount: () => void;
   onHelp: () => void;
   settingsOpen: boolean;
   onSettings: () => void;
 }) {
-  const isMac = window.hearthscale.platform === 'darwin';
-  const isWindows = window.hearthscale.platform === 'win32';
+  const isMac = window.hearthscale.platformName === 'darwin';
+  const isWindows = window.hearthscale.platformName === 'win32';
   const updates = useUpdates();
   return (
     <div
@@ -205,9 +202,6 @@ export function TitleBar({
           and bottom as the settings mark. */}
       <UtilityButton label="Help" onClick={onHelp}>
         <HelpGlyph size={20} />
-      </UtilityButton>
-      <UtilityButton label="Profile" onClick={onAccount}>
-        <PersonGlyph size={18.5} style={{ transform: 'translateY(0.4px)' }} />
       </UtilityButton>
       <UtilityButton label="Settings" active={settingsOpen} onClick={onSettings}>
         <GearGlyph size={18} />

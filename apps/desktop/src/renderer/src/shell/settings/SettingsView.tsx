@@ -1,26 +1,17 @@
 /**
  * The inner window in settings mode: a breadcrumb in the header slot the
- * chat header uses, then one centred column holding the page — or, while
- * the search field has text, the result list. A page id of the form
- * `<page>/<detail>` is one item's own page under a list page, and the
- * breadcrumb walks back to the list. Escape clears the search first and
- * leaves the mode second.
+ * chat header uses, then one centred column holding the page, or, while
+ * the search field has text, the result list. Escape clears the search
+ * first and leaves the mode second.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { AppCatalogEntry, ConnectorInfo, InferenceCatalog } from '@hearthscale/contract';
 import { GearGlyph, SideNarrowGlyph, SideWideGlyph, Tip } from '@hearthscale/ui';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
-import { appOfPage, pageName } from './corePages.tsx';
+import { pageName } from './corePages.tsx';
 import type { SettingsHit } from './search.ts';
-import type { DocsTarget } from '../docs/targets.ts';
-import { AppPage } from './pages/App.tsx';
 import { AppearancePage } from './pages/Appearance.tsx';
-import { ConnectorsPage } from './pages/Connectors.tsx';
 import { GeneralPage } from './pages/General.tsx';
 import { KeybindingsPage } from './pages/Keybindings.tsx';
-import { PermissionsPage } from './pages/Permissions.tsx';
-import { ProvidersPage } from './pages/Providers.tsx';
-import { SkillsPage } from './pages/Skills.tsx';
 
 export function SettingsView(props: {
   page: string;
@@ -29,23 +20,11 @@ export function SettingsView(props: {
   reveal: string | null;
   /** The search results while the query has text; null otherwise. */
   hits: SettingsHit[] | null;
-  apps: AppCatalogEntry[];
-  connectors: ConnectorInfo[];
-  catalog: InferenceCatalog | null;
   collapsed: boolean;
   onToggleCollapsed: () => void;
   onPage: (page: string) => void;
   onQuery: (query: string) => void;
   onClose: () => void;
-  onAppsChanged: () => void;
-  onConnectorsChanged: () => void;
-  /** Opens a walkthrough: the client's own first run for null, and an
-   *  app's introduction for its id. */
-  onWalkthrough: (app: string | null) => void;
-  /** Opens the Marketplace mode on one entry. */
-  onMarket: (id: string) => void;
-  /** Opens a page of the documentation over the settings. */
-  onDocs: (target: DocsTarget) => void;
 }) {
   const keyOverrides = useKeybindingOverrides();
   const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
@@ -101,14 +80,7 @@ export function SettingsView(props: {
     if (hit.id !== 'page') setFlash(hit.id);
   };
 
-  const app = appOfPage(props.page, props.apps);
-  const [root = '', detail] = props.page.split('/');
-  /** The crumbs after "Settings": each but the last leads to its page. */
-  const trail: { name: string; page?: string }[] = props.hits
-    ? [{ name: 'Search' }]
-    : detail
-      ? [{ name: pageName(root, props.apps), page: root }, { name: detail }]
-      : [{ name: pageName(props.page, props.apps) }];
+  const crumb = props.hits ? 'Search' : pageName(props.page);
   const body = props.hits ? (
     <>
       <span className="hs-settings-title">Search</span>
@@ -124,7 +96,7 @@ export function SettingsView(props: {
           onClick={() => goto(hit)}
         >
           <span className="hs-search-result-title">
-            <span className="hs-search-result-category">{pageName(hit.page, props.apps)}</span>
+            <span className="hs-search-result-category">{pageName(hit.page)}</span>
             {hit.id !== 'page' && (
               <>
                 <span className="hs-search-result-separator">›</span>
@@ -137,45 +109,11 @@ export function SettingsView(props: {
       ))}
     </>
   ) : props.page === 'general' ? (
-    <GeneralPage onShowOnboarding={() => props.onWalkthrough(null)} />
+    <GeneralPage />
   ) : props.page === 'appearance' ? (
     <AppearancePage />
   ) : props.page === 'keys' ? (
     <KeybindingsPage />
-  ) : props.page === 'providers' ? (
-    <ProvidersPage catalog={props.catalog} onDocs={props.onDocs} />
-  ) : root === 'connectors' ? (
-    <ConnectorsPage
-      apps={props.apps}
-      openId={detail ?? null}
-      onOpen={(id) => props.onPage(id ? `connectors/${id}` : 'connectors')}
-    />
-  ) : root === 'skills' ? (
-    <SkillsPage
-      openName={detail ?? null}
-      onOpen={(name) => props.onPage(name ? `skills/${name}` : 'skills')}
-    />
-  ) : props.page === 'permissions' ? (
-    <PermissionsPage reveal={flash} onDocs={props.onDocs} />
-  ) : app ? (
-    <AppPage
-      key={app.manifest.id}
-      app={app}
-      catalog={props.catalog}
-      connectors={props.connectors}
-      onAppsChanged={props.onAppsChanged}
-      onConnectorsChanged={props.onConnectorsChanged}
-      onOpenMarket={props.onMarket}
-      onShowIntroduction={() => props.onWalkthrough(app.manifest.id)}
-      onRemoved={(id) => {
-        // The app's own page cannot outlive the app: what is left of it
-        // is a leftover, and the offer to clear that is the row the
-        // permissions page already draws.
-        props.onPage('permissions');
-        setFlash(`leftover-${id}`);
-        props.onAppsChanged();
-      }}
-    />
   ) : null;
 
   return (
@@ -195,31 +133,10 @@ export function SettingsView(props: {
           </span>
           <span className="hs-toolbar-label">Settings</span>
         </span>
-        {trail.map((crumb, i) => (
-          <span key={crumb.name} style={{ display: 'contents' }}>
-            <span className="hs-breadcrumb-separator">/</span>
-            <span
-              className={[crumb.page ? 'hs-hovbox' : undefined, 'hs-settings-crumb']
-                .filter(Boolean)
-                .join(' ')}
-              onClick={crumb.page ? () => props.onPage(crumb.page!) : undefined}
-              style={{
-                color: i === trail.length - 1 ? 'var(--text)' : 'var(--mut)',
-                ...(crumb.page && {
-                  height: 30,
-                  lineHeight: '30px',
-                  margin: '0 -6px',
-                  padding: '0 6px',
-                  borderRadius: 'var(--r-ctl)',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                }),
-              }}
-            >
-              {crumb.name}
-            </span>
-          </span>
-        ))}
+        <span className="hs-breadcrumb-separator">/</span>
+        <span className="hs-settings-crumb" style={{ color: 'var(--text)' }}>
+          {crumb}
+        </span>
       </div>
       <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
         <div className="hs-settings-content">{body}</div>

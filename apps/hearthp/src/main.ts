@@ -2,9 +2,14 @@
  * The `hearthscale` command: one entry for the daemon and the CLI.
  * `serve` runs the daemon in the foreground; the commands that run alone
  * read files or build packages; every other command is a client of the
- * running daemon.
+ * running daemon, found through the discovery file of the data root.
  *
  *   hearthscale serve [--data-root <dir>] [--port <n>]   run the daemon
+ *   hearthscale stop                                     drain and stop the daemon
+ *   hearthscale doctor                                   the daemon, its apps, providers and engine
+ *   hearthscale authority                                tail the authority log
+ *   hearthscale model role <kind> [card]                 read or set the card a kind runs on
+ *   hearthscale chat <text>                              one completion on the chat role
  *   hearthscale logs [app]                               follow the daemon's local log
  *   hearthscale pack [dir]                               the release zips, the tag and the consent facts
  */
@@ -12,11 +17,16 @@ import { resolve } from 'node:path';
 import { startDaemon } from './boot/boot.ts';
 import { DataRootBusyError } from './boot/lock.ts';
 import { platformDataRoot } from './boot/paths.ts';
+import { authority } from './commands/authority.ts';
+import { chat } from './commands/chat.ts';
+import { withDaemon } from './commands/daemon.ts';
+import { doctor } from './commands/doctor.ts';
 import { logs } from './commands/logs.ts';
+import { modelRole } from './commands/model.ts';
 import { packFolder } from './commands/pack.ts';
 
 const USAGE =
-  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] | logs [app] | pack [dir]>';
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] | stop | doctor | authority | model role <kind> [card] | chat <text> | logs [app] | pack [dir]>';
 
 /** `--name value` pairs and the positional words of a command line. */
 function parseArgs(argv: string[]): { flags: Map<string, string>; words: string[] } {
@@ -26,9 +36,7 @@ function parseArgs(argv: string[]): { flags: Map<string, string>; words: string[
     const arg = argv[i]!;
     if (arg.startsWith('--')) {
       const value = argv[i + 1];
-      if (value === undefined || value.startsWith('--')) {
-        throw new Error(`${arg} needs a value`);
-      }
+      if (value === undefined || value.startsWith('--')) throw new Error(`${arg} needs a value`);
       flags.set(arg.slice(2), value);
       i++;
     } else {
@@ -80,6 +88,26 @@ try {
   switch (command) {
     case 'serve':
       await serve(rest);
+      break;
+    case 'stop':
+      await withDaemon(platformDataRoot(), async ({ client }) => {
+        await client.shutdown();
+        console.log('the daemon is closing');
+      });
+      break;
+    case 'doctor':
+      await doctor(platformDataRoot());
+      break;
+    case 'authority':
+      await authority(platformDataRoot());
+      break;
+    case 'model':
+      if (rest[0] !== 'role' || !rest[1])
+        throw new Error('usage: hearthscale model role <kind> [card]');
+      await modelRole(platformDataRoot(), rest[1], rest[2]);
+      break;
+    case 'chat':
+      await chat(platformDataRoot(), rest.join(' '));
       break;
     case 'logs':
       await logs(platformDataRoot(), rest[0]);

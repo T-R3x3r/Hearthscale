@@ -6,10 +6,11 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "install-electron && pnpm --filter @hearthscale/ui build && node ../../tools/release/link-resources.mjs && electron-vite dev",
+    "dev": "install-electron && pnpm --filter @hearthscale/ui build && pnpm --filter hearthp build && node ../../tools/release/link-resources.mjs && electron-vite dev",
     "build": "electron-vite build",
     "package": "node ../../tools/release/package.mjs",
-    "start": "electron-vite preview"
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit"
   },
   "build": {
     "appId": "com.hearthscale.client",
@@ -74,13 +75,7 @@
     ],
     "asarUnpack": [
       "**/*.node",
-      "**/node_modules/@napi-rs/keyring*/**",
-      "**/node_modules/@anthropic-ai/sandbox-runtime/**",
-      "**/node_modules/node-pty/**",
-      "**/node_modules/@pondwader/socks5-server/**",
-      "**/node_modules/{commander,node-forge,zod}/**",
-      "**/node_modules/web-tree-sitter/**",
-      "**/node_modules/tree-sitter-bash/**"
+      "**/node_modules/@napi-rs/keyring*/**"
     ],
     "win": {
       "target": [
@@ -164,6 +159,7 @@
     }
   },
   "devDependencies": {
+    "@hearthscale/client": "workspace:*",
     "@hearthscale/contract": "workspace:*",
     "@hearthscale/ui": "workspace:*",
     "@types/node": "^26.2.0",
@@ -179,15 +175,7 @@
     "vite": "^5.4.21"
   },
   "dependencies": {
-    "@anthropic-ai/sandbox-runtime": "0.0.74",
-    "@assistant-ui/react": "^0.15.16",
     "@napi-rs/keyring": "^2.0.0",
-    "electron-updater": "^6.8.9",
-    "fflate": "^0.8.3",
-    "node-pty": "^1.1.0",
-    "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1",
-    "tree-sitter-bash": "0.25.1",
-    "web-tree-sitter": "0.27.0"
+    "electron-updater": "^6.8.9"
   }
 }

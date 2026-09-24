@@ -52,7 +52,6 @@ apps/desktop/out/
 # of the Cargo target directory. The committed part is the icons, the
 # colourways, the fonts and the notices.
 apps/desktop/resources/hearthp
-apps/desktop/resources/host
 apps/desktop/resources/inference
 apps/desktop/resources/ui
 

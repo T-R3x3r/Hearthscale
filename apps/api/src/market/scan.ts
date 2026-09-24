@@ -6,6 +6,7 @@ import {
   checkThemeFiles,
   consentFacts,
   isPlugin,
+  packageFilesOf,
   packageProblems,
   parseManifest,
   parseThemeManifest,
@@ -208,7 +209,8 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
     kind: isPlugin(manifest) ? ('plugin' as const) : ('app' as const),
   };
 
-  for (const problem of packageProblems(manifest, files)) f.error('manifest', problem);
+  const held = packageFilesOf(files);
+  for (const problem of packageProblems(manifest, held)) f.error('manifest', problem);
   if (files['backend.js']) checkBackend(f, text('backend.js'), manifest);
   if (files['ui.js']) checkUi(f, text('ui.js'), manifest);
 
@@ -227,7 +229,7 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   const pictures = await readPictures(f, repo, tag, folder, manifest.icon ?? null);
 
   if (f.failed) return { findings: f.list, passed: false, named, entry: null };
-  const facts = await consentFacts(manifest, files);
+  const facts = await consentFacts(manifest, held);
   f.pass('manifest', `${facts.length} consent facts`);
   return {
     findings: f.list,

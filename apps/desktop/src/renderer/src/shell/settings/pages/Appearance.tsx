@@ -27,7 +27,6 @@ import {
   themeColor,
   themeValue,
 } from '../../../../../shared/palette.ts';
-import { getMarket } from '../../../api.ts';
 import {
   applyAppearance,
   previewAppearance,
@@ -550,15 +549,6 @@ export function AppearancePage() {
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [made, setMade] = useState(0);
   const mine = new Set(window.hearthscale.userThemes());
-  /** The theme ids the catalogue lists, so a tile can say where it came from. */
-  const [listed, setListed] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    void getMarket()
-      .then((listing) =>
-        setListed(new Set(listing.entries.filter((e) => e.kind === 'theme').map((e) => e.id))),
-      )
-      .catch(() => {});
-  }, []);
   const themes = ((): ThemeData[] => {
     void made;
     return window.hearthscale.listThemes();
@@ -746,13 +736,7 @@ export function AppearancePage() {
             <Tile
               key={t.folder}
               label={t.name}
-              sub={
-                failed
-                  ? undefined
-                  : [themeAxes(t), t.author, listed.has(t.folder) && 'From the Marketplace']
-                      .filter(Boolean)
-                      .join(' · ')
-              }
+              sub={failed ? undefined : [themeAxes(t), t.author].filter(Boolean).join(' · ')}
               selected={prefs.theme === t.folder}
               onClick={failed ? undefined : () => pick(themePick(t))}
               onPreview={
@@ -800,12 +784,7 @@ export function AppearancePage() {
           />
         </ColourwayTile>
         {colourways.map((c) => (
-          <ColourwayTile
-            key={c.folder}
-            label={c.name}
-            {...(listed.has(c.folder) && { sub: 'From the Marketplace' })}
-            corner={removeCorner(c)}
-          >
+          <ColourwayTile key={c.folder} label={c.name} corner={removeCorner(c)}>
             {c.problems.length > 0 ? (
               <span className="hs-theme-problem">{c.problems[0]}</span>
             ) : (

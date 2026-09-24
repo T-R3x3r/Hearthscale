@@ -1,0 +1,436 @@
+/**
+ * The platform daemon as the client sees it: attached through the
+ * discovery file when one answers, otherwise started as a child of this
+ * process from the resources tree, on the Electron binary as Node, and
+ * supervised. A crash is reported to every window as a state, and only a
+ * person's Restart starts the child again. Each window holds one
+ * attachment, registered here with the bootstrap token from the keychain;
+ * after a restart a window's calls carry its old token first and register
+ * again on `unauthorized`. The window's requests and its one event stream
+ * go through this process, so the token never reaches a renderer.
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Entry } from '@napi-rs/keyring';
+import { ipcMain, type WebContents } from 'electron';
+import { PLATFORM_API, type DiscoveryFile } from '@hearthscale/contract';
+import { ClientError, connect, hello, register, type Client } from '@hearthscale/client';
+import { platformDataRoot } from './data-root.ts';
+
+/** How long a started child has to write its discovery file. */
+const START_MS = 30_000;
+
+export type DaemonState =
+  | { kind: 'starting' }
+  | { kind: 'running'; url: string; instanceId: string; owned: boolean }
+  | { kind: 'stopped'; reason: string };
+
+/** What opening a stream answers: the stream's id, or the refusal. */
+export type StreamOpened =
+  { id: string } | { refused: { code: string; message: string; status: number } };
+
+/** One window's attachment. */
+interface WindowAttachment {
+  surfaceId: string;
+  token: string;
+}
+
+/** A window this process serves: its attachment, and the registration in
+ *  flight when its calls are being moved to a new one. */
+interface HeldWindow {
+  contents: WebContents;
+  attachment: WindowAttachment | null;
+  registering: Promise<WindowAttachment> | null;
+}
+
+/** Reads the discovery file; a file whose pid is dead is treated as
+ *  absent. */
+async function readDiscovery(dataRoot: string): Promise<DiscoveryFile | null> {
+  try {
+    const parsed = JSON.parse(
+      await readFile(join(dataRoot, 'hearthp.json'), 'utf8'),
+    ) as DiscoveryFile;
+    if (typeof parsed.pid !== 'number' || typeof parsed.port !== 'number') return null;
+    process.kill(parsed.pid, 0);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export class Daemon {
+  private state: DaemonState = { kind: 'starting' };
+  private child: ChildProcess | null = null;
+  private quitting = false;
+  private readonly windows = new Map<number, HeldWindow>();
+  private readonly streams = new Map<string, AbortController>();
+  private streamSeq = 0;
+
+  constructor(
+    private readonly options: {
+      /** The daemon's bundle in the resources tree. */
+      entry: string;
+      log(line: string): void;
+    },
+  ) {
+    ipcMain.handle('hs:daemon:state', () => this.state);
+    ipcMain.handle('hs:daemon:restart', () => this.restart());
+    ipcMain.handle('hs:platform:request', (event, method: string, path: string, body?: unknown) =>
+      this.request(event.sender, method, path, body),
+    );
+    ipcMain.handle(
+      'hs:platform:stream-open',
+      (event, method: string, path: string, body?: unknown) =>
+        this.openStream(event.sender, method, path, body),
+    );
+    ipcMain.on('hs:platform:stream-abort', (_event, id: string) => this.streams.get(id)?.abort());
+  }
+
+  current(): DaemonState {
+    return this.state;
+  }
+
+  /** The bootstrap token, which the daemon mints at its first start. */
+  private bootstrapToken(): string | null {
+    return new Entry(`hearthscale-platform (${platformDataRoot()})`, 'bootstrap').getPassword();
+  }
+
+  /** Attaches to a live daemon or starts one, then registers every window. */
+  async start(): Promise<void> {
+    this.setState({ kind: 'starting' });
+    const dataRoot = platformDataRoot();
+    const discovery = await readDiscovery(dataRoot);
+    if (discovery) {
+      const url = `http://127.0.0.1:${discovery.port}`;
+      try {
+        const answer = await hello(url);
+        if (answer.instanceId === discovery.instanceId && answer.api === PLATFORM_API) {
+          this.options.log(`attached to the daemon on ${url}`);
+          await this.becomeRunning(url, answer.instanceId, false);
+          return;
+        }
+      } catch {
+        // The port answered nothing; the file is stale and a start decides.
+      }
+    }
+    await this.spawnChild(dataRoot);
+  }
+
+  private async spawnChild(dataRoot: string): Promise<void> {
+    const child = spawn(process.execPath, [this.options.entry, 'serve'], {
+      env: {
+        ...process.env,
+        ELECTRON_RUN_AS_NODE: '1',
+        NODE_OPTIONS: '--disable-warning=ExperimentalWarning',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+    });
+    this.child = child;
+    const startedAt = Date.now();
+    let lastError = '';
+    const relay = (stream: 'stdout' | 'stderr') => (chunk: Buffer) => {
+      for (const line of chunk.toString('utf8').split(/\r?\n/)) {
+        if (!line) continue;
+        if (stream === 'stderr') lastError = line;
+        this.options.log(`hearthp: ${line}`);
+      }
+    };
+    child.stdout?.on('data', relay('stdout'));
+    child.stderr?.on('data', relay('stderr'));
+    child.on('exit', (code) => {
+      if (this.child !== child) return;
+      this.child = null;
+      if (this.quitting) return;
+      const reason = `The platform stopped with exit code ${code}${lastError ? `: ${lastError}` : '.'}`;
+      this.options.log(reason);
+      this.setState({ kind: 'stopped', reason });
+    });
+    child.on('error', (e) => {
+      this.setState({ kind: 'stopped', reason: `The platform could not be started: ${e.message}` });
+    });
+    for (;;) {
+      if (child.exitCode !== null)
+        throw new Error(
+          this.state.kind === 'stopped' ? this.state.reason : 'The platform stopped.',
+        );
+      const discovery = await readDiscovery(dataRoot);
+      if (discovery && discovery.pid === child.pid) {
+        const url = `http://127.0.0.1:${discovery.port}`;
+        try {
+          const answer = await hello(url);
+          if (answer.instanceId === discovery.instanceId) {
+            this.options.log(`started the daemon on ${url}`);
+            await this.becomeRunning(url, answer.instanceId, true);
+            return;
+          }
+        } catch {
+          // Not listening yet.
+        }
+      }
+      if (Date.now() - startedAt > START_MS) {
+        child.kill();
+        throw new Error('The platform did not start within 30 seconds.');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+
+  /** A window that already holds an attachment keeps it: its next call
+   *  tries the old token and registers again on `unauthorized`. */
+  private async becomeRunning(url: string, instanceId: string, owned: boolean): Promise<void> {
+    this.setState({ kind: 'running', url, instanceId, owned });
+    for (const held of this.windows.values()) {
+      if (held.attachment) continue;
+      held.attachment = await this.registerWindow(url).catch((e: unknown) => {
+        this.options.log(
+          `registering a window failed: ${e instanceof Error ? e.message : String(e)}`,
+        );
+        return null;
+      });
+    }
+  }
+
+  /** Starts the child again after a stop; a person's act. */
+  async restart(): Promise<DaemonState> {
+    if (this.state.kind === 'running' || this.state.kind === 'starting') return this.state;
+    try {
+      await this.start();
+    } catch (e) {
+      this.setState({ kind: 'stopped', reason: e instanceof Error ? e.message : String(e) });
+    }
+    return this.state;
+  }
+
+  private setState(state: DaemonState): void {
+    this.state = state;
+    for (const held of this.windows.values()) {
+      if (!held.contents.isDestroyed()) held.contents.send('hs:daemon:changed', state);
+    }
+  }
+
+  private async registerWindow(url: string): Promise<WindowAttachment> {
+    const token = this.bootstrapToken();
+    if (!token)
+      throw new Error(
+        'the keychain holds no bootstrap token; the daemon mints one at its first start',
+      );
+    const registered = await register(url, token, { commands: true });
+    return { surfaceId: registered.surface.id, token: registered.token };
+  }
+
+  /** Adds a window: it gets an attachment now, and again after every
+   *  restart, for as long as it lives. */
+  async addWindow(contents: WebContents): Promise<void> {
+    const held: HeldWindow = { contents, attachment: null, registering: null };
+    this.windows.set(contents.id, held);
+    if (this.state.kind === 'running') {
+      held.attachment = await this.registerWindow(this.state.url).catch(() => null);
+    }
+    contents.once('destroyed', () => {
+      this.windows.delete(contents.id);
+      if (held.attachment && this.state.kind === 'running') {
+        void connect({ url: this.state.url, token: held.attachment.token })
+          .detach(held.attachment.surfaceId)
+          .catch(() => {});
+      }
+    });
+  }
+
+  /** A client on any window's attachment, for what this process does on
+   *  its own: the updater's drain count and the quit. */
+  anyClient(): Client | null {
+    if (this.state.kind !== 'running') return null;
+    for (const held of this.windows.values()) {
+      if (held.attachment) return connect({ url: this.state.url, token: held.attachment.token });
+    }
+    return null;
+  }
+
+  /** One call on a window's attachment. An `unauthorized` answer means the
+   *  daemon restarted behind this process or the attachment's grace ran
+   *  out: the window registers again and the call is made once more. */
+  private async authorized(
+    sender: WebContents,
+    method: string,
+    path: string,
+    body: unknown,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    const held = this.windows.get(sender.id);
+    if (this.state.kind !== 'running' || !held?.attachment) {
+      throw new ClientError(
+        'unavailable',
+        this.state.kind === 'stopped' ? this.state.reason : 'The platform is not running.',
+        503,
+        {},
+      );
+    }
+    const url = this.state.url;
+    const call = (token: string) =>
+      fetch(`${url}${path}`, {
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          ...(body !== undefined && { 'content-type': 'application/json' }),
+        },
+        ...(body !== undefined && { body: JSON.stringify(body) }),
+        ...(signal && { signal }),
+      }).catch((e: unknown) => {
+        if (signal?.aborted)
+          throw new ClientError('unavailable', 'the stream was cancelled', 503, {});
+        // A loopback port that answers nothing is a daemon that stopped. A
+        // child of this process reports its exit on its own; a daemon
+        // another process started is reported here.
+        if (this.state.kind === 'running' && !this.state.owned) {
+          this.setState({ kind: 'stopped', reason: `The platform on ${url} stopped answering.` });
+        }
+        throw new ClientError('unavailable', e instanceof Error ? e.message : String(e), 503, {});
+      });
+    const first = await call(held.attachment.token);
+    if (first.status !== 401) return first;
+    await first.body?.cancel();
+    return call((await this.reregister(held, url)).token);
+  }
+
+  /** Moves a window to a new attachment once, however many of its calls
+   *  were refused at the same moment. */
+  private reregister(held: HeldWindow, url: string): Promise<WindowAttachment> {
+    if (!held.registering) {
+      held.registering = this.registerWindow(url)
+        .then((attachment) => {
+          held.attachment = attachment;
+          return attachment;
+        })
+        .finally(() => {
+          held.registering = null;
+        });
+    }
+    return held.registering;
+  }
+
+  private async request(sender: WebContents, method: string, path: string, body?: unknown) {
+    let res: Response;
+    try {
+      res = await this.authorized(sender, method, path, body);
+    } catch (e) {
+      if (e instanceof ClientError)
+        return { status: e.status, body: { error: e.code, message: e.message }, text: '' };
+      throw e;
+    }
+    const text = await res.text();
+    let parsed: unknown = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
+    }
+    return { status: res.status, body: parsed, text };
+  }
+
+  /** Opens one streamed answer for a window and relays its bytes as IPC
+   *  frames until it ends, fails or the window aborts it. A refusal is
+   *  answered, never thrown: a thrown IPC answer is logged as an error by
+   *  Electron, and a stopped daemon is refused on every reconnect. */
+  private async openStream(
+    sender: WebContents,
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<StreamOpened> {
+    const id = `s${++this.streamSeq}`;
+    const controller = new AbortController();
+    this.streams.set(id, controller);
+    let res: Response;
+    try {
+      res = await this.authorized(sender, method, path, body, controller.signal);
+    } catch (e) {
+      this.streams.delete(id);
+      if (e instanceof ClientError)
+        return { refused: { code: e.code, message: e.message, status: e.status } };
+      throw e;
+    }
+    if (!res.ok || !res.body) {
+      this.streams.delete(id);
+      const text = await res.text().catch(() => '');
+      let parsed: { error?: string; message?: string } = {};
+      try {
+        parsed = text ? (JSON.parse(text) as typeof parsed) : {};
+      } catch {
+        parsed = {};
+      }
+      return {
+        refused: {
+          code: parsed.error ?? 'refused',
+          message: parsed.message ?? `${path} answered HTTP ${res.status}`,
+          status: res.status,
+        },
+      };
+    }
+    const send = (frame: unknown) => {
+      if (!sender.isDestroyed()) sender.send('hs:platform:stream', id, frame);
+    };
+    void (async () => {
+      const reader = res.body!.getReader();
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          send({ chunk: value });
+        }
+        send({ end: true });
+      } catch (e) {
+        send({ error: e instanceof Error ? e.message : String(e) });
+      } finally {
+        this.streams.delete(id);
+      }
+    })();
+    return { id };
+  }
+
+  /** Whether another surface holds an attachment, read from the daemon. */
+  private async othersAttached(): Promise<boolean> {
+    const client = this.anyClient();
+    if (!client) return false;
+    const ours = new Set(
+      [...this.windows.values()].flatMap((h) => (h.attachment ? [h.attachment.surfaceId] : [])),
+    );
+    const answer = await client.hello().catch(() => null);
+    return answer ? answer.attachments.some((a) => !ours.has(a.id)) : false;
+  }
+
+  /** The quit: a daemon this process started and nobody else holds is
+   *  asked to drain and stop; every other daemon keeps serving. */
+  async stop(): Promise<void> {
+    this.quitting = true;
+    for (const id of [...this.streams.keys()]) this.streams.get(id)?.abort();
+    const child = this.child;
+    if (
+      this.state.kind === 'running' &&
+      this.state.owned &&
+      child &&
+      !(await this.othersAttached())
+    ) {
+      const client = this.anyClient();
+      const exited = new Promise<void>((resolve) => {
+        const deadline = setTimeout(resolve, 40_000);
+        child.once('exit', () => {
+          clearTimeout(deadline);
+          resolve();
+        });
+      });
+      await client?.shutdown().catch(() => {});
+      await exited;
+      if (child.exitCode === null) child.kill();
+      return;
+    }
+    if (this.state.kind !== 'running') return;
+    for (const held of this.windows.values()) {
+      if (!held.attachment) continue;
+      await connect({ url: this.state.url, token: held.attachment.token })
+        .detach(held.attachment.surfaceId)
+        .catch(() => {});
+    }
+  }
+}

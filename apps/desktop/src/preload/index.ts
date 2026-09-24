@@ -1,16 +1,16 @@
 /**
- * The renderer's one bridge: where the session server listens, the token to
- * speak to it, the machine's appearance preference with the theme folders it
- * names already read from disk, the keybinding overrides, and the appearance
- * and keybinding controls the settings surface needs. Everything else the
- * renderer does goes over that HTTP API, exactly like every other surface.
+ * The renderer's one bridge: the platform behind the main process's
+ * transport, the machine's appearance preference with the theme folders it
+ * names already read from disk, the keybinding overrides, and the
+ * appearance and keybinding controls the settings surface needs.
+ * Everything else the renderer does goes over the session API through the
+ * transport, exactly like every other surface.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import type { DaemonState, StreamOpened } from '../main/daemon.ts';
 import type { ServerAppStatus } from '../main/server-app.ts';
-import type { ThemeInstall } from '../main/theme-install.ts';
 import type { UpdateState } from '../main/updates.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
 import { listSets, readFontSet, readIconSet } from '../shared/interface.ts';
@@ -19,11 +19,6 @@ import type { Appearance } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import { listThemes, readTheme } from '../shared/theme.ts';
 import { readWornAppearance, type WornAppearance } from '../shared/worn-appearance.ts';
-
-// Where the session server listens and the keychain token that speaks to
-// it, from the main process — never from the command line, which any code
-// in the renderer could read through process.argv.
-const conn = ipcRenderer.sendSync('hs:conn') as { url: string; token: string };
 
 const sharedDir = process.env.HEARTHSCALE_SHARED_DIR ?? '';
 const appearance = readAppearance(sharedDir);
@@ -37,21 +32,6 @@ if (sharedDir) for (const dir of [iconsDir, fontsDir]) mkdirSync(dir, { recursiv
 const fontDirs = [fontsDir, process.env.HEARTHSCALE_BUNDLED_FONTS_DIR ?? ''];
 
 const worn = (prefs: Appearance) => readWornAppearance(prefs, themeDirs, [iconsDir], fontDirs);
-
-/** The one thing a walkthrough writes: which sequences have been finished
- *  on this machine. `client` is the client's own first run; every other
- *  key is an app id against the version of the sequence its manifest
- *  declares. Each card asks the product what is true, so no step and no
- *  refusal is held here. */
-const seenFile = join(sharedDir, 'onboarding.json');
-
-function onboardingSeen(): Record<string, number | boolean> {
-  try {
-    return JSON.parse(readFileSync(seenFile, 'utf8')) as Record<string, number | boolean>;
-  } catch {
-    return {};
-  }
-}
 
 interface OverlayGeometry {
   getTitlebarAreaRect: () => DOMRect;
@@ -84,56 +64,49 @@ if (overlay) {
   });
 }
 
+/** One frame of a streamed answer relayed from the main process. */
+export type StreamFrame = { chunk: Uint8Array } | { end: true } | { error: string };
+
 contextBridge.exposeInMainWorld('hearthscale', {
-  harnessUrl: conn.url,
-  token: conn.token,
+  /** The platform through the main process, which holds this window's
+   *  attachment: one request with a JSON answer, one streamed answer, and
+   *  the daemon's state with the Restart a crash bar offers. */
+  platform: {
+    request: (
+      method: string,
+      path: string,
+      body?: unknown,
+    ): Promise<{ status: number; body: unknown; text: string }> =>
+      ipcRenderer.invoke('hs:platform:request', method, path, body),
+    streamOpen: (method: string, path: string, body?: unknown): Promise<StreamOpened> =>
+      ipcRenderer.invoke('hs:platform:stream-open', method, path, body),
+    streamAbort: (id: string): void => ipcRenderer.send('hs:platform:stream-abort', id),
+    onStream: (fn: (id: string, frame: StreamFrame) => void): (() => void) => {
+      const listener = (_event: unknown, id: string, frame: StreamFrame) => fn(id, frame);
+      ipcRenderer.on('hs:platform:stream', listener);
+      return () => {
+        ipcRenderer.off('hs:platform:stream', listener);
+      };
+    },
+    daemon: (): Promise<DaemonState> => ipcRenderer.invoke('hs:daemon:state'),
+    onDaemon: (fn: (state: DaemonState) => void): (() => void) => {
+      const listener = (_event: unknown, state: DaemonState) => fn(state);
+      ipcRenderer.on('hs:daemon:changed', listener);
+      return () => {
+        ipcRenderer.off('hs:daemon:changed', listener);
+      };
+    },
+    restartDaemon: (): Promise<DaemonState> => ipcRenderer.invoke('hs:daemon:restart'),
+  },
   /** The OS family, for the grab bar's per-OS layout. */
-  platform: process.platform,
-  /** The user's home folder, which paths on screen collapse to `~`. */
-  home: homedir(),
-  /** Opens a file with the OS default application. Resolves to an empty
-   *  string on success, an error message otherwise. */
+  platformName: process.platform,
+  /** Opens a folder with the OS file manager. Resolves to an empty string
+   *  on success, an error message otherwise. */
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
-  /** The system open dialog: several files, or one folder. Empty when
-   *  cancelled. */
-  pick: (kind: 'files' | 'folder'): Promise<string[]> => ipcRenderer.invoke('hs:pick', kind),
-  /** The machine's own icon for a file, as a data URL; null when the
-   *  system offers none. With `thumbnail`, a picture's own image where the
-   *  shell has one. */
-  fileIcon: (path: string, isDir: boolean, thumbnail: boolean): Promise<string | null> =>
-    ipcRenderer.invoke('hs:file-icon', path, isDir, thumbnail),
-  /** The face an unremarkable folder wears on this machine. */
-  folderIcon: (): Promise<string | null> => ipcRenderer.invoke('hs:folder-icon'),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
-  /** Whether the persistent profile holds an `httpOnly` cookie for an
-   *  origin, so a read of it travels as the profile. */
-  browserAuthenticated: (origin: string): Promise<boolean> =>
-    ipcRenderer.invoke('hs:browser-authenticated', origin),
-  /** A driven tab's screenshot as base64 PNG, captured in the main
-   *  process so occlusion cannot blank it. */
-  browserCapture: (webContentsId: number): Promise<string | null> =>
-    ipcRenderer.invoke('hs:browser-capture', webContentsId),
-  /** The headless browser: navigate and run script in a hidden window on
-   *  the persistent profile, for a `headless` open or an unviewed
-   *  session. Returns the landed url, title and webContents id. */
-  hbNavigate: (
-    sessionId: string,
-    url: string,
-  ): Promise<{ url: string; title: string; wcId: number }> =>
-    ipcRenderer.invoke('hs:hb:navigate', sessionId, url),
-  hbExec: (
-    sessionId: string,
-    code: string,
-  ): Promise<{ result: unknown; url: string; title: string; wcId: number }> =>
-    ipcRenderer.invoke('hs:hb:exec', sessionId, code),
-  hbClose: (sessionId: string): Promise<void> => ipcRenderer.invoke('hs:hb:close', sessionId),
-  /** The surface's half of a connector login: the main process hosts the
-   *  loopback listener, opens the browser and posts the callback back. */
-  connectorLogin: (id: string): Promise<{ connector?: string; error?: string }> =>
-    ipcRenderer.invoke('hs:connector-login', id),
   /** What supervision of the Server app has to say about this device's
-   *  engine, for the Providers page's This device row. */
+   *  engine. */
   serverStatus: (): Promise<ServerAppStatus> => ipcRenderer.invoke('hs:server:status'),
   /** Clears the restart counter and probes the engine's port again. */
   serverRetry: (): Promise<void> => ipcRenderer.invoke('hs:server:retry'),
@@ -160,47 +133,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
       ipcRenderer.off('hs:update:changed', listener);
     };
   },
-  /** The sandbox's one elevated step, behind a single UAC prompt. */
-  sandboxSetup: (): Promise<{ cancelled: boolean; status: string }> =>
-    ipcRenderer.invoke('hs:sandbox-setup'),
-  /** A page asking for a tab of one of its own panels to open or close.
-   *  Returns the way to stop listening. */
-  onRealmPanel: (
-    fn: (request: {
-      app: string;
-      action: 'open' | 'close';
-      id: string;
-      key?: string;
-      title?: string;
-    }) => void,
-  ): (() => void) => {
-    const listener = (_event: unknown, request: Parameters<typeof fn>[0]) => fn(request);
-    ipcRenderer.on('hs:realm-panel', listener);
-    return () => {
-      ipcRenderer.off('hs:realm-panel', listener);
-    };
-  },
-  /** A page asking the shell to open a session. Returns the way to stop
-   *  listening. */
-  onRealmOpenSession: (fn: (sessionId: string) => void): (() => void) => {
-    const listener = (_event: unknown, sessionId: string) => fn(sessionId);
-    ipcRenderer.on('hs:realm-open-session', listener);
-    return () => {
-      ipcRenderer.off('hs:realm-open-session', listener);
-    };
-  },
   /** Which of the system's caption buttons the pointer is on, counting
    *  from the left of the strip; -1 for none. */
-  /** Which way the pointer's side buttons ask the panel to step, for a
-   *  press that landed on a page the panel is showing and so never reached
-   *  the document. Returns the way to stop listening. */
-  onPanelStep: (fn: (direction: 'back' | 'forward') => void): (() => void) => {
-    const listener = (_event: unknown, direction: 'back' | 'forward') => fn(direction);
-    ipcRenderer.on('hs:panel-step', listener);
-    return () => {
-      ipcRenderer.off('hs:panel-step', listener);
-    };
-  },
   onCaptionHover: (fn: (index: number) => void): void => {
     ipcRenderer.on('hs:caption-hover', (_event, index: number) => fn(index));
   },
@@ -224,11 +158,6 @@ contextBridge.exposeInMainWorld('hearthscale', {
   deleteTheme: (folder: string): void => {
     rmSync(join(themesDir, folder), { recursive: true, force: true });
   },
-  /** Installs a theme the Marketplace lists into the user's themes folder,
-   *  checked against the catalogue's hash and the theme lint; a folder of
-   *  that id already there is replaced. */
-  installTheme: (entry: ThemeInstall): Promise<void> =>
-    ipcRenderer.invoke('hs:theme-install', entry),
   /** Every change under the themes folder or inside the worn theme: the
    *  main process watches, the renderer re-reads. Returns the way to stop
    *  listening. */
@@ -260,7 +189,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** The user's fonts first, then the ones that ship with the app. */
   listFontSets: () => listSets(fontDirs),
   loadFontSet: (folder: string) => readFontSet(fontDirs, themeDirs, folder),
-  /** Writes a colourway folder from one accent per scheme — the same three
+  /** Writes a colourway folder from one accent per scheme: the same three
    *  files a hand-authored one holds. Returns the folder name. */
   saveColourway: (name: string, lightAccent: string, darkAccent: string): string => {
     const folder = colourwayFolder(name.trim());
@@ -286,12 +215,6 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** The interface size: Chromium's page zoom. */
   setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
   zoomFactor: (): number => webFrame.getZoomFactor(),
-  /** Which walkthrough sequences this machine has finished. */
-  onboardingSeen,
-  /** Written when a sequence reaches its end, and never anywhere else. */
-  markOnboardingSeen: (key: string, value: number | boolean): void => {
-    writeFileSync(seenFile, JSON.stringify({ ...onboardingSeen(), [key]: value }, null, 2));
-  },
   /** The keybinding overrides as the file holds them at boot. */
   keybindings: readKeybindings(sharedDir),
   /** Writes the whole override map; the renderer applies it in place. */

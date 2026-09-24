@@ -1,17 +1,64 @@
 /**
- * The HTTP layer: one Hono router per area on a loopback listener. Every
- * request passes the `Host` allowlist first, so a page in a browser on this
- * machine cannot reach the daemon through a name it controls.
+ * The HTTP layer: one Hono router per area on a loopback listener, the
+ * scope middleware, the event stream and the routes that belong to no
+ * area. Every request passes the `Host` allowlist first, so a page in a
+ * browser on this machine cannot reach the daemon through a name it
+ * controls; CORS is answered before authentication because every surface
+ * is a browser context on another origin, and the token is the boundary
+ * that matters on a loopback listener.
  */
+import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { getRequestListener } from '@hono/node-server';
 import { Hono } from 'hono';
-import { PLATFORM_API } from '@hearthscale/contract';
+import { cors } from 'hono/cors';
+import { streamSSE } from 'hono/streaming';
+import {
+  PLATFORM_API,
+  type AttachedHello,
+  type Hello,
+  type PlatformEvent,
+} from '@hearthscale/contract';
+import type { AppCatalogue } from '../apps/catalogue.ts';
+import type { AuthorityLog } from '../authority/log.ts';
+import {
+  Refusal,
+  authenticate,
+  bearerOf,
+  refusalResponse,
+  refuse,
+  scoped,
+  type Variables,
+} from '../authority/principals.ts';
+import type { Attachments } from '../authority/tokens.ts';
+import type { LocalLog } from '../boot/log.ts';
+import type { ModelRegistry } from '../models/registry.ts';
+import type { EventBus } from '../session/bus.ts';
+import type { SessionStore } from '../session/store/store.ts';
+import type { TurnRunner } from '../session/turn.ts';
+import { appRoutes } from './apps.ts';
+import { modelRoutes } from './models.ts';
+import { sessionRoutes } from './sessions.ts';
+
+/** How many frames one stream may queue before it is told to resync. */
+const STREAM_QUEUE_MAX = 256;
 
 export interface ServerOptions {
   instanceId: string;
   /** 0 binds an ephemeral port. */
   port: number;
+  dataRoot: string;
+  bootstrapToken: string;
+  attachments: Attachments;
+  authority: AuthorityLog;
+  log: LocalLog;
+  bus: EventBus;
+  store: SessionStore;
+  apps: AppCatalogue;
+  models: ModelRegistry;
+  turns: TurnRunner;
+  /** Drains and exits; called by `POST /shutdown`. */
+  shutdown(): void;
 }
 
 export interface PlatformServer {
@@ -22,21 +69,195 @@ export interface PlatformServer {
 }
 
 export async function startServer(options: ServerOptions): Promise<PlatformServer> {
-  const app = new Hono();
+  const { attachments, bus, store, log } = options;
+  const app = new Hono<{ Variables: Variables }>();
+
+  app.onError((error, c) => {
+    if (error instanceof Refusal) return refusalResponse(c, error);
+    void log.write('http', 'error', `${c.req.method} ${c.req.path}: ${error.message}`);
+    return c.json({ error: 'refused', message: error.message }, 500);
+  });
 
   app.use('*', async (c, next) => {
     const host = c.req.header('host') ?? '';
     const name = host.replace(/:\d+$/, '');
     if (name !== '127.0.0.1' && name !== 'localhost' && name !== '[::1]') {
-      return c.json(
-        { error: 'refused', message: `the daemon does not answer to the host ${host}` },
-        403,
-      );
+      return refuse(c, 'refused', `the daemon does not answer to the host ${host}`, 403);
     }
     return next();
   });
+  app.use('*', cors({ origin: '*', allowHeaders: ['authorization', 'content-type'] }));
 
-  app.get('/hello', (c) => c.json({ api: PLATFORM_API, instanceId: options.instanceId }));
+  // `/hello` answers before any token, with the proof of the daemon's
+  // identity when the client sent a nonce; with an attachment token it
+  // adds what an attached client reads at boot.
+  app.get('/hello', (c) => {
+    const nonce = c.req.query('nonce');
+    const hello: Hello = {
+      api: PLATFORM_API,
+      instanceId: options.instanceId,
+      ...(nonce && {
+        proof: createHmac('sha256', options.bootstrapToken).update(nonce).digest('hex'),
+      }),
+    };
+    const token = bearerOf(c);
+    const attachment = token ? attachments.resolve(token) : null;
+    if (!attachment) return c.json(hello);
+    const attached: AttachedHello = {
+      ...hello,
+      seq: store.currentSeq(),
+      attachments: attachments.list(),
+      running: options.turns.running(),
+    };
+    return c.json(attached);
+  });
+
+  // The one exchange that mints authority on this machine: the bootstrap
+  // token from the keychain for one attachment and its token.
+  app.post('/surfaces', async (c) => {
+    const token = bearerOf(c);
+    if (token !== options.bootstrapToken) {
+      return refuse(c, 'unauthorized', 'registering an attachment needs the bootstrap token', 401);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { commands?: unknown };
+    if (typeof body.commands !== 'boolean')
+      return refuse(c, 'invalid', 'commands is true or false', 400);
+    const registered = attachments.register(body.commands);
+    await options.authority.append(
+      { kind: 'surface', id: registered.surface.id },
+      { type: 'surface.registered', id: registered.surface.id, commands: body.commands },
+    );
+    return c.json(registered, 201);
+  });
+
+  // One line per refused token: a surface whose attachment ended retries
+  // with the same token from every call it has in flight.
+  const refusedTokens = new Set<string>();
+  app.use(
+    '*',
+    authenticate(attachments, (token) => {
+      if (refusedTokens.has(token)) return;
+      refusedTokens.add(token);
+      void log.write(
+        'auth',
+        'warn',
+        `unauthorized: token ${token.slice(0, 8)}… names no live attachment`,
+      );
+    }),
+  );
+
+  app.delete('/surfaces/:id', scoped('surface'), (c) => {
+    const id = c.req.param('id');
+    if (c.get('caller').attachment?.id !== id)
+      throw new Refusal('scope', 'an attachment detaches only itself');
+    attachments.end(id, 'detached');
+    return c.json({ detached: true });
+  });
+
+  app.get('/authority', scoped('surface'), async (c) => {
+    const after = Number(c.req.query('after') ?? 0);
+    return c.json(await options.authority.after(Number.isFinite(after) ? after : 0, 500));
+  });
+
+  app.post('/shutdown', scoped('surface'), (c) => {
+    setTimeout(() => options.shutdown(), 0);
+    return c.json({ closing: true });
+  });
+
+  // The stream: replay from the index after `after`, then follow the bus.
+  // Transient frames drop first when the queue fills; a durable frame
+  // never silently does, so an overflow tells the client to resync.
+  app.get('/events', scoped('surface'), (c) => {
+    const afterRaw = c.req.query('after');
+    const after = afterRaw === undefined ? null : Number(afterRaw);
+    const attachment = c.get('caller').attachment!;
+    return streamSSE(c, async (stream) => {
+      const queue: PlatformEvent[] = [];
+      let wake: (() => void) | null = null;
+      let closed = false;
+      let overflowed = false;
+      const enqueue = (event: PlatformEvent) => {
+        if (closed || overflowed) return;
+        if (queue.length >= STREAM_QUEUE_MAX) {
+          for (let i = queue.length - 1; i >= 0; i--) {
+            if (queue[i]!.type === 'text.delta') queue.splice(i, 1);
+          }
+          if (queue.length >= STREAM_QUEUE_MAX) {
+            overflowed = true;
+            queue.length = 0;
+            queue.push({ type: 'resync' });
+            wake?.();
+            return;
+          }
+        }
+        queue.push(event);
+        wake?.();
+      };
+      const unsubscribe = bus.subscribe(enqueue);
+      const streamClosed = attachments.streamOpened(attachment.id);
+      const ping = setInterval(() => void stream.write(': ping\n\n'), 15_000);
+      stream.onAbort(() => {
+        closed = true;
+        clearInterval(ping);
+        unsubscribe();
+        streamClosed();
+        wake?.();
+      });
+
+      let replayedTo = 0;
+      if (after !== null && Number.isFinite(after)) {
+        if (after > store.currentSeq()) {
+          await stream.writeSSE({ data: JSON.stringify({ type: 'resync' }) });
+          return;
+        }
+        let cursor = after;
+        for (;;) {
+          const rows = store.replayAfter(cursor, 500);
+          if (rows.length === 0) break;
+          for (const row of rows) {
+            try {
+              const entry = await store.readReplayEntry(row);
+              await stream.writeSSE({
+                data: JSON.stringify({ type: 'entry', entry } satisfies PlatformEvent),
+              });
+            } catch {
+              // A deleted session's rows vanish between scan and read.
+            }
+            cursor = row.seq;
+          }
+        }
+        replayedTo = cursor;
+      }
+
+      while (!closed) {
+        const next = queue.shift();
+        if (next === undefined) {
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+          });
+          wake = null;
+          continue;
+        }
+        if (next.type === 'entry' && next.entry.seq <= replayedTo) continue;
+        await stream.writeSSE({ data: JSON.stringify(next) });
+        if (next.type === 'resync') break;
+      }
+    });
+  });
+
+  app.route(
+    '/sessions',
+    sessionRoutes({
+      store,
+      apps: options.apps,
+      models: options.models,
+      turns: options.turns,
+      bus,
+      dataRoot: options.dataRoot,
+    }),
+  );
+  app.route('/models', modelRoutes(options.models));
+  app.route('/apps', appRoutes(options.apps));
 
   app.notFound((c) =>
     c.json({ error: 'not-found', message: `${c.req.method} ${c.req.path}` }, 404),
@@ -51,9 +272,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     });
   });
   const address = server.address();
-  if (address === null || typeof address === 'string') {
+  if (address === null || typeof address === 'string')
     throw new Error('the listener bound no TCP port');
-  }
   return {
     port: address.port,
     close: () =>

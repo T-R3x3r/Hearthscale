@@ -5,7 +5,8 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "paths": {
-      "@hearthscale/contract": ["../../packages/contract/src/index.ts"]
+      "@hearthscale/contract": ["../../packages/contract/src/index.ts"],
+      "@hearthscale/client": ["../../packages/client/src/index.ts"]
     }
   },
   "include": ["src"]

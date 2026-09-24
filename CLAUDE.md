@@ -150,6 +150,8 @@ packages/
   ui/          @hearthscale/ui — the design system: theme + components.
   contract/    The shared contracts: inference, the session API, the app
                manifest, the Marketplace's entries.
+  client/      @hearthscale/client — the typed client of the session API
+               for the desktop, the CLI and any surface.
   db/          The Drizzle/Postgres layer behind apps/api.
 tools/         Person-run scripts: release/ (the version stamp, the resources
                staging, the Windows package, the mock update server, a local

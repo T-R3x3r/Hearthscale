@@ -21,4 +21,5 @@ export * from './model-settings.ts';
 export * from './model-tasks.ts';
 export * from './manifest.ts';
 export * from './session.ts';
+export * from './events.ts';
 export * from './market.ts';

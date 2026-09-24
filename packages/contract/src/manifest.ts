@@ -418,16 +418,33 @@ export function isPlugin(manifest: Manifest): boolean {
   return manifest.contributes?.main === undefined;
 }
 
-/** The files of one package, keyed by their path inside it with forward
- *  slashes, as an unzip or a folder walk answers them. */
-export type PackageFiles = Record<string, Uint8Array>;
+/** The files of one package: every path inside it with forward slashes,
+ *  and a reader for one file's bytes, so a check that needs names alone
+ *  reads nothing. */
+export interface PackageFiles {
+  names: string[];
+  read(name: string): Promise<Uint8Array>;
+}
+
+/** Package files over bytes already in memory, as an unzip answers them. */
+export function packageFilesOf(map: Record<string, Uint8Array>): PackageFiles {
+  return {
+    names: Object.keys(map),
+    read: async (name) => {
+      const bytes = map[name];
+      if (!bytes) throw new Error(`the package holds no ${name}`);
+      return bytes;
+    },
+  };
+}
 
 /** The problems between a manifest and the files beside it, which the
  *  packer, the scan and the installer all check: a backend half needs an
  *  environment and vice versa, and every file the manifest names exists. */
 export function packageProblems(manifest: Manifest, files: PackageFiles): string[] {
   const problems: string[] = [];
-  const has = (path: string) => path in files;
+  const names = new Set(files.names);
+  const has = (path: string) => names.has(path);
   const backend = has('backend.js');
   const views = manifest.capabilities?.views ?? [];
   if ((backend || views.length > 0) && manifest.environment === undefined) {
@@ -486,9 +503,7 @@ export function packageProblems(manifest: Manifest, files: PackageFiles): string
 /** Every `SKILL.md` under a folder, sorted by path. */
 function skillFiles(files: PackageFiles, folder: string): string[] {
   const prefix = folder.endsWith('/') ? folder : `${folder}/`;
-  return Object.keys(files)
-    .filter((path) => path.startsWith(prefix) && path.endsWith('/SKILL.md'))
-    .sort();
+  return files.names.filter((path) => path.startsWith(prefix) && path.endsWith('/SKILL.md')).sort();
 }
 
 /** SHA-256 over the offered skill files, each as `path\0bytes`, sorted by
@@ -498,7 +513,7 @@ async function skillsHash(files: PackageFiles, folders: string[]): Promise<strin
   const parts: Uint8Array[] = [];
   const encoder = new TextEncoder();
   for (const path of paths) {
-    parts.push(encoder.encode(`${path}\0`), files[path]!);
+    parts.push(encoder.encode(`${path}\0`), await files.read(path));
   }
   const total = parts.reduce((n, part) => n + part.length, 0);
   const joined = new Uint8Array(total);

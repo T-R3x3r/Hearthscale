@@ -29,7 +29,7 @@ function ReleaseLink({ version }: { version: string }) {
 }
 
 /** Startup preferences and the desktop client's update controls. */
-export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void }) {
+export function GeneralPage() {
   const [automatic, setAutomatic] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -79,13 +79,6 @@ export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void
           {serverError}
         </p>
       )}
-      <InfoRow
-        id="onboarding"
-        title="Show onboarding"
-        sub="The first-run steps again. Each one reads what this computer already has."
-        value={<SettingsButton label="Show" onClick={onShowOnboarding} />}
-      />
-
       <SettingsSection>Updates</SettingsSection>
       {state && (
         <>

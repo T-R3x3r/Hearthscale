@@ -18,13 +18,17 @@ wire vocabulary between the platform and every surface.
 - **Model settings** (`src/model-settings.ts`) — saved load, generation, prompt,
   image, audio and music defaults, their resolved values, and runtime option support.
   The Server editor and daemon use the same field names and validation bounds.
-- **Platform** (`src/platform.ts`) — the session API's vocabulary:
-  `PLATFORM_API`, principals, grants, the permission level, asks and their
-  answers, the turn and platform events, the session shape, the `GET /hello`
-  payload. Node-free, so browser renderers import it directly.
-- **App** (`src/app.ts`) — the app contract: the manifest schema
-  (`parseAppManifest`), the inference slots, the consented facts, the catalog
-  entry, the core-tool names.
+- **Session** (`src/session.ts`) — the session API's vocabulary:
+  `PLATFORM_API`, the discovery file, principals and origins, the error
+  codes, attachments and the `GET /hello` payload, the authority log's acts,
+  the app record, the model cards and roles, the completion shapes, the
+  session and its entries, the session events a surface posts. Node-free, so
+  browser renderers import it directly.
+- **Events** (`src/events.ts`) — the frames of the platform's one event
+  stream.
+- **Manifest** (`src/manifest.ts`) — the app contract: the manifest schema
+  (`parseManifest`), the package problems a build reports, the consent facts
+  a listing publishes, the core-tool names.
 - **Market** (`src/market.ts`) — the Marketplace's entries, the archive caps
   and the theme lint.
 

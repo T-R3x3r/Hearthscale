@@ -20,15 +20,15 @@ import {
   THEME_SHEETS,
   consentFacts,
   lintThemeSheet,
+  packageFilesOf,
   packageProblems,
   parseManifest,
   parseThemeManifest,
-  type PackageFiles,
 } from '@hearthscale/contract';
 
 /** Every file under a folder, keyed by its path inside it. */
-export async function filesUnder(dir: string): Promise<PackageFiles> {
-  const files: PackageFiles = {};
+export async function filesUnder(dir: string): Promise<Record<string, Uint8Array>> {
+  const files: Record<string, Uint8Array> = {};
   const walk = async (at: string, prefix: string): Promise<void> => {
     for (const entry of await readdir(at, { withFileTypes: true })) {
       const path = join(at, entry.name);
@@ -97,7 +97,7 @@ async function packApp(source: string, out: string): Promise<{ zip: string; tag:
   const manifest = parseManifest(JSON.parse(await readFile(join(built, 'app.json'), 'utf8')));
   const files = await filesUnder(built);
   await rm(built, { recursive: true, force: true });
-  const problems = packageProblems(manifest, files);
+  const problems = packageProblems(manifest, packageFilesOf(files));
   if (problems.length > 0) {
     throw new Error(`${source} does not pack:\n  ${problems.join('\n  ')}`);
   }
@@ -117,7 +117,7 @@ async function packApp(source: string, out: string): Promise<{ zip: string; tag:
   console.log(`packed ${Object.keys(files).length} files into ${zip}`);
   console.log(`release tag: ${manifest.version}`);
   console.log('facts the listing publishes:');
-  for (const fact of await consentFacts(manifest, files)) console.log(`  ${fact}`);
+  for (const fact of await consentFacts(manifest, packageFilesOf(files))) console.log(`  ${fact}`);
   return { zip, tag: manifest.version };
 }
 
@@ -128,7 +128,7 @@ async function packTheme(source: string, out: string): Promise<{ zip: string; ta
   const manifest = parseThemeManifest(
     JSON.parse(await readFile(join(source, 'manifest.json'), 'utf8')),
   );
-  const files: PackageFiles = {
+  const files: Record<string, Uint8Array> = {
     'manifest.json': new Uint8Array(await readFile(join(source, 'manifest.json'))),
   };
   const problems: string[] = [];

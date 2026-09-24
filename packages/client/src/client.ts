@@ -1,0 +1,257 @@
+/**
+ * The typed client of the session API: one method per route, and an event
+ * iterator with the resync rule built in. A client is one attachment's
+ * view of the daemon; registering the attachment is `register`, which the
+ * desktop's main process and the CLI call with the bootstrap token.
+ */
+import type {
+  AppRecord,
+  AttachedHello,
+  AuthorityEntry,
+  CompletionDelta,
+  CompletionRequest,
+  Entry,
+  Hello,
+  ModelKind,
+  ModelsAnswer,
+  PlatformEvent,
+  Roles,
+  Session,
+  SessionEvent,
+  SurfaceAttachment,
+  UserPart,
+} from '@hearthscale/contract';
+import { checkAnswer, httpTransport, sseFrames, type Transport } from './transport.ts';
+
+/** How long a dropped stream waits before it dials again, at most. */
+const RECONNECT_MAX_MS = 30_000;
+
+export interface SessionPatch {
+  title?: string;
+  model?: string | null;
+  project?: string | null;
+  pinned?: boolean;
+  archived?: boolean;
+  rank?: number;
+}
+
+export interface Client {
+  hello(): Promise<AttachedHello>;
+  detach(id: string): Promise<void>;
+  authority(after?: number): Promise<AuthorityEntry[]>;
+  shutdown(): Promise<void>;
+  sessions: {
+    create(body: {
+      app: string;
+      title?: string;
+      message?: { parts: UserPart[] };
+    }): Promise<Session>;
+    list(options?: {
+      app?: string;
+      archived?: boolean;
+      spawnedBy?: string | null;
+    }): Promise<Session[]>;
+    get(id: string): Promise<Session>;
+    entries(id: string, options?: { path?: 'leaf'; after?: number }): Promise<Entry[]>;
+    post(
+      id: string,
+      event: SessionEvent,
+    ): Promise<{ started?: true; queued?: true; interrupted?: true }>;
+    leaf(
+      id: string,
+      body: { to: string | null; expectedLeaf?: string | null },
+    ): Promise<{ leaf: string | null }>;
+    patch(id: string, body: SessionPatch): Promise<Session>;
+    delete(id: string): Promise<void>;
+    deleteAll(app: string): Promise<number>;
+  };
+  models: {
+    list(): Promise<ModelsAnswer>;
+    setRole(kind: ModelKind | 'utility', card: string | null): Promise<Roles>;
+    complete(
+      request: CompletionRequest & { model?: string },
+      signal: AbortSignal,
+    ): AsyncIterable<CompletionDelta>;
+  };
+  apps: {
+    list(): Promise<AppRecord[]>;
+    get(id: string): Promise<AppRecord>;
+    enable(id: string): Promise<AppRecord>;
+  };
+  /**
+   * The event stream from `after`, following the daemon across drops. A
+   * `resync` frame is yielded and the stream reopened from the cursor, so
+   * the consumer re-reads state on it; a durable entry moves the cursor.
+   * The iterator ends only when the signal aborts.
+   */
+  events(after: number, signal: AbortSignal): AsyncIterable<PlatformEvent>;
+}
+
+/** A client over one transport. */
+export function connect(
+  connection: { url: string; token: string } | { transport: Transport },
+): Client {
+  const transport =
+    'transport' in connection
+      ? connection.transport
+      : httpTransport(connection.url, connection.token);
+  const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const answer = await transport.request(method, path, body);
+    checkAnswer(answer, path);
+    return answer.body as T;
+  };
+  const query = (params: Record<string, string | boolean | number | null | undefined>): string => {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value === undefined) continue;
+      search.set(key, value === null ? '' : String(value));
+    }
+    const text = search.toString();
+    return text ? `?${text}` : '';
+  };
+  return {
+    hello: () => call('GET', '/hello'),
+    detach: async (id) => {
+      await call('DELETE', `/surfaces/${id}`);
+    },
+    authority: (after = 0) => call('GET', `/authority?after=${after}`),
+    shutdown: async () => {
+      await call('POST', '/shutdown');
+    },
+    sessions: {
+      create: (body) => call('POST', '/sessions', body),
+      list: (options = {}) =>
+        call(
+          'GET',
+          `/sessions${query({ app: options.app, archived: options.archived, spawnedBy: options.spawnedBy })}`,
+        ),
+      get: (id) => call('GET', `/sessions/${id}`),
+      entries: async (id, options = {}) => {
+        const path = `/sessions/${id}/entries${query({ path: options.path, after: options.after })}`;
+        const answer = await transport.request('GET', path);
+        checkAnswer(answer, path);
+        return answer.text
+          .split('\n')
+          .filter((line) => line.trim())
+          .map((line) => JSON.parse(line) as Entry);
+      },
+      post: (id, event) => call('POST', `/sessions/${id}/events`, event),
+      leaf: (id, body) => call('POST', `/sessions/${id}/leaf`, body),
+      patch: (id, body) => call('PATCH', `/sessions/${id}`, body),
+      delete: async (id) => {
+        await call('DELETE', `/sessions/${id}`);
+      },
+      deleteAll: async (app) =>
+        (await call<{ deleted: number }>('DELETE', `/sessions?app=${encodeURIComponent(app)}`))
+          .deleted,
+    },
+    models: {
+      list: () => call('GET', '/models'),
+      setRole: (kind, card) => call('PUT', `/models/roles/${kind}`, { card }),
+      complete: async function* (request, signal) {
+        const body = await transport.stream('POST', '/models/complete', request, signal);
+        yield* sseFrames<CompletionDelta>(body, signal);
+      },
+    },
+    apps: {
+      list: () => call('GET', '/apps'),
+      get: (id) => call('GET', `/apps/${id}`),
+      enable: (id) => call('POST', `/apps/${id}/enable`),
+    },
+    events: (after, signal) => follow(transport, after, signal),
+  };
+}
+
+/** The stream with the resync rule: reopen from the cursor after a drop
+ *  with exponential backoff, move the cursor on every durable entry, and
+ *  hand a `resync` frame to the consumer before reopening. */
+async function* follow(
+  transport: Transport,
+  after: number,
+  signal: AbortSignal,
+): AsyncGenerator<PlatformEvent> {
+  let cursor = after;
+  let attempt = 0;
+  while (!signal.aborted) {
+    try {
+      const body = await transport.stream('GET', `/events?after=${cursor}`, undefined, signal);
+      for await (const event of sseFrames<PlatformEvent>(body, signal)) {
+        attempt = 0;
+        if (event.type === 'entry') cursor = Math.max(cursor, event.entry.seq);
+        yield event;
+        if (event.type === 'resync') break;
+      }
+    } catch {
+      if (signal.aborted) return;
+      attempt += 1;
+    }
+    if (signal.aborted) return;
+    const wait =
+      Math.min(RECONNECT_MAX_MS, 500 * 2 ** Math.min(attempt, 6)) * (0.5 + Math.random());
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, wait);
+      signal.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer);
+          resolve();
+        },
+        { once: true },
+      );
+    });
+  }
+}
+
+/** The HMAC-SHA256 of a nonce keyed by the bootstrap token, as hex. */
+async function proofOf(nonce: string, token: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(token),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(nonce));
+  return Array.from(new Uint8Array(signature))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/** `GET /hello` before any token; a client whose api differs stops here. */
+export async function hello(url: string): Promise<Hello> {
+  const res = await fetch(`${url}/hello`);
+  if (!res.ok) throw new Error(`${url}/hello answered HTTP ${res.status}`);
+  return (await res.json()) as Hello;
+}
+
+/**
+ * Registers one attachment with the bootstrap token after verifying the
+ * daemon's identity: `/hello` must answer the HMAC of the client's nonce,
+ * so a port reused by another process gets nothing.
+ */
+export async function register(
+  url: string,
+  bootstrapToken: string,
+  options: { commands: boolean },
+): Promise<{ surface: SurfaceAttachment; token: string; hello: Hello }> {
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  const res = await fetch(`${url}/hello?nonce=${nonce}`);
+  if (!res.ok) throw new Error(`${url}/hello answered HTTP ${res.status}`);
+  const answer = (await res.json()) as Hello;
+  if (answer.proof !== (await proofOf(nonce, bootstrapToken))) {
+    throw new Error(`the daemon on ${url} did not prove the bootstrap token`);
+  }
+  const registered = await fetch(`${url}/surfaces`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${bootstrapToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ commands: options.commands }),
+  });
+  if (!registered.ok)
+    throw new Error(`registering an attachment answered HTTP ${registered.status}`);
+  return {
+    ...((await registered.json()) as { surface: SurfaceAttachment; token: string }),
+    hello: answer,
+  };
+}

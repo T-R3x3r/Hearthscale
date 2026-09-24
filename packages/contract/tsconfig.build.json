@@ -6,7 +6,8 @@
     "declaration": true,
     "emitDeclarationOnly": true,
     "allowImportingTsExtensions": true,
-    "rewriteRelativeImportExtensions": true
+    "rewriteRelativeImportExtensions": true,
+    "lib": ["ES2022", "DOM"]
   },
   "include": ["src"]
 }
