@@ -224,6 +224,12 @@ installer compares byte for byte with the listing (inventory). The format is
 Each offered tool also has a `pin`, the hash of its name, description, input
 and output schemas and flags, stored beside the grant that names it.
 
+`agent.budget`, when present, contains positive integer `tokens` and `rounds`.
+Absence means no app-declared cap; it never selects an invented platform
+default. A person's session limit may narrow it or explicitly raise it.
+Children share the root's accounting and may add tighter local limits
+(section 2, "Budgets").
+
 ## 2. Sessions, entries and the rest (`session.ts`)
 
 ### Entries
@@ -234,17 +240,20 @@ Entry = { seq, id, at, type, session, parent?, by: PrincipalRef, origin, ...payl
 
 | Domain | Types | Tree? |
 |---|---|---|
-| `session` | `created { app, appVersion, agent, project?, forkedFrom?, spawnedBy?, startedBy? }`, `title`, `filing { project, pinned, archived, rank }`, `settings { model? }`, `leaf { to }`, `roots { attached: [{ handle, mode }] }`, `budget { tokens, rounds }` | no |
+| `session` | `created { app, appVersion, agent, authoritySession, project?, forkedFrom?, spawnedBy?, startedBy? }`, `title`, `filing { project, pinned, archived, rank }`, `settings { model? }`, `definition { appVersion, agent, revision, model, contextTokens }`, `executor { surfaceId: string | null, epoch }`, `leaf { to }`, `roots { attached: [{ handle, mode }] }`, `budget { tokens, rounds }` | no |
+| `turn` | `started { turnId, model, provider, location, revision }`, `finished { turnId, stopReason }` | no |
+| `call` | `prepared { callId, turnId?, parentCallId?, name, arguments, context, pin? }`, `dispatched { callId, executor: { principal, instance, epoch? } }`, `settled { callId, content, isError, outcome, wrote?, origins?, view? }` | no |
 | `user` | `message { parts: (text | asset)[] }`, origin `user | steer | app | realm` | yes |
 | `agent` | `message { parts: (text | reasoning)[], toolCalls?, usage, stop, model, provider, environment }`, `part { partId, text }` | `message` yes, `part` no |
 | `tool` | `result { callId, content: Content[], isError, wrote?, origins?, view? }` | yes |
 | `consent` | `decision { callId, by, answeredBy?, stage?, review?, ask?, grant? }` | no |
+| `ask` | `opened { ask }`, `closed { id, outcome, answeredBy?, option?, decisionId? }` | no |
 | `asset` | `described { asset, model, text | reason }` | no |
 | `compaction` | `cleared { watermark }` (tier 1, no model call), `folded { tailStart, summary, sections, tokensBefore, tokensAfter, model, provider }`, `failed { reason, model }` | no |
 | `pin` | `set { entry }`, `cleared { entry }` (a person's act; pinned messages survive every fold) | no |
 | `repair` | `interrupted { calls }`, `tail { cut, skipped }` | `interrupted` yes |
 | `app` | `entry { app, kind, data, context?, view? }` | yes |
-| `budget` | `reached { what }` | yes |
+| `budget` | `reserved { requestId, executingSession, tokens, rounds }`, `dispatched { requestId }`, `settled { requestId, tokens, rounds, usage: 'reported' | 'estimated' | 'unknown' }`, `reached { what }` | `reached` yes, others no |
 
 `agent.message.stop` is `end_turn | tool_calls | length | cancelled | error | refused | interrupted | budget`.
 `Content` is a closed union: `text`, `asset` (id plus media type), `json`
@@ -259,22 +268,62 @@ from the `{text, gate}` shape, inventory).
 Session = { id, app, appVersion, agent, project?, startedBy?: PrincipalRef, title, preview, model?, createdAt, updatedAt,
             status: 'idle' | 'running' | 'requires_action' | 'terminated',
             stopReason?: 'end_turn' | 'budget' | 'cancelled' | 'error' | 'app_disabled' | 'app_update' | 'interrupted',
-            leaf, entries, bytes, pinned, archived, rank, forkedFrom?, spawnedBy?, budget, roots }
+            leaf, entries, bytes, pinned, archived, rank, forkedFrom?, spawnedBy?, authoritySession, budget, roots,
+            executor?: { surfaceId, epoch }, pendingCalls, pendingAsks, definitionRevision?, lastTurn? }
 ```
 
-`requires_action` means a pending call waits on a principal: an app host
-that is gone (its result arrives when the host is back), the executor surface
-of a surface command, or a person's answer to a card when no surface is
-attached. Only the principal the call was sent to may post its result
-(`tool_result` is bound like a terminal to its holder, **critique**).
+`requires_action` is a recoverable wait on a card or an available executor;
+a lost executor after dispatch interrupts the call. `running` has an open
+turn without a blocking wait, `idle` no active turn, and `terminated` follows
+disable/removal. `lastTurn` holds the durable id and finish reason.
+
+The core writes `spawnedBy: { session, callId, parentLeaf }` and the root id
+as `authoritySession`. Deleting a session cancels and deletes its descendants
+through `.deleting`; child deletion never refunds usage. `created.appVersion`
+is historical; the summary reflects the latest adopted definition.
+
+### Calls and recovery
+
+- **Identity.** The core mints data-root-unique `callId`s, normalising model
+  ids in the adapter. A prepared call stores arguments/assets, context and
+  pin. Nested external calls have their own id and `parentCallId`; the
+  executor names a host instance or surface attachment, not just an app.
+- **Write order.** The session writer fsyncs turn start and call preparation
+  before exposing work, dispatch before execution, and settlement before
+  notification. Outcomes: `completed`, `failed`,
+  `cancelled`, `skipped`, `unknown`. Settlements arrive as calls finish;
+  `tool.result` entries project them once, by id, in model call order.
+- **Results.** Only the recorded principal and executor instance may answer.
+  First settlement wins; an identical retry is acknowledged, conflicting or
+  late results get `call.settled`. Only core may settle an undispatched call
+  or record an unknown outcome. SSE replay never executes a command; a live
+  surface returns its retained result for a duplicate id.
+- **Recovery.** Rebuild state before admitting turns. Project saved results
+  without rerunning them. An unsettled dispatched call becomes unknown:
+  show "Interrupted; outcome unknown", close that turn's asks, skip its
+  unstarted calls, append `repair.interrupted` and finish. Tool flags do not
+  change this rule. Restore a wait only if saved call/ask records contain
+  its whole continuation; lost app callbacks or browser state interrupt it.
+  Recheck grants, pins, revision and executor before resuming a saved card.
+  Other recovered turns end interrupted and need explicit new work.
+- **Asks.** Persist `ask.opened` before display. Under the ask-id lock, fsync
+  the decision and computed grant, apply the grant keyed by decision id,
+  then fsync `ask.closed` before execution. Recovery completes that order
+  once; a recorded decision wins even without its close entry. A changed
+  pin invalidates approval; absolute deadlines survive restart. Setup cards
+  outside sessions belong to their setup flow.
+
+`sessions.wait` reads durable state. `session.finished` carries
+`{ session, turnId, stopReason, lastReplyEntry? }`; an app reconciles missed
+notifications by listing/opening sessions it created, never rerunning them.
 
 ### Asks
 
 ```
-Ask = { id, kind, principal, chain, session?, turn?, facts, options: AskOption[], openedAt, deadline? }
+Ask = { id, kind, principal, chain, session?, displaySession?, turn?, callId?, facts, options: AskOption[], openedAt, deadline? }
 AskKind = 'tool' | 'root' | 'connector.tools' | 'connector.login' | 'sessions.spawn'
         | 'terminal' | 'app.dev' | 'sandbox.violation' | 'origin' | `app:<id>/<kind>`
-AskOption = { id, label, grant?: { right, subject } }     // computed by the core, never by the answerer
+AskOption = { id, label, grant?: { principal, right, subject, scope: 'session' | 'principal', pin? } } // computed by the core
 AskAnswer = { allow: boolean, option?: string }
 ```
 
@@ -283,6 +332,40 @@ another app's capability; `facts.source` and `chain` say which
 **(critique)**. An app-declared ask (`app:<id>/<kind>`) is drawn in a visibly
 different style, labelled with the app, and can carry no grant. A parked
 ask (no surface attached) has no deadline.
+
+A child ask names the waiting `session` and root `displaySession`, supplied
+by core. The card shows grantee and scope: `session` writes `authoritySession`
+into the grant, `principal` grants durably, once creates no grant. On a grant
+change, matching pending cards record the decision and close before resuming;
+other cards remain. Answers cannot override identity or scope (architecture 4.4).
+
+### Budgets
+
+The root log is the ledger for the whole delegation tree. Each request is
+charged once with its executing session. The root writer atomically checks
+all ancestor limits against `limit - spent - reserved`; a child adds a
+sublimit, never a copy of the remaining allowance.
+
+Before each request, persist a reservation for input plus maximum output and
+one round for an agent-loop request, then persist dispatch. Output is bounded
+by `maxTokens` or the remaining model window and clamped to finite budgets.
+Wait for live reservations to settle; emit `budget.reached` when spent usage
+leaves too little for input plus one output token. Use the provider tokenizer
+or the shared estimator. Settle reported input/output usage, counting cached
+input once and reasoning within output, and release the remainder. Label
+estimates; an overrun stops further requests, not a promised billing cap.
+
+Session-caused compaction, descriptions, review and backend completions share
+this ledger; only loop requests consume rounds. Retries reserve separately.
+Core supplies the session context. A request known not to have dispatched
+releases its reservation; missing usage after dispatch charges it as unknown.
+Restart, compaction and child deletion refund nothing; raising a limit does
+not reset usage.
+
+Standalone completions/jobs are attributed to the app without a session cap
+or separate spending-cap setting. Non-text jobs keep native units; no new
+session job starts after its budget stops the turn. Asset byte quotas are
+separate.
 
 ### Providers, cards, roles and jobs
 
@@ -302,9 +385,18 @@ JobInput = { image: { prompt, size? }, music: { prompt, seconds }, speech: { tex
 ### Surface commands
 
 ```
-SurfaceCommand = { id, session, app, callId, op: 'open' | 'navigate' | 'evaluate' | 'screenshot' | 'show' | 'close', args }
-SurfaceResult  = { id, origin?, authenticated?, result?, asset?, error? }
+SurfaceAttachment = { id, peer?, kind: 'desktop' | 'cli', commands: boolean, expiresAt }
+SurfaceCommand = { id, session, app, callId, surfaceId, epoch, op: 'open' | 'navigate' | 'evaluate' | 'screenshot' | 'show' | 'close', args }
+SurfaceResult  = { id, epoch, origin?, authenticated?, result?, asset?, error? }
 ```
+
+The token supplies surface identity. `id` is the command's durable child-call
+id; `callId` is the owning tool call. A session starts at epoch zero without
+an executor. A claim advances the epoch; explicit transfer settles pending
+dispatched commands as unknown before rebinding. Stale replies are refused.
+Only the bound attachment receives commands; a stream reconnect keeps its
+live binding. Detach, lease expiry, peer revocation or host teardown closes
+the binding and owned tabs/terminals. Another attachment gets `terminal.bound`.
 
 ### Grants, levels, principals
 
@@ -313,15 +405,42 @@ As in `01-architecture.md`. `PrincipalRef = { kind: 'surface' | 'app' | 'view' |
 ### Assets
 
 ```
-Asset = { id: sha256, bytes, mediaType, name?, references: { principal, session? }[] }
+AssetOwner = { kind: 'app' | 'session' | 'attachment', id }
+Asset = { id: sha256, bytes, mediaType, name?, references: AssetOwner[] }
 ```
 
-An asset is addressed by content and read only by a principal that holds a
-reference: it created the asset, a session it may read references it, or it
-received the id in a call's input or result (the core records that reference
-when it routes the call) **(critique)**. A session delete drops the person's
-references; an asset with no references is swept. An asset an app creates
-outside a session is referenced by the app and charged to the app's quota.
+One authoritative `assets.db` per data root, using the existing SQLite
+dependency, holds two tables; bytes stay in `assets/`:
+
+| Table | Fields and constraints |
+|---|---|
+| `assets` | `id` (SHA-256 primary key), `bytes`, `mediaType`, `name?` |
+| `asset_refs` | `assetId` (foreign key), `ownerKind`, `ownerId`; composite primary key; index on `(ownerKind, ownerId)` |
+
+Core is the sole writer and assigns owners from call context. A session owns
+its outputs; an app owns work outside sessions, including realm uploads. An
+unsent surface upload belongs to its attachment until the message is durable;
+cancel, detach, expiry or restart releases that temporary reference. A fork
+adds session references. App `retain` requires access; `release` drops only
+its app reference. Session deletion drops its references; app references end
+on release or removal of the app's leftover data. Quotas count once per owner;
+bytes are deduplicated across owners.
+
+Reads require an app/attachment reference, a readable session, or its active
+call context. Sharing checks the sender's access before adding the recipient's
+reference; a hash alone grants nothing. Ordinary mounted files stay outside
+this store unless imported.
+
+Publication: write, hash and fsync a temporary file, rename it, then commit
+metadata and the first reference in one transaction before acknowledging.
+Add references before sharing or appending their use; keep an upload's
+temporary reference until its session entry is durable. Cleanup follows
+recovery and is serialised with publication/retain/release: with zero
+references, unlink bytes then delete metadata, completing an interrupted
+sweep if bytes are already gone. Remove unregistered publication leftovers
+only with no upload active. Missing referenced bytes or a missing/corrupt
+registry is a storage error, never grounds for an empty rebuild or sweep.
+`index.db` rebuilding does not touch this registry.
 
 ## 3. Events (`events.ts`)
 
@@ -330,12 +449,11 @@ frames:
 
 | Frame | Payload |
 |---|---|
-| `turn.started`, `turn.finished` | `{ session, turn, model, provider, location }` |
 | `text.delta` | `{ session, turn, partId, delta, reasoning? }` |
 | `run.output` | `{ session, callId, output }` (snapshot) |
 | `job.progress` | `{ job, progress }` |
 | `surface.command` | a `SurfaceCommand`, to the session's executor surface only |
-| `ask.opened`, `ask.closed` | `{ ask }` / `{ id, outcome, answeredBy? }` |
+| `ask.opened`, `ask.closed` | `{ ask }` / `{ id, outcome, answeredBy? }`; notification hints over durable session ask entries |
 | `session.changed`, `session.deleted` | `{ session }` / `{ id }` |
 | `app.changed` | `{ id, state, available, reason? }` |
 | `app.event` | `{ app, name, session?, data }` |
@@ -351,11 +469,15 @@ Every write that creates or widens is **S**; a realm may only narrow its
 own app. Errors are `{ error: '<code>', message }` everywhere. Codes are a
 closed list in `session.ts` (`unauthorized`, `scope`,
 `not-found`, `stale-leaf`, `turn-running`, `storage.full`, `unavailable`,
-`refused`, `busy`, `invalid`).
+`refused`, `busy`, `invalid`, `call.settled`, `executor.stale`,
+`surface.expired`, `terminal.bound`, `definition.changed`).
 
 | Method | Route | Scope | Purpose |
 |---|---|---|---|
 | GET | `/hello` | none / S | `{ api, instanceId }`; with a token adds `seq`, `environments`, `sandbox`, `running` |
+| POST | `/surfaces` | bootstrap token, or authenticated paired peer | register `{ kind, commands }`; returns `{ surface: SurfaceAttachment, token }`, with a core-generated id |
+| POST | `/surfaces/:id/heartbeat` | S (that attachment) | renew the 45 s lease; the client sends every 15 s while active, even with SSE open |
+| DELETE | `/surfaces/:id` | S (that attachment) | detach and revoke its realm/view tokens; close its terminals and release executor bindings |
 | GET | `/events?after=` | S, R (filtered to the app) | the stream |
 | GET | `/authority?after=` | S | the authority log |
 | POST | `/shutdown` | S | drain and exit |
@@ -371,11 +493,13 @@ closed list in `session.ts` (`unauthorized`, `scope`,
 | PATCH | `/sessions/:id` | S | title, filing |
 | DELETE | `/sessions/:id`, `/sessions?app=` | S | delete |
 | GET | `/sessions/:id/harness` | S, R (own app) | the tool budget on the next card |
+| PUT, DELETE | `/sessions/:id/executor` | S | claim/transfer to the calling attachment with `{ expectedEpoch }`, or release; compare-and-set, never a body-supplied surface id |
 | POST | `/surface/commands/:id` | S (the executor surface the command was sent to) | a `SurfaceResult` |
 | **Assets and files** | | | |
 | POST | `/assets` | S, R | upload; returns the id |
 | GET | `/assets/:id` | S, R (referenced) | bytes, with `Range` |
 | POST | `/assets/:id/describe` | S | describe an image again |
+| POST | `/assets/:id/retain`, `/assets/:id/release` | R (own app), S (own temporary attachment reference only for release) | retain an accessible asset for the app, or release only the caller's app/temporary reference; never delete another owner's reference |
 | GET | `/roots/:handle/file?path=` | R (own app) | ranged read of a file inside a granted root, for large files |
 | **Asks and suggestions** | | | |
 | GET | `/asks` | S | open asks |
@@ -386,7 +510,7 @@ closed list in `session.ts` (`unauthorized`, `scope`,
 | POST | `/grants` | S | add `{ principal, right, subject, label }`; the caller is the channel, the grantee is the body |
 | POST | `/grants/revoke` | S | revoke |
 | GET, PUT | `/levels` | S | levels |
-| POST | `/tokens` | S | `{ app, view?, host? }` → a realm or view token |
+| POST | `/tokens` | S | `{ app, view?, host?, instance }` → a realm or view token, bound to the calling surface and registered UI instance |
 | **Models and jobs** | | | |
 | GET | `/models` | S, R (own app's choices) | cards, roles, per-app choices |
 | GET | `/models/device` | S | this device's library and tiers (relays hearthd `/control/models`) |
@@ -417,11 +541,14 @@ closed list in `session.ts` (`unauthorized`, `scope`,
 | POST | `/terminals` | S | open |
 | all | `/terminals/:id…` | S, bound to the holder on every route | as today, with a keepalive and a queue bound |
 | **Documents** | | | |
-| GET | `/apps/:id/ui/*`, `/ui/*`, `/realm/:id`, `/views/:app/:view`, `/artifacts/:id` | pre-auth by unguessable id or by realm | documents; artifacts are served with `Content-Security-Policy: sandbox allow-scripts`; realm and view `connect-src` is `'self'`; a `Host` allowlist on every route |
+| GET | `/apps/:id/ui/*`, `/ui/*`, `/realm/:id`, `/views/:app/:view`, `/artifacts/:id` | pre-auth by unguessable id or by realm | documents; artifacts are served with `Content-Security-Policy: sandbox allow-scripts`; realm `connect-src` is `'self'`; view resources follow section 6's MCP Apps CSP; a `Host` allowlist on every route |
 
-A client verifies the daemon before it sends the token: `/hello` answers an
-HMAC of a client nonce keyed by the token, so a port reused by another process
-gets nothing (**critique**, discovery).
+A local client verifies the daemon before it sends the bootstrap token:
+`/hello` answers an HMAC of a client nonce keyed by that token, so a port
+reused by another process gets nothing (**critique**, discovery). It then
+registers its attachment and uses only that attachment's token for ordinary
+routes. The typed client renews the attachment while active and detaches on
+close; the lease handles a crashed client.
 
 ## 5. The app channel (`channel.ts`)
 
@@ -436,14 +563,15 @@ Every method a backend may call, with the namespace it needs from `uses`
 | `roots.list`, `roots.request { purpose, shape }` | roots | mounts; `request` raises the `root` card |
 | `fs.read { root, path, offset?, limit? }`, `fs.list`, `fs.write`, `fs.edit`, `fs.export { asset, root, path }` | roots | inside mounts only; writes only on read-write mounts |
 | `assets.get { id, range? }`, `assets.put { bytes, mediaType, name? }`, `assets.import { root, path }` | — | assets; `import` copies a file from a mount into the store in the core, hashed and deduplicated, without moving bytes over the channel; it counts against the budget, so multi-gigabyte media stays in mounts and only results are imported |
+| `assets.retain { id }`, `assets.release { id }` | — | add/drop only this app's persistent reference; retain requires existing access; release does not remove the blob while another owner references it |
 | `net.fetch { url, init }` | (`environment.network`) | executed by the core relay; a host outside the list is refused with the host named |
-| `net.connect { host, port, tls }`, `net.write { conn, bytes }`, `net.close { conn }` | (`environment.network`) | a TCP or TLS stream relayed by the core; data arrives as `{hs:'event', name:'net.data'}`; the same allowlist |
+| `net.connect { host, port, tls }`, `net.startTls { conn }`, `net.write { conn, bytes }`, `net.close { conn }` | (`environment.network`) | a TCP or TLS stream relayed by the core; `startTls` upgrades that existing TCP connection; data and lifecycle events as specified below; the same allowlist |
 | `oauth.login { issuer, scopes, resource? }` | oauth | the connector relay reused for the app's own service; the issuer host must be in `network`; the token lands in the app's secrets |
 | `exec.run { argv, cwd: { root, path }, wall? }`, `exec.wait`, `exec.cancel` | exec | a sandboxed run in the app's environment; refused when `children` is not enforced; `argv[0]` resolves on the fence's PATH; output as content, spilled to an asset; progress as `{hs:'event', name:'exec.output'}` |
 | `surface.command { op, args }` | surface | a tab command on the session's executor surface, allowed only inside a body whose tool is declared `outbound`; the `SurfaceResult` comes back with the page's origin and authentication |
-| `models.complete { messages, tools?, format?, sampling?, reasoning?, stream }` | — | a streaming completion on the app's chosen card or the chat role; `format` asks for JSON against a schema and is sent to the runtime, which refuses with the reason where it does not support it; chunks arrive as `models.delta` events; counted against the app's budget |
+| `models.complete { messages, tools?, format?, sampling?, reasoning?, stream }` | — | a streaming completion on the app's chosen card or the chat role; `format` asks for JSON against a schema and is sent to the runtime, which refuses with the reason where it does not support it; chunks arrive as `models.delta` events; session-context calls share its budget, standalone calls are attributed to the app |
 | `jobs.submit { kind, input }`, `jobs.get`, `jobs.cancel` | — | jobs on the app's card of that kind; progress as `job.progress` events |
-| `sessions.list`, `sessions.open`, `sessions.create { app?, agent?, project?, message?, title? }`, `sessions.send { id, event }`, `sessions.spawn { app?, agent?, title?, message }`, `sessions.wait` | sessions; `spawn` needs sessions.spawn; `create` with another `app` needs sessions.create and the grant covering that app; `wait` needs either | `send` posts `origin: 'app'` and is allowed only into the app's own sessions and sessions it created elsewhere, never into another app's other conversations; `create` makes a top-level session of the app's own agent (a mail arrived) or, with a grant, in another app (Schedules starting an Ash conversation); the session records `startedBy` and its first message is `origin: 'app'` |
+| `sessions.list`, `sessions.open`, `sessions.create { app?, agent?, project?, message?, title? }`, `sessions.send { id, event }`, `sessions.spawn { app?, agent?, title?, message, context? }`, `sessions.wait` | sessions; `spawn` needs sessions.spawn; `create` with another `app` needs sessions.create and the grant covering that app; `wait` needs either | `send` posts `origin: 'app'` and is allowed only into the app's own sessions and sessions it created elsewhere; list/open/wait also cover those created sessions for recovery; `create` starts a separate top-level authority/budget scope and records `startedBy`; `spawn` requires a live parent call context, inherits its authority scope and shared budget, and records `spawnedBy` |
 | `store.get`, `store.set`, `store.delete` | — | the app's key-value store, shared with the realm's `storage.remote` |
 | `secrets.get`, `secrets.set` | secrets | the second keychain service, `app:<id>/<name>` |
 | `ask { kind, session?, facts }` | (`contributes.asks`) | `AskAnswer`; drawn as an app ask, no grant |
@@ -461,8 +589,29 @@ Core to app: `activate { app, version, api, mounts, environment }`,
 (a private call from the app's own realm), `reader.invoke`,
 `event { name, data }` (`connector.changed`, `session.deleted`,
 `session.finished` for a session this app started elsewhere, `root.changed`,
-`net.data`, `exec.output`, `models.delta`, `job.progress`, `surface.result`),
+`net.data`, `net.end`, `net.error`, `net.closed`, `exec.output`, `models.delta`, `job.progress`, `surface.result`),
 `dispose { reason }`.
+
+### Relayed sockets
+
+`net.connect` returns `{ conn, state: 'plain' | 'tls' }` after connection or
+verified TLS handshake. Handles belong to the opening app/host instance;
+core pins the checked destination and verifies the original hostname or IP.
+
+`net.startTls` upgrades an open plain socket after the app's protocol exchange:
+drain prior writes, pause plain delivery, wrap the same socket with
+[Node TLS](https://nodejs.org/api/tls.html#tlsconnectoptions-callback), then
+return `{ conn, state: 'tls' }` after verification. Refuse writes during
+upgrade, repeated upgrades and foreign handles. Failure closes the socket;
+no redial, destination change or plain continuation. Protocol parsing stays
+in the app.
+
+`net.write` awaits backpressure; bounded relay queues pause reads while the
+channel drains. Events are ordered `net.data { conn, bytes }`, EOF
+`net.end { conn }`, failure `net.error { conn, code, message }`, then exactly
+one `net.closed { conn }`. Bytes have no message boundaries. Close is
+idempotent; host death, disable, revoke and shutdown close handles. Restart
+restores no sockets and replays no protocol.
 
 A backend exports its bodies; there is no registration call:
 
@@ -497,7 +646,7 @@ the daemon with the realm token:
 | `invoke(method, params)` | `POST /apps/:id/invoke` |
 | `sessions.list/open/create/send/entries/leaf/fork` | the R-scoped session routes |
 | `events(listener)` | the filtered stream |
-| `assets.get/put`, `files.read(root, path, range)` | `/assets…`, `/roots/:handle/file` |
+| `assets.get/put/retain/release`, `files.read(root, path, range)` | `/assets…`, `/roots/:handle/file` |
 | `roots.list`, `roots.request` | `GET /grants` (R); `request` opens the shell's picker, and the pick is the person's act on a surface that adds the grant |
 | `models.complete`, `jobs.*` | the R-scoped model routes |
 | `capabilities.call(name, input)` | `POST /capabilities/:app/:name/call` with this app as the caller |
@@ -510,13 +659,43 @@ A realm has no `localhost` network of its own: its CSP `connect-src` is
 `'self'` (the daemon), so every outbound request goes through the backend's
 relay.
 
-A **view** gets a smaller bridge, the MCP Apps shape: `ui/initialize`,
-`ui/render`, `ui/resize`, `ui/appearance` from the host; `ui/ready`,
-`ui/size`, `ui/call { name, input }`, `ui/open`, `ui/message { text }` from
-the view. A view's `ui/call` runs as principal `view:<host>/<app>` with the
-chain `[host app, view app]`, origin `view`, at the stricter level; a
-mutating or outbound call needs user activation inside the view. A view has
-no session routes.
+### Views
+
+Use [MCP Apps 2026-01-26](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx)
+and `@modelcontextprotocol/ext-apps`: `App` in the view, `AppBridge` in the
+trusted host, SDK protocol types. Adapt to the existing capability router;
+local apps need no separately listening MCP server. Realm and fork APIs stay
+Hearthscale's. Placement and sandboxing are in `04-apps.md`, section 5.
+
+Each declared view becomes `ui://<app>/<view>`, MIME
+`text/html;profile=mcp-app`, built from its packaged entry and shared UI assets.
+A tool's `view` maps to `_meta.ui.resourceUri`; offered tools include `app` in
+`_meta.ui.visibility`. Returned views must match the tool declaration.
+Private tools stay private; a missing view leaves content and a named error.
+
+| Method | Hearthscale policy |
+|---|---|
+| `ui/initialize`, `ui/notifications/initialized` | view initiates; only then send SDK input/result, cancellation and host-context notifications; incompatible versions fail visibly |
+| `tools/call` | provider's offered tools, principal `view:<host>/<app>`, origin `view`, chain `[host app, view app]`; current schema, pins and ladder; mutating/outbound needs activation in the view |
+| `resources/read` | provider's declared views and assets delivered in this instance's input/results, subject to the normal asset read check |
+| `ui/message` | draft text in the composer for the person to submit; refuse unsupported content |
+| `ui/open-link` | `https:` with user activation; session navigation stays in the shell |
+| `ui/notifications/size-changed`, `ui/request-display-mode` | shell bounds; manifest `panel` maps to MCP `inline`, `fullscreen` to its standard mode; theme/dimensions from `packages/ui` |
+| `ui/resource-teardown` | bounded wait, then remove the frame and revoke the instance |
+
+Advertise only supported SDK capabilities. Views have no realm/session API,
+Node or token; CSP allows packaged resources and authorised media, denies
+external connections and nested frames, and refuses unmet resource policies.
+Network work goes through gated tools.
+
+The result adapter maps text to MCP text, JSON to `structuredContent.items`,
+assets to `hearthscale-asset://<id>` resource links with media types, and links
+to MCP resource links; preserve `isError`. Asset reads return MCP text/blob
+content, renderable through a blob URL under the resource CSP. View calls
+record `call.*` and an `app.entry` in the owning session, without a `turnId`,
+model turn or unmatched `tool.result`. Opening a view never reruns its tool.
+SDK references: [App](https://apps.extensions.modelcontextprotocol.io/api/classes/app.App.html),
+[AppBridge](https://apps.extensions.modelcontextprotocol.io/api/classes/app-bridge.AppBridge.html).
 
 ## 7. The client package (`packages/client`)
 

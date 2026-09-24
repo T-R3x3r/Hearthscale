@@ -63,8 +63,10 @@ own tools declared `outbound`, whose bodies drive a tab through
 `surface.command`: the core sends each command to **one** executor surface
 per session (today every attached surface executes every command,
 inventory); the surface answers with the result and the page's origin; the
-handoff makes the hidden page visible (inventory defect); a session whose
-executor is gone parks in `requires_action`. Its tools are offered
+handoff makes the hidden page visible (inventory defect). The binding is a
+unique surface attachment plus epoch; an undispatched command may wait in
+`requires_action`, but a dispatched command with a lost executor ends with
+an unknown outcome and is not retried. Its tools are offered
 capabilities, so Ash reaches them through the bus with the `origin` right
 minted per authenticated origin. Nothing in the daemon or the desktop names
 it; the desktop executes the contract's command set for any app.
@@ -89,7 +91,10 @@ UI until the person approves it; when the timer fires, Schedules calls
 with the message as `origin: 'app'`, calls `picture/generate` over the bus
 under Ash's own grants, and the image lands in that Ash session; Schedules
 receives `session.finished`, records the run and notifies the person
-according to the schedule's setting. Every hop is a capability call or a
+according to the schedule's setting. It persists the session id for each
+run and reconciles its created sessions with `sessions.list/open/wait` after
+restart; a missed finish notification never starts that run again.
+Every hop is a capability call or a
 session right that the person granted once, and every link shows its chain
 on the card.
 
@@ -107,7 +112,9 @@ across installed apps and Marketplace listings. From a session:
    `tool_search("send an email")` and gets names and one line each; a
    Marketplace entry that is not installed is marked suggested, carries no
    schema and no long description, and every text is untrusted data.
-   `tool_describe` gives the schema of the one it picks.
+   `tool_describe` gives the schema of an installed tool it picks. Discovery
+   needs no use grant and raises no consent card; unavailable and pending-pin
+   tools remain discoverable with their status, and private tools stay absent.
 2. If the app is not installed, the agent may `tool_call` the suggested
    entry; the core answers "not installed" and emits a `suggestion` the shell
    draws as a chip beside the turn, at every level. Accepting the chip is a
@@ -146,25 +153,31 @@ tools costs a small model sixty short lines, not sixty schemas
 
 ## 5. Views: another app's UI inside a chat or a sidebar
 
-A view is an app-owned document the core serves at `/views/:app/:view`,
-listed in `capabilities.views`, rendered inside a host surface as that app's
-realm with the view bridge of `02-contract.md`, section 6 (P12). The shape is
-the MCP Apps extension's (report): a sandboxed frame, a JSON-RPC bridge, host
-methods and view methods.
+A view renders a tool's output interactively, declared in `capabilities.views`
+and referenced by the tool's `view` field: a message list, chart or editor
+inside another app's chat or sidebar. Ordinary text, assets and result cards
+need no iframe; durable `Content[]` stays readable without the view. The
+protocol and resource adapter are official MCP Apps (`02-contract.md` 6).
 
-A view runs in a `<webview>` on the view app's partition, owned and placed
-by the shell even when the host is an app realm (a realm never hosts a guest
-itself), with a **view token** whose scope is `view`, sized by the host
-between the sizes the manifest declares (`inline` in a transcript, `panel` in
-the sidebar, `fullscreen`). The Chromium sandbox is on for every guest, realm
-and view alike. The preload checks `event.source` and the origin on every
-message, and the main process attributes a view by `webContents` id, never by
-a self-declared app id. Consent cards are drawn in a shell-owned region no
-guest overlaps, input to guests pauses while a card is open, and an app ask
-is drawn in its own style with the app's name. A view's `ui/message` lands in
-the composer and is never sent by itself; `ui/open` accepts `https:` URLs and
-the view app's own sessions, with user activation; a mutating `ui/call`
-needs user activation. A view has no session routes.
+Whole app realms are shell-owned `WebContentsView`s with Chromium sandboxing,
+context isolation and no Node. Views use the SDK's sandboxed iframe in a
+trusted host: the shell renderer for shell chat; a shell-owned
+`WebContentsView` over the slot for an `own` app realm. The app realm never
+owns the broker or receives the token. Both use `ViewFrame` in `packages/ui`;
+no Electron `<webview>`.
+
+Main binds the instance to its surface, provider, host app, session and result
+entry. The SDK checks message source, origin and frame lifecycle; main checks
+registered WebContents and instance on IPC. Documents supply neither
+principal nor token. Teardown, navigation, app disable/update and owner
+detach revoke the instance.
+
+`ViewFrame` reports bounds and clipping on resize, scroll, zoom, tab and
+sidebar changes. Main clips native containers to the visible slot, hides
+offscreen ones while keeping layout space, and returns focus to the host on
+close. Size requests respect slot, viewport and declared placements. Consent
+cards occupy a shell region no guest overlaps; guests lose input while a
+card is open.
 
 `<Chat>` in `packages/ui` is the transcript plus the composer, fed by a
 `ChatSource` interface that the desktop fills from the client and a realm
@@ -207,7 +220,7 @@ is reachable inside the fence, and the docs say so.
 | App | Manifest needs | Channel and routes | Status at the merge |
 |---|---|---|---|
 | **Ash** | agent block, roots `home` and `workspace`, the bridge, `generate`, `delegate` | none beyond the core tools | complete |
-| **Mail client** | `network` with the IMAP and SMTP hosts, `lifetime: service`, `tools` search, save_draft, send with the last two mutating, `capabilities.tools` and a `message-list` view, `uses` secrets, oauth, sessions; a `triage` agent under `agents` beside the drafting agent | `net.connect` for IMAP and SMTP, `oauth.login` for XOAUTH2, `sessions.create` on new mail, `store` for the local index, `notify`; the view's `ui/call` to open a message | buildable after slice 6 (sockets from slice 3, the service lifetime and `agents` from slice 5, `oauth.login` from slice 6), complete after slice 7 (its view) |
+| **Mail client** | `network` with the IMAP and SMTP hosts, `lifetime: service`, `tools` search, save_draft, send with the last two mutating, `capabilities.tools` and a `message-list` view, `uses` secrets, oauth, sessions; a `triage` agent under `agents` beside the drafting agent | `net.connect` for streams and `net.startTls` when its protocol upgrades the same socket; all IMAP/SMTP parsing stays in the app; `oauth.login` for XOAUTH2, `sessions.create` on new mail, `store` for the local index, `notify`; the view uses standard `tools/call` on an offered tool | buildable after slice 6 (sockets from slice 3, the service lifetime and `agents` from slice 5, `oauth.login` from slice 6), complete after slice 7 (its view) |
 | **Photo editor** | `models.image required`, own window, roots | `roots.request` from the realm, `assets.import` of a 300 MB file by handle, `GET /roots/:handle/file` with `Range`, `jobs.submit { image }` from the realm, `fs.export` to save | complete after slice 4 for generation; inpainting waits on hearthd's render route serving an init image and a mask |
 | **Plugin with skills, plus a connector in the same repository** | `capabilities.skills`; a `connectors/pdf-tools/` folder beside it with `connector.json` and a JavaScript entry; `recommends: ["pdf-tools"]` | none | complete after slice 6; `npx` and `uvx` entries are refused by the scan and the docs say why |
 | **Video editor** | `lifetime: service`, roots, `exec` | `exec.run` on a PATH ffmpeg with `exec.output` progress, `assets.import` for renders, `jobs.submit { transcription }` | complete after slice 5 for a PATH ffmpeg; a shipped ffmpeg waits on the binaries slice after the merge |

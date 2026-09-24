@@ -39,12 +39,14 @@ Owns principals, scopes, tokens, grants, levels and the authority log.
 - `principals.ts`: `PrincipalRef`, `Scope`, `CallContext`, the middleware that
   derives the principal from the channel and refuses with `403 scope`
   before any handler runs.
-- `tokens.ts`: the surface token in the keychain; realm and view tokens in
-  memory per window and boot.
+- `tokens.ts`: the keychain bootstrap token and per-boot attachment, realm
+  and view tokens; registration and lifetimes follow `01-architecture.md` 4.1.
 - `grants.ts`: carried over from `grants.ts` with atomic writes (temp file and
   rename), pins, the mount refusals of `01-architecture.md` 4.4, and a parse
   failure that stops the boot with the path instead of loading as empty
   (today every state file loads as empty and is then overwritten, inventory).
+  Inherited grants resolve through `authoritySession` (4.4); decision ids
+  deduplicate grant creation during recovery.
 - `levels.ts`: carried over from `levels.ts`; the authority line uses the label
   the person read on the control.
 - `log.ts`: the authority log with a reader; every act records the answering
@@ -93,11 +95,12 @@ per-app relay and sandboxed runs.
   violation is refused with the reason and never widens the policy (today
   the level approves every violation, inventory); a violation card's yes is a
   surface act that adds the folder to the app's grants.
-- `relay.ts`: one credentialed loopback proxy per environment for `net.fetch`
-  and `net.connect`; the allowlist from the manifest plus hosts the person
-  added; loopback, link-local and private targets refused after DNS
+- `relay.ts`: one credentialed loopback proxy per environment for `net.fetch`,
+  `net.connect` and `net.startTls`; the allowlist from the manifest plus hosts
+  the person added; loopback, link-local and private targets refused after DNS
   resolution (reusing `assertPublicHost`) unless the manifest names the
-  private host, which is its own consent fact.
+  private host, which is its own consent fact. Socket ownership, TLS upgrade
+  and lifecycle follow `02-contract.md` section 5; no protocol parsers here.
 - `runs.ts`: sandboxed runs with streamed output, the 400 KB retained
   capture, the tail clipping and the spill to an asset (`shell.ts`,
   inventory), CRLF normalised before clipping, output snapshots at most every
@@ -138,6 +141,12 @@ removal drops grants, secrets and tokens; `projects.list` and `models.for`
 for another app need a `sessions.create` grant on it; the live tool list is the exported
 bodies checked against the manifest at activate.
 
+Before an app update or dev-link revision, stop admitting calls, stop affected
+turns with `app_update` (including other apps calling this provider), settle
+or interrupt pending calls, close views and stop the host before the swap.
+Record the adopted definition before the next turn; keep one executable
+version. A session whose agent was removed stays readable but refuses to run;
+the person chooses an available agent in a new session.
 `host/app-host.cjs` (rewritten, same shape): plain CommonJS, serves
 `require('@hearthscale/app')` from itself, builds `ctx` with only the
 namespaces `uses` allows, runs tool bodies under `AsyncLocalStorage` for the
@@ -149,20 +158,23 @@ exits on `disconnect`.
 
 New. Owns the capability index and the bus.
 
-- `index.ts`: builds the index from every enabled app's offered tools, views
+- `index.ts`: builds the index from every installed app's offered tools, views
   and skill folders, and from Marketplace listings' `capabilities` summary
   (id, kind, name, title, a summary clipped to 200 characters). A listing
   that is not installed is indexed as untrusted data: no description beyond
   the summary, no schema. Descriptions of installed capabilities are clipped
   to 400 characters, as connectors' are. Dev-linked apps are indexed only
-  for the developer's own machine.
+  for the developer's own machine. Public metadata includes availability
+  and is discoverable before consent; private tools and account data are
+  absent. Discovery never invokes tool code.
 - `search.ts`: the catalogue's BM25 index with stemming over the tool name,
   its source, its description and its parameter names; an exact tool name
   always matches; a query with no match answers the list of sources, never an
   empty result; five results by default, twenty-five at most; a Marketplace
-  entry that is not installed is marked suggested. The catalogue is rebuilt
-  at every prompt assembly from the tools the session may reach, and
-  re-indexed on `list_changed` and on the `connector.tools` card.
+  entry that is not installed is marked suggested. Search and describe read
+  the current catalogue, independent of execution grants. Re-index on app
+  install/update/remove and connector `list_changed`; a changed connector
+  schema may be discovered with its pending-pin status before approval.
 - `call.ts`: `tool_call` from a session: resolves the provider by the tool's
   source name,
   applies the ladder with the chain `[caller, provider]` at the stricter
@@ -178,7 +190,8 @@ New. Owns the capability index and the bus.
   the shell draws as a chip beside the turn at every level, never a card,
   with facts from the registry only. Accepting it is a surface act that runs
   the install and the enable card. The turn continues without the app.
-- `views.ts`: serves `/views/:app/:view` documents and their tokens.
+- `views.ts`: serves declared `ui://` resources, registers view instances
+  and adapts MCP Apps calls to `call.ts` (`02-contract.md` section 6).
 
 ## models/
 
@@ -219,7 +232,8 @@ reports only the pool today, the contract must say which it means (O26).
 
 Changed: cards per kind with a role per kind (P5); `complete(app, request)`
 on the app's chosen card or the chat role only, streaming and cancellable,
-over the channel and the R-scoped route, counted against a per-app budget;
+over the channel and the R-scoped route, attributed to the app and charged
+to the shared session budget when its core call context carries a session;
 `jobs.ts` implements `Job` over hearthd's render jobs for `image` and over the
 synchronous routes for `music`, `speech`, `transcription` and `embedding`;
 descriptions become `asset.described` entries with the description as an
@@ -250,8 +264,9 @@ roots and skills.
 - `store/index.ts` (carried over, `index-db.ts`): WAL, the format row, delete
   and rebuild on mismatch with the handle closed first, one transaction per
   append, pinned then rank ordering, archived and spawned hidden unless
-  asked; gains an index on `entry(session)`, the asset references table, and
-  lists every row in the reconcile.
+  asked; gains an index on `entry(session)` and lists every row in the
+  reconcile. Asset ownership lives in the separate authoritative `assets.db`;
+  rebuilding this index never changes those records.
 - `store/seq.ts` (**copied**, `seq.ts`): blocks of 1000, fsynced; an empty
   file is refused, not read as zero.
 - `store/store.ts` (carried over, `store.ts`): one writer per root; 120 s
@@ -259,13 +274,14 @@ roots and skills.
   by size; the `repair` entry once per fault; the frozen session after a failed
   append; derived title ("New session"), preview (first user text, 200
   characters), filing, rank (creation time); `leaf` as an entry; the restart
-  repair with `interrupted` results and the kept streamed part; fork copies
+  repair under the durable call/ask rules in `02-contract.md` section 2,
+  with `interrupted` results and the kept streamed part; fork copies
   `title`, `settings`, the path with remapped ids and `tailStart`, and the
   descriptions; delete through `.deleting`.
 - `state.ts`: derives `status` and `stopReason` from the log.
 - `turn.ts` (rewritten; P36). Kept from today (inventory): model resolution
   before the first token with a visible `refused` stop; `turn.started`
-  before the first token; a tool set that cannot fit the window refused
+  durably before the first token; a tool set that cannot fit the window refused
   visibly with the numbers; prompt and tool set resolved at the turn
   boundary, never mid-stream; the agent's `model.sampling` and
   `model.reasoning` sent on every call of the turn, the runtime's defaults
@@ -273,15 +289,17 @@ roots and skills.
   characters; steers drained before each model call and late ones as
   follow-up rounds; every gate decision except `silent` recorded, and a
   decision a tool body makes recorded through `run.consent` before its
-  output; a proposed call runs whatever the finish reason; calls stored only
-  when they run; a cancelled or failed stream keeps the streamed text; text
+  output; a proposed call runs whatever the finish reason; complete proposed
+  calls are persisted before gating/dispatch, including unstarted calls;
+  a cancelled or failed stream keeps the streamed text; text
   and calls in one message recorded together. Changed, after the loops of
   Claude Code, Codex, pi, Hermes, OpenClaw, OpenCode and goose (report, turn
   loop):
   - **Concurrency.** Non-mutating, non-outbound calls in one message run
     concurrently (`read`, `grep`, `find`, `tool_search`, `tool_describe`,
     an app tool or connector tool so declared); mutating or outbound calls
-    run one at a time in call order; results are recorded in call order.
+    run one at a time in call order; settlements are durable as each finishes,
+    and transcript results are projected in call order.
     Hermes's path rule applies: a batch with a writer on a path another call
     touches runs sequentially. `parallel_tool_calls` is sent as the card's
     template supports it.
@@ -295,14 +313,17 @@ roots and skills.
   - **Interrupt.** An abort keeps the streamed text, cancels the running
     tool with a result "cancelled by the person" and gives every unstarted
     call of the batch a result "skipped: interrupted" (Hermes, OpenClaw),
-    so no call is left without a result.
+    so no call is left without a result. Cancellation after dispatch does not
+    prove an external effect was undone: without an authoritative final
+    result it settles `unknown`, ends the turn and is never auto-retried.
   - **Reasoning.** Reasoning parts are kept in the log and sent back only
     where the card's template accepts them (llama.cpp's
     `supports_preserve_reasoning`), dropped otherwise, and never across a
     model change (pi, OpenCode).
   - **Tool errors.** A failing body, an unknown tool name, invalid JSON
     arguments or a schema mismatch all come back as an error result with
-    the words, and the turn continues (every harness); scalar strings are
+    the words, and the turn continues (every harness); an unknown execution
+    outcome instead stops the turn for explicit follow-up. Scalar strings are
     coerced to the schema before a refusal (pi, Hermes); arguments that end
     mid-JSON are refused, never executed (Hermes, OpenClaw).
   - **Loops.** Three consecutive calls with the same name and arguments are
@@ -320,8 +341,9 @@ roots and skills.
   answer), and a core layer describing the client's renderers so no app
   copies Ash's text. Changed, after Claude Code, Codex, pi, Hermes and
   OpenClaw (report, prompt): the system string and the `tools` array are
-  **frozen for the session**, built at session start and again only at a
-  fold, so the llama.cpp prefix is cached across every turn; everything
+  **stable between definition changes**, built at session start, at a fold,
+  and when the app/agent revision or selected model/window changes, so the
+  llama.cpp prefix is cached across ordinary turns; everything
   that changes per turn (the date when it changed, the card notice, an
   app's `turn` layers, a notice that a file or the memory changed, a
   connector or skill installed mid-session) goes into one **turn block**
@@ -342,7 +364,14 @@ roots and skills.
   untrusted block (a description, the memory index, the summary, an inlined
   file) is fenced with a per-block nonce, and the core rules say what a
   fence means. An app's `dynamic` layer is evaluated at session start and
-  at a fold; an app that needs text every turn declares a `turn` layer.
+  at each prompt rebuild; an app that needs text every turn declares a `turn` layer.
+  Hash the agent definition, static prompt/skill inputs, eager schemas and
+  model/template/window; compare before each turn and after a fold, recording
+  `session.definition` before adoption. Dev-link changes count without a
+  version bump. Model selection changes between turns; recompute window,
+  token estimate and fold thresholds, compacting or refusing if history will
+  not fit. Check provider window changes before each request. Grants stay
+  live at dispatch; changed deferred-tool pins require a fresh describe.
 - `compaction.ts` (rewritten; P35). Kept from today: the fold is an
   appended entry and the log is never rewritten; the summariser sees the
   previous summary; the recorded model and provider; the turn's own signal
@@ -420,28 +449,27 @@ roots and skills.
     through, so one result never outgrows a small window.
   All sizes are starting values from the harnesses compared and are measured
   on this machine before slice 5 is closed (O18).
-- `budget.ts`: per-session tokens and rounds from the manifest, the session's
-  `budget` entry, `user.budget` (a realm may only lower).
+- `budget.ts`: the shared ledger and atomic reservation/settlement rules in
+  `02-contract.md` section 2. `user.budget` changes limits without resetting
+  usage; a realm may only lower them.
 - `children.ts` (P38): `delegate { app?, agent?, title?, message, context? }`
-  as Claude Code, Codex and Hermes do it: the child gets its agent
-  definition, the task message and the optional context text, never the
-  parent's history; it runs in its own session with its own tools and
-  budget drawn from the parent's; only its final text comes back, marked
-  partial when its budget stopped it; children run in the background and
-  in parallel, the parent may `wait` on one or several, and a finished
-  child's answer arrives as a message in the parent's turn (Hermes, Claude
-  Code); the child's cards show in the parent's session naming the child;
-  no depth or fan-out cap of the platform's (D13); a child delegates only if
-  its own agent definition names `delegate`; and `sessions.create` in another app
-  under a `sessions.create` grant, which starts a top-level session there
-  with `startedBy` recorded, the first message as `origin: 'app'`, the
-  creator allowed to `send` and `wait`, and `session.finished` sent back to
-  the creator with the last reply.
-- `assets.ts`: the content-addressed store with references, the 256 MB per
-  session and 2 GB per root budgets refused in words, the root budget as a
-  Settings control (backlog), per-app quotas for assets outside sessions,
-  the sweep of unreferenced assets, `import` (a copy into the store) and
-  `export` by handle.
+  gives the child its agent definition, task and optional context, never the
+  parent's history. It runs in its own session with its own tools, sharing the root
+  budget and authority scope (`01-architecture.md` 4.3 and 4.4). The reviewer
+  reads original user instructions separately from the child's model context.
+  Children run in parallel; the parent may `wait` on one or several. Only
+  final text returns as a message, marked partial if the budget stopped it.
+  Permission cards appear in the root conversation. No platform depth or
+  fan-out cap (D13); a child delegates only if its definition names `delegate`.
+  Cross-app `sessions.create` requires its own grant and starts a top-level
+  session with `startedBy`, the first message as `origin: 'app'`, and `send`
+  and `wait` for the creator. `session.finished` carries the turn id and last
+  reply; reconnect reconciles through list/open/wait, never reruns the session.
+- `assets.ts`: the content-addressed store, `import` by copy and `export` by
+  handle; 256 MB per session and 2 GB per root, refused in words; the root
+  limit as a Settings control (backlog), per-app quotas outside sessions.
+  Owns the shared `assets.db`, references, `retain`/`release` and cleanup
+  order in `02-contract.md`, "Assets", using the existing SQLite dependency.
 - `roots.ts`: well-known roots (`home`, `workspace`, `project`, `memory`),
   granted folders, mounts per environment, every change under a memory root
   logged as `root.changed` with its principal by a watcher; a write to a
@@ -541,10 +569,13 @@ enter the array.
   [{ name, arguments }] })` invokes; the core validates each `arguments`
   against the described schema before the ladder sees the call and returns
   the validation words on failure.
-- **The catalogue** is rebuilt at every prompt assembly from the tools the
-  session may reach, so the bridge can never name an ungranted tool, and it
-  is re-indexed on a connector's `list_changed` and on the `connector.tools`
-  card.
+- **The catalogue** exposes public metadata before consent, including
+  availability and pending pins; Marketplace suggestions have summaries only.
+  Private tools stay absent. Search/describe never ask. Dispatch checks the
+  current schema, availability, pin and consent; a stale description returns
+  `definition.changed` and requires a fresh describe. Re-index live changes;
+  refresh the prompt listing at its next rebuild, with turn-block notices
+  between rebuilds.
 - **The ladder, the cards and the transcript** run on the underlying tool
   name, never on `tool_call`; a describe shows as a quiet row "Loaded
   tool: github.create_issue"; the harness view shows the listing's cost, the
@@ -578,6 +609,7 @@ the judge (**copied** `judge.ts` with its 144-rule table and its boot
 self-check, which stays a runtime check and not a test) frees each tree,
 and its wasm load failure stops the boot loudly as today; the reviewer runs
 on the utility card, reads only `user` and `steer` entries as authorisation,
+including the originals referenced by a delegated session's authority scope,
 sees the caller chain, and refuses commands that read the keychain, call the
 daemon's port or run `hearthscale` where no fence is enforced.
 
@@ -591,7 +623,7 @@ daemon's port or run `hearthscale` where no fence is enforced.
 | `origin` (a browser read on an authenticated origin) | card; yes mints `origin` | review | runs |
 | `sessions.spawn` (a child in another app) | card; yes mints | review | runs |
 | `terminal` | card at every level: it opens a person's shell, raised only by a surface call, never by a tool | same | same |
-| `connector.tools` (new or changed tools on reconnect) | card at every level: it widens what a connector may offer and is answered by the person from Settings, never inside a turn; until answered the new tools are absent | same | same |
+| `connector.tools` (new or changed tools on reconnect) | card at every level: it accepts a changed executable tool set from Settings, never inside a turn; pending tools remain discoverable but cannot execute until answered | same | same |
 | `connector.login` | card at every level, from Settings | same | same |
 | `app.dev` | card at every level, from the CLI | same | same |
 | `app:<id>/<kind>` | drawn as an app question in the transcript, in the app's own style, at every level; no grant; never an approval gate | same | same |
@@ -611,6 +643,10 @@ Everything else a turn raises follows the first five rows. A turn in a
 session no person started whose call needs a card while no surface is
 attached parks in `requires_action` until a surface attaches; a parked ask
 has no deadline.
+
+`GET /asks` projects durable asks, including the child's `session` and root
+`displaySession`; persistence, competing answers and recovery follow
+`02-contract.md` section 2.
 
 ## connectors/
 
@@ -686,12 +722,12 @@ suggestion.
 New. An app's tool body may drive a tab on the session's executor surface
 through `surface.command { op, args }` with a fixed command set in the
 contract (`open`, `navigate`, `evaluate`, `screenshot`, `show`, `close`); the
-core routes the command to **one** executor surface per session as a
-`surface.command` frame and accepts the answer only from that surface. The
-answer carries the page's origin and whether it was authenticated, which the
-body places in the tool result's `origins`. A body whose tool is not
-declared `outbound` cannot call it. A session whose executor is gone parks
-in `requires_action`. Nothing here names an app.
+core routes it to the session's executor attachment and accepts only that
+holder's answer. The answer carries the page's origin and whether it was
+authenticated, which the body places in the tool result's `origins`. A body
+whose tool is not declared `outbound` cannot call it. Command persistence,
+epochs, deduplication and interrupted outcomes follow `02-contract.md`
+section 2, "Surface commands" and "Calls and recovery". Nothing here names an app.
 
 ## surfaces/
 

@@ -13,13 +13,15 @@ The desktop's look is final. What changes is how it talks to the platform.
   discovery file, verifies the HMAC on `/hello`, and attaches. It supervises
   the child like the Server: a crash is shown, not hidden; quit sends
   `POST /shutdown` only for a daemon the desktop started and no other surface
-  holds. The updater's drain count sends the surface token (today it reads
+  holds. Main owns each window's attachment and tokens, following the lease
+  and reconnect rules in `01-architecture.md` 4.1.
+  The updater's drain count sends an attachment token (today it reads
   `hello.running` without one and always sees zero, **critique**).
-- The realm admission (`realms.ts`) keeps its `will-attach-webview` rules,
-  turns the Chromium sandbox on for every guest, replaces path-tagged calls
-  with a realm or view token per guest requested from the daemon, attributes
-  every bridge message by `webContents` id, and holds one filtered event
-  stream per window with `after` and resync handling.
+- Realm admission (`realms.ts`): shell-owned `WebContentsView`s and MCP Apps
+  views as in `04-apps.md` 5. Replace path-tagged calls with instance tokens
+  bound to the window attachment; attribute IPC by registered WebContents.
+  Keep one filtered event stream per window with `after` and resync; delete
+  `<webview>` admission when its last caller goes.
 - The OAuth loopback listener stays in main and calls the client package.
 - The Windows sandbox setup becomes a call to `POST /sandbox/setup`; the
   tray and the Server supervision stay. The headless browser windows and the
@@ -50,7 +52,9 @@ The desktop's look is final. What changes is how it talks to the platform.
   view shows the measured cost of every prompt layer, the listing, the
   eager and deferred tool counts and the loaded tools. A child session's
   finished answer shows in the parent as a message from the child, and the
-  subagent strip shows running children. A Memory page in Settings lists
+  subagent strip shows running children. Child permission cards appear in
+  the root conversation, naming the child, app and permission scope.
+  A Memory page in Settings lists
   the memory files for reading, editing and deleting and holds the Memory
   switch, on by default, that turns memory off for every agent (O19). Tool lines take their words from the
   tool's `title` in the manifest, so the word table keyed on the `browser_`
@@ -66,6 +70,8 @@ The desktop's look is final. What changes is how it talks to the platform.
   shell's own region wherever the person is (today only inside the chat,
   inventory), with `GET /asks` at boot and on resync so no card is lost, and
   with input to guests paused while a card is open.
+  Restore durable ask ids after restart; unknown outcomes show "Interrupted;
+  outcome unknown", with no automatic retry.
 - The event stream passes `hello.seq` as the first `after`.
 - Settings pages: Providers gains the role per kind and loses the Codex
   row and its sign-in state; the harness view shows tool costs with no
@@ -89,7 +95,9 @@ The desktop's look is final. What changes is how it talks to the platform.
   change (inventory defect).
 - The browser driver becomes the executor of surface commands for any app:
   its op table stays, its name check and its `callApp('browser', …)` answer
-  go, one executor per session, the visible handoff.
+  go, one executor per session, the visible handoff. Main deduplicates command
+  ids and retains results per attachment/epoch (`02-contract.md`,
+  "Surface commands").
 - Onboarding reads `/models/device` for the tier models and the catalogue's
   `recommendedAtFirstRun` entries for what to offer; no app id in code.
 - The update dialog's sentence about scheduled turns goes; the stale
@@ -100,6 +108,9 @@ The desktop's look is final. What changes is how it talks to the platform.
 ## 2. The CLI
 
 `hearthscale` is one bundle with one entry, `hearthp.mjs`, in `apps/hearthp`.
+Every client command registers its own surface attachment through
+`@hearthscale/client` and detaches on completion. Long-running commands renew
+the lease; a CLI that cannot execute browser commands registers `commands: false`.
 Commands, in the window's words:
 
 | Command | Does | Runs |

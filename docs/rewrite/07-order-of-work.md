@@ -38,7 +38,8 @@ prints the new consent facts for a scratch manifest.
 
 ## Slice 1 — Ash chats headless
 
-`authority/` (the surface token, the scope middleware, the authority log and its reader), `models/` with the hearthd chat
+`authority/` (the bootstrap token, unique surface attachment ids/tokens and
+leases, the scope middleware, the authority log and its reader), `models/` with the hearthd chat
 adapter only and the chat role, `session/store`, `state.ts`, `turn.ts` with
 no tools, `prompt.ts`, `apps/` as the catalogue only (scan of `<data>/apps`,
 consent facts, the enable card, no host yet), `surfaces/` with `/hello`,
@@ -55,7 +56,9 @@ with its facts, and after the yes Ash answers a message in the real window
 with streamed text; a restart of the daemon mid-turn shows the interrupted
 reply on reload; `hearthscale doctor` prints the daemon; `hearthscale authority`
 prints the token minting and the enable; `hearthscale chat` answers on the
-chat role.
+chat role. Two windows and a CLI have distinct surface ids; reconnecting a
+window's stream preserves its id while its lease is live, and restarting the
+daemon invalidates old attachment tokens. Turn start/finish are durable.
 
 ## Slice 2 — tools, consent, assets, roots
 
@@ -65,7 +68,8 @@ app host come in slice 3); `consent/` broker, ladder, judge, reviewer, asks
 and the `/asks` routes, with the utility role added to `models/` for the
 reviewer and titles; the cards in the shell's region with `GET /asks` at
 boot, on the new `AskKind` union (the `schedule` card goes);
-`session/assets.ts` and attachments; `session/roots.ts` with `home` and
+`session/assets.ts`, the shared durable `assets.db` registry and attachments;
+`session/roots.ts` with `home` and
 `workspace`; `/fs`, `/vcs` and `/terminals` routes and the right panel on
 the client; the Permissions page on the client; Ash release 2 naming the
 file and shell tools and its roots.
@@ -84,12 +88,18 @@ it; Auto refuses a high-risk command with the
 review's reason and never asks; Full access runs it; an attached PDF is read
 by page; a written image renders in the chat; a terminal opens in a granted
 folder and a second window gets `terminal.bound` in words; the diff panel
-shows a repo under a granted root.
+shows a repo under a granted root; after restart an open card keeps its id
+and answers once across windows; a dispatched action with a lost reply stops
+as unknown without replay; a saved settlement projects once after a crash;
+a model change rebuilds the prompt and window calculation before the next
+turn; asset references survive index rebuilding, shared bytes survive until
+the last owner releases them, and a crash between file publication and
+registry commit leaves only the unregistered file eligible for cleanup.
 
 ## Slice 3 — apps and environments
 
 `env/` provider, `process.ts`, the fence's extended proof, `relay.ts`
-with `net.fetch` and `net.connect`; `apps/` review, supervisor, host RPC,
+with `net.fetch`, `net.connect` and `net.startTls`; `apps/` review, supervisor, host RPC,
 `host/app-host.cjs`, `packages/app` types; realm and view tokens, the realm
 bridge and `realms.ts` rework with the Chromium sandbox on, `/apps/:id/invoke`,
 `/apps/:id/store/:key`, the R-scoped routes; the App settings page on the
@@ -108,14 +118,21 @@ mounts, while at Auto the same violation is refused with the reason; a
 manifest with a non-empty `network` shows "unavailable" on a machine where
 the probe reports `network: false`; three crashes quarantine the app and
 Settings shows the Enable control; a realm calls its own backend through
-`invoke` and reads its store.
+`invoke` and reads its store; TLS upgrade uses the same socket, a certificate
+mismatch closes it, and EOF or host death releases the handle; a replacement
+host cannot answer or replay an interrupted call; app update stops affected
+turns with `app_update` and adopts the revision before their next turn;
+a dev-link prompt edit rebuilds the prefix without a version bump; an app's
+retained asset survives session deletion, standalone assets survive restart
+and index rebuild, and cancelled unsent uploads release their temporary
+references for cleanup.
 
 ## Slice 4 — models and jobs
 
 `models/` with every adapter carried over, cards and roles per kind,
-`complete` over the channel and the R-scoped route with the per-app budget
+`complete` over the channel and the R-scoped route with app attribution
 and `format`, `jobs.ts`, `generate`, image descriptions as `asset.described`,
-`apps/hearthp/data/model-table.json`; `identity/` (the iroh dialer and the
+provider-published model sizes/windows (O8); `identity/` (the iroh dialer and the
 account link) for paired Servers; the Providers page and onboarding's
 `/models/device`; Ash release 3 naming `generate`.
 
@@ -171,7 +188,12 @@ description; Ash writes a memory in one session and reads it in a new
 session of the same project, and the entry shows as untrusted data in the
 harness view; a user-wide root attached by the person is read-only to Ash;
 a project rename moves its folder; an `.eml` reader claims its extension and
-a promoted reader serves every app.
+a promoted reader serves every app; concurrent children reserve from one
+budget, restart/compaction do not refill it, and lost inference replies keep
+the conservative charge; children inherit existing permissions, a new session
+grant applies to siblings, once covers one call, and revocation stays live;
+the reviewer sees original user instructions outside the child's prompt;
+a service reconciles a missed finish notification without repeating the run.
 
 ## Slice 6 — connectors, the catalogue, the bus, Browser, Schedules
 
@@ -189,8 +211,8 @@ release 5 naming the bridge, installed from the local
 catalogue; the Connectors page and the Marketplace view on the client.
 
 **Check:** an http connector signs in through the relay and its tools reach
-Ash after the first-use card as listing lines, Ash finds one with
-`tool_search`, loads it with `tool_describe`, calls it, and the card names
+Ash as listing lines before any first-use grant, Ash finds one with
+`tool_search`, loads it with `tool_describe` without a popup, calls it, and the card names
 the real tool; an exact name query hits without a search; on a small card
 with a connector of sixty tools the listing degrades to names and then to
 per-source counts within its budget, and the `tools` array stays unchanged
@@ -198,7 +220,8 @@ between rounds; a stdio connector from a repository's
 `connectors/` folder installs, runs in its own environment with the
 `endpoints` it declares, and on a machine where the fence cannot run it
 shows "unavailable" with the reason; a new tool on reconnect raises the bulk
-card from Settings; Ash's install confirm offers Browser and Schedules with
+card from Settings while remaining discoverable and blocked from execution
+until accepted; Ash's install confirm offers Browser and Schedules with
 a toggle each, and a second app that recommends an installed connector
 reuses it; the Connectors page shows which apps use each one and marks the
 unused; with a scratch "mail" app installed that offers `search` and `send`,
@@ -216,21 +239,28 @@ the Schedules page; a scratch app hands Schedules a suggestion by calling
 its `suggest` capability and the suggestion waits in the Schedules page;
 the onboarding offers the entries the local catalogue marks for first run;
 the docs page's "Ask in…" button names Ash, lists both when a second chat
-app is installed, and disappears when none is.
+app is installed, and disappears when none is; only the bound executor gets
+and answers commands, reconnect deduplicates them, and transfer rejects old
+epochs; a changed schema requires a fresh describe; search hides private tools.
 
 ## Slice 7 — views
 
-`/views/:app/:view` documents and tokens, the view bridge in the realm
-preload, the shell-owned guest placement inline and in the sidebar, input
-paused under cards; the mail app's `message-list` view; `<Chat>` inside an
-`own` realm; `dev` and `pack` copy `views/`.
+`/views/:app/:view` resources and instance-bound tokens, the official
+`@modelcontextprotocol/ext-apps` SDK and resource/capability adapter, the
+trusted host with sandboxed iframes, and shell-owned WebContentsView placement
+for slots in app realms; input paused under cards; the mail app's
+`message-list` view; `<Chat>` inside an `own` realm; `dev` and `pack` copy `views/`.
 
 **Check:** the mail app's view renders inline in Ash's chat after a `search`
 call and in the sidebar as a panel; a `ui/message` from the view lands in the
-composer and is not sent; a view's `ui/call` to a mutating capability needs a
+composer and is not sent; a view's standard `tools/call` to a mutating capability needs a
 click inside the view and raises the card at Supervised; a view cannot list
 its app's sessions; an app with `main.kind: 'own'` renders the standard chat
-inside its realm and its cards are drawn by the shell above it.
+inside its realm and its cards are drawn by the shell above it; the official
+SDK handles initialization, tool input/result, theme/size and teardown;
+scroll, resize, zoom and tab switches keep views clipped below consent cards;
+restoring a view never reruns the tool; plain results need no iframe and
+unavailable views leave their content readable.
 
 ## Slice 8 — release, docs, merge
 
@@ -251,8 +281,9 @@ link resolves; the merge to `main`.
 ## Slice 9 — after the merge, in this order
 
 1. Remote surfaces: the iroh listener and pairing with the confirm as a
-   gesture in the desktop, `surface:<peer>` principals, the second desktop
-   driving sessions and answering without minting, once a second machine
+   gesture in the desktop, unique `surface:<id>` attachments bound to the
+   paired peer, the second desktop driving sessions and answering with the
+   person's full authority, once a second machine
    exists to verify on.
 2. Native binaries: the `binaries` field in the slice that runs them, after
    the verified-source pipeline builds per-target artifacts.

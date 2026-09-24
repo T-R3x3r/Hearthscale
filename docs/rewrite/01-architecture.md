@@ -106,25 +106,35 @@ channel, never from a request body:
 
 | Channel | Principal | Scope |
 |---|---|---|
-| Loopback HTTP with the surface token | `surface:local` | `surface` |
+| Loopback HTTP with an attachment token | `surface:<id>` (one id per window or CLI attachment) | `surface` |
 | Loopback HTTP with a realm token for app X | `app:X`, origin `realm` | `realm` |
 | Loopback HTTP with a view token for app X hosted by app H | `view:H/X` | `view` |
 | The app host's fork channel | `app:X` | `app` |
 | In-process work for an app (a child session, a session another app started, the reviewer) | `app:X` with the origin that started it | `app` |
-| The iroh listener (slice 9) | `surface:<peer>` | `surface` |
+| The iroh listener (slice 9), with an attachment token bound to the paired peer | `surface:<id>` (one id per attachment, with its peer recorded) | `surface` |
 
 `core` is never the principal of a tool call, a capability call or a grant
 **(critique)**; it appears only as the author of entries the core writes.
 
-The surface token lives in the keychain under the service
-`hearthscale-platform (<dataRoot>)`. App secrets live under a second service,
-`hearthscale-apps (<dataRoot>)`, so a process that can read one cannot
-necessarily read the other. Realm and view tokens are minted by `POST /tokens`
-from `surface:local`, are held in memory by the daemon and the desktop's main
-process for one window and one boot, and are revoked when the app is disabled
-or removed or the window closes. No token ever enters a document.
+The bootstrap token lives in the keychain under
+`hearthscale-platform (<dataRoot>)`; app secrets use
+`hearthscale-apps (<dataRoot>)`. After the `/hello` proof, `POST /surfaces`
+exchanges the bootstrap token for a core-minted `surface:<id>` and attachment
+token, one per window or CLI. Ordinary routes accept only attachment tokens.
+Remote attachments use the paired peer for the exchange; all have the same
+`surface` authority.
 
-What the surface token really means on the host machine: any process of the
+Tokens live in memory for one boot. A stream reconnect keeps a live
+attachment; a new window, expired lease or daemon restart gets a new id.
+Clients heartbeat every 15 s; 45 s without a request expires the lease.
+Server-sent SSE pings do not renew it. Only a live command-capable attachment
+with an event stream may execute surface commands.
+
+`POST /tokens` mints realm/view tokens bound to the attachment and UI instance,
+held by main and the daemon, never an app document. Close, expiry, unpairing,
+disable or removal revokes the affected tokens.
+
+What the bootstrap token means on the host machine: any process of the
 person's OS user that can read it holds the person's authority. The plan does not pretend otherwise. Two things keep that
 boundary honest: the fence probe proves that a fenced run cannot read the
 keychain or reach the daemon's port before the fence is reported as enforced,
@@ -162,7 +172,8 @@ never widen.** Concretely:
   drive its own app's sessions, read its own app's assets and grants, call
   its own backend, call models and jobs on its own app's cards, and call
   another app's capability with its own app as the caller. A view may call
-  only the `ui/*` bridge methods.
+  only the supported MCP Apps bridge methods, including `tools/call` and
+  `resources/read`; it has no realm or session API.
 - A capability call started by a surface (not by an agent) has the chain
   `[surface, provider]` and runs at the provider's level.
 
@@ -174,12 +185,12 @@ Every tool call, capability call, session write and job carries a
 ```
 { principal, origin: 'user' | 'steer' | 'agent' | 'app' | 'realm' | 'view',
   chain: PrincipalRef[],        // outermost first, at most three deep
-  session?, turn?, call? }
+  session?, turn?, call?, authoritySession? }
 ```
 
 Origin rules:
 
-- A message posted with the surface token is `user`; a queued message during a
+- A message posted with an attachment token is `user`; a queued message during a
   turn is `steer`. Both are the person's words. Only `user` and `steer`
   entries count as authorisation for the reviewer.
 - A message posted with a realm token is `realm`, never `user`, unless the
@@ -199,11 +210,19 @@ Origin rules:
 
 A card shows the chain in words: "Ash → Mail: send".
 
+The core sets a child's `authoritySession` to the root session and records
+`spawnedBy` with `parentLeaf`. The reviewer reads the original `user`/`steer`
+entries on that branch and applicable later ancestor steers, even after
+compaction or a branch change. The child's model receives only its task and
+optional context. App/agent text never becomes authorisation; callers cannot
+set these links. A top-level `sessions.create` has its own authority scope.
+
 ### 4.4 Grants
 
 `Grant = { principal, right, subject, label, createdAt, pin?, session?, expiresAt? }`.
-A grant with `session` belongs to that session and ends with it (an
-attachment's read). Rights are a closed union:
+A grant with `session` belongs to that session's delegation tree: existing
+and future descendants may use it during delegated work, and it ends when
+that scope is deleted or explicitly revoked. Rights are a closed union:
 
 `fs.read`, `fs.write`, `net.host`, `origin`, `connector`, `capability`
 (subject `app:<id>/<name>`), `sessions.spawn` (a child session in another
@@ -229,6 +248,18 @@ surface yes mints the per-app grant over the pinned tool set, because the
 person installed and attached that server (carried over). A grant is minted
 only by a surface call or by a surface yes on a card; Auto and Full access
 never mint (carried over, `apps.ts:1972-1998`).
+
+Children share permission scope by reference: grants and revocations apply
+to every descendant on its next check. Declared tools, environment limits
+and the strictest app level still apply. A cross-app `sessions.spawn` card
+names the target and shared reach; that reach covers only delegated work,
+not the target's other sessions, secrets, private tools or app-data. Backend
+mounts still follow the grant/mount path.
+
+Child cards appear in the root conversation with the child and chain named.
+Once covers one call; session covers the tree; always retains the principal,
+subject and pin shown. A matching shared grant closes redundant child cards
+before resuming their calls. It never suppresses Auto review.
 
 A file grant whose subject contains or equals the data root, a deny-read
 path, or a path that resolves through a link or junction outside itself is
@@ -328,6 +359,10 @@ per window with `after` and the resync rule.
 
 The session's status and its `stopReason` are derived from the log, never
 stored beside it: `idle`, `running`, `requires_action`, `terminated`.
+Turn, call, executor and ask state is durable; notifications are delivery
+hints. Dispatch is fsynced before execution. A lost executor leaves an
+unsettled dispatched action interrupted with an unknown outcome, never
+replayed. Recovery is specified in `02-contract.md`, section 2.
 
 ## 7. Protocol shapes
 
@@ -337,7 +372,7 @@ Three transports, one vocabulary:
 |---|---|---|
 | Surfaces and realms | HTTP + SSE on loopback | Resources, JSON bodies, `Bearer` token, SSE `data:` frames, one error shape `{ error, message }` |
 | Apps | The fork IPC channel today, vsock later | `{hs:'req', id, method, params}` / `{hs:'res', id, ok, value|error}` both ways, plus `{hs:'event', name, data}` from core to app; every value JSON, every file a handle, every large blob an asset id |
-| Views | `postMessage` through the realm preload, attributed by `webContents` id in the main process | The MCP Apps host and view methods (`02-contract.md`, section 6) |
+| Views | `postMessage` through a shell-owned MCP Apps host and sandboxed iframe; each view instance is bound to its owning surface | Official MCP Apps JSON-RPC and SDK (`02-contract.md`, section 6) |
 
 Rule D holds: data, not code, crosses every seam. No stream object, no
 callback, no host path. Rule N holds: every contributed id is namespaced by
@@ -361,7 +396,8 @@ apps/<id>/             installed packages
 app-data/<id>/         the app's writable root (store.json, its own files)
 roots/<app>/<scope>/   core-created roots: memory per project or user-wide
 sessions/<uuidv7>/     session.jsonl
-assets/<sha256[0:2]>/<sha256>   content-addressed assets, with a references table in index.db
+assets/<sha256[0:2]>/<sha256>   content-addressed asset bytes
+assets.db              authoritative asset metadata and ownership references, shared by all apps
 index.db  seq          the derived index and the sequence
 providers.json  connectors.json  connector-grants.json  market.json
 connectors/<id>/       a stdio connector's own folder
@@ -373,6 +409,10 @@ logs/YYYY-MM/YYYY-MM-DD.log
 vision cache, per-session key-value stores and per-session `files/` folders
 no longer exist: descriptions are assets attached to the image entry, session
 memory is a root, session files are assets.
+
+`assets.db` is authoritative and shared by all apps and windows; only
+`index.db` is rebuilt. Its two tables hold metadata and references, not file
+bytes (`02-contract.md`, "Assets").
 
 On a headless Linux with no Secret Service the daemon refuses to start and
 names the reason; there is no plaintext token file.
