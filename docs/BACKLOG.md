@@ -157,3 +157,7 @@ it is missing. Nothing here is scheduled.
 - **Paid plans, entitlements, seats and billing.** The prices are stated on
   the site; nothing charges them.
 - **Signed directory reads; linked-device expiry; an operator console.**
+- **A llama.cpp router that dies stays dead until the next load.** hearthd
+  replaces the router process only when a model is loaded; a completion on
+  a model it still lists as resident answers 502 until then, so the
+  platform's three retries end the turn visibly instead of continuing.

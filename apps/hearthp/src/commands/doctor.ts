@@ -16,6 +16,9 @@ export async function doctor(dataRoot: string): Promise<void> {
     console.log(
       `daemon ${url} · api ${hello.api} · seq ${hello.seq} · ${hello.running.length} running`,
     );
+    console.log(
+      `fence ${hello.sandbox.enforced ? 'enforced' : 'not enforced'} · keychain ${hello.sandbox.tries.keychain} · port ${hello.sandbox.tries.port} · ${hello.sandbox.status}`,
+    );
     for (const attachment of hello.attachments) {
       console.log(`attachment ${attachment.id} · commands ${attachment.commands}`);
     }

@@ -7,25 +7,50 @@
  * model call and late ones become follow-up rounds; an interrupt keeps the
  * streamed text; transient failures before any token and empty replies are
  * retried with backoff and then end the turn visibly.
+ *
+ * A round that proposes calls persists every `call.prepared` before any
+ * runs, climbs the ladder per call, writes `call.dispatched` before a body
+ * sees the call and `tool.result` before the client is told. Calls that
+ * only read run concurrently; a call that changes something runs on its
+ * own in call order, and a batch whose writer touches a path another call
+ * touches runs one at a time. Three calls in a row with one name and one
+ * set of arguments are refused. A turn the log holds open after a restart
+ * resumes at its batch when every dispatched call has a result.
  */
+import { createHash } from 'node:crypto';
 import type {
   AgentDefinition,
   AgentPart,
+  Ask,
+  CallContext,
+  Content,
   Entry,
+  HarnessView,
   Origin,
   PrincipalRef,
+  SessionRoot,
   StopReason,
+  ToolCall,
   UserPart,
   Usage,
 } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
+import type { Ladder } from '../consent/ladder.ts';
+import { reviewAction } from '../consent/reviewer.ts';
+import type { Fence } from '../env/fence.ts';
 import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
 import { ModelError } from '../models/openai.ts';
+import { ToolFailure } from '../tools/bash.ts';
+import { coreTools } from '../tools/index.ts';
+import type { CoreTool, ToolRun } from '../tools/types.ts';
+import type { AssetStore } from './assets.ts';
 import { EventBus } from './bus.ts';
+import { tokensOf } from './estimate.ts';
 import { buildPrefix, dateFact, turnBlock, type Prefix } from './prompt.ts';
+import { rootWords, type Roots } from './roots.ts';
 import { shortId } from './store/ids.ts';
-import type { SessionStore } from './store/store.ts';
+import { pathKey, type Loaded, type SessionStore } from './store/store.ts';
 import { messagesOf } from './view.ts';
 
 /** How often and how much streamed text accrues before a durable
@@ -36,6 +61,9 @@ const PART_SNAPSHOT_CHARS = 512;
 /** The backoff before a retried request, with jitter added. */
 const BACKOFF_MS = [1000, 2000, 4000];
 const MAX_RETRIES = 3;
+
+/** The same call this many times in a row is refused. */
+const LOOP_LIMIT = 3;
 
 interface Queued {
   parts: UserPart[];
@@ -54,8 +82,15 @@ export interface TurnOptions {
   apps: AppCatalogue;
   bus: EventBus;
   log: LocalLog;
+  ladder: Ladder;
+  roots: Roots;
+  assets: AssetStore;
+  fence: Fence | null;
+  denyRead: string[];
   /** `<data>/prompt`, the person's prompt files. */
   personPromptDir: string;
+  /** This daemon's boot, named as the executor of every call it runs. */
+  instanceId: string;
 }
 
 export interface StartMessage {
@@ -64,18 +99,46 @@ export interface StartMessage {
   origin: Origin;
 }
 
-/** One session's prefix, kept while its definition holds. */
+/** One session's prefix, kept while its definition and roots hold. */
 interface HeldPrefix {
-  hash: string;
   revision: string;
   model: string;
   contextTokens: number;
+  rootsKey: string;
   prefix: Prefix;
+  tools: CoreTool[];
+  roots: SessionRoot[];
 }
+
+/** A call of the running batch. */
+interface Pending {
+  callId: string;
+  name: string;
+  arguments: string;
+  args: Record<string, unknown>;
+  tool: CoreTool | null;
+  /** Why the call never runs: no such tool, arguments that do not parse,
+   *  or the same call too many times in a row. */
+  refusal?: string;
+  /** The ask the log holds open for the call, on a resumed turn. */
+  ask?: Ask;
+}
+
+type RoundOutcome = {
+  text: string;
+  reasoning: string;
+  toolCalls: ToolCall[];
+  usage?: Usage;
+  stop: Extract<Entry, { type: 'agent.message' }>['stop'];
+  error?: string;
+};
 
 export class TurnRunner {
   private readonly active = new Map<string, ActiveTurn>();
   private readonly prefixes = new Map<string, HeldPrefix>();
+  /** One chain of tree appends per session, so concurrent results each
+   *  take the leaf the previous one left. */
+  private readonly chains = new Map<string, Promise<unknown>>();
   private accepting = true;
 
   constructor(private readonly options: TurnOptions) {}
@@ -111,14 +174,24 @@ export class TurnRunner {
       { by: message.by, origin: message.origin, fsync: true },
     );
     this.emitEntry(entry);
+    this.start(sessionId, (turn) => this.run(sessionId, turn, message.origin, null));
+    return 'started';
+  }
+
+  /** Continues a turn the log holds open: its batch runs on from the
+   *  calls without a result, with the open cards kept under their ids. */
+  resume(sessionId: string, turnId: string, origin: Origin): void {
+    this.start(sessionId, (turn) => this.run(sessionId, turn, origin, turnId));
+  }
+
+  private start(sessionId: string, body: (turn: ActiveTurn) => Promise<void>): void {
     const controller = new AbortController();
     const turn: ActiveTurn = { controller, queue: [], done: Promise.resolve() };
     this.active.set(sessionId, turn);
-    turn.done = this.run(sessionId, turn, message.origin).finally(() => {
+    turn.done = body(turn).finally(() => {
       this.active.delete(sessionId);
       this.options.bus.emit({ type: 'session.changed', session: sessionId });
     });
-    return 'started';
   }
 
   /** Ends the running turn; the streamed text is kept. */
@@ -160,66 +233,145 @@ export class TurnRunner {
     );
   }
 
-  /** The prefix a session sends now, for the harness view and the turn. */
-  async prefixOf(sessionId: string): Promise<{ prefix: Prefix; card: ResolvedCard } | string> {
+  /** The prompt a session sends next, for the harness view. */
+  async harness(sessionId: string): Promise<HarnessView | string> {
     const state = await this.options.store.open(sessionId);
     if (!state) return `no session ${sessionId}`;
     const agent = this.options.apps.agentOf(state.created.app);
     if (typeof agent === 'string') return agent;
     const card = this.options.models.resolve(agent.agent, state.model);
     if (typeof card === 'string') return card;
-    const held = await this.hold(sessionId, state.created.app, agent, card);
-    return { prefix: held.prefix, card };
+    const held = await this.hold(sessionId, state, agent, card);
+    const facts = this.turnFacts(state, new Date());
+    const block = turnBlock(facts);
+    const path = await this.options.store.leafPath(sessionId);
+    const history = messagesOf(path, block).reduce(
+      (sum, m) =>
+        sum + tokensOf(typeof m.content === 'string' ? m.content : JSON.stringify(m.content)),
+      0,
+    );
+    const prompt =
+      held.prefix.layers.reduce((sum, l) => sum + l.tokens, 0) +
+      held.prefix.toolCosts.reduce((sum, t) => sum + t.tokens, 0);
+    const reserve = Math.max(1024, Math.floor(card.contextTokens * 0.15));
+    return {
+      model: card.id,
+      contextTokens: card.contextTokens,
+      ...(card.slots !== undefined && { slots: card.slots }),
+      layers: held.prefix.layers,
+      tools: held.prefix.toolCosts,
+      turnBlock: block,
+      prefixHash: held.prefix.hash,
+      estimate: { prompt, history, usable: card.contextTokens - reserve - prompt, reserve },
+      spent: { ...state.spent },
+      roots: held.roots,
+    };
   }
 
   private emitEntry(entry: Entry): void {
     this.options.bus.emit({ type: 'entry', entry });
   }
 
-  /** The prefix for a definition, rebuilt when the revision, the card or
-   *  its window differs from the one held. */
+  /** Runs one tree append after the session's previous one has settled. */
+  private chained<T>(sessionId: string, step: () => Promise<T>): Promise<T> {
+    const previous = this.chains.get(sessionId) ?? Promise.resolve();
+    const next = previous.then(step, step);
+    this.chains.set(
+      sessionId,
+      next.catch(() => {}),
+    );
+    return next;
+  }
+
+  /** The roots a session reaches now. */
+  private rootsOf(state: Loaded, agent: AgentDefinition): SessionRoot[] {
+    return this.options.roots.rootsFor(
+      state.created.app,
+      agent,
+      state.roots,
+      state.created.authoritySession,
+    );
+  }
+
+  /** The prefix for a definition, rebuilt when the revision, the card, its
+   *  window or the roots differ from the one held. */
   private async hold(
     sessionId: string,
-    appId: string,
+    state: Loaded,
     agent: { agent: AgentDefinition; version: string },
     card: ResolvedCard,
   ): Promise<HeldPrefix> {
+    const roots = this.rootsOf(state, agent.agent);
+    const tools = coreTools(agent.agent.tools ?? [], this.options.fence);
+    const rootsKey = createHash('sha256')
+      .update(JSON.stringify(roots))
+      .update(tools.map((t) => t.definition.name).join(','))
+      .digest('hex');
     const held = this.prefixes.get(sessionId);
     if (
       held &&
       held.revision === agent.version &&
       held.model === card.id &&
-      held.contextTokens === card.contextTokens
+      held.contextTokens === card.contextTokens &&
+      held.rootsKey === rootsKey
     ) {
       return held;
     }
     const prefix = await buildPrefix({
       agent: agent.agent,
-      appDir: this.options.apps.dir(appId) ?? '',
+      appDir: this.options.apps.dir(state.created.app) ?? '',
       personDir: this.options.personPromptDir,
       contextTokens: card.contextTokens,
-      tools: [],
+      tools: tools.map((t) => t.definition),
+      roots: rootWords(roots),
     });
     const fresh: HeldPrefix = {
-      hash: prefix.hash,
       revision: agent.version,
       model: card.id,
       contextTokens: card.contextTokens,
+      rootsKey,
       prefix,
+      tools,
+      roots,
     };
     this.prefixes.set(sessionId, fresh);
     return fresh;
   }
 
-  private async run(sessionId: string, turn: ActiveTurn, origin: Origin): Promise<void> {
+  /** The facts the turn block carries: the date when it changed since the
+   *  previous turn; the first turn always carries it. */
+  private turnFacts(state: Loaded, now: Date): string[] {
+    const previous = [...state.entries].reverse().find((e) => e.type === 'turn.started');
+    const facts: string[] = [];
+    if (!previous || previous.at.slice(0, 10) !== now.toISOString().slice(0, 10)) {
+      facts.push(dateFact(now));
+    }
+    return facts;
+  }
+
+  private async run(
+    sessionId: string,
+    turn: ActiveTurn,
+    origin: Origin,
+    resumeTurn: string | null,
+  ): Promise<void> {
     const { store, models, apps, log } = this.options;
     const by: PrincipalRef = { kind: 'core' };
     const signal = turn.controller.signal;
-    const turnId = shortId();
+    const turnId = resumeTurn ?? shortId();
     const state = await store.open(sessionId);
     if (!state) return;
     const appId = state.created.app;
 
+    const finish = async (stopReason: StopReason): Promise<void> => {
+      this.emitEntry(
+        await store.append(
+          sessionId,
+          { type: 'turn.finished', turn: turnId, stopReason },
+          { by, origin, fsync: true },
+        ),
+      );
+    };
     const refuse = async (error: string): Promise<void> => {
       const leaf = await store.leaf(sessionId);
       this.emitEntry(
@@ -238,13 +390,7 @@ export class TurnRunner {
           { by, origin },
         ),
       );
-      this.emitEntry(
-        await store.append(
-          sessionId,
-          { type: 'turn.finished', turn: turnId, stopReason: 'refused' },
-          { by, origin, fsync: true },
-        ),
-      );
+      await finish('refused');
     };
 
     const agent = apps.agentOf(appId);
@@ -254,7 +400,7 @@ export class TurnRunner {
 
     // The definition the turn runs under is recorded before the turn that
     // uses it, so a fold or a restart rebuilds the same prefix.
-    const held = await this.hold(sessionId, appId, agent, card);
+    let held = await this.hold(sessionId, state, agent, card);
     const definition = state.definition;
     if (
       !definition ||
@@ -278,42 +424,87 @@ export class TurnRunner {
       );
     }
 
-    // The turn block carries the date when it changed since the previous
-    // turn; the first turn always carries it.
-    const previous = [...state.entries].reverse().find((e) => e.type === 'turn.started');
-    const now = new Date();
-    const facts: string[] = [];
-    if (!previous || previous.at.slice(0, 10) !== now.toISOString().slice(0, 10))
-      facts.push(dateFact(now));
+    const facts = this.turnFacts(state, new Date());
+    let batch: Pending[] | null = null;
+    if (resumeTurn === null) {
+      this.emitEntry(
+        await store.append(
+          sessionId,
+          {
+            type: 'turn.started',
+            turn: turnId,
+            model: card.id,
+            provider: card.provider,
+            location: card.location,
+            revision: held.revision,
+          },
+          { by, origin, fsync: true },
+        ),
+      );
+    } else {
+      batch = this.openBatch(state, turnId, held.tools);
+    }
 
-    this.emitEntry(
-      await store.append(
-        sessionId,
-        {
-          type: 'turn.started',
-          turn: turnId,
-          model: card.id,
-          provider: card.provider,
-          location: card.location,
-          revision: held.revision,
-        },
-        { by, origin, fsync: true },
-      ),
-    );
-
+    // Paths read by this turn's calls before their results are durable.
+    const turnRead = new Set<string>();
     let stopReason: StopReason = 'end_turn';
+    let recent: string[] = [];
     try {
       for (;;) {
-        await this.drainSteers(sessionId, turn, origin);
+        if (batch && batch.length > 0) {
+          const outcome = await this.runBatch(
+            sessionId,
+            turnId,
+            appId,
+            state,
+            held,
+            batch,
+            turnRead,
+            origin,
+            signal,
+          );
+          batch = null;
+          if (outcome === 'cancelled') {
+            stopReason = 'cancelled';
+            break;
+          }
+        }
+        batch = null;
+        if (signal.aborted) {
+          stopReason = 'cancelled';
+          break;
+        }
+        await this.drainSteers(sessionId, turn);
+        const over = this.overBudget(state);
+        if (over) {
+          this.emitEntry(
+            await store.append(
+              sessionId,
+              {
+                type: 'budget.reached',
+                parent: await store.leaf(sessionId),
+                turn: turnId,
+                what: over,
+              },
+              { by, origin },
+            ),
+          );
+          stopReason = 'budget';
+          break;
+        }
+        // Roots granted mid-turn change the prefix for the next round.
+        held = await this.hold(sessionId, state, agent, card);
         const path = await store.leafPath(sessionId);
         const messages = messagesOf(path, turnBlock(facts));
         const request = {
           messages: [{ role: 'system' as const, content: held.prefix.system }, ...messages],
+          ...(held.prefix.tools.length > 0 && { tools: held.prefix.tools }),
           ...(agent.agent.model.sampling && { sampling: agent.agent.model.sampling }),
           ...(agent.agent.model.reasoning && { reasoning: agent.agent.model.reasoning }),
         };
 
         const outcome = await this.round(sessionId, turnId, card, request, signal);
+        const toolCalls = outcome.toolCalls.map((call) => ({ ...call, id: shortId() }));
         const leaf = await store.leaf(sessionId);
         const parts: AgentPart[] = [];
         if (outcome.reasoning) parts.push({ kind: 'reasoning', text: outcome.reasoning });
@@ -326,6 +517,7 @@ export class TurnRunner {
               parent: leaf,
               turn: turnId,
               parts,
+              ...(toolCalls.length > 0 && { toolCalls }),
               ...(outcome.usage && { usage: outcome.usage }),
               stop: outcome.stop,
               model: card.id,
@@ -344,6 +536,69 @@ export class TurnRunner {
           break;
         }
         if (outcome.stop === 'length') stopReason = 'length';
+        if (toolCalls.length > 0) {
+          // Every prepared call is durable before any runs. A call that
+          // repeats an earlier call of the same message is a model loop
+          // inside one reply and never runs.
+          batch = [];
+          const seen = new Set<string>();
+          for (const call of toolCalls) {
+            const key = `${call.name}\0${call.arguments}`;
+            recent = [...recent.slice(-(LOOP_LIMIT - 1)), key];
+            const looping =
+              (recent.length >= LOOP_LIMIT && recent.every((k) => k === key)) || seen.has(key);
+            seen.add(key);
+            let args: Record<string, unknown> = {};
+            let parseError: string | null = null;
+            try {
+              const parsed: unknown = call.arguments.trim() ? JSON.parse(call.arguments) : {};
+              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+                args = parsed as Record<string, unknown>;
+              else parseError = 'the arguments are not a JSON object';
+            } catch {
+              parseError = 'the arguments are not valid JSON';
+            }
+            const context: CallContext = {
+              principal: { kind: 'app', id: appId },
+              origin: 'agent',
+              chain: [{ kind: 'app', id: appId }],
+              session: sessionId,
+              turn: turnId,
+              call: call.id,
+              authoritySession: state.created.authoritySession,
+            };
+            await store.append(
+              sessionId,
+              {
+                type: 'call.prepared',
+                callId: call.id,
+                turn: turnId,
+                name: call.name,
+                arguments: call.arguments,
+                context,
+              },
+              { by, origin, fsync: true },
+            );
+            const tool = held.tools.find((t) => t.definition.name === call.name) ?? null;
+            const refusal = looping
+              ? `refused: the same call ${LOOP_LIMIT} times in a row`
+              : parseError
+                ? `refused: ${parseError}`
+                : !tool
+                  ? `refused: there is no tool named "${call.name}"`
+                  : null;
+            batch.push({
+              callId: call.id,
+              name: call.name,
+              arguments: call.arguments,
+              args,
+              tool,
+              ...(refusal && { refusal }),
+            });
+          }
+          continue;
+        }
+        recent = [];
         if (signal.aborted || turn.queue.length === 0) break;
       }
     } catch (e) {
@@ -354,18 +609,288 @@ export class TurnRunner {
         `${sessionId}: ${e instanceof Error ? e.message : String(e)}`,
       );
     }
+    await finish(stopReason);
+  }
+
+  /** Whether the session's budget stops the next request. */
+  private overBudget(state: Loaded): 'tokens' | 'rounds' | null {
+    if (state.budget.rounds !== undefined && state.spent.rounds >= state.budget.rounds)
+      return 'rounds';
+    if (state.budget.tokens !== undefined && state.spent.tokens >= state.budget.tokens)
+      return 'tokens';
+    return null;
+  }
+
+  /** The calls of a resumed turn that still need a result, with the ask
+   *  the log holds open for each. */
+  private openBatch(state: Loaded, turnId: string, tools: CoreTool[]): Pending[] {
+    const results = new Set<string>();
+    const asks = new Map<string, Ask>();
+    for (const entry of state.entries) {
+      if (entry.type === 'tool.result' && entry.turn === turnId) results.add(entry.callId);
+      if (entry.type === 'ask.opened' && entry.ask.turn === turnId && entry.ask.callId)
+        asks.set(entry.ask.callId, entry.ask);
+      if (entry.type === 'ask.closed') {
+        for (const [callId, ask] of asks) if (ask.id === entry.ask) asks.delete(callId);
+      }
+    }
+    const batch: Pending[] = [];
+    for (const entry of state.entries) {
+      if (entry.type !== 'call.prepared' || entry.turn !== turnId || results.has(entry.callId))
+        continue;
+      let args: Record<string, unknown> = {};
+      try {
+        args = JSON.parse(entry.arguments) as Record<string, unknown>;
+      } catch {
+        args = {};
+      }
+      const ask = asks.get(entry.callId);
+      batch.push({
+        callId: entry.callId,
+        name: entry.name,
+        arguments: entry.arguments,
+        args,
+        tool: tools.find((t) => t.definition.name === entry.name) ?? null,
+        ...(ask && { ask }),
+      });
+    }
+    return batch;
+  }
+
+  /** Runs one batch: the readers together, the writers one at a time in
+   *  call order, all of them one at a time when a writer's path is one
+   *  another call touches. Answers `cancelled` when the turn was aborted
+   *  before every call settled. */
+  private async runBatch(
+    sessionId: string,
+    turnId: string,
+    appId: string,
+    state: Loaded,
+    held: HeldPrefix,
+    batch: Pending[],
+    turnRead: Set<string>,
+    origin: Origin,
+    signal: AbortSignal,
+  ): Promise<'settled' | 'cancelled'> {
+    const roots = held.roots;
+    const targetOf = (call: Pending): string | null => {
+      if (!call.tool) return null;
+      try {
+        const target = call.tool.target(call.args, roots);
+        if (!target || typeof target === 'string') return null;
+        return pathKey('outside' in target ? target.outside : target.path);
+      } catch {
+        // Arguments the tool refuses name no path; the ladder answers them.
+        return null;
+      }
+    };
+    const paths = batch.map(targetOf);
+    const isWriter = (call: Pending) =>
+      call.tool === null || call.tool.mutating || call.tool.outbound;
+    const conflicts = batch.some(
+      (call, i) =>
+        isWriter(call) && paths[i] !== null && paths.some((p, k) => k !== i && p === paths[i]),
+    );
+    const settle = (call: Pending) =>
+      this.runCall(sessionId, turnId, appId, state, roots, call, turnRead, origin, signal);
+    if (conflicts) {
+      for (const call of batch) await settle(call);
+    } else {
+      const readers = batch.filter((c) => !isWriter(c));
+      const writers = batch.filter((c) => isWriter(c));
+      await Promise.all(readers.map(settle));
+      for (const call of writers) await settle(call);
+    }
+    return signal.aborted ? 'cancelled' : 'settled';
+  }
+
+  /** One call: the ladder, the decision entry, the dispatch, the body and
+   *  its result, each durable before the next step. */
+  private async runCall(
+    sessionId: string,
+    turnId: string,
+    appId: string,
+    state: Loaded,
+    roots: SessionRoot[],
+    call: Pending,
+    turnRead: Set<string>,
+    origin: Origin,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const { store, ladder } = this.options;
+    const by: PrincipalRef = { kind: 'core' };
+    const result = (
+      content: Content[],
+      isError: boolean,
+      outcome: Extract<Entry, { type: 'tool.result' }>['outcome'],
+      extra: { wrote?: string[]; read?: string[] } = {},
+    ) =>
+      this.chained(sessionId, async () => {
+        this.emitEntry(
+          await store.append(
+            sessionId,
+            {
+              type: 'tool.result',
+              parent: await store.leaf(sessionId),
+              turn: turnId,
+              callId: call.callId,
+              content,
+              isError,
+              outcome,
+              ...(extra.wrote?.length && { wrote: extra.wrote }),
+              ...(extra.read?.length && { read: extra.read }),
+            },
+            { by, origin, fsync: true },
+          ),
+        );
+      });
+    if (signal.aborted)
+      return result([{ kind: 'text', text: 'skipped: interrupted' }], true, 'skipped');
+    if (call.refusal || !call.tool) {
+      return result([{ kind: 'text', text: call.refusal ?? 'refused' }], true, 'failed');
+    }
+    const tool = call.tool;
+    const gate = await ladder.gate({
+      tool,
+      args: call.args,
+      argumentsText: call.arguments,
+      app: appId,
+      session: sessionId,
+      authoritySession: state.created.authoritySession,
+      turn: turnId,
+      callId: call.callId,
+      origin,
+      roots,
+      signal,
+      ...(call.ask && { restore: call.ask }),
+    });
+    if (gate.decidedBy !== 'silent') {
+      this.emitEntry(
+        await store.append(
+          sessionId,
+          {
+            type: 'consent.decision',
+            turn: turnId,
+            callId: call.callId,
+            decision: gate.run ? 'run' : 'refused',
+            decidedBy: gate.decidedBy,
+            ...(gate.review && { review: gate.review }),
+            ...(gate.ask && { ask: gate.ask }),
+            ...(gate.run && gate.grant && { grant: gate.grant }),
+            ...(!gate.run && { reason: gate.reason }),
+          },
+          { by: gate.run && gate.answeredBy ? gate.answeredBy : by, origin },
+        ),
+      );
+    }
+    if (!gate.run) return result([{ kind: 'text', text: gate.reason }], true, 'failed');
+    if (signal.aborted)
+      return result([{ kind: 'text', text: 'skipped: interrupted' }], true, 'skipped');
+
     this.emitEntry(
       await store.append(
         sessionId,
-        { type: 'turn.finished', turn: turnId, stopReason },
+        {
+          type: 'call.dispatched',
+          callId: call.callId,
+          turn: turnId,
+          executor: { principal: { kind: 'core' }, instance: this.options.instanceId },
+        },
         { by, origin, fsync: true },
       ),
     );
+    const wrote: string[] = [];
+    const read: string[] = [];
+    const cwd = await this.options.roots.ensureWorkspace(appId);
+    // A folder the ladder let through for this call joins the roots the
+    // body resolves against, under the absolute path the model named.
+    const reach = gate.outside
+      ? [
+          ...roots,
+          {
+            handle: 'outside',
+            path: gate.outside.path,
+            mode: gate.outside.mode,
+            kind: 'folder' as const,
+          },
+        ]
+      : roots;
+    const run: ToolRun = {
+      context: {
+        principal: { kind: 'app', id: appId },
+        origin: 'agent',
+        chain: [{ kind: 'app', id: appId }],
+        session: sessionId,
+        turn: turnId,
+        call: call.callId,
+        authoritySession: state.created.authoritySession,
+      },
+      roots: reach,
+      signal,
+      contextTokens: this.prefixes.get(sessionId)?.contextTokens ?? 8192,
+      denyRead: this.options.denyRead,
+      app: appId,
+      decidedBy: gate.decidedBy,
+      cwd,
+      spill: async (bytes, name, mediaType) => {
+        const asset = await this.options.assets.publish(
+          bytes,
+          mediaType,
+          { kind: 'session', id: sessionId },
+          name,
+        );
+        return { kind: 'asset', asset: asset.id, mediaType, name };
+      },
+      hasRead: (path) => state.readPaths.has(pathKey(path)) || turnRead.has(pathKey(path)),
+      markRead: (path) => {
+        turnRead.add(pathKey(path));
+        read.push(path);
+      },
+      wrote: (path) => wrote.push(path),
+      violation: async (facts) => {
+        const verdict = await ladder.violation(
+          { app: appId, session: sessionId, turn: turnId, callId: call.callId, origin, signal },
+          String(call.args.command ?? ''),
+          facts,
+        );
+        this.emitEntry(
+          await store.append(
+            sessionId,
+            {
+              type: 'consent.decision',
+              turn: turnId,
+              callId: call.callId,
+              decision: verdict.run ? 'run' : 'refused',
+              decidedBy: verdict.decidedBy,
+              ...(verdict.run && verdict.grant && { grant: verdict.grant }),
+              ...(!verdict.run && { reason: verdict.reason }),
+            },
+            { by: verdict.run && verdict.answeredBy ? verdict.answeredBy : by, origin },
+          ),
+        );
+        return verdict.run ? { allowed: true } : { allowed: false, reason: verdict.reason };
+      },
+    };
+    try {
+      const content = await tool.body(call.args, run);
+      await result(content, false, 'completed', { wrote, read });
+    } catch (e) {
+      if (signal.aborted) {
+        return result([{ kind: 'text', text: 'cancelled by the person' }], true, 'cancelled', {
+          wrote,
+          read,
+        });
+      }
+      const content: Content[] =
+        e instanceof ToolFailure
+          ? e.content
+          : [{ kind: 'text', text: e instanceof Error ? e.message : String(e) }];
+      await result(content, true, 'failed', { wrote, read });
+    }
   }
 
   /** Appends the queued steers as tree entries before a model call. */
-  private async drainSteers(sessionId: string, turn: ActiveTurn, origin: Origin): Promise<void> {
-    void origin;
+  private async drainSteers(sessionId: string, turn: ActiveTurn): Promise<void> {
     const { store } = this.options;
     for (const item of turn.queue.splice(0)) {
       const leaf = await store.leaf(sessionId);
@@ -377,6 +902,32 @@ export class TurnRunner {
         ),
       );
     }
+  }
+
+  /** One reviewer turn on the utility card, or the session's own card
+   *  when no utility role is set; the session's leaf path is the
+   *  transcript. */
+  async review(app: string, sessionId: string, action: string, signal: AbortSignal) {
+    const { models, store } = this.options;
+    const state = await store.open(sessionId);
+    if (!state) throw new Error(`no session ${sessionId}`);
+    const utility = models.models().roles.utility;
+    let card = utility ? models.usable(utility) : 'no utility role is set';
+    if (typeof card === 'string') {
+      const held = this.prefixes.get(sessionId);
+      const own = held ? models.usable(held.model) : 'no card';
+      if (typeof own === 'string') throw new Error(`no card can review: ${card}; ${own}`);
+      card = own;
+    }
+    const chosen = card;
+    return reviewAction({
+      app,
+      action,
+      entries: await store.leafPath(sessionId),
+      model: chosen.id,
+      complete: (request, s) => models.complete(chosen, request, s),
+      signal,
+    });
   }
 
   /**
@@ -391,13 +942,7 @@ export class TurnRunner {
     card: ResolvedCard,
     request: Parameters<ModelRegistry['complete']>[1],
     signal: AbortSignal,
-  ): Promise<{
-    text: string;
-    reasoning: string;
-    usage?: Usage;
-    stop: Extract<Entry, { type: 'agent.message' }>['stop'];
-    error?: string;
-  }> {
+  ): Promise<RoundOutcome> {
     const { store, models, bus } = this.options;
     let transientRetries = 0;
     let emptyRetries = 0;
@@ -423,11 +968,13 @@ export class TurnRunner {
         );
       };
       let usage: Usage | undefined;
+      let toolCalls: ToolCall[] = [];
       let stop: 'end_turn' | 'length' | 'tool_calls' = 'end_turn';
       try {
         for await (const delta of models.complete(card, request, signal)) {
           if ('done' in delta) {
             usage = delta.usage;
+            toolCalls = delta.toolCalls ?? [];
             stop =
               delta.stop === 'length'
                 ? 'length'
@@ -459,29 +1006,31 @@ export class TurnRunner {
           await snapshot();
         }
       } catch (e) {
-        if (signal.aborted) return { text, reasoning, stop: 'cancelled' };
+        if (signal.aborted) return { text, reasoning, toolCalls: [], stop: 'cancelled' };
         const error = e instanceof ModelError ? e : null;
         if (error?.transient && !text && transientRetries < MAX_RETRIES) {
           await this.backoff(transientRetries++, signal);
-          if (signal.aborted) return { text, reasoning, stop: 'cancelled' };
+          if (signal.aborted) return { text, reasoning, toolCalls: [], stop: 'cancelled' };
           continue;
         }
         return {
           text,
           reasoning,
+          toolCalls: [],
           stop: 'error',
           error: e instanceof Error ? e.message : String(e),
         };
       }
-      if (!text && !reasoning) {
+      if (!text && !reasoning && toolCalls.length === 0) {
         if (emptyRetries < MAX_RETRIES) {
           await this.backoff(emptyRetries++, signal);
-          if (signal.aborted) return { text, reasoning, stop: 'cancelled' };
+          if (signal.aborted) return { text, reasoning, toolCalls: [], stop: 'cancelled' };
           continue;
         }
         return {
           text,
           reasoning,
+          toolCalls: [],
           ...(usage && { usage }),
           stop: 'error',
           error: 'the model answered nothing four times in a row',
@@ -490,8 +1039,9 @@ export class TurnRunner {
       return {
         text,
         reasoning,
+        toolCalls: toolCalls.filter((c) => c.name),
         ...(usage && { usage }),
-        stop: stop === 'tool_calls' ? 'end_turn' : stop,
+        stop: toolCalls.length > 0 ? 'tool_calls' : stop === 'tool_calls' ? 'end_turn' : stop,
       };
     }
   }

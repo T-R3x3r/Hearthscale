@@ -7,9 +7,9 @@
  */
 import { rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import type { Budget, PrincipalRef, StopReason } from '@hearthscale/contract';
+import type { Budget, PrincipalRef, SessionRoot, StopReason } from '@hearthscale/contract';
 
-const FORMAT = 1;
+const FORMAT = 2;
 
 /** One session's row: the derived facts the list and the boot recovery
  *  read without opening the log. */
@@ -37,8 +37,12 @@ export interface SessionRow {
   rank: number;
   /** The turn with a `turn.started` and no `turn.finished`, or null. */
   openTurn: string | null;
+  /** Whether the open turn waits on a card. */
+  waiting: boolean;
   lastTurn: { id: string; stopReason: StopReason } | null;
   budget: Budget;
+  spent: { tokens: number; rounds: number };
+  roots: SessionRoot[];
 }
 
 export interface EntryRow {
@@ -110,8 +114,11 @@ export class SessionIndex {
           archived INTEGER NOT NULL,
           rank REAL NOT NULL,
           open_turn TEXT,
+          waiting INTEGER NOT NULL,
           last_turn TEXT,
-          budget TEXT NOT NULL
+          budget TEXT NOT NULL,
+          spent TEXT NOT NULL,
+          roots TEXT NOT NULL
         ) STRICT;
         CREATE INDEX session_app_order ON session (app, archived, pinned, rank);
         CREATE INDEX session_open_turn ON session (open_turn);
@@ -133,8 +140,8 @@ export class SessionIndex {
       .prepare(
         `INSERT INTO session (id, app, app_version, agent, title, preview, model, created_at, updated_at,
            entries, bytes, last_seq, leaf, forked_from, spawned_by, authority_session, started_by,
-           project, pinned, archived, rank, open_turn, last_turn, budget)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           project, pinned, archived, rank, open_turn, waiting, last_turn, budget, spent, roots)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            app = excluded.app, app_version = excluded.app_version, agent = excluded.agent,
            title = excluded.title, preview = excluded.preview, model = excluded.model,
@@ -143,7 +150,8 @@ export class SessionIndex {
            spawned_by = excluded.spawned_by, authority_session = excluded.authority_session,
            started_by = excluded.started_by, project = excluded.project, pinned = excluded.pinned,
            archived = excluded.archived, rank = excluded.rank, open_turn = excluded.open_turn,
-           last_turn = excluded.last_turn, budget = excluded.budget`,
+           waiting = excluded.waiting, last_turn = excluded.last_turn, budget = excluded.budget,
+           spent = excluded.spent, roots = excluded.roots`,
       )
       .run(
         row.id,
@@ -168,8 +176,11 @@ export class SessionIndex {
         row.archived ? 1 : 0,
         row.rank,
         row.openTurn,
+        row.waiting ? 1 : 0,
         row.lastTurn ? JSON.stringify(row.lastTurn) : null,
         JSON.stringify(row.budget),
+        JSON.stringify(row.spent),
+        JSON.stringify(row.roots),
       );
   }
 
@@ -293,9 +304,12 @@ function toRow(row: Record<string, unknown>): SessionRow {
     archived: row.archived === 1,
     rank: Number(row.rank),
     openTurn: (row.open_turn as string | null) ?? null,
+    waiting: row.waiting === 1,
     lastTurn: row.last_turn
       ? (JSON.parse(row.last_turn as string) as { id: string; stopReason: StopReason })
       : null,
     budget: JSON.parse(row.budget as string) as Budget,
+    spent: JSON.parse(row.spent as string) as { tokens: number; rounds: number },
+    roots: JSON.parse(row.roots as string) as SessionRoot[],
   };
 }

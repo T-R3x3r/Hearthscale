@@ -6,18 +6,27 @@
  */
 import type {
   AppRecord,
+  Ask,
+  AskAnswer,
   AttachedHello,
   AuthorityEntry,
   CompletionDelta,
   CompletionRequest,
   Entry,
+  Grant,
+  HarnessView,
   Hello,
+  LevelState,
   ModelKind,
   ModelsAnswer,
+  PermissionLevel,
   PlatformEvent,
+  PrincipalRef,
+  Right,
   Roles,
   Session,
   SessionEvent,
+  SessionRoot,
   SurfaceAttachment,
   UserPart,
 } from '@hearthscale/contract';
@@ -64,6 +73,32 @@ export interface Client {
     patch(id: string, body: SessionPatch): Promise<Session>;
     delete(id: string): Promise<void>;
     deleteAll(app: string): Promise<number>;
+    /** The prompt as the next turn will send it. */
+    harness(id: string): Promise<HarnessView>;
+    /** Attaches a folder the person picked to the session's roots. */
+    attachRoot(id: string, path: string, mode: SessionRoot['mode']): Promise<Session>;
+  };
+  asks: {
+    list(): Promise<Ask[]>;
+    answer(id: string, answer: AskAnswer): Promise<void>;
+  };
+  grants: {
+    list(): Promise<Grant[]>;
+    add(body: {
+      principal: PrincipalRef;
+      right: Right;
+      subject: string;
+      label?: string;
+    }): Promise<Grant>;
+    revoke(grant: Pick<Grant, 'principal' | 'right' | 'subject' | 'session'>): Promise<void>;
+  };
+  levels: {
+    get(): Promise<LevelState>;
+    set(app: string | undefined, level: PermissionLevel | null): Promise<LevelState>;
+  };
+  sandbox: {
+    /** The one elevated step on Windows. */
+    setup(): Promise<{ cancelled: boolean; status: string }>;
   };
   models: {
     list(): Promise<ModelsAnswer>;
@@ -144,6 +179,28 @@ export function connect(
       deleteAll: async (app) =>
         (await call<{ deleted: number }>('DELETE', `/sessions?app=${encodeURIComponent(app)}`))
           .deleted,
+      harness: (id) => call('GET', `/sessions/${id}/harness`),
+      attachRoot: (id, path, mode) => call('POST', `/sessions/${id}/roots`, { path, mode }),
+    },
+    asks: {
+      list: () => call('GET', '/asks'),
+      answer: async (id, answer) => {
+        await call('POST', `/asks/${id}`, answer);
+      },
+    },
+    grants: {
+      list: () => call('GET', '/grants'),
+      add: (body) => call('POST', '/grants', body),
+      revoke: async (grant) => {
+        await call('POST', '/grants/revoke', grant);
+      },
+    },
+    levels: {
+      get: () => call('GET', '/levels'),
+      set: (app, level) => call('PUT', '/levels', { ...(app && { app }), level }),
+    },
+    sandbox: {
+      setup: () => call('POST', '/sandbox/setup'),
     },
     models: {
       list: () => call('GET', '/models'),

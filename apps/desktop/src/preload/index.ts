@@ -105,6 +105,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
+  /** The OS folder picker; null when the person cancelled. */
+  pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
   /** What supervision of the Server app has to say about this device's
    *  engine. */
   serverStatus: (): Promise<ServerAppStatus> => ipcRenderer.invoke('hs:server:status'),

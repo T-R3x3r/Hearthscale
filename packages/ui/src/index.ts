@@ -35,6 +35,13 @@ export { SelectionDialog } from './SelectionDialog.js';
 
 /* The agent surface: the cards it puts in the user's way. */
 export { PermissionCard, type PermissionCardProps } from './PermissionCard.js';
+export { AskCard, TOOL_WORDS, type AskCardProps } from './AskCard.js';
+export {
+  HarnessView,
+  ContextMeter,
+  type HarnessViewProps,
+  type ContextMeterProps,
+} from './HarnessView.js';
 export { ThreadMark } from './ThreadMark.js';
 export {
   PermissionLevelControl,

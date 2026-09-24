@@ -1,15 +1,37 @@
 /**
  * The model's view of a branch: the leaf path as chat messages, with the
- * turn block on the newest user message and adjacent messages of one role
- * merged, because some chat templates refuse two in a row.
+ * turn block on the newest user message, every tool result placed after
+ * the message that proposed its call in the model's call order, and
+ * adjacent messages of one role merged, because some chat templates
+ * refuse two in a row.
  */
-import type { ChatMessage, Entry } from '@hearthscale/contract';
+import type { ChatMessage, Content, Entry } from '@hearthscale/contract';
+
+/** A result's text as the model reads it. */
+export function contentText(content: Content[]): string {
+  return content
+    .map((part) => {
+      switch (part.kind) {
+        case 'text':
+          return part.text;
+        case 'asset':
+          return `[asset ${part.asset} (${part.mediaType}${part.name ? `, ${part.name}` : ''})]`;
+        case 'json':
+          return JSON.stringify(part.json);
+        case 'resource_link':
+          return `[link ${part.uri}${part.name ? ` ${part.name}` : ''}]`;
+      }
+    })
+    .join('\n');
+}
 
 /** The messages a branch sends, oldest first. Entries with no
  *  model-facing role, and replies that carried nothing, are left out. */
 export function messagesOf(path: Entry[], turnBlock: string): ChatMessage[] {
   const messages: ChatMessage[] = [];
   let newestUser = -1;
+  const results = new Map<string, Extract<Entry, { type: 'tool.result' }>>();
+  for (const entry of path) if (entry.type === 'tool.result') results.set(entry.callId, entry);
   for (const entry of path) {
     switch (entry.type) {
       case 'user.message': {
@@ -31,6 +53,16 @@ export function messagesOf(path: Entry[], turnBlock: string): ChatMessage[] {
           content: text,
           ...(entry.toolCalls?.length && { toolCalls: entry.toolCalls }),
         });
+        for (const call of entry.toolCalls ?? []) {
+          const result = results.get(call.id);
+          messages.push({
+            role: 'tool',
+            toolCallId: call.id,
+            content: result
+              ? contentText(result.content) || '(no output)'
+              : 'This call has no result: the turn was interrupted before it finished.',
+          });
+        }
         break;
       }
     }

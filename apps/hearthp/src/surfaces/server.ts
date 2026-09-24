@@ -36,7 +36,13 @@ import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import type { TurnRunner } from '../session/turn.ts';
+import type { Asks } from '../consent/asks.ts';
+import type { GrantStore } from '../authority/grants.ts';
+import type { LevelStore } from '../authority/levels.ts';
+import type { Fence } from '../env/fence.ts';
+import type { Roots } from '../session/roots.ts';
 import { appRoutes } from './apps.ts';
+import { authorityRoutes } from './authority.ts';
 import { modelRoutes } from './models.ts';
 import { sessionRoutes } from './sessions.ts';
 
@@ -57,6 +63,11 @@ export interface ServerOptions {
   apps: AppCatalogue;
   models: ModelRegistry;
   turns: TurnRunner;
+  asks: Asks;
+  grants: GrantStore;
+  levels: LevelStore;
+  fence: Fence;
+  roots: Roots;
   /** Drains and exits; called by `POST /shutdown`. */
   shutdown(): void;
 }
@@ -108,6 +119,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       seq: store.currentSeq(),
       attachments: attachments.list(),
       running: options.turns.running(),
+      sandbox: options.fence.status(),
     };
     return c.json(attached);
   });
@@ -254,10 +266,24 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       turns: options.turns,
       bus,
       dataRoot: options.dataRoot,
+      grants: options.grants,
+      authority: options.authority,
+      roots: options.roots,
     }),
   );
   app.route('/models', modelRoutes(options.models));
   app.route('/apps', appRoutes(options.apps));
+  app.route(
+    '/',
+    authorityRoutes({
+      asks: options.asks,
+      grants: options.grants,
+      levels: options.levels,
+      authority: options.authority,
+      bus,
+      fence: options.fence,
+    }),
+  );
 
   app.notFound((c) =>
     c.json({ error: 'not-found', message: `${c.req.method} ${c.req.path}` }, 404),

@@ -5,8 +5,19 @@
  */
 import { Hono } from 'hono';
 import { stream } from 'hono/streaming';
-import type { Entry, PrincipalRef, SessionEvent, UserPart } from '@hearthscale/contract';
+import { resolve } from 'node:path';
+import { stat } from 'node:fs/promises';
+import type {
+  Entry,
+  PrincipalRef,
+  SessionEvent,
+  SessionRoot,
+  UserPart,
+} from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
+import type { AuthorityLog } from '../authority/log.ts';
+import type { GrantStore } from '../authority/grants.ts';
+import { folderHandle, type Roots } from '../session/roots.ts';
 import { Refusal, scoped, type Variables } from '../authority/principals.ts';
 import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
 import type { ModelRegistry } from '../models/registry.ts';
@@ -23,6 +34,9 @@ export interface SessionRoutesOptions {
   turns: TurnRunner;
   bus: EventBus;
   dataRoot: string;
+  grants: GrantStore;
+  authority: AuthorityLog;
+  roots: Roots;
 }
 
 /** The text parts of a posted message, checked. */
@@ -184,6 +198,50 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const outcome = await turns.post(id, { parts, by, origin: 'user' });
     bus.emit({ type: 'session.changed', session: id });
     return c.json({ [outcome]: true }, 202);
+  });
+
+  // The prompt as the next turn will send it: every layer's text and
+  // cost, the tool costs, the prefix hash and the context estimate.
+  app.get('/:id/harness', async (c) => {
+    const id = c.req.param('id');
+    if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
+    const view = await turns.harness(id);
+    if (typeof view === 'string') throw new Refusal('refused', view);
+    return c.json(view);
+  });
+
+  // A folder the person picked joins the session's roots; the picker was
+  // the consent, so no card is raised. The data root, a deny-read folder
+  // and a path that leaves itself through a link are refused.
+  app.post('/:id/roots', async (c) => {
+    const id = c.req.param('id');
+    const state = await store.open(id);
+    if (!state) throw new Refusal('not-found', 'no such session');
+    const body = (await c.req.json().catch(() => ({}))) as { path?: unknown; mode?: unknown };
+    if (typeof body.path !== 'string' || !body.path.trim())
+      throw new Refusal('invalid', 'path is required');
+    const mode: SessionRoot['mode'] = body.mode === 'read-write' ? 'read-write' : 'read';
+    const path = resolve(body.path);
+    const info = await stat(path).catch(() => null);
+    if (!info?.isDirectory()) throw new Refusal('invalid', `${path} is not a folder`);
+    const refusal = await options.grants.fileRefusal(path);
+    if (refusal) throw new Refusal('refused', refusal);
+    const handle = folderHandle(path);
+    const attached = [
+      ...state.roots.filter((r) => r.handle !== handle),
+      { handle, path, mode, kind: 'folder' as const },
+    ];
+    const by = c.get('caller').principal;
+    emitEntry(
+      await store.append(
+        id,
+        { type: 'session.roots', attached },
+        { by, origin: 'user', fsync: true },
+      ),
+    );
+    await options.authority.append(by, { type: 'root.attached', session: id, path });
+    bus.emit({ type: 'session.changed', session: id });
+    return c.json(store.summary(id));
   });
 
   app.post('/:id/leaf', async (c) => {

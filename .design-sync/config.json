@@ -13,6 +13,7 @@
   "componentSrcMap": {
     "ArchiveGlyph": "src/shell-icons.tsx",
     "ArtifactCard": "src/ArtifactCard.tsx",
+    "AskCard": "src/AskCard.tsx",
     "AttachPlusGlyph": "src/shell-icons.tsx",
     "BackGlyph": "src/shell-icons.tsx",
     "BrainGlyph": "src/shell-icons.tsx",
@@ -36,6 +37,7 @@
     "CodeGlyph": "src/shell-icons.tsx",
     "CompactGlyph": "src/shell-icons.tsx",
     "Composer": "src/chat/Composer.tsx",
+    "ContextMeter": "src/HarnessView.tsx",
     "CopyGlyph": "src/shell-icons.tsx",
     "DescribedImage": "src/DescribedImage.tsx",
     "Diagram": "src/Diagram.tsx",
@@ -61,6 +63,7 @@
     "GoldActionButton": "src/Notice.tsx",
     "GraphicsGlyph": "src/shell-icons.tsx",
     "HammerGlyph": "src/shell-icons.tsx",
+    "HarnessView": "src/HarnessView.tsx",
     "HearthPulse": "src/HearthPulse.tsx",
     "HelpGlyph": "src/shell-icons.tsx",
     "HelpTip": "src/settings.tsx",

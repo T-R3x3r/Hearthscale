@@ -1,31 +1,41 @@
 /**
  * The daemon's start sequence and its two-phase close. Start: the data
  * root and its format, the lock, the local log, the keychain and the
- * bootstrap token, the stores, the recovery of open turns, the model
- * registry, the app catalogue, the listener, and the discovery file last.
- * Close: nothing new starts, running turns drain under a bound, then
- * everything is torn down in a fixed order and the discovery file and the
- * lock go. A boot that fails tears down what already started.
+ * bootstrap token, the stores, the fence probe, the recovery of open
+ * turns, the model registry, the app catalogue, the listener, the
+ * discovery file, and last the turns the log held open. Close: nothing
+ * new starts, running turns drain under a bound, then everything is torn
+ * down in a fixed order and the discovery file and the lock go. A boot
+ * that fails tears down what already started.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PLATFORM_API } from '@hearthscale/contract';
+import { PLATFORM_API, type ReviewRecord } from '@hearthscale/contract';
 import { AppCatalogue } from '../apps/catalogue.ts';
+import { GrantStore } from '../authority/grants.ts';
+import { LevelStore } from '../authority/levels.ts';
 import { AuthorityLog } from '../authority/log.ts';
 import { Attachments } from '../authority/tokens.ts';
+import { Asks } from '../consent/asks.ts';
+import { checkJudgeTable } from '../consent/judge.ts';
+import { Ladder } from '../consent/ladder.ts';
+import { Fence } from '../env/fence.ts';
 import { ModelRegistry } from '../models/registry.ts';
+import { AssetStore } from '../session/assets.ts';
 import { EventBus } from '../session/bus.ts';
 import { recoverOpenTurns } from '../session/recovery.ts';
+import { Roots } from '../session/roots.ts';
 import { SessionStore } from '../session/store/store.ts';
 import { TurnRunner } from '../session/turn.ts';
 import { startServer } from '../surfaces/server.ts';
+import { denyReadRoots } from '../tools/deny-read.ts';
 import { describeHolder, removeDiscovery, writeDiscovery } from './discovery.ts';
 import { ensureFormat } from './format.ts';
 import { acquireDataRootLock } from './lock.ts';
 import { LocalLog } from './log.ts';
-import { inferenceDataRoot } from './paths.ts';
-import { checkKeychain, platformSecrets } from './secrets.ts';
+import { inferenceDataRoot, protectedDataRootEntries } from './paths.ts';
+import { checkKeychain, platformSecrets, platformService } from './secrets.ts';
 
 /** How long the close waits for running turns. */
 const DRAIN_MS = 30_000;
@@ -74,9 +84,20 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       );
     });
 
+    // The judge's table is checked at every boot; a wrong rule stops the
+    // daemon loudly rather than running a command it should not.
+    await checkJudgeTable();
+
+    const denyRead = denyReadRoots(dataRoot);
+    const grants = new GrantStore({ file: join(dataRoot, 'grants.json'), denyRead, dataRoot });
+    await grants.load();
+    const levels = new LevelStore(join(dataRoot, 'levels.json'));
+    await levels.load();
+
     const bus = new EventBus();
-    await mkdir(join(dataRoot, 'sessions'), { recursive: true });
-    await mkdir(join(dataRoot, 'prompt'), { recursive: true });
+    for (const dir of ['sessions', 'prompt', 'workspace', 'app-data']) {
+      await mkdir(join(dataRoot, dir), { recursive: true });
+    }
     const store = new SessionStore(
       join(dataRoot, 'sessions'),
       join(dataRoot, 'index.db'),
@@ -84,13 +105,28 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     );
     started.push(() => store.close());
     await store.init();
-    for (const id of await recoverOpenTurns(store)) {
+    const assets = new AssetStore(dataRoot);
+    started.push(() => assets.close());
+    await assets.init();
+    const recovered = await recoverOpenTurns(store);
+    for (const id of recovered.interrupted) {
       await log.write('recovery', 'info', `session ${id}: the open turn ended interrupted`);
     }
     // A transcript nobody reads leaves memory; one with a running turn stays.
     const eviction = setInterval(() => store.evictIdle(new Set(turns.running())), 30_000);
     eviction.unref();
     started.push(() => clearInterval(eviction));
+
+    let port = 0;
+    const fence = new Fence({
+      dataRoot,
+      denyRead,
+      appsDir: join(dataRoot, 'apps'),
+      appDataDir: join(dataRoot, 'app-data'),
+      keychainService: platformService(dataRoot),
+      daemonPort: () => port,
+    });
+    started.push(() => fence.close());
 
     const models = new ModelRegistry({
       dataRoot,
@@ -100,22 +136,47 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     started.push(() => models.close());
     await models.init();
 
+    const roots = new Roots({ dataRoot, grants });
     const apps = new AppCatalogue({
       appsDir: join(dataRoot, 'apps'),
       stateFile: join(dataRoot, 'apps.json'),
       log,
       authority,
       emit: (event) => bus.emit(event),
+      onEnabled: (id) => roots.ensureWorkspace(id),
     });
     await apps.init();
 
-    const turns = new TurnRunner({
+    const asks = new Asks({
+      store,
+      grants,
+      authority,
+      bus,
+      windows: () => attachments.list().filter((a) => a.commands).length,
+    });
+    const ladder: Ladder = new Ladder({
+      levels,
+      grants,
+      fence,
+      asks,
+      denyRead,
+      denyWrite: protectedDataRootEntries(dataRoot),
+      review: (app, session, action, signal): Promise<ReviewRecord> =>
+        turns.review(app, session, action, signal),
+    });
+    const turns: TurnRunner = new TurnRunner({
       store,
       models,
       apps,
       bus,
       log,
+      ladder,
+      roots,
+      assets,
+      fence,
+      denyRead,
       personPromptDir: join(dataRoot, 'prompt'),
+      instanceId,
     });
 
     let closing: Promise<void> | null = null;
@@ -150,9 +211,19 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       apps,
       models,
       turns,
+      asks,
+      grants,
+      levels,
+      fence,
+      roots,
       shutdown: () => void close().then(() => process.exit(0)),
     });
     started.push(() => server.close());
+    port = server.port;
+    // The probe needs the listener, because a fenced run must fail to
+    // reach the daemon's port.
+    const report = await fence.probe();
+    await log.write('fence', report.enforced ? 'info' : 'warn', report.status);
     await writeDiscovery(dataRoot, {
       pid: process.pid,
       port: server.port,
@@ -160,6 +231,10 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       api: PLATFORM_API,
     });
     await log.write('boot', 'info', `listening on 127.0.0.1:${server.port} as ${instanceId}`);
+    for (const { session, turn, origin } of recovered.resumed) {
+      await log.write('recovery', 'info', `session ${session}: turn ${turn} resumes at its calls`);
+      turns.resume(session, turn, origin);
+    }
     return { dataRoot, port: server.port, instanceId, close };
   } catch (error) {
     await teardown();

@@ -12,6 +12,7 @@ import type { SettingsHit } from './search.ts';
 import { AppearancePage } from './pages/Appearance.tsx';
 import { GeneralPage } from './pages/General.tsx';
 import { KeybindingsPage } from './pages/Keybindings.tsx';
+import { PermissionsPage } from './pages/Permissions.tsx';
 
 export function SettingsView(props: {
   page: string;
@@ -114,6 +115,8 @@ export function SettingsView(props: {
     <AppearancePage />
   ) : props.page === 'keys' ? (
     <KeybindingsPage />
+  ) : props.page === 'permissions' ? (
+    <PermissionsPage />
   ) : null;
 
   return (

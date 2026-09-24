@@ -8,7 +8,7 @@
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Entry, PlatformEvent, SessionEvent } from '@hearthscale/contract';
-import { ChatIcon } from '../chat-icons.js';
+import { ChatIcon, type ChatIconName } from '../chat-icons.js';
 import { LiveStatus } from '../LiveStatus.js';
 import {
   ChevronDownGlyph,
@@ -18,9 +18,18 @@ import {
   RetryGlyph,
 } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
+import { TOOL_WORDS } from '../AskCard.js';
 import { Composer } from './Composer.js';
 import { Markdown } from './markdown.js';
-import { leafOf, newestLeafUnder, openTurnOf, rowsOf, siblingsOf, type AgentRow } from './rows.js';
+import {
+  leafOf,
+  newestLeafUnder,
+  openTurnOf,
+  rowsOf,
+  siblingsOf,
+  type AgentRow,
+  type ToolRow,
+} from './rows.js';
 
 /** How a host reaches the session the chat draws. Every method names the
  *  session, because the first message of a new chat creates it. */
@@ -67,6 +76,7 @@ export function Chat(props: ChatProps) {
   const [confirm, setConfirm] = useState<{ id: string; text: string; hidden: number } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [openReasoning, setOpenReasoning] = useState<Record<string, boolean>>({});
+  const [openTools, setOpenTools] = useState<Record<string, boolean>>({});
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const sessionRef = useRef(sessionId);
   sessionRef.current = sessionId;
@@ -177,6 +187,16 @@ export function Chat(props: ChatProps) {
         case 'session.leaf':
           void load(sessionRef.current).catch(() => {});
           break;
+        case 'tool.result':
+        case 'budget.reached':
+        case 'repair.interrupted':
+          setPath((current) =>
+            current.some((e) => e.id === entry.id) ? current : [...current, entry],
+          );
+          setTree((current) =>
+            current.some((e) => e.id === entry.id) ? current : [...current, entry],
+          );
+          break;
         default:
           setTree((current) =>
             current.some((e) => e.id === entry.id) ? current : [...current, entry],
@@ -185,7 +205,7 @@ export function Chat(props: ChatProps) {
     });
   }, [source, load, flush, resetTurn]);
 
-  const rows = useMemo(() => rowsOf(path), [path]);
+  const rows = useMemo(() => rowsOf(path, tree), [path, tree]);
   const leaf = leafOf(path);
 
   const send = async (text: string) => {
@@ -222,7 +242,7 @@ export function Chat(props: ChatProps) {
     if (!sessionId) return;
     const at = rows.findIndex((r) => r.id === id);
     const target = rows[at];
-    if (!target) return;
+    if (!target || target.kind === 'tool') return;
     const hidden = rows.slice(at + 1).filter((r) => r.kind === 'user').length;
     if (hidden > 0 && !force) {
       setConfirm({ id, text, hidden });
@@ -343,6 +363,16 @@ export function Chat(props: ChatProps) {
                         }
                       : null
                   }
+                />
+              );
+            }
+            if (row.kind === 'tool') {
+              return (
+                <ToolLine
+                  key={row.id}
+                  row={row}
+                  open={openTools[row.id] ?? false}
+                  onToggle={() => setOpenTools((m) => ({ ...m, [row.id]: !m[row.id] }))}
                 />
               );
             }
@@ -586,6 +616,97 @@ const UserBubble = memo(function UserBubble({
           editing === null &&
           action('Regenerate', <RetryGlyph size={13} />, onRegenerate)}
       </div>
+    </div>
+  );
+});
+
+/** The mark a core tool's row carries. */
+const TOOL_ICONS: Record<string, ChatIconName> = {
+  read: 'eye',
+  write: 'pen',
+  edit: 'pen',
+  find: 'search',
+  grep: 'search',
+  bash: 'terminal',
+};
+
+/** The one thing a call names, for its folded line. */
+function callSummary(name: string, argumentsText: string): string {
+  try {
+    const args = JSON.parse(argumentsText) as Record<string, unknown>;
+    const pick = (keys: string[]) =>
+      keys.map((k) => args[k]).find((v) => typeof v === 'string' && v) as string | undefined;
+    if (name === 'bash') return pick(['command']) ?? '';
+    if (name === 'grep')
+      return `/${pick(['pattern']) ?? ''}/ in ${pick(['path', 'root']) ?? ''}`.trim();
+    if (name === 'find')
+      return `${pick(['query']) ?? ''} in ${pick(['path', 'root']) ?? ''}`.trim();
+    const path = pick(['path']);
+    const root = pick(['root']);
+    return path
+      ? root && !/^[A-Za-z]:|^[\\/]/.test(path)
+        ? `${root}/${path}`
+        : path
+      : (root ?? '');
+  } catch {
+    return argumentsText.slice(0, 80);
+  }
+}
+
+/** One tool call, folded to a line: the mark, the words, what it named
+ *  and how it ended; open, the arguments and the result. */
+const ToolLine = memo(function ToolLine({
+  row,
+  open,
+  onToggle,
+}: {
+  row: ToolRow;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const word = TOOL_WORDS[row.name] ?? row.name;
+  const refused = row.decision?.decision === 'refused';
+  const status = row.waiting
+    ? 'waiting for your answer'
+    : !row.result
+      ? refused
+        ? 'refused'
+        : row.settled
+          ? 'no result'
+          : 'running'
+      : row.result.outcome === 'unknown'
+        ? 'Interrupted; outcome unknown'
+        : row.result.outcome === 'cancelled'
+          ? 'stopped'
+          : row.result.outcome === 'skipped'
+            ? 'skipped'
+            : row.result.isError
+              ? 'failed'
+              : 'done';
+  const live = row.waiting || (!row.result && !refused && !row.settled);
+  return (
+    <div className="hs-tool-row" data-turn={row.id} data-status={status.split(' ')[0]}>
+      <div className="hs-hovbox hs-tool-line" onClick={onToggle}>
+        <span className="hs-tool-mark">
+          <ChatIcon name={TOOL_ICONS[row.name] ?? 'wrench'} />
+        </span>
+        <span className="hs-tool-word">{word}</span>
+        <span className="hs-tool-summary">{callSummary(row.name, row.arguments)}</span>
+        <span className="hs-tool-status">
+          {live && <LiveStatus label={status} />}
+          {!live && status}
+        </span>
+        <span className="hs-tool-chevron">
+          {open ? <ChevronDownGlyph size={11} /> : <ChevronRightGlyph size={11} />}
+        </span>
+      </div>
+      {open && (
+        <div className="hs-tool-details">
+          <pre className="hs-tool-pre">{row.arguments}</pre>
+          {row.decision?.reason && <div className="hs-tool-reason">{row.decision.reason}</div>}
+          {row.result && <pre className="hs-tool-pre">{row.result.text || '(no output)'}</pre>}
+        </div>
+      )}
     </div>
   );
 });

@@ -55,6 +55,7 @@ interface Window {
     };
     openPath(path: string): Promise<string>;
     openExternal(url: string): Promise<void>;
+    pickFolder(): Promise<string | null>;
     serverStatus(): Promise<{
       conflict: string | null;
       stopped: { exitCode: number | null; lastLine: string } | null;

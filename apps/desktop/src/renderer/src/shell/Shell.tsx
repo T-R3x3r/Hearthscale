@@ -12,13 +12,23 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import type { AppRecord, ModelsAnswer, PlatformEvent, Session } from '@hearthscale/contract';
+import type {
+  AppRecord,
+  Ask,
+  HarnessView as HarnessData,
+  ModelsAnswer,
+  PlatformEvent,
+  Session,
+} from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
   anchorFrom,
   ArchiveGlyph,
+  AskCard,
   Chat,
   ChevronDownGlyph,
+  ContextMeter,
+  HarnessView,
   LaptopGlyph,
   MenuSurface,
   MItem,
@@ -93,6 +103,9 @@ export function Shell() {
   const [apps, setApps] = useState<AppRecord[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [models, setModels] = useState<ModelsAnswer | null>(null);
+  const [asks, setAsks] = useState<Ask[]>([]);
+  const [meter, setMeter] = useState<{ used: number; window: number } | null>(null);
+  const [harness, setHarness] = useState<HarnessData | null>(null);
   const [daemon, setDaemon] = useState<DaemonState | null>(null);
   const [restarting, setRestarting] = useState(false);
   const [collapsed, setCollapsed] = useState(
@@ -144,6 +157,24 @@ export function Shell() {
   const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const listeners = useRef(new Set<(event: PlatformEvent) => void>());
 
+  // The open cards, read whole at boot and on every resync so none is
+  // lost; between those, the durable ask entries move the list.
+  const refreshAsks = useCallback(async () => {
+    setAsks(await client.asks.list());
+  }, []);
+  const refreshMeter = useCallback(async (id: string) => {
+    try {
+      const view = await client.sessions.harness(id);
+      if (selSessionRef.current === id) {
+        setMeter({
+          used: view.estimate.prompt + view.estimate.history,
+          window: view.contextTokens,
+        });
+      }
+    } catch {
+      setMeter(null);
+    }
+  }, []);
   const refreshSessions = useCallback(async () => {
     const list = await client.sessions.list();
     setSessions(list);
@@ -188,11 +219,19 @@ export function Shell() {
         switch (event.type) {
           case 'entry': {
             const entry = event.entry;
+            if (entry.type === 'ask.opened') {
+              setAsks((open) =>
+                open.some((a) => a.id === entry.ask.id) ? open : [...open, entry.ask],
+              );
+            }
+            if (entry.type === 'ask.closed')
+              setAsks((open) => open.filter((a) => a.id !== entry.ask));
             if (entry.type === 'turn.started') setRunning((s) => new Set(s).add(entry.session));
             if (entry.type === 'turn.finished') {
               setRunning((s) => dropFrom(s, entry.session));
               if (entry.session !== selSessionRef.current)
                 setUnread((s) => new Set(s).add(entry.session));
+              else void refreshMeter(entry.session);
             }
             break;
           }
@@ -228,12 +267,13 @@ export function Shell() {
             void refreshApps().catch(() => {});
             void refreshModels();
             void refreshRunning();
+            void refreshAsks().catch(() => {});
             break;
         }
       }
     })();
     return () => controller.abort();
-  }, [refreshSessions, refreshApps, refreshModels, refreshRunning]);
+  }, [refreshSessions, refreshApps, refreshModels, refreshRunning, refreshAsks, refreshMeter]);
 
   // The daemon's state, for the bar a crash raises; a daemon that comes
   // back has a new instance, so everything is read again.
@@ -246,9 +286,10 @@ export function Shell() {
         void refreshApps().catch(() => {});
         void refreshModels();
         void refreshRunning();
+        void refreshAsks().catch(() => {});
       }
     });
-  }, [refreshSessions, refreshApps, refreshModels, refreshRunning]);
+  }, [refreshSessions, refreshApps, refreshModels, refreshRunning, refreshAsks]);
 
   // Boot: sessions, the app catalogue and the models. Brief retries cover
   // the daemon still binding.
@@ -260,6 +301,7 @@ export function Shell() {
           const catalogue = await client.apps.list();
           setApps(catalogue);
           await refreshRunning();
+          await refreshAsks();
           setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
           // The first app with a chat window opens, on its first session.
           const first = catalogue.find((a) => a.manifest.contributes?.main)?.id ?? null;
@@ -275,7 +317,14 @@ export function Shell() {
       }
       await refreshModels();
     })();
-  }, [refreshSessions, refreshModels, refreshRunning]);
+  }, [refreshSessions, refreshModels, refreshRunning, refreshAsks]);
+
+  // The context meter reads the platform's own estimate for the selected
+  // session, again after each of its turns.
+  useEffect(() => {
+    setMeter(null);
+    if (selSession) void refreshMeter(selSession);
+  }, [selSession, refreshMeter]);
 
   useEffect(() => {
     localStorage.setItem('shell:collapsed', String(collapsed));
@@ -737,95 +786,137 @@ export function Shell() {
             )}
           </div>
 
-          <div className="hs-window-wrap">
-            <div className="hs-window">
-              {docs ? (
-                <DocsView
-                  manifest={manifest}
-                  onRetry={readManifest}
-                  slug={docs.slug}
-                  hash={docs.hash}
-                  collapsed={collapsed}
-                  onToggleCollapsed={() => setCollapsed((c) => !c)}
-                  onPage={(slug, hash) => setDocs({ slug, hash })}
-                  onExternal={(url) => void window.hearthscale.openExternal(url)}
-                  onAsk={(text) => openPrompt.current(text)}
-                  onClose={closeDocs}
-                />
-              ) : settings ? (
-                <SettingsView
-                  page={settings.page}
-                  query={settings.query}
-                  reveal={settings.reveal}
-                  hits={settingsHits}
-                  collapsed={collapsed}
-                  onToggleCollapsed={() => setCollapsed((c) => !c)}
-                  onPage={setSettingsPage}
-                  onQuery={setSettingsQuery}
-                  onClose={closeSettings}
-                />
-              ) : (
-                <>
-                  <div className="hs-toolbar">
-                    <span
-                      className="hs-tipwrap hs-hovmut hs-toolbar-button"
-                      onClick={() => setCollapsed((c) => !c)}
-                    >
-                      {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
-                      <Tip
-                        style={{ top: 34, left: 0 }}
-                        title="Toggle sidebar"
-                        chip={keyChip('sidebar.toggle')}
-                      />
-                    </span>
-
-                    <span
-                      className={[showChat ? 'hs-tipwrap hs-hovbox' : undefined, 'hs-app-picker']
-                        .filter(Boolean)
-                        .join(' ')}
-                      onClick={selAppId && showChat ? () => newSession(selAppId) : undefined}
-                      style={{ cursor: showChat ? 'pointer' : undefined }}
-                    >
-                      <span className="hs-toolbar-mark">
-                        <UiIcon name="app" size={18} />
-                      </span>
-                      <span className="hs-toolbar-label">{appName}</span>
-                      {showChat && <Tip style={{ top: 34, left: 0 }} title="New session" />}
-                    </span>
-                    {selAppId && session && (
-                      <>
-                        <span className="hs-breadcrumb-separator">/</span>
-                        <span className="hs-session-title">{session.title}</span>
-                      </>
-                    )}
-
-                    <span style={{ flex: 1 }} />
-                    {showChat && (
+          <PlatformEvents.Provider value={subscribeTurn}>
+            <div className="hs-window-wrap">
+              <div className="hs-window">
+                {docs ? (
+                  <DocsView
+                    manifest={manifest}
+                    onRetry={readManifest}
+                    slug={docs.slug}
+                    hash={docs.hash}
+                    collapsed={collapsed}
+                    onToggleCollapsed={() => setCollapsed((c) => !c)}
+                    onPage={(slug, hash) => setDocs({ slug, hash })}
+                    onExternal={(url) => void window.hearthscale.openExternal(url)}
+                    onAsk={(text) => openPrompt.current(text)}
+                    onClose={closeDocs}
+                  />
+                ) : settings ? (
+                  <SettingsView
+                    page={settings.page}
+                    query={settings.query}
+                    reveal={settings.reveal}
+                    hits={settingsHits}
+                    collapsed={collapsed}
+                    onToggleCollapsed={() => setCollapsed((c) => !c)}
+                    onPage={setSettingsPage}
+                    onQuery={setSettingsQuery}
+                    onClose={closeSettings}
+                  />
+                ) : (
+                  <>
+                    <div className="hs-toolbar">
                       <span
-                        className={`hs-tipwrap hs-hovbox hs-model-picker${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
-                        onClick={cards.length ? (e) => openMenu('model', e) : undefined}
-                        style={{ cursor: cards.length ? 'pointer' : 'default' }}
+                        className="hs-tipwrap hs-hovmut hs-toolbar-button"
+                        onClick={() => setCollapsed((c) => !c)}
                       >
-                        <LaptopGlyph size={16} style={{ color: 'var(--mut)' }} />
-                        <span className="hs-model-label">{modelRow?.label ?? 'No model'}</span>
-                        {cards.length > 0 && (
-                          <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />
-                        )}
-                        {menu?.key !== 'model' && (
-                          <Tip
-                            style={{ top: 32, right: 0 }}
-                            title={modelRow ? 'Runs on this computer' : 'No model'}
-                            sub={modelRow ? modelRow.id : 'no provider on this computer serves one'}
-                          />
-                        )}
+                        {collapsed ? <SideNarrowGlyph size={16} /> : <SideWideGlyph size={16} />}
+                        <Tip
+                          style={{ top: 34, left: 0 }}
+                          title="Toggle sidebar"
+                          chip={keyChip('sidebar.toggle')}
+                        />
                       </span>
-                    )}
-                  </div>
 
-                  <div className="hs-crow">
-                    <div className="hs-main-view">
-                      {showChat ? (
-                        <PlatformEvents.Provider value={subscribeTurn}>
+                      <span
+                        className={[showChat ? 'hs-tipwrap hs-hovbox' : undefined, 'hs-app-picker']
+                          .filter(Boolean)
+                          .join(' ')}
+                        onClick={selAppId && showChat ? () => newSession(selAppId) : undefined}
+                        style={{ cursor: showChat ? 'pointer' : undefined }}
+                      >
+                        <span className="hs-toolbar-mark">
+                          <UiIcon name="app" size={18} />
+                        </span>
+                        <span className="hs-toolbar-label">{appName}</span>
+                        {showChat && <Tip style={{ top: 34, left: 0 }} title="New session" />}
+                      </span>
+                      {selAppId && session && (
+                        <>
+                          <span className="hs-breadcrumb-separator">/</span>
+                          <span className="hs-session-title">{session.title}</span>
+                        </>
+                      )}
+
+                      <span style={{ flex: 1 }} />
+                      {showChat && selSession && meter && (
+                        <ContextMeter
+                          used={meter.used}
+                          window={meter.window}
+                          onClick={() =>
+                            void client.sessions
+                              .harness(selSession)
+                              .then(setHarness)
+                              .catch(() => {})
+                          }
+                        />
+                      )}
+                      {showChat && (
+                        <span
+                          className={`hs-tipwrap hs-hovbox hs-model-picker${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
+                          onClick={cards.length ? (e) => openMenu('model', e) : undefined}
+                          style={{ cursor: cards.length ? 'pointer' : 'default' }}
+                        >
+                          <LaptopGlyph size={16} style={{ color: 'var(--mut)' }} />
+                          <span className="hs-model-label">{modelRow?.label ?? 'No model'}</span>
+                          {cards.length > 0 && (
+                            <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />
+                          )}
+                          {menu?.key !== 'model' && (
+                            <Tip
+                              style={{ top: 32, right: 0 }}
+                              title={modelRow ? 'Runs on this computer' : 'No model'}
+                              sub={
+                                modelRow ? modelRow.id : 'no provider on this computer serves one'
+                              }
+                            />
+                          )}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="hs-crow">
+                      <div className="hs-main-view">
+                        {asks.length > 0 && (
+                          <div className="hs-card-layer">
+                            {asks.map((ask) => {
+                              const owner =
+                                ask.principal.kind === 'app' ? ask.principal.id : 'Hearthscale';
+                              const name = apps.find((a) => a.id === owner)?.manifest.name ?? owner;
+                              const where = sessions.find((s) => s.id === ask.session)?.title;
+                              return (
+                                <div key={ask.id}>
+                                  <span className="hs-card-app">
+                                    {name}
+                                    {where ? ` · ${where}` : ''}
+                                  </span>
+                                  <AskCard
+                                    ask={ask}
+                                    appName={name}
+                                    onAnswer={(answer) => {
+                                      setAsks((open) => open.filter((a) => a.id !== ask.id));
+                                      void client.asks
+                                        .answer(ask.id, answer)
+                                        .catch(() => void refreshAsks());
+                                    }}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {showChat ? (
                           <Chat
                             sessionId={selSession}
                             source={source}
@@ -834,23 +925,25 @@ export function Shell() {
                             onDraftChange={(text) => patchMem({ draft: text })}
                             greeting={greeting}
                           />
-                        </PlatformEvents.Provider>
-                      ) : showEnable ? (
-                        <EnableCard app={selApp} onEnabled={() => void refreshApps()} />
-                      ) : (
-                        <div className="hs-empty-view">
-                          <UiIcon name="app" size={30} />
-                          <span className="hs-empty-view-title">No apps yet</span>
-                          <span>Copy an app into the platform's apps folder to begin.</span>
-                        </div>
-                      )}
+                        ) : showEnable ? (
+                          <EnableCard app={selApp} onEnabled={() => void refreshApps()} />
+                        ) : (
+                          <div className="hs-empty-view">
+                            <UiIcon name="app" size={30} />
+                            <span className="hs-empty-view-title">No apps yet</span>
+                            <span>Copy an app into the platform's apps folder to begin.</span>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                </>
-              )}
+                  </>
+                )}
+              </div>
             </div>
-          </div>
+          </PlatformEvents.Provider>
         </div>
+
+        {harness && <HarnessView view={harness} onClose={() => setHarness(null)} />}
 
         {deleting && (
           <ShellConfirm

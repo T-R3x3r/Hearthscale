@@ -26,8 +26,10 @@ export class KeychainStore {
   }
 }
 
-export const platformSecrets = (dataRoot: string) =>
-  new KeychainStore(`hearthscale-platform (${dataRoot})`);
+/** The keychain service the platform's own secrets live under. */
+export const platformService = (dataRoot: string) => `hearthscale-platform (${dataRoot})`;
+
+export const platformSecrets = (dataRoot: string) => new KeychainStore(platformService(dataRoot));
 
 /** A keychain that answers at all, checked once at boot: a headless
  *  Linux with no Secret Service refuses to start and says so, because

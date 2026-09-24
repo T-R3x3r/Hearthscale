@@ -52,6 +52,144 @@ export function principalWords(principal: PrincipalRef): string {
  *  a running turn, an app posting through the channel, or a realm. */
 export type Origin = 'user' | 'steer' | 'app' | 'realm';
 
+/** What every tool call, session write and job carries: who acts, where
+ *  the words came from, and the chain of principals the call crossed,
+ *  outermost first. */
+export interface CallContext {
+  principal: PrincipalRef;
+  origin: Origin | 'agent';
+  chain: PrincipalRef[];
+  session?: string;
+  turn?: string;
+  call?: string;
+  authoritySession?: string;
+}
+
+// ---------- Authority: levels, grants, asks ----------
+
+/** `manual` is Supervised, `auto` is Auto, `skip` is Full access. */
+export type PermissionLevel = 'manual' | 'auto' | 'skip';
+
+/** The levels file: a global level and the apps that set their own. */
+export interface LevelState {
+  global: PermissionLevel;
+  apps: Record<string, PermissionLevel>;
+}
+
+/** The rights a grant may hold; a closed list. */
+export const RIGHTS = [
+  'fs.read',
+  'fs.write',
+  'net.host',
+  'origin',
+  'connector',
+  'capability',
+  'sessions.spawn',
+  'sessions.create',
+  'terminal',
+  'panel.place',
+  'reader',
+] as const;
+
+export type Right = (typeof RIGHTS)[number];
+
+/** One durable allowance. `fs.write` implies `fs.read`. A grant with
+ *  `session` belongs to that session's delegation tree and ends with it.
+ *  `pin` is the hash of a tool's name, description, schemas and flags. */
+export interface Grant {
+  principal: PrincipalRef;
+  right: Right;
+  subject: string;
+  label: string;
+  createdAt: string;
+  pin?: string;
+  session?: string;
+}
+
+/** What a card asks about. One `tool` kind covers a core tool, an app's
+ *  own tool, a connector tool and another app's capability; an app's own
+ *  question is `app:<id>/<kind>`. */
+export type AskKind =
+  | 'tool'
+  | 'root'
+  | 'connector.tools'
+  | 'connector.login'
+  | 'sessions.spawn'
+  | 'terminal'
+  | 'app.dev'
+  | 'sandbox.violation'
+  | 'origin'
+  | `app:${string}`;
+
+/** One answer a card offers, with the grant the core computed for it. */
+export interface AskOption {
+  id: string;
+  label: string;
+  grant?: {
+    principal: PrincipalRef;
+    right: Right;
+    subject: string;
+    scope: 'session' | 'always';
+    pin?: string;
+  };
+}
+
+/** The facts a card draws, as the core established them. */
+export interface AskFacts {
+  /** The tool's name; `source` names where it comes from when it is not
+   *  a core tool. */
+  tool?: string;
+  source?: string;
+  arguments?: string;
+  /** The absolute path a file call would touch. */
+  path?: string;
+  /** The root handle the path was given against. */
+  root?: string;
+  command?: string;
+  /** The path is inside the deny-read set. */
+  denyRead?: true;
+  /** No fence holds the command. */
+  unfenced?: true;
+  /** A fenced run tripped over these. */
+  paths?: string[];
+  hosts?: string[];
+  /** The quiet run outlived its wall, so nothing was pre-checked. */
+  notPreChecked?: true;
+}
+
+export interface Ask {
+  id: string;
+  kind: AskKind;
+  principal: PrincipalRef;
+  /** The principals the call crossed, outermost first. */
+  chain: PrincipalRef[];
+  session?: string;
+  turn?: string;
+  callId?: string;
+  facts: AskFacts;
+  options: AskOption[];
+  openedAt: string;
+  /** Absolute; absent on a parked ask, which waits for a window. */
+  deadline?: string;
+}
+
+export interface AskAnswer {
+  allow: boolean;
+  option?: string;
+}
+
+/** What the fence proved, once per boot: a fenced run tried to read the
+ *  platform keychain and to reach the daemon's port, and the fence is
+ *  enforced only when both were blocked. */
+export interface SandboxReport {
+  enforced: boolean;
+  status: string;
+  tries: {
+    keychain: 'blocked' | 'reachable' | 'untested';
+    port: 'blocked' | 'reachable' | 'untested';
+  };
+}
+
 // ---------- Errors ----------
 
 /** Every error body is `{ error, message }`; the codes are a closed list. */
@@ -107,6 +245,7 @@ export interface AttachedHello extends Hello {
   attachments: SurfaceAttachment[];
   /** Sessions with a turn running now. */
   running: string[];
+  sandbox: SandboxReport;
 }
 
 // ---------- The authority log ----------
@@ -116,7 +255,12 @@ export type AuthorityAct =
   | { type: 'surface.registered'; id: string; commands: boolean }
   | { type: 'surface.detached'; id: string; reason: 'closed' | 'detached' | 'restart' }
   | { type: 'token.minted'; kind: 'bootstrap' | 'realm' | 'view'; app?: string }
-  | { type: 'app.enabled'; app: string };
+  | { type: 'app.enabled'; app: string }
+  | { type: 'grant.added'; grant: Grant }
+  | { type: 'grant.revoked'; grant: Grant }
+  | { type: 'level.set'; app?: string; level: PermissionLevel | null; label: string }
+  | { type: 'ask.answered'; ask: string; kind: AskKind; option: string; allow: boolean }
+  | { type: 'root.attached'; session: string; path: string };
 
 /** One line of `<data>/authority.jsonl`: an act with the answering
  *  principal. */
@@ -239,9 +383,33 @@ export type CompletionDelta =
   | { text: string; reasoning?: boolean }
   | { done: true; toolCalls?: ToolCall[]; usage?: Usage; stop: CompletionStop; error?: string };
 
+// ---------- Assets ----------
+
+export interface AssetOwner {
+  kind: 'app' | 'session';
+  id: string;
+}
+
+/** One content-addressed file in `<data>/assets`, with the references
+ *  that keep it. */
+export interface Asset {
+  id: string;
+  bytes: number;
+  mediaType: string;
+  references: { owner: AssetOwner; name?: string }[];
+}
+
 // ---------- Sessions ----------
 
 export type SessionStatus = 'idle' | 'running' | 'requires_action' | 'terminated';
+
+/** One folder a session's tools reach, by the handle the model names. */
+export interface SessionRoot {
+  handle: string;
+  path: string;
+  mode: 'read' | 'read-write';
+  kind: 'home' | 'workspace' | 'project' | 'memory' | 'folder';
+}
 
 export type StopReason =
   | 'end_turn'
@@ -294,6 +462,10 @@ export interface Session {
   spawnedBy?: string;
   authoritySession: string;
   budget: Budget;
+  /** What the log holds against the budget, and what running requests
+   *  have reserved. */
+  spent: { tokens: number; rounds: number; reserved: number };
+  roots: SessionRoot[];
   lastTurn?: { id: string; stopReason: StopReason };
 }
 
@@ -304,6 +476,28 @@ export type UserPart =
 
 /** A part of an agent message. */
 export type AgentPart = { kind: 'text'; text: string } | { kind: 'reasoning'; text: string };
+
+/** What a tool result carries: a closed union, never a bare string. */
+export type Content =
+  | { kind: 'text'; text: string }
+  | { kind: 'asset'; asset: string; mediaType: string; name?: string }
+  | { kind: 'json'; json: unknown }
+  | { kind: 'resource_link'; uri: string; name?: string };
+
+export type ToolOutcome = 'completed' | 'failed' | 'cancelled' | 'skipped' | 'unknown';
+
+/** Who or what let a call run, or refused it. */
+export type DecisionBy =
+  'level' | 'silent' | 'grant' | 'fence' | 'judge' | 'review' | 'person' | 'floor';
+
+export interface ReviewRecord {
+  risk: 'low' | 'high' | 'too_destructive';
+  authorisation: 'explicitly_no' | 'neutral' | 'explicitly_yes';
+  reason: string;
+  model: string;
+  /** The `user` and `steer` entries the reviewer read as authorisation. */
+  authorisedBy: string[];
+}
 
 /** The envelope every entry shares. Tree entries carry `parent`; the
  *  others are out of the tree and apply to the whole session. */
@@ -348,6 +542,7 @@ export type Entry = EntryBase &
       }
     | { type: 'session.leaf'; to: string | null }
     | ({ type: 'session.budget' } & Budget)
+    | { type: 'session.roots'; attached: SessionRoot[] }
     | {
         type: 'turn.started';
         turn: string;
@@ -371,9 +566,76 @@ export type Entry = EntryBase &
         error?: string;
       }
     | { type: 'agent.part'; turn: string; partId: string; text: string }
+    | {
+        type: 'call.prepared';
+        callId: string;
+        turn: string;
+        name: string;
+        /** JSON-encoded, as the model emitted them. */
+        arguments: string;
+        context: CallContext;
+        pin?: string;
+      }
+    | {
+        type: 'call.dispatched';
+        callId: string;
+        turn: string;
+        executor: { principal: PrincipalRef; instance: string };
+      }
+    | {
+        type: 'tool.result';
+        parent: string | null;
+        turn: string;
+        callId: string;
+        content: Content[];
+        isError: boolean;
+        outcome: ToolOutcome;
+        /** The paths the call changed, and the ones it read. */
+        wrote?: string[];
+        read?: string[];
+      }
+    | {
+        type: 'consent.decision';
+        turn: string;
+        callId: string;
+        decision: 'run' | 'refused';
+        decidedBy: DecisionBy;
+        review?: ReviewRecord;
+        ask?: string;
+        grant?: Grant;
+        usage?: Usage;
+        reason?: string;
+      }
+    | { type: 'ask.opened'; ask: Ask }
+    | {
+        type: 'ask.closed';
+        ask: string;
+        outcome: 'answered' | 'expired' | 'closed' | 'covered';
+        answeredBy?: PrincipalRef;
+        option?: string;
+        allow?: boolean;
+        grant?: Grant;
+      }
+    | { type: 'budget.reached'; parent: string | null; turn: string; what: 'tokens' | 'rounds' }
     | { type: 'repair.interrupted'; parent: string | null; turn: string; calls: string[] }
     | { type: 'repair.tail'; cut: number; skipped: number }
   );
+
+/** The prompt as the next turn will send it, for the harness view. */
+export interface HarnessView {
+  model: string;
+  contextTokens: number;
+  slots?: number;
+  layers: { name: string; text: string; tokens: number; cut: boolean }[];
+  tools: { name: string; tokens: number }[];
+  /** The block the next turn will fence on its newest message. */
+  turnBlock: string;
+  prefixHash: string;
+  /** The estimator's count of what the next request sends. */
+  estimate: { prompt: number; history: number; usable: number; reserve: number };
+  spent: { tokens: number; rounds: number };
+  roots: SessionRoot[];
+}
 
 export type EntryType = Entry['type'];
 

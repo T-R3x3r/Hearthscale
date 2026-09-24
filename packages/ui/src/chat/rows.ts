@@ -1,9 +1,12 @@
 /**
- * The transcript's rows, folded from a session's entries: a prompt, and a
- * reply with what its turn ended on. Only the leaf path is drawn; the
- * whole log answers which prompts share a parent, for the branch pager.
+ * The transcript's rows, folded from a session's entries: a prompt, a
+ * reply with what its turn ended on, and one row per tool call with its
+ * result and the decision that let it run or refused it. Only the leaf
+ * path is drawn; the whole log answers which prompts share a parent, for
+ * the branch pager, and holds the decisions and cards, which are not tree
+ * entries.
  */
-import type { AgentStop, Entry, Usage } from '@hearthscale/contract';
+import type { AgentStop, DecisionBy, Entry, ToolOutcome, Usage } from '@hearthscale/contract';
 
 export interface UserRow {
   kind: 'user';
@@ -25,22 +28,70 @@ export interface AgentRow {
   error?: string;
   usage?: Usage;
   model: string;
-  /** From the prompt to this reply, in milliseconds. */
+  /** From the prompt to this reply, in milliseconds; on the final reply
+   *  of a turn only. */
   workedMs?: number;
 }
 
-export type Row = UserRow | AgentRow;
+export interface ToolRow {
+  kind: 'tool';
+  /** The call id. */
+  id: string;
+  turn: string;
+  at: string;
+  name: string;
+  /** JSON-encoded, as the model emitted them. */
+  arguments: string;
+  result?: { text: string; isError: boolean; outcome: ToolOutcome };
+  decision?: { decision: 'run' | 'refused'; decidedBy: DecisionBy; reason?: string };
+  /** A card is open for this call. */
+  waiting: boolean;
+  /** The call's turn has ended. */
+  settled: boolean;
+}
+
+export type Row = UserRow | AgentRow | ToolRow;
 
 /** The text of a prompt: its text parts, one per line. */
 export function promptText(entry: Extract<Entry, { type: 'user.message' }>): string {
   return entry.parts.map((p) => (p.kind === 'text' ? p.text : `[${p.name}]`)).join('\n');
 }
 
+/** A result's text as the transcript shows it. */
+function resultText(entry: Extract<Entry, { type: 'tool.result' }>): string {
+  return entry.content
+    .map((part) => {
+      switch (part.kind) {
+        case 'text':
+          return part.text;
+        case 'asset':
+          return `[${part.name ?? part.mediaType} kept as an asset]`;
+        case 'json':
+          return JSON.stringify(part.json, null, 2);
+        case 'resource_link':
+          return part.name ? `${part.name} (${part.uri})` : part.uri;
+      }
+    })
+    .join('\n');
+}
+
 /** The leaf path as rows. A reply that carried nothing and ended cleanly
  *  is left out; one that ended on a refusal, an error, a cancel or an
  *  interruption is kept, because the ending is what the row says. */
-export function rowsOf(path: Entry[]): Row[] {
+export function rowsOf(path: Entry[], all: Entry[]): Row[] {
   const rows: Row[] = [];
+  const results = new Map<string, Extract<Entry, { type: 'tool.result' }>>();
+  for (const entry of path) if (entry.type === 'tool.result') results.set(entry.callId, entry);
+  const decisions = new Map<string, Extract<Entry, { type: 'consent.decision' }>>();
+  const openAsks = new Map<string, string>();
+  for (const entry of all) {
+    if (entry.type === 'consent.decision') decisions.set(entry.callId, entry);
+    if (entry.type === 'ask.opened' && entry.ask.callId)
+      openAsks.set(entry.ask.id, entry.ask.callId);
+    if (entry.type === 'ask.closed') openAsks.delete(entry.ask);
+  }
+  const waiting = new Set(openAsks.values());
+  const finished = new Set(all.flatMap((e) => (e.type === 'turn.finished' ? [e.turn] : [])));
   let promptAt: string | null = null;
   for (const entry of path) {
     if (entry.type === 'user.message') {
@@ -63,22 +114,50 @@ export function rowsOf(path: Entry[]): Row[] {
       .filter((p) => p.kind === 'reasoning')
       .map((p) => p.text)
       .join('');
-    if (!text && !reasoning && entry.stop === 'end_turn') continue;
-    rows.push({
-      kind: 'agent',
-      id: entry.id,
-      parent: entry.parent,
-      turn: entry.turn,
-      at: entry.at,
-      text,
-      reasoning,
-      stop: entry.stop,
-      ...(entry.error && { error: entry.error }),
-      ...(entry.usage && { usage: entry.usage }),
-      model: entry.model,
-      ...(promptAt && { workedMs: Math.max(0, Date.parse(entry.at) - Date.parse(promptAt)) }),
-    });
-    promptAt = null;
+    const calls = entry.toolCalls ?? [];
+    const final = calls.length === 0;
+    if (text || reasoning || (final && entry.stop !== 'end_turn')) {
+      rows.push({
+        kind: 'agent',
+        id: entry.id,
+        parent: entry.parent,
+        turn: entry.turn,
+        at: entry.at,
+        text,
+        reasoning,
+        stop: entry.stop,
+        ...(entry.error && { error: entry.error }),
+        ...(entry.usage && { usage: entry.usage }),
+        model: entry.model,
+        ...(final &&
+          promptAt && { workedMs: Math.max(0, Date.parse(entry.at) - Date.parse(promptAt)) }),
+      });
+    }
+    if (final) promptAt = null;
+    for (const call of calls) {
+      const result = results.get(call.id);
+      const decision = decisions.get(call.id);
+      rows.push({
+        kind: 'tool',
+        id: call.id,
+        turn: entry.turn,
+        at: result?.at ?? entry.at,
+        name: call.name,
+        arguments: call.arguments,
+        ...(result && {
+          result: { text: resultText(result), isError: result.isError, outcome: result.outcome },
+        }),
+        ...(decision && {
+          decision: {
+            decision: decision.decision,
+            decidedBy: decision.decidedBy,
+            ...(decision.reason && { reason: decision.reason }),
+          },
+        }),
+        waiting: !result && waiting.has(call.id),
+        settled: finished.has(entry.turn),
+      });
+    }
   }
   return rows;
 }

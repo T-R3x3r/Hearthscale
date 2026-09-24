@@ -16,6 +16,16 @@ function words(entry: AuthorityEntry): string {
       return `${entry.at} ${by} minted a ${entry.kind} token${entry.app ? ` for ${entry.app}` : ''}`;
     case 'app.enabled':
       return `${entry.at} ${by} enabled ${entry.app}`;
+    case 'grant.added':
+      return `${entry.at} ${by} granted ${principalWords(entry.grant.principal)} ${entry.grant.right} on ${entry.grant.subject}${entry.grant.session ? ' for one session' : ''}`;
+    case 'grant.revoked':
+      return `${entry.at} ${by} revoked ${principalWords(entry.grant.principal)} ${entry.grant.right} on ${entry.grant.subject}`;
+    case 'level.set':
+      return `${entry.at} ${by} set the level ${entry.app ? `of ${entry.app} ` : ''}to ${entry.label}`;
+    case 'ask.answered':
+      return `${entry.at} ${by} answered a ${entry.kind} card: ${entry.allow ? entry.option : 'no'}`;
+    case 'root.attached':
+      return `${entry.at} ${by} attached ${entry.path} to session ${entry.session}`;
   }
 }
 

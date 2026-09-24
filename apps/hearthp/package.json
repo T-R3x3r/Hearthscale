@@ -12,13 +12,17 @@
     "cli": "node --disable-warning=ExperimentalWarning --import tsx src/main.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sandbox-runtime": "0.0.74",
     "@hearthscale/client": "workspace:*",
     "@hearthscale/contract": "workspace:*",
     "@hono/node-server": "^2.1.1",
     "@napi-rs/keyring": "^2.0.0",
     "esbuild": "^0.24.0",
     "fflate": "^0.8.3",
-    "hono": "^4.13.2"
+    "hono": "^4.13.2",
+    "tree-sitter-bash": "0.25.1",
+    "unpdf": "^1.8.1",
+    "web-tree-sitter": "0.27.0"
   },
   "devDependencies": {
     "@types/node": "^22.8.0",

@@ -43,6 +43,8 @@ export interface CatalogueOptions {
   log: LocalLog;
   authority: AuthorityLog;
   emit(event: PlatformEvent): void;
+  /** Runs after an app is enabled: the workspace root it names is made. */
+  onEnabled(id: string): Promise<unknown>;
 }
 
 export class AppCatalogue {
@@ -117,6 +119,7 @@ export class AppCatalogue {
     this.state[id] = { enabled: true, facts };
     await this.persist();
     await this.options.authority.append(by, { type: 'app.enabled', app: id });
+    await this.options.onEnabled(id);
     await this.options.log.write(`app:${id}`, 'info', 'enabled');
     this.emitChanged(id);
     return this.record(id)!;

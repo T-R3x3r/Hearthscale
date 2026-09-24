@@ -1,0 +1,131 @@
+/**
+ * The `read` tool: a file's lines, each prefixed with its number, under a
+ * cap that scales to the window; a folder's entries; a PDF page by page.
+ * A NUL anywhere marks a file as binary, checked after the PDF magic,
+ * because a document can carry pages of ASCII before its first stream.
+ */
+import { readFile, readdir, stat } from 'node:fs/promises';
+import { extname } from 'node:path';
+import { isInside, isInsideAny } from './paths.ts';
+import { resolveForBody, resolveIn } from '../session/roots.ts';
+import { numberArg, outputCap, stringArg, text, type CoreTool } from './types.ts';
+
+/** A single line longer than this is cut inside the line. */
+const LINE_CAP = 2_000;
+const PDF_MAGIC = Buffer.from('%PDF-');
+
+/** Lines as the model sees them: `N|text`, unpadded. */
+export function numbered(lines: string[], first: number): string {
+  return lines.map((line, i) => `${first + i}|${line}`).join('\n');
+}
+
+async function readPdf(bytes: Buffer, pages: string | undefined, cap: number): Promise<string> {
+  const { getDocumentProxy } = await import('unpdf');
+  const pdf = await getDocumentProxy(new Uint8Array(bytes));
+  const total = pdf.numPages;
+  const range = pages?.match(/^(\d+)(?:-(\d+))?$/);
+  const first = range ? Math.min(Math.max(1, Number(range[1])), total) : 1;
+  const last = range ? Math.min(Number(range[2] ?? range[1]), total) : total;
+  let out = '';
+  let page = first;
+  for (; page <= last; page++) {
+    const p = await pdf.getPage(page);
+    const content = (await p.getTextContent()) as { items: { str?: string }[] };
+    const pageText = `[page ${page}]\n${content.items.map((i) => i.str ?? '').join(' ')}`;
+    const next = out ? `${out}\n\n${pageText}` : pageText;
+    if (Buffer.byteLength(next) > cap && out) break;
+    out = next;
+  }
+  if (out.replace(/\[page \d+\]/g, '').trim() === '') {
+    return `[This PDF has ${total} page${total === 1 ? '' : 's'} and no extractable text layer. It is likely a scan; no OCR is done here.]`;
+  }
+  const shownTo = Math.min(page - 1, last);
+  if (shownTo < total) {
+    return `${out}\n\n[Showing pages ${first}-${shownTo} of ${total}. Use pages="${shownTo + 1}-${total}" to continue.]`;
+  }
+  return out;
+}
+
+export const readTool: CoreTool = {
+  definition: {
+    name: 'read',
+    description:
+      'Reads a file as numbered lines (N|text), or lists a folder. Output stops at a cap and says how to continue with offset; a PDF is read page by page with pages="3-5". Use find or grep to locate a file first.',
+    parameters: {
+      type: 'object',
+      properties: {
+        root: { type: 'string', description: 'The root handle the path is inside' },
+        path: { type: 'string', description: 'The path inside the root; "" for the root itself' },
+        offset: { type: 'number', description: 'The first line to read (1-based)' },
+        limit: { type: 'number', description: 'How many lines to read' },
+        pages: { type: 'string', description: 'For a PDF: a page or a range, such as "2-4"' },
+      },
+      required: ['root', 'path'],
+    },
+  },
+  mutating: false,
+  outbound: false,
+  target: (args, roots) =>
+    resolveIn(roots, stringArg(args, 'root'), stringArg(args, 'path', false)),
+  async body(args, run) {
+    const resolved = resolveForBody(
+      run.roots,
+      stringArg(args, 'root'),
+      stringArg(args, 'path', false),
+    );
+    const target = resolved.path;
+    const cap = outputCap(run.contextTokens);
+    const info = await stat(target);
+    if (info.isDirectory()) {
+      // A protected folder the ladder let through lists its own entries;
+      // protected folders beneath any other stay hidden.
+      const deny = run.denyRead.filter((d) => !isInside(target, d));
+      const entries = (await readdir(target, { withFileTypes: true }))
+        .filter((e) => !isInsideAny(`${target}/${e.name}`, deny))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((e) => (e.isDirectory() ? `${e.name}/` : e.name));
+      run.markRead(target);
+      return text(entries.length ? entries.join('\n') : '(an empty folder)');
+    }
+    const bytes = await readFile(target);
+    run.markRead(target);
+    if (extname(target).toLowerCase() === '.pdf' || bytes.subarray(0, 1024).includes(PDF_MAGIC)) {
+      return text(
+        await readPdf(bytes, args.pages === undefined ? undefined : String(args.pages), cap),
+      );
+    }
+    if (bytes.includes(0)) throw new Error(`${target} is a binary file`);
+
+    const lines = bytes
+      .toString('utf8')
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/);
+    // A file that ends with a newline has no empty last line.
+    if (lines.length > 1 && lines.at(-1) === '') lines.pop();
+    const offset = numberArg(args, 'offset');
+    const limit = numberArg(args, 'limit');
+    const start = offset ? Math.max(0, Math.floor(offset) - 1) : 0;
+    if (start >= lines.length) {
+      throw new Error(`offset ${offset} is beyond the end of the file (${lines.length} lines)`);
+    }
+    const wanted =
+      limit === undefined ? lines.length : Math.min(start + Math.floor(limit), lines.length);
+    const shown: string[] = [];
+    let size = 0;
+    let end = start;
+    for (; end < wanted; end++) {
+      let line = lines[end]!;
+      if (line.length > LINE_CAP) {
+        line = `${line.slice(0, LINE_CAP)} […cut: ${line.length - LINE_CAP} more characters on this line]`;
+      }
+      size += Buffer.byteLength(line) + String(end + 1).length + 2;
+      if (size > cap && shown.length > 0) break;
+      shown.push(line);
+    }
+    let out = numbered(shown, start + 1);
+    if (end < lines.length) {
+      out += `\n\n[Showing lines ${start + 1}-${end} of ${lines.length}. Use offset=${end + 1} to continue.]`;
+    }
+    return text(out);
+  },
+};

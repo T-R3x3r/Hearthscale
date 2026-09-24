@@ -14,6 +14,7 @@ hearthscale model role <kind> [card]                 the cards of a kind; set th
 hearthscale chat <text>                              one turn on a fresh session, streamed
 hearthscale logs [app]                               follow the daemon's local log
 hearthscale pack [dir]                               the release zips, the tag and the consent facts
+hearthscale sandbox status|setup                     the fence's probe; the one elevated step
 ```
 
 ```
@@ -21,11 +22,15 @@ src/
   boot/        paths, the format file, the lock, discovery, the log, the
                keychain, the storage floor, and the boot sequence
   authority/   the append-only authority log, attachments and their tokens,
-               the principals and scopes a route admits
+               grants, levels, the principals and scopes a route admits
   session/     the JSONL session store and its index, the prompt, the model
-               view of a session, the turn runner, recovery at boot
+               view of a session, the turn runner with its tool loop, roots,
+               the asset store, recovery at boot
   models/      the model registry over hearthd's control and generation routes
   apps/        the app catalogue: the scan of <data>/apps and apps.json
+  env/         sandboxed runs and the fence over the sandbox runtime
+  tools/       the core tools: read, write, edit, find, grep, bash
+  consent/     the ladder, the judge, the reviewer and the durable asks
   surfaces/    the HTTP server and its route files
   commands/    the CLI commands
 ```
@@ -52,3 +57,20 @@ the TypeScript source through tsx.
   the esbuild bundle `dist/hearthp.mjs`, so a daemon change reaches the dev
   desktop only through `pnpm --filter hearthp build` (the desktop's `dev`
   script runs it).
+- The fence's probe runs two shell tries inside the fence and outside it,
+  and reports `enforced` only when both reach their target outside and
+  neither inside. Inside Git Bash `cmdkey /list` needs `MSYS_NO_PATHCONV=1`
+  or `/list` becomes a path, and a fenced `curl` answers the fence proxy's
+  403 with exit code 0, so the port try reads the HTTP status.
+- The fence's network allowlist is stamped per run from the calling app's
+  approved hosts; the sandbox runtime holds one policy at a time, so two
+  apps' consented runs that overlap in time share the stamp of the later.
+- `srt-win exec` stamps a deny on a path that does not exist by creating a
+  placeholder file there; every folder the fence names must exist before
+  the first run, which the boot's `mkdir` of `app-data` guarantees.
+- The data root's own entries are deny-read and deny-write at every level,
+  except `workspace`, which is where agents work; `protectedDataRootEntries`
+  in `boot/paths.ts` is that list.
+- Every attachment lives while its event stream is open; a client that
+  registers and never opens the stream is ended after the 10 s grace, and
+  its token answers `unauthorized` from then.

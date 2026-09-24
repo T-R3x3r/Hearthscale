@@ -205,6 +205,13 @@ async function start(): Promise<void> {
 
   // A page is handed to the machine's own browser. Only the web schemes
   // travel, so a page cannot aim the shell at a file or a protocol handler.
+  // A folder the person picks for a grant or a session root: the picker
+  // is the consent, so the path goes straight to the platform.
+  ipcMain.handle('hs:pick-folder', async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    const picked = await dialog.showOpenDialog(owner ?? win, { properties: ['openDirectory'] });
+    return picked.canceled ? null : (picked.filePaths[0] ?? null);
+  });
   ipcMain.handle('hs:open-external', (_event, url: string) => {
     if (!/^https?:\/\//i.test(url)) return;
     return shell.openExternal(url);

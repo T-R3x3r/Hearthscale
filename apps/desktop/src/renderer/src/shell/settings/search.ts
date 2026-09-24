@@ -106,6 +106,27 @@ const FIXED: SettingsHit[] = [
     sub: 'The conversation body text',
     keywords: 'font typography',
   },
+  {
+    id: 'sandbox',
+    page: 'permissions',
+    title: 'The fence',
+    sub: 'What holds a shell command: the probe’s two tries and the setup step',
+    keywords: 'sandbox fence shell command security',
+  },
+  {
+    id: 'level',
+    page: 'permissions',
+    title: 'Permission level',
+    sub: 'Supervised, Auto or Full access, for every app or one',
+    keywords: 'permission level supervised auto full access ask card',
+  },
+  {
+    id: 'access',
+    page: 'permissions',
+    title: 'Access',
+    sub: 'The folders each app may read or change, and the grant control',
+    keywords: 'grants folders files read write revoke access',
+  },
   ...COMMANDS.map((c) => ({
     id: `k-${c.id}`,
     page: 'keys',

@@ -13,6 +13,7 @@ import type {
   Origin,
   PrincipalRef,
   Session,
+  SessionRoot,
   StopReason,
 } from '@hearthscale/contract';
 import { isTreeEntry } from '@hearthscale/contract';
@@ -38,7 +39,15 @@ export interface Loaded {
   definition: Definition | null;
   budget: Budget;
   openTurn: string | null;
+  /** The asks of the open turn without an answer. */
+  openAsks: Set<string>;
   lastTurn: { id: string; stopReason: StopReason } | null;
+  /** The usage the log holds, and the loop requests it holds. */
+  spent: { tokens: number; rounds: number };
+  /** The folders attached to the session by `session.roots` entries. */
+  roots: SessionRoot[];
+  /** Every path a completed call read or wrote, for the overwrite rule. */
+  readPaths: Set<string>;
 }
 
 /** What the store remembers about a session for the process's life,
@@ -189,8 +198,11 @@ export class SessionStore {
       archived: state.filing?.archived ?? false,
       rank: state.filing?.rank ?? Date.parse(created.at),
       openTurn: state.openTurn,
+      waiting: state.openAsks.size > 0,
       lastTurn: state.lastTurn,
       budget: state.budget,
+      spent: state.spent,
+      roots: state.roots,
     };
   }
 
@@ -383,7 +395,11 @@ function buildState(entries: Entry[], bytes: number): Loaded {
     definition: null,
     budget: {},
     openTurn: null,
+    openAsks: new Set(),
     lastTurn: null,
+    spent: { tokens: 0, rounds: 0 },
+    roots: [],
+    readPaths: new Set(),
   };
   for (const entry of entries) {
     state.entries.push(entry);
@@ -424,12 +440,34 @@ function applyEntry(state: Loaded, entry: Entry): void {
         ...(entry.rounds && { rounds: entry.rounds }),
       };
       break;
+    case 'session.roots':
+      state.roots = entry.attached;
+      break;
     case 'turn.started':
       state.openTurn = entry.turn;
+      state.openAsks.clear();
       break;
     case 'turn.finished':
       if (state.openTurn === entry.turn) state.openTurn = null;
+      state.openAsks.clear();
       state.lastTurn = { id: entry.turn, stopReason: entry.stopReason };
+      break;
+    case 'agent.message':
+      state.spent.rounds += 1;
+      if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
+      break;
+    case 'consent.decision':
+      if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
+      break;
+    case 'ask.opened':
+      state.openAsks.add(entry.ask.id);
+      break;
+    case 'ask.closed':
+      state.openAsks.delete(entry.ask);
+      break;
+    case 'tool.result':
+      for (const path of entry.read ?? []) state.readPaths.add(pathKey(path));
+      for (const path of entry.wrote ?? []) state.readPaths.add(pathKey(path));
       break;
     case 'user.message': {
       if (!state.preview) {
@@ -442,6 +480,12 @@ function applyEntry(state: Loaded, entry: Entry): void {
       break;
     }
   }
+}
+
+/** The form a path is remembered in: Windows paths compare
+ *  case-insensitively. */
+export function pathKey(path: string): string {
+  return process.platform === 'win32' ? path.toLowerCase() : path;
 }
 
 export function pathTo(state: Loaded, leaf: string | null): Entry[] {
@@ -470,7 +514,7 @@ function toSession(row: SessionRow): Session {
     ...(row.model && { model: row.model }),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-    status: row.openTurn ? 'running' : 'idle',
+    status: row.openTurn ? (row.waiting ? 'requires_action' : 'running') : 'idle',
     ...(row.lastTurn && !row.openTurn && { stopReason: row.lastTurn.stopReason }),
     leaf: row.leaf,
     entries: row.entries,
@@ -482,6 +526,8 @@ function toSession(row: SessionRow): Session {
     ...(row.spawnedBy && { spawnedBy: row.spawnedBy }),
     authoritySession: row.authoritySession,
     budget: row.budget,
+    spent: { ...row.spent, reserved: 0 },
+    roots: row.roots,
     ...(row.lastTurn && { lastTurn: row.lastTurn }),
   };
 }

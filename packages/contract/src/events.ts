@@ -17,6 +17,8 @@ export type PlatformEvent =
   | { type: 'session.changed'; session: string }
   | { type: 'session.deleted'; id: string }
   | { type: 'app.changed'; id: string; state: AppState; available: boolean; reason?: string }
+  | { type: 'grant.changed' }
+  | { type: 'level.changed' }
   | { type: 'provider.changed'; provider: string }
   | {
       type: 'model.residency';
