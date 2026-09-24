@@ -310,7 +310,9 @@ export type AuthorityAct =
   | { type: 'grant.revoked'; grant: Grant }
   | { type: 'level.set'; app?: string; level: PermissionLevel | null; label: string }
   | { type: 'ask.answered'; ask: string; kind: AskKind; option: string; allow: boolean }
-  | { type: 'root.attached'; session: string; path: string };
+  | { type: 'root.attached'; session: string; path: string }
+  | { type: 'account.linked'; api: string; endpointId: string; label: string }
+  | { type: 'account.unlinked'; api: string };
 
 /** One line of `<data>/authority.jsonl`: an act with the answering
  *  principal. */
@@ -377,6 +379,12 @@ export interface ModelCard {
  *  (folds, titles, reviews) runs on. */
 export type Roles = Partial<Record<ModelKind | 'utility', string>>;
 
+/** The card one app runs each kind on, where a person chose one for it. */
+export type AppCards = Partial<Record<ModelKind, string>>;
+
+/** One provider as `GET /providers` and `GET /models` list it: its
+ *  status, and the fields a person may edit on it. A key is never among
+ *  them; `hasKey` says whether the keychain holds one. */
 export interface ProviderSummary {
   id: string;
   kind: ProviderKind;
@@ -386,6 +394,41 @@ export interface ProviderSummary {
   /** The upstream's own words, rendered as quoted untrusted text. */
   message?: string;
   checkedAt: number;
+  /** False for a record the daemon derives at every start. */
+  removable: boolean;
+  hasKey: boolean;
+  baseUrl?: string;
+  /** The window every card of this provider takes when the provider
+   *  publishes none, as the person entered it. */
+  contextTokens?: number;
+  /** What an endpoint that only lists its models cannot say, so the
+   *  person does: whether its models take tool definitions and images. */
+  tools?: boolean;
+  vision?: boolean;
+  /** A paired Server: the endpoint id dialled over iroh, and the machine
+   *  name the person was shown when they added it. */
+  remote?: { endpointId: string; name: string };
+  /** This machine's own Server reports its iroh endpoint id. */
+  endpointId?: string;
+}
+
+/** The fields a person may write on a provider record. */
+export interface ProviderPatch {
+  label?: string;
+  baseUrl?: string;
+  contextTokens?: number;
+  tools?: boolean;
+  vision?: boolean;
+  /** Written to the keychain; empty deletes the stored key. */
+  key?: string;
+}
+
+/** The body of `POST /providers`: an OpenAI-compatible endpoint, or a
+ *  paired Server named by its endpoint id from the account's directory. */
+export interface NewProvider extends ProviderPatch {
+  kind: 'openai-compatible' | 'hearthd';
+  label: string;
+  remote?: { endpointId: string; name: string };
 }
 
 /** `GET /models`. */
@@ -393,6 +436,69 @@ export interface ModelsAnswer {
   providers: ProviderSummary[];
   cards: ModelCard[];
   roles: Roles;
+  /** The cards apps were given by hand, by app id. */
+  apps: Record<string, AppCards>;
+}
+
+/** The kinds a job runs on: every kind but chat. */
+export type JobKind = Exclude<ModelKind, 'chat'>;
+
+/** What one job of each kind takes. Audio and images cross as assets. */
+export interface JobInputs {
+  image: { prompt: string; size?: string };
+  music: { prompt: string; seconds: number };
+  speech: { text: string; voice?: string };
+  transcription: { audio: string; language?: string };
+  embedding: { texts: string[] };
+}
+
+export type JobInput<K extends JobKind = JobKind> = JobInputs[K];
+
+/** One job as `POST /jobs` answers it and `job.progress` frames it. The
+ *  result is one asset per output: a picture, a WAV, a text or a JSON
+ *  document, owned by the session the job ran for or else by the app. */
+export interface Job {
+  id: string;
+  kind: JobKind;
+  app: string;
+  session?: string;
+  card: string;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  progress?: { fraction?: number };
+  result?: string[];
+  error?: string;
+  submittedAt: string;
+  finishedAt?: string;
+}
+
+/** Why an image has no description in place of one. */
+export type DescriptionFailure = 'over_budget' | 'vision_model_absent' | 'engine_failed';
+
+// ---------- The account ----------
+
+/** `GET /account`: local state only, answered offline. */
+export interface AccountState {
+  linked: boolean;
+  /** The approval URL while a link is in flight, and null otherwise. */
+  linking: string | null;
+  /** The account service's origin. */
+  origin: string;
+}
+
+/** One device on the account. `kind` is the identity the machine linked:
+ *  its platform key or its inference key. The name comes from another
+ *  machine, so a surface renders it as plain text. */
+export interface AccountDevice {
+  endpointId: string;
+  kind: 'platform' | 'inference';
+  name: string;
+  linkedAt: string;
+}
+
+/** `GET /account/directory`. */
+export interface AccountDirectory {
+  account: { name: string };
+  devices: AccountDevice[];
 }
 
 /** One chat message as the platform's own model API carries it. */
@@ -428,6 +534,10 @@ export type Sampling = NonNullable<AgentDefinition['model']['sampling']>;
 export interface CompletionRequest {
   messages: ChatMessage[];
   tools?: ToolDefinition[];
+  /** JSON against this schema, sent to the runtime as its structured
+   *  output request; a runtime without the feature refuses with its own
+   *  reason. */
+  format?: { name?: string; schema: Record<string, unknown> };
   sampling?: Sampling;
   reasoning?: 'none' | 'auto' | 'high';
 }
@@ -728,6 +838,8 @@ export type Entry = EntryBase &
         /** The paths the call changed, and the ones it read. */
         wrote?: string[];
         read?: string[];
+        /** The model tokens the body spent through `models.complete`. */
+        usage?: Usage;
       }
     | {
         type: 'consent.decision';
@@ -759,6 +871,17 @@ export type Entry = EntryBase &
         data: unknown;
         /** Text the model sees for the entry; absent, it is display only. */
         context?: string;
+      }
+    | {
+        /** What a chat model read in place of a picture: the vision
+         *  model's words, or the reason there are none. The newest entry
+         *  for an asset is the one the next turn carries. */
+        type: 'asset.described';
+        asset: string;
+        model: string | null;
+        text?: string;
+        reason?: DescriptionFailure;
+        usage?: Usage;
       }
     | { type: 'budget.reached'; parent: string | null; turn: string; what: 'tokens' | 'rounds' }
     | { type: 'repair.interrupted'; parent: string | null; turn: string; calls: string[] }

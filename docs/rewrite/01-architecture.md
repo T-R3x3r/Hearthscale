@@ -2,15 +2,15 @@
 
 ## 1. Process model
 
-| Process | Count | Owns | Started by |
-|---|---|---|---|
-| **`hearthp`** | 1 per data root | The loopback listener, principals and grants, the session log, the loop, core tools, consent, environments, the app supervisor, the connector supervisor, the catalogue, models and jobs, the market, the static server for app UI and the design system | The desktop as a child process when no daemon answers the discovery file; a terminal (`hearthscale serve`) |
-| **App host** | 0..1 per running app | One app's backend inside its environment | `hearthp`, lazily, on first need |
-| **Connector host** | 0..1 per enabled stdio connector | One MCP server inside its own environment | `hearthp` |
-| **Sandboxed run** | transient | One command from the `bash` tool or `exec.run` | The environment provider |
-| **iroh worker** | 1 | The QUIC endpoint on its own thread, dial mode only until remote surfaces ship | `hearthp` |
-| **`hearthd`** | 1, possibly on another machine | Engines, models, plans, jobs | Out of scope, reached over the inference contract |
-| **Desktop** | 0..n | Windows, realms, the chat, cards, panels, the executor of surface commands (a tab an app's tool drives) | The person |
+| Process            | Count                            | Owns                                                                                                                                                                                                                                                     | Started by                                                                                                 |
+| ------------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **`hearthp`**      | 1 per data root                  | The loopback listener, principals and grants, the session log, the loop, core tools, consent, environments, the app supervisor, the connector supervisor, the catalogue, models and jobs, the market, the static server for app UI and the design system | The desktop as a child process when no daemon answers the discovery file; a terminal (`hearthscale serve`) |
+| **App host**       | 0..1 per running app             | One app's backend inside its environment                                                                                                                                                                                                                 | `hearthp`, lazily, on first need                                                                           |
+| **Connector host** | 0..1 per enabled stdio connector | One MCP server inside its own environment                                                                                                                                                                                                                | `hearthp`                                                                                                  |
+| **Sandboxed run**  | transient                        | One command from the `bash` tool or `exec.run`                                                                                                                                                                                                           | The environment provider                                                                                   |
+| **iroh worker**    | 1                                | The QUIC endpoint on its own thread, dial mode only until remote surfaces ship                                                                                                                                                                           | `hearthp`                                                                                                  |
+| **`hearthd`**      | 1, possibly on another machine   | Engines, models, plans, jobs                                                                                                                                                                                                                             | Out of scope, reached over the inference contract                                                          |
+| **Desktop**        | 0..n                             | Windows, realms, the chat, cards, panels, the executor of surface commands (a tab an app's tool drives)                                                                                                                                                  | The person                                                                                                 |
 
 The desktop is a client. It never hosts the platform in-process. In
 development `pnpm --filter @hearthscale/desktop dev` starts `hearthp` from
@@ -87,15 +87,15 @@ Each layer depends only on the ones below it. The slices in
 `07-order-of-work.md` do not build the layers bottom-up; they build the
 smallest working product first and add a layer the moment something needs it.
 
-| Layer | Modules | Contents |
-|---|---|---|
-| **L0 Inference plane** | `hearthd` (finished) | OpenAI-shaped completion routes, render jobs, audio routes, plans, engines. |
-| **L1 Authority** | `boot`, `authority`, `identity` | The headless process, principals with scopes, the call context with origin and caller chain, grants, levels, the authority log. |
-| **L2 Environments and resources** | `env`, `session/assets`, `session/roots` | Environments and what they enforce, roots as mounts, the per-app network policy and socket relay, content-addressed assets, secrets. |
-| **L3 Model API** | `models` | `complete` on the app's card, streaming and cancellable, per app principal; `jobs.*` for every non-text kind. |
-| **L4 Session runtime** | `session`, `tools`, `consent`, `connectors`, `projects`, `readers` | Agent definitions from the manifest, sessions as a state machine, the typed log with sequence resume, `requires_action`, interrupt and steer, child sessions and sessions one app starts in another, compaction, skills, budgets, the reviewer on the utility card. |
-| **L5 Catalogue and bus** | `capabilities`, `market`, `apps` | The capability index, the `tool_search`, `tool_describe` and `tool_call` bridge, routed calls with the caller chain, install suggestions, structured results, views. |
-| **L6 Surfaces** | `surfaces`, `surface`, desktop, CLI, `packages/client`, `packages/ui` | The API and event stream, `<Chat>`, the desktop shell, later remote surfaces and the system-input helper. |
+| Layer                             | Modules                                                               | Contents                                                                                                                                                                                                                                                            |
+| --------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **L0 Inference plane**            | `hearthd` (finished)                                                  | OpenAI-shaped completion routes, render jobs, audio routes, plans, engines.                                                                                                                                                                                         |
+| **L1 Authority**                  | `boot`, `authority`, `identity`                                       | The headless process, principals with scopes, the call context with origin and caller chain, grants, levels, the authority log.                                                                                                                                     |
+| **L2 Environments and resources** | `env`, `session/assets`, `session/roots`                              | Environments and what they enforce, roots as mounts, the per-app network policy and socket relay, content-addressed assets, secrets.                                                                                                                                |
+| **L3 Model API**                  | `models`                                                              | `complete` on the app's card, streaming and cancellable, per app principal; `jobs.*` for every non-text kind.                                                                                                                                                       |
+| **L4 Session runtime**            | `session`, `tools`, `consent`, `connectors`, `projects`, `readers`    | Agent definitions from the manifest, sessions as a state machine, the typed log with sequence resume, `requires_action`, interrupt and steer, child sessions and sessions one app starts in another, compaction, skills, budgets, the reviewer on the utility card. |
+| **L5 Catalogue and bus**          | `capabilities`, `market`, `apps`                                      | The capability index, the `tool_search`, `tool_describe` and `tool_call` bridge, routed calls with the caller chain, install suggestions, structured results, views.                                                                                                |
+| **L6 Surfaces**                   | `surfaces`, `surface`, desktop, CLI, `packages/client`, `packages/ui` | The API and event stream, `<Chat>`, the desktop shell, later remote surfaces and the system-input helper.                                                                                                                                                           |
 
 ## 4. Principals and authority
 
@@ -104,14 +104,14 @@ smallest working product first and add a layer the moment something needs it.
 Every call into the core carries a principal. The principal comes from the
 channel, never from a request body:
 
-| Channel | Principal | Scope |
-|---|---|---|
-| Loopback HTTP with an attachment token | `surface:<id>` (one id per window or CLI attachment) | `surface` |
-| Loopback HTTP with a realm token for app X | `app:X`, origin `realm` | `realm` |
-| Loopback HTTP with a view token for app X hosted by app H | `view:H/X` | `view` |
-| The app host's fork channel | `app:X` | `app` |
-| In-process work for an app (a child session, a session another app started, the reviewer) | `app:X` with the origin that started it | `app` |
-| The iroh listener (slice 9), with an attachment token bound to the paired peer | `surface:<id>` (one id per attachment, with its peer recorded) | `surface` |
+| Channel                                                                                   | Principal                                                      | Scope     |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------- |
+| Loopback HTTP with an attachment token                                                    | `surface:<id>` (one id per window or CLI attachment)           | `surface` |
+| Loopback HTTP with a realm token for app X                                                | `app:X`, origin `realm`                                        | `realm`   |
+| Loopback HTTP with a view token for app X hosted by app H                                 | `view:H/X`                                                     | `view`    |
+| The app host's fork channel                                                               | `app:X`                                                        | `app`     |
+| In-process work for an app (a child session, a session another app started, the reviewer) | `app:X` with the origin that started it                        | `app`     |
+| The iroh listener (slice 9), with an attachment token bound to the paired peer            | `surface:<id>` (one id per attachment, with its peer recorded) | `surface` |
 
 `core` is never the principal of a tool call, a capability call or a grant
 **(critique)**; it appears only as the author of entries the core writes.
@@ -377,11 +377,11 @@ an unknown outcome and is never replayed. Recovery is specified in
 
 Three transports, one vocabulary:
 
-| Who | Transport | Shape |
-|---|---|---|
-| Surfaces and realms | HTTP + SSE on loopback | Resources, JSON bodies, `Bearer` token, SSE `data:` frames, one error shape `{ error, message }` |
-| Apps | The fork IPC channel today, vsock later | `{hs:'req', id, method, params}` / `{hs:'res', id, ok, value|error}` both ways, plus `{hs:'event', name, data}` from core to app; every value JSON, every file a handle, every large blob an asset id |
-| Views | `postMessage` through a shell-owned MCP Apps host and sandboxed iframe; each view instance is bound to its owning surface | Official MCP Apps JSON-RPC and SDK (`02-contract.md`, section 6) |
+| Who                 | Transport                                                                                                                 | Shape                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Surfaces and realms | HTTP + SSE on loopback                                                                                                    | Resources, JSON bodies, `Bearer` token, SSE `data:` frames, one error shape `{ error, message }` |
+| Apps                | The fork IPC channel today, vsock later                                                                                   | `{hs:'req', id, method, params}` / `{hs:'res', id, ok, value                                     | error}`both ways, plus`{hs:'event', name, data}` from core to app; every value JSON, every file a handle, every large blob an asset id |
+| Views               | `postMessage` through a shell-owned MCP Apps host and sandboxed iframe; each view instance is bound to its owning surface | Official MCP Apps JSON-RPC and SDK (`02-contract.md`, section 6)                                 |
 
 Rule D holds: data, not code, crosses every seam. No stream object, no
 callback, no host path. Rule N holds: every contributed id is namespaced by

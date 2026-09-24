@@ -4,7 +4,17 @@
  * main process, attributed by the guest's `webContents` id and forwarded
  * to the daemon with the realm token, which never enters the document.
  */
-import type { Mount, Session, TerminalFrame, TerminalSnapshot } from './session.ts';
+import type {
+  CompletionDelta,
+  CompletionRequest,
+  Job,
+  JobInput,
+  JobKind,
+  Mount,
+  Session,
+  TerminalFrame,
+  TerminalSnapshot,
+} from './session.ts';
 
 /** Which surface the page is asked to draw into. */
 export interface RealmSlot {
@@ -78,6 +88,18 @@ export interface RealmClient<E = object> {
   };
   /** A session in the shell, or an `https:` page in the browser. */
   open(target: { session: string } | { url: string }): Promise<void>;
+  models: {
+    /** One streaming completion on the app's chosen chat card or the
+     *  chat role; answers the way to cancel it. */
+    complete(request: CompletionRequest, onDelta: (delta: CompletionDelta) => void): () => void;
+  };
+  jobs: {
+    submit(kind: JobKind, input: JobInput): Promise<Job>;
+    get(id: string): Promise<Job>;
+    cancel(id: string): Promise<Job>;
+    /** Every move of this app's jobs. */
+    watch(fn: (job: Job) => void): () => void;
+  };
   terminals: {
     open(body: { id: string; cwd: string; cols: number; rows: number }): Promise<TerminalSnapshot>;
     stream(id: string, onFrame: (frame: TerminalFrame) => void, onGone: () => void): () => void;

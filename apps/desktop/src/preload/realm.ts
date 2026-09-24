@@ -8,6 +8,11 @@
  */
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type {
+  CompletionDelta,
+  CompletionRequest,
+  Job,
+  JobInput,
+  JobKind,
   Mount,
   PlatformEvent,
   RealmAppearance,
@@ -127,6 +132,7 @@ const client = connect({ transport });
 /** One event stream for the page, opened on the first listener; the
  *  daemon filters it to this app. */
 const eventHooks = new Map<string, Set<(data: unknown) => void>>();
+const jobHooks = new Set<(job: Job) => void>();
 let following = false;
 const follow = () => {
   if (following) return;
@@ -140,6 +146,10 @@ const follow = () => {
       after = 0;
     }
     for await (const event of client.events(after, controller.signal)) {
+      if (event.type === 'job.progress') {
+        for (const fn of jobHooks) fn(event.job);
+        continue;
+      }
       if (event.type !== 'app.event') continue;
       for (const fn of eventHooks.get(event.name) ?? []) fn(event.data);
       for (const fn of eventHooks.get('*') ?? []) fn(event.data);
@@ -273,6 +283,40 @@ contextBridge.exposeInMainWorld('hearthscale', {
     write: (id: string, data: string) => client.terminals.write(id, data),
     resize: (id: string, cols: number, rows: number) => client.terminals.resize(id, cols, rows),
     close: (id: string) => client.terminals.close(id),
+  },
+
+  models: {
+    complete: (
+      request: CompletionRequest,
+      onDelta: (delta: CompletionDelta) => void,
+    ): (() => void) => {
+      const controller = new AbortController();
+      void (async () => {
+        try {
+          for await (const delta of client.models.complete(request, controller.signal))
+            onDelta(delta);
+        } catch (e) {
+          if (!controller.signal.aborted)
+            onDelta({
+              done: true,
+              stop: 'error',
+              error: e instanceof Error ? e.message : String(e),
+            });
+        }
+      })();
+      return () => controller.abort();
+    },
+  },
+
+  jobs: {
+    submit: (kind: JobKind, input: JobInput) => client.jobs.submit({ kind, input, app: appId }),
+    get: (id: string) => client.jobs.get(id),
+    cancel: (id: string) => client.jobs.cancel(id),
+    watch: (fn: (job: Job) => void): (() => void) => {
+      jobHooks.add(fn);
+      follow();
+      return () => jobHooks.delete(fn);
+    },
   },
 
   panels: {

@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { SessionStore } from '../session/store/store.ts';
+import type { TurnRunner } from '../session/turn.ts';
 
 /** The most one upload may carry. */
 const UPLOAD_MAX = 256 * 1024 * 1024;
@@ -17,10 +18,11 @@ const UPLOAD_MAX = 256 * 1024 * 1024;
 export interface AssetRoutesOptions {
   assets: AssetStore;
   store: SessionStore;
+  turns: TurnRunner;
 }
 
 export function assetRoutes(options: AssetRoutesOptions): Hono<{ Variables: Variables }> {
-  const { assets, store } = options;
+  const { assets, store, turns } = options;
   const app = new Hono<{ Variables: Variables }>();
   app.use('*', scoped('surface', 'realm'));
 
@@ -52,6 +54,25 @@ export function assetRoutes(options: AssetRoutesOptions): Hono<{ Variables: Vari
     } catch (e) {
       throw new Refusal('storage.full', e instanceof Error ? e.message : String(e));
     }
+  });
+
+  // The vision model reads a picture again, ignoring what it said last
+  // time; the newest description is the one the next turn carries.
+  app.post('/:id/describe', scoped('surface'), async (c) => {
+    const id = c.req.param('id');
+    const body = (await c.req.json().catch(() => ({}))) as { session?: unknown };
+    if (typeof body.session !== 'string' || !body.session)
+      throw new Refusal('invalid', 'session is required');
+    if (!store.summary(body.session)) throw new Refusal('not-found', 'no such session');
+    if (!assets.held(id, { kind: 'session', id: body.session }))
+      throw new Refusal('not-found', 'this session holds no such asset');
+    try {
+      await turns.redescribe(body.session, id, c.req.raw.signal);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      throw new Refusal(message === 'turn-running' ? 'turn-running' : 'refused', message);
+    }
+    return c.json({ described: true });
   });
 
   // A realm drops its app's own reference; another owner's stays.

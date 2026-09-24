@@ -17,6 +17,7 @@
     "@hearthscale/contract": "workspace:*",
     "@hono/node-server": "^2.1.1",
     "@napi-rs/keyring": "^2.0.0",
+    "@number0/iroh": "1.1.0",
     "esbuild": "^0.24.0",
     "fflate": "^0.8.3",
     "hono": "^4.13.2",

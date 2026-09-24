@@ -13,6 +13,20 @@ export interface RowAsset {
   asset: string;
   name?: string;
   mediaType: string;
+  /** For a picture: what the model read in place of it, or why nothing. */
+  description?: { model: string | null; text: string | null; gap?: string };
+}
+
+/** Why a picture has no description, in words. */
+function gapWords(reason: string | undefined): string {
+  switch (reason) {
+    case 'over_budget':
+      return 'not described: it did not fit the model’s window';
+    case 'vision_model_absent':
+      return 'not described: this computer has no vision model';
+    default:
+      return 'not described: the vision model failed';
+  }
 }
 
 export interface UserRow {
@@ -100,6 +114,8 @@ export function rowsOf(path: Entry[], all: Entry[]): Row[] {
   }
   const waiting = new Set(openAsks.values());
   const finished = new Set(all.flatMap((e) => (e.type === 'turn.finished' ? [e.turn] : [])));
+  const described = new Map<string, Extract<Entry, { type: 'asset.described' }>>();
+  for (const entry of all) if (entry.type === 'asset.described') described.set(entry.asset, entry);
   let promptAt: string | null = null;
   for (const entry of path) {
     if (entry.type === 'user.message') {
@@ -110,9 +126,24 @@ export function rowsOf(path: Entry[], all: Entry[]): Row[] {
         parent: entry.parent,
         at: entry.at,
         text: promptText(entry),
-        attachments: entry.parts.flatMap((p) =>
-          p.kind === 'asset' ? [{ asset: p.asset, name: p.name, mediaType: p.mediaType }] : [],
-        ),
+        attachments: entry.parts.flatMap((p) => {
+          if (p.kind !== 'asset') return [];
+          const d = described.get(p.asset);
+          return [
+            {
+              asset: p.asset,
+              name: p.name,
+              mediaType: p.mediaType,
+              ...(d && {
+                description: {
+                  model: d.model,
+                  text: d.text ?? null,
+                  ...(d.text === undefined && { gap: gapWords(d.reason) }),
+                },
+              }),
+            },
+          ];
+        }),
       });
       continue;
     }

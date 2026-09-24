@@ -3,10 +3,19 @@
  * turn block on the newest user message, every tool result placed after
  * the message that proposed its call in the model's call order, and
  * adjacent messages of one role merged, because some chat templates
- * refuse two in a row.
+ * refuse two in a row. A picture reaches a vision card as pixels on the
+ * newest two user turns and as its description before that; a card that
+ * cannot see reads the description in place of every picture, fenced as
+ * untrusted with a nonce of its own, or a one-line placeholder that says
+ * why there is none.
  */
-import type { ChatMessage, Content, Entry } from '@hearthscale/contract';
+import type { ChatContentPart, ChatMessage, Content, Entry } from '@hearthscale/contract';
+import { isImage } from '../models/vision.ts';
 import { fenced } from './prompt.ts';
+import type { Described } from './store/store.ts';
+
+/** How many of the newest user turns a vision card gets pixels for. */
+const PIXEL_TURNS = 2;
 
 /** A result's text as the model reads it. */
 export function contentText(content: Content[]): string {
@@ -26,24 +35,61 @@ export function contentText(content: Content[]): string {
     .join('\n');
 }
 
+export interface ViewOptions {
+  /** Whether the card reads image parts. */
+  vision: boolean;
+  descriptions: Map<string, Described>;
+}
+
+/** The words a picture becomes for a model that does not get its pixels. */
+function describedWords(name: string, described: Described | undefined): string {
+  if (described?.text !== undefined) {
+    return `[picture "${name}", described by ${described.model}]\n${fenced(`picture ${name}`, described.text)}`;
+  }
+  const reason =
+    described?.reason === 'over_budget'
+      ? 'it did not fit the window'
+      : described?.reason === 'vision_model_absent'
+        ? 'this computer has no vision model'
+        : described?.reason === 'engine_failed'
+          ? 'the vision model failed'
+          : 'it has not been described';
+  return `[picture "${name}": no description, ${reason}]`;
+}
+
 /** The messages a branch sends, oldest first. Entries with no
  *  model-facing role, and replies that carried nothing, are left out. */
-export function messagesOf(path: Entry[], turnBlock: string): ChatMessage[] {
+export function messagesOf(path: Entry[], turnBlock: string, options: ViewOptions): ChatMessage[] {
   const messages: ChatMessage[] = [];
   let newestUser = -1;
   const results = new Map<string, Extract<Entry, { type: 'tool.result' }>>();
   for (const entry of path) if (entry.type === 'tool.result') results.set(entry.callId, entry);
+  const userTurns = path.filter((e) => e.type === 'user.message').length;
+  let userSeen = 0;
   for (const entry of path) {
     switch (entry.type) {
       case 'user.message': {
-        const text = entry.parts
-          .map((p) =>
-            p.kind === 'text'
-              ? p.text
-              : `[attachment "${p.name}" (${p.mediaType}), asset ${p.asset}: read it with read { asset: "${p.asset}" }]`,
-          )
-          .join('\n');
-        messages.push({ role: 'user', content: text });
+        userSeen += 1;
+        const pixels = options.vision && userSeen > userTurns - PIXEL_TURNS;
+        const parts: ChatContentPart[] = [];
+        for (const p of entry.parts) {
+          if (p.kind === 'text') {
+            parts.push({ type: 'text', text: p.text });
+          } else if (isImage(p.mediaType)) {
+            if (pixels) parts.push({ type: 'image', asset: p.asset, mediaType: p.mediaType });
+            else
+              parts.push({
+                type: 'text',
+                text: describedWords(p.name, options.descriptions.get(p.asset)),
+              });
+          } else {
+            parts.push({
+              type: 'text',
+              text: `[attachment "${p.name}" (${p.mediaType}), asset ${p.asset}: read it with read { asset: "${p.asset}" }]`,
+            });
+          }
+        }
+        messages.push({ role: 'user', content: compact(parts) });
         newestUser = messages.length - 1;
         break;
       }
@@ -79,9 +125,31 @@ export function messagesOf(path: Entry[], turnBlock: string): ChatMessage[] {
   }
   if (newestUser >= 0 && turnBlock) {
     const user = messages[newestUser]!;
-    if (typeof user.content === 'string') user.content += turnBlock;
+    user.content = appended(user.content, turnBlock);
   }
   return merged(messages);
+}
+
+/** Text parts joined by newlines; a run of text only is one string. */
+function compact(parts: ChatContentPart[]): string | ChatContentPart[] {
+  const out: ChatContentPart[] = [];
+  for (const part of parts) {
+    const last = out.at(-1);
+    if (part.type === 'text' && last?.type === 'text') last.text = `${last.text}\n${part.text}`;
+    else out.push({ ...part });
+  }
+  if (out.every((p) => p.type === 'text'))
+    return out.map((p) => (p as { text: string }).text).join('\n');
+  return out;
+}
+
+/** More text on the end of a message, whatever shape its content has. */
+function appended(content: ChatMessage['content'], text: string, gap = ''): ChatMessage['content'] {
+  if (typeof content === 'string') return `${content}${gap}${text}`;
+  const last = content.at(-1);
+  if (last?.type === 'text')
+    return [...content.slice(0, -1), { type: 'text', text: `${last.text}${gap}${text}` }];
+  return [...content, { type: 'text', text }];
 }
 
 /** Adjacent messages of one role become one, joined by a blank line. */
@@ -93,12 +161,18 @@ function merged(messages: ChatMessage[]): ChatMessage[] {
       last &&
       last.role === message.role &&
       last.role !== 'tool' &&
-      typeof last.content === 'string' &&
-      typeof message.content === 'string' &&
       !last.toolCalls &&
       !message.toolCalls
     ) {
-      last.content = `${last.content}\n\n${message.content}`;
+      if (typeof message.content === 'string') {
+        last.content = appended(last.content, message.content, '\n\n');
+      } else {
+        const head =
+          typeof last.content === 'string'
+            ? [{ type: 'text' as const, text: last.content }]
+            : last.content;
+        last.content = [...head, ...message.content.map((p) => ({ ...p }))];
+      }
       continue;
     }
     out.push({ ...message });

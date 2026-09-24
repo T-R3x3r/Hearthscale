@@ -10,14 +10,16 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 import { join } from 'node:path';
-import type {
-  AskOption,
-  ChannelEvent,
-  ChannelToCore,
-  Entry,
-  MountPath,
-  PrincipalRef,
-  UserPart,
+import {
+  MODEL_KINDS,
+  type AskOption,
+  type ChannelEvent,
+  type ChannelToCore,
+  type Entry,
+  type JobKind,
+  type MountPath,
+  type PrincipalRef,
+  type UserPart,
 } from '@hearthscale/contract';
 import type { GrantStore } from '../authority/grants.ts';
 import { LEVEL_LABELS, type LevelStore } from '../authority/levels.ts';
@@ -26,6 +28,8 @@ import type { KeychainStore } from '../boot/secrets.ts';
 import type { Asks } from '../consent/asks.ts';
 import type { Fence } from '../env/fence.ts';
 import type { Relay } from '../env/relay.ts';
+import type { Jobs } from '../models/jobs.ts';
+import type { ModelRegistry } from '../models/registry.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionStore } from '../session/store/store.ts';
@@ -60,6 +64,8 @@ export interface ChannelDeps {
   secrets: KeychainStore;
   store: SessionStore;
   turns: TurnRunner;
+  models: ModelRegistry;
+  jobs: Jobs;
   bus: EventBus;
   log: LocalLog;
 }
@@ -97,6 +103,8 @@ export function channelHandlers(deps: ChannelDeps) {
     >();
     let nextRun = 1;
     const emit = (event: ChannelEvent) => running.env.channel.event(event.name, event.data);
+    /** The completions in flight, by the stream id the host chose. */
+    const streams = new Map<string, AbortController>();
 
     const needs = (namespace: string) => {
       if (!uses.has(namespace as never)) throw denied(`the manifest does not use "${namespace}"`);
@@ -491,6 +499,85 @@ export function channelHandlers(deps: ChannelDeps) {
           ...(typeof p.session === 'string' && { session: p.session }),
         });
         return null;
+      },
+
+      // One completion on the app's chosen chat card or the chat role,
+      // charged to the calling body's session when it runs inside one.
+      'models.complete': async (p, call) => {
+        const stream = str(p.stream, 'stream');
+        if (!Array.isArray(p.messages) || p.messages.length === 0)
+          throw new Error('messages is required');
+        if (streams.has(stream)) throw new Error(`stream ${stream} is already running`);
+        const card = deps.models.chatCardFor(app);
+        if (typeof card === 'string') throw new Error(card);
+        const controller = new AbortController();
+        streams.set(stream, controller);
+        try {
+          for await (const delta of deps.models.complete(
+            card,
+            {
+              messages: p.messages,
+              ...(p.tools && { tools: p.tools }),
+              ...(p.format && { format: p.format }),
+              ...(p.sampling && { sampling: p.sampling }),
+              ...(p.reasoning && { reasoning: p.reasoning }),
+            },
+            controller.signal,
+          )) {
+            if ('done' in delta && delta.usage && call) {
+              call.usage = {
+                input: (call.usage?.input ?? 0) + delta.usage.input,
+                output: (call.usage?.output ?? 0) + delta.usage.output,
+              };
+            }
+            emit({ name: 'models.delta', data: { stream, delta } });
+          }
+        } catch (e) {
+          emit({
+            name: 'models.delta',
+            data: {
+              stream,
+              delta: {
+                done: true,
+                stop: controller.signal.aborted ? 'cancelled' : 'error',
+                error: e instanceof Error ? e.message : String(e),
+              },
+            },
+          });
+        } finally {
+          streams.delete(stream);
+        }
+        return null;
+      },
+
+      'models.cancel': async (p) => {
+        streams.get(str(p.stream, 'stream'))?.abort();
+        return null;
+      },
+
+      'jobs.submit': async (p, call) => {
+        const kind = str(p.kind, 'kind');
+        if (kind === 'chat' || !(MODEL_KINDS as readonly string[]).includes(kind))
+          throw new Error(`kind is one of ${MODEL_KINDS.filter((k) => k !== 'chat').join(', ')}`);
+        if (!p.input || typeof p.input !== 'object') throw new Error('input is an object');
+        const card = deps.models.cardFor(app, kind as JobKind);
+        if (typeof card === 'string') throw new Error(card);
+        return deps.jobs.submit(kind as JobKind, p.input, card, {
+          app,
+          ...(call?.context.session && { session: call.context.session }),
+        });
+      },
+
+      'jobs.get': async (p) => {
+        const job = deps.jobs.get(str(p.id, 'id'));
+        if (!job || job.app !== app) throw new Error('no such job');
+        return job;
+      },
+
+      'jobs.cancel': async (p) => {
+        const job = deps.jobs.get(str(p.id, 'id'));
+        if (!job || job.app !== app) throw new Error('no such job');
+        return deps.jobs.cancel(job.id)!;
       },
 
       'tool.progress': async (p, call) => {

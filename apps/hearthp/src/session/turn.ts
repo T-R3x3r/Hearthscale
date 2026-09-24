@@ -42,8 +42,15 @@ import { appTools } from '../apps/tools.ts';
 import type { Ladder } from '../consent/ladder.ts';
 import { reviewAction } from '../consent/reviewer.ts';
 import type { Fence } from '../env/fence.ts';
+import type { Jobs } from '../models/jobs.ts';
 import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
 import { ModelError } from '../models/openai.ts';
+import {
+  DESCRIPTION_MIN_TOKENS,
+  DESCRIPTION_SHARE,
+  describeImage,
+  isImage,
+} from '../models/vision.ts';
 import { ToolFailure } from '../tools/bash.ts';
 import { coreTools } from '../tools/index.ts';
 import type { CoreTool, ToolRun } from '../tools/types.ts';
@@ -54,7 +61,7 @@ import { buildPrefix, dateFact, turnBlock, type Prefix } from './prompt.ts';
 import { rootWords, type Roots } from './roots.ts';
 import { shortId } from './store/ids.ts';
 import { pathKey, type Loaded, type SessionStore } from './store/store.ts';
-import { messagesOf } from './view.ts';
+import { messagesOf, type ViewOptions } from './view.ts';
 
 /** How often and how much streamed text accrues before a durable
  *  `agent.part` snapshot is written. */
@@ -105,6 +112,7 @@ class TurnInterrupted extends Error {
 export interface TurnOptions {
   store: SessionStore;
   models: ModelRegistry;
+  jobs: Jobs;
   apps: AppCatalogue;
   hosts: HostSupervisor;
   bus: EventBus;
@@ -311,13 +319,13 @@ export class TurnRunner {
     if (!state) return `no session ${sessionId}`;
     const agent = this.options.apps.agentOf(state.created.app);
     if (typeof agent === 'string') return agent;
-    const card = this.options.models.resolve(agent.agent, state.model);
+    const card = this.options.models.resolve(state.created.app, agent.agent, state.model);
     if (typeof card === 'string') return card;
     const held = await this.hold(sessionId, state, agent, card);
     const facts = this.turnFacts(state, new Date());
     const block = turnBlock(facts);
     const path = await this.options.store.leafPath(sessionId);
-    const history = messagesOf(path, block).reduce(
+    const history = messagesOf(path, block, viewOptions(state, card)).reduce(
       (sum, m) =>
         sum + tokensOf(typeof m.content === 'string' ? m.content : JSON.stringify(m.content)),
       0,
@@ -342,6 +350,119 @@ export class TurnRunner {
 
   private emitEntry(entry: Entry): void {
     this.options.bus.emit({ type: 'entry', entry });
+  }
+
+  /**
+   * Describes the pictures on the leaf path that have no description
+   * yet, or the one picture named again, and records each as an
+   * `asset.described` entry. A message's pictures share a quarter of the
+   * usable window; the vision model is this device's own, and its absence
+   * is recorded so nothing reaches the model undeclared. Descriptions are
+   * made one at a time, because the vision model shares the device with
+   * the chat model.
+   */
+  private async describeImages(
+    sessionId: string,
+    state: Loaded,
+    card: ResolvedCard,
+    held: HeldPrefix,
+    signal: AbortSignal,
+    again: string | null,
+  ): Promise<void> {
+    const { store, models, assets } = this.options;
+    const path = await store.leafPath(sessionId);
+    const prompt =
+      held.prefix.layers.reduce((sum, l) => sum + l.tokens, 0) +
+      held.prefix.toolCosts.reduce((sum, t) => sum + t.tokens, 0);
+    const reserve = Math.max(1024, Math.floor(card.contextTokens * 0.15));
+    const usable = Math.max(0, card.contextTokens - reserve - prompt);
+    const by: PrincipalRef = { kind: 'core' };
+    for (const entry of path) {
+      if (entry.type !== 'user.message') continue;
+      const images = entry.parts.filter(
+        (p): p is Extract<UserPart, { kind: 'asset' }> =>
+          p.kind === 'asset' && isImage(p.mediaType),
+      );
+      const wanted = images.filter((p) =>
+        again === null ? !state.descriptions.has(p.asset) : p.asset === again,
+      );
+      if (wanted.length === 0) continue;
+      const contextText = entry.parts
+        .filter((p): p is Extract<UserPart, { kind: 'text' }> => p.kind === 'text')
+        .map((p) => p.text)
+        .join('\n');
+      const maxTokens = Math.floor((usable * DESCRIPTION_SHARE) / images.length);
+      for (const image of wanted) {
+        if (signal.aborted) return;
+        const target = models.visionTarget();
+        let draft: Omit<
+          Extract<Entry, { type: 'asset.described' }>,
+          'seq' | 'id' | 'at' | 'session' | 'by' | 'origin'
+        >;
+        if (!target) {
+          draft = {
+            type: 'asset.described',
+            asset: image.asset,
+            model: null,
+            reason: 'vision_model_absent',
+          };
+        } else if (maxTokens < DESCRIPTION_MIN_TOKENS) {
+          draft = {
+            type: 'asset.described',
+            asset: image.asset,
+            model: target.card,
+            reason: 'over_budget',
+          };
+        } else {
+          try {
+            const bytes = await readFile(assets.path(image.asset));
+            const described = await describeImage(
+              target,
+              { bytes, mediaType: image.mediaType },
+              contextText,
+              maxTokens,
+              signal,
+            );
+            draft = {
+              type: 'asset.described',
+              asset: image.asset,
+              model: target.card,
+              text: described.text,
+              ...(described.usage && { usage: described.usage }),
+            };
+          } catch (e) {
+            if (signal.aborted) return;
+            await this.options.log.write(
+              'vision',
+              'warn',
+              `${sessionId}: ${image.name}: ${e instanceof Error ? e.message : String(e)}`,
+            );
+            draft = {
+              type: 'asset.described',
+              asset: image.asset,
+              model: target.card,
+              reason: 'engine_failed',
+            };
+          }
+        }
+        this.emitEntry(await store.append(sessionId, draft, { by, origin: 'user' }));
+      }
+    }
+  }
+
+  /** Describes one picture again, ignoring what was written before; the
+   *  newest description is the one the next turn carries. */
+  async redescribe(sessionId: string, asset: string, signal: AbortSignal): Promise<void> {
+    const { store, apps, models } = this.options;
+    const state = await store.open(sessionId);
+    if (!state) throw new Error(`no session ${sessionId}`);
+    if (this.active.has(sessionId)) throw new Error('turn-running');
+    const agent = apps.agentOf(state.created.app);
+    if (typeof agent === 'string') throw new Error(agent);
+    const card = models.resolve(state.created.app, agent.agent, state.model);
+    if (typeof card === 'string') throw new Error(card);
+    const held = await this.hold(sessionId, state, agent, card);
+    await this.describeImages(sessionId, state, card, held, signal, asset);
   }
 
   /** Runs one tree append after the session's previous one has settled. */
@@ -377,7 +498,11 @@ export class TurnRunner {
     const names = agent.agent.tools ?? [];
     const manifest = this.options.apps.manifest(state.created.app);
     const tools = [
-      ...coreTools(names, this.options.fence),
+      ...coreTools(names, {
+        fence: this.options.fence,
+        jobs: this.options.jobs,
+        models: this.options.models,
+      }),
       ...(manifest
         ? appTools(state.created.app, manifest, this.options.hosts).filter((t) =>
             names.includes(t.definition.name),
@@ -483,7 +608,7 @@ export class TurnRunner {
 
     const agent = apps.agentOf(appId);
     if (typeof agent === 'string') return refuse(agent);
-    const card = models.resolve(agent.agent, state.model);
+    const card = models.resolve(appId, agent.agent, state.model);
     if (typeof card === 'string') return refuse(card);
 
     // The definition the turn runs under is recorded before the turn that
@@ -582,8 +707,9 @@ export class TurnRunner {
         }
         // Roots granted mid-turn change the prefix for the next round.
         held = await this.hold(sessionId, state, agent, card);
+        await this.describeImages(sessionId, state, card, held, signal, null);
         const path = await store.leafPath(sessionId);
-        const messages = messagesOf(path, turnBlock(facts));
+        const messages = messagesOf(path, turnBlock(facts), viewOptions(state, card));
         const request = {
           messages: [{ role: 'system' as const, content: held.prefix.system }, ...messages],
           ...(held.prefix.tools.length > 0 && { tools: held.prefix.tools }),
@@ -816,7 +942,7 @@ export class TurnRunner {
       content: Content[],
       isError: boolean,
       outcome: Extract<Entry, { type: 'tool.result' }>['outcome'],
-      extra: { wrote?: string[]; read?: string[] } = {},
+      extra: { wrote?: string[]; read?: string[]; usage?: Usage | null } = {},
     ) =>
       this.chained(sessionId, async () => {
         this.emitEntry(
@@ -832,6 +958,7 @@ export class TurnRunner {
               outcome,
               ...(extra.wrote?.length && { wrote: extra.wrote }),
               ...(extra.read?.length && { read: extra.read }),
+              ...(extra.usage && { usage: extra.usage }),
             },
             { by, origin, fsync: true },
           ),
@@ -912,6 +1039,7 @@ export class TurnRunner {
     );
     const wrote: string[] = [];
     const read: string[] = [];
+    let usage: Usage | null = null;
     const cwd = await this.options.roots.ensureWorkspace(appId);
     // A folder the ladder let through for this call joins the roots the
     // body resolves against, under the absolute path the model named.
@@ -972,6 +1100,12 @@ export class TurnRunner {
         read.push(path);
       },
       wrote: (path) => wrote.push(path),
+      charge: (spent) => {
+        usage = {
+          input: (usage?.input ?? 0) + spent.input,
+          output: (usage?.output ?? 0) + spent.output,
+        };
+      },
       violation: async (facts) => {
         const verdict = await ladder.violation(
           { app: appId, session: sessionId, turn: turnId, callId: call.callId, origin, signal },
@@ -998,7 +1132,7 @@ export class TurnRunner {
     };
     try {
       const content = await tool.body(call.args, run);
-      await result(content, false, 'completed', { wrote, read });
+      await result(content, false, 'completed', { wrote, read, usage });
     } catch (e) {
       if (e instanceof HostLost) {
         await result(
@@ -1010,18 +1144,22 @@ export class TurnRunner {
           ],
           true,
           'unknown',
-          { wrote, read },
+          { wrote, read, usage },
         );
         throw new TurnInterrupted();
       }
       if (signal.aborted) {
-        return result([{ kind: 'text', text: cancelled }], true, 'cancelled', { wrote, read });
+        return result([{ kind: 'text', text: cancelled }], true, 'cancelled', {
+          wrote,
+          read,
+          usage,
+        });
       }
       const content: Content[] =
         e instanceof ToolFailure
           ? e.content
           : [{ kind: 'text', text: e instanceof Error ? e.message : String(e) }];
-      await result(content, true, 'failed', { wrote, read });
+      await result(content, true, 'failed', { wrote, read, usage });
     }
   }
 
@@ -1048,10 +1186,10 @@ export class TurnRunner {
     const state = await store.open(sessionId);
     if (!state) throw new Error(`no session ${sessionId}`);
     const utility = models.models().roles.utility;
-    let card = utility ? models.usable(utility) : 'no utility role is set';
+    let card = utility ? models.usableChat(utility) : 'no utility role is set';
     if (typeof card === 'string') {
       const held = this.prefixes.get(sessionId);
-      const own = held ? models.usable(held.model) : 'no card';
+      const own = held ? models.usableChat(held.model) : 'no card';
       if (typeof own === 'string') throw new Error(`no card can review: ${card}; ${own}`);
       card = own;
     }
@@ -1200,6 +1338,11 @@ export class TurnRunner {
 }
 
 /** The text of the newest reply in a session's entries. */
+/** How the model reads pictures on this card. */
+function viewOptions(state: Loaded, card: ResolvedCard): ViewOptions {
+  return { vision: card.vision === true, descriptions: state.descriptions };
+}
+
 function lastReply(entries: Entry[]): string {
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i]!;

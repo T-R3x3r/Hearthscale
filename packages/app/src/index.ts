@@ -7,9 +7,14 @@
  */
 import type {
   CallContext,
+  CompletionDelta,
+  CompletionRequest,
   Content,
   FetchAnswer,
   FetchParams,
+  Job,
+  JobInput,
+  JobKind,
   Mount,
   MountPath,
   RealmAppearance,
@@ -21,9 +26,14 @@ import type {
 
 export type {
   CallContext,
+  CompletionDelta,
+  CompletionRequest,
   Content,
   FetchAnswer,
   FetchParams,
+  Job,
+  JobInput,
+  JobKind,
   Mount,
   MountPath,
   RealmAppearance,
@@ -133,6 +143,19 @@ export interface AppContext {
   };
   apps: {
     list(): Promise<{ id: string; name: string; agent: boolean; capabilities: string[] }[]>;
+  };
+  models: {
+    /** One streaming completion on the card this app runs chat on, or
+     *  the chat role; `format` asks for JSON against a schema. A call
+     *  inside a tool body counts against that session's budget. */
+    complete(request: CompletionRequest, signal?: AbortSignal): AsyncIterable<CompletionDelta>;
+  };
+  jobs: {
+    /** One job on the card this app runs that kind on. */
+    submit(kind: JobKind, input: JobInput): Promise<Job>;
+    get(id: string): Promise<Job>;
+    cancel(id: string): Promise<Job>;
+    on(event: 'progress', fn: (job: Job) => void): () => void;
   };
 }
 

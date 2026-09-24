@@ -7,11 +7,11 @@ optionally, `backend.js`, `ui.js` and `ui.css`, `views/*.js`, `prompt/*.md`,
 `skills/*/SKILL.md`, `assets/` and icons. The store shows three kinds of
 entry; the first two are derived from the manifest, never declared:
 
-| Entry | Derived from | Price |
-|---|---|---|
-| **App** | has `contributes.main` | free or paid |
-| **Plugin** | no `contributes.main` | free; a plugin bundled with a paid app waits on the entitlement work (D11, backlog) |
-| **Connector** | a Marketplace connector entry (an MCP server the person installs), never inside a package | always free |
+| Entry         | Derived from                                                                              | Price                                                                               |
+| ------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| **App**       | has `contributes.main`                                                                    | free or paid                                                                        |
+| **Plugin**    | no `contributes.main`                                                                     | free; a plugin bundled with a paid app waits on the entitlement work (D11, backlog) |
+| **Connector** | a Marketplace connector entry (an MCP server the person installs), never inside a package | always free                                                                         |
 
 One repository may hold all three side by side, listed separately and
 installable separately (D11). A plugin can ship skills to other agents and
@@ -35,10 +35,21 @@ text, the well-known roots and every tool the manifest names.
 The smallest agent app is five required fields plus an `agent` block:
 
 ```jsonc
-{ "id": "hello", "name": "Hello", "version": "1.0.0", "api": 2, "description": "Says hello.",
-  "agent": { "name": "Hello", "model": { "kind": "chat" }, "prompt": ["prompt/hello.md"],
-             "tools": ["read"], "roots": ["workspace"] },
-  "contributes": { "main": { "kind": "chat", "title": "Hello" } } }
+{
+  "id": "hello",
+  "name": "Hello",
+  "version": "1.0.0",
+  "api": 2,
+  "description": "Says hello.",
+  "agent": {
+    "name": "Hello",
+    "model": { "kind": "chat" },
+    "prompt": ["prompt/hello.md"],
+    "tools": ["read"],
+    "roots": ["workspace"],
+  },
+  "contributes": { "main": { "kind": "chat", "title": "Hello" } },
+}
 ```
 
 With one own tool it adds a `tools` entry and a `backend.js` that exports
@@ -223,13 +234,13 @@ is reachable inside the fence, and the docs say so.
 
 ## 7. The five example apps against this contract
 
-| App | Manifest needs | Channel and routes | Status at the merge |
-|---|---|---|---|
-| **Ash** | agent block, roots `home` and `workspace`, the bridge, `generate`, `delegate` | none beyond the core tools | complete |
-| **Mail client** | `network` with the IMAP and SMTP hosts, `lifetime: service`, `tools` search, save_draft, send with the last two mutating, `capabilities.tools` and a `message-list` view, `uses` secrets, oauth, sessions; a `triage` agent under `agents` beside the drafting agent | `net.connect` for streams and `net.startTls` when its protocol upgrades the same socket; all IMAP/SMTP parsing stays in the app; `oauth.login` for XOAUTH2, `sessions.create` on new mail, `store` for the local index, `notify`; the view uses standard `tools/call` on an offered tool | buildable after slice 6 (sockets from slice 3, the service lifetime and `agents` from slice 5, `oauth.login` from slice 6), complete after slice 7 (its view) |
-| **Photo editor** | `models.image required`, own window, roots | `roots.request` from the realm, `assets.import` of a 300 MB file by handle, `GET /roots/:handle/file` with `Range`, `jobs.submit { image }` from the realm, `fs.export` to save | complete after slice 4 for generation; inpainting waits on hearthd's render route serving an init image and a mask |
-| **Plugin with skills, plus a connector in the same repository** | `capabilities.skills`; a `connectors/pdf-tools/` folder beside it with `connector.json` and a JavaScript entry; `recommends: ["pdf-tools"]` | none | complete after slice 6; `npx` and `uvx` entries are refused by the scan and the docs say why |
-| **Video editor** | `lifetime: service`, roots, `exec` | `exec.run` on a PATH ffmpeg with `exec.output` progress, `assets.import` for renders, `jobs.submit { transcription }` | complete after slice 5 for a PATH ffmpeg; a shipped ffmpeg waits on the binaries slice after the merge |
+| App                                                             | Manifest needs                                                                                                                                                                                                                                                       | Channel and routes                                                                                                                                                                                                                                                                       | Status at the merge                                                                                                                                           |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Ash**                                                         | agent block, roots `home` and `workspace`, the bridge, `generate`, `delegate`                                                                                                                                                                                        | none beyond the core tools                                                                                                                                                                                                                                                               | complete                                                                                                                                                      |
+| **Mail client**                                                 | `network` with the IMAP and SMTP hosts, `lifetime: service`, `tools` search, save_draft, send with the last two mutating, `capabilities.tools` and a `message-list` view, `uses` secrets, oauth, sessions; a `triage` agent under `agents` beside the drafting agent | `net.connect` for streams and `net.startTls` when its protocol upgrades the same socket; all IMAP/SMTP parsing stays in the app; `oauth.login` for XOAUTH2, `sessions.create` on new mail, `store` for the local index, `notify`; the view uses standard `tools/call` on an offered tool | buildable after slice 6 (sockets from slice 3, the service lifetime and `agents` from slice 5, `oauth.login` from slice 6), complete after slice 7 (its view) |
+| **Photo editor**                                                | `models.image required`, own window, roots                                                                                                                                                                                                                           | `roots.request` from the realm, `assets.import` of a 300 MB file by handle, `GET /roots/:handle/file` with `Range`, `jobs.submit { image }` from the realm, `fs.export` to save                                                                                                          | complete after slice 4 for generation; inpainting waits on hearthd's render route serving an init image and a mask                                            |
+| **Plugin with skills, plus a connector in the same repository** | `capabilities.skills`; a `connectors/pdf-tools/` folder beside it with `connector.json` and a JavaScript entry; `recommends: ["pdf-tools"]`                                                                                                                          | none                                                                                                                                                                                                                                                                                     | complete after slice 6; `npx` and `uvx` entries are refused by the scan and the docs say why                                                                  |
+| **Video editor**                                                | `lifetime: service`, roots, `exec`                                                                                                                                                                                                                                   | `exec.run` on a PATH ffmpeg with `exec.output` progress, `assets.import` for renders, `jobs.submit { transcription }`                                                                                                                                                                    | complete after slice 5 for a PATH ffmpeg; a shipped ffmpeg waits on the binaries slice after the merge                                                        |
 
 ## 8. System-wide inputs, designed now, built later
 

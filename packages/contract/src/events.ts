@@ -2,7 +2,7 @@
  * What `GET /events` carries: every durable entry as it is appended, and
  * the transient frames that never enter a log.
  */
-import type { AppState, Entry } from './session.ts';
+import type { AppState, Entry, Job } from './session.ts';
 
 export type PlatformEvent =
   | { type: 'entry'; entry: Entry }
@@ -29,6 +29,8 @@ export type PlatformEvent =
    *  `GET /asks`. */
   | { type: 'ask.changed' }
   | { type: 'provider.changed'; provider: string }
+  /** A job moved: queued, running with its fraction, or ended. */
+  | { type: 'job.progress'; job: Job }
   | {
       type: 'model.residency';
       model: string;

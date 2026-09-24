@@ -10,6 +10,7 @@ import type {
   DecisionBy,
   SessionRoot,
   ToolDefinition,
+  Usage,
 } from '@hearthscale/contract';
 import type { Outside } from '../session/roots.ts';
 
@@ -33,6 +34,8 @@ export interface ToolRun {
   markRead(path: string): void;
   /** Records a path the call changed. */
   wrote(path: string): void;
+  /** Records model tokens the body spent, against the session's budget. */
+  charge(usage: Usage): void;
   /** The app the call runs for. */
   app: string;
   /** What let the call run: a body that pre-checks under a fence does so

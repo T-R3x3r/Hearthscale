@@ -6,7 +6,17 @@
  * call it runs under, when it runs under one, so the core can hold the
  * call's flags against what the body asks for.
  */
-import type { CallContext, Content, Mount } from './session.ts';
+import type {
+  CallContext,
+  CompletionDelta,
+  CompletionRequest,
+  Content,
+  Job,
+  JobInput,
+  JobKind,
+  Mount,
+  Usage,
+} from './session.ts';
 
 /** The envelope both ways. */
 export type ChannelMessage =
@@ -27,6 +37,9 @@ export interface ToolAnswer {
   content: Content[];
   origins?: { origin: string; authenticated: boolean }[];
   view?: string;
+  /** The model tokens the body spent through `models.complete`, summed
+   *  by the core. */
+  usage?: Usage;
 }
 
 /** What `net.fetch` takes and answers. Bodies cross as base64. */
@@ -96,6 +109,14 @@ export interface ChannelToCore {
   };
   notify: { params: { title: string; body: string; session?: string }; result: null };
   'tool.progress': { params: { output: string }; result: null };
+  /** One streaming completion on the app's chosen chat card or the chat
+   *  role; the frames arrive as `models.delta` events carrying `stream`,
+   *  and the call answers once the stream has ended. */
+  'models.complete': { params: CompletionRequest & { stream: string }; result: null };
+  'models.cancel': { params: { stream: string }; result: null };
+  'jobs.submit': { params: { kind: JobKind; input: JobInput }; result: Job };
+  'jobs.get': { params: { id: string }; result: Job };
+  'jobs.cancel': { params: { id: string }; result: Job };
   'sessions.list': {
     params: Record<never, never>;
     result: { id: string; title: string; createdAt: string; updatedAt: string }[];
@@ -151,6 +172,8 @@ export type ChannelEvent =
   | { name: 'net.error'; data: { conn: string; code: string; message: string } }
   | { name: 'net.closed'; data: { conn: string } }
   | { name: 'exec.output'; data: { run: string; output: string } }
+  | { name: 'models.delta'; data: { stream: string; delta: CompletionDelta } }
+  | { name: 'job.progress'; data: { job: Job } }
   | { name: 'session.deleted'; data: { id: string } }
   | {
       name: 'session.finished';

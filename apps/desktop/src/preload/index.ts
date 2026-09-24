@@ -6,7 +6,7 @@
  * Everything else the renderer does goes over the session API through the
  * transport, exactly like every other surface.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
@@ -29,6 +29,17 @@ const themeDirs = [themesDir, process.env.HEARTHSCALE_BUNDLED_THEMES_DIR ?? ''];
 // them always have somewhere to go.
 const iconsDir = join(sharedDir, 'icons');
 const fontsDir = join(sharedDir, 'fonts');
+/** Which walkthroughs this install has finished: the client's own first
+ *  run, and each app's introduction by the version it reached. */
+const seenFile = join(sharedDir, 'onboarding.json');
+
+function onboardingSeen(): Record<string, number | boolean> {
+  try {
+    return JSON.parse(readFileSync(seenFile, 'utf8')) as Record<string, number | boolean>;
+  } catch {
+    return {};
+  }
+}
 if (sharedDir) for (const dir of [iconsDir, fontsDir]) mkdirSync(dir, { recursive: true });
 const fontDirs = [fontsDir, process.env.HEARTHSCALE_BUNDLED_FONTS_DIR ?? ''];
 
@@ -267,6 +278,11 @@ contextBridge.exposeInMainWorld('hearthscale', {
   /** The interface size: Chromium's page zoom. */
   setZoom: (factor: number): void => webFrame.setZoomFactor(factor),
   zoomFactor: (): number => webFrame.getZoomFactor(),
+  onboardingSeen,
+  /** Written when a sequence reaches its end, and never anywhere else. */
+  markOnboardingSeen: (key: string, value: number | boolean): void => {
+    writeFileSync(seenFile, JSON.stringify({ ...onboardingSeen(), [key]: value }, null, 2));
+  },
   /** The keybinding overrides as the file holds them at boot. */
   keybindings: readKeybindings(sharedDir),
   /** Writes the whole override map; the renderer applies it in place. */

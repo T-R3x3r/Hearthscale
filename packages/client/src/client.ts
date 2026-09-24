@@ -5,6 +5,9 @@
  * desktop's main process and the CLI call with the bootstrap token.
  */
 import type {
+  AccountDirectory,
+  AccountState,
+  AppCards,
   AppEnvironment,
   AppLeftover,
   AppRecord,
@@ -21,12 +24,19 @@ import type {
   Grant,
   HarnessView,
   Hello,
+  Job,
+  JobInput,
+  JobKind,
   LevelState,
+  ModelCatalog,
   ModelKind,
   ModelsAnswer,
+  NewProvider,
   PermissionLevel,
   PlatformEvent,
   PrincipalRef,
+  ProviderPatch,
+  ProviderSummary,
   Right,
   Roles,
   Session,
@@ -116,6 +126,8 @@ export interface Client {
     upload(session: string, name: string, mediaType: string, bytes: Uint8Array): Promise<Asset>;
     /** The bytes of an asset a reference keeps. */
     bytes(id: string, signal: AbortSignal): Promise<Uint8Array>;
+    /** The vision model reads a picture of a session again. */
+    describe(id: string, session: string): Promise<void>;
   };
   fs: {
     list(path?: string): Promise<FsListing>;
@@ -149,11 +161,42 @@ export interface Client {
   };
   models: {
     list(): Promise<ModelsAnswer>;
+    /** This device's library as its Server holds it, every row in every state. */
+    device(): Promise<ModelCatalog>;
     setRole(kind: ModelKind | 'utility', card: string | null): Promise<Roles>;
+    setAppCard(
+      app: string,
+      kind: ModelKind,
+      card: string | null,
+    ): Promise<Record<string, AppCards>>;
+    /** Starts a download on this device's Server; progress arrives on
+     *  `model.residency` frames. */
+    pull(card: string): Promise<void>;
+    /** One completion: on the card named, else on the app's chat card,
+     *  else on the chat role. */
     complete(
-      request: CompletionRequest & { model?: string },
+      request: CompletionRequest & { model?: string; app?: string },
       signal: AbortSignal,
     ): AsyncIterable<CompletionDelta>;
+  };
+  providers: {
+    list(): Promise<ProviderSummary[]>;
+    create(body: NewProvider): Promise<ProviderSummary>;
+    update(id: string, patch: ProviderPatch): Promise<ProviderSummary>;
+    remove(id: string): Promise<void>;
+    check(id: string): Promise<ProviderSummary>;
+  };
+  jobs: {
+    submit(body: { kind: JobKind; input: JobInput; app: string; session?: string }): Promise<Job>;
+    get(id: string): Promise<Job>;
+    cancel(id: string): Promise<Job>;
+  };
+  account: {
+    state(): Promise<AccountState>;
+    link(): Promise<{ linking: string }>;
+    cancelLink(): Promise<void>;
+    unlink(): Promise<void>;
+    directory(): Promise<AccountDirectory>;
   };
   apps: {
     list(): Promise<AppRecord[]>;
@@ -286,6 +329,9 @@ export function connect(
         }
         return out;
       },
+      describe: async (id, session) => {
+        await call('POST', `/assets/${id}/describe`, { session });
+      },
     },
     fs: {
       list: (path) => call('GET', `/fs/list${query({ path })}`),
@@ -325,11 +371,41 @@ export function connect(
     },
     models: {
       list: () => call('GET', '/models'),
+      device: () => call('GET', '/models/device'),
       setRole: (kind, card) => call('PUT', `/models/roles/${kind}`, { card }),
+      setAppCard: (app, kind, card) => call('PUT', `/models/apps/${app}/${kind}`, { card }),
+      pull: async (card) => {
+        await call('POST', '/models/pull', { card });
+      },
       complete: async function* (request, signal) {
         const body = await transport.stream('POST', '/models/complete', request, signal);
         yield* sseFrames<CompletionDelta>(body, signal);
       },
+    },
+    providers: {
+      list: () => call('GET', '/models/providers'),
+      create: (body) => call('POST', '/models/providers', body),
+      update: (id, patch) => call('PATCH', `/models/providers/${id}`, patch),
+      remove: async (id) => {
+        await call('DELETE', `/models/providers/${id}`);
+      },
+      check: (id) => call('POST', `/models/providers/${id}/check`),
+    },
+    jobs: {
+      submit: (body) => call('POST', '/models/jobs', body),
+      get: (id) => call('GET', `/models/jobs/${id}`),
+      cancel: (id) => call('POST', `/models/jobs/${id}/cancel`),
+    },
+    account: {
+      state: () => call('GET', '/account'),
+      link: () => call('POST', '/account/link'),
+      cancelLink: async () => {
+        await call('DELETE', '/account/link');
+      },
+      unlink: async () => {
+        await call('POST', '/account/unlink');
+      },
+      directory: () => call('GET', '/account/directory'),
     },
     apps: {
       list: () => call('GET', '/apps'),

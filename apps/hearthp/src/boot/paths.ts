@@ -20,6 +20,11 @@ export function hostScriptPath(): string {
     : join(dirname(here), '..', '..', 'host', 'app-host.cjs');
 }
 
+/** The iroh dialer's worker, beside the app host. */
+export function irohWorkerPath(): string {
+  return join(dirname(hostScriptPath()), 'iroh-endpoint.cjs');
+}
+
 /** The design system's build, served to realms: `ui/` beside the bundle,
  *  `packages/ui/dist` in the workspace. */
 export function uiDistDir(): string {

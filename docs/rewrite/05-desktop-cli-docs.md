@@ -131,22 +131,22 @@ Every client command registers its own surface attachment through
 for its duration, and detaches on completion.
 Commands, in the window's words:
 
-| Command | Does | Runs |
-|---|---|---|
-| `serve` | runs the daemon in the foreground; `--data-root`, `--port`, `--dev` (the real dev switch; today the flag is named in errors and parsed nowhere, inventory) | alone |
-| `stop` | `POST /shutdown` | client |
-| `doctor` | as today with real token costs from the daemon, plus the environment kinds and what each enforces | client |
-| `logs [app]` | as today | reads files |
-| `authority` | tails the authority log | client |
-| `dev [dir]` | builds and dev-links, answers the `app.dev` ask; copies `views/` | client |
-| `pack [dir]`, `publish [dir]` | on the new manifest; a repository's direct children, `plugins/*` and `connectors/*` are packed each into `<id>-<tag>.zip` under one version; `pack` prints the consent facts | alone |
-| `pair`, `unpair` | slice 9 | client |
-| `account [link|unlink|cancel]` | as today plus cancel | client |
-| `connector login <id>` | as today | client |
-| `sandbox status|setup` | as today | alone |
-| `model role <kind> [card]` | without a card prints the role and the cards of that kind; with one sets it (`PUT /models/roles/:kind`); in slice 1 the only way to set the chat role | client |
-| `chat` | one completion on the chat role through `/models/complete` | client |
-| `fsck` | rewritten for api 2: repairs each log's tail, rebuilds `index.db`, reports asset rows without bytes and bytes without rows, references to sessions that no longer exist, and root folders with no grant, importing the shared tree-entry set | alone |
+| Command                       | Does                                                                                                                                                                                                                                         | Runs        |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `serve`                       | runs the daemon in the foreground; `--data-root`, `--port`, `--dev` (the real dev switch; today the flag is named in errors and parsed nowhere, inventory)                                                                                   | alone       |
+| `stop`                        | `POST /shutdown`                                                                                                                                                                                                                             | client      |
+| `doctor`                      | as today with real token costs from the daemon, plus the environment kinds and what each enforces                                                                                                                                            | client      |
+| `logs [app]`                  | as today                                                                                                                                                                                                                                     | reads files |
+| `authority`                   | tails the authority log                                                                                                                                                                                                                      | client      |
+| `dev [dir]`                   | builds and dev-links, answers the `app.dev` ask; copies `views/`                                                                                                                                                                             | client      |
+| `pack [dir]`, `publish [dir]` | on the new manifest; a repository's direct children, `plugins/*` and `connectors/*` are packed each into `<id>-<tag>.zip` under one version; `pack` prints the consent facts                                                                 | alone       |
+| `pair`, `unpair`              | slice 9                                                                                                                                                                                                                                      | client      |
+| `account [link                | unlink                                                                                                                                                                                                                                       | cancel]`    | as today plus cancel | client |
+| `connector login <id>`        | as today                                                                                                                                                                                                                                     | client      |
+| `sandbox status               | setup`                                                                                                                                                                                                                                       | as today    | alone                |
+| `model role <kind> [card]`    | without a card prints the role and the cards of that kind; with one sets it (`PUT /models/roles/:kind`); in slice 1 the only way to set the chat role                                                                                        | client      |
+| `chat`                        | one completion on the chat role through `/models/complete`                                                                                                                                                                                   | client      |
+| `fsck`                        | rewritten for api 2: repairs each log's tail, rebuilds `index.db`, reports asset rows without bytes and bytes without rows, references to sessions that no longer exist, and root folders with no grant, importing the shared tree-entry set | alone       |
 
 `findDaemon` loses its fallback to the dev root with the fixed token `dev`
 (inventory): a dev daemon writes a discovery file like any other.

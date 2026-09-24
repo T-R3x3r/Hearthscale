@@ -24,6 +24,7 @@ import { Sequence } from './seq.ts';
 
 type Created = Extract<Entry, { type: 'session.created' }>;
 type Definition = Extract<Entry, { type: 'session.definition' }>;
+export type Described = Extract<Entry, { type: 'asset.described' }>;
 
 /** One session as the store holds it in memory. */
 export interface Loaded {
@@ -48,6 +49,8 @@ export interface Loaded {
   roots: SessionRoot[];
   /** Every path a completed call read or wrote, for the overwrite rule. */
   readPaths: Set<string>;
+  /** The newest description of each image, by asset id. */
+  descriptions: Map<string, Described>;
 }
 
 /** What the store remembers about a session for the process's life,
@@ -400,6 +403,7 @@ function buildState(entries: Entry[], bytes: number): Loaded {
     spent: { tokens: 0, rounds: 0 },
     roots: [],
     readPaths: new Set(),
+    descriptions: new Map(),
   };
   for (const entry of entries) {
     state.entries.push(entry);
@@ -468,6 +472,11 @@ function applyEntry(state: Loaded, entry: Entry): void {
     case 'tool.result':
       for (const path of entry.read ?? []) state.readPaths.add(pathKey(path));
       for (const path of entry.wrote ?? []) state.readPaths.add(pathKey(path));
+      if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
+      break;
+    case 'asset.described':
+      state.descriptions.set(entry.asset, entry);
+      if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
       break;
     case 'user.message': {
       if (!state.preview) {

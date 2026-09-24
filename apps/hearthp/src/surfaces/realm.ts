@@ -76,6 +76,8 @@ function bootScript(id: string): string {
     roots: bridge.roots,
     storage: bridge.storage,
     open: bridge.open,
+    models: bridge.models,
+    jobs: bridge.jobs,
     terminals: bridge.terminals,
     ready: bridge.ready,
   };

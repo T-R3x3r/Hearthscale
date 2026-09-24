@@ -4,16 +4,33 @@
  * manifest written for a later release still runs with what exists.
  */
 import type { Fence } from '../env/fence.ts';
+import type { Jobs } from '../models/jobs.ts';
+import type { ModelRegistry } from '../models/registry.ts';
 import { bashTool } from './bash.ts';
 import { editTool } from './edit.ts';
 import { findTool } from './find.ts';
+import { generateTool } from './generate.ts';
 import { grepTool } from './grep.ts';
 import { readTool } from './read.ts';
 import type { CoreTool } from './types.ts';
 import { writeTool } from './write.ts';
 
-export function coreTools(names: readonly string[], fence: Fence | null): CoreTool[] {
+export interface CoreToolDeps {
+  fence: Fence | null;
+  jobs: Jobs;
+  models: ModelRegistry;
+}
+
+export function coreTools(names: readonly string[], deps: CoreToolDeps): CoreTool[] {
   const wanted = new Set(names);
-  const all: CoreTool[] = [readTool, writeTool, editTool, findTool, grepTool, bashTool(fence)];
+  const all: CoreTool[] = [
+    readTool,
+    writeTool,
+    editTool,
+    findTool,
+    grepTool,
+    bashTool(deps.fence),
+    generateTool(deps.jobs, deps.models),
+  ];
   return all.filter((tool) => wanted.has(tool.definition.name));
 }

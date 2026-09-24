@@ -9,7 +9,7 @@
  * the restarted one cannot answer it.
  */
 import { join } from 'node:path';
-import type { CallContext, Mount, ToolAnswer, ToolDeclaration } from '@hearthscale/contract';
+import type { CallContext, Mount, ToolAnswer, ToolDeclaration, Usage } from '@hearthscale/contract';
 import type { GrantStore } from '../authority/grants.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { Environment, EnvironmentProvider, EnvironmentSpec } from '../env/provider.ts';
@@ -37,6 +37,8 @@ export interface RunningCall {
   context: CallContext;
   flags: { mutating: boolean; outbound: boolean };
   onOutput?: ((output: string) => void) | undefined;
+  /** The model tokens the body spent through `models.complete`. */
+  usage: Usage | null;
 }
 
 export interface Running {
@@ -211,6 +213,7 @@ export class HostSupervisor {
       context,
       flags: { mutating: tool.mutating, outbound: tool.outbound },
       onOutput,
+      usage: null,
     };
     running.calls.set(callId, call);
     if (running.idle) clearTimeout(running.idle);
@@ -218,11 +221,12 @@ export class HostSupervisor {
       void running.env.channel.request('tool.cancel', { callId }, CANCEL_MS).catch(() => {});
     signal.addEventListener('abort', onAbort, { once: true });
     try {
-      return await running.env.channel.request<ToolAnswer>(
+      const answer = await running.env.channel.request<ToolAnswer>(
         'tool.execute',
         { callId, name: tool.name, input, context },
         tool.timeoutMs ?? TOOL_MS,
       );
+      return call.usage ? { ...answer, usage: call.usage } : answer;
     } catch (e) {
       if (this.running.get(app) !== running || running.stopping) throw new HostLost(app);
       throw e;

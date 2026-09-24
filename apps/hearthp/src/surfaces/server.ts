@@ -33,6 +33,8 @@ import {
 } from '../authority/principals.ts';
 import type { Attachments } from '../authority/tokens.ts';
 import type { LocalLog } from '../boot/log.ts';
+import type { AccountClient } from '../identity/account.ts';
+import type { Jobs } from '../models/jobs.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionStore } from '../session/store/store.ts';
@@ -46,6 +48,7 @@ import type { AssetStore } from '../session/assets.ts';
 import type { Terminals } from '../env/terminals.ts';
 import type { Reach } from '../consent/reach.ts';
 import type { EnvironmentProvider } from '../env/provider.ts';
+import { accountRoutes } from './account.ts';
 import { appRoutes, tokenRoutes } from './apps.ts';
 import { realmRoutes } from './realm.ts';
 import { assetRoutes } from './assets.ts';
@@ -77,6 +80,8 @@ export interface ServerOptions {
   uiDir: string;
   appDataDir: string;
   models: ModelRegistry;
+  jobs: Jobs;
+  account: AccountClient;
   turns: TurnRunner;
   asks: Asks;
   grants: GrantStore;
@@ -225,6 +230,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
         case 'app.event':
         case 'notify':
           return event.app === realmApp;
+        case 'job.progress':
+          return event.job.app === realmApp;
         case 'grant.changed':
         case 'resync':
           return true;
@@ -321,7 +328,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       assets: options.assets,
     }),
   );
-  app.route('/models', modelRoutes(options.models));
+  app.route('/models', modelRoutes({ models: options.models, jobs: options.jobs, store }));
+  app.route('/account', accountRoutes(options.account));
   const appRouteOptions = {
     apps: options.apps,
     hosts: options.hosts,
@@ -334,7 +342,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   };
   app.route('/apps', appRoutes(appRouteOptions));
   app.route('/tokens', tokenRoutes(appRouteOptions));
-  app.route('/assets', assetRoutes({ assets: options.assets, store }));
+  app.route('/assets', assetRoutes({ assets: options.assets, store, turns: options.turns }));
   app.route(
     '/fs',
     fileRoutes({ reach: options.reach, denyRead: options.denyRead, store, apps: options.apps }),

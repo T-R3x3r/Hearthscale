@@ -106,6 +106,8 @@ interface Window {
     onUpdateChanged(fn: (state: UpdateState) => void): () => void;
     onCaptionHover(fn: (index: number) => void): void;
     onMaximized(fn: (maximized: boolean) => void): void;
+    onboardingSeen(): Record<string, number | boolean>;
+    markOnboardingSeen(key: string, value: number | boolean): void;
     readTheme(folder: string): ThemeData | null;
     listThemes(): ThemeData[];
     userThemes(): string[];

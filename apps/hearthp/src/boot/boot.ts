@@ -9,9 +9,9 @@
  * that fails tears down what already started.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PLATFORM_API, type ReviewRecord } from '@hearthscale/contract';
+import { IROH_ALPN, PLATFORM_API, type ReviewRecord } from '@hearthscale/contract';
 import { AppCatalogue } from '../apps/catalogue.ts';
 import { channelHandlers } from '../apps/channel.ts';
 import { HostSupervisor } from '../apps/hosts.ts';
@@ -27,6 +27,9 @@ import { ProcessProvider } from '../env/process.ts';
 import { Relay } from '../env/relay.ts';
 import { Terminals } from '../env/terminals.ts';
 import { Reach } from '../consent/reach.ts';
+import { AccountClient } from '../identity/account.ts';
+import { IrohDialer } from '../identity/iroh.ts';
+import { Jobs } from '../models/jobs.ts';
 import { ModelRegistry } from '../models/registry.ts';
 import { AssetStore } from '../session/assets.ts';
 import { EventBus } from '../session/bus.ts';
@@ -40,7 +43,13 @@ import { describeHolder, removeDiscovery, writeDiscovery } from './discovery.ts'
 import { ensureFormat } from './format.ts';
 import { acquireDataRootLock } from './lock.ts';
 import { LocalLog } from './log.ts';
-import { hostScriptPath, inferenceDataRoot, protectedDataRootEntries, uiDistDir } from './paths.ts';
+import {
+  hostScriptPath,
+  inferenceDataRoot,
+  irohWorkerPath,
+  protectedDataRootEntries,
+  uiDistDir,
+} from './paths.ts';
 import { appsSecrets, checkKeychain, platformSecrets, platformService } from './secrets.ts';
 
 /** How long the close waits for running turns. */
@@ -145,13 +154,37 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     const provider = new ProcessProvider({ fence, hostPath: hostScriptPath(), log });
     const relay = new Relay(log);
 
+    // The machine's one iroh identity, minted on first use, shared by the
+    // dialer that reaches a paired Server and by the account link.
+    const irohSecret = (): string => {
+      const held = secrets.get('iroh-secret');
+      if (held) return held;
+      const minted = randomBytes(32).toString('hex');
+      secrets.set('iroh-secret', minted);
+      return minted;
+    };
     const models = new ModelRegistry({
       dataRoot,
       inferenceDataRoot: inferenceDataRoot(dataRoot),
+      secrets,
+      dial: (endpointId) =>
+        new IrohDialer({
+          secretKey: irohSecret(),
+          remote: { id: endpointId, relayUrl: null, directAddresses: [] },
+          alpn: IROH_ALPN,
+          workerPath: irohWorkerPath(),
+        }).listen(),
+      assetBytes: async (id) => {
+        const asset = assets.get(id);
+        if (!asset) return null;
+        return { bytes: await readFile(assets.path(id)), mediaType: asset.mediaType };
+      },
       emit: (event) => bus.emit(event),
     });
     started.push(() => models.close());
     await models.init();
+    const jobs = new Jobs({ models, assets, emit: (event) => bus.emit(event) });
+    const account = new AccountClient({ secrets, irohSecret, authority, log });
 
     const roots = new Roots({ dataRoot, grants });
     const apps = new AppCatalogue({
@@ -209,6 +242,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     const turns: TurnRunner = new TurnRunner({
       store,
       models,
+      jobs,
       apps,
       hosts,
       bus,
@@ -233,6 +267,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       secrets: appsSecrets(dataRoot),
       store,
       turns,
+      models,
+      jobs,
       bus,
       log,
     });
@@ -293,6 +329,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       uiDir: uiDistDir(),
       appDataDir: join(dataRoot, 'app-data'),
       models,
+      jobs,
+      account,
       turns,
       asks,
       grants,

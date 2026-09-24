@@ -168,3 +168,8 @@ it is missing. Nothing here is scheduled.
 - **The fence's network policy is one per machine.** An app's host and a
   consented shell run of another app that overlap in time share the hosts
   the later one stamped, because the sandbox runtime holds one policy.
+- **A model load longer than the idle deadline ends the request.** A
+  completion streams nothing while the Server loads the model, and the 60 s
+  idle deadline aborts it; a 27B ternary vision card's load outlasts it on
+  this machine, so the turn ends with "the inference machine stopped
+  responding" before the first token.

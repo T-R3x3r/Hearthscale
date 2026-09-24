@@ -11,6 +11,7 @@ hearthscale stop                                     ask the daemon to drain and
 hearthscale doctor                                   the daemon, its attachments, the apps, the models, the engine
 hearthscale authority                                follow the authority log
 hearthscale model role <kind> [card]                 the cards of a kind; set the role
+hearthscale account [link|unlink|cancel]             the account link and the account's computers
 hearthscale chat <text>                              one turn on a fresh session, streamed
 hearthscale dev [dir]                                build a project outside it, dev-link the build, rebuild on change
 hearthscale logs [app]                               follow the daemon's local log
@@ -28,14 +29,17 @@ src/
   session/     the JSONL session store and its index, the prompt, the model
                view of a session, the turn runner with its tool loop, roots,
                the asset store, recovery at boot
-  models/      the model registry over hearthd's control and generation routes
+  models/      the provider registry (this device's Server, paired Servers, Ollama,
+               LM Studio, OpenAI-compatible endpoints), the cards per kind, one
+               streaming completion, the jobs, the image describer
+  identity/    the iroh dialer that reaches a paired Server, and the account link
   apps/        the app catalogue (the scan of <data>/apps, the dev-links,
                states, reviews, updates, quarantine), the host supervisor,
                the core's side of the app channel, the app tools the loop runs
   env/         the environment provider interface, the process provider that
                forks the app host, the per-app network relay, sandboxed runs,
                the fence over the sandbox runtime, terminals, git
-  tools/       the core tools: read, write, edit, find, grep, bash
+  tools/       the core tools: read, write, edit, find, grep, bash, generate
   consent/     the ladder, the judge, the reviewer and the durable asks
   surfaces/    the HTTP server and its route files: sessions, models, apps,
                the authority (asks, grants, levels, the sandbox setup), the
@@ -46,8 +50,9 @@ src/
 
 `host/app-host.cjs` is the app host: plain CommonJS that runs outside the
 bundle, under Node's permission model and inside the fence where the
-machine runs Node in it. `build.mjs` copies it to `dist/host/` and the
-design system's build to `dist/ui/` beside the bundle.
+machine runs Node in it. `host/iroh-endpoint.cjs` is the iroh dialer's
+worker. `build.mjs` copies both to `dist/host/` and the design system's
+build to `dist/ui/` beside the bundle.
 
 In the workspace: `pnpm --filter hearthp cli <command>`, or
 `node apps/hearthp/bin/hearthscale.mjs <command>` from any directory; both run

@@ -64,3 +64,11 @@ const transport: Transport = {
 };
 
 export const client = connect({ transport });
+
+/** The bytes of a document the daemon serves before any token, such as a
+ *  picture of an app's package, as an object URL for an `img`. */
+export async function servedUrl(path: string): Promise<string> {
+  const body = await transport.stream('GET', path, undefined, new AbortController().signal);
+  const blob = await new Response(body).blob();
+  return URL.createObjectURL(blob);
+}

@@ -18,7 +18,6 @@ export function Notice({ children }: { children: ReactNode }) {
   );
 }
 
-
 /** A gradient-text action, underlined in the accent — the treatment for actions inside body copy. @category Actions */
 export function GoldActionButton({ onClick, children }: { onClick: () => void; children: string }) {
   return (

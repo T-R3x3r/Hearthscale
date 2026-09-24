@@ -15,6 +15,7 @@ import { AppearancePage } from './pages/Appearance.tsx';
 import { GeneralPage } from './pages/General.tsx';
 import { KeybindingsPage } from './pages/Keybindings.tsx';
 import { PermissionsPage } from './pages/Permissions.tsx';
+import { ProvidersPage } from './pages/Providers.tsx';
 
 export function SettingsView(props: {
   page: string;
@@ -123,6 +124,8 @@ export function SettingsView(props: {
     <AppearancePage />
   ) : props.page === 'keys' ? (
     <KeybindingsPage />
+  ) : props.page === 'providers' ? (
+    <ProvidersPage />
   ) : props.page === 'permissions' ? (
     <PermissionsPage />
   ) : appRecord ? (

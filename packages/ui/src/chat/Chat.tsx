@@ -20,6 +20,7 @@ import {
 import { ShellConfirm } from '../ShellConfirm.js';
 import { TOOL_WORDS } from '../AskCard.js';
 import { Composer, type ComposerAttachment } from './Composer.js';
+import { DescribedImage } from '../DescribedImage.js';
 import { FileChip } from '../FileChip.js';
 import { DocGlyph } from '../shell-icons.js';
 import { Markdown } from './markdown.js';
@@ -44,6 +45,8 @@ export interface ChatSource {
   leaf(session: string, to: string | null, expectedLeaf: string | null): Promise<unknown>;
   /** Where a picture kept as an asset draws from. */
   assetUrl(asset: string): string;
+  /** The vision model reads a picture of the session again. */
+  describe(session: string, asset: string): Promise<void>;
 }
 
 export interface ChatProps {
@@ -366,6 +369,9 @@ export function Chat(props: ChatProps) {
                   text={row.text}
                   attachments={row.attachments}
                   assetUrl={source.assetUrl}
+                  onDescribe={(asset) =>
+                    sessionId ? source.describe(sessionId, asset) : Promise.resolve()
+                  }
                   locked={running}
                   editing={editing?.id === row.id ? editing.text : null}
                   onEditChange={(text) => setEditing({ id: row.id, text })}
@@ -413,6 +419,7 @@ export function Chat(props: ChatProps) {
               text={pending}
               attachments={[]}
               assetUrl={source.assetUrl}
+              onDescribe={() => Promise.resolve()}
               locked
               editing={null}
               onEditChange={() => {}}
@@ -568,6 +575,7 @@ const UserBubble = memo(function UserBubble({
   text,
   attachments,
   assetUrl,
+  onDescribe,
   locked,
   editing,
   onEditChange,
@@ -581,6 +589,8 @@ const UserBubble = memo(function UserBubble({
   text: string;
   attachments: RowAsset[];
   assetUrl: (asset: string) => string;
+  /** The vision model reads a picture again; the new words arrive as an entry. */
+  onDescribe: (asset: string) => Promise<void>;
   /** No branch actions while a turn runs or the row is not yet in the log. */
   locked: boolean;
   editing: string | null;
@@ -596,6 +606,14 @@ const UserBubble = memo(function UserBubble({
       {glyph}
     </span>
   );
+  /** The pictures the vision model is reading again right now. */
+  const [describing, setDescribing] = useState<Set<string>>(new Set());
+  const describe = (asset: string) => {
+    setDescribing((held) => new Set([...held, asset]));
+    void onDescribe(asset).finally(() =>
+      setDescribing((held) => new Set([...held].filter((a) => a !== asset))),
+    );
+  };
   return (
     <div className="hs-turn hs-user-turn" data-turn={id}>
       {editing !== null ? (
@@ -620,7 +638,20 @@ const UserBubble = memo(function UserBubble({
           {attachments.length > 0 && (
             <div className="hs-user-files">
               {attachments.map((a) =>
-                a.mediaType.startsWith('image/') ? (
+                a.mediaType.startsWith('image/') && a.description ? (
+                  <DescribedImage
+                    key={a.asset}
+                    picture={
+                      <img className="hs-chat-picture" src={assetUrl(a.asset)} alt={a.name ?? ''} />
+                    }
+                    name={a.name ?? a.asset.slice(0, 8)}
+                    text={a.description.text}
+                    model={a.description.model}
+                    {...(a.description.gap && { gap: a.description.gap })}
+                    onReprocess={() => describe(a.asset)}
+                    busy={describing.has(a.asset)}
+                  />
+                ) : a.mediaType.startsWith('image/') ? (
                   <img
                     key={a.asset}
                     className="hs-chat-picture"

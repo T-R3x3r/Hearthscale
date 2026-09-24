@@ -9,6 +9,7 @@
  *   hearthscale doctor                                   the daemon, its apps, providers and engine
  *   hearthscale authority                                tail the authority log
  *   hearthscale model role <kind> [card]                 read or set the card a kind runs on
+ *   hearthscale account [link|unlink|cancel]             the account link and the account's computers
  *   hearthscale chat <text>                              one completion on the chat role
  *   hearthscale dev [dir]                                build and dev-link a project, rebuilding on change
  *   hearthscale logs [app]                               follow the daemon's local log
@@ -18,6 +19,7 @@
  */
 import { resolve } from 'node:path';
 import { startDaemon } from './boot/boot.ts';
+import { account } from './commands/account.ts';
 import { DataRootBusyError } from './boot/lock.ts';
 import { platformDataRoot } from './boot/paths.ts';
 import { authority } from './commands/authority.ts';
@@ -32,7 +34,7 @@ import { sandbox } from './commands/sandbox.ts';
 import { fsck } from './commands/fsck.ts';
 
 const USAGE =
-  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | chat <text> | dev [dir] | logs [app] | pack [dir] | sandbox status|setup | fsck>';
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | account [link|unlink|cancel] | chat <text> | dev [dir] | logs [app] | pack [dir] | sandbox status|setup | fsck>';
 
 /** The switches that take no value. */
 const SWITCHES = new Set(['dev']);
@@ -125,6 +127,9 @@ try {
       if (rest[0] !== 'role' || !rest[1])
         throw new Error('usage: hearthscale model role <kind> [card]');
       await modelRole(platformDataRoot(), rest[1], rest[2]);
+      break;
+    case 'account':
+      await account(platformDataRoot(), rest[0]);
       break;
     case 'chat':
       await chat(platformDataRoot(), rest.join(' '));

@@ -219,6 +219,49 @@ function connectionOf(id, state) {
   return conn;
 }
 
+let nextStream = 1;
+
+/** One streaming completion as an async iterable of deltas: the frames
+ *  arrive as `models.delta` events for the stream id chosen here, and the
+ *  iterable ends on the `done` frame; an abort cancels it in the core. */
+function completion(request, signal) {
+  const stream = `s${nextStream++}`;
+  const queue = [];
+  let wake = null;
+  let ended = false;
+  const off = onEvent('models.delta', (d) => {
+    if (d.stream !== stream) return;
+    queue.push(d.delta);
+    if ('done' in d.delta) ended = true;
+    if (wake) wake();
+  });
+  const cancel = () => void rpc('models.cancel', { stream }).catch(() => {});
+  signal?.addEventListener('abort', cancel, { once: true });
+  const call = rpc('models.complete', { ...request, stream }).catch((e) => {
+    queue.push({ done: true, stop: 'error', error: e instanceof Error ? e.message : String(e) });
+    ended = true;
+    if (wake) wake();
+  });
+  return {
+    [Symbol.asyncIterator]: async function* () {
+      try {
+        for (;;) {
+          while (queue.length === 0 && !ended) await new Promise((resolve) => (wake = resolve));
+          wake = null;
+          const delta = queue.shift();
+          if (delta === undefined) return;
+          yield delta;
+          if ('done' in delta) return;
+        }
+      } finally {
+        off();
+        signal?.removeEventListener('abort', cancel);
+        await call;
+      }
+    },
+  };
+}
+
 function runOf(id) {
   const hooks = new Set();
   const off = onEvent('exec.output', (d) => {
@@ -271,6 +314,15 @@ function buildContext(params) {
     },
     apps: {
       list: () => rpc('apps.list', {}),
+    },
+    models: {
+      complete: (request, signal) => completion(request, signal),
+    },
+    jobs: {
+      submit: (kind, input) => rpc('jobs.submit', { kind, input }),
+      get: (id) => rpc('jobs.get', { id }),
+      cancel: (id) => rpc('jobs.cancel', { id }),
+      on: (_event, fn) => onEvent('job.progress', (d) => fn(d.job)),
     },
   };
   if (uses.has('roots')) {

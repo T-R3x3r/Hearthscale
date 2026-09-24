@@ -34,6 +34,10 @@ function words(entry: AuthorityEntry): string {
       return `${entry.at} ${by} answered a ${entry.kind} card: ${entry.allow ? entry.option : 'no'}`;
     case 'root.attached':
       return `${entry.at} ${by} attached ${entry.path} to session ${entry.session}`;
+    case 'account.linked':
+      return `${entry.at} linked to ${entry.api} as ${entry.label} (endpoint ${entry.endpointId})`;
+    case 'account.unlinked':
+      return `${entry.at} unlinked from ${entry.api}`;
   }
 }
 

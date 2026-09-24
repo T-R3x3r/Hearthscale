@@ -27,6 +27,7 @@ export function appTools(app: string, manifest: Manifest, hosts: HostSupervisor)
         run.signal,
         run.onUpdate,
       );
+      if (answer.usage) run.charge(answer.usage);
       return answer.content;
     },
   }));

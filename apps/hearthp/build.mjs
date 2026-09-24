@@ -3,8 +3,8 @@
 // externals carry binaries or wasm a bundle cannot hold and are resolved
 // at run time from the directories above the bundle: the keychain, the
 // sandbox runtime with its vendored helpers, the bash grammar and its
-// parser, the pty, and `esbuild`, which only `pack` and `dev` use to build
-// an app's own sources.
+// parser, the pty, the iroh binding the dialer's worker loads, and
+// `esbuild`, which only `pack` and `dev` use to build an app's own sources.
 //
 // The banner gives the bundled CommonJS dependencies a real `require`,
 // which esbuild's ESM output otherwise leaves throwing. It binds
@@ -29,17 +29,21 @@ await build({
     'web-tree-sitter',
     'tree-sitter-bash',
     'node-pty',
+    '@number0/iroh',
   ],
   banner: {
     js: "import { createRequire as nodeCreateRequire } from 'node:module';\nconst require = nodeCreateRequire(import.meta.url);",
   },
 });
 
-// The app host runs outside the bundle, from `host/` beside it, and the
-// design system's build is served to realms from `ui/` beside it.
+// The app host and the iroh worker run outside the bundle, from `host/`
+// beside it, and the design system's build is served to realms from
+// `ui/` beside it.
 const dist = fileURLToPath(new URL('dist/', import.meta.url));
 mkdirSync(`${dist}host`, { recursive: true });
-cpSync(fileURLToPath(new URL('host/app-host.cjs', import.meta.url)), `${dist}host/app-host.cjs`);
+for (const name of ['app-host.cjs', 'iroh-endpoint.cjs']) {
+  cpSync(fileURLToPath(new URL(`host/${name}`, import.meta.url)), `${dist}host/${name}`);
+}
 cpSync(fileURLToPath(new URL('../../packages/ui/dist/', import.meta.url)), `${dist}ui`, {
   recursive: true,
 });

@@ -52,7 +52,6 @@ export interface LockupProps {
   server?: boolean;
 }
 
-
 /**
  * Mark + wordmark in their one sanctioned relationship: the mark sits
  * bottom-aligned inside a 38px box with a 10px baseline inset, and the
