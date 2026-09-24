@@ -32,8 +32,8 @@ worth carrying over" and this plan folds in.
 
 One headless daemon, `hearthp`, that any surface attaches to, hosting a
 **managed-agents core** that every app builds on: agent definitions in the
-manifest, sessions as a state machine over an append-only event log, custom
-tools that pause the session, roots (including memory) as mounted folders,
+manifest, sessions as a state machine over an append-only event log, app
+tools that run in the app's own host while the session waits, roots (including memory) as mounted folders,
 assets by content, secrets the core holds, skills, per-session budgets, a
 single-call model API and an async **job** primitive for text, image, music,
 speech and transcription. Apps declare **capabilities** that a catalogue
@@ -48,7 +48,7 @@ enforced on a machine is unavailable there, never quietly downgraded.
 
 | File | Holds |
 |---|---|
-| [`01-architecture.md`](01-architecture.md) | Process model, packages, layers, the nouns, principals and authority, environments, the protocol shapes, on disk |
+| [`01-architecture.md`](01-architecture.md) | Process model, packages, layers, principals and authority, environments, the protocol shapes, on disk |
 | [`02-contract.md`](02-contract.md) | The new `packages/contract` platform half: the manifest, the session API routes and scopes, the events, the app channel, the realm bridge, the client package |
 | [`03-hearthp.md`](03-hearthp.md) | `hearthp` module by module, the consent table, and the behaviours carried over from the old code |
 | [`04-apps.md`](04-apps.md) | What an app, a plugin and a connector are now; Ash, Browser and Schedules on the new contract; the five example apps; views; what the VM and the system-input helper need now |
@@ -94,14 +94,14 @@ needs the runtime to own this?*
 | Noun | One line |
 |---|---|
 | **Principal** | Who acts: `surface:<id>`, `app:<id>`, `view:<host>/<app>`, `core`. Carries a scope. A token is how a principal proves itself. |
-| **Surface** | A client that shows sessions and answers asks: the desktop, the CLI, later a paired device. |
+| **Surface** | A client that shows sessions and answers asks: the desktop, the CLI, later a paired device. Each window or command of one is an attachment with its own id and token, live while its event stream is open. |
 | **App** | An installed package: manifest, state, consent facts, secrets, environment kind. A plugin is an app with no window. |
 | **Capability** | A tool, a view or a skill folder that one app offers to others. Declared in the manifest, indexed by the core. |
 | **Grant** | Durable authority: a principal holds a right on a subject. |
 | **Environment** | Where an app's code runs: kind `process` or `vm`, mounts, network policy, lifetime, and what it can enforce. |
 | **Root** | A folder mounted into an environment under a handle: home, workspace, project, memory, or a folder the person granted. |
-| **Session** | A conversation of one app: a state machine over its log, an agent version, attached roots, a budget. |
-| **Entry** | One numbered line of a session's append-only log. The log is the event stream. |
+| **Session** | A conversation of one app: a state machine over its log, an agent definition pinned by revision, attached roots, a budget, and, in memory, the attachment that executes its surface commands. |
+| **Entry** | One numbered line of a session's append-only log, in a domain such as `turn`, `call`, `tool` or `ask`. The log is the event stream. |
 | **Ask** | A question a person must answer: a card. |
 | **Tool** | A callable the model may propose: a core tool, an app's own tool, a connector's tool, or another app's capability. |
 | **Connector** | An MCP server the core supervises, with per-app grants and pinned tools. |
@@ -112,10 +112,9 @@ needs the runtime to own this?*
 | **Project** | A folder plus instructions that groups sessions of one app. |
 | **Suggestion** | A non-blocking proposal the shell shows beside a turn: an install the agent suggested. |
 | **Terminal** | A person's own shell in the client, outside every environment. |
-| **Artifact** | An HTML document an app publishes from a root for a panel to frame. |
 
-Twenty nouns. Turn, Memory and Credential from the first draft are fields,
-not nouns: a turn is an id on frames and entries, memory is a root, and a
-credential is a secret on an app **(critique)**. Schedule is not a noun of
+Nineteen nouns. Turn, Call, Memory and Credential are not nouns: a turn and
+a call are entry domains of a session, memory is a root, and a credential is
+a secret on an app **(critique)**. Schedule is not a noun of
 the platform at all: schedules belong to the Schedules app, which starts
 conversations in other apps like any app may (D10).

@@ -75,10 +75,11 @@ a card's size comes only from what its provider publishes (P28, O8).
 | `POST /session/:id/describe` | 725 | `POST /assets/:id/describe` |
 | `GET /session/:id/file/:name` | 916 | `GET /assets/:id` |
 | `POST /app/:id/root` | 1398 | `POST /sessions/:id/roots` as a surface act |
-| `POST /app/:id/call` | 1904 | `POST /apps/:id/invoke` (private), `POST /capabilities/:app/:name/call` (offered), `POST /surface/commands/:id` (the executor's answer) |
+| `POST /app/:id/call` | 1904 | `POST /apps/:id/invoke` (private), `POST /capabilities/:app/:name/call` (offered), `POST /surfaces/commands/:id` (the executor's answer) |
 | `/hello.catalogSeq`, `.index`, `.identity`, `.node` | 356-361 | read by nothing |
 | `core` principal branches over HTTP | 737, 970, 2146 | unreachable |
-| `/surface/pair*`, `DELETE /surface/:id`, `GET /surface` | 1073-1102 | rebuilt with remote surfaces in slice 9 |
+| `/surface/pair*`, `DELETE /surface/:id`, `GET /surface` | 1073-1102 | `POST /surfaces` and `DELETE /surfaces/:id` in slice 1; pairing rebuilt with remote surfaces in slice 9 |
+| `GET /artifacts/:id` and the artifact document's CSP | `server.ts` | nothing: no app publishes an artifact (O14) |
 
 ### Platform internals
 
@@ -86,12 +87,13 @@ a card's size comes only from what its provider publishes (P28, O8).
 |---|---|---|
 | The turn driver inside the HTTP server | `server.ts:2579-2890` | `session/turn.ts` |
 | Today's loop rules: calls always one after the other, no retry on a transient engine error or an empty reply, an interrupt that leaves unstarted calls without a result, no identical-call guard | `packages/agent/src/loop.ts:106-219`; `server.ts:2819-2870` | the loop in `03-hearthp.md` (P36) |
-| Today's prompt rules: turn and dynamic layers inside the system string on every call, the 1% skills index that drops every description at once, skill handles minted per load, the fixed image-fence string, ten descriptions of 512 tokens regardless of the card, every image resent every turn on a vision card | `packages/agent/src/prompt.ts:32-64`; `skills.ts:81`; `store.ts:701-768`; `vision.ts:21-25`; `apps.ts:1464-1491` | the frozen prefix and the turn block (P37) |
+| Today's prompt rules: turn and dynamic layers inside the system string on every call, the 1% skills index that drops every description at once, skill handles minted per load, the fixed image-fence string, ten descriptions of 512 tokens regardless of the card, every image resent every turn on a vision card | `packages/agent/src/prompt.ts:32-64`; `skills.ts:81`; `store.ts:701-768`; `vision.ts:21-25`; `apps.ts:1464-1491` | the stable prefix and the turn block (P37) |
 | Today's tools' gaps: `read` without line numbers, no content search, `bash` without a default timeout, the spill labelled "Full output" past 400 KB, `find` literal-only and blind to dot-folders, `edit` answering only a count, `write` dropping a file's BOM and line ending | `files.ts:194, 232`; `shell.ts:24, 132, 162-168, 193`; `walk.ts:58, 83-90`; `edit-match.ts:214-220` | the core tools in `03-hearthp.md` (P39) |
 | Today's compaction: the 70%/25% rule of the raw window, the 800 and 24 000 character cuts that drop the first request, attachments' handles, image descriptions, refusals and tool arguments, the fold that returns null when one entry is large, the check only at turn start, the swallowed fold error, the empty summary appended, the summary sent as the person's words, the client's own context estimate | `packages/agent/src/compaction.ts`; `server.ts:2671-2680, 2845-2869`; `store.ts:440-471`; `ChatView.tsx:515-530, 1010-1030` | the two-tier design in `03-hearthp.md` (P35) |
 | One full-authority bearer token as the only identity | `server.ts:333-348` | scoped tokens |
 | Realm calls tagged by URL path as `surface:local` | `apps/desktop/src/main/realms.ts:109-117, 208-225` | realm and view tokens |
 | Realm guests with `sandbox: false` | `realms.ts:83` | the Chromium sandbox on every guest |
+| Realms as `<webview>` guests admitted by `will-attach-webview` | `realms.ts:75, 88`; `AppMainView.tsx` | shell-owned `WebContentsView`s (slice 3); the browser panel keeps its `<webview>` |
 | `runningAppCalls` without an owner check; call ids from `Math.random` | `apps.ts:1545, 2169-2177, 2347-2379` | owner-checked calls, ids from `crypto` |
 | The `ask` handler placing cards into any session with app-written facts | `apps.ts:2022-2040` | app asks in their own style, no grant |
 | The session-wide shared network allowlist; the one `origin.read` grant for every site; the level approving every violation at Auto and Full | `sandbox.ts:108-118`; `apps.ts:1610-1629, 2683-2690` | per-app policy; per-origin grants; violations refused at Auto and Full |
@@ -145,7 +147,7 @@ a card's size comes only from what its provider publishes (P28, O8).
 | `ScheduleDraft`/`SchedulePatch` | `app-sdk/src/index.ts:111-125` | nothing: the Schedules app owns its shapes (D10) |
 | `UnknownPart`'s `PartRenderer`, `derivePartView`, the JSON dump for app entries, the `schedules.due` preview | `packages/ui/src/UnknownPart.tsx:60-87`; `.design-sync/previews/UnknownPart.tsx:34-37` | views and typed content |
 | The transcript and composer inside `ChatView.tsx`; the `BROWSER` word table keyed on the `browser_` prefix | `apps/desktop/src/renderer/src/shell/ChatView.tsx:252-294` | `packages/ui` `<Chat>`; tool words from `tools[].title` |
-| The browser driver's name check and its `callApp('browser', 'result', …)` answer | `browserDriver.tsx:329-340` | the executor of surface commands for any app, answering on `/surface/commands/:id` |
+| The browser driver's name check and its `callApp('browser', 'result', …)` answer | `browserDriver.tsx:329-340` | the executor of surface commands for any app, answering on `/surfaces/commands/:id` |
 | The `schedule` ask card; the `schedule` grant filter; the scheduler and heartbeat words on the enable card; the update dialog's scheduled-turns sentence | `Shell.tsx:2324-2338`; `GrantGroups.tsx:7-8, 78`; `EnableCard.tsx:78-85, 124`; `updates.tsx:42` | nothing (D10) |
 | `recommends` rendered as "attaches the X connector" | `EnableCard.tsx:93` | the install confirm's toggles (D11) |
 | The Publishes section and publisher lookups on the App page; the "Published by an app" group; `ConnectorMark`'s plug mark; the `'publishes'` icon role | `settings/pages/App.tsx:1-4, 158-161, 339, 501-515`; `Connectors.tsx:118-139`; `ConnectorMark.tsx:4, 41-42`; `packages/ui/src/ui-icons.tsx:35` | nothing (D11) |
@@ -188,4 +190,5 @@ hearthd half of `packages/contract`; `market.ts` and its Marketplace shapes;
 `05-desktop-cli-docs.md`; `tools/seed-registry.mjs` (repointed); the readers
 mechanism (O9); the `.design-sync` vocabulary except the four glyphs; every
 `hs-*` class in `packages/ui/CLASSES.md`; `Shell.tsx:955`'s `corePanels`
-check on the word `browser`, which names a core panel, not an app.
+check on the word `browser`, which names a core panel, not an app; the
+browser panel's `<webview>` and the desktop's `webviewTag` setting.

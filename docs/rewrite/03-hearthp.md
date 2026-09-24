@@ -45,8 +45,8 @@ Owns principals, scopes, tokens, grants, levels and the authority log.
   rename), pins, the mount refusals of `01-architecture.md` 4.4, and a parse
   failure that stops the boot with the path instead of loading as empty
   (today every state file loads as empty and is then overwritten, inventory).
-  Inherited grants resolve through `authoritySession` (4.4); decision ids
-  deduplicate grant creation during recovery.
+  Inherited grants resolve through `authoritySession` (4.4); a grant a card
+  mints is keyed by the ask's id, so recovery applies it once.
 - `levels.ts`: carried over from `levels.ts`; the authority line uses the label
   the person read on the control.
 - `log.ts`: the authority log with a reader; every act records the answering
@@ -141,12 +141,14 @@ removal drops grants, secrets and tokens; `projects.list` and `models.for`
 for another app need a `sessions.create` grant on it; the live tool list is the exported
 bodies checked against the manifest at activate.
 
-Before an app update or dev-link revision, stop admitting calls, stop affected
-turns with `app_update` (including other apps calling this provider), settle
-or interrupt pending calls, close views and stop the host before the swap.
-Record the adopted definition before the next turn; keep one executable
-version. A session whose agent was removed stays readable but refuses to run;
-the person chooses an available agent in a new session.
+An update, or a dev-link change to code or manifest, stops admitting calls
+to the app, ends the app's own running turns with `app_update`, settles a
+call another app has in flight into it as an error result "app updated",
+closes its views and stops its host before the folder swaps; a dev-link
+change to a prompt or skill file only bumps the revision and is adopted at
+the next turn. One executable version exists at a time. A session whose
+agent the new version removed stays readable and refuses to run; the person
+picks an available agent in a new session.
 `host/app-host.cjs` (rewritten, same shape): plain CommonJS, serves
 `require('@hearthscale/app')` from itself, builds `ctx` with only the
 namespaces `uses` allows, runs tool bodies under `AsyncLocalStorage` for the
@@ -158,15 +160,18 @@ exits on `disconnect`.
 
 New. Owns the capability index and the bus.
 
-- `index.ts`: builds the index from every installed app's offered tools, views
-  and skill folders, and from Marketplace listings' `capabilities` summary
-  (id, kind, name, title, a summary clipped to 200 characters). A listing
-  that is not installed is indexed as untrusted data: no description beyond
-  the summary, no schema. Descriptions of installed capabilities are clipped
-  to 400 characters, as connectors' are. Dev-linked apps are indexed only
-  for the developer's own machine. Public metadata includes availability
-  and is discoverable before consent; private tools and account data are
-  absent. Discovery never invokes tool code.
+- `index.ts`: builds the index from every enabled app's offered tools, views
+  and skill folders, from every attached or unattached connector's tools,
+  and from Marketplace listings' `capabilities` summary (id, kind, name,
+  title, a summary clipped to 200 characters). A listing that is not
+  installed, and an installed app whose enable card is unanswered, is
+  indexed as untrusted data: no description beyond the summary, no schema.
+  Descriptions of enabled capabilities are clipped to 400 characters, as
+  connectors' are. Dev-linked apps are indexed only for the developer's own
+  machine. Every entry carries its availability, its attachment to the
+  calling app and its pin status, and is discoverable before any consent;
+  private tools and account data are absent. Discovery never invokes tool
+  code.
 - `search.ts`: the catalogue's BM25 index with stemming over the tool name,
   its source, its description and its parameter names; an exact tool name
   always matches; a query with no match answers the list of sources, never an
@@ -176,7 +181,8 @@ New. Owns the capability index and the bus.
   install/update/remove and connector `list_changed`; a changed connector
   schema may be discovered with its pending-pin status before approval.
 - `call.ts`: `tool_call` from a session: resolves the provider by the tool's
-  source name,
+  source name; a connector tool runs only for an app the person attached
+  that connector to, otherwise it is refused with the reason at every level;
   applies the ladder with the chain `[caller, provider]` at the stricter
   level (a `capability` grant with a matching pin silences a non-mutating,
   non-outbound call at Supervised; a mutating or outbound call asks per call
@@ -227,13 +233,13 @@ pool: llama.cpp's router shares one `n_ctx` across its parallel slots (four
 by default), so the platform reads the per-slot window and the slot count
 from the Server and sizes compaction, the read caps, the listing budget and
 the image budget on that number; delegated children on the same card queue
-on its slots, so with one slot they run one at a time. Where the Server
-reports only the pool today, the contract must say which it means (O26).
+on its slots, so with one slot they run one at a time. hearthd reports both
+numbers (O26, `02-contract.md` section 8).
 
 Changed: cards per kind with a role per kind (P5); `complete(app, request)`
 on the app's chosen card or the chat role only, streaming and cancellable,
-over the channel and the R-scoped route, attributed to the app and charged
-to the shared session budget when its core call context carries a session;
+over the channel and the R-scoped route, charged to the session budget when
+its call context carries a session and to none otherwise;
 `jobs.ts` implements `Job` over hearthd's render jobs for `image` and over the
 synchronous routes for `music`, `speech`, `transcription` and `embedding`;
 descriptions become `asset.described` entries with the description as an
@@ -264,9 +270,11 @@ roots and skills.
 - `store/index.ts` (carried over, `index-db.ts`): WAL, the format row, delete
   and rebuild on mismatch with the handle closed first, one transaction per
   append, pinned then rank ordering, archived and spawned hidden unless
-  asked; gains an index on `entry(session)` and lists every row in the
-  reconcile. Asset ownership lives in the separate authoritative `assets.db`;
-  rebuilding this index never changes those records.
+  asked; gains an index on `entry(session)`, a row per session naming its
+  open turn and undispatched calls so boot recovery reads only those logs,
+  and lists every row in the reconcile. Asset ownership lives in the
+  separate authoritative `assets.db`; rebuilding this index never changes
+  those records.
 - `store/seq.ts` (**copied**, `seq.ts`): blocks of 1000, fsynced; an empty
   file is refused, not read as zero.
 - `store/store.ts` (carried over, `store.ts`): one writer per root; 120 s
@@ -330,9 +338,10 @@ roots and skills.
     refused with the reason as an error result (OpenCode's doom-loop rule
     without its card, because Auto and Full access never ask); a session's
     budget is the only other bound (D13).
-  - New: the round and token budget with the `budget.reached` entry; a child
-    session's budget drawn from its parent's; `requires_action` when a call
-    waits on a principal; `origin` on every user entry from the
+  - New: the round and token budget with the `budget.reached` entry, a
+    child's requests counted against every ancestor's limits;
+    `requires_action` when a call waits on a card or an executor; `origin`
+    on every user entry from the
     `CallContext`; queued steers pass the same checks as first messages; a
     normalising pass before every request merges adjacent messages of the
     same role, because Mistral and Gemma templates refuse them.
@@ -365,13 +374,14 @@ roots and skills.
   file) is fenced with a per-block nonce, and the core rules say what a
   fence means. An app's `dynamic` layer is evaluated at session start and
   at each prompt rebuild; an app that needs text every turn declares a `turn` layer.
-  Hash the agent definition, static prompt/skill inputs, eager schemas and
-  model/template/window; compare before each turn and after a fold, recording
-  `session.definition` before adoption. Dev-link changes count without a
-  version bump. Model selection changes between turns; recompute window,
-  token estimate and fold thresholds, compacting or refusing if history will
-  not fit. Check provider window changes before each request. Grants stay
-  live at dispatch; changed deferred-tool pins require a fresh describe.
+  The prefix is rebuilt when the session's revision (`02-contract.md`,
+  "Sessions"), its card or its per-request window differs from the recorded
+  `session.definition`, checked between turns and after a fold, and the new
+  definition is recorded before the turn that uses it. A card change
+  recomputes the window, the estimate and the fold thresholds, folding
+  first or refusing with the numbers when the history will not fit. Grants
+  are read at dispatch; a deferred tool whose pin changed since it was
+  described answers `schema.changed` until described again.
 - `compaction.ts` (rewritten; P35). Kept from today: the fold is an
   appended entry and the log is never rewritten; the summariser sees the
   previous summary; the recorded model and provider; the turn's own signal
@@ -449,27 +459,31 @@ roots and skills.
     through, so one result never outgrows a small window.
   All sizes are starting values from the harnesses compared and are measured
   on this machine before slice 5 is closed (O18).
-- `budget.ts`: the shared ledger and atomic reservation/settlement rules in
-  `02-contract.md` section 2. `user.budget` changes limits without resetting
-  usage; a realm may only lower them.
+- `budget.ts`: the limits of a session and its ancestors, the in-memory
+  reservations under the session writer, and the sum of the log's `usage`
+  fields, as in `02-contract.md` "Budgets". `user.budget` changes limits
+  without resetting usage; a realm may only lower them.
 - `children.ts` (P38): `delegate { app?, agent?, title?, message, context? }`
-  gives the child its agent definition, task and optional context, never the
-  parent's history. It runs in its own session with its own tools, sharing the root
-  budget and authority scope (`01-architecture.md` 4.3 and 4.4). The reviewer
-  reads original user instructions separately from the child's model context.
-  Children run in parallel; the parent may `wait` on one or several. Only
-  final text returns as a message, marked partial if the budget stopped it.
-  Permission cards appear in the root conversation. No platform depth or
+  gives the child its agent definition, the task and the optional context,
+  never the parent's history. The child runs in its own session with its
+  own tools, counted against the parent's budget and under the root's
+  authority scope (`01-architecture.md` 4.3 and 4.4); the reviewer reads the
+  root's original user instructions, which the child's model never sees.
+  `delegate` is a non-mutating tool that returns when the child ends, so
+  several delegates proposed in one message run concurrently under the
+  loop's concurrency rule; its result is `{ session, text, partial }`, the
+  child's final text with `partial: true` when the budget stopped it. The
+  child's cards appear in the root conversation. No platform depth or
   fan-out cap (D13); a child delegates only if its definition names `delegate`.
   Cross-app `sessions.create` requires its own grant and starts a top-level
   session with `startedBy`, the first message as `origin: 'app'`, and `send`
   and `wait` for the creator. `session.finished` carries the turn id and last
   reply; reconnect reconciles through list/open/wait, never reruns the session.
 - `assets.ts`: the content-addressed store, `import` by copy and `export` by
-  handle; 256 MB per session and 2 GB per root, refused in words; the root
-  limit as a Settings control (backlog), per-app quotas outside sessions.
-  Owns the shared `assets.db`, references, `retain`/`release` and cleanup
-  order in `02-contract.md`, "Assets", using the existing SQLite dependency.
+  handle; 256 MB per session, 256 MB per app outside sessions and 2 GB per
+  data root, refused in words, the data-root limit set on the Storage row
+  of Settings. Owns the shared `assets.db`, its references, `release` and
+  the cleanup order in `02-contract.md`, "Assets", on `node:sqlite`.
 - `roots.ts`: well-known roots (`home`, `workspace`, `project`, `memory`),
   granted folders, mounts per environment, every change under a memory root
   logged as `root.changed` with its principal by a watcher; a write to a
@@ -506,11 +520,14 @@ definition, its gate facts and its body.
   model without line numbers cannot cite or target a line; padded numbers
   cost 16% more for no gain), caps at 10% of the usable window with the
   full text kept as an asset it pages through, cuts a single line at 2 000
-  characters with a marker, answers a folder path with its entries, keeps
-  `file:` tokens, the NUL rule with PDF checked first, PDF by page through
-  `unpdf`, and readers for claimed extensions except `.pdf`; `write` is
-  atomic with parent creation and keeps the BOM and line ending of a file it
-  overwrites; `edit` keeps the fuzzy space and uniqueness rules, answers
+  characters with a marker, answers a folder path with its entries, takes
+  `{ root, path }` or `{ asset }` for an attachment and `pages?` for a PDF,
+  keeps the NUL rule with PDF checked first, PDF by page through `unpdf`,
+  and readers for claimed extensions except `.pdf`; `write` is atomic with
+  parent creation, keeps the BOM and line ending of a file it overwrites,
+  refuses to overwrite a file the session has not read (O23), and answers
+  with the path and, for an image, the asset so the chat renders it; `edit`
+  keeps the fuzzy space and uniqueness rules, answers
   with the changed region and its line numbers so no second read is needed,
   and names the nearest lines on a miss; `find` takes a glob as well as a
   plain name, walks dot-folders except `.git`, answers 50 by default and 200
@@ -519,7 +536,7 @@ definition, its gate facts and its body.
   name search and today the only way is a gated `bash grep`: `pattern`,
   `path?`, `glob?`, `ignoreCase?`, `literal?`, `context?`, `limit?` (100),
   grouped by file with `N: text` lines cut at 500 characters, honouring the
-  roots and deny-read, non-mutating (O22 picks the engine). Roots, deny and
+  roots and deny-read, non-mutating, as a Node walk (O22). Roots, deny and
   reach are read at call time. Paths are `{ root, path }`. Every core tool's
   description is one to three sentences that state the cap and the
   continuation step and name the neighbouring tool; the eight core tools
@@ -569,13 +586,14 @@ enter the array.
   [{ name, arguments }] })` invokes; the core validates each `arguments`
   against the described schema before the ladder sees the call and returns
   the validation words on failure.
-- **The catalogue** exposes public metadata before consent, including
-  availability and pending pins; Marketplace suggestions have summaries only.
-  Private tools stay absent. Search/describe never ask. Dispatch checks the
-  current schema, availability, pin and consent; a stale description returns
-  `definition.changed` and requires a fresh describe. Re-index live changes;
-  refresh the prompt listing at its next rebuild, with turn-block notices
-  between rebuilds.
+- **The catalogue** exposes every entry before any consent, with its
+  availability, its attachment to the calling app and its pin status;
+  Marketplace suggestions and unenabled apps have summaries only; private
+  tools stay absent; search and describe never ask. Dispatch checks the
+  current schema, availability, attachment, pin and consent; a call against
+  a schema described before it changed answers `schema.changed` and needs a
+  fresh describe. Live changes re-index at once and the prompt listing takes
+  them at its next rebuild, with a turn-block notice in between.
 - **The ladder, the cards and the transcript** run on the underlying tool
   name, never on `tool_call`; a describe shows as a quiet row "Loaded
   tool: github.create_issue"; the harness view shows the listing's cost, the
@@ -609,7 +627,8 @@ the judge (**copied** `judge.ts` with its 144-rule table and its boot
 self-check, which stays a runtime check and not a test) frees each tree,
 and its wasm load failure stops the boot loudly as today; the reviewer runs
 on the utility card, reads only `user` and `steer` entries as authorisation,
-including the originals referenced by a delegated session's authority scope,
+including the originals referenced by a delegated session's authority scope
+(the ids it relied on are recorded in `consent.decision.review.authorisedBy`),
 sees the caller chain, and refuses commands that read the keychain, call the
 daemon's port or run `hearthscale` where no fence is enforced.
 
@@ -644,9 +663,10 @@ session no person started whose call needs a card while no surface is
 attached parks in `requires_action` until a surface attaches; a parked ask
 has no deadline.
 
-`GET /asks` projects durable asks, including the child's `session` and root
-`displaySession`; persistence, competing answers and recovery follow
-`02-contract.md` section 2.
+`GET /asks` projects the open asks from the durable entries, each with its
+`session` and, for a child, the root found through `authoritySession`;
+persistence, competing answers and recovery follow `02-contract.md`
+section 2.
 
 ## connectors/
 
@@ -722,31 +742,30 @@ suggestion.
 New. An app's tool body may drive a tab on the session's executor surface
 through `surface.command { op, args }` with a fixed command set in the
 contract (`open`, `navigate`, `evaluate`, `screenshot`, `show`, `close`); the
-core routes it to the session's executor attachment and accepts only that
-holder's answer. The answer carries the page's origin and whether it was
+core routes it to the session's executor, the attachment `02-contract.md`
+"Surface attachments and commands" defines, and accepts only that
+attachment's answer. The answer carries the page's origin and whether it was
 authenticated, which the body places in the tool result's `origins`. A body
-whose tool is not declared `outbound` cannot call it. Command persistence,
-epochs, deduplication and interrupted outcomes follow `02-contract.md`
-section 2, "Surface commands" and "Calls and recovery". Nothing here names an app.
+whose tool is not declared `outbound` cannot call it. A command is a call
+of its own under "Calls and recovery": dispatched once, never resent, and
+`unknown` when its executor ends first. Nothing here names an app.
 
 ## surfaces/
 
 The HTTP layer: one Hono router per area, the scope middleware, the event
 stream, the documents. Carried over (inventory, `server.ts`): CORS before
-auth; the pre-auth document routes with the unguessable artifact id as the
+auth; the pre-auth document routes with the unguessable realm id as the
 authority; `/hello` in two shapes; the UUID guard on session routes; the
 256-frame queue with transient frames dropped first and `resync` on
 overflow; the 15 s ping; attached-stream counting; `?after=` replay from the
-index; the realm document with its CSP, `layer(hs.base)` and no token; the
-artifact document's computed CSP with the `sandbox` header; the static
+index; the realm document with its CSP, `layer(hs.base)` and no token; the static
 allow-list with ETag; the terminal's own stream, 64 KiB writes, binding to
 the holder on every route, a keepalive and a queue bound, PowerShell on
 Windows and `$SHELL` elsewhere with an unset shell as an error, 16 ms
 coalescing, a 5000-line ring; `/fs/list` hidden-file detection through
 `dir /a:h` with the folder as cwd; `/fs/read` 256 KiB head and NUL rule; the
 root-set guard that raises a `root` ask so a retry succeeds; `git` spawned
-directly with a 10 s wall and tree kill; attachments as assets, with a
-non-image attachment from the composer adding a session-scoped `fs.read`
-grant that expires with the session; the `Host` allowlist; surface commands
-routed to the session's executor surface and their results accepted only
-from that surface.
+directly with a 10 s wall and tree kill; attachments as assets owned by the
+session they were uploaded into, read by the model through `read { asset }`;
+the `Host` allowlist; surface commands routed to the session's executor and
+their results accepted only from it.

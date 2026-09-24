@@ -56,7 +56,7 @@ apps/
       projects/     Project records and folders.
       readers/      Format claims and promotion.
       surfaces/     The HTTP API (one router per area), the event stream, realm,
-                    view and artifact documents, the fs, vcs and terminal routes.
+                    and view documents, the fs, vcs and terminal routes.
     host/           app-host.cjs and iroh-endpoint.cjs: plain
                     CommonJS entries that run outside the bundle.
 packages/
@@ -77,8 +77,8 @@ Schedules become Marketplace packages in their own repositories like Ash;
 `packages/agent` and `packages/app-sdk` are deleted; their content lives in
 `apps/hearthp/src/session`, `apps/hearthp/src/tools` and `packages/app`. There is
 no platform library package: its only consumer was the desktop's in-process
-start, which no longer exists. The desktop imports `@hearthscale/client`,
-`@hearthscale/contract`, `@napi-rs/keyring` (to read the surface token) and
+start, which the headless daemon replaces. The desktop imports `@hearthscale/client`,
+`@hearthscale/contract`, `@napi-rs/keyring` (to read the bootstrap token) and
 nothing else from the platform.
 
 ## 3. Layers
@@ -119,20 +119,23 @@ channel, never from a request body:
 The bootstrap token lives in the keychain under
 `hearthscale-platform (<dataRoot>)`; app secrets use
 `hearthscale-apps (<dataRoot>)`. After the `/hello` proof, `POST /surfaces`
-exchanges the bootstrap token for a core-minted `surface:<id>` and attachment
-token, one per window or CLI. Ordinary routes accept only attachment tokens.
-Remote attachments use the paired peer for the exchange; all have the same
+exchanges the bootstrap token for a core-minted `surface:<id>` and its
+attachment token, one per desktop window and one per CLI command. Ordinary
+routes accept only attachment tokens. A remote attachment (slice 9) makes
+the same exchange proving its paired peer; every attachment has the same
 `surface` authority.
 
-Tokens live in memory for one boot. A stream reconnect keeps a live
-attachment; a new window, expired lease or daemon restart gets a new id.
-Clients heartbeat every 15 s; 45 s without a request expires the lease.
-Server-sent SSE pings do not renew it. Only a live command-capable attachment
-with an event stream may execute surface commands.
+An attachment is live while its event stream is open; the stream closing,
+`DELETE /surfaces/:id` or a daemon restart ends it, and its token then
+answers `unauthorized`. Tokens live in memory for one boot. A client that
+reconnects its stream within the resync window keeps its id; a new window
+or a new boot gets a new one (`02-contract.md`, section 4, says how a client
+registers again).
 
-`POST /tokens` mints realm/view tokens bound to the attachment and UI instance,
-held by main and the daemon, never an app document. Close, expiry, unpairing,
-disable or removal revokes the affected tokens.
+`POST /tokens` mints a realm or view token bound to the calling attachment
+and to the guest's `webContents` id, held by the desktop's main process and
+the daemon and never placed in an app document. The attachment ending,
+unpairing, and the app's disable or removal revoke the tokens it holds.
 
 What the bootstrap token means on the host machine: any process of the
 person's OS user that can read it holds the person's authority. The plan does not pretend otherwise. Two things keep that
@@ -143,8 +146,8 @@ that reads the keychain, calls the daemon's port or runs `hearthscale`
 (`too_destructive`). At Full access on a machine with no enforced fence
 neither barrier exists: the model then holds the person's own authority,
 which is what the level control says in words ("Runs everything without
-asking"), and Settings shows the fence as absent beside it. Whether Full
-access should be unavailable on such a machine is O12.
+asking"), and Settings shows the fence as absent beside it. Full access
+stays available on such a machine (O12).
 
 ### 4.2 Scopes and where authority is created
 
@@ -219,7 +222,7 @@ set these links. A top-level `sessions.create` has its own authority scope.
 
 ### 4.4 Grants
 
-`Grant = { principal, right, subject, label, createdAt, pin?, session?, expiresAt? }`.
+`Grant = { principal, right, subject, label, createdAt, pin?, session? }`.
 A grant with `session` belongs to that session's delegation tree: existing
 and future descendants may use it during delegated work, and it ends when
 that scope is deleted or explicitly revoked. Rights are a closed union:
@@ -253,8 +256,11 @@ Children share permission scope by reference: grants and revocations apply
 to every descendant on its next check. Declared tools, environment limits
 and the strictest app level still apply. A cross-app `sessions.spawn` card
 names the target and shared reach; that reach covers only delegated work,
-not the target's other sessions, secrets, private tools or app-data. Backend
-mounts still follow the grant/mount path.
+not the target's other sessions, secrets, private tools or app-data: an
+inherited grant applies to the core tools and bus hops the core runs under
+the child's call context and never becomes a mount in the target app's
+host. A grant with `session` is held by the root session's principal and
+matched for every descendant by right, subject and pin.
 
 Child cards appear in the root conversation with the child and chain named.
 Once covers one call; session covers the tree; always retains the principal,
@@ -359,10 +365,11 @@ per window with `after` and the resync rule.
 
 The session's status and its `stopReason` are derived from the log, never
 stored beside it: `idle`, `running`, `requires_action`, `terminated`.
-Turn, call, executor and ask state is durable; notifications are delivery
-hints. Dispatch is fsynced before execution. A lost executor leaves an
-unsettled dispatched action interrupted with an unknown outcome, never
-replayed. Recovery is specified in `02-contract.md`, section 2.
+Turn, call and ask state is durable and notifications are delivery hints;
+the executor binding of a session lives in memory. Dispatch is fsynced
+before execution. A dispatched action whose executor is gone settles with
+an unknown outcome and is never replayed. Recovery is specified in
+`02-contract.md`, section 2.
 
 ## 7. Protocol shapes
 
@@ -407,12 +414,12 @@ logs/YYYY-MM/YYYY-MM-DD.log
 
 `~/Hearthscale/<App name>/` stays the workspace of an app with projects. The
 vision cache, per-session key-value stores and per-session `files/` folders
-no longer exist: descriptions are assets attached to the image entry, session
+do not exist: descriptions are assets attached to the image entry, session
 memory is a root, session files are assets.
 
-`assets.db` is authoritative and shared by all apps and windows; only
-`index.db` is rebuilt. Its two tables hold metadata and references, not file
-bytes (`02-contract.md`, "Assets").
+`assets.db` is authoritative and shared by every app and window; `index.db`
+is the one database that is rebuilt. The two tables of `assets.db` hold
+metadata and references, never file bytes (`02-contract.md`, "Assets").
 
 On a headless Linux with no Secret Service the daemon refuses to start and
 names the reason; there is no plaintext token file.

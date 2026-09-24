@@ -63,10 +63,11 @@ own tools declared `outbound`, whose bodies drive a tab through
 `surface.command`: the core sends each command to **one** executor surface
 per session (today every attached surface executes every command,
 inventory); the surface answers with the result and the page's origin; the
-handoff makes the hidden page visible (inventory defect). The binding is a
-unique surface attachment plus epoch; an undispatched command may wait in
-`requires_action`, but a dispatched command with a lost executor ends with
-an unknown outcome and is not retried. Its tools are offered
+handoff makes the hidden page visible (inventory defect). The executor is
+the attachment `02-contract.md` "Surface attachments and commands" names;
+an undispatched command waits in `requires_action` for one, and a dispatched
+command whose executor ended settles with an unknown outcome and is not
+retried. Its tools are offered
 capabilities, so Ash reaches them through the bus with the `origin` right
 minted per authenticated origin. Nothing in the daemon or the desktop names
 it; the desktop executes the contract's command set for any app.
@@ -141,9 +142,12 @@ refuses the manifest.
 
 A connector is an MCP server with per-app grants and pinned tools
 (`03-hearthp.md`, "connectors/"), installed once from the Marketplace or by
-hand and shared by every app that the person attaches it to; an app's
-install confirm offers the connectors it `recommends`, and an installed one
-is reused. An app's own tools are never a connector; they are capabilities
+hand and shared by every app that the person attaches it to. Attaching is
+the person's act: a toggle on the app's install confirm for a connector it
+`recommends`, or the Connectors page later; an installed connector is
+reused. Every agent that names the bridge can find and describe every
+connector's tools, attached or not; a call runs only for an app the
+connector is attached to, at every level. An app's own tools are never a connector; they are capabilities
 (**critique**: two consent paths to one body). The first use asks once per
 app at Supervised and pins the tool set. A connector's tools reach an agent
 as index lines named `<connector>_<tool>`, found and called through the
@@ -162,9 +166,11 @@ protocol and resource adapter are official MCP Apps (`02-contract.md` 6).
 Whole app realms are shell-owned `WebContentsView`s with Chromium sandboxing,
 context isolation and no Node. Views use the SDK's sandboxed iframe in a
 trusted host: the shell renderer for shell chat; a shell-owned
-`WebContentsView` over the slot for an `own` app realm. The app realm never
-owns the broker or receives the token. Both use `ViewFrame` in `packages/ui`;
-no Electron `<webview>`.
+`WebContentsView` over the slot for an `own` app realm, loading a view-host
+page served from `packages/ui` with its own preload, in which a `ui/message`
+reaches the realm's `<Chat>` composer as a `composer.draft` bridge event.
+The app realm never owns the broker or receives the token. Both hosts use
+`ViewFrame` in `packages/ui`; a realm is never an Electron `<webview>`.
 
 Main binds the instance to its surface, provider, host app, session and result
 entry. The SDK checks message source, origin and frame lifecycle; main checks

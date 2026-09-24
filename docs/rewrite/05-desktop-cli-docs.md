@@ -11,17 +11,27 @@ The desktop's look is final. What changes is how it talks to the platform.
   it spawns `resources/hearthp/hearthp.mjs serve` with `ELECTRON_RUN_AS_NODE=1`
   as a child, the way `server-app.ts` spawns the Server, waits for the
   discovery file, verifies the HMAC on `/hello`, and attaches. It supervises
-  the child like the Server: a crash is shown, not hidden; quit sends
+  the child like the Server: a crash shows a bar in every window with a
+  Restart action, main starts the child again on that action only, and
+  every window then registers again and resumes its stream, as
+  `02-contract.md` section 4 says; a daemon another process started is
+  re-attached through the discovery file the same way. Quit sends
   `POST /shutdown` only for a daemon the desktop started and no other surface
-  holds. Main owns each window's attachment and tokens, following the lease
-  and reconnect rules in `01-architecture.md` 4.1.
+  holds; while the tray runs with no window, main keeps one attachment of
+  its own so parked asks reach a notification. The desktop's `dev` script
+  passes `--dev` to the child; a packaged build never does. Main owns each
+  window's attachment and its realm and view tokens (`01-architecture.md`
+  4.1).
   The updater's drain count sends an attachment token (today it reads
   `hello.running` without one and always sees zero, **critique**).
-- Realm admission (`realms.ts`): shell-owned `WebContentsView`s and MCP Apps
-  views as in `04-apps.md` 5. Replace path-tagged calls with instance tokens
-  bound to the window attachment; attribute IPC by registered WebContents.
-  Keep one filtered event stream per window with `after` and resync; delete
-  `<webview>` admission when its last caller goes.
+- Realm admission (`realms.ts`): realms become shell-owned `WebContentsView`s
+  in slice 3, placed, clipped and hidden under cards from that slice, and
+  MCP Apps views join in slice 7, as in `04-apps.md` 5. Path-tagged calls
+  are replaced by realm and view tokens bound to the window's attachment and
+  the guest's `webContents` id; IPC is attributed by registered
+  `webContents`. One filtered event stream per window with `after` and
+  resync. The `will-attach-webview` admission for realms is deleted in
+  slice 3; the browser panel keeps its `<webview>` and `webviewTag` stays.
 - The OAuth loopback listener stays in main and calls the client package.
 - The Windows sandbox setup becomes a call to `POST /sandbox/setup`; the
   tray and the Server supervision stay. The headless browser windows and the
@@ -30,13 +40,17 @@ The desktop's look is final. What changes is how it talks to the platform.
 - `@hearthscale/platform` imports are replaced by `@hearthscale/client` and
   two helpers moved into the desktop: the data-root path and the inference
   token reader (`server-app.ts:13`, inventory). `@napi-rs/keyring` stays a
-  desktop dependency for the surface token. `HEARTHSCALE_DATA_DIR` (unread,
+  desktop dependency for the bootstrap token. `HEARTHSCALE_DATA_DIR` (unread,
   inventory) and `irohWorkerPath` are deleted.
 
 ### Renderer
 
-- `api.ts` is deleted; every component imports `@hearthscale/client`. The
-  hand-copied types go with it. The four raw fetches outside `api.ts`
+- `api.ts` is deleted in slice 1; every component imports
+  `@hearthscale/client`, whose methods arrive slice by slice. Until its
+  slice lands, a part whose routes do not exist leaves the navigation: the
+  right panel and Permissions until slice 2b, the App settings page until
+  slice 3, Providers and the onboarding until slice 4, Connectors and the
+  Marketplace view until slice 6a. The hand-copied types go with `api.ts`. The four raw fetches outside `api.ts`
   (`ChatView.tsx:2228, 2249`, `RightPanel.tsx:1325, 1551, 1632, 1671`) go
   through the client.
 - `<Chat>` in `packages/ui` replaces the transcript and composer inside
@@ -50,9 +64,10 @@ The desktop's look is final. What changes is how it talks to the platform.
   context meter reads the platform's estimate from the harness route
   instead of computing its own (today the two disagree, report); the harness
   view shows the measured cost of every prompt layer, the listing, the
-  eager and deferred tool counts and the loaded tools. A child session's
-  finished answer shows in the parent as a message from the child, and the
-  subagent strip shows running children. Child permission cards appear in
+  eager and deferred tool counts, the loaded tools, and each layer's text
+  with the prefix hash, so a person can see that two turns sent one prefix.
+  A child's final answer shows in the parent as the `delegate` tool's result
+  row, and the subagent strip shows running children. Child permission cards appear in
   the root conversation, naming the child, app and permission scope.
   A Memory page in Settings lists
   the memory files for reading, editing and deleting and holds the Memory
@@ -91,13 +106,13 @@ The desktop's look is final. What changes is how it talks to the platform.
 - The Marketplace view learns the suggestion chip, the environment word,
   connector entries with a repository, and the install confirm's toggles.
 - The right panel keeps browser, files, diff and terminal over the renamed
-  routes; the terminal re-attach no longer rewrites history on every grant
+  routes; the terminal re-attach does not rewrite history on every grant
   change (inventory defect).
 - The browser driver becomes the executor of surface commands for any app:
   its op table stays, its name check and its `callApp('browser', …)` answer
-  go, one executor per session, the visible handoff. Main deduplicates command
-  ids and retains results per attachment/epoch (`02-contract.md`,
-  "Surface commands").
+  go, one executor per session, the visible handoff; a command arrives once
+  and is answered once (`02-contract.md`, "Surface attachments and
+  commands").
 - Onboarding reads `/models/device` for the tier models and the catalogue's
   `recommendedAtFirstRun` entries for what to offer; no app id in code.
 - The update dialog's sentence about scheduled turns goes; the stale
@@ -109,8 +124,8 @@ The desktop's look is final. What changes is how it talks to the platform.
 
 `hearthscale` is one bundle with one entry, `hearthp.mjs`, in `apps/hearthp`.
 Every client command registers its own surface attachment through
-`@hearthscale/client` and detaches on completion. Long-running commands renew
-the lease; a CLI that cannot execute browser commands registers `commands: false`.
+`@hearthscale/client` with `commands: false`, keeps its event stream open
+for its duration, and detaches on completion.
 Commands, in the window's words:
 
 | Command | Does | Runs |
@@ -126,6 +141,7 @@ Commands, in the window's words:
 | `account [link|unlink|cancel]` | as today plus cancel | client |
 | `connector login <id>` | as today | client |
 | `sandbox status|setup` | as today | alone |
+| `model role <kind> [card]` | shows or sets a role (`PUT /models/roles/:kind`); in slice 1 the only way to set the chat role | client |
 | `chat` | one completion on the chat role through `/models/complete` | client |
 | `fsck` | rewritten for the api-2 log, index, assets and roots, importing the shared tree-entry set | alone |
 
@@ -167,7 +183,7 @@ so its `$id` answers (backlog). The root `README.md` and
 - `apps/hearthp/build.mjs` bundles the daemon and CLI to
   `apps/desktop/resources/hearthp/hearthp.mjs`, with `web-tree-sitter` and
   `tree-sitter-bash` external (today bundled by mistake, inventory), and
-  stages `host/`, `data/` (the registry seed and the model table) and
+  stages `host/`, `data/` (the registry seed) and
   `packages/ui/dist` beside it. `link-resources.mjs` links that one folder
   (its `bundled` link goes in slice 0, its `platform/host` link in slice 1);
   `stage-resources.mjs` keeps only its inference copies and drops the
@@ -187,10 +203,13 @@ so its `$id` answers (backlog). The root `README.md` and
   platform's native dependencies leave `apps/desktop/package.json` except the
   keyring; `asarUnpack` shrinks to the desktop's own natives.
 - `stamp-version.mjs` stamps `apps/hearthp` and `packages/contract`.
+- `tools/mock-engine.mjs` is a person-run OpenAI-compatible stand-in for
+  an engine, answering an empty reply, a context overflow or a normal
+  completion as its flag says, for the slice 5a checks.
 - `release.yml` read-back drops the `bundled/schedules/*`, `host/*` and
   `cli.mjs` entries and checks `hearthp/hearthp.mjs`, both host entries
-  under `hearthp/host`, the iroh binding, `data/registry.json`,
-  `data/model-table.json` and the `ui/` folder.
+  under `hearthp/host`, the iroh binding, `data/registry.json` and the
+  `ui/` folder.
 - The AppArmor profile on Linux follows the AppImage as today; the Windows
   `bin/hearthscale.cmd` shim runs `hearthp.mjs`.
 - `apps/landing/scripts/seed-demo.ts`, which imports platform sources today,
@@ -202,11 +221,11 @@ so its `$id` answers (backlog). The root `README.md` and
 
 `apps/api` imports `parseManifest`, `consentFacts` and `isPlugin` (a
 package with no `contributes.main`) from the contract in slice 0, so the
-workspace typechecks from the first commit. In slice 3 the scan reads
-`environment.network` where it read `disclosures.network`, drops the rule
-that an archive must hold `backend.js` or `ui.js` (a manifest-only agent
-app is valid), emits the listing's `capabilities` summary, gains a connector
-branch that lists a repository's `connectors/<id>/` folders (found by
+workspace typechecks from the first commit; in that slice the scan reads
+`environment.network` where it read `disclosures.network` and drops the
+rule that an archive must hold `backend.js` or `ui.js` (a manifest-only
+agent app is valid). In slice 6a the scan emits the listing's
+`capabilities` summary and gains a connector branch that lists a repository's `connectors/<id>/` folders (found by
 `connector.json` as packages are found by `app.json`) as connector entries
 with the artifact fields of a package (url, sha256, bytes, version,
 repository, icon) under verified source, refuses a stdio connector whose
