@@ -96,6 +96,7 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
     if (await grants.add(grant)) {
       await authority.append(c.get('caller').principal, { type: 'grant.added', grant });
       bus.emit({ type: 'grant.changed' });
+      await asks.coverBy(grant);
     }
     return c.json(grant, 201);
   });

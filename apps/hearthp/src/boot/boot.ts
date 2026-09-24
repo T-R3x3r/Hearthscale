@@ -32,6 +32,7 @@ import { IrohDialer } from '../identity/iroh.ts';
 import { Jobs } from '../models/jobs.ts';
 import { ModelRegistry } from '../models/registry.ts';
 import { AssetStore } from '../session/assets.ts';
+import { Budgets } from '../session/budget.ts';
 import { EventBus } from '../session/bus.ts';
 import { recoverOpenTurns } from '../session/recovery.ts';
 import { Roots } from '../session/roots.ts';
@@ -128,6 +129,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     );
     started.push(() => store.close());
     await store.init();
+    const budgets = new Budgets(store);
+    store.reservedOf = (id) => budgets.reservedOf(id);
     const assets = new AssetStore(dataRoot);
     started.push(() => assets.close());
     await assets.init();
@@ -243,6 +246,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       store,
       models,
       jobs,
+      budgets,
       apps,
       hosts,
       bus,

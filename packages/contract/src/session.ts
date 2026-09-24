@@ -48,9 +48,9 @@ export function principalWords(principal: PrincipalRef): string {
   }
 }
 
-/** Where a user entry came from: a person at a surface, a person steering
- *  a running turn, an app posting through the channel, or a realm. */
-export type Origin = 'user' | 'steer' | 'app' | 'realm';
+/** Where a message came from: the person, the person while a turn ran,
+ *  an app's backend, an app's page, or an agent delegating to a child. */
+export type Origin = 'user' | 'steer' | 'app' | 'realm' | 'agent';
 
 /** `POST /tokens`: a realm token bound to the calling attachment and to
  *  the guest's `webContents` id. */
@@ -64,7 +64,7 @@ export interface RealmTokenRequest {
  *  outermost first. */
 export interface CallContext {
   principal: PrincipalRef;
-  origin: Origin | 'agent';
+  origin: Origin;
   chain: PrincipalRef[];
   session?: string;
   turn?: string;
@@ -174,6 +174,9 @@ export interface Ask {
   /** The principals the call crossed, outermost first. */
   chain: PrincipalRef[];
   session?: string;
+  /** The root of the session's delegation tree: where a child's card is
+   *  drawn, and the scope a session answer covers. */
+  authoritySession?: string;
   turn?: string;
   callId?: string;
   facts: AskFacts;
@@ -934,7 +937,9 @@ export interface HarnessView {
     tier1: number;
     fold: number;
   };
-  spent: { tokens: number; rounds: number };
+  /** What the log holds against the budget, and what running requests
+   *  of the session's tree have reserved. */
+  spent: { tokens: number; rounds: number; reserved: number };
   roots: SessionRoot[];
 }
 
@@ -960,7 +965,15 @@ export interface UserInterruptEvent {
   type: 'user.interrupt';
 }
 
-export type SessionEvent = UserMessageEvent | UserInterruptEvent;
+/** New limits for the session; usage already spent stays. A field that
+ *  is null lifts the cap, one that is absent keeps the limit. */
+export interface UserBudgetEvent {
+  type: 'user.budget';
+  tokens?: number | null;
+  rounds?: number | null;
+}
+
+export type SessionEvent = UserMessageEvent | UserInterruptEvent | UserBudgetEvent;
 
 // ---------- Connectors ----------
 

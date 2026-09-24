@@ -53,6 +53,8 @@ export interface AsksOptions {
 
 export interface OpenAskInput {
   session: string;
+  /** The root of the session's tree, for a child's card. */
+  authoritySession: string;
   turn: string;
   callId: string;
   kind: AskKind;
@@ -87,6 +89,7 @@ export class Asks {
       principal: input.principal,
       chain: input.chain,
       session: input.session,
+      authoritySession: input.authoritySession,
       turn: input.turn,
       callId: input.callId,
       facts: input.facts,
@@ -109,7 +112,10 @@ export class Asks {
    *  file or a folder outside every root. It lives in memory only, so a
    *  restart drops it, and windows learn of it through `ask.changed`. */
   askOutside(
-    input: Omit<OpenAskInput, 'session' | 'turn' | 'callId' | 'origin' | 'signal'>,
+    input: Omit<
+      OpenAskInput,
+      'session' | 'authoritySession' | 'turn' | 'callId' | 'origin' | 'signal'
+    >,
   ): Promise<AskResolution> {
     const now = Date.now();
     const ask: Ask = {
@@ -171,11 +177,15 @@ export class Asks {
         label: option.label,
         createdAt: new Date().toISOString(),
         ...(option.grant.pin && { pin: option.grant.pin }),
-        ...(option.grant.scope === 'session' && held.ask.session && { session: held.ask.session }),
+        // A session grant belongs to the tree: a child's card grants the
+        // root, so the siblings and the root itself are covered.
+        ...(option.grant.scope === 'session' &&
+          held.ask.session && { session: held.ask.authoritySession ?? held.ask.session }),
       };
       if (await this.options.grants.add(grant)) {
         await this.options.authority.append(by, { type: 'grant.added', grant });
         this.options.bus.emit({ type: 'grant.changed' });
+        await this.coverBy(grant);
       }
     }
     await this.options.authority.append(by, {
@@ -196,13 +206,27 @@ export class Asks {
     return true;
   }
 
-  /** Closes an ask a grant now covers, with the grant as its answer. */
-  async cover(id: string, grant: Grant): Promise<void> {
-    const held = this.open.get(id);
-    if (!held) return;
-    this.open.delete(id);
-    if (held.timer) clearTimeout(held.timer);
-    await this.finish(held, { ask: id, allow: true, outcome: 'covered', grant });
+  /** Closes every open ask a grant now covers, with the grant as its
+   *  answer, so the parked calls resume: an ask is covered when one of
+   *  its options would grant a right the principal now holds for the
+   *  ask's tree. */
+  async coverBy(grant: Grant): Promise<void> {
+    for (const held of [...this.open.values()]) {
+      const covered = held.ask.options.some(
+        (o) =>
+          o.grant &&
+          this.options.grants.covers(
+            o.grant.principal,
+            o.grant.right,
+            o.grant.subject,
+            held.ask.authoritySession,
+          ),
+      );
+      if (!covered) continue;
+      this.open.delete(held.ask.id);
+      if (held.timer) clearTimeout(held.timer);
+      await this.finish(held, { ask: held.ask.id, allow: true, outcome: 'covered', grant });
+    }
   }
 
   private async close(id: string, resolution: AskResolution): Promise<void> {

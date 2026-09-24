@@ -162,6 +162,7 @@ export function channelHandlers(deps: ChannelDeps) {
         session && call?.context.turn && call.context.call
           ? await deps.asks.ask({
               session,
+              authoritySession: call.context.authoritySession ?? session,
               turn: call.context.turn,
               callId: call.context.call,
               kind: 'sandbox.violation',

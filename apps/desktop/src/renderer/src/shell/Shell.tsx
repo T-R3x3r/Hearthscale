@@ -27,6 +27,7 @@ import {
   ArchiveGlyph,
   AskCard,
   Chat,
+  SubagentStrip,
   ChevronDownGlyph,
   ContextMeter,
   HarnessView,
@@ -152,6 +153,8 @@ export function Shell() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [models, setModels] = useState<ModelsAnswer | null>(null);
   const [asks, setAsks] = useState<Ask[]>([]);
+  /** The children the selected conversation delegated to. */
+  const [children, setChildren] = useState<Session[]>([]);
   const [meter, setMeter] = useState<{ used: number; window: number } | null>(null);
   const [harness, setHarness] = useState<HarnessData | null>(null);
   const [daemon, setDaemon] = useState<DaemonState | null>(null);
@@ -288,6 +291,14 @@ export function Shell() {
             void client.sessions
               .get(event.session)
               .then((summary) => {
+                // A child of the open conversation moves its chip and no
+                // sidebar row.
+                if (summary.spawnedBy) {
+                  if (summary.spawnedBy === selSessionRef.current) {
+                    setChildren((rows) => [...rows.filter((r) => r.id !== summary.id), summary]);
+                  }
+                  return;
+                }
                 setSessions((rows) => {
                   const rest = rows.filter((r) => r.id !== summary.id);
                   return sortSessions(summary.archived ? rest : [summary, ...rest]);
@@ -381,6 +392,19 @@ export function Shell() {
     setMeter(null);
     if (selSession) void refreshMeter(selSession);
   }, [selSession, refreshMeter]);
+
+  // The children of the selected conversation, for the strip and for the
+  // cards they raise.
+  useEffect(() => {
+    setChildren([]);
+    if (!selSession) return;
+    void client.sessions
+      .list({ spawnedBy: selSession })
+      .then((rows) => {
+        if (selSessionRef.current === selSession) setChildren(rows);
+      })
+      .catch(() => {});
+  }, [selSession]);
 
   useEffect(() => {
     localStorage.setItem('shell:collapsed', String(collapsed));
@@ -719,6 +743,14 @@ export function Shell() {
   };
 
   const appName = shellApps.find((p) => p.id === selAppId)?.name ?? selAppId;
+  /** A child opens in the chat like any session; it is not in the
+   *  sidebar, so the session list learns of it here. */
+  const openChild = async (id: string) => {
+    const summary = await client.sessions.get(id).catch(() => null);
+    if (!summary) return;
+    setSessions((rows) => (rows.some((r) => r.id === id) ? rows : [summary, ...rows]));
+    setSelSession(id);
+  };
   const showChat =
     selApp !== null &&
     selApp.state === 'enabled' &&
@@ -1165,7 +1197,10 @@ export function Shell() {
                               const owner =
                                 ask.principal.kind === 'app' ? ask.principal.id : 'Hearthscale';
                               const name = apps.find((a) => a.id === owner)?.manifest.name ?? owner;
-                              const where = sessions.find((s) => s.id === ask.session)?.title;
+                              const child = children.find((s) => s.id === ask.session);
+                              const where = child
+                                ? `child ${child.agent} · ${child.title}`
+                                : sessions.find((s) => s.id === ask.session)?.title;
                               return (
                                 <div key={ask.id}>
                                   <span className="hs-card-app">
@@ -1190,6 +1225,23 @@ export function Shell() {
                         {showChat ? (
                           <Chat
                             sessionId={selSession}
+                            top={
+                              <SubagentStrip
+                                children={children.flatMap((c) =>
+                                  c.status === 'running' || c.status === 'requires_action'
+                                    ? [
+                                        {
+                                          id: c.id,
+                                          title: c.title,
+                                          agent: c.agent,
+                                          status: c.status,
+                                        },
+                                      ]
+                                    : [],
+                                )}
+                                onOpen={(id) => void openChild(id)}
+                              />
+                            }
                             source={source}
                             ensureSession={ensureSession}
                             draft={mem.draft ?? ''}

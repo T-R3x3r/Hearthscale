@@ -93,6 +93,9 @@ export interface CreateOptions {
   budget: Budget;
   project?: string;
   startedBy?: PrincipalRef;
+  /** A child: the call that delegated it and the root of its tree. */
+  spawnedBy?: { session: string; callId: string; parentLeaf: string | null };
+  authoritySession?: string;
   by: PrincipalRef;
   origin: Origin;
 }
@@ -101,6 +104,8 @@ export class SessionStore {
   private readonly index: SessionIndex;
   private readonly seq: Sequence;
   private readonly loaded = new Map<string, Loaded>();
+  /** What a session's tree has reserved right now, from the budgets. */
+  reservedOf: (id: string) => number = () => 0;
   private readonly marks = new Map<string, Marks>();
   private readonly lastOpened = new Map<string, number>();
 
@@ -229,9 +234,10 @@ export class SessionStore {
       app: options.app,
       appVersion: options.appVersion,
       agent: options.agent,
-      authoritySession: id,
+      authoritySession: options.authoritySession ?? id,
       ...(options.project && { project: options.project }),
       ...(options.startedBy && { startedBy: options.startedBy }),
+      ...(options.spawnedBy && { spawnedBy: options.spawnedBy }),
     };
     const bytes = await createLog(this.dir(id), first);
     const state = buildState([first], bytes);
@@ -253,12 +259,16 @@ export class SessionStore {
   }
 
   list(options?: ListOptions): Session[] {
-    return this.index.list(options).map(toSession);
+    return this.index.list(options).map((row) => this.toSession(row));
+  }
+
+  private toSession(row: SessionRow): Session {
+    return toSession(row, this.reservedOf(row.id));
   }
 
   summary(id: string): Session | null {
     const row = this.index.get(id);
-    return row ? toSession(row) : null;
+    return row ? this.toSession(row) : null;
   }
 
   /** The sessions whose log holds an open turn: what the boot recovery
@@ -533,7 +543,7 @@ export function pathTo(state: Loaded, leaf: string | null): Entry[] {
   return path.reverse();
 }
 
-function toSession(row: SessionRow): Session {
+function toSession(row: SessionRow, reserved: number): Session {
   return {
     id: row.id,
     app: row.app,
@@ -558,7 +568,7 @@ function toSession(row: SessionRow): Session {
     ...(row.spawnedBy && { spawnedBy: row.spawnedBy }),
     authoritySession: row.authoritySession,
     budget: row.budget,
-    spent: { ...row.spent, reserved: 0 },
+    spent: { ...row.spent, reserved },
     roots: row.roots,
     ...(row.lastTurn && { lastTurn: row.lastTurn }),
   };

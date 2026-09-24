@@ -43,6 +43,7 @@ import type { Ladder } from '../consent/ladder.ts';
 import { reviewAction } from '../consent/reviewer.ts';
 import type { Fence } from '../env/fence.ts';
 import type { Jobs } from '../models/jobs.ts';
+import type { Budgets } from './budget.ts';
 import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
 import { ModelError } from '../models/openai.ts';
 import {
@@ -113,6 +114,7 @@ export interface TurnOptions {
   store: SessionStore;
   models: ModelRegistry;
   jobs: Jobs;
+  budgets: Budgets;
   apps: AppCatalogue;
   hosts: HostSupervisor;
   bus: EventBus;
@@ -331,7 +333,7 @@ export class TurnRunner {
   async harness(sessionId: string): Promise<HarnessView | string> {
     const state = await this.options.store.open(sessionId);
     if (!state) return `no session ${sessionId}`;
-    const agent = this.options.apps.agentOf(state.created.app);
+    const agent = this.options.apps.agentOf(state.created.app, state.created.agent);
     if (typeof agent === 'string') return agent;
     const card = this.options.models.resolve(state.created.app, agent.agent, state.model);
     if (typeof card === 'string') return card;
@@ -363,7 +365,7 @@ export class TurnRunner {
         tier1: t.tier1,
         fold: t.fold,
       },
-      spent: { ...state.spent },
+      spent: { ...state.spent, reserved: this.options.budgets.reservedOf(sessionId) },
       roots: held.roots,
     };
   }
@@ -473,7 +475,7 @@ export class TurnRunner {
     const state = await store.open(sessionId);
     if (!state) throw new Error(`no session ${sessionId}`);
     if (this.active.has(sessionId)) throw new Error('turn-running');
-    const agent = apps.agentOf(state.created.app);
+    const agent = apps.agentOf(state.created.app, state.created.agent);
     if (typeof agent === 'string') throw new Error(agent);
     const card = models.resolve(state.created.app, agent.agent, state.model);
     if (typeof card === 'string') throw new Error(card);
@@ -518,6 +520,7 @@ export class TurnRunner {
         fence: this.options.fence,
         jobs: this.options.jobs,
         models: this.options.models,
+        children: { store: this.options.store, apps: this.options.apps, turns: this },
       }),
       ...(manifest
         ? appTools(state.created.app, manifest, this.options.hosts).filter((t) =>
@@ -622,7 +625,7 @@ export class TurnRunner {
       await finish('refused');
     };
 
-    const agent = apps.agentOf(appId);
+    const agent = apps.agentOf(appId, state.created.agent);
     if (typeof agent === 'string') return refuse(agent);
     const card = models.resolve(appId, agent.agent, state.model);
     if (typeof card === 'string') return refuse(card);
@@ -670,6 +673,9 @@ export class TurnRunner {
           { by, origin, fsync: true },
         ),
       );
+      // The session's summary reads as running from this entry on, for the
+      // lists that show a session's state without reading its log.
+      this.options.bus.emit({ type: 'session.changed', session: sessionId });
     } else {
       batch = this.openBatch(state, turnId, held.tools);
     }
@@ -708,23 +714,6 @@ export class TurnRunner {
           break;
         }
         await this.drainSteers(sessionId, turn);
-        const over = this.overBudget(state);
-        if (over) {
-          this.emitEntry(
-            await store.append(
-              sessionId,
-              {
-                type: 'budget.reached',
-                parent: await store.leaf(sessionId),
-                turn: turnId,
-                what: over,
-              },
-              { by, origin },
-            ),
-          );
-          stopReason = 'budget';
-          break;
-        }
         // Roots granted mid-turn change the prefix for the next round.
         held = await this.hold(sessionId, state, agent, card);
         await this.describeImages(sessionId, state, card, held, signal, null);
@@ -768,7 +757,42 @@ export class TurnRunner {
         };
         const requestLeafSeq = built.path.at(-1)?.seq ?? 0;
 
-        const outcome = await this.round(sessionId, turnId, card, request, signal);
+        // The request reserves its input and its longest reply on every
+        // limit above it, and one round; a tree that cannot hold it ends
+        // the turn here, and one whose room is reserved by another request
+        // waits its turn.
+        const reservation = await this.options.budgets.reserve(
+          sessionId,
+          built.history + t.prompt + (agent.agent.model.sampling?.maxTokens ?? t.reserve),
+          1,
+          signal,
+        );
+        if (typeof reservation === 'string') {
+          if (signal.aborted) {
+            stopReason = turn.stopWith ?? 'cancelled';
+            break;
+          }
+          this.emitEntry(
+            await store.append(
+              sessionId,
+              {
+                type: 'budget.reached',
+                parent: await store.leaf(sessionId),
+                turn: turnId,
+                what: reservation,
+              },
+              { by, origin },
+            ),
+          );
+          stopReason = 'budget';
+          break;
+        }
+        let outcome: RoundOutcome;
+        try {
+          outcome = await this.round(sessionId, turnId, card, request, signal);
+        } finally {
+          this.options.budgets.settle(reservation);
+        }
         if (outcome.overflow && overflows < OVERFLOW_STEPS) {
           // The runtime's window is smaller than the estimate said: first
           // the clearing keeps only the newest round's output, then a
@@ -893,15 +917,6 @@ export class TurnRunner {
       }
     }
     await finish(stopReason);
-  }
-
-  /** Whether the session's budget stops the next request. */
-  private overBudget(state: Loaded): 'tokens' | 'rounds' | null {
-    if (state.budget.rounds !== undefined && state.spent.rounds >= state.budget.rounds)
-      return 'rounds';
-    if (state.budget.tokens !== undefined && state.spent.tokens >= state.budget.tokens)
-      return 'tokens';
-    return null;
   }
 
   /** The calls of a resumed turn that still need a result, with the ask
@@ -1173,7 +1188,15 @@ export class TurnRunner {
       },
       violation: async (facts) => {
         const verdict = await ladder.violation(
-          { app: appId, session: sessionId, turn: turnId, callId: call.callId, origin, signal },
+          {
+            app: appId,
+            session: sessionId,
+            authoritySession: state.created.authoritySession,
+            turn: turnId,
+            callId: call.callId,
+            origin,
+            signal,
+          },
           String(call.args.command ?? ''),
           facts,
         );
@@ -1254,7 +1277,7 @@ export class TurnRunner {
     const state = await store.open(sessionId);
     if (!state) return `no session ${sessionId}`;
     if (this.active.has(sessionId)) return 'turn-running';
-    const agent = apps.agentOf(state.created.app);
+    const agent = apps.agentOf(state.created.app, state.created.agent);
     if (typeof agent === 'string') return agent;
     const card = models.resolve(state.created.app, agent.agent, state.model);
     if (typeof card === 'string') return card;
@@ -1287,10 +1310,12 @@ export class TurnRunner {
       card = own;
     }
     const chosen = card;
+    // A child's model never sees the person's words; the reviewer reads
+    // them from the root of the tree.
     return reviewAction({
       app,
       action,
-      entries: await store.leafPath(sessionId),
+      entries: await store.leafPath(state.created.authoritySession),
       model: chosen.id,
       complete: (request, s) => models.complete(chosen, request, s),
       signal,

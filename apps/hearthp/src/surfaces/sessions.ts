@@ -8,6 +8,7 @@ import { stream } from 'hono/streaming';
 import { resolve } from 'node:path';
 import { stat } from 'node:fs/promises';
 import type {
+  Budget,
   Entry,
   PrincipalRef,
   SessionEvent,
@@ -77,6 +78,32 @@ function checkParts(value: unknown, session: string, assets: AssetStore): UserPa
   return parts;
 }
 
+/** The budget a body asks for, against the one in force: a whole number
+ *  above zero per field, null lifts a cap where lifting is allowed, and a
+ *  realm may only lower. `lift` allows null on a person's own change. */
+function checkBudget(value: unknown, current: Budget, realm: boolean, lift = false): Budget {
+  if (value === undefined) return current;
+  if (!value || typeof value !== 'object') throw new Refusal('invalid', 'budget is an object');
+  const asked = value as { tokens?: unknown; rounds?: unknown };
+  const next: Budget = { ...current };
+  for (const field of ['tokens', 'rounds'] as const) {
+    const v = asked[field];
+    if (v === undefined) continue;
+    if (v === null) {
+      if (realm || !lift) throw new Refusal('invalid', `${field} cannot be lifted here`);
+      delete next[field];
+      continue;
+    }
+    if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0)
+      throw new Refusal('invalid', `${field} is a whole number above zero`);
+    const limit = current[field];
+    if (realm && (limit === undefined || v > limit))
+      throw new Refusal('invalid', `a realm may only lower ${field}`);
+    next[field] = v;
+  }
+  return next;
+}
+
 export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: Variables }> {
   const { store, apps, models, turns, bus } = options;
   const app = new Hono<{ Variables: Variables }>();
@@ -114,20 +141,28 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   app.post('/', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       app?: unknown;
+      agent?: unknown;
       title?: unknown;
       message?: unknown;
+      budget?: unknown;
     };
     if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
     ownApp(c.get('caller'), body.app);
-    const agent = apps.agentOf(body.app);
+    if (body.agent !== undefined && (typeof body.agent !== 'string' || !body.agent))
+      throw new Refusal('invalid', 'agent names one of the app’s agents');
+    const agentName = typeof body.agent === 'string' ? body.agent : 'agent';
+    const agent = apps.agentOf(body.app, agentName);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     const by = c.get('caller').principal;
     const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
+    // A budget in the body narrows the manifest's; a realm may not widen
+    // it, and a manifest with no limit gives a realm none to set.
+    const budget = checkBudget(body.budget, agent.agent.budget ?? {}, origin === 'realm');
     const id = await store.create({
       app: body.app,
       appVersion: agent.version,
-      agent: 'agent',
-      budget: agent.agent.budget ?? {},
+      agent: agentName,
+      budget,
       by,
       origin,
     });
@@ -200,8 +235,19 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       if (!turns.interrupt(id)) throw new Refusal('invalid', 'no turn is running');
       return c.json({ interrupted: true });
     }
+    if (event.type === 'user.budget') {
+      const next = checkBudget(
+        { tokens: event.tokens, rounds: event.rounds },
+        summary.budget,
+        origin === 'realm',
+        true,
+      );
+      emitEntry(await store.append(id, { type: 'session.budget', ...next }, { by, origin }));
+      bus.emit({ type: 'session.changed', session: id });
+      return c.json({ budget: next });
+    }
     if (event.type !== 'user.message')
-      throw new Refusal('invalid', 'the event is user.message or user.interrupt');
+      throw new Refusal('invalid', 'the event is user.message, user.interrupt or user.budget');
     const parts = checkParts(event.parts, id, options.assets);
     const agent = apps.agentOf(summary.app);
     if (typeof agent === 'string') throw new Refusal('refused', agent);

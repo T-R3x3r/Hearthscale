@@ -6,6 +6,7 @@
 import type { Fence } from '../env/fence.ts';
 import type { Jobs } from '../models/jobs.ts';
 import type { ModelRegistry } from '../models/registry.ts';
+import { delegateTool, type ChildrenDeps } from '../session/children.ts';
 import { bashTool } from './bash.ts';
 import { editTool } from './edit.ts';
 import { findTool } from './find.ts';
@@ -19,6 +20,7 @@ export interface CoreToolDeps {
   fence: Fence | null;
   jobs: Jobs;
   models: ModelRegistry;
+  children: ChildrenDeps;
 }
 
 export function coreTools(names: readonly string[], deps: CoreToolDeps): CoreTool[] {
@@ -31,6 +33,7 @@ export function coreTools(names: readonly string[], deps: CoreToolDeps): CoreToo
     grepTool,
     bashTool(deps.fence),
     generateTool(deps.jobs, deps.models),
+    delegateTool(deps.children),
   ];
   return all.filter((tool) => wanted.has(tool.definition.name));
 }

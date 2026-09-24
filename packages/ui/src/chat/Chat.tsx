@@ -68,6 +68,8 @@ export interface ChatProps {
   onRemoveAttachment: (asset: string) => void;
   /** What sits left of the composer's button. */
   composerLeading?: ReactNode;
+  /** What sits above the transcript, such as the strip of children. */
+  top?: ReactNode;
   /** The opening screen's headline. */
   greeting: string;
 }
@@ -366,199 +368,207 @@ export function Chat(props: ChatProps) {
 
   return (
     <div className="hs-chat">
-      <div ref={viewportRef} className="hs-scroll hs-chat-scroll">
-        <div className="hs-transcript">
-          {rows.map((row) => {
-            if (row.kind === 'user') {
-              const siblings = running ? [] : siblingsOf(tree, row.id);
-              const at = siblings.findIndex((e) => e.id === row.id);
+      {props.top}
+      <div className="hs-chat-body">
+        <div ref={viewportRef} className="hs-scroll hs-chat-scroll">
+          <div className="hs-transcript">
+            {rows.map((row) => {
+              if (row.kind === 'user') {
+                const siblings = running ? [] : siblingsOf(tree, row.id);
+                const at = siblings.findIndex((e) => e.id === row.id);
+                return (
+                  <UserBubble
+                    key={row.id}
+                    id={row.id}
+                    text={row.text}
+                    attachments={row.attachments}
+                    assetUrl={source.assetUrl}
+                    onDescribe={(asset) =>
+                      sessionId ? source.describe(sessionId, asset) : Promise.resolve()
+                    }
+                    pinned={row.pinned}
+                    onPin={() => {
+                      if (sessionId)
+                        void source.pin(sessionId, row.id, !row.pinned).catch(() => {});
+                    }}
+                    locked={running}
+                    editing={editing?.id === row.id ? editing.text : null}
+                    onEditChange={(text) => setEditing({ id: row.id, text })}
+                    onEditSubmit={() => {
+                      if (editing?.text.trim()) void rewindTo(row.id, editing.text, false);
+                    }}
+                    onEditCancel={() => setEditing(null)}
+                    onEdit={() => setEditing({ id: row.id, text: row.text })}
+                    onRegenerate={() => void rewindTo(row.id, row.text, false)}
+                    pager={
+                      siblings.length > 1 && at >= 0
+                        ? {
+                            index: at,
+                            count: siblings.length,
+                            onStep: (d) => void switchBranch(siblings[at + d]!.id),
+                          }
+                        : null
+                    }
+                  />
+                );
+              }
+              if (row.kind === 'fold') {
+                return <FoldCard key={row.id} row={row} />;
+              }
+              if (row.kind === 'fold-failed') {
+                return (
+                  <FailureCard
+                    key={row.id}
+                    label="THE SUMMARY FAILED"
+                    text={`${row.reason} (on ${row.model}). Earlier messages stay as they are.`}
+                  />
+                );
+              }
+              if (row.kind === 'tool') {
+                return (
+                  <ToolLine
+                    key={row.id}
+                    row={row}
+                    assetUrl={source.assetUrl}
+                    open={openTools[row.id] ?? false}
+                    onToggle={() => setOpenTools((m) => ({ ...m, [row.id]: !m[row.id] }))}
+                  />
+                );
+              }
               return (
-                <UserBubble
-                  key={row.id}
-                  id={row.id}
-                  text={row.text}
-                  attachments={row.attachments}
-                  assetUrl={source.assetUrl}
-                  onDescribe={(asset) =>
-                    sessionId ? source.describe(sessionId, asset) : Promise.resolve()
-                  }
-                  pinned={row.pinned}
-                  onPin={() => {
-                    if (sessionId) void source.pin(sessionId, row.id, !row.pinned).catch(() => {});
-                  }}
-                  locked={running}
-                  editing={editing?.id === row.id ? editing.text : null}
-                  onEditChange={(text) => setEditing({ id: row.id, text })}
-                  onEditSubmit={() => {
-                    if (editing?.text.trim()) void rewindTo(row.id, editing.text, false);
-                  }}
-                  onEditCancel={() => setEditing(null)}
-                  onEdit={() => setEditing({ id: row.id, text: row.text })}
-                  onRegenerate={() => void rewindTo(row.id, row.text, false)}
-                  pager={
-                    siblings.length > 1 && at >= 0
-                      ? {
-                          index: at,
-                          count: siblings.length,
-                          onStep: (d) => void switchBranch(siblings[at + d]!.id),
-                        }
-                      : null
-                  }
-                />
-              );
-            }
-            if (row.kind === 'fold') {
-              return <FoldCard key={row.id} row={row} />;
-            }
-            if (row.kind === 'fold-failed') {
-              return (
-                <FailureCard
-                  key={row.id}
-                  label="THE SUMMARY FAILED"
-                  text={`${row.reason} (on ${row.model}). Earlier messages stay as they are.`}
-                />
-              );
-            }
-            if (row.kind === 'tool') {
-              return (
-                <ToolLine
+                <AgentTurn
                   key={row.id}
                   row={row}
-                  assetUrl={source.assetUrl}
-                  open={openTools[row.id] ?? false}
-                  onToggle={() => setOpenTools((m) => ({ ...m, [row.id]: !m[row.id] }))}
+                  reasoningOpen={openReasoning[row.id] ?? false}
+                  onToggleReasoning={() =>
+                    setOpenReasoning((m) => ({ ...m, [row.id]: !m[row.id] }))
+                  }
                 />
               );
-            }
-            return (
-              <AgentTurn
-                key={row.id}
-                row={row}
-                reasoningOpen={openReasoning[row.id] ?? false}
-                onToggleReasoning={() => setOpenReasoning((m) => ({ ...m, [row.id]: !m[row.id] }))}
+            })}
+            {pending && (
+              <UserBubble
+                id="pending"
+                text={pending}
+                attachments={[]}
+                assetUrl={source.assetUrl}
+                onDescribe={() => Promise.resolve()}
+                pinned={false}
+                onPin={() => {}}
+                locked
+                editing={null}
+                onEditChange={() => {}}
+                onEditSubmit={() => {}}
+                onEditCancel={() => {}}
+                onEdit={() => {}}
+                onRegenerate={() => {}}
+                pager={null}
               />
-            );
-          })}
-          {pending && (
-            <UserBubble
-              id="pending"
-              text={pending}
-              attachments={[]}
-              assetUrl={source.assetUrl}
-              onDescribe={() => Promise.resolve()}
-              pinned={false}
-              onPin={() => {}}
-              locked
-              editing={null}
-              onEditChange={() => {}}
-              onEditSubmit={() => {}}
-              onEditCancel={() => {}}
-              onEdit={() => {}}
-              onRegenerate={() => {}}
-              pager={null}
-            />
-          )}
-          {live && (
-            <div className="hs-turn-details">
-              {turnStart !== null && (
-                <div className="hs-turn-summary">
-                  Working for <Elapsed since={turnStart} />
-                </div>
-              )}
-              {streamReasoning && (
-                <ReasoningBlock
-                  text={streamReasoning}
-                  open={openReasoning.live ?? false}
-                  onToggle={() => setOpenReasoning((m) => ({ ...m, live: !m.live }))}
-                  live
-                />
-              )}
-              {streamText ? (
-                <div className="hs-turn hs-assistant-turn">
-                  <Markdown>{streamText}</Markdown>
-                </div>
-              ) : (
-                !streamReasoning && <LiveStatus icon={<ChatIcon name="brain" />} label="Thinking" />
-              )}
-            </div>
-          )}
-          {failure && <FailureCard label="THE MESSAGE WAS REFUSED" text={failure} />}
-        </div>
-      </div>
-
-      <TurnRail marks={marks} viewport={viewportRef} onJump={jumpTo} />
-
-      {confirm && (
-        <ShellConfirm
-          title="Regenerate from here?"
-          body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager above the prompt brings them back.`}
-          action="Regenerate"
-          onConfirm={() => void rewindTo(confirm.id, confirm.text, true)}
-          onCancel={() => setConfirm(null)}
-        />
-      )}
-
-      <div className="hs-compose-layer">
-        <div className="hs-compose-wrap">
-          <div
-            className="hs-compose-position"
-            style={empty ? { top: 0, bottom: 0, justifyContent: 'center' } : { bottom: 6 }}
-          >
-            {empty && <span className="hs-chat-greeting">{props.greeting}</span>}
-            {!empty && !atBottom && (
-              <div
-                style={{
-                  position: 'absolute',
-                  bottom: '100%',
-                  left: 0,
-                  right: 0,
-                  marginBottom: 12,
-                  display: 'flex',
-                  justifyContent: 'center',
-                  zIndex: 6,
-                  pointerEvents: 'none',
-                }}
-              >
-                <span
-                  className="hs-jump hs-glassbtn"
-                  onClick={() => {
-                    const vp = viewportRef.current;
-                    vp?.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
-                  }}
-                >
-                  <ChevronDownGlyph size={12} />
-                </span>
+            )}
+            {live && (
+              <div className="hs-turn-details">
+                {turnStart !== null && (
+                  <div className="hs-turn-summary">
+                    Working for <Elapsed since={turnStart} />
+                  </div>
+                )}
+                {streamReasoning && (
+                  <ReasoningBlock
+                    text={streamReasoning}
+                    open={openReasoning.live ?? false}
+                    onToggle={() => setOpenReasoning((m) => ({ ...m, live: !m.live }))}
+                    live
+                  />
+                )}
+                {streamText ? (
+                  <div className="hs-turn hs-assistant-turn">
+                    <Markdown>{streamText}</Markdown>
+                  </div>
+                ) : (
+                  !streamReasoning && (
+                    <LiveStatus icon={<ChatIcon name="brain" />} label="Thinking" />
+                  )
+                )}
               </div>
             )}
-            <div style={{ pointerEvents: 'auto' }}>
-              <Composer
-                draft={props.draft}
-                onDraftChange={props.onDraftChange}
-                onSend={() => void send(props.draft)}
-                running={running}
-                onStop={interrupt}
-                placeholder="Ask anything, or tell it what to do"
-                attachments={props.attachments}
-                onAttach={props.onAttach}
-                onRemoveAttachment={props.onRemoveAttachment}
-                leading={props.composerLeading}
-              />
-            </div>
-            {!empty && <div style={{ height: 10, flex: 'none' }} />}
+            {failure && <FailureCard label="THE MESSAGE WAS REFUSED" text={failure} />}
           </div>
         </div>
+
+        <TurnRail marks={marks} viewport={viewportRef} onJump={jumpTo} />
+
+        {confirm && (
+          <ShellConfirm
+            title="Regenerate from here?"
+            body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager above the prompt brings them back.`}
+            action="Regenerate"
+            onConfirm={() => void rewindTo(confirm.id, confirm.text, true)}
+            onCancel={() => setConfirm(null)}
+          />
+        )}
+
+        <div className="hs-compose-layer">
+          <div className="hs-compose-wrap">
+            <div
+              className="hs-compose-position"
+              style={empty ? { top: 0, bottom: 0, justifyContent: 'center' } : { bottom: 6 }}
+            >
+              {empty && <span className="hs-chat-greeting">{props.greeting}</span>}
+              {!empty && !atBottom && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: '100%',
+                    left: 0,
+                    right: 0,
+                    marginBottom: 12,
+                    display: 'flex',
+                    justifyContent: 'center',
+                    zIndex: 6,
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <span
+                    className="hs-jump hs-glassbtn"
+                    onClick={() => {
+                      const vp = viewportRef.current;
+                      vp?.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
+                    }}
+                  >
+                    <ChevronDownGlyph size={12} />
+                  </span>
+                </div>
+              )}
+              <div style={{ pointerEvents: 'auto' }}>
+                <Composer
+                  draft={props.draft}
+                  onDraftChange={props.onDraftChange}
+                  onSend={() => void send(props.draft)}
+                  running={running}
+                  onStop={interrupt}
+                  placeholder="Ask anything, or tell it what to do"
+                  attachments={props.attachments}
+                  onAttach={props.onAttach}
+                  onRemoveAttachment={props.onRemoveAttachment}
+                  leading={props.composerLeading}
+                />
+              </div>
+              {!empty && <div style={{ height: 10, flex: 'none' }} />}
+            </div>
+          </div>
+        </div>
+        <div
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 8,
+            height: 48,
+            background: 'linear-gradient(180deg,var(--win) 8%,transparent)',
+            pointerEvents: 'none',
+          }}
+        />
       </div>
-      <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          right: 8,
-          height: 48,
-          background: 'linear-gradient(180deg,var(--win) 8%,transparent)',
-          pointerEvents: 'none',
-        }}
-      />
     </div>
   );
 }

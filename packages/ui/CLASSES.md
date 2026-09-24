@@ -40,6 +40,8 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-daemon-bar`                                     | the bar a stopped platform raises across the window               |
 | `hs-harness`, `hs-harness-layer`, `hs-harness-text` | the harness sheet, one prompt layer and its text                  |
 | `hs-context-meter`, `hs-context-bar`                | the toolbar's context meter and its bar                           |
+| `hs-chat-body`                                      | the transcript's box under whatever sits above it                 |
+| `hs-subagents`, `hs-subagent`                       | the strip of delegated children under the toolbar, one chip each  |
 | `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`        | the panel browser's address field and its parts                   |
 | `hs-scroll`                                         | a scroll container with the shell's scrollbar                     |
 | `hs-menu`, `hs-mitem`                               | a floating menu surface and one item                              |

@@ -16,6 +16,7 @@ import type {
   Asset,
   AttachedHello,
   AuthorityEntry,
+  Budget,
   FsListing,
   FsRead,
   CompletionDelta,
@@ -73,8 +74,12 @@ export interface Client {
   sessions: {
     create(body: {
       app: string;
+      /** One of the app's named agents; the default when absent. */
+      agent?: string;
       title?: string;
       message?: { parts: UserPart[] };
+      /** Narrows the manifest's budget for this session. */
+      budget?: Budget;
     }): Promise<Session>;
     list(options?: {
       app?: string;

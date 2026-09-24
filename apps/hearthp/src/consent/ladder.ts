@@ -189,6 +189,7 @@ export class Ladder {
       ? await this.options.asks.restore(input.restore, input.origin, input.signal)
       : await this.options.asks.ask({
           session: input.session,
+          authoritySession: input.authoritySession,
           turn: input.turn,
           callId: input.callId,
           kind: 'tool',
@@ -264,6 +265,7 @@ ${input.argumentsText.slice(0, 1500)}`,
       ? await this.options.asks.restore(input.restore, input.origin, input.signal)
       : await this.options.asks.ask({
           session: input.session,
+          authoritySession: input.authoritySession,
           turn: input.turn,
           callId: input.callId,
           kind: 'root',
@@ -287,7 +289,10 @@ ${input.argumentsText.slice(0, 1500)}`,
    *  widens that app's consented tier; Auto and Full access refuse with
    *  the reason and never widen the policy. */
   async violation(
-    input: Pick<GateInput, 'app' | 'session' | 'turn' | 'callId' | 'origin' | 'signal'>,
+    input: Pick<
+      GateInput,
+      'app' | 'session' | 'authoritySession' | 'turn' | 'callId' | 'origin' | 'signal'
+    >,
     command: string,
     facts: { paths?: string[]; hosts?: string[]; notPreChecked?: true },
   ): Promise<GateResult> {
@@ -307,6 +312,7 @@ ${input.argumentsText.slice(0, 1500)}`,
     const principal: PrincipalRef = { kind: 'app', id: input.app };
     const resolution = await this.options.asks.ask({
       session: input.session,
+      authoritySession: input.authoritySession,
       turn: input.turn,
       callId: input.callId,
       kind: 'sandbox.violation',

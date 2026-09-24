@@ -183,17 +183,23 @@ export class AppCatalogue {
   }
 
   /** The default agent of a runnable app, or the reason it runs none. */
-  agentOf(id: string): { agent: AgentDefinition; version: string; revision: string } | string {
+  /** The agent block a session runs under: the default, or the one
+   *  `agents` names. */
+  agentOf(
+    id: string,
+    name = 'agent',
+  ): { agent: AgentDefinition; version: string; revision: string } | string {
     const held = this.held.get(id);
     if (!held) return `no app "${id}"`;
     const refused = this.runnable(id);
     if (refused) return refused;
-    if (!held.manifest.agent) return `${held.manifest.name} declares no agent`;
-    return {
-      agent: held.manifest.agent,
-      version: held.manifest.version,
-      revision: revisionOf(held),
-    };
+    const agent = name === 'agent' ? held.manifest.agent : held.manifest.agents?.[name];
+    if (!agent) {
+      return name === 'agent'
+        ? `${held.manifest.name} declares no agent`
+        : `${held.manifest.name} declares no agent named "${name}"`;
+    }
+    return { agent, version: held.manifest.version, revision: revisionOf(held) };
   }
 
   /** Whether an id is a dev-link. */
