@@ -196,7 +196,7 @@ machine; a removed record unbinds its dialer; the event stream opens before
 the catalogue read and reconnects after 2 s; residency frames after
 reconnect; `provider.changed` only on real change; a turn's failure changes
 the record's status; a chosen model is never replaced; the automatic pick
-order (role, author's names, largest params, catalogue order); a card without
+order (role, author's names, catalogue order); a card without
 a window is listed but cannot run; downloads only from this device; the
 utility role seeded once from the engine's first utility row and the chat
 role never seeded; the 60 s idle stream deadline; `stream_options.include_usage`;
@@ -231,8 +231,11 @@ as their description or a one-line placeholder (Claude Code drops the
 oldest images the same way, report); each description is fenced with a
 per-block nonce, since a fixed end marker can be forged by an image that
 shows it; the reviewer runs on the utility role's card with the non-local
-notice applied; reasoning deltas are kept as a `reasoning` part; the model table of vendor-published parameter counts moves
-out of code into `apps/hearthp/data/model-table.json`, refreshed from the api (O8).
+notice applied; reasoning deltas are kept as a `reasoning` part. A card's size and
+window come only from what its provider publishes (the Server's card, Ollama's
+`parameter_size`, the record's `contextTokens` a person entered for an
+endpoint); there is no table of model names in code or in data, and a card
+whose provider publishes no size shows none (O8).
 
 ## session/
 
@@ -591,17 +594,19 @@ daemon's port or run `hearthscale` where no fence is enforced.
 | `connector.tools` (new or changed tools on reconnect) | card at every level: it widens what a connector may offer and is answered by the person from Settings, never inside a turn; until answered the new tools are absent | same | same |
 | `connector.login` | card at every level, from Settings | same | same |
 | `app.dev` | card at every level, from the CLI | same | same |
-| `app:<id>/<kind>` | drawn as an app question in the transcript, in the app's own style; no grant | answered with its first option, no card, recorded as an entry | same |
+| `app:<id>/<kind>` | drawn as an app question in the transcript, in the app's own style, at every level; no grant; never an approval gate | same | same |
 
 `terminal`, `connector.tools`, `connector.login` and `app.dev` are not
 tool-call cards: they are person-initiated acts outside a turn, so decided
 rule 5 does not apply to them. `sessions.create` grants come from enable
 cards, never from a turn (`01-architecture.md` 4.4); a turn that lacks one
 is refused with the reason. An app question (the Browser's handoff) is the
-app asking the person something during its own work; it never widens
-authority, and at Auto and Full access it is answered with its first option
-without a card (O11), so an app that needs the person's hands (a handoff)
-sends a notification instead of asking.
+app asking the person something during its own work: a choice between
+options, a sign-in, a handoff. It never widens authority and it shows at
+every level, because it needs an answer only the person has. It is never an
+approval gate: an app that may do a thing does it, and the ladder decides
+whether a card stands in the way, so "may I proceed?" is not an ask an app
+can raise (O11).
 Everything else a turn raises follows the first five rows. A turn in a
 session no person started whose call needs a card while no surface is
 attached parks in `requires_action` until a surface attaches; a parked ask

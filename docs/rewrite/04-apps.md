@@ -238,6 +238,10 @@ slice:
 
 The developer docs state the line (D7): anything that runs in a browser engine
 plus a sandboxed service, with files by grant, network by allowlist, models
-and jobs through the core, and views inside a host, is an app. Kernel-level
-device access, hosting third-party native plugin code in-process, inbound
-listening, and a public server identity are not.
+and jobs through the core, and views inside a host, is an app. Five classes
+are not, and the docs page names them (O3): a public server of any kind,
+since nothing listens for the internet; kernel-level device access such as
+drivers, raw USB or a VPN; hosting third-party native plugin code in its own
+process; screen-wide input capture and overlays before the system-input
+helper exists; and real-time audio or video with hardware latency
+guarantees.

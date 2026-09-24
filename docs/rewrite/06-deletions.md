@@ -27,8 +27,8 @@ nobody rewrites them: `packages/agent/src/session/jsonl.ts`,
 table and self-check), `packages/platform/host/iroh-endpoint.cjs`,
 `packages/platform/src/oauth.ts` (`safeFetch` and `assertPublicHost`, with
 the listed gaps closed), `packages/platform/src/deny-read.ts`.
-`packages/platform/src/model-table.ts` is not copied: its content becomes
-`apps/hearthp/data/model-table.json` (P28, O8).
+`packages/platform/src/model-table.ts` is not copied and has no replacement:
+a card's size comes only from what its provider publishes (P28, O8).
 
 ## 2. Behaviours, fields and routes that end
 

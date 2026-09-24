@@ -72,7 +72,7 @@ packages/
 
 There is no `bundled/` folder and no app id in code (D9). Browser and
 Schedules become Marketplace packages in their own repositories like Ash;
-`apps/hearthp/data/` holds only the registry seed and the model table.
+`apps/hearthp/data/` holds only the registry seed.
 
 `packages/agent` and `packages/app-sdk` are deleted; their content lives in
 `apps/hearthp/src/session`, `apps/hearthp/src/tools` and `packages/app`. There is
