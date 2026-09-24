@@ -12,6 +12,7 @@ hearthscale doctor                                   the daemon, its attachments
 hearthscale authority                                follow the authority log
 hearthscale model role <kind> [card]                 the cards of a kind; set the role
 hearthscale account [link|unlink|cancel]             the account link and the account's computers
+hearthscale connector login <id>                     sign an http connector in from a computer with no window
 hearthscale chat <text>                              one turn on a fresh session, streamed
 hearthscale dev [dir]                                build a project outside it, dev-link the build, rebuild on change
 hearthscale logs [app]                               follow the daemon's local log
@@ -41,7 +42,18 @@ src/
                forks the app host, the per-app network relay, sandboxed runs,
                the fence over the sandbox runtime, terminals, git
   tools/       the core tools: read, write, edit, find, grep, bash, generate,
-               delegate
+               delegate, and the bridge (tool_search, tool_describe, tool_call)
+  capabilities/ the catalogue of what apps offer each other: app tools, views
+               and skills, connector tools, and what Marketplace listings
+               promise; the search, the per-session describes, and a call
+               from a route or a channel outside a turn
+  connectors/  MCP connectors: an http server by address, or a JavaScript
+               entry in <data>/connectors/<id>/ run by the connector host in
+               its own environment; the pinned tools, the attachments per app,
+               the bulk card over new tools, and the OAuth relay
+  market/      the catalogue this machine reads (the seed, the copy, the
+               refresh), installs of packages and connectors with the
+               recommended ids, and the updates of what it installed
   consent/     the ladder, the judge, the reviewer and the durable asks
   projects/    the project records and their folders under an app's workspace
   readers/     the file formats installed apps' backends read for the read
@@ -55,9 +67,13 @@ src/
 
 `host/app-host.cjs` is the app host: plain CommonJS that runs outside the
 bundle, under Node's permission model and inside the fence where the
-machine runs Node in it. `host/iroh-endpoint.cjs` is the iroh dialer's
-worker. `build.mjs` copies both to `dist/host/` and the design system's
-build to `dist/ui/` beside the bundle.
+machine runs Node in it. `host/connector-host.cjs` is the same host for a
+stdio connector: it runs the connector's entry on the standard streams and
+relays them over the app channel. `host/iroh-endpoint.cjs` is the iroh
+dialer's worker. `build.mjs` copies the three to `dist/host/` and the design
+system's build to `dist/ui/` beside the bundle. `data/registry.json` is the
+catalogue a first run browses before it has fetched one, written by
+`tools/seed-registry.mjs`.
 
 In the workspace: `pnpm --filter hearthp cli <command>`, or
 `node apps/hearthp/bin/hearthscale.mjs <command>` from any directory; both run

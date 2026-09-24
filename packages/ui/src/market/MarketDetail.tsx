@@ -349,7 +349,13 @@ function plural(companions: (MarketEntry | string)[]): string {
 function strip(entry: MarketEntry): StripFact[] {
   const facts: StripFact[] = [{ label: 'Publisher', value: entry.source.publisher }];
   if (entry.kind === 'connector') {
-    facts.push({ label: 'Transport', value: entry.config.transport.kind });
+    if ('artifact' in entry) {
+      facts.push(
+        { label: 'Version', value: entry.artifact.version },
+        { label: 'Size', value: measure(entry.artifact.bytes) },
+        { label: 'Licence', value: entry.artifact.license },
+      );
+    } else facts.push({ label: 'Transport', value: 'http' });
     return facts;
   }
   facts.push(
@@ -388,15 +394,30 @@ export function information(entry: MarketEntry): { label: string; value: string;
     href: entry.homepage,
   };
   if (entry.kind === 'connector') {
-    const t = entry.config.transport;
     return [
       { label: 'Publisher', value: entry.source.publisher },
       site,
-      { label: 'Transport', value: t.kind },
-      t.kind === 'http'
-        ? { label: 'URL', value: t.url }
-        : { label: 'Runs', value: `${t.command} ${(t.args ?? []).join(' ')}`.trim() },
-      ...(entry.config.scope ? [{ label: 'Scope', value: entry.config.scope }] : []),
+      ...(entry.source.repo
+        ? [
+            {
+              label: 'Repository',
+              value: entry.source.repo,
+              href: `https://github.com/${entry.source.repo}`,
+            },
+          ]
+        : []),
+      ...('http' in entry
+        ? [
+            { label: 'Transport', value: 'http' },
+            { label: 'URL', value: entry.http.url },
+            ...(entry.http.scope ? [{ label: 'Scope', value: entry.http.scope }] : []),
+          ]
+        : [
+            { label: 'Transport', value: 'runs on this computer' },
+            ...(entry.artifact.endpoints?.length
+              ? [{ label: 'Reaches', value: entry.artifact.endpoints.join(', ') }]
+              : []),
+          ]),
     ];
   }
   return [

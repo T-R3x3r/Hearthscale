@@ -8,10 +8,11 @@ import { useEffect, useRef, useState } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
 import { GearGlyph, SideNarrowGlyph, SideWideGlyph, Tip } from '@hearthscale/ui';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
-import { appOfPage, pageName } from './corePages.tsx';
+import { appOfPage, connectorOfPage, connectorPage, pageName } from './corePages.tsx';
 import type { SettingsHit } from './search.ts';
 import { AppPage } from './pages/App.tsx';
 import { AppearancePage } from './pages/Appearance.tsx';
+import { ConnectorsPage } from './pages/Connectors.tsx';
 import { GeneralPage } from './pages/General.tsx';
 import { KeybindingsPage } from './pages/Keybindings.tsx';
 import { MemoryPage } from './pages/Memory.tsx';
@@ -25,6 +26,8 @@ export function SettingsView(props: {
   /** The installed apps, for their pages. */
   apps: AppRecord[];
   onAppsChanged: () => void;
+  /** Opens the Marketplace on one entry. */
+  onMarket: (id: string) => void;
   /** A `data-row` to scroll to and flash once the page is up. */
   reveal: string | null;
   /** The search results while the query has text; null otherwise. */
@@ -130,6 +133,13 @@ export function SettingsView(props: {
     <ProvidersPage />
   ) : props.page === 'permissions' ? (
     <PermissionsPage />
+  ) : props.page === 'connectors' || connectorOfPage(props.page) !== null ? (
+    <ConnectorsPage
+      apps={props.apps}
+      openId={connectorOfPage(props.page)}
+      onOpen={(id) => props.onPage(id ? connectorPage(id) : 'connectors')}
+      onMarket={props.onMarket}
+    />
   ) : props.page === 'memory' ? (
     <MemoryPage apps={props.apps} />
   ) : props.page === 'skills' ? (

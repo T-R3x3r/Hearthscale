@@ -65,6 +65,13 @@ import { readerRoutes } from './readers.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Memory } from '../session/memory.ts';
 import type { Readers } from '../readers/readers.ts';
+import { connectorRoutes } from './connectors.ts';
+import type { ConnectorSupervisor } from '../connectors/connectors.ts';
+import { capabilityRoutes } from './capabilities.ts';
+import { marketRoutes } from './market.ts';
+import type { Market } from '../market/market.ts';
+import type { Capabilities } from '../capabilities/index.ts';
+import type { CallDeps } from '../capabilities/call.ts';
 
 /** How many frames one stream may queue before it is told to resync. */
 const STREAM_QUEUE_MAX = 256;
@@ -102,6 +109,10 @@ export interface ServerOptions {
   projects: ProjectStore;
   memory: Memory;
   readers: Readers;
+  connectors: ConnectorSupervisor;
+  capabilities: Capabilities;
+  calls: CallDeps;
+  market: Market;
   /** `<data>/skills`, the person's own skills. */
   personSkillsDir: string;
   /** Drains and exits; called by `POST /shutdown`. */
@@ -256,9 +267,13 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
           return event.job.app === realmApp;
         case 'root.changed':
           return event.app === realmApp;
+        case 'suggestion':
+          return store.summary(event.session)?.app === realmApp;
         case 'grant.changed':
         case 'project.changed':
         case 'reader.changed':
+        case 'connector.changed':
+        case 'market.install':
         case 'resync':
           return true;
         default:
@@ -362,6 +377,12 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.route('/memory', memoryRoutes({ memory: options.memory, authority: options.authority }));
   app.route('/skills', skillRoutes({ apps: options.apps, personDir: options.personSkillsDir }));
   app.route('/readers', readerRoutes(options.readers));
+  app.route('/connectors', connectorRoutes({ connectors: options.connectors, apps: options.apps }));
+  app.route(
+    '/capabilities',
+    capabilityRoutes({ capabilities: options.capabilities, calls: options.calls }),
+  );
+  app.route('/market', marketRoutes(options.market));
   app.route('/models', modelRoutes({ models: options.models, jobs: options.jobs, store }));
   app.route('/account', accountRoutes(options.account));
   const appRouteOptions = {

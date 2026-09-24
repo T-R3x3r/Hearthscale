@@ -27,6 +27,19 @@ export type PlatformEvent =
   | { type: 'level.changed' }
   | { type: 'project.changed' }
   | { type: 'reader.changed' }
+  /** A connector's state, tools or attachments moved; a page re-reads
+   *  `GET /connectors`. */
+  | { type: 'connector.changed'; connector: string }
+  /** How far a catalogue install has got; `error` carries the refusal. */
+  | {
+      type: 'market.install';
+      id: string;
+      phase: 'downloading' | 'verifying' | 'unpacking' | 'installed' | 'failed';
+      error?: string;
+    }
+  /** An agent proposed a Marketplace entry that is not installed: the
+   *  shell draws a chip beside the turn, never a card. */
+  | { type: 'suggestion'; session: string; turn: string; entry: string; name: string }
   /** A file under a memory root changed, by an agent or the person. */
   | { type: 'root.changed'; app: string; path: string }
   /** An ask outside any session opened or closed; a window re-reads

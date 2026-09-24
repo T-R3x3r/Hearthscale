@@ -39,6 +39,10 @@ import { Roots } from '../session/roots.ts';
 import { Memory } from '../session/memory.ts';
 import { ProjectStore } from '../projects/projects.ts';
 import { Readers } from '../readers/readers.ts';
+import { ConnectorSupervisor } from '../connectors/connectors.ts';
+import { Capabilities } from '../capabilities/index.ts';
+import { Market } from '../market/market.ts';
+import type { CallDeps } from '../capabilities/call.ts';
 import { SessionStore } from '../session/store/store.ts';
 import { TurnRunner } from '../session/turn.ts';
 import { startServer } from '../surfaces/server.ts';
@@ -49,6 +53,8 @@ import { acquireDataRootLock } from './lock.ts';
 import { LocalLog } from './log.ts';
 import {
   hostScriptPath,
+  connectorHostPath,
+  seedRegistryPath,
   inferenceDataRoot,
   irohWorkerPath,
   protectedDataRootEntries,
@@ -218,7 +224,9 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       onChanged: async (id, change) => {
         if (change === 'update' || change === 'review') await turns.endFor(id, 'app_update');
         if (change === 'disabled' || change === 'removed') await turns.endFor(id, 'app_disabled');
+        if (change === 'removed') await market.dropInstalled(id);
         await hosts.stop(id, change);
+        if (change === 'removed') provider.forget(id);
         attachments.endRealmsOf(id);
       },
       releaseAssets: (id) => assets.releaseAll({ kind: 'app', id }),
@@ -249,6 +257,51 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       windows: () => attachments.list().filter((a) => a.commands).length,
     });
     const reach = new Reach({ grants, asks, denyRead, workspaceDir: join(dataRoot, 'workspace') });
+    const connectors = new ConnectorSupervisor({
+      dataRoot,
+      secrets,
+      asks,
+      authority,
+      log,
+      provider,
+      hostPath: connectorHostPath(),
+      emit: (event) => bus.emit(event),
+      registryChanged: (config) => market.connectorChanged(config),
+    });
+    started.push(() => connectors.closeAll());
+    const market: Market = new Market({
+      dataRoot,
+      seedFile: seedRegistryPath(),
+      api: PLATFORM_API,
+      devLinked: (id) => apps.isDev(id),
+      installedVersion: (id) => apps.record(id)?.manifest.version ?? null,
+      adopt: (id, by, enable) => apps.adopt(id, by, enable),
+      stopForUpdate: async (id) => {
+        await turns.endFor(id, 'app_update');
+        await hosts.stop(id, 'update');
+      },
+      connectors,
+      log: (message) => void log.write('market', 'info', message),
+      emit: (event) => bus.emit(event),
+    });
+    started.push(() => market.close());
+    await market.init();
+    const capabilities = new Capabilities({
+      catalogue: apps,
+      connectors,
+      listed: () => market.list().entries,
+    });
+    const calls: CallDeps = {
+      capabilities,
+      catalogue: apps,
+      hosts,
+      connectors,
+      assets,
+      asks,
+      levels,
+      grants,
+      emit: (event) => bus.emit(event),
+    };
     const ladder: Ladder = new Ladder({
       levels,
       grants,
@@ -278,6 +331,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       projects,
       memory,
       readers,
+      capabilities,
+      calls,
       instanceId,
     });
     const channel = channelHandlers({
@@ -298,6 +353,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       log,
       projects,
       readers,
+      capabilities,
+      calls,
     });
     // A grant that becomes a new mount restarts the host that lacks it;
     // a session an app started reports its end to that app; an app that
@@ -307,6 +364,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
         if (event.type === 'grant.changed') void hosts.mountsChanged();
         if (event.type === 'app.changed') void hosts.ensureServices();
         if (event.type === 'session.deleted') {
+          capabilities.forget(event.id);
           for (const running of hosts.list())
             hosts.event(running.app, 'session.deleted', { id: event.id });
         }
@@ -372,6 +430,10 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       memory,
       readers,
       personSkillsDir: join(dataRoot, 'skills'),
+      connectors,
+      capabilities,
+      calls,
+      market,
       reach,
       denyRead,
       shutdown: () => void close().then(() => process.exit(0)),
@@ -393,8 +455,11 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       await log.write('recovery', 'info', `session ${session}: turn ${turn} resumes at its calls`);
       turns.resume(session, app, turn, origin);
     }
-    // The services run from boot, with no window and no call to wake them.
+    // The services run from boot, with no window and no call to wake them;
+    // the connectors connect once the fence is known, so a stdio server
+    // runs inside it or is unavailable for the reason.
     void hosts.ensureServices();
+    await connectors.init();
     return { dataRoot, port: server.port, instanceId, close };
   } catch (error) {
     await teardown();

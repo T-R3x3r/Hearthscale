@@ -8,6 +8,7 @@ import type {
   CallContext,
   Content,
   DecisionBy,
+  PrincipalRef,
   SessionRoot,
   ToolDefinition,
   Usage,
@@ -73,6 +74,15 @@ export interface CoreTool {
    *  whose body runs in an app's host; absent for a core tool, which the
    *  daemon itself executes. */
   executor?(): Promise<string>;
+  /** Where a deferred tool comes from: the app or connector id the card
+   *  names. */
+  source?: string;
+  /** The durable allowance an "always" answer mints for a deferred tool,
+   *  pinned to the tool as it was described. */
+  capability?: { right: 'capability' | 'connector'; subject: string; pin: string };
+  /** The providers a call runs through beyond the caller, each at its own
+   *  level; the strictest one decides. */
+  chain?: PrincipalRef[];
   body(args: Record<string, unknown>, run: ToolRun): Promise<Content[]>;
 }
 

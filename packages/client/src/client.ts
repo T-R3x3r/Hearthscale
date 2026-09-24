@@ -17,6 +17,10 @@ import type {
   AttachedHello,
   AuthorityEntry,
   Budget,
+  CapabilityEntry,
+  ConnectorConfig,
+  ConnectorInfo,
+  Content,
   FsListing,
   FsRead,
   CompletionDelta,
@@ -29,6 +33,8 @@ import type {
   JobInput,
   JobKind,
   LevelState,
+  MarketListing,
+  MarketRefresh,
   ModelCatalog,
   ModelKind,
   ModelsAnswer,
@@ -60,6 +66,11 @@ import { checkAnswer, httpTransport, sseFrames, type Transport } from './transpo
 
 /** How long a dropped stream waits before it dials again, at most. */
 const RECONNECT_MAX_MS = 30_000;
+
+/** What a started sign-in answers. */
+export type ConnectorLogin =
+  | { kind: 'loopback'; loginId: string; authorizationUrl: string }
+  | { kind: 'device'; loginId: string; userCode: string; verificationUri: string };
 
 export interface SessionPatch {
   title?: string;
@@ -141,6 +152,47 @@ export interface Client {
     list(): Promise<ReaderClaim[]>;
     promote(app: string, extension: string): Promise<void>;
     demote(app: string, extension: string): Promise<void>;
+  };
+  connectors: {
+    list(): Promise<ConnectorInfo[]>;
+    /** An http connector by configuration; the secrets ride once. */
+    add(config: ConnectorConfig, secrets?: Record<string, string>): Promise<ConnectorInfo>;
+    /** A stdio connector from a folder that holds a `connector.json`. */
+    addFolder(path: string, secrets?: Record<string, string>): Promise<ConnectorInfo>;
+    remove(id: string): Promise<void>;
+    attach(id: string, app: string): Promise<void>;
+    detach(id: string, app: string): Promise<void>;
+    setToolOn(id: string, name: string, on: boolean): Promise<void>;
+    reconnect(id: string): Promise<void>;
+    /** Raises the card over the tools the server added; the answer names them. */
+    review(id: string): Promise<string[]>;
+    disconnect(id: string): Promise<void>;
+    logout(id: string): Promise<void>;
+    /** Starts a sign-in. With a loopback redirect address the answer is
+     *  the address to open; a server with the device grant answers a code
+     *  and finishes on its own. */
+    login(id: string, redirectUri?: string): Promise<ConnectorLogin>;
+    /** The browser came back to the loopback listener with these query
+     *  fields; the daemon redeems them. */
+    finishLogin(
+      loginId: string,
+      callback: { code?: string; state?: string; iss?: string },
+    ): Promise<void>;
+  };
+  capabilities: {
+    /** The catalogue as one app sees it. */
+    list(app: string): Promise<CapabilityEntry[]>;
+    search(app: string, query: string): Promise<string>;
+    /** A call outside any turn, with the app as the caller. */
+    call(app: string, name: string, input: Record<string, unknown>): Promise<Content[]>;
+  };
+  market: {
+    list(): Promise<MarketListing>;
+    refresh(): Promise<MarketRefresh>;
+    /** Installs a listing, and the recommended ids the person ticked.
+     *  `enable: false` lands a package on its enable card instead of
+     *  enabling it: the accept of an agent's suggestion. */
+    install(id: string, recommends?: string[], enable?: boolean): Promise<void>;
   };
   asks: {
     list(): Promise<Ask[]>;
@@ -374,6 +426,62 @@ export function connect(
       },
       demote: async (app, extension) => {
         await call('POST', '/readers/demote', { app, extension });
+      },
+    },
+    connectors: {
+      list: () => call('GET', '/connectors'),
+      add: (config, secrets) =>
+        call('POST', '/connectors', { config, ...(secrets && { secrets }) }),
+      addFolder: (path, secrets) =>
+        call('POST', '/connectors/folder', { path, ...(secrets && { secrets }) }),
+      remove: async (id) => {
+        await call('DELETE', `/connectors/${id}`);
+      },
+      attach: async (id, app) => {
+        await call('POST', `/connectors/${id}/attach`, { app });
+      },
+      detach: async (id, app) => {
+        await call('POST', `/connectors/${id}/detach`, { app });
+      },
+      setToolOn: async (id, name, on) => {
+        await call('POST', `/connectors/${id}/tools/${encodeURIComponent(name)}`, { on });
+      },
+      reconnect: async (id) => {
+        await call('POST', `/connectors/${id}/reconnect`);
+      },
+      review: async (id) =>
+        (await call<{ pending: string[] }>('POST', `/connectors/${id}/review`)).pending,
+      disconnect: async (id) => {
+        await call('POST', `/connectors/${id}/disconnect`);
+      },
+      logout: async (id) => {
+        await call('POST', `/connectors/${id}/logout`);
+      },
+      login: (id, redirectUri) =>
+        call('POST', `/connectors/${id}/login`, redirectUri ? { redirectUri } : {}),
+      finishLogin: async (loginId, callback) => {
+        await call('POST', `/connectors/login/${loginId}/callback`, callback);
+      },
+    },
+    capabilities: {
+      list: (app) => call('GET', `/capabilities${query({ app })}`),
+      search: async (app, q) =>
+        (await call<{ answer: string }>('GET', `/capabilities${query({ app, q })}`)).answer,
+      call: async (app, name, input) =>
+        (
+          await call<{ content: Content[] }>('POST', `/capabilities/${app}/${name}/call`, {
+            input,
+          })
+        ).content,
+    },
+    market: {
+      list: () => call('GET', '/market'),
+      refresh: () => call('POST', '/market/refresh'),
+      install: async (id, recommends, enable) => {
+        await call('POST', `/market/install/${id}`, {
+          ...(recommends && { recommends }),
+          ...(enable === false && { enable }),
+        });
       },
     },
     asks: {

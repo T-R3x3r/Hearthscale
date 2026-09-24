@@ -265,7 +265,8 @@ marketRouter.put('/admin/market/connector', requireAdmin, async (req, res) => {
     typeof given.name !== 'string' ||
     typeof given.description !== 'string' ||
     typeof given.homepage !== 'string' ||
-    typeof given.config?.transport?.kind !== 'string' ||
+    !('http' in given) ||
+    typeof given.http?.url !== 'string' ||
     typeof given.source?.publisher !== 'string'
   ) {
     return res.status(400).json({ ok: false, error: 'Malformed connector entry' });
@@ -278,15 +279,19 @@ marketRouter.put('/admin/market/connector', requireAdmin, async (req, res) => {
   if (existing && existing.kind !== 'connector') {
     return res.status(409).json({ ok: false, error: `${given.id} is a ${existing.kind}` });
   }
+  const now = new Date().toISOString();
   const entry: MarketConnectorEntry = {
     kind: 'connector',
     id: given.id,
     name: given.name,
     description: given.description,
     homepage: given.homepage,
-    config: given.config,
+    http: given.http,
     source: { publisher: given.source.publisher },
+    publishedAt: given.publishedAt ?? now,
+    updatedAt: now,
     ...(existing?.featured && { featured: true }),
+    ...(given.recommendedAtFirstRun && { recommendedAtFirstRun: true }),
   };
   await db
     .insert(marketEntry)
@@ -320,6 +325,28 @@ marketRouter.put('/admin/market/:id/featured', requireAdmin, async (req, res) =>
       ...(entry && { entry: featured ? { ...entry, featured: true } : omitFeatured(entry) }),
       updatedAt: new Date(),
     })
+    .where(eq(marketEntry.id, id));
+  return res.json({ ok: true });
+});
+
+/** Marks an entry as one the onboarding offers on a first run, or not. */
+marketRouter.put('/admin/market/:id/first-run', requireAdmin, async (req, res) => {
+  const db = getDb()!;
+  const id = String(req.params.id);
+  const on = (req.body as { on?: unknown })?.on;
+  if (typeof on !== 'boolean') {
+    return res.status(400).json({ ok: false, error: '"on" must be a boolean' });
+  }
+  const [row] = await db
+    .select({ entry: marketEntry.entry })
+    .from(marketEntry)
+    .where(eq(marketEntry.id, id))
+    .limit(1);
+  if (!row?.entry) return res.status(404).json({ ok: false, error: 'No such entry' });
+  const { recommendedAtFirstRun: _held, ...rest } = row.entry as Record<string, unknown>;
+  await db
+    .update(marketEntry)
+    .set({ entry: on ? { ...rest, recommendedAtFirstRun: true } : rest, updatedAt: new Date() })
     .where(eq(marketEntry.id, id));
   return res.json({ ok: true });
 });

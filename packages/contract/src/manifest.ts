@@ -378,6 +378,11 @@ function crossChecks(m: Manifest): string[] {
   for (const name of m.capabilities?.tools ?? []) {
     if (!own.has(name))
       problems.push(`"capabilities.tools" offers "${name}", which is not declared`);
+    if (coreNames.has(`${m.id}_${name}`)) {
+      problems.push(
+        `"capabilities.tools" offers "${name}", whose name ${m.id}_${name} is a core tool's`,
+      );
+    }
   }
   if ((m.tools?.length ?? 0) > 0 && m.environment === undefined) {
     problems.push('"tools" needs an "environment" for the backend that implements them');
@@ -404,6 +409,35 @@ function crossChecks(m: Manifest): string[] {
 
 /** Parses and validates a manifest object; throws with every problem on
  *  the first violation, so a developer fixes them in one pass. */
+/** `connector.json`: what a stdio connector's folder declares. The
+ *  entry is a JavaScript file the platform runs on its own Node; the
+ *  endpoints are the only hosts its environment reaches; `env` names
+ *  the secrets the person supplies, one environment variable each. */
+export const connectorManifestSchema = z.strictObject({
+  id: z.string().regex(APP_ID_PATTERN),
+  name: z.string().min(1),
+  description: z.string().min(1),
+  version: z.string().min(1),
+  entry: packagePath.refine((p) => /\.(c?js|mjs)$/.test(p), 'is a JavaScript file'),
+  endpoints: z.array(z.string().regex(NETWORK_HOST_PATTERN, 'is not a host[:port]')).optional(),
+  env: z.array(z.string().regex(/^[A-Z][A-Z0-9_]*$/)).optional(),
+  homepage: z.string().url().optional(),
+  license: z.string().min(1).optional(),
+  icon: schemedSchema.optional(),
+});
+
+export type ConnectorManifest = z.infer<typeof connectorManifestSchema>;
+
+export function parseConnectorManifest(value: unknown): ConnectorManifest {
+  const parsed = connectorManifestSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(
+      `connector.json: ${parsed.error.issues.map((i) => `${i.path.join('.') || 'root'}: ${i.message}`).join('; ')}`,
+    );
+  }
+  return parsed.data;
+}
+
 export function parseManifest(value: unknown): Manifest {
   const result = manifestSchema.safeParse(value);
   if (!result.success) {

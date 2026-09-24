@@ -378,6 +378,19 @@ function buildContext(params) {
           : onEvent('session.finished', fn),
     };
   }
+  if (uses.has('catalogue')) {
+    ctx.capabilities = {
+      search: (queries, limit) =>
+        rpc('capabilities.search', {
+          queries: Array.isArray(queries) ? queries : [queries],
+          ...(limit && { limit }),
+        }),
+      describe: (names) =>
+        rpc('capabilities.describe', { names: Array.isArray(names) ? names : [names] }),
+      call: async (name, input) =>
+        (await rpc('capabilities.call', { name, input: input ?? {} })).content,
+    };
+  }
   if (uses.has('sessions.create')) {
     ctx.projects = {
       list: (app) => rpc('projects.list', app ? { app } : {}),

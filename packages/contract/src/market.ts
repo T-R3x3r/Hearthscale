@@ -14,7 +14,6 @@ import {
   type PaymentKind,
   type Schemed,
 } from './manifest.ts';
-import type { ConnectorConfig } from './session.ts';
 
 // ---------- The catalogue ----------
 
@@ -68,6 +67,18 @@ export interface MarketPackageEntry extends MarketArtifactBase {
   api: number;
   categories: Category[];
   facts: string[];
+  /** What the package offers other apps, as the scan summarised it. */
+  capabilities?: MarketCapabilities;
+  /** The onboarding offers this entry on a first run; set by an admin. */
+  recommendedAtFirstRun?: true;
+}
+
+/** The capabilities summary of a listing: enough for the catalogue to
+ *  index and suggest, never a schema. */
+export interface MarketCapabilities {
+  tools: { name: string; title: string; summary: string; mutating: boolean; outbound: boolean }[];
+  views: { id: string; title: string }[];
+  skills: number;
 }
 
 /** A theme: a folder of sheets the client installs into its own themes
@@ -78,25 +89,63 @@ export interface MarketThemeEntry extends MarketArtifactBase {
   theme: { shape: boolean; light: boolean; dark: boolean; icons: boolean; font: boolean };
 }
 
-/** A connector: no artifact and no repository behind it, so it carries a
- *  `ConnectorConfig` template instead. `enabled` is not on it — the
- *  Install click is the consent, and nothing is written into
- *  `connectors.json` until then. */
-export interface MarketConnectorEntry {
+/** A connector: an http server by address with its OAuth scope, written
+ *  by an admin, or a stdio server delivered as an artifact from a
+ *  repository's `connectors/<id>/` folder. The Install click is the
+ *  consent; nothing is written until then. A connector is always free. */
+export type MarketConnectorEntry = {
   kind: 'connector';
   id: string;
   name: string;
   description: string;
   homepage: string;
-  config: Omit<ConnectorConfig, 'id' | 'enabled'>;
-  /** Hearthscale's own editorial row: there is no repository behind it and
-   *  no release to date. */
-  source: { publisher: string };
+  icon?: Schemed;
+  source: { publisher: string; repo?: string; verified?: { repo?: string; at: string } };
+  publishedAt: string;
+  updatedAt: string;
   featured?: true;
-}
+  recommendedAtFirstRun?: true;
+} & (
+  | {
+      http: {
+        url: string;
+        headers?: Record<string, string>;
+        scope?: string;
+        clientId?: string;
+      };
+    }
+  | {
+      artifact: {
+        version: string;
+        url: string;
+        sha256: string;
+        bytes: number;
+        license: string;
+        entry: string;
+        endpoints?: string[];
+        env?: string[];
+      };
+    }
+);
 
 /** One row of the catalogue. Ids are global across the four kinds. */
 export type MarketEntry = MarketPackageEntry | MarketThemeEntry | MarketConnectorEntry;
+
+/** What `GET /market` answers. */
+export interface MarketListing {
+  entries: MarketEntry[];
+  fetchedAt: string | null;
+  stale: boolean;
+  /** The ids this machine took from the catalogue. */
+  installed: string[];
+}
+
+/** What `POST /market/refresh` answers: 200 replaced the entries, 304
+ *  confirmed the ones in hand. */
+export interface MarketRefresh {
+  status: 200 | 304;
+  fetchedAt: string;
+}
 
 // ---------- The archive ----------
 

@@ -17,11 +17,13 @@ import {
 import type { ProjectRecord, Session } from '@hearthscale/contract';
 import {
   DotsGlyph,
+  MarketGlyph,
   PinGlyph,
   GearGlyph,
   PlusGlyph,
   ProjectGlyph,
   SessionStatusGlyph,
+  SidebarAction,
   SidebarRowMetrics,
 } from '@hearthscale/ui';
 
@@ -39,6 +41,8 @@ export type DropTarget = { kind: 'between'; above: string | null; below: string 
 
 export interface SidebarProps {
   collapsed: boolean;
+  /** Opens the Marketplace mode. */
+  onMarketplace: () => void;
   apps: ShellApp[];
   sessions: Session[];
   selectedSession: string | null;
@@ -531,6 +535,13 @@ export function Sidebar(props: SidebarProps) {
             );
           })}
         </div>
+        <span
+          title="Marketplace"
+          className="hs-glassbtn hs-sidebar-rail-market"
+          onClick={props.onMarketplace}
+        >
+          <MarketGlyph size={18} />
+        </span>
       </div>
     );
   }
@@ -795,6 +806,11 @@ export function Sidebar(props: SidebarProps) {
             </div>
           );
         })}
+      </div>
+      <div className="hs-sidebar-footer">
+        <SidebarAction icon={<MarketGlyph size={18} />} onClick={props.onMarketplace}>
+          Marketplace
+        </SidebarAction>
       </div>
       {appDrag && <div ref={plateRef} className="hs-sidebar-lift" />}
       {drag && (

@@ -186,6 +186,7 @@ export {
 export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
 export { Chat, type ChatProps, type ChatSource } from './chat/Chat.js';
 export { SubagentStrip, type SubagentChip } from './chat/SubagentStrip.js';
+export { SuggestionChip } from './chat/SuggestionChip.js';
 export { Composer, type ComposerAttachment, type ComposerProps } from './chat/Composer.js';
 export { Panel, type PanelProps } from './panel/Panel.js';
 export {

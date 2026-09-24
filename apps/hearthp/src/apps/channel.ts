@@ -47,6 +47,8 @@ import type { AppCatalogue } from './catalogue.ts';
 import { HostSupervisor, type Running, type RunningCall } from './hosts.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Readers } from '../readers/readers.ts';
+import type { Capabilities } from '../capabilities/index.ts';
+import { callCapability, type CallDeps } from '../capabilities/call.ts';
 
 /** The most one `fs.read` answers. */
 const READ_MAX_BYTES = 256 * 1024;
@@ -72,6 +74,8 @@ export interface ChannelDeps {
   log: LocalLog;
   projects: ProjectStore;
   readers: Readers;
+  capabilities: Capabilities;
+  calls: CallDeps;
 }
 
 type Params<M extends keyof ChannelToCore> = ChannelToCore[M]['params'];
@@ -728,6 +732,49 @@ export function channelHandlers(deps: ChannelDeps) {
           .cards()
           .filter((c) => c.kind === 'chat' && typeof deps.models.usableChat(c.id) !== 'string')
           .map((c) => ({ id: c.id, name: c.label, provider: c.provider }));
+      },
+
+      'capabilities.search': async (p) => {
+        needs('catalogue');
+        const queries = Array.isArray(p.queries)
+          ? p.queries.filter((q) => typeof q === 'string')
+          : [];
+        if (queries.length === 0) throw new Error('"queries" names at least one query');
+        return deps.capabilities.search(
+          app,
+          queries,
+          typeof p.limit === 'number' ? p.limit : undefined,
+        );
+      },
+
+      'capabilities.describe': async (p) => {
+        needs('catalogue');
+        const names = Array.isArray(p.names) ? p.names.filter((n) => typeof n === 'string') : [];
+        if (names.length === 0) throw new Error('"names" names at least one tool');
+        return deps.capabilities.describe(app, `app:${app}`, names);
+      },
+
+      'capabilities.call': async (p, call) => {
+        needs('catalogue');
+        const name = str(p.name, 'name');
+        const input = asObject(p.input ?? {});
+        const chain: PrincipalRef[] = [...(call?.context.chain ?? []), principal].filter(
+          (x, i, all) =>
+            all.findIndex(
+              (y) => y.kind === x.kind && ('id' in y ? y.id : '') === ('id' in x ? x.id : ''),
+            ) === i,
+        );
+        const outcome = await callCapability(deps.calls, {
+          caller: app,
+          name,
+          input,
+          chain,
+          origin: 'app',
+          by: principal,
+          signal: new AbortController().signal,
+        });
+        if (outcome.refusal) throw new Error(outcome.refusal);
+        return { content: outcome.content };
       },
 
       'readers.register': async (p) => {

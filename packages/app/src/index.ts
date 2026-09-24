@@ -169,6 +169,15 @@ export interface AppContext {
   projects?: {
     list(app?: string): Promise<{ id: string; name: string; folder: string }[]>;
   };
+  /** With `catalogue`: the bus. Search and describe read the catalogue
+   *  and never ask; a call runs another app's offered tool or an attached
+   *  connector's tool under the person's consent rules, with this app as
+   *  the caller. */
+  capabilities?: {
+    search(queries: string | string[], limit?: number): Promise<string>;
+    describe(names: string | string[]): Promise<string>;
+    call(name: string, input?: Record<string, unknown>): Promise<Content[]>;
+  };
   /** With `readers`: a reader for a format the manifest declares under
    *  `contributes.formats`; the read tool hands it the file's bytes. */
   readers?: {

@@ -94,7 +94,11 @@ export class Ladder {
       resolved = e instanceof Error ? e.message : String(e);
     }
     if (typeof resolved === 'string') return { run: false, decidedBy: 'floor', reason: resolved };
-    const level = this.options.levels.levelFor(app);
+    // A call through providers runs at the strictest level over the chain.
+    const order: PermissionLevel[] = ['manual', 'auto', 'skip'];
+    const level = [app, ...(tool.chain ?? []).flatMap((p) => (p.kind === 'app' ? [p.id] : []))]
+      .map((id) => this.options.levels.levelFor(id))
+      .sort((a, b) => order.indexOf(a) - order.indexOf(b))[0]!;
     if (resolved && 'outside' in resolved) return this.outside(input, resolved.outside, level);
     const target = resolved;
     const path = target?.path;
@@ -152,7 +156,19 @@ export class Ladder {
 
     // 4. Supervised. A read inside the roots and a write under a root the
     // app may write run silently; the shell runs quietly under an
-    // enforced fence, which raises its own card on a violation.
+    // enforced fence, which raises its own card on a violation; a
+    // deferred tool the person granted always, pinned as it is now, runs.
+    if (tool.capability) {
+      const held = this.options.grants
+        .forPrincipal(principal, input.authoritySession)
+        .some(
+          (g) =>
+            g.right === tool.capability!.right &&
+            g.subject === tool.capability!.subject &&
+            g.pin === tool.capability!.pin,
+        );
+      if (held) return { run: true, decidedBy: 'grant' };
+    }
     if (!denyRead) {
       if (!tool.mutating && !tool.outbound) return { run: true, decidedBy: 'silent' };
       if (command !== null && this.fenced()) return { run: true, decidedBy: 'fence' };
@@ -163,6 +179,19 @@ export class Ladder {
 
     // 5. The card.
     const options: AskOption[] = [{ id: 'once', label: 'Allow once' }];
+    if (tool.capability) {
+      options.push({
+        id: 'always',
+        label: `Always allow ${name}`,
+        grant: {
+          principal,
+          right: tool.capability.right,
+          subject: tool.capability.subject,
+          scope: 'always',
+          pin: tool.capability.pin,
+        },
+      });
+    }
     if (
       path &&
       !denyRead &&
@@ -197,6 +226,7 @@ export class Ladder {
           chain: [principal],
           facts: {
             tool: name,
+            ...(tool.source && { source: tool.source }),
             arguments: input.argumentsText.slice(0, 1500),
             ...(path && { path }),
             ...(target && { root: target.root.handle }),

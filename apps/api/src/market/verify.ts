@@ -102,7 +102,7 @@ async function outcomeOf(id: string, tag: string): Promise<Outcome | null> {
 export function unverified(entry: MarketEntry | null): MarketEntry | null {
   if (!entry || !('source' in entry) || !('verified' in entry.source)) return entry;
   const { verified: _verified, ...source } = entry.source;
-  return { ...entry, source };
+  return { ...entry, source } as MarketEntry;
 }
 
 /** Reads the outcome of every run in flight: a match becomes the entry's

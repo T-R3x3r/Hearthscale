@@ -148,6 +148,12 @@ export interface ChannelToCore {
     params: Record<never, never>;
     result: { id: string; name: string; agent: boolean; capabilities: string[] }[];
   };
+  'capabilities.search': { params: { queries: string[]; limit?: number }; result: string };
+  'capabilities.describe': { params: { names: string[] }; result: string };
+  'capabilities.call': {
+    params: { name: string; input: Record<string, unknown> };
+    result: { content: Content[] };
+  };
 }
 
 /** The methods the core calls on a host. */

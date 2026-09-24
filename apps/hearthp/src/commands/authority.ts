@@ -38,6 +38,22 @@ function words(entry: AuthorityEntry): string {
       return `${entry.at} ${by} switched memory ${entry.enabled ? 'on' : 'off'}`;
     case 'memory.userWide':
       return `${entry.at} ${by} ${entry.on ? 'gave' : 'took'} the user-wide memory ${entry.on ? 'to' : 'from'} ${entry.app}`;
+    case 'connector.installed':
+      return `${entry.at} ${by} installed the connector ${entry.connector}`;
+    case 'connector.removed':
+      return `${entry.at} ${by} removed the connector ${entry.connector}`;
+    case 'connector.attached':
+      return `${entry.at} ${by} attached ${entry.connector} to ${entry.app}`;
+    case 'connector.detached':
+      return `${entry.at} ${by} detached ${entry.connector} from ${entry.app}`;
+    case 'connector.tools':
+      return `${entry.at} ${by} accepted ${entry.connector} tools: ${entry.accepted.join(', ')}`;
+    case 'connector.tool-off':
+      return `${entry.at} ${by} switched off ${entry.connector} ${entry.tool}`;
+    case 'connector.login':
+      return `${entry.at} ${by} signed ${entry.connector} in at ${entry.issuer}`;
+    case 'connector.logout':
+      return `${entry.at} ${by} signed ${entry.connector} out`;
     case 'account.linked':
       return `${entry.at} linked to ${entry.api} as ${entry.label} (endpoint ${entry.endpointId})`;
     case 'account.unlinked':

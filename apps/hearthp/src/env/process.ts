@@ -136,6 +136,9 @@ function killTree(child: ChildProcess): void {
 }
 
 export class ProcessProvider implements EnvironmentProvider {
+  /** The folders each app's starts granted the fence, by app id. */
+  private readonly granted = new Map<string, Set<string>>();
+
   readonly kind = 'process' as const;
 
   constructor(private readonly options: ProcessProviderOptions) {}
@@ -156,8 +159,17 @@ export class ProcessProvider implements EnvironmentProvider {
     };
   }
 
+  forget(app: string): void {
+    const dirs = this.granted.get(app);
+    if (!dirs) return;
+    this.granted.delete(app);
+    this.options.fence.forget([...dirs]);
+  }
+
   async start(spec: EnvironmentSpec): Promise<Environment> {
-    const { fence, hostPath, log } = this.options;
+    const { fence, log } = this.options;
+    const hostPath = spec.host ?? this.options.hostPath;
+    const label = spec.label ?? `app:${spec.app}`;
     await mkdir(spec.appDataDir, { recursive: true });
     const token = randomBytes(24).toString('hex');
     // The channel's name crosses as a plain word: the host composes the
@@ -170,8 +182,11 @@ export class ProcessProvider implements EnvironmentProvider {
     // The permission model refuses a path through a link, so every root
     // it is given is the real one.
     const real = async (p: string) => realpath(p).catch(() => p);
-    const readable = [dirname(hostPath), spec.appDir, spec.appDataDir];
+    const readable = [dirname(hostPath), spec.appDir, spec.appDataDir, ...(spec.readable ?? [])];
     const writable = [spec.appDataDir];
+    const granted = this.granted.get(spec.app) ?? new Set<string>();
+    for (const dir of [spec.appDir, spec.appDataDir, ...(spec.readable ?? [])]) granted.add(dir);
+    this.granted.set(spec.app, granted);
     for (const mount of spec.mounts) {
       readable.push(mount.path);
       if (mount.mode === 'read-write') writable.push(mount.path);
@@ -190,6 +205,7 @@ export class ProcessProvider implements EnvironmentProvider {
     ];
     const env: Record<string, string> = {
       HEARTHSCALE_APP_ID: spec.app,
+      HEARTHSCALE_CONNECTOR_ID: spec.app,
       HEARTHSCALE_APP_DIR: spec.appDir,
       HEARTHSCALE_CHANNEL: name,
       HEARTHSCALE_CHANNEL_DIR: tmpdir(),
@@ -214,6 +230,7 @@ export class ProcessProvider implements EnvironmentProvider {
             app: spec.app,
             read: [dirname(process.execPath), ...readable],
             write: writable,
+            hosts: spec.network,
           },
         )
       : { argv: plain, env: {} };
@@ -231,11 +248,11 @@ export class ProcessProvider implements EnvironmentProvider {
     });
     child.stderr?.on('data', (chunk: Buffer) => {
       for (const line of chunk.toString('utf8').split(/\r?\n/)) {
-        if (line.trim()) void log.write(`app:${spec.app}`, 'error', line);
+        if (line.trim()) void log.write(label, 'error', line);
       }
     });
     child.on('error', (error) => {
-      void log.write(`app:${spec.app}`, 'error', `the host could not start: ${error.message}`);
+      void log.write(label, 'error', `the host could not start: ${error.message}`);
     });
 
     // The host says READY once its channel listens; everything else it
@@ -255,7 +272,7 @@ export class ProcessProvider implements EnvironmentProvider {
           if (line === 'READY') {
             clearTimeout(timer);
             resolve();
-          } else if (line) void log.write(`app:${spec.app}`, 'info', line);
+          } else if (line) void log.write(label, 'info', line);
         }
       });
       void ended.then((code) => {

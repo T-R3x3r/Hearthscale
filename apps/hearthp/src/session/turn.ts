@@ -25,6 +25,7 @@ import type {
   AgentPart,
   Ask,
   CallContext,
+  CapabilityEntry,
   Content,
   Entry,
   HarnessView,
@@ -67,6 +68,9 @@ import type { Memory } from './memory.ts';
 import { mergeSkills, scanSkills, skillRoots, skillsIndex } from './skills.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Readers } from '../readers/readers.ts';
+import type { Capabilities } from '../capabilities/index.ts';
+import { callRefusal, deferredTool, type CallDeps } from '../capabilities/call.ts';
+import { schemaProblem } from '../capabilities/schema.ts';
 import { shortId } from './store/ids.ts';
 import { pathKey, type Loaded, type SessionStore } from './store/store.ts';
 import { messagesOf, type ViewOptions } from './view.ts';
@@ -138,6 +142,8 @@ export interface TurnOptions {
   projects: ProjectStore;
   memory: Memory;
   readers: Readers;
+  capabilities: Capabilities;
+  calls: CallDeps;
   /** This daemon's boot, named as the executor of every call it runs. */
   instanceId: string;
 }
@@ -156,6 +162,10 @@ interface HeldPrefix {
   rootsKey: string;
   /** A hash of the memory index the prefix carries. */
   memoryKey: string;
+  /** A hash of the deferred listing the prefix carries. */
+  listingKey: string;
+  /** How many deferred tools the listing counts. */
+  deferredCount: number;
   prefix: Prefix;
   tools: CoreTool[];
   roots: SessionRoot[];
@@ -173,6 +183,8 @@ interface Pending {
   refusal?: string;
   /** The ask the log holds open for the call, on a resumed turn. */
   ask?: Ask;
+  /** The catalogue entry a call through the bridge runs on. */
+  deferred?: CapabilityEntry;
 }
 
 type RoundOutcome = {
@@ -377,6 +389,12 @@ export class TurnRunner {
       ...(card.slots !== undefined && { slots: card.slots }),
       layers: held.prefix.layers,
       tools: held.prefix.toolCosts,
+      deferred: {
+        tokens: held.prefix.layers.find((l) => l.name === 'deferred')?.tokens ?? 0,
+        eager: held.prefix.toolCosts.length,
+        deferred: held.deferredCount,
+        loaded: this.options.capabilities.loaded(sessionId),
+      },
       turnBlock: block,
       prefixHash: held.prefix.hash,
       estimate: {
@@ -590,6 +608,14 @@ export class TurnRunner {
     const memory = memoryRoot ? ((await this.options.memory.index(memoryRoot.path)) ?? '') : '';
     const memoryKey = createHash('sha256').update(memory).digest('hex');
     const names = agent.agent.tools ?? [];
+    // The listing exists only for an agent that names the bridge.
+    const listing = names.includes('tool_search')
+      ? this.options.capabilities.listing(
+          state.created.app,
+          Math.min(Math.floor(card.contextTokens * 0.05), 4_000),
+        )
+      : { text: '', count: 0 };
+    const listingKey = createHash('sha256').update(listing.text).digest('hex');
     const manifest = this.options.apps.manifest(state.created.app);
     const tools = [
       ...coreTools(names, {
@@ -597,6 +623,7 @@ export class TurnRunner {
         jobs: this.options.jobs,
         models: this.options.models,
         children: { store: this.options.store, apps: this.options.apps, turns: this },
+        capabilities: this.options.capabilities,
       }),
       ...(manifest
         ? appTools(state.created.app, manifest, this.options.hosts).filter((t) =>
@@ -609,6 +636,7 @@ export class TurnRunner {
       .update(tools.map((t) => t.definition.name).join(','))
       .update(project)
       .update(memoryKey)
+      .update(listingKey)
       .digest('hex');
     const held = this.prefixes.get(sessionId);
     if (
@@ -628,6 +656,7 @@ export class TurnRunner {
       tools: tools.map((t) => t.definition),
       roots: rootWords(roots),
       skills: skillsIndex(skills, Math.floor(card.contextTokens * 0.05)),
+      deferred: listing.text,
       project,
       memory,
     });
@@ -637,6 +666,8 @@ export class TurnRunner {
       contextTokens: card.contextTokens,
       rootsKey,
       memoryKey,
+      listingKey,
+      deferredCount: listing.count,
       prefix,
       tools,
       roots,
@@ -717,6 +748,7 @@ export class TurnRunner {
     const heldBefore = this.prefixes.get(sessionId);
     let held = await this.hold(sessionId, state, agent, card);
     const memoryChanged = heldBefore !== undefined && heldBefore.memoryKey !== held.memoryKey;
+    const listingChanged = heldBefore !== undefined && heldBefore.listingKey !== held.listingKey;
     const definition = state.definition;
     if (
       !definition ||
@@ -742,6 +774,8 @@ export class TurnRunner {
 
     const facts = this.turnFacts(state, new Date());
     if (memoryChanged) facts.push('Your memory index changed since your previous turn.');
+    if (listingChanged)
+      facts.push('The tools you can reach through the bridge changed since your previous turn.');
     let batch: Pending[] | null = null;
     if (resumeTurn === null) {
       this.emitEntry(
@@ -892,7 +926,38 @@ export class TurnRunner {
           continue;
         }
         this.compaction.measured(sessionId, state, requestLeafSeq, outcome.usage);
-        const toolCalls = outcome.toolCalls.map((call) => ({ ...call, id: shortId() }));
+        // A tool_call proposal is expanded into calls on the underlying
+        // tools before the reply is recorded, so the ladder, the cards and
+        // the transcript see the real names.
+        const expanded = outcome.toolCalls.flatMap((call) => {
+          const own = { ...call, id: shortId() };
+          if (
+            call.name !== 'tool_call' ||
+            !held.tools.some((t) => t.definition.name === 'tool_call')
+          ) {
+            return [own];
+          }
+          let calls: unknown;
+          try {
+            calls = (JSON.parse(call.arguments) as { calls?: unknown }).calls;
+          } catch {
+            return [own];
+          }
+          if (!Array.isArray(calls) || calls.length === 0) return [own];
+          return calls.map((c: { name?: unknown; arguments?: unknown }) => ({
+            id: shortId(),
+            name: typeof c?.name === 'string' ? c.name : '',
+            arguments: JSON.stringify(
+              c?.arguments && typeof c.arguments === 'object' ? c.arguments : {},
+            ),
+            deferred: true as const,
+          }));
+        });
+        const toolCalls = expanded.map((call) => ({
+          id: call.id,
+          name: call.name,
+          arguments: call.arguments,
+        }));
         const leaf = await store.leaf(sessionId);
         const parts: AgentPart[] = [];
         if (outcome.reasoning) parts.push({ kind: 'reasoning', text: outcome.reasoning });
@@ -930,7 +995,7 @@ export class TurnRunner {
           // inside one reply and never runs.
           batch = [];
           const seen = new Set<string>();
-          for (const call of toolCalls) {
+          for (const call of expanded) {
             const key = `${call.name}\0${call.arguments}`;
             recent = [...recent.slice(-(LOOP_LIMIT - 1)), key];
             const looping =
@@ -955,6 +1020,15 @@ export class TurnRunner {
               call: call.id,
               authoritySession: state.created.authoritySession,
             };
+            let tool = held.tools.find((t) => t.definition.name === call.name) ?? null;
+            let deferred: CapabilityEntry | null = null;
+            let deferredRefusal: string | null = null;
+            if ('deferred' in call) {
+              deferred = this.options.capabilities.resolve(appId, call.name);
+              if (!deferred) {
+                deferredRefusal = `refused: there is no tool named "${call.name}"; find it with tool_search`;
+              } else tool = deferredTool(this.options.calls, deferred, appId);
+            }
             await store.append(
               sessionId,
               {
@@ -964,17 +1038,19 @@ export class TurnRunner {
                 name: call.name,
                 arguments: call.arguments,
                 context,
+                ...(deferred?.pin && { pin: deferred.pin }),
               },
               { by, origin, fsync: true },
             );
-            const tool = held.tools.find((t) => t.definition.name === call.name) ?? null;
             const refusal = looping
               ? `refused: the same call ${LOOP_LIMIT} times in a row`
               : parseError
                 ? `refused: ${parseError}`
-                : !tool
-                  ? `refused: there is no tool named "${call.name}"`
-                  : null;
+                : deferredRefusal
+                  ? deferredRefusal
+                  : !tool
+                    ? `refused: there is no tool named "${call.name}"`
+                    : null;
             batch.push({
               callId: call.id,
               name: call.name,
@@ -982,6 +1058,7 @@ export class TurnRunner {
               args,
               tool,
               ...(refusal && { refusal }),
+              ...(deferred && { deferred }),
             });
           }
           continue;
@@ -1078,9 +1155,19 @@ export class TurnRunner {
       this.runCall(sessionId, turn, appId, state, roots, call, turnRead, origin, signal);
     if (conflicts) {
       for (const call of batch) await settle(call);
-    } else {
-      const readers = batch.filter((c) => !isWriter(c));
-      const writers = batch.filter((c) => isWriter(c));
+      return signal.aborted ? 'cancelled' : 'settled';
+    }
+    // A describe is a barrier: the calls after it in the message wait
+    // for it, so a schema loaded and a call on it in one message run in
+    // that order.
+    const groups: Pending[][] = [[]];
+    for (const call of batch) {
+      groups.at(-1)!.push(call);
+      if (call.name === 'tool_describe') groups.push([]);
+    }
+    for (const group of groups) {
+      const readers = group.filter((c) => !isWriter(c));
+      const writers = group.filter((c) => isWriter(c));
       await Promise.all(readers.map(settle));
       for (const call of writers) await settle(call);
     }
@@ -1139,6 +1226,34 @@ export class TurnRunner {
           : 'cancelled by the person';
     if (call.refusal || !call.tool) {
       return result([{ kind: 'text', text: call.refusal ?? 'refused' }], true, 'failed');
+    }
+    if (call.deferred) {
+      // The catalogue is read again here: a connector that reconnected or
+      // an app enabled since the call was prepared counts.
+      const entry = this.options.capabilities.resolve(appId, call.name) ?? call.deferred;
+      const described = this.options.capabilities.describedPin(sessionId, call.name);
+      const problem = entry.parameters ? schemaProblem(entry.parameters, call.args) : null;
+      const refusal =
+        callRefusal(entry, appId, [{ kind: 'app', id: appId }]) ??
+        (entry.pin && !described
+          ? `refused: describe ${call.name} with tool_describe before calling it`
+          : entry.pin && described !== entry.pin
+            ? `schema.changed: ${call.name} changed since it was described; describe it again`
+            : problem
+              ? `refused: ${problem}`
+              : null);
+      if (refusal) {
+        if (entry.state === 'listed') {
+          this.options.bus.emit({
+            type: 'suggestion',
+            session: sessionId,
+            turn: turnId,
+            entry: entry.source,
+            name: entry.sourceName,
+          });
+        }
+        return result([{ kind: 'text', text: refusal }], true, 'failed');
+      }
     }
     const tool = call.tool;
     const gate = await ladder.gate({

@@ -5,7 +5,7 @@
  * 60px, the same two widths as the session sidebar it stands in for.
  */
 import { BackGlyph, NavHeader, NavRow, SettingsSearch, UiIcon } from '@hearthscale/ui';
-import { CORE_PAGES, appPage } from './corePages.tsx';
+import { CORE_PAGES, appPage, navPage } from './corePages.tsx';
 
 export function SettingsNav(props: {
   collapsed: boolean;
@@ -45,8 +45,8 @@ export function SettingsNav(props: {
               key={p.id}
               title={p.name}
               onClick={() => props.onPage(p.id)}
-              className={`${props.page === p.id ? 'hs-boxact' : 'hs-hovbox'} hs-nav-rail-item`}
-              style={{ cursor: props.page === p.id ? undefined : 'pointer' }}
+              className={`${navPage(props.page) === p.id ? 'hs-boxact' : 'hs-hovbox'} hs-nav-rail-item`}
+              style={{ cursor: navPage(props.page) === p.id ? undefined : 'pointer' }}
             >
               {p.icon}
             </span>,
@@ -84,7 +84,7 @@ export function SettingsNav(props: {
             key={p.id}
             icon={p.icon}
             name={p.name}
-            selected={props.page === p.id}
+            selected={navPage(props.page) === p.id}
             onClick={() => props.onPage(p.id)}
           />,
         ])}

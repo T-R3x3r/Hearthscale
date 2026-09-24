@@ -24,6 +24,7 @@ import { DataRootBusyError } from './boot/lock.ts';
 import { platformDataRoot } from './boot/paths.ts';
 import { authority } from './commands/authority.ts';
 import { chat } from './commands/chat.ts';
+import { connectorLogin } from './commands/connector.ts';
 import { withDaemon } from './commands/daemon.ts';
 import { dev } from './commands/dev.ts';
 import { doctor } from './commands/doctor.ts';
@@ -34,7 +35,7 @@ import { sandbox } from './commands/sandbox.ts';
 import { fsck } from './commands/fsck.ts';
 
 const USAGE =
-  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | account [link|unlink|cancel] | chat <text> | dev [dir] | logs [app] | pack [dir] | sandbox status|setup | fsck>';
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | account [link|unlink|cancel] | connector login <id> | chat <text> | dev [dir] | logs [app] | pack [dir] | sandbox status|setup | fsck>';
 
 /** The switches that take no value. */
 const SWITCHES = new Set(['dev']);
@@ -130,6 +131,11 @@ try {
       break;
     case 'account':
       await account(platformDataRoot(), rest[0]);
+      break;
+    case 'connector':
+      if (rest[0] !== 'login' || !rest[1])
+        throw new Error('usage: hearthscale connector login <id>');
+      await connectorLogin(platformDataRoot(), rest[1]);
       break;
     case 'chat':
       await chat(platformDataRoot(), rest.join(' '));

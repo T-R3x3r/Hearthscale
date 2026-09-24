@@ -36,3 +36,5 @@ allowBuilds:
   node-pty: true
   # Only its wasm grammar is used; the native binding is never built.
   tree-sitter-bash: false
+minimumReleaseAgeExclude:
+  - undici@8.11.2

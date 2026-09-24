@@ -165,6 +165,15 @@ export interface AskFacts {
   /** What a backend wants a folder for, on a `root` card it raised. */
   purpose?: string;
   shape?: 'folder' | 'file';
+  /** A connector card: the connector, and the tools waiting on a bulk
+   *  card, or the sign-in's issuer and loopback port, or the device
+   *  code the person types at the verification address. */
+  connector?: string;
+  tools?: { name: string; description: string }[];
+  issuer?: string;
+  port?: number;
+  userCode?: string;
+  verificationUri?: string;
 }
 
 export interface Ask {
@@ -316,6 +325,14 @@ export type AuthorityAct =
   | { type: 'root.attached'; session: string; path: string }
   | { type: 'memory.switched'; enabled: boolean }
   | { type: 'memory.userWide'; app: string; on: boolean }
+  | { type: 'connector.installed'; connector: string }
+  | { type: 'connector.removed'; connector: string }
+  | { type: 'connector.attached'; connector: string; app: string }
+  | { type: 'connector.detached'; connector: string; app: string }
+  | { type: 'connector.tools'; connector: string; accepted: string[] }
+  | { type: 'connector.tool-off'; connector: string; tool: string }
+  | { type: 'connector.login'; connector: string; issuer: string }
+  | { type: 'connector.logout'; connector: string }
   | { type: 'account.linked'; api: string; endpointId: string; label: string }
   | { type: 'account.unlinked'; api: string };
 
@@ -357,6 +374,77 @@ export interface AppLeftover {
   appData: boolean;
   grants: number;
   level: boolean;
+}
+
+// ---------- Connectors ----------
+
+export type ConnectorState =
+  | 'disabled'
+  | 'connecting'
+  | 'connected'
+  | 'needs_auth'
+  | 'needs_client_registration'
+  | 'failed'
+  | 'unavailable';
+
+/** One tool as the connector's page and the bulk card list it. `pinned`
+ *  means the person accepted this name with this description; an
+ *  unpinned tool is pending and reaches no agent. */
+export interface ConnectorTool {
+  name: string;
+  description: string;
+  pinned: boolean;
+  /** Set while the person has switched this tool off: it is never pinned
+   *  and never offered again as new. */
+  off: boolean;
+  /** Only the server's own read-only declaration lowers this. */
+  mutating: boolean;
+}
+
+/** One connector attached to one app, the person's act. */
+export interface ConnectorBinding {
+  app: string;
+  connector: string;
+}
+
+/** One connector as `GET /connectors` lists it. */
+export interface ConnectorInfo {
+  config: ConnectorConfig;
+  state: ConnectorState;
+  error?: string;
+  tools: ConnectorTool[];
+  /** The apps the connector is attached to. */
+  bindings: ConnectorBinding[];
+  /** Set while the catalogue entry this connector was installed from
+   *  differs from the configuration on disk; the page offers a re-install. */
+  registryChanged?: boolean;
+}
+
+// ---------- The capability catalogue ----------
+
+/** One entry of the catalogue, seen from the calling app: a tool
+ *  another app offers, a connector's tool, a view or a skills folder,
+ *  or a tool a Marketplace listing promises. */
+export interface CapabilityEntry {
+  /** `app:<id>/<name>` or `connector:<id>/<tool>`. */
+  id: string;
+  /** The name the model uses: `<source>_<name>`. */
+  name: string;
+  kind: 'tool' | 'view' | 'skills';
+  source: string;
+  sourceName: string;
+  title: string;
+  description: string;
+  /** Absent for a listing and for an app whose enable card is unanswered. */
+  parameters?: Record<string, unknown>;
+  pin?: string;
+  mutating: boolean;
+  outbound: boolean;
+  state: 'available' | 'unavailable' | 'unenabled' | 'pending' | 'listed';
+  reason?: string;
+  /** Whether the calling app may call it: always for an app's tool, the
+   *  person's attachment for a connector's. */
+  attached: boolean;
 }
 
 // ---------- Projects, memory, skills, readers ----------
@@ -1020,6 +1108,9 @@ export interface HarnessView {
    *  of the session's tree have reserved. */
   spent: { tokens: number; rounds: number; reserved: number };
   roots: SessionRoot[];
+  /** The deferred tools: the listing's cost, how many tools are eager
+   *  and deferred, and the names this session has loaded. */
+  deferred: { tokens: number; eager: number; deferred: number; loaded: string[] };
 }
 
 export type EntryType = Entry['type'];
@@ -1061,7 +1152,9 @@ export type SessionEvent = UserMessageEvent | UserInterruptEvent | UserBudgetEve
 export interface ConnectorConfig {
   id: string;
   transport:
-    | { kind: 'stdio'; command: string; args?: string[] }
+    /** A JavaScript entry inside `<data>/connectors/<id>/`, run by the
+     *  platform's own Node inside its own environment. */
+    | { kind: 'stdio'; entry: string }
     /** `headers` rides every request to the server. An `Authorization`
      *  key is refused when the connector is written, so OAuth stays the
      *  only credential path. */

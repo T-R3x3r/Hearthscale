@@ -103,6 +103,8 @@ export interface PrefixInput {
   roots: string;
   /** The skills index, as `skillsIndex` writes it; empty with no skills. */
   skills: string;
+  /** The deferred-tool listing, as the catalogue writes it; empty with none. */
+  deferred: string;
   /** The project's instructions and its AGENTS.md, raw; empty with none. */
   project: string;
   /** The memory root's index, raw; empty with none. */
@@ -141,6 +143,7 @@ export async function buildPrefix(input: PrefixInput): Promise<Prefix> {
   }
   if (input.tools.length > 0) layers.push(layer('roots', input.roots));
   if (input.skills) layers.push(layer('skills', input.skills));
+  if (input.deferred) layers.push(layer('deferred', input.deferred));
   const person = await personLayers(input.personDir);
   if (person) {
     layers.push(layer('person', person, Math.floor(input.contextTokens * CEILINGS.person)));

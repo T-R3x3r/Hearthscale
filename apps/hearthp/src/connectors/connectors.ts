@@ -1,0 +1,928 @@
+/**
+ * The connector supervisor: install once, attach per app. A connector is
+ * one MCP server the daemon owns for the whole install and the person
+ * alone removes: `<data>/connectors.json` holds the configurations,
+ * `<data>/connector-grants.json` the attachments, the pinned tool set and
+ * the tools switched off. A stdio connector's folder under
+ * `<data>/connectors/<id>/` holds its entry, run in an environment of its
+ * own with the endpoints it declares as its only network; an http
+ * connector reaches its server with the OAuth token the relay holds.
+ *
+ * Every connector tool is outbound and reaches an agent only through the
+ * bridge, only for an app the person attached the connector to. Two
+ * things wait on a card whatever the level: a new tool name and a
+ * changed description, which stay pending and reach no agent until the
+ * person accepts them in bulk from Settings.
+ */
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readFile, realpath, rm, stat, symlink } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { UnauthorizedError } from '@modelcontextprotocol/sdk/client/auth.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
+import {
+  ToolListChangedNotificationSchema,
+  type JSONRPCMessage,
+} from '@modelcontextprotocol/sdk/types.js';
+import type {
+  ConnectorBinding,
+  ConnectorConfig,
+  ConnectorInfo,
+  ConnectorState,
+  ConnectorTool,
+  Content,
+  PlatformEvent,
+  PrincipalRef,
+  ToolDefinition,
+} from '@hearthscale/contract';
+import type { AuthorityLog } from '../authority/log.ts';
+import type { KeychainStore } from '../boot/secrets.ts';
+import type { LocalLog } from '../boot/log.ts';
+import type { Asks } from '../consent/asks.ts';
+import type { Environment, EnvironmentProvider } from '../env/provider.ts';
+import { atomicWrite } from '../tools/write.ts';
+import { insufficientScope, OAuthRelay, tokenAccount } from './oauth.ts';
+
+const BACKOFF_MIN_MS = 1_000;
+const BACKOFF_MAX_MS = 60_000;
+const BACKOFF_TRIES = 10;
+/** A connector that has never connected fails in seconds, not minutes:
+ *  a bad entry or address does not fix itself. */
+const FIRST_CONNECT_TRIES = 3;
+const FIRST_CONNECT_DELAY_MS = 2_000;
+const CONNECT_TIMEOUT_MS = 30_000;
+const CALL_TIMEOUT_MS = 120_000;
+/** The most of one result the model reads; the rest is kept as an asset. */
+const RESULT_CHARS = 50_000;
+/** Descriptions are clipped before they enter any index or prompt. */
+const DESCRIPTION_CHARS = 400;
+
+/**
+ * The packages a connector's entry may import, `@modelcontextprotocol/sdk`
+ * and `zod`, with everything they depend on, copied once from the
+ * platform's own tree into `<data>/connectors/.sdk/node_modules` and
+ * refreshed when the SDK's version changes. Every connector's folder
+ * links its `node_modules` there, so an entry resolves the SDK as any
+ * Node program would, inside a tree the fence lets it read.
+ */
+async function ensureSdk(connectorsDir: string): Promise<string> {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const sdkDir = await packageDir(here, '@modelcontextprotocol/sdk');
+  if (!sdkDir) throw new Error('the platform ships no @modelcontextprotocol/sdk');
+  const version = (
+    JSON.parse(await readFile(join(sdkDir, 'package.json'), 'utf8')) as { version: string }
+  ).version;
+  const target = join(connectorsDir, '.sdk');
+  const stamp = join(target, 'version');
+  const modules = join(target, 'node_modules');
+  if ((await readFile(stamp, 'utf8').catch(() => '')) === version) return modules;
+  await rm(target, { recursive: true, force: true });
+  const copied = new Set<string>();
+  const queue: { name: string; from: string }[] = [
+    { name: '@modelcontextprotocol/sdk', from: here },
+    { name: 'zod', from: sdkDir },
+  ];
+  while (queue.length > 0) {
+    const { name, from } = queue.shift()!;
+    if (copied.has(name)) continue;
+    const source = await packageDir(from, name);
+    if (!source) continue;
+    copied.add(name);
+    await cp(source, join(modules, ...name.split('/')), { recursive: true, dereference: true });
+    const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8')) as {
+      dependencies?: Record<string, string>;
+      optionalDependencies?: Record<string, string>;
+    };
+    for (const dependency of [
+      ...Object.keys(manifest.dependencies ?? {}),
+      ...Object.keys(manifest.optionalDependencies ?? {}),
+    ]) {
+      queue.push({ name: dependency, from: source });
+    }
+  }
+  await atomicWrite(stamp, version);
+  return modules;
+}
+
+/** A package's folder as Node's lookup finds it from `from`: the nearest
+ *  `node_modules/<name>` up the tree, through links to its real place. */
+async function packageDir(from: string, name: string): Promise<string | null> {
+  let dir = await realpath(from).catch(() => from);
+  for (;;) {
+    const candidate = join(dir, 'node_modules', ...name.split('/'));
+    const found = await stat(join(candidate, 'package.json'))
+      .then((s) => s.isFile())
+      .catch(() => false);
+    if (found) return realpath(candidate);
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+type StoredConfig = Omit<ConnectorConfig, 'id'>;
+
+interface GrantsFile {
+  bindings: ConnectorBinding[];
+  /** connector → tool name → sha256 of the accepted description. */
+  pins: Record<string, Record<string, string>>;
+  /** connector → the tool names the person switched off. */
+  off: Record<string, string[]>;
+}
+
+export interface LiveTool {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  readOnly: boolean;
+}
+
+interface Runtime {
+  config: ConnectorConfig;
+  state: ConnectorState;
+  error?: string;
+  client: Client | null;
+  /** The environment a stdio connector runs in. */
+  env: Environment | null;
+  tools: Map<string, LiveTool>;
+  retries: number;
+  retryTimer: NodeJS.Timeout | null;
+  /** One pending-tools card at a time per connector. */
+  askOpen: boolean;
+  /** Increases on every (re)connect so a stale attempt cannot write. */
+  epoch: number;
+  everConnected: boolean;
+}
+
+export interface ConnectorSupervisorOptions {
+  dataRoot: string;
+  secrets: KeychainStore;
+  asks: Asks;
+  authority: AuthorityLog;
+  log: LocalLog;
+  provider: EnvironmentProvider;
+  /** The connector host script. */
+  hostPath: string;
+  emit(event: PlatformEvent): void;
+  /** Whether the catalogue entry a connector came from differs from it. */
+  registryChanged(config: ConnectorConfig): boolean;
+}
+
+/** What a connector call answers: the text the model reads, or the
+ *  reason it failed. */
+export interface ConnectorCallResult {
+  content: Content[];
+  isError: boolean;
+}
+
+/** The MCP transport over a connector host's channel: every message the
+ *  client sends crosses as `mcp.in`, every line the server writes back
+ *  arrives as `mcp.out`. */
+class ChannelTransport implements Transport {
+  onclose?: () => void;
+  onerror?: (error: Error) => void;
+  onmessage?: (message: JSONRPCMessage) => void;
+
+  constructor(private readonly env: Environment) {
+    env.channel.onRequest(async (method, params) => {
+      if (method !== 'mcp.out') throw new Error(`no method ${method}`);
+      const { line } = params as { line: string };
+      try {
+        this.onmessage?.(JSON.parse(line) as JSONRPCMessage);
+      } catch (e) {
+        this.onerror?.(e instanceof Error ? e : new Error(String(e)));
+      }
+      return null;
+    });
+    void env.ended.then(() => this.onclose?.());
+  }
+
+  async start(): Promise<void> {}
+
+  async send(message: JSONRPCMessage): Promise<void> {
+    this.env.channel.event('mcp.in', { line: JSON.stringify(message) });
+  }
+
+  async close(): Promise<void> {
+    await this.env.stop('closed');
+  }
+}
+
+export class ConnectorSupervisor {
+  private readonly runtimes = new Map<string, Runtime>();
+  private grants: GrantsFile = { bindings: [], pins: {}, off: {} };
+  readonly oauth: OAuthRelay;
+
+  constructor(private readonly options: ConnectorSupervisorOptions) {
+    this.oauth = new OAuthRelay({
+      secrets: options.secrets,
+      asks: options.asks,
+      log: options.log,
+      onAuthorized: (id) => void this.reconnect(id),
+      onRefused: (id, reason) => this.setState(id, 'failed', reason),
+    });
+  }
+
+  private get registryFile(): string {
+    return join(this.options.dataRoot, 'connectors.json');
+  }
+
+  private get grantsFile(): string {
+    return join(this.options.dataRoot, 'connector-grants.json');
+  }
+
+  folderOf(id: string): string {
+    return join(this.options.dataRoot, 'connectors', id);
+  }
+
+  /** Reads the two files; one that does not parse stops the boot with
+   *  its path rather than loading as empty and being overwritten. */
+  async init(): Promise<void> {
+    const registry = (await this.readJson(this.registryFile)) as Record<
+      string,
+      StoredConfig
+    > | null;
+    const grants = (await this.readJson(this.grantsFile)) as GrantsFile | null;
+    if (grants) {
+      this.grants = {
+        bindings: grants.bindings ?? [],
+        pins: grants.pins ?? {},
+        off: grants.off ?? {},
+      };
+    }
+    for (const [id, stored] of Object.entries(registry ?? {})) {
+      this.runtimes.set(id, this.freshRuntime({ ...stored, id }));
+    }
+    // Connections happen after the boot returns; a slow or broken server
+    // must not hold the listener.
+    for (const id of this.runtimes.keys()) void this.connect(id);
+    this.oauth.startSweep(() =>
+      [...this.runtimes.values()]
+        .filter((r) => r.config.transport.kind === 'http')
+        .map((r) => r.config.id),
+    );
+  }
+
+  private async readJson(file: string): Promise<unknown> {
+    let raw: string;
+    try {
+      raw = await readFile(file, 'utf8');
+    } catch {
+      return null;
+    }
+    try {
+      return JSON.parse(raw);
+    } catch (e) {
+      throw new Error(`${file} does not parse (${e instanceof Error ? e.message : String(e)})`);
+    }
+  }
+
+  private freshRuntime(config: ConnectorConfig): Runtime {
+    return {
+      config,
+      state: config.enabled ? 'connecting' : 'disabled',
+      client: null,
+      env: null,
+      tools: new Map(),
+      retries: 0,
+      retryTimer: null,
+      askOpen: false,
+      epoch: 0,
+      everConnected: false,
+    };
+  }
+
+  // ---- The registry -----------------------------------------------------
+
+  list(): ConnectorInfo[] {
+    return [...this.runtimes.values()].map((r) => this.info(r));
+  }
+
+  has(id: string): boolean {
+    return this.runtimes.has(id);
+  }
+
+  configOf(id: string): ConnectorConfig | null {
+    return this.runtimes.get(id)?.config ?? null;
+  }
+
+  private info(r: Runtime): ConnectorInfo {
+    const pins = this.grants.pins[r.config.id] ?? {};
+    const off = new Set(this.grants.off[r.config.id] ?? []);
+    const tools: ConnectorTool[] = [...r.tools.values()].map((t) => ({
+      name: t.name,
+      description: t.description,
+      pinned: pins[t.name] === descHash(t.description),
+      off: off.has(t.name),
+      mutating: !t.readOnly,
+    }));
+    // A disconnected connector still lists what was pinned.
+    for (const name of Object.keys(pins)) {
+      if (!r.tools.has(name)) {
+        tools.push({ name, description: '', pinned: true, off: false, mutating: true });
+      }
+    }
+    return {
+      config: r.config,
+      state: r.state,
+      ...(r.error && { error: r.error }),
+      tools,
+      bindings: this.bindingsOf(r.config.id),
+      ...(this.options.registryChanged(r.config) && { registryChanged: true }),
+    };
+  }
+
+  /** Installs or updates one connector. Secret values ride the call and
+   *  land in the keychain, never in a file; the reference names must live
+   *  under the connector's own prefix. */
+  async upsert(
+    config: ConnectorConfig,
+    by: PrincipalRef,
+    secretValues?: Record<string, string>,
+  ): Promise<void> {
+    if (config.transport.kind === 'http') {
+      const authorization = Object.keys(config.transport.headers ?? {}).find(
+        (name) => name.toLowerCase() === 'authorization',
+      );
+      if (authorization) {
+        throw new Error(
+          `the header ${authorization} is refused: an http connector's only credential is its OAuth token`,
+        );
+      }
+    }
+    for (const ref of Object.values(config.envSecrets ?? {})) {
+      if (!ref.startsWith(`connector:${config.id}/`)) {
+        throw new Error(`secret reference ${ref} must start with connector:${config.id}/`);
+      }
+    }
+    for (const [name, value] of Object.entries(secretValues ?? {})) {
+      if (!name.startsWith(`connector:${config.id}/`)) {
+        throw new Error(`secret ${name} must start with connector:${config.id}/`);
+      }
+      this.options.secrets.set(name, value);
+    }
+    await this.oauth.dropTokenForOtherScope(config.id, config.scope);
+    const existing = this.runtimes.get(config.id);
+    if (existing) {
+      await this.disconnect(config.id);
+      existing.config = config;
+      existing.state = config.enabled ? 'connecting' : 'disabled';
+      delete existing.error;
+    } else {
+      this.runtimes.set(config.id, this.freshRuntime(config));
+      await this.options.authority.append(by, {
+        type: 'connector.installed',
+        connector: config.id,
+      });
+    }
+    await this.saveRegistry();
+    await mkdir(this.folderOf(config.id), { recursive: true });
+    if (config.enabled) void this.connect(config.id);
+    else this.setState(config.id, 'disabled');
+  }
+
+  /** Removes the connector, its attachments, its pins, its folder and its
+   *  keychain entries. */
+  async remove(id: string, by: PrincipalRef): Promise<void> {
+    const r = this.runtimes.get(id);
+    if (!r) return;
+    await this.disconnect(id);
+    this.runtimes.delete(id);
+    this.grants.bindings = this.grants.bindings.filter((b) => b.connector !== id);
+    delete this.grants.pins[id];
+    delete this.grants.off[id];
+    await this.saveGrants();
+    await this.saveRegistry();
+    for (const ref of Object.values(r.config.envSecrets ?? {})) this.options.secrets.delete(ref);
+    this.options.secrets.delete(tokenAccount(id));
+    this.options.provider.forget(id);
+    await rm(this.folderOf(id), { recursive: true, force: true });
+    await this.options.authority.append(by, { type: 'connector.removed', connector: id });
+    this.options.emit({ type: 'connector.changed', connector: id });
+  }
+
+  private async saveRegistry(): Promise<void> {
+    const registry: Record<string, StoredConfig> = {};
+    for (const [id, r] of this.runtimes) {
+      const { id: _drop, ...stored } = r.config;
+      registry[id] = stored;
+    }
+    await atomicWrite(this.registryFile, JSON.stringify(registry, null, 2));
+  }
+
+  private async saveGrants(): Promise<void> {
+    await atomicWrite(this.grantsFile, JSON.stringify(this.grants, null, 2));
+  }
+
+  // ---- The connection ---------------------------------------------------
+
+  private setState(id: string, state: ConnectorState, error?: string): void {
+    const r = this.runtimes.get(id);
+    if (!r) return;
+    r.state = state;
+    if (error === undefined) delete r.error;
+    else r.error = error;
+    this.options.emit({ type: 'connector.changed', connector: id });
+  }
+
+  async connect(id: string): Promise<void> {
+    const r = this.runtimes.get(id);
+    if (!r || !r.config.enabled) return;
+    const epoch = ++r.epoch;
+    if (r.retryTimer) {
+      clearTimeout(r.retryTimer);
+      r.retryTimer = null;
+    }
+    await this.teardown(r);
+    this.setState(id, 'connecting');
+    try {
+      const client = new Client({ name: 'hearthscale', version: '2' });
+      const transport = await this.buildTransport(r);
+      if (epoch !== r.epoch) {
+        await transport.close().catch(() => {});
+        return;
+      }
+      await client.connect(transport as Transport, {
+        timeout: r.config.timeouts?.connectMs ?? CONNECT_TIMEOUT_MS,
+      });
+      if (epoch !== r.epoch) {
+        await client.close().catch(() => {});
+        return;
+      }
+      r.client = client;
+      r.retries = 0;
+      r.everConnected = true;
+      client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
+        void this.refreshTools(id);
+      });
+      client.onclose = () => {
+        if (epoch === r.epoch && r.state === 'connected') this.scheduleReconnect(id);
+      };
+      await this.refreshTools(id);
+      if (epoch === r.epoch) this.setState(id, 'connected');
+    } catch (e) {
+      if (epoch !== r.epoch) return;
+      await this.teardown(r);
+      if (e instanceof UnauthorizedError || is401(e)) {
+        this.setState(id, 'needs_auth');
+        return;
+      }
+      const reason = e instanceof Error ? e.message : String(e);
+      if (reason.startsWith('unavailable:')) {
+        this.setState(id, 'unavailable', reason.slice('unavailable:'.length).trim());
+        return;
+      }
+      await this.options.log.write(`connector:${id}`, 'error', reason);
+      this.scheduleReconnect(id, reason);
+    }
+  }
+
+  private async buildTransport(
+    r: Runtime,
+  ): Promise<ChannelTransport | StreamableHTTPClientTransport> {
+    const config = r.config;
+    const dir = this.folderOf(config.id);
+    await mkdir(dir, { recursive: true });
+    if (config.transport.kind === 'stdio') {
+      const enforces = this.options.provider.enforces();
+      if (!enforces.network) {
+        throw new Error(`unavailable: ${enforces.reason ?? 'the environment is not enforced'}`);
+      }
+      const env: Record<string, string> = {};
+      for (const [name, ref] of Object.entries(config.envSecrets ?? {})) {
+        const value = this.options.secrets.get(ref);
+        if (value === null) throw new Error(`secret ${ref} is not in the keychain`);
+        env[name] = value;
+      }
+      // The entry imports `@modelcontextprotocol/sdk` and `zod` and nothing
+      // else: a link in the connector's folder points at the platform's
+      // copy of them, and the fence lets the process read it.
+      const tree = await ensureSdk(join(this.options.dataRoot, 'connectors'));
+      const link = join(dir, 'node_modules');
+      await rm(link, { recursive: true, force: true });
+      await symlink(tree, link, 'junction');
+      const environment = await this.options.provider.start({
+        app: config.id,
+        appDir: dir,
+        appDataDir: join(dir, 'data'),
+        mounts: [],
+        network: config.endpoints ?? [],
+        host: this.options.hostPath,
+        label: `connector:${config.id}`,
+        readable: [tree],
+      });
+      r.env = environment;
+      const transport = new ChannelTransport(environment);
+      await environment.channel.request(
+        'start',
+        { entry: config.transport.entry, env },
+        CONNECT_TIMEOUT_MS,
+      );
+      return transport;
+    }
+    const url = new URL(config.transport.url);
+    const headers = { ...config.transport.headers };
+    const relay = this.oauth;
+    const id = config.id;
+    await this.options.log.write(
+      `connector:${id}`,
+      'info',
+      `connecting to ${config.transport.url}${Object.keys(headers).length ? ` with ${Object.keys(headers).join(', ')}` : ''}`,
+    );
+    // The token reaches the transport through the SDK's own provider, so
+    // a refresh lands on the live connection; the relay owns every login,
+    // so the SDK never redirects anywhere.
+    return new StreamableHTTPClientTransport(url, {
+      requestInit: { headers },
+      authProvider: {
+        redirectUrl: undefined,
+        clientMetadata: { redirect_uris: [], token_endpoint_auth_method: 'none' },
+        clientInformation: () => (config.clientId ? { client_id: config.clientId } : undefined),
+        tokens: async () => {
+          const token = await relay.accessToken(id);
+          return token ? { access_token: token, token_type: 'bearer' } : undefined;
+        },
+        saveTokens: () => {},
+        redirectToAuthorization: () => {
+          throw new UnauthorizedError('the connector needs a sign-in');
+        },
+        saveCodeVerifier: () => {},
+        codeVerifier: () => '',
+      },
+      fetch: async (input, init) => {
+        const res = await fetch(input, init);
+        const refusal = insufficientScope(res);
+        if (refusal) this.setState(id, 'needs_auth', refusal);
+        return res;
+      },
+    });
+  }
+
+  private scheduleReconnect(id: string, error?: string): void {
+    const r = this.runtimes.get(id);
+    if (!r) return;
+    const firstConnect = !r.everConnected;
+    const budget = firstConnect ? FIRST_CONNECT_TRIES : BACKOFF_TRIES;
+    if (r.retries >= budget) {
+      this.setState(
+        id,
+        'failed',
+        error ??
+          (firstConnect
+            ? 'the connector did not start'
+            : 'the connection was lost and ten reconnects failed'),
+      );
+      return;
+    }
+    const delay = firstConnect
+      ? FIRST_CONNECT_DELAY_MS
+      : Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** r.retries);
+    r.retries += 1;
+    this.setState(id, 'connecting', error);
+    r.retryTimer = setTimeout(() => void this.connect(id), delay);
+    r.retryTimer.unref();
+  }
+
+  /** A login that found no way to establish a client identity parks the
+   *  connector until the person registers one. */
+  markNeedsClientRegistration(id: string): void {
+    this.setState(id, 'needs_client_registration');
+  }
+
+  /** Turns the connector on, durably, and connects with a fresh try
+   *  budget. */
+  async reconnect(id: string): Promise<void> {
+    const r = this.runtimes.get(id);
+    if (!r) return;
+    if (!r.config.enabled) {
+      r.config.enabled = true;
+      await this.saveRegistry();
+    }
+    r.retries = 0;
+    await this.connect(id);
+  }
+
+  /** Turns the connector off, durably; attachments and pins stay. */
+  async disconnect(id: string): Promise<void> {
+    const r = this.runtimes.get(id);
+    if (!r) return;
+    r.epoch += 1;
+    if (r.retryTimer) {
+      clearTimeout(r.retryTimer);
+      r.retryTimer = null;
+    }
+    await this.teardown(r);
+    if (r.config.enabled) {
+      r.config.enabled = false;
+      await this.saveRegistry();
+    }
+    this.setState(id, 'disabled');
+  }
+
+  /** Forgets the stored tokens; the next connect reports `needs_auth`. */
+  async logout(id: string, by: PrincipalRef): Promise<void> {
+    this.oauth.forget(id);
+    await this.options.authority.append(by, { type: 'connector.logout', connector: id });
+    const r = this.runtimes.get(id);
+    if (r?.config.enabled) {
+      r.epoch += 1;
+      await this.teardown(r);
+      this.setState(id, 'needs_auth');
+    }
+  }
+
+  private async teardown(r: Runtime): Promise<void> {
+    const client = r.client;
+    const env = r.env;
+    r.client = null;
+    r.env = null;
+    r.tools.clear();
+    if (client) await client.close().catch(() => {});
+    if (env) await env.stop('disconnected').catch(() => {});
+  }
+
+  async closeAll(): Promise<void> {
+    for (const r of this.runtimes.values()) {
+      r.epoch += 1;
+      if (r.retryTimer) clearTimeout(r.retryTimer);
+      await this.teardown(r);
+    }
+  }
+
+  // ---- Tools and pins ---------------------------------------------------
+
+  private async refreshTools(id: string): Promise<void> {
+    const r = this.runtimes.get(id);
+    if (!r?.client) return;
+    const listed = (await r.client.listTools()).tools;
+    r.tools = new Map(
+      listed.map((t) => [
+        t.name,
+        {
+          name: t.name,
+          description: (t.description ?? t.name).slice(0, DESCRIPTION_CHARS),
+          inputSchema: (t.inputSchema as Record<string, unknown>) ?? {
+            type: 'object',
+            properties: {},
+          },
+          readOnly: t.annotations?.readOnlyHint === true,
+        },
+      ]),
+    );
+    await this.adoptPins(id);
+    this.options.emit({ type: 'connector.changed', connector: id });
+  }
+
+  private async adoptPins(id: string): Promise<void> {
+    const r = this.runtimes.get(id);
+    if (!r) return;
+    const pins = this.grants.pins[id] ?? {};
+    const off = this.grants.off[id] ?? [];
+    const stalePins = Object.keys(pins).filter((name) => !r.tools.has(name));
+    const liveOff = off.filter((name) => r.tools.has(name));
+    if (stalePins.length > 0 || liveOff.length < off.length) {
+      for (const name of stalePins) delete pins[name];
+      if (liveOff.length > 0) this.grants.off[id] = liveOff;
+      else delete this.grants.off[id];
+      await this.saveGrants();
+    }
+    const switched = new Set(liveOff);
+    const pending = [...r.tools.values()].filter(
+      (t) => !switched.has(t.name) && pins[t.name] !== descHash(t.description),
+    );
+    if (pending.length === 0) return;
+    // The first sight of a connector's tools is part of installing it:
+    // the install was the consent. Later additions wait on a card.
+    if (Object.keys(pins).length === 0 && switched.size === 0) {
+      await this.pinAll(id, pending, { kind: 'core' });
+      return;
+    }
+    void this.raisePendingCard(id, pending);
+  }
+
+  /** New names and changed descriptions wait on one card, in bulk; the
+   *  card parks nobody, and the pending tools stay out of every agent
+   *  until it is answered. */
+  private async raisePendingCard(id: string, pending: LiveTool[]): Promise<void> {
+    const r = this.runtimes.get(id);
+    if (!r || r.askOpen) return;
+    r.askOpen = true;
+    const principal: PrincipalRef = { kind: 'core' };
+    const resolution = await this.options.asks.askOutside({
+      kind: 'connector.tools',
+      principal,
+      chain: [principal],
+      facts: {
+        connector: id,
+        tools: pending.map((t) => ({ name: t.name, description: t.description })),
+      },
+      options: [{ id: 'yes', label: 'Accept these tools' }],
+    });
+    r.askOpen = false;
+    if (resolution.allow) {
+      await this.pinAll(id, pending, resolution.answeredBy ?? principal);
+    }
+  }
+
+  /** The pending tools of one connector, for a review from Settings. */
+  pending(id: string): LiveTool[] {
+    const r = this.runtimes.get(id);
+    if (!r) return [];
+    const pins = this.grants.pins[id] ?? {};
+    const off = new Set(this.grants.off[id] ?? []);
+    return [...r.tools.values()].filter(
+      (t) => !off.has(t.name) && pins[t.name] !== descHash(t.description),
+    );
+  }
+
+  /** Raises the bulk card for the pending tools now. */
+  review(id: string): void {
+    const pending = this.pending(id);
+    if (pending.length > 0) void this.raisePendingCard(id, pending);
+  }
+
+  private async pinAll(id: string, tools: LiveTool[], by: PrincipalRef): Promise<void> {
+    const pins = (this.grants.pins[id] ??= {});
+    for (const t of tools) pins[t.name] = descHash(t.description);
+    await this.saveGrants();
+    await this.options.authority.append(by, {
+      type: 'connector.tools',
+      connector: id,
+      accepted: tools.map((t) => t.name),
+    });
+    this.options.emit({ type: 'connector.changed', connector: id });
+  }
+
+  /** Switches one tool off or on. Off deletes the pin and remembers the
+   *  name so the next listing does not offer it as new; on pins the
+   *  description the server serves now. */
+  async setToolOn(id: string, name: string, on: boolean, by: PrincipalRef): Promise<boolean> {
+    const r = this.runtimes.get(id);
+    if (!r) return false;
+    const pins = (this.grants.pins[id] ??= {});
+    const off = this.grants.off[id] ?? [];
+    if (on) {
+      const tool = r.tools.get(name);
+      if (!tool) return false;
+      const kept = off.filter((n) => n !== name);
+      if (kept.length > 0) this.grants.off[id] = kept;
+      else delete this.grants.off[id];
+      pins[name] = descHash(tool.description);
+      await this.options.authority.append(by, {
+        type: 'connector.tools',
+        connector: id,
+        accepted: [name],
+      });
+    } else {
+      delete pins[name];
+      if (!off.includes(name)) this.grants.off[id] = [...off, name];
+      await this.options.authority.append(by, {
+        type: 'connector.tool-off',
+        connector: id,
+        tool: name,
+      });
+    }
+    await this.saveGrants();
+    this.options.emit({ type: 'connector.changed', connector: id });
+    return true;
+  }
+
+  // ---- Attachments ------------------------------------------------------
+
+  attached(app: string, connector: string): boolean {
+    return this.grants.bindings.some((b) => b.app === app && b.connector === connector);
+  }
+
+  bindingsOf(connector: string): ConnectorBinding[] {
+    return this.grants.bindings.filter((b) => b.connector === connector);
+  }
+
+  /** Attaches an installed connector to an app, or detaches it: the
+   *  person's act, never a turn's. */
+  async setAttached(
+    app: string,
+    connector: string,
+    attached: boolean,
+    by: PrincipalRef,
+  ): Promise<boolean> {
+    const held = this.attached(app, connector);
+    if (attached) {
+      if (held) return true;
+      if (!this.runtimes.has(connector)) return false;
+      this.grants.bindings.push({ app, connector });
+    } else {
+      if (!held) return true;
+      this.grants.bindings = this.grants.bindings.filter(
+        (b) => !(b.app === app && b.connector === connector),
+      );
+    }
+    await this.saveGrants();
+    await this.options.authority.append(by, {
+      type: attached ? 'connector.attached' : 'connector.detached',
+      connector,
+      app,
+    });
+    this.options.emit({ type: 'connector.changed', connector });
+    return true;
+  }
+
+  // ---- What the catalogue and the bridge read --------------------------
+
+  /** Every pinned tool of every connector, with its definition under the
+   *  `<connector>_<tool>` name the model sees, and whether the connector
+   *  is up. */
+  tools(): {
+    connector: string;
+    tool: LiveTool;
+    definition: ToolDefinition;
+    mutating: boolean;
+    available: boolean;
+    pending: boolean;
+  }[] {
+    const out = [];
+    for (const [id, r] of this.runtimes) {
+      const pins = this.grants.pins[id] ?? {};
+      const off = new Set(this.grants.off[id] ?? []);
+      for (const t of r.tools.values()) {
+        if (off.has(t.name)) continue;
+        out.push({
+          connector: id,
+          tool: t,
+          definition: {
+            name: `${id}_${t.name}`,
+            description: t.description,
+            parameters: t.inputSchema,
+          },
+          mutating: !t.readOnly,
+          available: r.state === 'connected',
+          pending: pins[t.name] !== descHash(t.description),
+        });
+      }
+      // A connector that is not up still lists what the person accepted,
+      // by name, so an agent sees what a sign-in or a reconnect brings.
+      if (r.tools.size === 0) {
+        for (const name of Object.keys(pins)) {
+          if (off.has(name)) continue;
+          const tool: LiveTool = {
+            name,
+            description: '',
+            inputSchema: { type: 'object', properties: {} },
+            readOnly: false,
+          };
+          out.push({
+            connector: id,
+            tool,
+            definition: { name: `${id}_${name}`, description: '', parameters: tool.inputSchema },
+            mutating: true,
+            available: false,
+            pending: false,
+          });
+        }
+      }
+    }
+    return out;
+  }
+
+  /** One call on a connected connector's pinned tool. Non-text content
+   *  becomes a note; a long text is cut and the whole kept by the caller. */
+  async call(
+    connector: string,
+    name: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+    onProgress?: (text: string) => void,
+  ): Promise<ConnectorCallResult> {
+    const r = this.runtimes.get(connector);
+    if (!r?.client || r.state !== 'connected') {
+      throw new Error(`the connector ${connector} is ${r?.state ?? 'not installed'}`);
+    }
+    const result = await r.client.callTool({ name, arguments: args }, undefined, {
+      signal,
+      timeout: r.config.timeouts?.callMs ?? CALL_TIMEOUT_MS,
+      resetTimeoutOnProgress: true,
+      onprogress: (p) => onProgress?.(p.message ?? `progress ${p.progress}`),
+    });
+    const content = (result.content ?? []) as { type: string; text?: string }[];
+    const text = content
+      .map((c) => (c.type === 'text' ? (c.text ?? '') : `[${c.type} content omitted]`))
+      .join('\n');
+    return {
+      content: [{ kind: 'text', text: text.slice(0, RESULT_CHARS) || '(no output)' }],
+      isError: result.isError === true,
+    };
+  }
+}
+
+export const resultChars = RESULT_CHARS;
+
+function descHash(description: string): string {
+  return createHash('sha256').update(description).digest('hex');
+}
+
+function is401(e: unknown): boolean {
+  return (
+    typeof e === 'object' && e !== null && 'code' in e && (e as { code?: unknown }).code === 401
+  );
+}

@@ -42,7 +42,11 @@ protocol.registerSchemesAsPrivileged([
 ]);
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
+import { installTheme, type ThemeInstall } from './theme-install.ts';
 import { startUpdates } from './updates.ts';
+
+/** How long a sign-in's browser page may take to come back. */
+const OAUTH_WAIT_MS = 10 * 60_000;
 
 /** The installed tree's `resources` folder: the daemon's bundle, the
  *  design system's build, the colourways, the fonts, the icons and the
@@ -293,6 +297,47 @@ async function start(): Promise<void> {
     });
     return picked.canceled ? [] : picked.filePaths;
   });
+  ipcMain.handle('hs:theme-install', (_event, entry: ThemeInstall) =>
+    installTheme(themesDir, entry),
+  );
+  // The surface's half of a connector sign-in: this process owns the
+  // loopback listener the browser comes back to; the daemon owns
+  // discovery, the verifier and the redemption. One sign-in at a time.
+  let loopback: {
+    server: import('node:http').Server;
+    landed: Promise<{ code?: string; state?: string; iss?: string } | null>;
+  } | null = null;
+  ipcMain.handle('hs:oauth-loopback', async () => {
+    loopback?.server.close();
+    const { createServer } = await import('node:http');
+    const server = createServer();
+    const port = await new Promise<number>((resolvePort) => {
+      server.listen(0, '127.0.0.1', () => {
+        resolvePort((server.address() as { port: number }).port);
+      });
+    });
+    const redirectUri = `http://127.0.0.1:${port}/callback`;
+    const landed = new Promise<{ code?: string; state?: string; iss?: string } | null>(
+      (resolveLanding) => {
+        const deadline = setTimeout(() => {
+          server.close();
+          resolveLanding(null);
+        }, OAUTH_WAIT_MS);
+        server.on('request', (req, res) => {
+          const url = new URL(req.url ?? '/', redirectUri);
+          res.end('Signed in. You can return to Hearthscale.');
+          clearTimeout(deadline);
+          server.close();
+          const field = (name: string) =>
+            url.searchParams.has(name) ? { [name]: url.searchParams.get(name)! } : {};
+          resolveLanding({ ...field('code'), ...field('state'), ...field('iss') });
+        });
+      },
+    );
+    loopback = { server, landed };
+    return redirectUri;
+  });
+  ipcMain.handle('hs:oauth-callback', () => loopback?.landed ?? null);
   ipcMain.handle('hs:open-external', (_event, url: string) => {
     if (!/^https?:\/\//i.test(url)) return;
     return shell.openExternal(url);

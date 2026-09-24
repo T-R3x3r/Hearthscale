@@ -22,6 +22,7 @@ import {
   lintThemeSheet,
   packageFilesOf,
   packageProblems,
+  parseConnectorManifest,
   parseManifest,
   parseThemeManifest,
 } from '@hearthscale/contract';
@@ -160,17 +161,39 @@ async function packTheme(source: string, out: string): Promise<{ zip: string; ta
 
 const isApp = (dir: string) => existsSync(join(dir, 'app.json'));
 const isTheme = (dir: string) => !isApp(dir) && existsSync(join(dir, 'manifest.json'));
+const isConnector = (dir: string) => !isApp(dir) && existsSync(join(dir, 'connector.json'));
+
+/** The release artifact of a connector folder: every file it holds but
+ *  `node_modules`, under `<id>-<version>.zip`. */
+async function packConnector(source: string, out: string): Promise<{ zip: string; tag: string }> {
+  const manifest = parseConnectorManifest(
+    JSON.parse(await readFile(join(source, 'connector.json'), 'utf8')),
+  );
+  if (!existsSync(join(source, manifest.entry))) {
+    throw new Error(`${source} names the entry ${manifest.entry}, which is not there`);
+  }
+  const files = Object.fromEntries(
+    Object.entries(await filesUnder(source)).filter(([name]) => !name.startsWith('node_modules/')),
+  );
+  const zip = join(out, `${manifest.id}-${manifest.version}.zip`);
+  await writeFile(zip, zipSync(files, { level: 9 }));
+  console.log(`packed ${Object.keys(files).length} files into ${zip}`);
+  console.log(`release tag: ${manifest.version}`);
+  return { zip, tag: manifest.version };
+}
 
 /** Every package folder under a folder that is not one itself: each
- *  direct child and each child of `plugins/` that holds a manifest. */
+ *  direct child and each child of `plugins/` that holds a manifest, and
+ *  each child of `connectors/` that holds a `connector.json`. */
 async function packAll(source: string): Promise<{ zips: string[]; tag: string }> {
   const candidates: string[] = [];
-  for (const parent of [source, join(source, 'plugins')]) {
+  for (const parent of [source, join(source, 'plugins'), join(source, 'connectors')]) {
     if (!existsSync(parent)) continue;
     for (const entry of await readdir(parent, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name === 'plugins' || entry.name.startsWith('.')) continue;
+      if (!entry.isDirectory() || entry.name === 'plugins' || entry.name === 'connectors') continue;
+      if (entry.name.startsWith('.')) continue;
       const dir = join(parent, entry.name);
-      if (isApp(dir) || isTheme(dir)) candidates.push(dir);
+      if (isApp(dir) || isTheme(dir) || isConnector(dir)) candidates.push(dir);
     }
   }
   if (candidates.length === 0) {
@@ -178,7 +201,7 @@ async function packAll(source: string): Promise<{ zips: string[]; tag: string }>
   }
   const versions = new Set<string>();
   for (const dir of candidates) {
-    const file = isApp(dir) ? 'app.json' : 'manifest.json';
+    const file = isApp(dir) ? 'app.json' : isConnector(dir) ? 'connector.json' : 'manifest.json';
     const manifest = JSON.parse(await readFile(join(dir, file), 'utf8')) as { version?: unknown };
     versions.add(String(manifest.version));
   }
@@ -189,7 +212,12 @@ async function packAll(source: string): Promise<{ zips: string[]; tag: string }>
   }
   const zips: string[] = [];
   for (const dir of candidates) {
-    zips.push((isApp(dir) ? await packApp(dir, source) : await packTheme(dir, source)).zip);
+    const packed = isApp(dir)
+      ? await packApp(dir, source)
+      : isConnector(dir)
+        ? await packConnector(dir, source)
+        : await packTheme(dir, source);
+    zips.push(packed.zip);
   }
   return { zips, tag: [...versions][0]! };
 }
@@ -203,6 +231,10 @@ export async function packFolder(source: string): Promise<{ zips: string[]; tag:
   }
   if (isTheme(source)) {
     const one = await packTheme(source, dirname(source));
+    return { zips: [one.zip], tag: one.tag };
+  }
+  if (isConnector(source)) {
+    const one = await packConnector(source, dirname(source));
     return { zips: [one.zip], tag: one.tag };
   }
   return packAll(source);

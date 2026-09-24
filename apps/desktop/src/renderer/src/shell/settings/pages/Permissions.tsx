@@ -11,6 +11,7 @@ import type {
   Grant,
   LevelState,
   PermissionLevel,
+  Right,
   SandboxReport,
 } from '@hearthscale/contract';
 import {
@@ -131,9 +132,23 @@ function FenceCard({ report, onSetUp }: { report: SandboxReport; onSetUp: () => 
   );
 }
 
+/** Each right, in the page's words. */
+const RIGHT_WORDS: Record<Right, string> = {
+  'fs.read': 'read',
+  'fs.write': 'read & write',
+  'net.host': 'network',
+  origin: 'website',
+  connector: 'connector tool',
+  capability: 'app tool',
+  'sessions.spawn': 'subagents',
+  'sessions.create': 'start conversations',
+  terminal: 'terminal',
+  'panel.place': 'panel',
+  reader: 'reader',
+};
+
 function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
-  const chip =
-    grant.right === 'fs.write' ? 'read & write' : grant.right === 'fs.read' ? 'read' : grant.right;
+  const chip = RIGHT_WORDS[grant.right];
   return (
     <div
       className="hs-grantrow hs-setrow"

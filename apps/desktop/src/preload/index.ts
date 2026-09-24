@@ -18,6 +18,7 @@ import { listSets, readFontSet, readIconSet } from '../shared/interface.ts';
 import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 import type { Appearance } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
+import type { ThemeInstall } from '../main/theme-install.ts';
 import { listThemes, readTheme } from '../shared/theme.ts';
 import { readWornAppearance, type WornAppearance } from '../shared/worn-appearance.ts';
 
@@ -168,6 +169,14 @@ contextBridge.exposeInMainWorld('hearthscale', {
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
   /** The OS file picker; empty when the person cancelled. */
   pickFiles: (): Promise<string[]> => ipcRenderer.invoke('hs:pick-files'),
+  /** Starts the loopback listener a connector sign-in's browser page
+   *  comes back to; the answer is the redirect address to hand the
+   *  daemon. */
+  oauthLoopback: (): Promise<string> => ipcRenderer.invoke('hs:oauth-loopback'),
+  /** The query fields the browser came back with, or null when it never
+   *  did. */
+  oauthCallback: (): Promise<{ code?: string; state?: string; iss?: string } | null> =>
+    ipcRenderer.invoke('hs:oauth-callback'),
   /** What supervision of the Server app has to say about this device's
    *  engine. */
   serverStatus: (): Promise<ServerAppStatus> => ipcRenderer.invoke('hs:server:status'),
@@ -217,6 +226,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
   listThemes: () => listThemes(themeDirs),
   /** Only the folders in the user's themes folder, which may be removed. */
   userThemes: () => listThemes([themesDir]).map((theme) => theme.folder),
+  /** A theme from the catalogue, checked and put under the themes folder. */
+  installTheme: (entry: ThemeInstall): Promise<void> =>
+    ipcRenderer.invoke('hs:theme-install', entry),
   /** Removes a theme folder. Only the user's own folder is reachable. */
   deleteTheme: (folder: string): void => {
     rmSync(join(themesDir, folder), { recursive: true, force: true });

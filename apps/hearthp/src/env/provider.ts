@@ -14,8 +14,16 @@ export interface EnvironmentSpec {
   appDir: string;
   appDataDir: string;
   mounts: Mount[];
-  /** The hosts the manifest names, which the relay may reach for it. */
+  /** The hosts the manifest names, which the relay may reach for it and
+   *  which the fence lets the process itself reach. */
   network: string[];
+  /** The host script the process runs; the app host when absent. */
+  host?: string;
+  /** The log line prefix; `app:<id>` when absent. */
+  label?: string;
+  /** Folders the process reads beyond its own: the packages a connector's
+   *  entry resolves through a link in its folder. */
+  readable?: string[];
 }
 
 /** The core's end of the app channel. */
@@ -65,4 +73,8 @@ export interface EnvironmentProvider {
   kind: EnvironmentKind;
   enforces(): Enforcement;
   start(spec: EnvironmentSpec): Promise<Environment>;
+  /** The folders an app's environments were granted are forgotten: a
+   *  folder deleted and made again under the same path carries no grant,
+   *  so the next start stamps it afresh. */
+  forget(app: string): void;
 }

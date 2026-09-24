@@ -336,7 +336,7 @@ export class Fence {
    *  session-wide, so the other apps' data folders are denied per exec. */
   async wrapHost(
     command: string,
-    opts: { app: string; read: string[]; write: string[] },
+    opts: { app: string; read: string[]; write: string[]; hosts: string[] },
   ): Promise<{ argv: string[]; env: NodeJS.ProcessEnv }> {
     for (const dir of opts.read) this.grantRead(dir);
     for (const dir of opts.write) {
@@ -345,7 +345,7 @@ export class Fence {
       this.session.write.add(dir);
       this.dirty = true;
     }
-    await this.ensureSession(undefined, []);
+    await this.ensureSession(undefined, opts.hosts);
     const own = new Set([...opts.write, this.tempDir]);
     const override: Partial<SandboxRuntimeConfig> =
       process.platform === 'win32'
@@ -368,6 +368,17 @@ export class Fence {
       { commandId: randomUUID(), commandText: `host ${opts.app}` },
     );
     return { argv: wrapped, env: { ...process.env, ...env } };
+  }
+
+  /** Folders that are gone from the session's sets: the next stamp
+   *  writes them again when a start names them. */
+  forget(dirs: string[]): void {
+    for (const dir of dirs) {
+      if (!this.session.read.delete(dir) && !this.session.write.delete(dir)) continue;
+      this.session.write.delete(dir);
+      this.cwds.delete(dir);
+      this.dirty = true;
+    }
   }
 
   /** A card approval widens what one app's consented runs may write and

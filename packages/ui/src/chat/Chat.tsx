@@ -70,6 +70,8 @@ export interface ChatProps {
   composerLeading?: ReactNode;
   /** What sits above the transcript, such as the strip of children. */
   top?: ReactNode;
+  /** Chips drawn over the composer: an agent's proposals for the turn. */
+  chips?: ReactNode;
   /** The opening screen's headline. */
   greeting: string;
 }
@@ -539,6 +541,7 @@ export function Chat(props: ChatProps) {
                   </span>
                 </div>
               )}
+              {props.chips && <div className="hs-chat-chips">{props.chips}</div>}
               <div style={{ pointerEvents: 'auto' }}>
                 <Composer
                   draft={props.draft}

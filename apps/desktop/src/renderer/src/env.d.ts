@@ -3,6 +3,7 @@
 /** The daemon as the main process reports it. */
 type DaemonState = import('../../main/daemon.ts').DaemonState;
 type StreamOpened = import('../../main/daemon.ts').StreamOpened;
+type ThemeInstall = import('../../main/theme-install.ts').ThemeInstall;
 
 /** One frame of a streamed answer relayed from the main process. */
 type StreamFrame = import('../../preload/index.ts').StreamFrame;
@@ -90,6 +91,8 @@ interface Window {
     notify(title: string, body: string): void;
     pickFolder(): Promise<string | null>;
     pickFiles(): Promise<string[]>;
+    oauthLoopback(): Promise<string>;
+    oauthCallback(): Promise<{ code?: string; state?: string; iss?: string } | null>;
     serverStatus(): Promise<{
       conflict: string | null;
       stopped: { exitCode: number | null; lastLine: string } | null;
@@ -111,6 +114,7 @@ interface Window {
     readTheme(folder: string): ThemeData | null;
     listThemes(): ThemeData[];
     userThemes(): string[];
+    installTheme(entry: ThemeInstall): Promise<void>;
     deleteTheme(folder: string): void;
     onThemesChanged(fn: () => void): () => void;
     onOpenUrl(fn: (url: string) => void): () => void;

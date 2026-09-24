@@ -25,6 +25,19 @@ export function irohWorkerPath(): string {
   return join(dirname(hostScriptPath()), 'iroh-endpoint.cjs');
 }
 
+/** The connector host, beside the app host. */
+export function connectorHostPath(): string {
+  return join(dirname(hostScriptPath()), 'connector-host.cjs');
+}
+
+/** The seed catalogue this build ships: `data/registry.json` beside the
+ *  bundle, `apps/hearthp/data/registry.json` in the workspace. */
+export function seedRegistryPath(): string {
+  return bundled
+    ? join(dirname(here), 'data', 'registry.json')
+    : join(dirname(here), '..', '..', 'data', 'registry.json');
+}
+
 /** The design system's build, served to realms: `ui/` beside the bundle,
  *  `packages/ui/dist` in the workspace. */
 export function uiDistDir(): string {

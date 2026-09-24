@@ -23,6 +23,7 @@ await build({
   target: 'node22',
   format: 'esm',
   external: [
+    '@modelcontextprotocol/sdk',
     'esbuild',
     '@napi-rs/keyring',
     '@anthropic-ai/sandbox-runtime',
@@ -41,7 +42,9 @@ await build({
 // `ui/` beside it.
 const dist = fileURLToPath(new URL('dist/', import.meta.url));
 mkdirSync(`${dist}host`, { recursive: true });
-for (const name of ['app-host.cjs', 'iroh-endpoint.cjs']) {
+mkdirSync(`${dist}data`, { recursive: true });
+cpSync(fileURLToPath(new URL('data/registry.json', import.meta.url)), `${dist}data/registry.json`);
+for (const name of ['app-host.cjs', 'connector-host.cjs', 'iroh-endpoint.cjs']) {
   cpSync(fileURLToPath(new URL(`host/${name}`, import.meta.url)), `${dist}host/${name}`);
 }
 cpSync(fileURLToPath(new URL('../../packages/ui/dist/', import.meta.url)), `${dist}ui`, {

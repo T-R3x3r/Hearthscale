@@ -6,7 +6,14 @@ import type { ReactNode } from 'react';
 import { UiIcon } from '@hearthscale/ui';
 
 export type CorePageId =
-  'general' | 'appearance' | 'keys' | 'providers' | 'permissions' | 'memory' | 'skills';
+  | 'general'
+  | 'appearance'
+  | 'keys'
+  | 'providers'
+  | 'permissions'
+  | 'connectors'
+  | 'memory'
+  | 'skills';
 
 export const CORE_PAGES: { id: CorePageId; name: string; icon: ReactNode; group: string }[] = [
   { id: 'general', name: 'General', icon: <UiIcon name="general" />, group: 'General' },
@@ -17,6 +24,12 @@ export const CORE_PAGES: { id: CorePageId; name: string; icon: ReactNode; group:
     id: 'permissions',
     name: 'Permissions',
     icon: <UiIcon name="permissions" />,
+    group: 'Platform',
+  },
+  {
+    id: 'connectors',
+    name: 'Connectors',
+    icon: <UiIcon name="connectors" />,
     group: 'Platform',
   },
   { id: 'memory', name: 'Memory', icon: <UiIcon name="memory" />, group: 'Platform' },
@@ -30,8 +43,22 @@ export function appOfPage(page: string): string | null {
   return page.startsWith('app:') ? page.slice(4) : null;
 }
 
+/** The page id of one connector's own page, under Connectors. */
+export const connectorPage = (id: string) => `connector:${id}`;
+
+export function connectorOfPage(page: string): string | null {
+  return page.startsWith('connector:') ? page.slice(10) : null;
+}
+
+/** The nav row a page sits under: a connector's own page under Connectors. */
+export function navPage(page: string): string {
+  return connectorOfPage(page) !== null ? 'connectors' : page;
+}
+
 export function pageName(page: string, apps: { id: string; name: string }[]): string {
   const app = appOfPage(page);
   if (app !== null) return apps.find((a) => a.id === app)?.name ?? app;
+  const connector = connectorOfPage(page);
+  if (connector !== null) return connector;
   return CORE_PAGES.find((p) => p.id === page)?.name ?? '';
 }

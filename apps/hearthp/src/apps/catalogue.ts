@@ -204,7 +204,21 @@ export class AppCatalogue {
 
   /** Whether an id is a dev-link. */
   isDev(id: string): boolean {
-    return this.held.get(id)?.dev !== null;
+    return (this.held.get(id)?.dev ?? null) !== null;
+  }
+
+  /** An install put a folder in place: it is read at once, and enabled
+   *  when the store showed every fact before the press and nothing on it
+   *  needs a review. An install accepted from a suggestion showed no
+   *  facts, so it stays found until its enable card is answered. */
+  async adopt(id: string, by: PrincipalRef, enable: boolean): Promise<void> {
+    await this.scanOne(id, join(this.options.appsDir, id), null);
+    const held = this.held.get(id);
+    if (enable && held && !held.error && !held.review && !held.enabled) {
+      await this.enable(id, by);
+      return;
+    }
+    this.emitChanged(id);
   }
 
   /** Enabling accepts the consent facts as the card showed them; accepting

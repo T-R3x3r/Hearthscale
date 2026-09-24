@@ -52,6 +52,7 @@ import {
   ShellConfirm,
   SideNarrowGlyph,
   SideWideGlyph,
+  SuggestionChip,
   Tip,
   TrashGlyph,
   UiIcon,
@@ -73,8 +74,9 @@ import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
 import { DocsNav } from './docs/DocsNav.tsx';
 import { DocsView } from './docs/DocsView.tsx';
+import { MarketView } from './market/MarketView.tsx';
 import { fetchManifest, type DocsManifest } from './docs/manifest.ts';
-import { helpTarget, type DocsTarget } from './docs/targets.ts';
+import { helpTarget, marketHelp, type DocsTarget } from './docs/targets.ts';
 import {
   bindingOf,
   comboFromEvent,
@@ -222,6 +224,14 @@ export function Shell() {
   } | null>(null);
   /** The documentation on screen, over whatever was there. */
   const [docs, setDocs] = useState<DocsTarget | null>(null);
+  /** The Marketplace mode: the browse screen, or one entry's page. */
+  const [market, setMarket] = useState<{ id: string | null } | null>(null);
+  /** The catalogue entries agents proposed, by session, until one is
+   *  installed or let go, and what an accepted proposal's install says. */
+  const [suggestions, setSuggestions] = useState<Record<string, { entry: string; name: string }[]>>(
+    {},
+  );
+  const [suggestionNote, setSuggestionNote] = useState<Record<string, string>>({});
   const [docsQuery, setDocsQuery] = useState('');
   const [manifest, setManifest] = useState<DocsManifest | 'failed' | null>(null);
   const lastSettingsPage = useRef('general');
@@ -355,6 +365,16 @@ export function Shell() {
             break;
           case 'notify':
             window.hearthscale.notify(event.title, event.body);
+            break;
+          case 'suggestion':
+            setSuggestions((m) => {
+              const held = m[event.session] ?? [];
+              if (held.some((s) => s.entry === event.entry)) return m;
+              return { ...m, [event.session]: [...held, { entry: event.entry, name: event.name }] };
+            });
+            break;
+          case 'market.install':
+            if (event.phase === 'installed') dropSuggestion(event.id);
             break;
           case 'ask.changed':
             void refreshAsks().catch(() => {});
@@ -513,6 +533,7 @@ export function Shell() {
   // body its pages. The gear reopens the page last visited.
   const openSettings = (page?: string) => {
     if (page) lastSettingsPage.current = page;
+    setMarket(null);
     setSettings({ page: lastSettingsPage.current, query: '', reveal: null });
   };
   const closeSettings = () => setSettings(null);
@@ -524,6 +545,45 @@ export function Shell() {
     setCollapsed(false);
   };
   const closeDocs = () => setDocs(null);
+  // The Marketplace is a mode of the window like the documentation, with
+  // the ordinary sidebar standing and nothing in it marked: what was open
+  // stays remembered, and picking any app or session there ends the mode.
+  const openMarket = (id: string | null = null) => {
+    setDocs(null);
+    setSettings(null);
+    setMarket({ id });
+  };
+  const closeMarket = () => setMarket(null);
+  // A theme installed from the catalogue follows the version the catalogue
+  // lists, at start and every six hours: a theme has no facts to consent
+  // to, so a differing version is put in place silently. The daemon
+  // refreshes the catalogue only for what it installed, so the check reads
+  // it afresh.
+  useEffect(() => {
+    const check = () =>
+      void client.market
+        .refresh()
+        .then(() => client.market.list())
+        .then(async (listing) => {
+          const mine = window.hearthscale.userThemes();
+          for (const entry of listing.entries) {
+            if (entry.kind !== 'theme' || !mine.includes(entry.id)) continue;
+            const held = window.hearthscale.readTheme(entry.id);
+            if (!held || held.manifest.version === entry.version) continue;
+            await window.hearthscale.installTheme({
+              id: entry.id,
+              version: entry.version,
+              url: entry.url,
+              sha256: entry.sha256,
+              bytes: entry.bytes,
+            });
+          }
+        })
+        .catch(() => {});
+    check();
+    const timer = setInterval(check, 6 * 60 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, []);
   const readManifest = () => {
     setManifest(null);
     fetchManifest().then(setManifest, () => setManifest('failed'));
@@ -913,6 +973,7 @@ export function Shell() {
   };
 
   const openApp = (appId: string) => {
+    setMarket(null);
     setSelAppId(appId);
     setPendingProject(null);
     setOpenLists((m) => ({ ...m, [appId]: true }));
@@ -924,6 +985,7 @@ export function Shell() {
   // Starting a session is an intent, not a record: nothing is written
   // until the first message, so an abandoned one leaves no trace.
   const newSession = (appId: string, project: string | null = null) => {
+    setMarket(null);
     setSelAppId(appId);
     setSelSession(null);
     setPendingProject(project);
@@ -942,17 +1004,49 @@ export function Shell() {
 
   // A prompt handed in from outside the conversation, a
   // `hearthscale://prompt?text=…` link from elsewhere on the machine or
-  // the documentation's Ask, starts a session in the open app, else the
-  // first one, with the text as its draft, over any mode that was on
-  // screen.
-  const openPrompt = useRef<(text: string) => void>(() => {});
-  openPrompt.current = (text) => {
-    const app = selAppId ?? shellApps[0]?.id;
+  // the documentation's Ask, starts a session in the named app, else the
+  // open one, else the first, with the text as its draft, over any mode
+  // that was on screen.
+  const openPrompt = useRef<(text: string, app?: string) => void>(() => {});
+  openPrompt.current = (text, named) => {
+    const app = named ?? selAppId ?? shellApps[0]?.id;
     if (!app) return;
     setDocs(null);
     setSettings(null);
     newSession(app);
     setMemory((m) => ({ ...m, [`new:${app}`]: { ...(m[`new:${app}`] ?? {}), draft: text } }));
+  };
+  /** The installed apps a documentation page can be asked about. */
+  const askIn = apps.flatMap((a) =>
+    a.state === 'enabled' &&
+    a.available &&
+    a.manifest.agent &&
+    a.manifest.contributes?.main?.kind === 'chat'
+      ? [{ id: a.id, name: a.manifest.contributes.main.title ?? a.manifest.name }]
+      : [],
+  );
+  const dropSuggestion = (entry: string) =>
+    setSuggestions((m) =>
+      Object.fromEntries(
+        Object.entries(m).map(([k, v]) => [k, v.filter((s) => s.entry !== entry)]),
+      ),
+    );
+  /** Accepting a proposal installs the entry; an installed app opens on
+   *  its enable card, a plugin on its settings page. */
+  const acceptSuggestion = async (entry: string) => {
+    setSuggestionNote((m) => ({ ...m, [entry]: 'Installing…' }));
+    try {
+      await client.market.install(entry, [], false);
+      const list = await client.apps.list();
+      setApps(list);
+      const installed = list.find((a) => a.id === entry);
+      if (installed?.manifest.contributes?.main) openApp(entry);
+      else if (installed) openSettings(appPage(entry));
+      dropSuggestion(entry);
+      setSuggestionNote((m) => dropKey(m, entry));
+    } catch (e) {
+      setSuggestionNote((m) => ({ ...m, [entry]: e instanceof Error ? e.message : String(e) }));
+    }
   };
   useEffect(
     () =>
@@ -966,6 +1060,8 @@ export function Shell() {
         const text = url.searchParams.get('text');
         if (url.protocol === 'hearthscale:' && url.host === 'prompt' && text)
           openPrompt.current(text);
+        const id = url.searchParams.get('id');
+        if (url.protocol === 'hearthscale:' && url.host === 'install' && id) openMarket(id);
       }),
     [],
   );
@@ -1030,7 +1126,7 @@ export function Shell() {
         <div className="hs-frame-grain" />
 
         <TitleBar
-          onHelp={() => openDocs(helpTarget(settings?.page ?? null))}
+          onHelp={() => openDocs(market ? marketHelp() : helpTarget(settings?.page ?? null))}
           settingsOpen={settings !== null}
           onSettings={() => {
             setDocs(null);
@@ -1089,10 +1185,11 @@ export function Shell() {
             ) : (
               <Sidebar
                 collapsed={collapsed}
+                onMarketplace={() => openMarket()}
                 apps={shellApps}
                 sessions={sessions}
-                selectedSession={selSession}
-                selected={selected}
+                selectedSession={market ? null : selSession}
+                selected={market ? new Set<string>() : selected}
                 onSessionClick={clickSession}
                 onSelectRow={selectOnly}
                 onDragging={setSdrag}
@@ -1109,7 +1206,7 @@ export function Shell() {
                 }}
                 onRenameCancel={() => setRenaming(null)}
                 onPin={(id, pinned) => void client.sessions.patch(id, { pinned })}
-                selectedApp={selAppId}
+                selectedApp={market ? null : selAppId}
                 openLists={openLists}
                 menuSession={menuSession}
                 onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
@@ -1166,8 +1263,20 @@ export function Shell() {
                     onToggleCollapsed={() => setCollapsed((c) => !c)}
                     onPage={(slug, hash) => setDocs({ slug, hash })}
                     onExternal={(url) => void window.hearthscale.openExternal(url)}
-                    onAsk={(text) => openPrompt.current(text)}
+                    askIn={askIn}
+                    onAsk={(app, text) => openPrompt.current(text, app)}
                     onClose={closeDocs}
+                  />
+                ) : market ? (
+                  <MarketView
+                    apps={apps}
+                    openId={market.id}
+                    onOpen={(id) => setMarket({ id })}
+                    collapsed={collapsed}
+                    onToggleCollapsed={() => setCollapsed((c) => !c)}
+                    onExternal={(url) => void window.hearthscale.openExternal(url)}
+                    onSettings={(page) => openSettings(page)}
+                    onClose={closeMarket}
                   />
                 ) : settings ? (
                   <SettingsView
@@ -1175,6 +1284,7 @@ export function Shell() {
                     query={settings.query}
                     apps={apps}
                     onAppsChanged={() => void refreshApps()}
+                    onMarket={(id) => openMarket(id)}
                     reveal={settings.reveal}
                     hits={settingsHits}
                     collapsed={collapsed}
@@ -1321,6 +1431,20 @@ export function Shell() {
                                 onOpen={(id) => void openChild(id)}
                               />
                             }
+                            chips={(selSession ? (suggestions[selSession] ?? []) : []).map((s) => (
+                              <SuggestionChip
+                                key={s.entry}
+                                name={s.name}
+                                busy={suggestionNote[s.entry] === 'Installing…'}
+                                note={
+                                  suggestionNote[s.entry] === 'Installing…'
+                                    ? undefined
+                                    : suggestionNote[s.entry]
+                                }
+                                onInstall={() => void acceptSuggestion(s.entry)}
+                                onDismiss={() => dropSuggestion(s.entry)}
+                              />
+                            ))}
                             source={source}
                             ensureSession={ensureSession}
                             draft={mem.draft ?? ''}

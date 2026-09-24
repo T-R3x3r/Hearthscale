@@ -107,6 +107,13 @@ const FIXED: SettingsHit[] = [
     keywords: 'font typography',
   },
   {
+    id: 'install',
+    page: 'connectors',
+    title: 'Install a connector',
+    sub: 'An MCP server by address, or a folder on this computer',
+    keywords: 'mcp server http stdio folder tools',
+  },
+  {
     id: 'memory-switch',
     page: 'memory',
     title: 'Memory',

@@ -12,6 +12,7 @@ import type {
   AccountState,
   AppRecord,
   CatalogModel,
+  MarketEntry,
   ModelCatalog,
   SandboxReport,
 } from '@hearthscale/contract';
@@ -23,6 +24,7 @@ import {
   LockClosedGlyph,
   Mark,
   MarketGlyph,
+  MarketMark,
   NetworkGlyph,
   PersonGlyph,
   PlugGlyph,
@@ -328,6 +330,33 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   const [at, setAt] = useState<number | null>(null);
   const [showModels, setShowModels] = useState(false);
   const pulling = usePulls();
+  /** The catalogue's entries marked for a first run, and which of them
+   *  this computer already holds. */
+  const [offered, setOffered] = useState<MarketEntry[]>([]);
+  const [held, setHeld] = useState<Set<string>>(new Set());
+  const [installing, setInstalling] = useState<Record<string, string>>({});
+  const readOffers = useCallback(() => {
+    void client.market
+      .list()
+      .then((listing) =>
+        setOffered(
+          listing.entries.filter((e) => e.kind !== 'theme' && e.recommendedAtFirstRun === true),
+        ),
+      )
+      .catch(() => {});
+    void Promise.all([client.apps.list(), client.connectors.list()])
+      .then(([apps, connectors]) =>
+        setHeld(new Set([...apps.map((a) => a.id), ...connectors.map((c) => c.config.id)])),
+      )
+      .catch(() => {});
+  }, []);
+  useEffect(readOffers, [readOffers]);
+  const installOffer = (id: string) => {
+    setInstalling((m) => ({ ...m, [id]: 'Installing…' }));
+    void client.market.install(id).catch((e: unknown) => {
+      setInstalling((m) => ({ ...m, [id]: words(e) }));
+    });
+  };
 
   const readSandbox = useCallback(() => {
     void client
@@ -373,8 +402,19 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     () =>
       subscribe((event) => {
         if (event.type === 'model.residency' && event.state !== 'downloading') readLibrary();
+        if (event.type === 'app.changed' || event.type === 'connector.changed') readOffers();
+        if (event.type === 'market.install') {
+          setInstalling((m) => {
+            const next = { ...m };
+            if (event.phase === 'installed') delete next[event.id];
+            else if (event.phase === 'failed')
+              next[event.id] = event.error ?? 'The install failed.';
+            return next;
+          });
+          if (event.phase === 'installed') readOffers();
+        }
       }),
-    [subscribe, readLibrary],
+    [subscribe, readLibrary, readOffers],
   );
 
   const linked = account?.linked === true;
@@ -655,6 +695,26 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     rowLayout: 'open',
     scrollable: false,
     done: false,
+    ...(offered.length > 0 && {
+      body: (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0 0' }}>
+          {offered.map((entry) => (
+            <GlassRow
+              key={entry.id}
+              icon={<MarketMark entry={entry} size={20} />}
+              label={
+                held.has(entry.id) ? entry.name : (installing[entry.id] ?? `Install ${entry.name}`)
+              }
+              settled={held.has(entry.id)}
+              settledLabel="Installed"
+              onPress={
+                installing[entry.id] === undefined ? () => installOffer(entry.id) : undefined
+              }
+            />
+          ))}
+        </div>
+      ),
+    }),
     rows: [
       {
         icon: <MarketGlyph size={24} />,
