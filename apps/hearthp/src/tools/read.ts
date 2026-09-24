@@ -63,7 +63,9 @@ async function readBytes(
   // A file that ends with a newline has no empty last line.
   if (lines.length > 1 && lines.at(-1) === '') lines.pop();
   const offset = numberArg(args, 'offset');
-  const limit = numberArg(args, 'limit');
+  // A limit of zero or less is a model's word for the whole file.
+  const stated = numberArg(args, 'limit');
+  const limit = stated !== undefined && stated > 0 ? stated : undefined;
   const start = offset ? Math.max(0, Math.floor(offset) - 1) : 0;
   if (start >= lines.length) {
     throw new Error(`offset ${offset} is beyond the end of the file (${lines.length} lines)`);
@@ -89,40 +91,48 @@ async function readBytes(
   return out;
 }
 
+/** The root word that names an attachment instead of a folder: the
+ *  runtime's tool-call grammar needs both fields required, so an
+ *  attachment is read through the same two fields. */
+const ASSET_ROOT = 'asset';
+
 export const readTool: CoreTool = {
   definition: {
     name: 'read',
     description:
-      'Reads a file as numbered lines (N|text), or lists a folder, or reads an attachment by its asset id. Output stops at a cap and says how to continue with offset; a PDF is read page by page with pages="3-5". Use find or grep to locate a file first.',
+      'Reads a file as numbered lines (N|text), or lists a folder, or reads an attachment (root "asset", path its asset id). Output stops at a cap and says how to continue with offset; a PDF is read page by page with pages="3-5". Use find or grep to locate a file first.',
     parameters: {
       type: 'object',
       properties: {
-        root: { type: 'string', description: 'The root handle the path is inside' },
-        path: { type: 'string', description: 'The path inside the root; "" for the root itself' },
-        asset: {
+        root: {
           type: 'string',
-          description: 'An attachment’s asset id, instead of root and path',
+          description: 'The root handle the path is inside, or "asset" for an attachment',
+        },
+        path: {
+          type: 'string',
+          description:
+            'The path inside the root ("" for the root itself), or the attachment’s asset id',
         },
         offset: { type: 'number', description: 'The first line to read (1-based)' },
         limit: { type: 'number', description: 'How many lines to read' },
         pages: { type: 'string', description: 'For a PDF: a page or a range, such as "2-4"' },
       },
-      required: [],
+      required: ['root', 'path'],
     },
   },
   mutating: false,
   outbound: false,
   target: (args, roots) =>
-    typeof args.asset === 'string' && args.asset
+    args.root === ASSET_ROOT
       ? null
       : resolveIn(roots, stringArg(args, 'root'), stringArg(args, 'path', false)),
   async body(args, run) {
     const cap = outputCap(run.contextTokens);
-    if (typeof args.asset === 'string' && args.asset) {
-      const held = await run.readAsset(args.asset);
-      if (!held)
-        throw new Error(`this session holds no attachment with the asset id ${args.asset}`);
-      return text(await readBytes(held.bytes, held.name ?? args.asset, args, cap));
+    if (args.root === ASSET_ROOT) {
+      const id = stringArg(args, 'path');
+      const held = await run.readAsset(id);
+      if (!held) throw new Error(`this session holds no attachment with the asset id ${id}`);
+      return text(await readBytes(held.bytes, held.name ?? id, args, cap));
     }
     const resolved = resolveForBody(
       run.roots,

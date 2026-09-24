@@ -922,6 +922,7 @@ export function Shell() {
       leaf: (id, to, expectedLeaf) => client.sessions.leaf(id, { to, expectedLeaf }),
       assetUrl: (asset) => `hs-asset://${asset}/`,
       describe: (session, asset) => client.assets.describe(asset, session),
+      pin: (session, entry, pinned) => client.sessions.pin(session, entry, pinned),
     }),
     [subscribeTurn],
   );
@@ -1236,7 +1237,19 @@ export function Shell() {
           </PlatformEvents.Provider>
         </div>
 
-        {harness && <HarnessView view={harness} onClose={() => setHarness(null)} />}
+        {harness && (
+          <HarnessView
+            view={harness}
+            onClose={() => setHarness(null)}
+            {...(selSession && {
+              onSummarise: (focus: string) => {
+                const id = selSession;
+                setHarness(null);
+                void client.sessions.compact(id, focus || undefined).catch(() => {});
+              },
+            })}
+          />
+        )}
 
         {deleting && (
           <ShellConfirm

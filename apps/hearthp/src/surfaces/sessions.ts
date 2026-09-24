@@ -232,6 +232,43 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     return c.json({ [outcome]: true }, 202);
   });
 
+  // A fold now, on the person's request, with an optional focus for the
+  // summariser; the fold or its failure arrives as an entry.
+  app.post('/:id/compact', async (c) => {
+    const id = c.req.param('id');
+    own(c, id);
+    const body = (await c.req.json().catch(() => ({}))) as { focus?: unknown };
+    if (body.focus !== undefined && typeof body.focus !== 'string')
+      throw new Refusal('invalid', 'focus is text');
+    const focus = typeof body.focus === 'string' ? body.focus.slice(0, 500) : undefined;
+    const refusal = await turns.compact(id, focus, c.req.raw.signal);
+    if (refusal === 'turn-running') throw new Refusal('turn-running', 'a turn is running');
+    if (refusal) throw new Refusal('refused', refusal);
+    bus.emit({ type: 'session.changed', session: id });
+    return c.json({ compacted: true });
+  });
+
+  // A pin is the person's act: a pinned message survives every fold.
+  app.post('/:id/pin', async (c) => {
+    surfaceOnly(c);
+    const id = c.req.param('id');
+    own(c, id);
+    const body = (await c.req.json().catch(() => ({}))) as { entry?: unknown; pinned?: unknown };
+    if (typeof body.entry !== 'string' || typeof body.pinned !== 'boolean')
+      throw new Refusal('invalid', 'entry is an id and pinned is true or false');
+    if (!(await store.entryExists(id, body.entry))) throw new Refusal('not-found', 'no such entry');
+    emitEntry(
+      await store.append(
+        id,
+        body.pinned
+          ? { type: 'pin.set', entry: body.entry }
+          : { type: 'pin.cleared', entry: body.entry },
+        { by: c.get('caller').principal, origin: 'user' },
+      ),
+    );
+    return c.json({ pinned: body.pinned });
+  });
+
   // The prompt as the next turn will send it: every layer's text and
   // cost, the tool costs, the prefix hash and the context estimate.
   app.get('/:id/harness', async (c) => {

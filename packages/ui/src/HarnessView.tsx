@@ -6,17 +6,21 @@
  */
 import { useState } from 'react';
 import type { HarnessView as HarnessData } from '@hearthscale/contract';
+import { SettingsButton } from './settings.js';
 
 export interface HarnessViewProps {
   view: HarnessData;
   onClose: () => void;
+  /** Folds the history now, with the focus the person typed. */
+  onSummarise?: (focus: string) => void;
 }
 
 const num = (n: number) => n.toLocaleString('en-GB');
 
 /** @category Chat */
-export function HarnessView({ view, onClose }: HarnessViewProps) {
+export function HarnessView({ view, onClose, onSummarise }: HarnessViewProps) {
   const [open, setOpen] = useState<string | null>(null);
+  const [focus, setFocus] = useState('');
   const prefix = view.layers.reduce((sum, l) => sum + l.tokens, 0);
   const tools = view.tools.reduce((sum, t) => sum + t.tokens, 0);
   const row = (label: string, value: string) => (
@@ -46,11 +50,30 @@ export function HarnessView({ view, onClose }: HarnessViewProps) {
           {row('Reply reserve', `${num(view.estimate.reserve)} tokens`)}
           {row('Usable for history', `${num(view.estimate.usable)} tokens`)}
           {row(
+            'Compaction',
+            `old output cleared past ${num(view.estimate.tier1)} tokens, folded past ${num(view.estimate.fold)}`,
+          )}
+          {row(
             'Spent this session',
             `${num(view.spent.tokens)} tokens in ${num(view.spent.rounds)} requests`,
           )}
           {row('Prefix hash', view.prefixHash.slice(0, 16))}
         </div>
+        {onSummarise && (
+          <div
+            className="hs-harness-summarise"
+            style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+          >
+            <input
+              className="hs-in"
+              style={{ flex: 1 }}
+              placeholder="What the summary must keep (optional)"
+              value={focus}
+              onChange={(e) => setFocus(e.target.value)}
+            />
+            <SettingsButton label="Summarise now" onClick={() => onSummarise(focus.trim())} />
+          </div>
+        )}
         <div className="hs-harness-layers">
           {view.layers.map((layer) => (
             <div key={layer.name} className="hs-harness-layer">

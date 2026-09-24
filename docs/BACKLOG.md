@@ -173,3 +173,11 @@ it is missing. Nothing here is scheduled.
   idle deadline aborts it; a 27B ternary vision card's load outlasts it on
   this machine, so the turn ends with "the inference machine stopped
   responding" before the first token.
+- **An optional string property in a tool schema breaks the runtime's
+  tool-call JSON.** The Server's llama.cpp build (prism b10709) samples a
+  curly or single quote in place of the closing quote of an optional
+  string property when another property follows it, so the call's
+  arguments do not parse; required strings and optional numbers are fine.
+  The core tools keep their string fields required or last for that
+  reason; an app's own tool with an optional string before other fields
+  hits it.

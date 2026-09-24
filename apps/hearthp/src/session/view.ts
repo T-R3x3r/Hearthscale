@@ -39,6 +39,9 @@ export interface ViewOptions {
   /** Whether the card reads image parts. */
   vision: boolean;
   descriptions: Map<string, Described>;
+  /** The fold's summary, sent first as derived and untrusted text, or
+   *  null while nothing is folded. */
+  summary: string | null;
 }
 
 /** The words a picture becomes for a model that does not get its pixels. */
@@ -66,6 +69,13 @@ export function messagesOf(path: Entry[], turnBlock: string, options: ViewOption
   for (const entry of path) if (entry.type === 'tool.result') results.set(entry.callId, entry);
   const userTurns = path.filter((e) => e.type === 'user.message').length;
   let userSeen = 0;
+  if (options.summary) {
+    messages.push({
+      role: 'user',
+      content: `Earlier messages of this conversation were summarised to fit the window:
+${fenced('summary of earlier messages', options.summary)}`,
+    });
+  }
   for (const entry of path) {
     switch (entry.type) {
       case 'user.message': {
@@ -85,7 +95,7 @@ export function messagesOf(path: Entry[], turnBlock: string, options: ViewOption
           } else {
             parts.push({
               type: 'text',
-              text: `[attachment "${p.name}" (${p.mediaType}), asset ${p.asset}: read it with read { asset: "${p.asset}" }]`,
+              text: `[attachment "${p.name}" (${p.mediaType}), asset ${p.asset}: read it with read { root: "asset", path: "${p.asset}" }]`,
             });
           }
         }

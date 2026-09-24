@@ -104,6 +104,7 @@ export const CHAT_ICON_NAMES = [
   'terminal',
   'wrench',
   'x',
+  'compact',
 ] as const;
 
 export type ChatIconRole = (typeof CHAT_ICON_NAMES)[number];

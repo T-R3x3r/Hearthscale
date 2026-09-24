@@ -25,6 +25,8 @@ import { Sequence } from './seq.ts';
 type Created = Extract<Entry, { type: 'session.created' }>;
 type Definition = Extract<Entry, { type: 'session.definition' }>;
 export type Described = Extract<Entry, { type: 'asset.described' }>;
+export type Folded = Extract<Entry, { type: 'compaction.folded' }>;
+export type Cleared = Extract<Entry, { type: 'compaction.cleared' }>;
 
 /** One session as the store holds it in memory. */
 export interface Loaded {
@@ -51,6 +53,11 @@ export interface Loaded {
   readPaths: Set<string>;
   /** The newest description of each image, by asset id. */
   descriptions: Map<string, Described>;
+  /** The newest fold and the newest clearing watermark. */
+  fold: Folded | null;
+  cleared: Cleared | null;
+  /** The entries a person pinned. */
+  pins: Set<string>;
 }
 
 /** What the store remembers about a session for the process's life,
@@ -404,6 +411,9 @@ function buildState(entries: Entry[], bytes: number): Loaded {
     roots: [],
     readPaths: new Set(),
     descriptions: new Map(),
+    fold: null,
+    cleared: null,
+    pins: new Set(),
   };
   for (const entry of entries) {
     state.entries.push(entry);
@@ -477,6 +487,19 @@ function applyEntry(state: Loaded, entry: Entry): void {
     case 'asset.described':
       state.descriptions.set(entry.asset, entry);
       if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
+      break;
+    case 'compaction.folded':
+      state.fold = entry;
+      if (entry.usage) state.spent.tokens += entry.usage.input + entry.usage.output;
+      break;
+    case 'compaction.cleared':
+      state.cleared = entry;
+      break;
+    case 'pin.set':
+      state.pins.add(entry.entry);
+      break;
+    case 'pin.cleared':
+      state.pins.delete(entry.entry);
       break;
     case 'user.message': {
       if (!state.preview) {

@@ -36,6 +36,8 @@ export interface UserRow {
   at: string;
   text: string;
   attachments: RowAsset[];
+  /** A pinned message survives every fold. */
+  pinned: boolean;
 }
 
 export interface AgentRow {
@@ -64,7 +66,14 @@ export interface ToolRow {
   name: string;
   /** JSON-encoded, as the model emitted them. */
   arguments: string;
-  result?: { text: string; isError: boolean; outcome: ToolOutcome; assets: RowAsset[] };
+  result?: {
+    text: string;
+    isError: boolean;
+    outcome: ToolOutcome;
+    assets: RowAsset[];
+    /** Compaction cleared this output from the model's view. */
+    cleared?: true;
+  };
   decision?: { decision: 'run' | 'refused'; decidedBy: DecisionBy; reason?: string };
   /** A card is open for this call. */
   waiting: boolean;
@@ -72,7 +81,51 @@ export interface ToolRow {
   settled: boolean;
 }
 
-export type Row = UserRow | AgentRow | ToolRow;
+/** A fold: earlier messages were summarised to fit the window. */
+export interface FoldRow {
+  kind: 'fold';
+  id: string;
+  at: string;
+  summary: string;
+  model: string;
+  provider: string;
+  location: 'local' | 'lan' | 'cloud';
+  tokensBefore: number;
+  tokensAfter: number;
+}
+
+export interface FoldFailedRow {
+  kind: 'fold-failed';
+  id: string;
+  at: string;
+  reason: string;
+  model: string;
+}
+
+export type Row = UserRow | AgentRow | ToolRow | FoldRow | FoldFailedRow;
+
+/** Tier 1 of compaction, as the daemon applies it to the model's view:
+ *  results at or before the watermark, outside the newest rounds and
+ *  longer than the floor, are one-line placeholders. */
+const CLEAR_CHARS = 1_000;
+
+function clearedResults(
+  path: Entry[],
+  cleared: Extract<Entry, { type: 'compaction.cleared' }> | null,
+): Set<string> {
+  const out = new Set<string>();
+  if (!cleared) return out;
+  const watermark = path.find((e) => e.id === cleared.watermark)?.seq ?? Number.MAX_SAFE_INTEGER;
+  const totalRounds = path.filter((e) => e.type === 'agent.message').length;
+  const keepFrom = Math.max(0, totalRounds - cleared.rounds);
+  let round = 0;
+  for (const entry of path) {
+    if (entry.type === 'agent.message') round += 1;
+    if (entry.type !== 'tool.result' || entry.seq > watermark || round >= keepFrom) continue;
+    if (resultText(entry).length > CLEAR_CHARS) out.add(entry.callId);
+  }
+  return out;
+}
 
 /** The text of a prompt: its text parts, one per line. */
 export function promptText(entry: Extract<Entry, { type: 'user.message' }>): string {
@@ -116,8 +169,55 @@ export function rowsOf(path: Entry[], all: Entry[]): Row[] {
   const finished = new Set(all.flatMap((e) => (e.type === 'turn.finished' ? [e.turn] : [])));
   const described = new Map<string, Extract<Entry, { type: 'asset.described' }>>();
   for (const entry of all) if (entry.type === 'asset.described') described.set(entry.asset, entry);
+  const pins = new Set<string>();
+  let cleared: Extract<Entry, { type: 'compaction.cleared' }> | null = null;
+  for (const entry of all) {
+    if (entry.type === 'pin.set') pins.add(entry.entry);
+    if (entry.type === 'pin.cleared') pins.delete(entry.entry);
+    if (entry.type === 'compaction.cleared') cleared = entry;
+  }
+  const clearedCalls = clearedResults(path, cleared);
+  // A fold or a failed fold is a card where the transcript stood when it
+  // was written: after the last entry of the path before it.
+  const cards = all
+    .filter((e) => e.type === 'compaction.folded' || e.type === 'compaction.failed')
+    .sort((a, b) => a.seq - b.seq);
+  const cardRow = (entry: Entry): Row | null => {
+    if (entry.type === 'compaction.folded') {
+      return {
+        kind: 'fold',
+        id: entry.id,
+        at: entry.at,
+        summary: entry.summary,
+        model: entry.model,
+        provider: entry.provider,
+        location: entry.location,
+        tokensBefore: entry.tokensBefore,
+        tokensAfter: entry.tokensAfter,
+      };
+    }
+    if (entry.type === 'compaction.failed') {
+      return {
+        kind: 'fold-failed',
+        id: entry.id,
+        at: entry.at,
+        reason: entry.reason,
+        model: entry.model,
+      };
+    }
+    return null;
+  };
+  let nextCard = 0;
+  const placeCards = (beforeSeq: number) => {
+    while (nextCard < cards.length && cards[nextCard]!.seq < beforeSeq) {
+      const row = cardRow(cards[nextCard]!);
+      if (row) rows.push(row);
+      nextCard += 1;
+    }
+  };
   let promptAt: string | null = null;
   for (const entry of path) {
+    placeCards(entry.seq);
     if (entry.type === 'user.message') {
       promptAt = entry.at;
       rows.push({
@@ -125,6 +225,7 @@ export function rowsOf(path: Entry[], all: Entry[]): Row[] {
         id: entry.id,
         parent: entry.parent,
         at: entry.at,
+        pinned: pins.has(entry.id),
         text: promptText(entry),
         attachments: entry.parts.flatMap((p) => {
           if (p.kind !== 'asset') return [];
@@ -188,9 +289,12 @@ export function rowsOf(path: Entry[], all: Entry[]): Row[] {
         arguments: call.arguments,
         ...(result && {
           result: {
-            text: resultText(result),
+            text: clearedCalls.has(call.id)
+              ? `[tool output cleared: ${resultText(result).length} chars; the model no longer sees it]`
+              : resultText(result),
             isError: result.isError,
             outcome: result.outcome,
+            ...(clearedCalls.has(call.id) && { cleared: true as const }),
             assets: result.content.flatMap((c) =>
               c.kind === 'asset'
                 ? [{ asset: c.asset, ...(c.name && { name: c.name }), mediaType: c.mediaType }]
@@ -210,6 +314,7 @@ export function rowsOf(path: Entry[], all: Entry[]): Row[] {
       });
     }
   }
+  placeCards(Number.MAX_SAFE_INTEGER);
   return rows;
 }
 

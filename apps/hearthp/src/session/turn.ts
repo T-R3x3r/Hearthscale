@@ -56,7 +56,7 @@ import { coreTools } from '../tools/index.ts';
 import type { CoreTool, ToolRun } from '../tools/types.ts';
 import type { AssetStore } from './assets.ts';
 import { EventBus } from './bus.ts';
-import { tokensOf } from './estimate.ts';
+import { Compaction, thresholdsOf, type Projection } from './compaction.ts';
 import { buildPrefix, dateFact, turnBlock, type Prefix } from './prompt.ts';
 import { rootWords, type Roots } from './roots.ts';
 import { shortId } from './store/ids.ts';
@@ -166,7 +166,13 @@ type RoundOutcome = {
   usage?: Usage;
   stop: Extract<Entry, { type: 'agent.message' }>['stop'];
   error?: string;
+  /** The runtime refused the request as larger than its window. */
+  overflow?: true;
 };
+
+/** How many overflows one turn recovers from before it ends: a clearing,
+ *  then a forced fold, then the retry itself. */
+const OVERFLOW_STEPS = 2;
 
 export class TurnRunner {
   private readonly active = new Map<string, ActiveTurn>();
@@ -176,8 +182,16 @@ export class TurnRunner {
   private readonly chains = new Map<string, Promise<unknown>>();
   private readonly waiters = new Map<string, Set<(end: TurnEnd) => void>>();
   private accepting = true;
+  private readonly compaction: Compaction;
 
-  constructor(private readonly options: TurnOptions) {}
+  constructor(private readonly options: TurnOptions) {
+    this.compaction = new Compaction({
+      store: options.store,
+      models: options.models,
+      log: options.log,
+      emitEntry: (entry) => this.emitEntry(entry),
+    });
+  }
 
   running(): string[] {
     return [...this.active.keys()];
@@ -324,16 +338,15 @@ export class TurnRunner {
     const held = await this.hold(sessionId, state, agent, card);
     const facts = this.turnFacts(state, new Date());
     const block = turnBlock(facts);
-    const path = await this.options.store.leafPath(sessionId);
-    const history = messagesOf(path, block, viewOptions(state, card)).reduce(
-      (sum, m) =>
-        sum + tokensOf(typeof m.content === 'string' ? m.content : JSON.stringify(m.content)),
-      0,
+    const t = thresholdsOf(card.contextTokens, prefixTokens(held));
+    const projection = this.compaction.project(
+      state.fold,
+      state.cleared,
+      await this.options.store.leafPath(sessionId),
+      t.usable,
     );
-    const prompt =
-      held.prefix.layers.reduce((sum, l) => sum + l.tokens, 0) +
-      held.prefix.toolCosts.reduce((sum, t) => sum + t.tokens, 0);
-    const reserve = Math.max(1024, Math.floor(card.contextTokens * 0.15));
+    const messages = messagesOf(projection.path, block, viewOptions(state, card, projection));
+    const history = this.compaction.estimate(sessionId, state, projection, messages, t.prompt);
     return {
       model: card.id,
       contextTokens: card.contextTokens,
@@ -342,7 +355,14 @@ export class TurnRunner {
       tools: held.prefix.toolCosts,
       turnBlock: block,
       prefixHash: held.prefix.hash,
-      estimate: { prompt, history, usable: card.contextTokens - reserve - prompt, reserve },
+      estimate: {
+        prompt: t.prompt,
+        history,
+        usable: t.usable,
+        reserve: t.reserve,
+        tier1: t.tier1,
+        fold: t.fold,
+      },
       spent: { ...state.spent },
       roots: held.roots,
     };
@@ -371,11 +391,7 @@ export class TurnRunner {
   ): Promise<void> {
     const { store, models, assets } = this.options;
     const path = await store.leafPath(sessionId);
-    const prompt =
-      held.prefix.layers.reduce((sum, l) => sum + l.tokens, 0) +
-      held.prefix.toolCosts.reduce((sum, t) => sum + t.tokens, 0);
-    const reserve = Math.max(1024, Math.floor(card.contextTokens * 0.15));
-    const usable = Math.max(0, card.contextTokens - reserve - prompt);
+    const usable = thresholdsOf(card.contextTokens, prefixTokens(held)).usable;
     const by: PrincipalRef = { kind: 'core' };
     for (const entry of path) {
       if (entry.type !== 'user.message') continue;
@@ -662,6 +678,10 @@ export class TurnRunner {
     const turnRead = new Set<string>();
     let stopReason: StopReason = 'end_turn';
     let recent: string[] = [];
+    let overflows = 0;
+    // A fold that failed is not tried again in the same turn: tier 1
+    // stays in force and the card stays on screen.
+    let foldFailed = false;
     try {
       for (;;) {
         if (batch && batch.length > 0) {
@@ -708,16 +728,61 @@ export class TurnRunner {
         // Roots granted mid-turn change the prefix for the next round.
         held = await this.hold(sessionId, state, agent, card);
         await this.describeImages(sessionId, state, card, held, signal, null);
-        const path = await store.leafPath(sessionId);
-        const messages = messagesOf(path, turnBlock(facts), viewOptions(state, card));
+        // The history is measured before every model call; past the first
+        // threshold old output is cleared, past the second the span that
+        // leaves the view is folded, and the view is built again.
+        const t = thresholdsOf(card.contextTokens, prefixTokens(held));
+        const block = turnBlock(facts);
+        const view = async () => {
+          const path = await store.leafPath(sessionId);
+          const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);
+          const messages = messagesOf(projection.path, block, viewOptions(state, card, projection));
+          const history = this.compaction.estimate(
+            sessionId,
+            state,
+            projection,
+            messages,
+            t.prompt,
+          );
+          return { path, messages, history };
+        };
+        let built = await view();
+        if (built.history >= t.fold && !foldFailed) {
+          foldFailed = !(await this.compaction.fold(sessionId, state, card, t, signal, {
+            history: built.history,
+          }));
+          built = await view();
+        }
+        if (await this.compaction.clearIfDue(sessionId, state, built.path, built.history, t)) {
+          built = await view();
+        }
+        if (signal.aborted) {
+          stopReason = turn.stopWith ?? 'cancelled';
+          break;
+        }
         const request = {
-          messages: [{ role: 'system' as const, content: held.prefix.system }, ...messages],
+          messages: [{ role: 'system' as const, content: held.prefix.system }, ...built.messages],
           ...(held.prefix.tools.length > 0 && { tools: held.prefix.tools }),
           ...(agent.agent.model.sampling && { sampling: agent.agent.model.sampling }),
           ...(agent.agent.model.reasoning && { reasoning: agent.agent.model.reasoning }),
         };
+        const requestLeafSeq = built.path.at(-1)?.seq ?? 0;
 
         const outcome = await this.round(sessionId, turnId, card, request, signal);
+        if (outcome.overflow && overflows < OVERFLOW_STEPS) {
+          // The runtime's window is smaller than the estimate said: first
+          // the clearing keeps only the newest round's output, then a
+          // forced fold keeps only the newest round, then the retry.
+          overflows += 1;
+          if (overflows === 1) await this.compaction.clearAt(sessionId, built.path, 1);
+          else
+            await this.compaction.fold(sessionId, state, card, t, signal, {
+              minimum: true,
+              history: built.history,
+            });
+          continue;
+        }
+        this.compaction.measured(sessionId, state, requestLeafSeq, outcome.usage);
         const toolCalls = outcome.toolCalls.map((call) => ({ ...call, id: shortId() }));
         const leaf = await store.leaf(sessionId);
         const parts: AgentPart[] = [];
@@ -1178,6 +1243,34 @@ export class TurnRunner {
     }
   }
 
+  /** Folds the session now, on a person's request, with an optional
+   *  focus for the summariser. Answers the refusal in words, or null. */
+  async compact(
+    sessionId: string,
+    focus: string | undefined,
+    signal: AbortSignal,
+  ): Promise<string | null> {
+    const { store, apps, models } = this.options;
+    const state = await store.open(sessionId);
+    if (!state) return `no session ${sessionId}`;
+    if (this.active.has(sessionId)) return 'turn-running';
+    const agent = apps.agentOf(state.created.app);
+    if (typeof agent === 'string') return agent;
+    const card = models.resolve(state.created.app, agent.agent, state.model);
+    if (typeof card === 'string') return card;
+    const held = await this.hold(sessionId, state, agent, card);
+    const t = thresholdsOf(card.contextTokens, prefixTokens(held));
+    const path = await store.leafPath(sessionId);
+    const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);
+    const messages = messagesOf(projection.path, '', viewOptions(state, card, projection));
+    const history = this.compaction.estimate(sessionId, state, projection, messages, t.prompt);
+    await this.compaction.fold(sessionId, state, card, t, signal, {
+      history,
+      ...(focus && { focus }),
+    });
+    return null;
+  }
+
   /** One reviewer turn on the utility card, or the session's own card
    *  when no utility role is set; the session's leaf path is the
    *  transcript. */
@@ -1293,6 +1386,7 @@ export class TurnRunner {
           toolCalls: [],
           stop: 'error',
           error: e instanceof Error ? e.message : String(e),
+          ...(error?.code === 'context_overflow' && { overflow: true as const }),
         };
       }
       if (!text && !reasoning && toolCalls.length === 0) {
@@ -1338,9 +1432,21 @@ export class TurnRunner {
 }
 
 /** The text of the newest reply in a session's entries. */
-/** How the model reads pictures on this card. */
-function viewOptions(state: Loaded, card: ResolvedCard): ViewOptions {
-  return { vision: card.vision === true, descriptions: state.descriptions };
+/** How the model reads pictures on this card, and the fold's summary. */
+function viewOptions(state: Loaded, card: ResolvedCard, projection: Projection): ViewOptions {
+  return {
+    vision: card.vision === true,
+    descriptions: state.descriptions,
+    summary: projection.summary,
+  };
+}
+
+/** What the prefix costs the window: every layer and every schema. */
+function prefixTokens(held: HeldPrefix): number {
+  return (
+    held.prefix.layers.reduce((sum, l) => sum + l.tokens, 0) +
+    held.prefix.toolCosts.reduce((sum, t) => sum + t.tokens, 0)
+  );
 }
 
 function lastReply(entries: Entry[]): string {

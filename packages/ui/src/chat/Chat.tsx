@@ -15,6 +15,7 @@ import {
   ChevronRightGlyph,
   CopyGlyph,
   EditGlyph,
+  PinGlyph,
   RetryGlyph,
 } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
@@ -31,6 +32,7 @@ import {
   rowsOf,
   siblingsOf,
   type AgentRow,
+  type FoldRow,
   type RowAsset,
   type ToolRow,
 } from './rows.js';
@@ -47,6 +49,8 @@ export interface ChatSource {
   assetUrl(asset: string): string;
   /** The vision model reads a picture of the session again. */
   describe(session: string, asset: string): Promise<void>;
+  /** Pins or unpins a message; a pinned message survives every fold. */
+  pin(session: string, entry: string, pinned: boolean): Promise<void>;
 }
 
 export interface ChatProps {
@@ -264,7 +268,13 @@ export function Chat(props: ChatProps) {
     if (!sessionId) return;
     const at = rows.findIndex((r) => r.id === id);
     const target = rows[at];
-    if (!target || target.kind === 'tool') return;
+    if (
+      !target ||
+      target.kind === 'tool' ||
+      target.kind === 'fold' ||
+      target.kind === 'fold-failed'
+    )
+      return;
     const hidden = rows.slice(at + 1).filter((r) => r.kind === 'user').length;
     if (hidden > 0 && !force) {
       setConfirm({ id, text, hidden });
@@ -372,6 +382,10 @@ export function Chat(props: ChatProps) {
                   onDescribe={(asset) =>
                     sessionId ? source.describe(sessionId, asset) : Promise.resolve()
                   }
+                  pinned={row.pinned}
+                  onPin={() => {
+                    if (sessionId) void source.pin(sessionId, row.id, !row.pinned).catch(() => {});
+                  }}
                   locked={running}
                   editing={editing?.id === row.id ? editing.text : null}
                   onEditChange={(text) => setEditing({ id: row.id, text })}
@@ -390,6 +404,18 @@ export function Chat(props: ChatProps) {
                         }
                       : null
                   }
+                />
+              );
+            }
+            if (row.kind === 'fold') {
+              return <FoldCard key={row.id} row={row} />;
+            }
+            if (row.kind === 'fold-failed') {
+              return (
+                <FailureCard
+                  key={row.id}
+                  label="THE SUMMARY FAILED"
+                  text={`${row.reason} (on ${row.model}). Earlier messages stay as they are.`}
                 />
               );
             }
@@ -420,6 +446,8 @@ export function Chat(props: ChatProps) {
               attachments={[]}
               assetUrl={source.assetUrl}
               onDescribe={() => Promise.resolve()}
+              pinned={false}
+              onPin={() => {}}
               locked
               editing={null}
               onEditChange={() => {}}
@@ -576,6 +604,8 @@ const UserBubble = memo(function UserBubble({
   attachments,
   assetUrl,
   onDescribe,
+  pinned,
+  onPin,
   locked,
   editing,
   onEditChange,
@@ -591,6 +621,8 @@ const UserBubble = memo(function UserBubble({
   assetUrl: (asset: string) => string;
   /** The vision model reads a picture again; the new words arrive as an entry. */
   onDescribe: (asset: string) => Promise<void>;
+  pinned: boolean;
+  onPin: () => void;
   /** No branch actions while a turn runs or the row is not yet in the log. */
   locked: boolean;
   editing: string | null;
@@ -668,10 +700,19 @@ const UserBubble = memo(function UserBubble({
               )}
             </div>
           )}
-          {text && <span className="hs-user-bubble">{text}</span>}
+          {text && (
+            <span className="hs-user-bubble" data-pinned={pinned ? 'true' : 'false'}>
+              {text}
+            </span>
+          )}
         </>
       )}
       <div className="hs-abar hs-user-actions">
+        {pinned && (
+          <span className="hs-inkdim hs-chat-action" title="Pinned: survives every fold">
+            <PinGlyph size={13} />
+          </span>
+        )}
         {pager && (
           <span className="hs-chat-pager">
             <span
@@ -695,6 +736,7 @@ const UserBubble = memo(function UserBubble({
           </span>
         )}
         {action('Copy', <CopyGlyph />, () => void navigator.clipboard.writeText(text))}
+        {id !== 'pending' && action(pinned ? 'Unpin' : 'Pin', <PinGlyph size={13} />, onPin)}
         {!locked && editing === null && action('Edit', <EditGlyph size={13} />, onEdit)}
         {!locked &&
           editing === null &&
@@ -760,15 +802,17 @@ const ToolLine = memo(function ToolLine({
         : row.settled
           ? 'no result'
           : 'running'
-      : row.result.outcome === 'unknown'
-        ? 'Interrupted; outcome unknown'
-        : row.result.outcome === 'cancelled'
-          ? 'stopped'
-          : row.result.outcome === 'skipped'
-            ? 'skipped'
-            : row.result.isError
-              ? 'failed'
-              : 'done';
+      : row.result.cleared
+        ? 'done · output cleared'
+        : row.result.outcome === 'unknown'
+          ? 'Interrupted; outcome unknown'
+          : row.result.outcome === 'cancelled'
+            ? 'stopped'
+            : row.result.outcome === 'skipped'
+              ? 'skipped'
+              : row.result.isError
+                ? 'failed'
+                : 'done';
   const live = row.waiting || (!row.result && !refused && !row.settled);
   return (
     <div className="hs-tool-row" data-turn={row.id} data-status={status.split(' ')[0]}>
@@ -918,6 +962,66 @@ function ReasoningBlock({
 }
 
 /** A failure is a fact, not a gate: glass card, the glyph carries the colour. */
+/** A fold: the card opens to the summary the model reads in place of
+ *  the earlier messages, names the model, and says when the summary was
+ *  written away from this machine. */
+function FoldCard({ row }: { row: FoldRow }) {
+  const [open, setOpen] = useState(false);
+  const where =
+    row.location === 'local'
+      ? `written on this computer by ${row.model}`
+      : `written by ${row.model}; the earlier messages left this computer for ${row.provider}`;
+  return (
+    <div
+      className="hs-fold-card"
+      data-turn={row.id}
+      style={{
+        margin: '8px 0 2px',
+        padding: '10px 14px',
+        borderRadius: 'var(--r-card)',
+        background: 'var(--hov)',
+        border: 'var(--bw) solid var(--tipline)',
+        boxShadow: 'inset 0 1px 0 var(--glossline)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 8,
+      }}
+    >
+      <div
+        className="hs-hovink hs-inkmut"
+        onClick={() => setOpen((o) => !o)}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 8,
+          cursor: 'pointer',
+          userSelect: 'none',
+        }}
+      >
+        <ChatIcon name="compact" />
+        <span style={{ flex: 1, fontSize: 'var(--fs-body)' }}>
+          Earlier messages were summarised to fit this model
+        </span>
+        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)' }}>
+          {row.tokensBefore.toLocaleString('en-GB')} → {row.tokensAfter.toLocaleString('en-GB')}{' '}
+          tokens
+        </span>
+        {open ? <ChevronDownGlyph size={11} /> : <ChevronRightGlyph size={11} />}
+      </div>
+      {open && (
+        <>
+          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)' }}>
+            The summary was {where}.
+          </span>
+          <div className="hs-fold-summary">
+            <Markdown>{row.summary}</Markdown>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function FailureCard({ label, text }: { label: string; text: string }) {
   return (
     <div

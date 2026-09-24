@@ -883,6 +883,32 @@ export type Entry = EntryBase &
         reason?: DescriptionFailure;
         usage?: Usage;
       }
+    | {
+        /** Tier 1 of compaction: from this entry on, tool results outside
+         *  the newest `rounds` rounds and longer than the clearing floor
+         *  are shown to the model as a one-line placeholder. */
+        type: 'compaction.cleared';
+        watermark: string;
+        rounds: number;
+      }
+    | {
+        /** Tier 2: the entries before `tailStart` that are not `kept`
+         *  verbatim are replaced by the summary in the model's view. */
+        type: 'compaction.folded';
+        tailStart: string;
+        summary: string;
+        sections: Record<string, string>;
+        kept: string[];
+        tokensBefore: number;
+        tokensAfter: number;
+        model: string;
+        provider: string;
+        location: ModelCard['location'];
+        usage?: Usage;
+      }
+    | { type: 'compaction.failed'; reason: string; model: string }
+    | { type: 'pin.set'; entry: string }
+    | { type: 'pin.cleared'; entry: string }
     | { type: 'budget.reached'; parent: string | null; turn: string; what: 'tokens' | 'rounds' }
     | { type: 'repair.interrupted'; parent: string | null; turn: string; calls: string[] }
     | { type: 'repair.tail'; cut: number; skipped: number }
@@ -898,8 +924,16 @@ export interface HarnessView {
   /** The block the next turn will fence on its newest message. */
   turnBlock: string;
   prefixHash: string;
-  /** The estimator's count of what the next request sends. */
-  estimate: { prompt: number; history: number; usable: number; reserve: number };
+  /** The estimator's count of what the next request sends, and where
+   *  the two compaction tiers start. */
+  estimate: {
+    prompt: number;
+    history: number;
+    usable: number;
+    reserve: number;
+    tier1: number;
+    fold: number;
+  };
   spent: { tokens: number; rounds: number };
   roots: SessionRoot[];
 }
