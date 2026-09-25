@@ -520,6 +520,7 @@ export class Market {
     this.cache.fetchedAt = fetchedAt;
     await this.save();
     this.options.log(`the catalogue holds ${body.entries.length} entries`);
+    this.options.emit({ type: 'market.changed' });
     void this.applyUpdates();
     return { status: 200, fetchedAt };
   }

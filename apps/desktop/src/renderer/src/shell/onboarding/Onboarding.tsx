@@ -402,7 +402,13 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     () =>
       subscribe((event) => {
         if (event.type === 'model.residency' && event.state !== 'downloading') readLibrary();
-        if (event.type === 'app.changed' || event.type === 'connector.changed') readOffers();
+        if (
+          event.type === 'app.changed' ||
+          event.type === 'connector.changed' ||
+          event.type === 'market.changed'
+        ) {
+          readOffers();
+        }
         if (event.type === 'market.install') {
           setInstalling((m) => {
             const next = { ...m };
