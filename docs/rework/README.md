@@ -100,8 +100,9 @@ The owner's standing UI rules, which this rework makes checkable
    hashes.
 10. The brand gold, the default theme's accent, is for the mark, primary
     actions, the update marks, links and a switch in its on state; a
-    colourway changes it for all of them. The focus ring is neutral, Stop is
-    red, and states use their own colours: failed is red (decision D15).
+    colourway changes it for all of them. The focus ring stays as it is,
+    Stop is red, and states use their own colours: failed is red (decision
+    D15).
 11. No middle dot (`" · "`) between values, anywhere a person reads.
 12. The product is for people who know nothing about AI. Technical detail
     (tool ids, schemas, token layers, cron text, raw paths) is hidden behind

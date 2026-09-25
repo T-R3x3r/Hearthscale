@@ -128,8 +128,10 @@ Check, with Ash, Browser and the test apps, at each level:
 - The Terminal tab opens with no card; the Files panel reads the home
   folder with no card; a panel read of a deny-read path is refused in words
   with no card, at every level.
-- The Notebook page's terminal button: Supervised asks, Auto reviews, Full
-  opens; the page cannot type into the opened terminal.
+- The Notebook page's terminal button, which also types a command: at
+  Supervised the open and the line ask; at Auto the reviewer judges both,
+  and a refused line never reaches the shell; at Full both run with no
+  card; the person's own typing in the tab never waits.
 - Scratch Echo 1.0.1 (one more tool): at Supervised the changed-tools card
   asks, at Auto the reviewer decides, at Full the tools change.
 - With the Server stopped (no chat model), Auto shows as unavailable with

@@ -89,13 +89,17 @@ app page that opens a terminal (§4, D36), a connector whose tools changed,
 and a panel read of a deny-read path (D11). They follow the decided rule
 (decision D47):
 
-- **An app page opens a terminal**: at the page's app level, Supervised
-  asks, Auto sends the open to the reviewer, Full opens it. The terminal is
-  the person's own shell outside the sandbox, so it takes input only from
-  the person's keyboard in its tab: the realm bridge loses
-  `terminals.write` (`packages/contract/src/bridge.ts`,
-  `apps/desktop/src/preload/realm.ts`), and page code can open, show and
-  close the tab but never type into it.
+- **An app page opens a terminal and types into it**: at the page's app
+  level. The terminal is the person's own shell outside the sandbox, so
+  what the page types is treated as a command. At Full the page opens it
+  and types freely, as the person chose full trust in that app. At Auto the
+  open goes to the reviewer, and so does every line the page sends: the
+  daemon holds the page's `terminals.write` input until the line ends
+  (Enter) and passes it to the shell only when the reviewer allows it as it
+  would a `bash` command. At Supervised the open asks, and every line the
+  page sends asks, with the line as the command. Input from the person's
+  own keyboard in the terminal tab never waits. Every line a page sends is
+  written to the authority log.
 - **A connector's tools changed** (`connectors/connectors.ts:702-744`): the
   new pin is taken per attached app, at that app's level. Full takes the
   new tools at once; Auto sends the change (the added and changed tools with
@@ -521,7 +525,7 @@ reader, `07-order-of-work.md`).
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------- | ----- |
 | `MANIFEST_API` 3; an api 2 manifest is refused in words                                                                                                                                                                                                           | below                                      | no                                      | R2    |
 | Removed: `SurfaceResult.authenticated` and `.origin`, `origins`, the `origin` ask kind, `CardFacts.origin`, the `origin` right                                                                                                                                    | §1.3                                       | no                                      | R2    |
-| The realm bridge loses `terminals.write`                                                                                                                                                                                                                          | §1.4                                       | no                                      | R2    |
+| The realm bridge's `terminals.write` follows the level: held per line for the reviewer at Auto, a card per line at Supervised                                                                                                                                     | §1.4                                       | no                                      | R2    |
 | `LevelState` gets Auto's availability and its reason                                                                                                                                                                                                              | §2 item 8                                  | no                                      | R2    |
 | The view activation's `label`                                                                                                                                                                                                                                     | §1.2 item 4                                | no                                      | R2    |
 | The session-less form of `turns.review`                                                                                                                                                                                                                           | §1.2 item 5                                | no                                      | R2    |

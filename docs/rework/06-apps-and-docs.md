@@ -175,8 +175,9 @@ The republish recipe is in `07-order-of-work.md` (the rules).
 - `developers/apps/ui.md`: realm pages are `<webview>` guests; a narrow
   layout by media query; `RealmSlot.session` and `chat.open`;
   `client.asks.anchor` for an app's own composer; attachments only from the
-  person's drop, paste or picker; the terminal a page opens is typed into by
-  the person only.
+  person's drop, paste or picker; what a page types into a terminal it
+  opened follows the app's level (reviewed per line at Auto, asked per line
+  at Supervised).
 - `developers/apps/views.md`: how a view gets the theme (the design-system
   classes, or the SDK's standard variables); declared display modes; the
   title.

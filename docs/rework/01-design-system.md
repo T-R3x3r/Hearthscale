@@ -32,7 +32,6 @@ Add to `theme.css`, beside the radius set, and document each in
 | `--r-composer`                                                                      | 16px (a design value to set)                             | the composer box                                                |
 | `--r-drawer`                                                                        | 14px (a design value to set)                             | a drawer on the composer's top edge                             |
 | `--accent-conic`                                                                    | a conic form of `--accent-grad`'s five stops             | the update restart mark (S36)                                   |
-| `--focus-ink`                                                                       | a neutral white alpha, in no colourway                   | the focus ring: `--focus` becomes `0 0 0 2px var(--focus-ink)`  |
 | `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` | soft `color-mix` tints of the status hues into the glass | the chips of the composer (`02-chat.md` §6.6, §8; decision D34) |
 | `--sidebar-inset`                                                                   | 14px                                                     | the inset of project members and child sessions                 |
 | `--sidebar-rowact-w`                                                                | the width of a row's actions                             | where a sidebar row's hover fade ends (`03-shell.md` §2.6)      |
@@ -53,10 +52,6 @@ Clean-up in the same slice:
   them. `Logo.tsx:41` and `HearthPulse.tsx:390, 400-401` hard-code the gold
   stops. `theme.css` and the generator declare the two tokens, the mark
   reads them, and the literals go.
-- `--focus` today is `0 0 0 2px var(--btnhov)` (`theme.css:258`), and every
-  colourway tints `--btnhov` with its accent, so the focus ring takes the
-  accent. It moves to `--focus-ink`, which no colourway sets (decision
-  D15).
 - Radius roles are fixed once: buttons and chips `--r-ctl`, rows and
   bubbles `--r-row`, cards, drawers' inner parts and popups `--r-card`, the
   composer `--r-composer`. `.hs-glassbtn` moves from `--r-row` to `--r-ctl`
@@ -122,19 +117,19 @@ on state (decision D15). Nothing else. Gold is the default theme's accent; a
 colourway changes it for all of these at once. The one
 `variant="gold"` today (`MarketView.tsx:387-389`) becomes `primary`.
 
-| Where                                                                | Today      | After                                                            |
-| -------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------- |
-| Terminal caret (`Terminal.tsx:82`)                                   | `--accent` | `--text` with `cursorAccent: --win` (S40)                        |
-| Context meter fill (`shell.css:1996`)                                | `--accent` | `--mut`; `--bad` above 90 %                                      |
-| Failed, refused status and reason (`shell.css:1013-1017, 1048-1051`) | `--warn`   | `--bad`; interrupted and stopped `--dim`                         |
-| Onboarding "done" check (`Onboarding.tsx:106`)                       | `--accent` | `--ok`                                                           |
-| Focus outlines, selected tiles (`shell.css:2876`, `3516`)            | `--accent` | `box-shadow: var(--focus)` (on `--focus-ink`, §1), `--selection` |
-| Drag insertion pip (`theme.css:930-937`)                             | `--accent` | `--text`                                                         |
-| Prompt edit border (`shell.css:910-918`)                             | `--accent` | `--cardb`                                                        |
-| Marketplace filter "on" (`shell.css:4715`, `4759`)                   | `--accent` | `--selection`                                                    |
-| Server dashboard progress (`shell.css:6242`, `6482`)                 | `--accent` | `--info`                                                         |
-| Docs callout default (`shell.css:4203`)                              | `--accent` | `--info`                                                         |
-| `--diff-pick`                                                        | gold mix   | `--info` mix                                                     |
+| Where                                                                | Today      | After                                                                             |
+| -------------------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------- |
+| Terminal caret (`Terminal.tsx:82`)                                   | `--accent` | `--text` with `cursorAccent: --win` (S40)                                         |
+| Context meter fill (`shell.css:1996`)                                | `--accent` | `--mut`; `--bad` above 90 %                                                       |
+| Failed, refused status and reason (`shell.css:1013-1017, 1048-1051`) | `--warn`   | `--bad`; interrupted and stopped `--dim`                                          |
+| Onboarding "done" check (`Onboarding.tsx:106`)                       | `--accent` | `--ok`                                                                            |
+| Focus outlines, selected tiles (`shell.css:2876`, `3516`)            | `--accent` | `box-shadow: var(--focus)` (the ring of `theme.css:258`, as it is), `--selection` |
+| Drag insertion pip (`theme.css:930-937`)                             | `--accent` | `--text`                                                                          |
+| Prompt edit border (`shell.css:910-918`)                             | `--accent` | `--cardb`                                                                         |
+| Marketplace filter "on" (`shell.css:4715`, `4759`)                   | `--accent` | `--selection`                                                                     |
+| Server dashboard progress (`shell.css:6242`, `6482`)                 | `--accent` | `--info`                                                                          |
+| Docs callout default (`shell.css:4203`)                              | `--accent` | `--info`                                                                          |
+| `--diff-pick`                                                        | gold mix   | `--info` mix                                                                      |
 
 The Stop button of the composer is not the brand action: it becomes `--bad`
 (T3 does the same), Send stays gold.
