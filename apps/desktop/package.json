@@ -65,10 +65,6 @@
         "to": "inference"
       },
       {
-        "from": "../../packages/ui/dist",
-        "to": "ui"
-      },
-      {
         "from": "../../node_modules/@number0",
         "to": "node_modules/@number0"
       }
