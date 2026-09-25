@@ -80,24 +80,28 @@ From `CLAUDE.md`, and binding on every slice:
    client on this PC, listed in `07-order-of-work.md`.
 5. The simplest design that fully meets the requirement; reuse what exists;
    established libraries before new code.
-6. Inference and action stay separate. Runtimes are curated. Only
+6. Nothing is left without a reader. Every right, contract field, event,
+   route and setting this rework adds or keeps has code that reads it in the
+   same slice. R13 runs `knip` over the tree and checks that each entry of
+   `RIGHTS` is read.
+7. Inference and action stay separate. Runtimes are curated. Only
    Supervised raises a permission card. Nothing in code names an app id, a
    fork or a model.
 
 The owner's standing UI rules, which this rework makes checkable
 (`01-design-system.md`):
 
-7. Every visual value comes from a design-system token. A theme can change
+8. Every visual value comes from a design-system token. A theme can change
    every radius, inset, font and colour.
-8. One font. Monospace only for machine text: code, commands, paths,
+9. One font. Monospace only for machine text: code, commands, paths,
    hashes.
-9. The brand gold is reserved for brand and primary actions and the update
-   mark. States use their own colours: failed is red.
-10. No middle dot (`" · "`) between values, anywhere a person reads.
-11. The product is for people who know nothing about AI. Technical detail
+10. The brand gold is reserved for brand and primary actions and the update
+    mark. States use their own colours: failed is red.
+11. No middle dot (`" · "`) between values, anywhere a person reads.
+12. The product is for people who know nothing about AI. Technical detail
     (tool ids, schemas, token layers, cron text, raw paths) is hidden behind
     a disclosure or said in plain words.
-12. What the old client did well comes back as it was, fitted to the new
+13. What the old client did well comes back as it was, fitted to the new
     architecture.
 
 ## What changes in the architecture

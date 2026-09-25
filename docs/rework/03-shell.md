@@ -87,7 +87,8 @@ Its structure is ported onto the new types **(report: shell-regressions §3)**.
 - One flat `Row` list per app: projects sorted by `rank`, each open project
   followed by its sessions, then loose sessions, then (under the selected
   session) its child sessions. The windowing by prefix sums comes back.
-- Project members are inset by 14 px, child sessions by 16 px, as classes
+- Project members and child sessions are inset by the same token
+  (`--sidebar-inset`, 14 px), as classes
   (`.hs-session-row[data-filed='true']`, `[data-child='true']`), not inline
   margins. Loose rows are never indented under an open project (#58).
 - The project mark: `folder-line` when empty, `folder-fill` when it holds
@@ -107,8 +108,10 @@ Its structure is ported onto the new types **(report: shell-regressions §3)**.
 
 ### 2.3 Child sessions
 
-Child sessions of the selected session show under it, inset, with the robot
-mark and their status; a click opens them (backlog B38, #36). The chat's
+Child sessions show under the session that started them, inset like
+project members, with the robot mark and their status; a click opens them
+(backlog B38, #36; decision D6). They show only while their parent or one
+of them is selected; otherwise they fold away. The chat's
 spawn row (`02-chat.md` §10) opens the same sessions.
 
 ### 2.4 Apps without sessions
@@ -169,7 +172,9 @@ chat at all (a music app shows its music model).
 
 - `packages/ui/src/ModelPicker.tsx`, drawn by the shell in the header. One
   trigger per model kind the app uses: `chat` when it has an agent, and each
-  kind its manifest's `models` names (decision D54).
+  kind its manifest's `models` names (decision D54). Beyond two kinds, the
+  third and later share one trigger that opens a menu of them, so the
+  header keeps its breadcrumb at the window's narrowest width.
 - The trigger: the model's `ModelAvatar` at 16 px, the display name in
   `--font-app` at `--fs-body` (no capitals, no mono), a chevron (S6).
 - The avatar comes from the Server: hearthd serves `identity` on every

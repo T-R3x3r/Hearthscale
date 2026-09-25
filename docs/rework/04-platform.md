@@ -351,6 +351,31 @@ true`); a person who presses it wants it now.
 
 ## 14 Support for apps
 
+### 14.1 Plugins attach to apps
+
+A plugin is an app that offers tools, panels or both to other apps (decision
+D42). Today every enabled app's public tools reach every agent
+(`capabilities/index.ts`, `attached: true` for every caller), every app's
+panels show in every window, and the `panel.place` right is read nowhere.
+This is replaced by one attachment, the same idea as a connector's:
+
+- An attachment is `{ plugin, app, attached }`, stored with the connector
+  bindings in one store of bindings. When a plugin is enabled, it is
+  attached to every enabled app with an agent; an app enabled later is
+  attached to every enabled plugin.
+- The capability catalogue sets `attached` from the binding. A detached
+  plugin's tools are listed to that app's agent as "not attached to Ash",
+  and a call is refused in those words.
+- The panel launcher of an app's window lists that app's own panels, the
+  core panels it declares, and the panels of the plugins attached to it,
+  under "From other apps" with the plugin's icon.
+- The app's settings page has a Plugins section with a switch per plugin;
+  the plugin's page lists the apps it is attached to. One switch changes
+  both the tools and the panels.
+- The `panel.place` right, its label in `Permissions.tsx:146` and every
+  reader of it are deleted in the same slice. Nothing is left that no code
+  reads.
+
 - `creatableIn` (`apps/channel.ts:159-175`) refuses an unknown or disabled
   app with the valid choices in words: `no enabled app "default"; the apps
 that hold conversations are: ash (Ash), notebook (Scratch Notebook). Leave
@@ -453,8 +478,6 @@ left behind:
   case for a type it does not know and passes over it, so the session
   opens and the lines stay as dead data.
 
-The check data root of `07-order-of-work.md` is cleaned by hand: before R2
-the `origin` grant in `tour/data/platform/grants.json`, before R6 the
-`pin.*` lines in the three sessions that hold them. The owner's own
-installs are told in the release notes. A person-run repair in
-`hearthscale fsck` is decision D48; the default is none.
+R0 of `07-order-of-work.md` removes every data root on this PC, so the
+checks never meet such data. Other installs are told in the release notes.
+No repair is built (decision D48).

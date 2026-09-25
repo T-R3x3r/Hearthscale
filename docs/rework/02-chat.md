@@ -301,12 +301,18 @@ ends, the media row takes its place.
   .hs-composer-dock          drawers on the top edge (§7, §8)
   .hs-composer-main
     .hs-composer-shelf       attachments (§6.6)
-    textarea                 the editor
+    editor                   Tiptap, with inline chips
     .hs-composer-footer      left: level, overflow; right: attach, ring, stop, send
 ```
 
-The editor stays a `<textarea>` (decision D2): minimum 78 px, maximum
-208 px, then it scrolls. Placeholders by state: "Ask anything, @ to add a
+The editor is Tiptap (decision D2), as T3's `ComposerPromptEditorTiptap`:
+`@tiptap/react` with the document, paragraph, text, history and placeholder
+extensions only, and one inline atom node per chip (a file, a folder or a
+skill), which the caret steps over as one unit. It is a new dependency
+(MIT) of `packages/ui`. The draft is stored as the editor's JSON and sent
+as text with parts. Minimum 78 px, maximum 208 px, then it scrolls. The
+composer keeps this shape at all times; it never shrinks while the person
+reads (decision D35). Placeholders by state: "Ask anything, @ to add a
 file, / for a skill"; with an open approval: "Answer the request above to
 continue".
 
@@ -360,9 +366,18 @@ composer (`03-shell.md` §3.1).
 
 ### 6.6 Attachments
 
-- The shelf (T3): pictures as 64 px tiles with a remove button on the tile
-  and a click to the lightbox; other files as rows with the native system
-  icon, the name, the size and a remove button.
+- The shelf (T3) holds what is attached with `+`, a drop or a paste:
+  pictures as 64 px tiles with a remove button on the tile and a click to
+  the lightbox; other files as rows with the native system icon, the name,
+  the size and a remove button.
+- A file is always sent as a path to the real file, never as a copy, so the
+  agent reads and edits the file itself (decision D46). A file inside a
+  root the session reaches is a `file` part on that root. A file outside
+  them is granted to the session first, read and write, for that one file
+  (a file root, `03-shell.md` §12.3 L-E10); adding it is the person's own
+  act, so it raises no card. A dropped or pasted picture that exists only in
+  memory is written into the session's workspace first. "Add to chat" in
+  the Files panel does the same.
 - Native icons come through a new `ChatSource.fileIcon(path)`, which the
   desktop fills from `app.getFileIcon` (the same IPC as the Files panel,
   `03-shell.md` §4.2). `packages/ui` never reaches the file system.
@@ -454,9 +469,13 @@ Backlog B37, owner S22, issues #85, #98.
   Up and Down wrap, Enter or Tab accepts, Escape closes until the caret
   leaves the token. Empty and loading words: "Searching files…", "No
   matching files.", "No matching skills."
-- A picked file stays as `@path` in the text and becomes a chip on the
-  shelf; a picked skill becomes a skill chip. The sent message carries them
-  as parts (`04-platform.md` §13: `UserPart` `file` and `skill`).
+- A picked file, folder or skill becomes an inline chip where the token
+  was typed. Each kind has its own soft colour from a token
+  (`--chip-file`, `--chip-folder`, `--chip-skill`, each a `color-mix` of a
+  status hue into the glass; decision D34), with the native icon or the
+  skill's owner icon. The sent message carries them as parts
+  (`04-platform.md` §13: `UserPart` `file` and `skill`), and the user
+  bubble draws the same chips.
 - `ChatSource` gets `skills(target)` and `findFiles(target, q)`, in both
   hosts, where `target` is `{ session }` or, on the empty chat before its
   first message (decision D28), `{ app, project? }` (`04-platform.md` §13).

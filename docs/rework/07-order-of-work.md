@@ -1,6 +1,6 @@
 # 07 Order of work
 
-Thirteen slices. Each ends with a check by hand in the real client on this
+A clean-up (R0), then thirteen slices. Each ends with a check by hand in the real client on this
 PC, then a commit and a push. Each leaves a working product. The work
 happens on a branch, `rework`, merged into `main` after the last slice's
 check, like the rewrite.
@@ -8,17 +8,43 @@ check, like the rewrite.
 Checks use Ternary-Bonsai-2-27B as the chat model, on the PrismML build
 (`05-server-and-providers.md` §5; decision D21), with no utility model set,
 so it also reviews, names and compacts. Checks use natural requests
-as well as precise ones. The scratch data root and the local catalogue of
-the 2026-09-25 test are the starting state:
+as well as precise ones. The checks start from the clean machine of R0,
+with the local catalogue for the test packages:
 
 ```
-HEARTHSCALE_DATA_ROOT=C:\Users\Bebob\hs-verify\tour\data\platform
 HEARTHSCALE_MARKET_URL=http://127.0.0.1:3999/market   (node hs-verify\plans\rewrite\build\s6a\cat\serve.mjs)
 ```
 
-That data root holds data the rework stops reading (`04-platform.md`
-§17.1). It is cleaned by hand: the `origin` grant in `grants.json` before
-R2, the `pin.*` lines of three sessions before R6.
+## R0 A clean machine
+
+The owner approved removing every Hearthscale install and all test data on
+this PC (decision D48). Before anything is removed, the sources of Ash,
+Browser and Schedules are pushed to their repositories (decision D33), and
+the rework's inputs (`hs-verify\rework`) stay until the rework ships.
+
+Removed:
+
+- the installed client (its uninstaller), its Start menu and start-up
+  entries, and the updater's cache (`%LOCALAPPDATA%\@hearthscaledesktop-updater`);
+- `%LOCALAPPDATA%\Hearthscale\{desktop,platform,platform-api1,platform-before-rewrite,shared}`;
+- the Server's state in `%LOCALAPPDATA%\Hearthscale\inference` except the
+  model library and the runtime builds: grants, keys, links, plans, logs;
+- the webview data of the installer and the Server window
+  (`com.hearthscale.installer`, `com.hearthscale.server`), the packaging
+  folders and logs (`hearthscale-package*`, `hearthscale-wt-*.log`,
+  `hearthscale-ui-review`);
+- Hearthscale entries in the Windows credential store;
+- the test data under `hs-verify` (the tour, the rewrite's scratch folders
+  and data roots, old probes), and `C:\hs-outside`.
+
+Kept: the model library (47 GB, with Ternary-Bonsai-2-27B) and the runtime
+builds (the PrismML build among them), because a new download costs hours
+and the checks need them; LM Studio and Ollama with their models, which R11
+checks; the build caches (`hearthscale-target*`, `hearthscale-vite`); the
+local test catalogue.
+
+Check: no Hearthscale process runs, no Hearthscale folder is left but the
+kept ones, and the dev client starts into onboarding on an empty data root.
 
 A slice that changes `hearthd` (R2, R3, R11) makes a release build of
 `hearthscale-server` and stages it into `apps/desktop/resources/inference`
@@ -267,8 +293,7 @@ needed), B27 (keeps "discarding idle browser tabs"; "the browser panel on
 work: it moves to the Server README), B55 (moves to the Server section), the
 heading "After the merge, in this order".
 
-**Added by this rework's defaults:** Tiptap chips in the composer (D2), a
-virtual transcript (D3), the resting composer (D35), chip colours per kind
-(D34), and, if the cause is in the feed, the full download of #95.
+**Added by this rework's defaults:** a virtual transcript (D3), and, if the
+cause is in the feed, the full download of #95.
 Memory consolidation at idle and "always loaded" connectors (planned in the
 rewrite, never built) are added too.
