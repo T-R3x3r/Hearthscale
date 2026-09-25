@@ -1,7 +1,7 @@
 # 02 The chat and the composer
 
-Owner items: S4, S6, S7, S8, S14, S15, S22, S28, S29, S31, S32, S41, S45.
-Issues: #6, #13, #16, #17, #18, #19, #20, #23, #33, #35, #36, #37, #38, #46,
+Owner items: S4, S8, S14, S15, S22, S28, S29, S31, S32, S41, S45.
+Issues: #6, #11, #13, #16, #17, #18, #19, #20, #23, #33, #35, #36, #37, #38, #46,
 #50, #85, #87, #91, #92, #98.
 
 The reference is T3 Code (MIT, commit `7a12aff4`). Its transcript stays quiet
@@ -57,9 +57,11 @@ call merges into one entry:
 | `compaction.cleared` watermark                                            | `cleared`                                                                                         |
 
 The status set is closed: `running | waiting | completed | failed | declined
-| stopped | skipped | unknown`. `ToolOutcome` maps onto it (`completed` →
-completed, or failed when `isError`; `cancelled` → stopped; `unknown` →
-unknown, shown as "Interrupted").
+| stopped | skipped | unknown`. `ToolOutcome` (`completed | failed |
+cancelled | skipped | unknown`) maps onto it: `completed` → completed, or
+failed when the `tool.result` has `isError`; `failed` → failed; `cancelled`
+→ stopped; `skipped` → skipped; `unknown` → unknown, shown as
+"Interrupted".
 
 Reasoning parts of `agent.message` become activity entries of their turn;
 the text parts become the answer.
@@ -70,26 +72,26 @@ the text parts become the answer.
 (`MessagesTimeline.logic.ts:941-1466`), without T3's worktree, plan, pull
 request and provider-specific cases. Row kinds:
 
-| Row              | Source                                                                   |
-| ---------------- | ------------------------------------------------------------------------ |
-| `user`           | `user.message`                                                           |
-| `assistant`      | the text of `agent.message`                                              |
-| `assistant-meta` | the actions under the final answer of a settled turn (§9)                |
-| `activity-group` | reasoning and calls of one turn that has reasoning                       |
-| `work-live`      | the running tail of calls of the live turn                               |
-| `work-toggle`    | a finished run of two or more calls: one sentence                        |
-| `work`           | one call alone, or a member of an opened run                             |
-| `spawn`          | the `delegate` calls of one turn (§10)                                   |
-| `media`          | image, audio and video assets of any tool result (§5)                    |
-| `view`           | a result with a view (§11)                                               |
-| `turn-fold`      | a settled turn: "Worked for 22s"                                         |
-| `working`        | the header of the live turn: "Working for 12s"                           |
-| `thinking`       | the end placeholder while the model thinks                               |
-| `compaction`     | `compaction.folded`                                                      |
-| `notice`         | `compaction.failed`, `budget.reached`, `repair.interrupted`, turn errors |
-| `app-entry`      | `app.entry` (drawn as plain text with the app's icon)                    |
-| `queued`         | a steer sent while the turn runs, until its entry arrives                |
-| `changed-files`  | the files a turn wrote (§11.3)                                           |
+| Row              | Source                                                                                                                                                             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `user`           | `user.message`                                                                                                                                                     |
+| `assistant`      | the text of `agent.message`                                                                                                                                        |
+| `assistant-meta` | the actions under the final answer of a settled turn (§9)                                                                                                          |
+| `activity-group` | reasoning and calls of one turn that has reasoning                                                                                                                 |
+| `work-live`      | the running tail of calls of the live turn                                                                                                                         |
+| `work-toggle`    | a finished run of two or more calls: one sentence                                                                                                                  |
+| `work`           | one call alone, or a member of an opened run                                                                                                                       |
+| `spawn`          | the `delegate` calls of one turn (§10)                                                                                                                             |
+| `media`          | image, audio and video assets of any tool result (§5)                                                                                                              |
+| `view`           | a result with a view (§11)                                                                                                                                         |
+| `turn-fold`      | a settled turn: "Worked for 22s"                                                                                                                                   |
+| `working`        | the header of the live turn: "Working for 12s"; while the model loads, "Loading Ternary Bonsai 27B into memory, 40 %" from `model.residency` (`04-platform.md` §9) |
+| `thinking`       | the end placeholder while the model thinks                                                                                                                         |
+| `compaction`     | `compaction.folded`                                                                                                                                                |
+| `notice`         | `compaction.failed`, `budget.reached`, `repair.interrupted`, turn errors                                                                                           |
+| `app-entry`      | `app.entry` (drawn as plain text with the app's icon)                                                                                                              |
+| `queued`         | a steer sent while the turn runs, until its entry arrives                                                                                                          |
+| `changed-files`  | the files a turn wrote (§11.3)                                                                                                                                     |
 
 T3's rules that matter most:
 
@@ -119,24 +121,25 @@ is part of the durable per-session record (§12).
 `chat/tool-words.ts` holds one table: `[action, running, completed,
 subject]` per tool, with failed, declined and stopped forms ("Failed to
 read", "Declined to run"). It holds the core tools only, from the old
-`CORE` table **(old ChatView.tsx:235-297)**. The old `BROWSER` table does
+`CORE` table **(old ChatView.tsx:243-250)**. The old `BROWSER` table does
 not come back: nothing in code names an app's tools, so an app's tool takes
 its words from its catalogue title and its mark from the manifest (§4).
 
-| Tool                           | Running                                          | Done                          | Subject                                                       |
-| ------------------------------ | ------------------------------------------------ | ----------------------------- | ------------------------------------------------------------- |
-| `read`                         | Reading                                          | Read                          | the file's base name; for an attachment, its name (fixes #18) |
-| `write`                        | Writing                                          | Wrote                         | the file's base name                                          |
-| `edit`                         | Editing                                          | Edited                        | the file's base name                                          |
-| `find`                         | Finding                                          | Found                         | the query                                                     |
-| `grep`                         | Searching for                                    | Searched for                  | the pattern                                                   |
-| `bash`                         | Running                                          | Ran                           | the program name (T3's `commandProgramName` logic)            |
-| `generate`                     | Making an image, music, speech, a transcription  | Made …                        | the prompt, cut to 42 characters                              |
-| `delegate`                     | Handing off                                      | Handed off                    | the child's title                                             |
-| `memory` (`04-platform.md` §5) | Saving a note, Reading your notes                | Saved a note, Read your notes | the note's title                                              |
-| `tool_search`                  | Looking for a tool                               | Looked for a tool             | the query                                                     |
-| `tool_describe`, `tool_call`   | the target tool's own verb and mark              |                               |                                                               |
-| an app or connector tool       | the tool's `title` from the capability catalogue |                               |                                                               |
+| Tool                           | Running                                          | Done                        | Subject                                                       |
+| ------------------------------ | ------------------------------------------------ | --------------------------- | ------------------------------------------------------------- |
+| `read`                         | Reading                                          | Read                        | the file's base name; for an attachment, its name (fixes #18) |
+| `write`                        | Writing                                          | Wrote                       | the file's base name                                          |
+| `edit`                         | Editing                                          | Edited                      | the file's base name                                          |
+| `find`                         | Finding                                          | Found                       | the query                                                     |
+| `grep`                         | Searching for                                    | Searched for                | the pattern                                                   |
+| `bash`                         | Running                                          | Ran                         | the program name (T3's `commandProgramName` logic)            |
+| `generate`                     | Making an image, music, speech, a transcription  | Made …                      | the prompt, cut to 42 characters                              |
+| `delegate`                     | Handing off                                      | Handed off                  | the child's title                                             |
+| `memory` (`04-platform.md` §5) | Saving a note, Forgetting a note                 | Saved a note, Forgot a note | the note's title                                              |
+| `read` on the memory root      | Reading your notes                               | Read your notes             |                                                               |
+| `tool_search`                  | Looking for a tool                               | Looked for a tool           | the query                                                     |
+| `tool_describe`, `tool_call`   | the target tool's own verb and mark              |                             |                                                               |
+| an app or connector tool       | the tool's `title` from the capability catalogue |                             |                                                               |
 
 A person never sees a raw tool id. The display title of an app or connector
 tool comes from the catalogue: the chat source gets `capabilities()` once
@@ -173,7 +176,7 @@ Parts join as one sentence with commas and "and".
 
 The chat's marks are roles in `chat-icons.tsx`. The role names are part of
 the app contract: a manifest's `tools[].icon` and onboarding rows name them
-(`CHAT_ICON_NAMES`, `packages/contract/src/manifest.ts:85`), and a drop-in
+(`CHAT_ICON_NAMES`, `packages/contract/src/manifest.ts:86`), and a drop-in
 icon set replaces them by name. Each Remix name is checked against
 `node_modules/remixicon` 4.9.1, then `packages/ui/scripts/remix-icons.mjs`
 regenerates `remix-paths.ts`.
@@ -258,7 +261,8 @@ fold never hides a media row (S31).
 with the name and "(2 of 5)", arrow keys that wrap, Escape, focus back to
 the opener; zoom by click (1× and 2× at the pointer), by wheel (around the
 pointer), `+`, `-`, `0`, drag to pan, up to 8×. The gallery is every
-picture of the turn in order. The Files panel and views use it too.
+picture of the turn in order. The Files panel's picture preview uses it
+too.
 Remix marks: `close-line`, `arrow-left-s-line`, `arrow-right-s-line`,
 `download-2-line`, `external-link-line`.
 
@@ -305,16 +309,18 @@ ends, the media row takes its place.
     .hs-composer-footer      left: level, overflow; right: attach, ring, stop, send
 ```
 
-The editor is Tiptap (decision D2), as T3's `ComposerPromptEditorTiptap`:
-`@tiptap/react` with the document, paragraph, text, history and placeholder
-extensions only, and one inline atom node per chip (a file, a folder or a
-skill), which the caret steps over as one unit. It is a new dependency
-(MIT) of `packages/ui`. The draft is stored as the editor's JSON and sent
-as text with parts. Minimum 78 px, maximum 208 px, then it scrolls. The
-composer keeps this shape at all times; it never shrinks while the person
-reads (decision D35). Placeholders by state: "Ask anything, @ to add a
-file, / for a skill"; with an open approval: "Answer the request above to
-continue".
+The editor is Tiptap 3 (decision D2), as T3's
+`ComposerPromptEditorTiptap.tsx`: `@tiptap/react` with `StarterKit` and
+every part off but Document, Paragraph, Text, HardBreak and UndoRedo, and
+one inline atom node per chip kind (a file, a folder, a skill), which the
+caret steps over as one unit. The placeholder is an overlay, as in T3.
+Tiptap and ProseMirror (MIT) are new dependencies of `packages/ui`. The
+draft is stored as the editor's JSON, which holds the inline chips, and
+sent as text with parts. Minimum 78 px, maximum 208 px, then it scrolls.
+The composer keeps this shape at all times; it never shrinks while the
+person reads (decision D35). Placeholders by state: "Ask anything, @ to add
+a file, / for a command or a skill"; with an open approval: "Answer the
+request above to continue".
 
 The empty chat of a project names it above the composer: "New conversation
 in Kitchen renovation", with the project's folder mark, so the person sees
@@ -347,7 +353,8 @@ composer (`03-shell.md` §3.1).
 
 ### 6.5 The context ring
 
-`chat/ContextRing.tsx` in the footer before Send (S8):
+`chat/ContextRing.tsx` in the footer before Send (S8; T3's
+`ContextWindowMeter.tsx`):
 
 - A 20 px ring (T3's geometry), arc `--mut`, `--bad` above 90 %.
 - A click opens a small popover on `MenuSurface`:
@@ -366,21 +373,30 @@ composer (`03-shell.md` §3.1).
 
 ### 6.6 Attachments
 
-- The shelf (T3) holds what is attached with `+`, a drop or a paste:
-  pictures as 64 px tiles with a remove button on the tile and a click to
-  the lightbox; other files as rows with the native system icon, the name,
-  the size and a remove button.
-- A file is always sent as a path to the real file, never as a copy, so the
-  agent reads and edits the file itself (decision D46). A file inside a
-  root the session reaches is a `file` part on that root. A file outside
-  them is granted to the session first, read and write, for that one file
-  (a file root, `03-shell.md` §12.3 L-E10); adding it is the person's own
-  act, so it raises no card. A dropped or pasted picture that exists only in
-  memory is written into the session's workspace first. "Add to chat" in
-  the Files panel does the same.
+- The shelf (T3) holds what is attached with `+`, a drop or a paste, and
+  the review comments and terminal selections of §14: pictures as 64 px
+  tiles with a remove button on the tile and a click to the lightbox; other
+  files as rows with the native system icon, the name, the size and a
+  remove button; comments and selections as chips in their own soft colour
+  (`--chip-comment`, `--chip-terminal`).
+- A file is sent as a path to the real file, never as a copy, so the agent
+  reads and edits the file itself (decision D46). A file inside a root the
+  session reaches is a `file` part on that root. A file outside them is
+  granted to the session first, read and write, for that one file (a file
+  root, `04-platform.md` §13); adding it is the person's own act, so it
+  raises no card. "Add to chat" in the Files panel does the same.
+- Pictures and audio are the exception: they stay copies (`asset` parts,
+  through `uploadFile`), because the model sees a picture only as pixels or
+  as a description, and a transcription takes an asset
+  (`session/view.ts:89`, `turn.ts:421-514`). `uploadFile` answers pictures
+  and audio only; its use for other files goes. A pasted picture on the
+  empty chat stays in memory until the first send, which creates the
+  session and uploads it; it is not part of the durable record.
 - Native icons come through a new `ChatSource.fileIcon(path)`, which the
   desktop fills from `app.getFileIcon` (the same IPC as the Files panel,
-  `03-shell.md` §4.2). `packages/ui` never reaches the file system.
+  `03-shell.md` §4.2; the old client's `main/index.ts:364-386` and
+  `renderer/src/fileIcons.tsx`). `packages/ui` never reaches the file
+  system.
 - Drop files on the chat column (a dashed overlay with "Drop files to
   attach") and paste pictures (backlog B36).
 - Edit and regenerate re-post the prompt's attachments; today they drop
@@ -398,8 +414,9 @@ composer (`03-shell.md` §3.1).
 ### 7.1 One component
 
 `packages/ui/src/AskPanel.tsx` replaces `AskCard` and `PermissionCard`. It
-uses the `Card` primitive (variant `gate`), so it has the design system's
-radius and inset and no inline look (S14, S29; #11).
+uses the `Card` primitive (variant `gate`, which is opaque, so no bubble
+shows through it; #23), so it has the design system's radius and inset and
+no inline look (S14, S29; #11).
 
 - **Head, one line:** a shield mark (`shield-check-line`), a plain title,
   and the app's name quiet at the right. "1 of 3" when more wait. No " · ",
@@ -428,19 +445,26 @@ radius and inset and no inline look (S14, S29; #11).
   tucks under the box's edge). The composer grows upward, so the panel
   never covers the transcript. While an approval is open, the editor is
   disabled with its placeholder and the footer hides (decision D9).
+- **Docked on an app page's composer:** an own app tells the shell where
+  its composer is with `client.asks.anchor(element)`: the `RealmClient`
+  type in `packages/contract/src/bridge.ts`, the boot script's `client` in
+  `apps/hearthp/src/surfaces/realm.ts`, and the IPC `hs:realm:asks-anchor`
+  in the realm preload. The realm chat of the SDK (`client.chat(element)`)
+  anchors its composer by itself, so the Notebook's asks dock with no app
+  code. The anchor places only the asks of that app's own sessions shown in
+  that realm; the shell clamps the rectangle into the slot's visible box and
+  draws the panel docked on its top edge, over the guest. The panel's look
+  is the design system's and the person's theme, never the app's, so an app
+  cannot draw a card that looks like a permission card, and its code cannot
+  press an answer. A docked or anchored panel ignores presses for 500 ms
+  after it appears or moves, so a click the page provokes cannot land on
+  Allow.
 - **Floating:** every other ask (a session not on screen, a person's panel
-  act, a realm chat or any other app page, a card raised from Settings) floats centred in the inner window (`.hs-window`, so it shows in
-  every mode: chat, settings, docs, Marketplace) over a light scrim.
-- The shell chooses the placement from the ask's origin (decision D8). An
-  own app with a composer of its own tells the shell where that composer
-  is: `client.asks.anchor(element)` in the realm SDK reports the element's
-  rectangle (as a view reports its place), and the shell draws the panel
-  docked on that rectangle's top edge, over the guest. The app chooses the
-  place only. The panel's look is the design system's and the person's
-  theme, never the app's, so an app cannot draw a card that looks like a
-  permission card, and its code cannot press an answer. With no anchor, the
-  panel floats. With realms as `<webview>` guests (`03-shell.md`
-  §6) a floating panel draws over an app page without hiding it.
+  act, an app page with no anchor, a card raised from Settings) floats
+  centred in the inner window (`.hs-window`, so it shows in every mode:
+  chat, settings, docs, Marketplace) over a light scrim. With realms as
+  `<webview>` guests (`03-shell.md` §6) it draws over an app page.
+- The shell chooses the placement from the ask's origin (decision D8).
 - An ask of another session also marks that session "needs you" in the
   sidebar.
 
@@ -462,18 +486,17 @@ Backlog B37, owner S22, issues #85, #98.
 - Trigger and ranking from the old `composer-trigger.ts` and
   `ComposerMenu.tsx`, moved into `packages/ui/src/chat/` (the tiers match
   T3's: exact, prefix, word, substring, subsequence; a name beats a
-  description). `/` at the start of a line lists skills; `@` at the start
-  of a token lists files and folders.
+  description). `/` at the start of a line lists the built-in commands,
+  then the skills; `@` at the start of a token lists files and folders.
 - The menu is a drawer on the composer's top edge (§7's seam), rows with the
   native file icon or the skill's owner icon, the name and the description.
   Up and Down wrap, Enter or Tab accepts, Escape closes until the caret
   leaves the token. Empty and loading words: "Searching files…", "No
   matching files.", "No matching skills."
-- A picked file, folder or skill becomes an inline chip where the token
-  was typed. Each kind has its own soft colour from a token
-  (`--chip-file`, `--chip-folder`, `--chip-skill`, each a `color-mix` of a
-  status hue into the glass; decision D34), with the native icon or the
-  skill's owner icon. The sent message carries them as parts
+- A picked file, folder or skill becomes an inline chip in the editor where
+  the token was typed. Each kind has its own soft colour from a token
+  (`--chip-file`, `--chip-folder`, `--chip-skill`, `01-design-system.md`
+  §1; decision D34), with the native icon or the skill's owner icon. The sent message carries them as parts
   (`04-platform.md` §13: `UserPart` `file` and `skill`), and the user
   bubble draws the same chips.
 - `ChatSource` gets `skills(target)` and `findFiles(target, q)`, in both
@@ -523,8 +546,10 @@ Pin is new in the rewrite, invisible until a fold, and its promise
 **(report: chat-regressions §3)**. It is deleted (decision D4): the action,
 `ChatSource.pin`, `UserRow.pinned`, the realm bridge `pin`, the client
 method, the route, the `pin.set` and `pin.cleared` entry types, `state.pins`,
-the fork copy and the `PIN_SHARE` loop in compaction. Stored `pin.*` entries
-are left behind (`04-platform.md` §17.1).
+the fork copy, the `PIN_SHARE` loop in compaction, the shell's `pin` handler
+(`Shell.tsx:1186`) and the pin mark in `Chat.tsx` (`:677-694`). `PinGlyph`
+stays for the sidebar's session pins (`Sidebar.tsx:584-599`). Stored `pin.*`
+entries are left behind (`04-platform.md` §17.1).
 
 ## 10 Subagents
 
@@ -536,16 +561,19 @@ are left behind (`04-platform.md` §17.1).
   you, Done, Failed, Stopped), and a one-line preview of its latest action.
   A click opens the child session, finished or not (fixes #36).
 - The helper's own calls never show in the parent.
-- While helpers run, the composer's dock shows T3's banner, built on the
-  dock's drawer geometry and tokens so it matches the composer (its width,
-  radius, glass and inset), under the "Working for 12s" row: a pulsing dot, "2
-  helpers working", **View** (opens the first running helper) and **Stop**
+- While helpers run, the composer's dock shows T3's banner
+  (`apps/web/src/components/ChatView.tsx:6297-6346`,
+  `chat/ComposerBannerStack.tsx`), built on the dock's drawer geometry and
+  tokens so it matches the composer (its width, radius, glass and inset),
+  under the "Working for 12s" row: a pulsing dot, "2 helpers working", **View** (opens the first running helper) and **Stop**
   (stops the turn and its helpers). It shows while any helper of the
   session runs, also after the parent's turn ended, and goes when the last
   one ends (decision D6). It replaces `SubagentStrip`.
 - Child sessions also show under their parent in the left sidebar
-  (`03-shell.md` §2.3). T3's third part, an "Agents" tab in the right
-  panel with every helper's live activity, is decision D55.
+  (`03-shell.md` §2.3). T3's "Agents" tab in the right panel is not built
+  (decision D55).
+- The spawn row opens a child the sidebar may not list yet through
+  `openCreated` (`03-shell.md` §12.2 L-D9), which lands with this section.
 
 ## 11 Views, compaction, notices, changed files
 
@@ -574,7 +602,8 @@ title) with the `view` mark. The frame's radius and border come from tokens
 
 A compact card under the final answer of a turn that wrote files: "Changed
 3 files", the names with native icons, and "Show changes", which opens the
-panel's Diff for those paths (the old `turnDiff` logic). `+` and `-` counts
+panel's Diff for those paths (the old `turnDiff`,
+`shell/ChatView.tsx:380-392`). `+` and `-` counts
 show when the files are in a repository (`--diff-add`, `--diff-del`).
 Shown for every app (decision D25).
 
@@ -589,8 +618,9 @@ Shown for every app (decision D25).
 - The turn rail stays (Hearthscale's own; T3's minimap is the same idea),
   with keyboard support.
 - One durable record per session and window:
-  `localStorage['shell:mem:<key>'] = { draft, attachments, chips, panel,
-scroll, open }`, restored on the first view of a key, written with a
+  `localStorage['shell:mem:<key>'] = { draft, shelf, panel, scroll, open }`
+  (the draft is the editor's JSON with its inline chips; the shelf holds
+  the path attachments, comments and selections), restored on the first view of a key, written with a
   400 ms debounce, removed on `session.deleted`. When a `new:<app>` screen
   becomes a session, its record moves to the session id (today the panel
   is dropped at the first send, `Shell.tsx:1125-1128`). Fixes #87 with
@@ -606,38 +636,50 @@ No virtual list for now (decision D3): the grouping removes most rows.
 
 The realm chat (`client.chat(element)`) gets the same transcript and
 composer. The bridge (`packages/contract/src/bridge.ts`, the realm preload)
-gets what the new composer needs and the realm lacks today: attachments
-(upload, file icons through the host), `skills`, `findFiles`, `fork`,
-`levels.get` and `capabilities()`. None of them changes
-authority: setting a level, answering an ask and granting a folder stay
-with the shell, which draws its menus and cards over the guest. Asks of a
-realm chat float in the inner window (§7.2), drawn by the shell, so the
-app's code cannot press an answer.
+gets what the new composer needs and the realm lacks today:
+
+- attachments only from `File` objects of a real drop, paste or the shell's
+  picker: the preload resolves the path with `webUtils.getPathForFile`, and
+  a picture or an audio file, or a file with no path, is uploaded as bytes.
+  A path string from page code never reaches the daemon and never mints a
+  grant;
+- `fileIcon` for files attached in that realm only;
+- `skills`, `findFiles`, `fork`, `levels.get`, and a request that asks the
+  shell to open its level menu;
+- `capabilities()` answering the titles of the tools used in the realm's
+  own sessions only;
+- `asks.anchor` (§7.2) and the chat's durable record through the shell
+  (§12).
+
+None of them changes authority: setting a level, answering an ask and
+granting a folder stay with the shell, which draws its menus and cards over
+the guest. Asks of a realm chat dock on its composer through the anchor
+(§7.2).
 
 ## 14 More from the old client
 
 **(report: lost-features-ledger §4A, §4B)**. Each item is restored in the
 slice that builds its part.
 
-| #              | Item                                                                                                                                                                                                                                            | Restore                                                                                                                                                                                                                                                     |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| L-A1           | A link in a reply does nothing: `Markdown` has no link handler and main refuses the navigation                                                                                                                                                  | `Markdown` gets an `a` renderer and `onLink(href)`; `ChatSource.openLink(url)`. The shell opens a browser tab in the panel when the app shows the browser panel, else the system browser; the realm sends `ui/open-link`.                                   |
-| L-A2           | Diff review comments that ride the next prompt (`review.ts`) are gone                                                                                                                                                                           | `review.ts` moves to `packages/ui/src/panel/`; `DiffTab` passes `onComment` (the `Diff` component still supports it); comments are chips on the shelf and a `<review_comment>` block before the prompt text; `anchored()` drops a comment whose rows moved. |
-| L-A3           | A terminal selection is pasted as a long fence into the draft                                                                                                                                                                                   | a chip "PowerShell, 12 lines" on the shelf, sent as a `<terminal_selection>` block                                                                                                                                                                          |
-| L-A4           | "+" lost its menu: "Attach a folder" (`sessions.attachRoot` has no caller)                                                                                                                                                                      | "+" opens an attach menu: files, a folder (the folder picker, then Read only or Read and write, then `attachRoot`); an attached folder is a chip from `Session.roots`                                                                                       |
-| L-A5, L-A6     | The Connectors submenu, and switching a connector off for one app while it stays attached                                                                                                                                                       | an attach menu section "Connectors" with a switch per attached connector and "Manage connectors"; `ConnectorBinding.disabled` with `PATCH /connectors/:id/attach {app, disabled}` (`04-platform.md` §17)                                                    |
-| L-A8           | The time each call took                                                                                                                                                                                                                         | shown on hover beside the status                                                                                                                                                                                                                            |
-| L-A9           | The view does not follow late content and does not go down on send                                                                                                                                                                              | a `ResizeObserver` while following; send and regenerate scroll to the end (§12's anchoring mode)                                                                                                                                                            |
-| L-A10          | Steers are invisible until the model reads them, and Stop drops them with no trace                                                                                                                                                              | the `queued` row (§2.2); queued text left at Stop goes back into the draft (decision D44)                                                                                                                                                                   |
-| L-A11          | "Thinking" shows while the turn waits for the person                                                                                                                                                                                            | "Waiting for you", and the timer stops                                                                                                                                                                                                                      |
-| L-A12          | An app's entry is not drawn, although the model reads its `context`                                                                                                                                                                             | a quiet row with the app's icon and name, the context in a closed disclosure                                                                                                                                                                                |
-| L-A13          | Nothing marks where the model reads word for word after a fold                                                                                                                                                                                  | a thread mark "The model reads word for word from here" at `compaction.folded.tailStart`                                                                                                                                                                    |
-| L-A14 to L-A18 | Small losses: a chip's full path on hover, a broken picture keeps its name, the turn rail names a files-only prompt, Copy only with text, Edit of a files-only prompt                                                                           | as the old client                                                                                                                                                                                                                                           |
-| L-A19          | A failed upload is skipped silently                                                                                                                                                                                                             | the refusal under the shelf in words                                                                                                                                                                                                                        |
-| L-A20          | The placeholder no longer says that files can be added                                                                                                                                                                                          | §6.1's placeholder names `@` and attaching                                                                                                                                                                                                                  |
-| L-B1           | One plain sentence per kind of card: the connector's new tools with their descriptions, a device sign-in's code and address, the terminal's "your own shell, outside the sandbox", the dev link, the sandbox denial, a folder request's purpose | a sentence branch per ask kind in `AskPanel`; the tool list as rows of name and description                                                                                                                                                                 |
-| L-B2           | An app backend's "Choose a folder" card cannot pick: the answer has no path                                                                                                                                                                     | the shell opens the folder or file picker before it answers; `AskAnswer.path` for an option the core marks as a pick (`04-platform.md` §17)                                                                                                                 |
-| L-B3           | Cards raised from Settings (connector review, sign-in) cannot be seen                                                                                                                                                                           | the floating placement is in `.hs-window`, over every mode (§7.2)                                                                                                                                                                                           |
+| #              | Item                                                                                                                                                                                                                                            | Restore                                                                                                                                                                                                                                                                                    |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| L-A1           | A link in a reply does nothing: `Markdown` has no link handler and main refuses the navigation                                                                                                                                                  | `Markdown` gets an `a` renderer and `onLink(href)`; `ChatSource.openLink(url)`. The shell opens a browser tab in the panel when the app shows the browser panel, else the system browser; the realm sends `ui/open-link`.                                                                  |
+| L-A2           | Diff review comments that ride the next prompt (`review.ts`) are gone                                                                                                                                                                           | `review.ts` (old `renderer/src/review.ts`) moves to `packages/ui/src/panel/`; `DiffTab` passes `onComment` (the `Diff` component still supports it); comments are chips on the shelf and a `<review_comment>` block before the prompt text; `anchored()` drops a comment whose rows moved. |
+| L-A3           | A terminal selection is pasted as a long fence into the draft                                                                                                                                                                                   | a chip "PowerShell, 12 lines" on the shelf, sent as a `<terminal_selection>` block                                                                                                                                                                                                         |
+| L-A4           | "+" lost its menu: "Attach a folder" (`sessions.attachRoot` has no caller)                                                                                                                                                                      | "+" opens an attach menu: files, a folder (the folder picker, then Read only or Read and write, then `attachRoot`); an attached folder is a chip from `Session.roots`                                                                                                                      |
+| L-A5, L-A6     | The Connectors submenu, and switching a connector off for one app while it stays attached                                                                                                                                                       | an attach menu section "Connectors" with a switch per attached connector and "Manage connectors"; `ConnectorBinding.disabled` with `PATCH /connectors/:id/attach {app, disabled}` (`04-platform.md` §17)                                                                                   |
+| L-A8           | The time each call took                                                                                                                                                                                                                         | shown on hover beside the status                                                                                                                                                                                                                                                           |
+| L-A9           | The view does not follow late content and does not go down on send                                                                                                                                                                              | a `ResizeObserver` while following; send and regenerate scroll to the end (§12's anchoring mode)                                                                                                                                                                                           |
+| L-A10          | Steers are invisible until the model reads them, and Stop drops them with no trace                                                                                                                                                              | the `queued` row (§2.2); queued text left at Stop goes back into the draft (decision D44)                                                                                                                                                                                                  |
+| L-A11          | "Thinking" shows while the turn waits for the person                                                                                                                                                                                            | "Waiting for you", and the timer stops                                                                                                                                                                                                                                                     |
+| L-A12          | An app's entry is not drawn, although the model reads its `context`                                                                                                                                                                             | a quiet row with the app's icon and name, the context in a closed disclosure                                                                                                                                                                                                               |
+| L-A13          | Nothing marks where the model reads word for word after a fold                                                                                                                                                                                  | a thread mark "The model reads word for word from here" at `compaction.folded.tailStart`                                                                                                                                                                                                   |
+| L-A14 to L-A18 | Small losses: a chip's full path on hover, a broken picture keeps its name, the turn rail names a files-only prompt, Copy only with text, Edit of a files-only prompt                                                                           | as the old client (`shell/ChatView.tsx` 1242, 1380-1383, 1766-1796, 1908; `FileChip.tsx:15-23`)                                                                                                                                                                                            |
+| L-A19          | A failed upload is skipped silently                                                                                                                                                                                                             | the refusal under the shelf in words                                                                                                                                                                                                                                                       |
+| L-A20          | The placeholder no longer says that files can be added                                                                                                                                                                                          | §6.1's placeholder names `@` and attaching                                                                                                                                                                                                                                                 |
+| L-B1           | One plain sentence per kind of card: the connector's new tools with their descriptions, a device sign-in's code and address, the terminal's "your own shell, outside the sandbox", the dev link, the sandbox denial, a folder request's purpose | a sentence branch per ask kind in `AskPanel`; the tool list as rows of name and description                                                                                                                                                                                                |
+| L-B2           | An app backend's "Choose a folder" card cannot pick: the answer has no path                                                                                                                                                                     | the shell opens the folder or file picker before it answers; `AskAnswer.path` for an option the core marks as a pick (`04-platform.md` §17)                                                                                                                                                |
+| L-B3           | Cards raised from Settings (connector review, sign-in) cannot be seen                                                                                                                                                                           | the floating placement is in `.hs-window`, over every mode (§7.2)                                                                                                                                                                                                                          |
 
 ## 15 Deletions
 

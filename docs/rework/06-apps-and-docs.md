@@ -11,19 +11,21 @@ the owner's account, as every Marketplace listing needs a public source for
 the verified build: `T-R3x3r/ash` (exists; its history holds the api 1 app),
 and new `T-R3x3r/hearthscale-browser` and `T-R3x3r/hearthscale-schedules`.
 The owner approved creating the two repositories, updating `ash`, and
-publishing their releases (decision D33). Each slice that changes one of
-the apps pushes its source there and publishes a release when its check
-passes.
+publishing their releases (decision D33). R0 pushes the current sources
+there before it cleans the machine. Each slice that changes one of the apps
+pushes its source and publishes a release when its check passes
+(`07-order-of-work.md`, the rules). While a repository names
+`@hearthscale/ui` as a `link:` dependency (§3.1), it builds only on a
+machine with the monorepo beside it, at the path the link names.
 
-`hearthscale-artifacts` (an api 1 plugin) stays delisted; its preview
-renderers come back in the Files panel (`03-shell.md` §4.2).
+`hearthscale-artifacts` (an api 1 plugin) stays delisted. The Files panel's
+previews use the renderers of `packages/ui` (`03-shell.md` §4.2), which the
+old client drew itself.
 
 ## 2 Browser
 
-- `show` works: either the plugin declares `show` as `outbound`, or the
-  platform lets `surface.command('show')` run from any tool, because showing
-  a tab reaches no network. The second is simpler for app authors and is the
-  plan's choice (#31).
+- `show` works: the platform lets `surface.command('show')` run from any
+  tool, because showing a tab reaches no network (#31).
 - `browser_find_text` answers the matched passage with its surrounding text
   and the element numbers near it, not the element list from the top of the
   page (#30).
@@ -32,7 +34,8 @@ renderers come back in the Files panel (`03-shell.md` §4.2).
   bot-check title rule. Its card then says "The page needs you to sign in"
   (S30). The "signed in" origin card is gone with the gate
   (`04-platform.md` §1.3); the plugin stops returning `origins`.
-- Google is the default search engine (`app.json`, `search.engine`).
+- Google is the default search engine: the default of the tool input's
+  engine enum (`app.json:54-62`, `backend.js:902`).
 - Answers are shorter: the element list is cut to the visible part of the
   page with a count of the rest, so two calls do not fill a small model's
   window (#32).
@@ -58,7 +61,8 @@ Vite) is ported **(report: panel-realm-schedules §10a)**:
   schedules yet. Create one here, or ask an app for one in a conversation."
 - A `schedule` panel (many instances, keyed by schedule id) with the detail
   and the "New schedule" form: title, prompt, Details (App, Project when the
-  app has projects, Model "Default (Qwen3 4B)"), Frequency (Daily,
+  app has projects, Model "Automatic (Ternary Bonsai 27B)" and the usable
+  models), Frequency (Daily,
   Weekdays, Weekly, Monthly, Once, and Custom, whose cron field sits behind
   an "Advanced" disclosure with the schedule in words above it),
   Notifications (All runs, Failures only, None), Save shown when changed,
@@ -85,25 +89,25 @@ Vite) is ported **(report: panel-realm-schedules §10a)**:
 
 Generic fixes; no app id in code (S27):
 
-- The backend's `set` accepts `notify`, `model`, `project` and `once` (today
-  only title, prompt, spec, timezone and enabled); `invoke.choices` answers
-  the model the app would use, from `models.complete`'s resolved card
-  (`04-platform.md` §8), for "Default (Qwen3 4B)".
-- Every optional string of Schedules' own tool schemas (`app`, `project`,
-  `model`) is the last property: the PrismML build breaks tool-call JSON
-  when an optional string comes before another property
-  (`05-server-and-providers.md` §5). This is Schedules' own schema, not a
-  platform workaround (D22).
-- **Suggestions of its own** (decision D23). When the set of apps changes
-  and once a day, the backend reads `ctx.apps.list()` (each app's name,
+- The backend's `set` and `invoke.create` accept `notify`, `model`,
+  `project` and `once` from the form (today `set` reads only title, prompt,
+  spec, timezone and enabled; `backend.js:346-362`); `invoke.choices`
+  answers the model the app would use from `models.effective` and the usable
+  models from `models.for` (`04-platform.md` §14.2).
+- The manifest declares `models: { chat: { required: false } }`: Schedules
+  runs the chat model for its suggestions, and the header shows its picker
+  (`03-shell.md` §3.1).
+- **Suggestions of its own** (decision D23). On the `apps.changed` event and
+  once a day, the backend reads `ctx.apps.list()` (each app's name,
   description and whether it has an agent) and the schedules it holds, and
   asks the model through `models.complete` with a JSON schema for up to
   three useful recurring tasks for the apps with an agent. Each answer is a
   suggestion like one an agent makes: it waits in the Suggestions section
   with Add and Dismiss, and a dismissed one is not suggested again. No app
-  declares anything, and the only core change is `description` in
-  `apps.list` (`04-platform.md` §14).
-- `resolveApp(run, named)` for `create`, `suggest`, `invoke.create` and
+  declares anything. The core changes are `description` in `apps.list`, the
+  `apps.changed` event and `models.effective` (`04-platform.md` §14.2).
+- `resolveApp(run, named)`, which replaces `callerOf` (`backend.js:134-141`),
+  for `create`, `suggest`, `invoke.create` and
   `update`: the candidates are the enabled apps with an agent, from
   `ctx.apps.list()`, not Schedules itself. No name: the first app on the
   call chain that is a candidate; none, a refusal "Name the app the
@@ -136,7 +140,8 @@ Generic fixes; no app id in code (S27):
   paths: `bash`'s description says it on Windows only (`04-platform.md`
   §10 item 9).
 - `recommends: ["browser"]` stays; the Marketplace's install dialog offers it.
-- A version bump per contract change, published with the owner's go-ahead.
+- A version bump per contract change, published when the slice's check
+  passes (decision D33).
 
 ## 5 Test apps
 
@@ -144,27 +149,42 @@ The local catalogue's test packages (Notebook, Scratch Post, Scratch Note,
 Picture, Scratch Echo) follow the contract changes. Each change lands in the
 slice whose check uses it:
 
-- R2: the Scratch Post view sends the button's label with the activation.
+- R2: every test app moves to `"api": 3`; the Scratch Post view sends the
+  button's label with the activation; the Notebook page gets a button that
+  opens a terminal; Scratch Echo 1.0.1 adds one tool (the changed-tools
+  card).
 - R5: the Scratch Post view loses its "display mode" debug note, shows its
   "Open in the sidebar" button only when inline, and declares `fullscreen`
   for a second view that opens over the inner window.
+- R10: Notebook declares `corePanels: ["files"]`; Scratch Note, a plugin,
+  offers a panel, so its attachment to Ash shows and hides it.
 - R12: what is left (version bumps, the manifests' icons).
+
+The republish recipe is in `07-order-of-work.md` (the rules).
 
 ## 6 Developer docs
 
-- `developers/apps/manifest.md`: no `markdown` main kind (S23, C3);
-  `corePanels` as an opt-in list; the panel `icon`.
-- `developers/apps/agent.md`: the `/` skill menu is real again (#98); the
-  `memory` tool.
+- `developers/apps/manifest.md`: api 3; no `markdown` main kind (S23, C3);
+  `corePanels` as an opt-in list; the panel `icon`; a plugin is attached to
+  apps, which gives their agents its tools and their windows its panels;
+  the chat mark roles without `wrench`.
+- `developers/apps/agent.md`: the `/` menu of commands and skills is real
+  again (#98); the `memory` tool.
 - `developers/apps/ui.md`: realm pages are `<webview>` guests; a narrow
-  layout by media query; `RealmSlot.session` and `chat.open`.
+  layout by media query; `RealmSlot.session` and `chat.open`;
+  `client.asks.anchor` for an app's own composer; attachments only from the
+  person's drop, paste or picker; the terminal a page opens is typed into by
+  the person only.
 - `developers/apps/views.md`: how a view gets the theme (the design-system
   classes, or the SDK's standard variables); declared display modes; the
   title.
 - `developers/apps/permissions.md`: the level of the conversation's app;
   what asks at each level; the view button label.
 - `developers/reference/surface.md`: `show` from any tool; no origin card.
-- `developers/apps/models.md`: the effective choice.
+- `developers/apps/tools.md` (`:81`) and the SDK (`packages/app/src/index.ts:232-237`):
+  no `origins`.
+- `developers/apps/models.md`: the effective choice; `models.effective`;
+  `apps.list` with `description` and `icon`; the `apps.changed` event.
 - `developers/apps/jobs.md`: job progress with the call.
 - `developers/extensions/connectors.md`: the connector's display name.
 - The Help map (`shell/docs/map.json`) for every changed settings page.
@@ -179,11 +199,12 @@ slice whose check uses it:
 
 ## 7 User docs
 
-Pages under `apps/landing/docs/app/` for: the composer (level, model, ring,
-attachments, `/` and `@`), approvals in the composer, pictures and the
-lightbox, updates (background download, install at quit, restart now), the
-sidebar's projects and dragging, Providers with LM Studio and Ollama, memory, the
-Files panel's previews. New figures are captured from the real client after
+Pages under `apps/landing/docs/app/` for: the composer (level, ring,
+attachments, `/` and `@`, the helpers banner), the header's model picker,
+approvals in the composer, pictures and the lightbox, updates (background
+download, install at quit or at the next start, restart now), the sidebar's
+projects, helpers and dragging, plugins and the apps they are attached to,
+Providers with LM Studio and Ollama, memory, the Files panel's previews. New figures are captured from the real client after
 the slices land.
 
 ## 8 Licences
@@ -191,6 +212,8 @@ the slices land.
 `THIRD-PARTY-NOTICES.md` already carries T3 Code's full MIT notice (lines
 95-124). The sentence that names what was taken is extended: the transcript's
 work-log derivation and grouping, the turn fold, the activity rows, the
-composer surface and its drawers, the approval and question panels, the
-command menu, the context ring, the model picker layout, and the image
-lightbox with zoom. The stale `@assistant-ui/react` line goes.
+composer surface, its drawers and its banner, the approval and question
+panels, the command menu, the context ring, the model picker layout, the
+Tiptap editor with inline chips, and the image lightbox with zoom. Tiptap,
+ProseMirror and `koffi` (all MIT) get their notices. The stale
+`@assistant-ui/react` line (`:39`) goes.

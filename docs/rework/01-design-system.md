@@ -17,21 +17,25 @@ code alone would bring the drift back. This file makes the rules checkable.
 Add to `theme.css`, beside the radius set, and document each in
 `.design-sync/conventions.md`. Names are by role, never by value.
 
-| Token                         | Value today (literal)                        | Role                                                  |
-| ----------------------------- | -------------------------------------------- | ----------------------------------------------------- |
-| `--pad-row-y`, `--pad-row-x`  | 13px, 18px                                   | inset of every settings and list row                  |
-| `--gap-row`                   | 14px                                         | label to control in a row                             |
-| `--gap-label`                 | 2px                                          | title to sub-line                                     |
-| `--pad-card`                  | 13px 15px                                    | inset of a card in the transcript, a drawer, a notice |
-| `--pad-ctl`                   | 5px 12px                                     | text button inset                                     |
-| `--pad-chip`                  | 1px 6px                                      | chip inset                                            |
-| `--gap-stack`                 | 8px                                          | vertical rhythm inside a card                         |
-| `--gap-inline`                | 6px                                          | glyph to text                                         |
-| `--lh-body`                   | 1.5                                          | interface prose (the chat keeps `--chat-lh`)          |
-| `--scroll-size`, `--r-scroll` | 11px, 9px                                    | scrollbar                                             |
-| `--r-composer`                | 16px (a design value to set)                 | the composer box                                      |
-| `--r-drawer`                  | 14px (a design value to set)                 | a drawer on the composer's top edge                   |
-| `--accent-conic`              | a conic form of `--accent-grad`'s five stops | the update restart mark (S36)                         |
+| Token                                                                               | Value today (literal)                                    | Role                                                            |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------- |
+| `--pad-row-y`, `--pad-row-x`                                                        | 13px, 18px                                               | inset of every settings and list row                            |
+| `--gap-row`                                                                         | 14px                                                     | label to control in a row                                       |
+| `--gap-label`                                                                       | 2px                                                      | title to sub-line                                               |
+| `--pad-card`                                                                        | 13px 15px                                                | inset of a card in the transcript, a drawer, a notice           |
+| `--pad-ctl`                                                                         | 5px 12px                                                 | text button inset                                               |
+| `--pad-chip`                                                                        | 1px 6px                                                  | chip inset                                                      |
+| `--gap-stack`                                                                       | 8px                                                      | vertical rhythm inside a card                                   |
+| `--gap-inline`                                                                      | 6px                                                      | glyph to text                                                   |
+| `--lh-body`                                                                         | 1.5                                                      | interface prose (the chat keeps `--chat-lh`)                    |
+| `--scroll-size`, `--r-scroll`                                                       | 11px, 9px                                                | scrollbar                                                       |
+| `--r-composer`                                                                      | 16px (a design value to set)                             | the composer box                                                |
+| `--r-drawer`                                                                        | 14px (a design value to set)                             | a drawer on the composer's top edge                             |
+| `--accent-conic`                                                                    | a conic form of `--accent-grad`'s five stops             | the update restart mark (S36)                                   |
+| `--focus-ink`                                                                       | a neutral white alpha, in no colourway                   | the focus ring: `--focus` becomes `0 0 0 2px var(--focus-ink)`  |
+| `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` | soft `color-mix` tints of the status hues into the glass | the chips of the composer (`02-chat.md` §6.6, §8; decision D34) |
+| `--sidebar-inset`                                                                   | 14px                                                     | the inset of project members and child sessions                 |
+| `--sidebar-rowact-w`                                                                | the width of a row's actions                             | where a sidebar row's hover fade ends (`03-shell.md` §2.6)      |
 
 `--accent-conic` is written wherever `--accent-grad` is written today:
 `theme.css`, the bundled colourways
@@ -41,11 +45,18 @@ recolours it.
 
 Clean-up in the same slice:
 
-- `--font-sans` is read in `.hs-menu-section-sub` (`shell.css:2112`) and
-  declared nowhere. Use `--font-app`.
-- Every colourway writes `--mark-hi` and `--mark-lo`; nothing reads them,
-  and `Logo.tsx:41` and `HearthPulse.tsx:390` hard-code the gold stop. The
-  mark reads the tokens; the literal goes.
+- `--font-sans` is read in `.hs-menu-section-sub` (`shell.css:2112`); only
+  Tailwind's default theme declares it, as the system sans font. Use
+  `--font-app`.
+- The six bundled colourways write `--mark-hi` and `--mark-lo`; `theme.css`
+  and the colourway generator (`colourway.ts`) do not, and nothing reads
+  them. `Logo.tsx:41` and `HearthPulse.tsx:390, 400-401` hard-code the gold
+  stops. `theme.css` and the generator declare the two tokens, the mark
+  reads them, and the literals go.
+- `--focus` today is `0 0 0 2px var(--btnhov)` (`theme.css:258`), and every
+  colourway tints `--btnhov` with its accent, so the focus ring takes the
+  accent. It moves to `--focus-ink`, which no colourway sets (decision
+  D15).
 - Radius roles are fixed once: buttons and chips `--r-ctl`, rows and
   bubbles `--r-row`, cards, drawers' inner parts and popups `--r-card`, the
   composer `--r-composer`. `.hs-glassbtn` moves from `--r-row` to `--r-ctl`
@@ -57,11 +68,14 @@ Clean-up in the same slice:
 Every surface uses these; none sets its own geometry. Each has one stable
 `hs-*` root class with `data-variant` / `data-tone`, all looks in
 `shell.css`, and no `style` prop for looks. They replace the listed
-hand-built parts, which are deleted.
+hand-built parts, which are deleted. Each primitive lands in the slice of
+its first product caller (`07-order-of-work.md`): R1 builds `Card`,
+`InfoRow`, `ToggleRow`, `FactRow`, `Button` and `Label` for the General and
+Appearance pages; the others come with the surface that first uses them.
 
 | Primitive                                                                                                                                                                                      | Root class               | Replaces                                                                                                                               |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `Card` (`solid`, `glass`, `gate`)                                                                                                                                                              | `hs-card`                | `PermissionCard`'s shell, `FoldCard`, `FailureCard`, the frames of `DescribedImage` and `UnknownPart`, the Connectors install box      |
+| `Card` (`solid`, `glass`, `gate`; `gate` is opaque)                                                                                                                                            | `hs-card`                | `PermissionCard`'s shell, `FoldCard`, `FailureCard`, the frames of `DescribedImage` and `UnknownPart`, the Connectors install box      |
 | `InfoRow`, `ToggleRow` (exist), `LinkRow` (new: mark, title, sub, value, chevron), `ListRow` (new: title, sub, trailing actions), `FactRow` (moved from `apps/desktop/.../settings/Facts.tsx`) | `hs-setrow` + role class | every hand-built `div.hs-setrow` in App, Memory, Connectors, Permissions, Providers, Facts, Keybindings                                |
 | `Button` (`primary`, `secondary`, `ghost`, `danger`; `sm`, `md`)                                                                                                                               | `hs-button`              | `SettingsButton`, `span.hs-glassbtn` presses, the ask card's `Allow` span, onboarding and walkthrough presses                          |
 | `Chip` (`tone`)                                                                                                                                                                                | `hs-chip`                | the ask card's chips, the grant right chip, `FileChip`, the subagent chip, `SuggestionChip`, `ModeChip`                                |
@@ -95,8 +109,9 @@ never touch the card edge.
   rule, and `MonoLabel` is deleted for `Label` (decision D13).
 - The 20 `font-family: var(--font-mono)` rules in `shell.css` are checked
   one by one against the rule; the pager, `hs-tool-summary`,
-  `hs-model-label`, `hs-subagent-agent`, `hs-menu-section` and the harness
-  layer names go to `--font-app`.
+  `hs-model-label`, `hs-menu-section` and the harness layer names go to
+  `--font-app`. `hs-subagent-agent` (uppercase, `shell.css:1957-1961`) goes
+  with the helper strip.
 
 ## 4 The brand gold and the status colours
 
@@ -107,19 +122,19 @@ on state (decision D15). Nothing else. Gold is the default theme's accent; a
 colourway changes it for all of these at once. The one
 `variant="gold"` today (`MarketView.tsx:387-389`) becomes `primary`.
 
-| Where                                                                | Today      | After                                                                           |
-| -------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------- |
-| Terminal caret (`Terminal.tsx:82`)                                   | `--accent` | `--text` with `cursorAccent: --win` (S40)                                       |
-| Context meter fill (`shell.css:1996`)                                | `--accent` | `--mut`; `--bad` above 90 %                                                     |
-| Failed, refused status and reason (`shell.css:1013-1017, 1048-1051`) | `--warn`   | `--bad`; interrupted and stopped `--dim`                                        |
-| Onboarding "done" check (`Onboarding.tsx:106`)                       | `--accent` | `--ok`                                                                          |
-| Focus outlines, selected tiles (`shell.css:2876`, `3516`)            | `--accent` | `box-shadow: var(--focus)` (the neutral ring of `theme.css:258`), `--selection` |
-| Drag insertion pip (`theme.css:930-937`)                             | `--accent` | `--text`                                                                        |
-| Prompt edit border (`shell.css:910-918`)                             | `--accent` | `--cardb`                                                                       |
-| Marketplace filter "on" (`shell.css:4715`, `4759`)                   | `--accent` | `--selection`                                                                   |
-| Server dashboard progress (`shell.css:6242`, `6482`)                 | `--accent` | `--info`                                                                        |
-| Docs callout default (`shell.css:4203`)                              | `--accent` | `--info`                                                                        |
-| `--diff-pick`                                                        | gold mix   | `--info` mix                                                                    |
+| Where                                                                | Today      | After                                                            |
+| -------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------- |
+| Terminal caret (`Terminal.tsx:82`)                                   | `--accent` | `--text` with `cursorAccent: --win` (S40)                        |
+| Context meter fill (`shell.css:1996`)                                | `--accent` | `--mut`; `--bad` above 90 %                                      |
+| Failed, refused status and reason (`shell.css:1013-1017, 1048-1051`) | `--warn`   | `--bad`; interrupted and stopped `--dim`                         |
+| Onboarding "done" check (`Onboarding.tsx:106`)                       | `--accent` | `--ok`                                                           |
+| Focus outlines, selected tiles (`shell.css:2876`, `3516`)            | `--accent` | `box-shadow: var(--focus)` (on `--focus-ink`, §1), `--selection` |
+| Drag insertion pip (`theme.css:930-937`)                             | `--accent` | `--text`                                                         |
+| Prompt edit border (`shell.css:910-918`)                             | `--accent` | `--cardb`                                                        |
+| Marketplace filter "on" (`shell.css:4715`, `4759`)                   | `--accent` | `--selection`                                                    |
+| Server dashboard progress (`shell.css:6242`, `6482`)                 | `--accent` | `--info`                                                         |
+| Docs callout default (`shell.css:4203`)                              | `--accent` | `--info`                                                         |
+| `--diff-pick`                                                        | gold mix   | `--info` mix                                                     |
 
 The Stop button of the composer is not the brand action: it becomes `--bad`
 (T3 does the same), Send stays gold.
@@ -177,8 +192,10 @@ so they pass over `.ts` files):
 2. No `title` attribute on intrinsic elements other than `iframe` (the
    design system has `Tip`).
 3. No `" · "` in string literals, template parts or JSX text, also in
-   `apps/hearthp/src/commands/**/*.ts`. The `hearthd` CLI is Rust and has
-   no such rule; its strings are swept by hand (R13).
+   `apps/hearthp/src/commands/**/*.ts`, `apps/api/src/**/*.ts`,
+   `apps/landing/**/*.{ts,tsx,mjs}` and `.design-sync/previews/**/*.tsx`.
+   The `hearthd` CLI is Rust and has no such rule; its strings are swept by
+   hand (R13).
 4. No raw `<svg>` outside the icon and picture files (`shell-icons.tsx`,
    `chat-icons.tsx`, `brand-marks.tsx`, `Logo.tsx`, `HearthPulse.tsx`, the
    pictures, `Chart.tsx`, `Diagram.tsx`).
@@ -200,16 +217,18 @@ variables), the pictures, the Appearance preview tiles.
 - `font-family` only from `var(--font-app|mono|brand)` or `inherit`;
 - `font-weight` only from `var(--fw-*)`, `400`, `normal`, `inherit`;
 - no hex or `rgb()` colours outside the token declaration blocks, with one
-  named exception: neutral black and white alphas (`rgba(0 0 0 / a)`,
-  `rgba(255 255 255 / a)`) for the glass gloss and shade, as in `.hs-tog`
-  (`theme.css:1007-1010`); they carry no hue, so no colourway changes
-  them. Every colour with a hue is a token;
+  named exception: neutral black and white alphas, in either syntax
+  (`rgba(255, 255, 255, 0.22)` as in `.hs-tog`, `theme.css:1007-1009`, or
+  `rgba(0 0 0 / a)`), for the glass gloss and shade; they carry no hue, so
+  no colourway changes them. Every colour with a hue is a token;
 - `scrollbar-width` and `scrollbar-color` forbidden (they switch off the
   `::-webkit-scrollbar` rules);
 - `no-duplicate-selectors` (it would have caught `.hs-composer-attach` and
   `.hs-subagent-status`, each declared twice);
-- every `var(--x)` must be declared (the plugin; it would have caught
-  `--font-sans`).
+- every `var(--x)` must be declared (the plugin, with `importFrom` naming
+  `theme.css` and the colourway files; it would have caught `--font-sans`).
+  A variable set at run time (`--chat-size` and the like) is declared in
+  `theme.css` with its default.
 
 The docs typography and the Marketplace hero are marketing surfaces shared
 with the site; they get their own tokens in the slice that touches them, or
@@ -228,18 +247,21 @@ it (`07-order-of-work.md`), and for the whole tree in R13.
 - `.design-sync/conventions.md`: the tokens of §1; the primitives of §2; the
   font rule (§3); the gold rule and the status colours (§4); the frame rule
   (`03-shell.md` §11); "a component in `packages/ui` has no look in
-  `style`". Its §2 advice for app authors (inline styles that read tokens
-  in a realm page) stays for realm pages, where no theme selects on the
-  app's elements.
+  `style`". Its advice at lines 35-36 (inline styles that read tokens, for
+  users of the compiled library) is rewritten for realm pages, the one place
+  where no theme selects on the elements.
+- `.design-sync/config.json`: `componentSrcMap` follows every component
+  added or deleted.
 - `packages/ui/CLASSES.md`: every class that is renamed, added or deleted.
   A rename is a break for themes, so renames are listed with their new
   name. `hs-tool-line` was re-used by the rewrite for a different element;
   the new transcript classes (`02-chat.md` §3) replace it, and the list
   says so.
 - `.design-sync/previews/`: previews for the new primitives and chat parts;
-  previews of deleted components go. The 19 mapped components that have no
-  preview today (report: backlog-review, B49) are not part of the rework;
-  their backlog line stays.
+  previews of deleted components go. Of the 19 mapped components that have
+  no preview today (report: backlog-review, B49), `AskCard`, `ContextMeter`
+  and `HarnessView` are deleted and the chat and composer are rebuilt with
+  previews; the rest stay in the backlog line.
 - `ArtifactCard` is exported (`packages/ui/src/index.ts:65`) and used
   nowhere; it is deleted in R1.
 - Dead CSS from the rewrite that is the old look the owner wants back is
