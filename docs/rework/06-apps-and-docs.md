@@ -15,8 +15,8 @@ publishing their releases (decision D33). R0 pushes the current sources
 there before it cleans the machine. Each slice that changes one of the apps
 pushes its source and publishes a release when its check passes
 (`07-order-of-work.md`, the rules). While a repository names
-`@hearthscale/ui` as a `link:` dependency (§3.1), it builds only on a
-machine with the monorepo beside it, at the path the link names.
+`@hearthscale/ui` as a `link:` dependency (§3.1), it builds only where its
+clone sits beside the monorepo: `link:../Hearthscale/packages/ui`.
 
 `hearthscale-artifacts` (an api 1 plugin) stays delisted. The Files panel's
 previews use the renderers of `packages/ui` (`03-shell.md` §4.2), which the
@@ -73,8 +73,8 @@ Vite) is ported **(report: panel-realm-schedules §10a)**:
   `SettingsInput`, the row family for the hand-built rows.
 - The build: the app's own Vite config bundles React and `@hearthscale/ui`
   into `ui.js`, as the old app did. While its source is outside the
-  monorepo (§1), its `package.json` names `@hearthscale/ui` as a `link:`
-  dependency on the monorepo's `packages/ui`.
+  monorepo (§1), its `package.json` names `@hearthscale/ui` as
+  `link:../Hearthscale/packages/ui`, with the clone beside the monorepo.
 - API changes of the port: `client.invoke` for calls, the new record fields
   (`lastRunAt`), outcome words from the new run record, icon URLs under
   `/apps/<id>/ui/`, no " · ".
@@ -156,6 +156,8 @@ slice whose check uses it:
 - R5: the Scratch Post view loses its "display mode" debug note, shows its
   "Open in the sidebar" button only when inline, and declares `fullscreen`
   for a second view that opens over the inner window.
+- R7: Scratch Note gets a tool "Choose a folder" whose backend calls
+  `roots.request`, so a backend's pick can be checked.
 - R10: Notebook declares `corePanels: ["files"]`; Scratch Note, a plugin,
   offers a panel, so its attachment to Ash shows and hides it.
 - R12: what is left (version bumps, the manifests' icons).

@@ -69,10 +69,12 @@ this PC (decision D48).
    - `hs-verify\rework\` (the plan's inputs) until the rework ships;
    - LM Studio and Ollama with their models, which R11 checks, and the build
      caches (`hearthscale-target*`, `hearthscale-vite`).
-4. Set up: start the dev client on the empty data root, select the PrismML
-   build on the Server window's Runtime page (it replaces the CUDA b11076
-   selection that `05-server-and-providers.md` §5 records), set Chat model
-   to Ternary-Bonsai-2-27B in Providers, and leave Utility model unset.
+4. Set up: start the dev client on the empty data root with the local
+   catalogue's URL, select the PrismML build on the Server window's Runtime
+   page (it replaces the CUDA b11076 selection that
+   `05-server-and-providers.md` §5 records), set Chat model to
+   Ternary-Bonsai-2-27B in Providers, leave Utility model unset, and install
+   Ash from the local catalogue.
 
 Check: no Hearthscale process runs; no Hearthscale folder is left but the
 kept ones; the dev client starts into onboarding; after the set-up, Ash
@@ -137,9 +139,10 @@ Check, with Ash, Browser and the test apps, at each level:
 
 ## R3 Models, titles, memory, helpers
 
-`04-platform.md` §5-7 (except `spawnedByCall`, R6), the rest of §8 (the
-`effective` answer, the CLI), §9, §11, §12 (except `Job.callId`, R6), §15
-L-F1, L-F2, L-A7, §16; `05-server-and-providers.md` §1 items 1-3.
+`04-platform.md` §5-7 (except `spawnedByCall` and the `lightbulb` role,
+R6), the rest of §8 (the `effective` answer, the CLI), §9, §11, §12 (except
+`Job.callId` and the render-job path, R6), §15 L-F1, L-F2, L-A7, §16;
+`05-server-and-providers.md` §1 items 1-3.
 
 Check:
 
@@ -165,8 +168,9 @@ Check:
 
 ## R4 The bus, Browser, Schedules' backend
 
-`04-platform.md` §10, §14.2 (except `ConnectorInfo.name`, R6);
-`06-apps-and-docs.md` §2, §3.2.
+`04-platform.md` §10, §14.2 (except `ConnectorInfo.name`, R6;
+`ConnectorInfo.icon`, R9; the `icon` of `apps.list`, R12; the refusal of a
+`hs:realm:session` of another app, R5); `06-apps-and-docs.md` §2, §3.2.
 
 Check on Bonsai 27B with natural requests:
 
@@ -186,8 +190,9 @@ Check on Bonsai 27B with natural requests:
 
 ## R5 Realms and views
 
-`03-shell.md` §5, §6 (except the realm chat's level control, R7); the
-test apps of `06-apps-and-docs.md` §5 for R5.
+`03-shell.md` §5, §6 (except the realm chat's level control, R7), with
+the refusal of a `hs:realm:session` of another app (`04-platform.md`
+§14.2); the test apps of `06-apps-and-docs.md` §5 for R5.
 
 Check:
 
@@ -205,13 +210,19 @@ Check:
 
 ## R6 The transcript
 
-`02-chat.md` §1-5, §9, §10 (except the banner, R7), §11, §12, §14 (L-A1,
-L-A8, L-A9, L-A11 to L-A18); the native file icons (`03-shell.md` §4.2:
-`hs:file-icon`, `hs:folder-icon`, `packages/ui/src/panel/fileIcons.tsx`,
-`ChatSource.fileIcon`); `Session.spawnedByCall` (`04-platform.md` §7);
-`Job.callId` (`04-platform.md` §12); `ConnectorInfo.name`
-(`04-platform.md` §14.2); `05-server-and-providers.md` §1 item 4 (job
-progress for every kind); `openCreated` (`03-shell.md` §12.2 L-D9).
+`02-chat.md` §1-5, §9, §10 (except the banner, R7), §11, §12 (except the
+draft and shelf record and the realm chat's record, R7, and the panel
+record, R10), §14 (L-A1 with the realm bridge's `openLink`, L-A8, L-A9,
+L-A11 to L-A18); the primitives `Meter`, `StatusWord`, `Chip` and
+`AppIcon`; the app icons' loading (`03-shell.md` §13: `apps.file`,
+`useAppPicture`), which the transcript's app rows read first; the native
+file icons (`03-shell.md` §4.2: `hs:file-icon`, `hs:folder-icon`,
+`packages/ui/src/panel/fileIcons.tsx`, `ChatSource.fileIcon`);
+`Session.spawnedByCall` and the `lightbulb` role (`04-platform.md` §7,
+§17); `Job.callId` (`04-platform.md` §12); `ConnectorInfo.name`
+(`04-platform.md` §14.2); `05-server-and-providers.md` §1 item 4 (every job
+kind as a render job) with `04-platform.md` §12's render-job path;
+`openCreated` (`03-shell.md` §12.2 L-D9).
 
 Check with real sessions:
 
@@ -238,10 +249,12 @@ Check with real sessions:
 ## R7 The composer and its drawers
 
 `02-chat.md` §6-8, §10 (the banner), §13, §14 (L-A2 to L-A6, L-A10,
-L-A19, L-A20, L-B1 to L-B3); `03-shell.md` §6 (the realm chat's level
-control); `04-platform.md` §13 (except `/fs/raw`, R10), §15 L-A6, L-B2; the
-file roots of D46 (`SessionRoot.kind: 'file'`, the daemon half of
-`03-shell.md` §12.3 L-E10); `client.asks.anchor`.
+L-A19, L-A20, L-B1 to L-B3), §12 (the draft and shelf record, the realm
+chat's record); the primitives `Kbd` and `TextInput`; `03-shell.md` §6 (the
+realm chat's level control); `04-platform.md` §13 (except `/fs/raw`, R10),
+§15 L-A6, L-B2; the file roots of D46 (`SessionRoot.kind: 'file'`, the
+daemon half of `03-shell.md` §12.3 L-E10); `client.asks.anchor`; the test
+apps of `06-apps-and-docs.md` §5 for R7.
 
 Check:
 
@@ -262,18 +275,21 @@ Check:
 - A running helper shows the banner with View and Stop, also after the
   parent's turn ended.
 - A review comment and a terminal selection become shelf chips; the
-  Connectors submenu switches a connector off for Ash; a backend's "Choose
-  a folder" card picks.
+  Connectors submenu switches a connector off for Ash; Scratch Note's
+  "Choose a folder" card picks, and its backend gets the folder.
 - A draft survives a restart; the realm chat has the same composer, and its
   level control opens the shell's menu; a script in the app page that
   calls the bridge cannot change the level.
 
 ## R8 The shell
 
-`03-shell.md` §1, §2 (except §2.7, R9), §3, §8-10, §12.2, §12.4, §13;
-`ModelCard.identity` (`04-platform.md` §17); `recommendedAtFirstRun` also
-leaves `cat\make.mts`; the seed catalogue's deletion updates the `tools/`
-line of `CLAUDE.md` and `AGENTS.md`.
+`03-shell.md` §1, §2 (except §2.7, R9), §3, §8-10, §12.2 (except L-D9,
+R6), §12.4, §13 (except the icon loading, R6); the primitive `GoldGlyph`;
+`ModelCard.identity` (`04-platform.md` §17); `04-platform.md` §15 L-E2
+(`ModelsAnswer` per app and kind), which the header picker reads for an app
+with no session on screen; `recommendedAtFirstRun` also leaves
+`cat\make.mts`; the seed catalogue's deletion updates the `tools/` line of
+`CLAUDE.md` and `AGENTS.md`.
 
 Check in the dev client:
 
@@ -316,7 +332,8 @@ the later slices never attaches to its daemon.
 ## R9 Settings
 
 `03-shell.md` §2.7, §7 (except the Plugins section, R10), §12.3;
-`04-platform.md` §14.3 (skills on and off), §15 L-E2.
+`04-platform.md` §14.3 (skills on and off); `ConnectorInfo.icon`
+(`04-platform.md` §14.2); the primitives `LinkRow` and `ListRow`.
 
 Check every page against the old client's screenshots (`docs/issues/` and
 the old tree):
@@ -331,14 +348,15 @@ the old tree):
   after a Remove); Archive with Restore; Disable and Enable on an app page;
   each app's Model section with "Automatic (Ternary Bonsai 27B)"; the
   Plugins navigation group; "Show onboarding".
-- The lint rules on for `apps/desktop/src/renderer`; the settings blocks'
-  stylelint regions removed.
+- The lint rules on for `apps/desktop/src/renderer/src/shell/settings`; the
+  settings blocks' stylelint regions removed.
 
 ## R10 The right panel
 
-`03-shell.md` §4, §7 (the Plugins section), §12.1; `04-platform.md` §4
-(`/fs/list`'s required path), §13 (`/fs/raw`), §14.1; Ash's and Notebook's
-`corePanels` and Scratch Note's panel (`06-apps-and-docs.md` §4, §5).
+`03-shell.md` §4, §7 (the Plugins section), §12.1; `02-chat.md` §12 (the
+panel record); `04-platform.md` §4 (`/fs/list`'s required path), §13
+(`/fs/raw`), §14.1; Ash's and Notebook's `corePanels` and Scratch Note's
+panel (`06-apps-and-docs.md` §4, §5).
 
 Check:
 

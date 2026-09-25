@@ -100,9 +100,9 @@ The existing HTTP providers stay, fixed:
   `--show` (`apps/inference/shell/src/main.rs:60-75`), forwards it through
   its single-instance callback to a running window, and the dashboard
   selects that model's settings page (`shell/ui/src/App.tsx:93` holds the
-  page and the model as local state today). R11 stages a Server build. Apps choose which model
-  they run (`models.complete`, `models.for`); they never change the
-  Server's settings.
+  page and the model as local state today). R11 stages a Server build. Apps read the model
+  they run from `models.effective` and the choices from `models.for`; they
+  never change the Server's settings.
 - **Runtimes on this computer** always shows when a runtime row exists, with
   its message ("LM Studio is installed. Its server is not running.") and,
   while it runs, its models with the app's `BrandMark`.

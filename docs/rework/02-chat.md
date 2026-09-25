@@ -282,7 +282,8 @@ ends, the media row takes its place.
 
 ### 5.5 Pictures and files the person sent
 
-- Pictures sit in the user bubble above the text in T3's grid: two columns,
+- Pictures sit in the user bubble above the text in T3's grid (report:
+  t3code-chat): two columns,
   4:3 tiles, `object-fit: cover`, `--r-row`. A click opens the lightbox
   with the message's pictures.
 - Other files are rows in the bubble: the native system icon, the name,
@@ -397,6 +398,11 @@ composer (`03-shell.md` §3.1).
   `03-shell.md` §4.2; the old client's `main/index.ts:364-386` and
   `renderer/src/fileIcons.tsx`). `packages/ui` never reaches the file
   system.
+- One rule for every way in (`+`, a drop, a paste, "Add to chat", the realm
+  chat): a picture or an audio file is uploaded as an asset; any other file
+  goes as a path; a file that is neither a picture nor audio and has no path
+  (dropped from another app as bytes only) is refused in words under the
+  shelf (L-A19).
 - Drop files on the chat column (a dashed overlay with "Drop files to
   attach") and paste pictures (backlog B36).
 - Edit and regenerate re-post the prompt's attachments; today they drop
@@ -609,7 +615,7 @@ Shown for every app (decision D25).
 
 ## 12 Scroll and durable state
 
-- T3's three scroll modes: following the end, anchoring a new turn (the
+- T3's three scroll modes (report: t3code-chat): following the end, anchoring a new turn (the
   sent message stays near the top while the answer streams), free
   scrolling. Following stops only on a real gesture away (wheel up in the
   list itself, a scrollbar press, PageUp, Home). A disclosure toggle keeps
@@ -620,7 +626,9 @@ Shown for every app (decision D25).
 - One durable record per session and window:
   `localStorage['shell:mem:<key>'] = { draft, shelf, panel, scroll, open }`
   (the draft is the editor's JSON with its inline chips; the shelf holds
-  the path attachments, comments and selections), restored on the first view of a key, written with a
+  the path attachments, the asset ids of uploaded pictures and audio,
+  comments and selections; a pasted picture on the empty chat, not yet
+  uploaded, does not survive a restart), restored on the first view of a key, written with a
   400 ms debounce, removed on `session.deleted`. When a `new:<app>` screen
   becomes a session, its record moves to the session id (today the panel
   is dropped at the first send, `Shell.tsx:1125-1128`). Fixes #87 with
@@ -639,10 +647,10 @@ composer. The bridge (`packages/contract/src/bridge.ts`, the realm preload)
 gets what the new composer needs and the realm lacks today:
 
 - attachments only from `File` objects of a real drop, paste or the shell's
-  picker: the preload resolves the path with `webUtils.getPathForFile`, and
-  a picture or an audio file, or a file with no path, is uploaded as bytes.
-  A path string from page code never reaches the daemon and never mints a
-  grant;
+  picker, by §6.6's one rule: the preload resolves the path with
+  `webUtils.getPathForFile`; a picture or an audio file is uploaded as an
+  asset. A path string from page code never reaches the daemon and never
+  mints a grant;
 - `fileIcon` for files attached in that realm only;
 - `skills`, `findFiles`, `fork`, `levels.get`, and a request that asks the
   shell to open its level menu;
@@ -663,7 +671,7 @@ slice that builds its part.
 
 | #              | Item                                                                                                                                                                                                                                            | Restore                                                                                                                                                                                                                                                                                    |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| L-A1           | A link in a reply does nothing: `Markdown` has no link handler and main refuses the navigation                                                                                                                                                  | `Markdown` gets an `a` renderer and `onLink(href)`; `ChatSource.openLink(url)`. The shell opens a browser tab in the panel when the app shows the browser panel, else the system browser; the realm sends `ui/open-link`.                                                                  |
+| L-A1           | A link in a reply does nothing: `Markdown` has no link handler and main refuses the navigation                                                                                                                                                  | `Markdown` gets an `a` renderer and `onLink(href)`; `ChatSource.openLink(url)`. The shell opens a browser tab in the panel when the app shows the browser panel, else the system browser; the realm chat calls the bridge's new `openLink(url)`, which asks the shell to do the same.      |
 | L-A2           | Diff review comments that ride the next prompt (`review.ts`) are gone                                                                                                                                                                           | `review.ts` (old `renderer/src/review.ts`) moves to `packages/ui/src/panel/`; `DiffTab` passes `onComment` (the `Diff` component still supports it); comments are chips on the shelf and a `<review_comment>` block before the prompt text; `anchored()` drops a comment whose rows moved. |
 | L-A3           | A terminal selection is pasted as a long fence into the draft                                                                                                                                                                                   | a chip "PowerShell, 12 lines" on the shelf, sent as a `<terminal_selection>` block                                                                                                                                                                                                         |
 | L-A4           | "+" lost its menu: "Attach a folder" (`sessions.attachRoot` has no caller)                                                                                                                                                                      | "+" opens an attach menu: files, a folder (the folder picker, then Read only or Read and write, then `attachRoot`); an attached folder is a chip from `Session.roots`                                                                                                                      |

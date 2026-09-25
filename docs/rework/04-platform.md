@@ -2,7 +2,7 @@
 
 Owner items: S3, S7, S27, S29, S30, S39, S45. Issues: #4, #9, #10, #12, #14,
 #15, #20, #22, #27, #28, #29, #34, #35, #38, #40, #45, #56, #61-#65, #68,
-#75-#78, #90-#92.
+#75-#78, #80, #90-#92.
 
 Paths are under `apps/hearthp/src/` unless named. Root causes are from
 **(report: daemon-root-causes)** unless another report is named.
@@ -417,8 +417,8 @@ This is replaced by one attachment, the same idea as a connector's:
   `connectors/connectors.ts:127-133`). `PATCH /apps/:plugin/attach
 { app, attached }` sets it, `client.apps.attach` calls it, and the
   existing `app.changed` event carries the change. When a plugin is
-  enabled, it is attached to every enabled app with an agent; an app enabled
-  later is attached to every enabled plugin.
+  enabled, it is attached to every enabled app with an agent; an app with an
+  agent that is enabled later is attached to every enabled plugin.
 - The capability catalogue sets `attached` from the binding. A detached
   plugin's tools are listed to that app's agent as "not attached to Ash",
   and a call is refused in those words.
@@ -531,19 +531,22 @@ reader, `07-order-of-work.md`).
 | `apps.list` `description`; the channel event `apps.changed`; the channel method `models.effective`                                                                                                                                                                | §14.2                                      | no                                      | R4    |
 | `RealmSlot.session?`; `hs:realm:session`                                                                                                                                                                                                                          | `03-shell.md` §6                           | no                                      | R5    |
 | Removed: `pin.set`, `pin.cleared` and the pin route and client method                                                                                                                                                                                             | `02-chat.md` §9.4                          | no                                      | R6    |
-| `Session.spawnedByCall?`; `Job.callId?`; `ConnectorInfo.name` and `.icon`                                                                                                                                                                                         | §7, §12, §14.2                             | no                                      | R6    |
+| `Session.spawnedByCall?`; `Job.callId?`; `ConnectorInfo.name`                                                                                                                                                                                                     | §7, §12, §14.2                             | no                                      | R6    |
 | Music, speech and transcription as render jobs: the submit answer with a job id and the output route, for every job kind                                                                                                                                          | `05-server-and-providers.md` §1 item 4     | the render routes and `RenderJob`       | R6    |
+| The realm bridge's `openLink(url)` for links in the realm chat                                                                                                                                                                                                    | `02-chat.md` §14 L-A1                      | no                                      | R6    |
 | `CHAT_ICON_NAMES` (`manifest.ts:86`): the new roles added, `wrench` removed                                                                                                                                                                                       | `02-chat.md` §4                            | no                                      | R6    |
 | `UserPart` `file` and `skill`; `SessionRoot.kind` `'file'`; the target forms of `GET /skills` and `/fs/find`                                                                                                                                                      | §13                                        | no                                      | R7    |
 | The realm bridge: attach by a dropped, pasted or picked file, `fileIcon` for attached files, `skills`, `findFiles`, `fork`, `levels.get`, the level menu request, the chat record through the shell, `capabilities()` for the realm's own sessions, `asks.anchor` | `02-chat.md` §7.2, §13                     | no                                      | R7    |
 | `ConnectorBinding.disabled` and `PATCH /connectors/:id/attach { app, disabled }`; `AskAnswer.path`                                                                                                                                                                | §15                                        | no                                      | R7    |
 | `ModelCard.identity?` (hearthd serves it; hearthp drops it today)                                                                                                                                                                                                 | `session.ts`, `models/hearthd.ts:80`       | no                                      | R8    |
 | Removed: `recommendedAtFirstRun`, `market.changed`                                                                                                                                                                                                                | `03-shell.md` §8                           | no                                      | R8    |
+| `ModelsAnswer` per app and kind                                                                                                                                                                                                                                   | §15 L-E2                                   | no                                      | R8    |
 | `SkillRow.enabled` and `.title`; `PATCH /skills/:owner/:name`                                                                                                                                                                                                     | §14.3                                      | no                                      | R9    |
-| `ModelsAnswer` per app and kind                                                                                                                                                                                                                                   | §15 L-E2                                   | no                                      | R9    |
+| `ConnectorInfo.icon`                                                                                                                                                                                                                                              | §14.2                                      | no                                      | R9    |
 | `/fs/list` `path` required; `GET /fs/raw`                                                                                                                                                                                                                         | §4, §13                                    | no                                      | R10   |
 | The plugin attachment, `PATCH /apps/:plugin/attach`, `client.apps.attach`; removed: the `panel.place` right                                                                                                                                                       | §14.1                                      | no                                      | R10   |
 | The Server shell's `--model` argument                                                                                                                                                                                                                             | `05-server-and-providers.md` §4            | the shell, not the contract             | R11   |
+| `apps.list` `icon`                                                                                                                                                                                                                                                | §14.2                                      | no                                      | R12   |
 
 `ViewSource` (`packages/ui/src/view/ViewFrame.tsx:33`) is not a contract
 type; its `theme` becomes `appearance` in `packages/ui` (`03-shell.md` §5).
@@ -554,7 +557,8 @@ republished with `"api": 3`, and an api 2 manifest is refused in words at
 install, so a stale app fails loudly. The later app-side changes of the
 rework (`wrench` removed, `corePanels` read as opt-in, plugin attachments,
 the new `apps.list` fields, `models.effective`, `apps.changed`,
-`asks.anchor`) land under api 3 before any release.
+`asks.anchor`) land under api 3 before any Hearthscale release; the
+first-party and test apps follow each change with a new version.
 
 ### 17.1 On-disk data this rework breaks
 
