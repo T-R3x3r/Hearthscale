@@ -33,7 +33,7 @@ old client drew itself.
   or `autocomplete="current-password"` in the page state, beside the
   bot-check title rule. Its card then says "The page needs you to sign in"
   (S30). The "signed in" origin card is gone with the gate
-  (`04-platform.md` §1.3); the plugin stops returning `origins`.
+  (`04-platform.md` §1.4); the plugin stops returning `origins`.
 - Google is the default search engine: the default of the tool input's
   engine enum (`app.json:54-62`, `backend.js:902`).
 - Answers are shorter: the element list is cut to the visible part of the
@@ -182,6 +182,7 @@ The republish recipe is in `07-order-of-work.md` (the rules).
   classes, or the SDK's standard variables); declared display modes; the
   title.
 - `developers/apps/permissions.md`: the level of the conversation's app;
+  Bypass all permissions and what it removes;
   what asks at each level; the view button label.
 - `developers/reference/surface.md`: `show` from any tool; no origin card.
 - `developers/apps/tools.md` (`:81`) and the SDK (`packages/app/src/index.ts:232-237`):
@@ -204,7 +205,8 @@ The republish recipe is in `07-order-of-work.md` (the rules).
 
 Pages under `apps/landing/docs/app/` for: the composer (level, ring,
 attachments, `/` and `@`, the helpers banner), the header's model picker,
-approvals in the composer, pictures and the lightbox, updates (background
+approvals in the composer, the four permission levels with the risks of
+Bypass all permissions, pictures and the lightbox, updates (background
 download, install at quit or at the next start, restart now), the sidebar's
 projects, helpers and dragging, plugins and the apps they are attached to,
 Providers with LM Studio and Ollama, memory, the Files panel's previews. New figures are captured from the real client after

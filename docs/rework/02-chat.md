@@ -339,7 +339,11 @@ supports, and the text shows as a `queued` row until its entry arrives.
 `PermissionLevelControl` in its `plain` form sits first in the footer
 (S41). The pieces exist and are dead today (`Composer.leading`,
 `Chat.composerLeading`). It shows and sets the level of the app that owns
-the session (decision D7), and follows `level.changed`. Its inline styles
+the session (decision D7), and follows `level.changed`. It offers
+Supervised, Auto and Full access; Bypass all permissions is chosen only on
+the app's settings page (`04-platform.md` §1.3). When the app is at that
+level, the switch shows its name in `--bad` with the warning mark, and a
+choice of one of the three lowers the level at once. Its inline styles
 move to an `hs-level-control` class. The realm chat shows the same control
 through `levels.get` on the bridge. The realm bridge has no `levels.set`:
 the realm chat runs in the app's own document, where the app's code could

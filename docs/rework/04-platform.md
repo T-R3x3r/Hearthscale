@@ -25,15 +25,16 @@ is the session's app. Outside a turn it is the app the person acts in (the
 view's host, the realm's app) or the app whose backend calls. A plugin or a
 connector in the chain brings no level of its own.
 
-| Level       | Cards                      | Reviews                                                                                                                                                   |
-| ----------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Full access | none                       | none                                                                                                                                                      |
-| Auto        | none                       | the agent's `bash` and mutating calls, paths outside the roots, an app page's terminal, changed connector tools; the reviewer decides, a refusal is final |
-| Supervised  | one card per act, in words | none                                                                                                                                                      |
+| Level                  | Cards                      | Reviews                                                                                                                                                   |
+| ---------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bypass all permissions | none                       | none; no sandbox and no floor (§1.3)                                                                                                                      |
+| Full access            | none                       | none                                                                                                                                                      |
+| Auto                   | none                       | the agent's `bash` and mutating calls, paths outside the roots, an app page's terminal, changed connector tools; the reviewer decides, a refusal is final |
+| Supervised             | one card per act, in words | none                                                                                                                                                      |
 
-The reviews are of the agent's calls and of the acts of §1.4; a click in a
+The reviews are of the agent's calls and of the acts of §1.5; a click in a
 view is the person's act (item 4). A path in the deny-read set is refused at
-every level, in words and with no card.
+every level but Bypass all permissions, in words and with no card.
 
 Changes:
 
@@ -63,7 +64,55 @@ Changes:
    Supervised raises the path card (§3). At Auto and Full it is refused and
    returned to the model in words, as today; no card (decision D47).
 
-### 1.3 The origin gate goes
+### 1.3 Bypass all permissions
+
+A fourth level above Full access, for a person who wants the agent to have
+all the access they have (decision D56). It is a risky mode on purpose.
+
+- **What it does.** Everything Full access does, and the agent's commands
+  run with no sandbox: `bash` takes the branch that runs a command with the
+  person's own access (`tools/bash.ts:89-95`), and nothing in the ladder
+  stops a call: the floor (`consent/ladder.ts:107-114`, writes into the
+  Hearthscale data root), the deny-read set and the fence's tiers do not
+  apply. The agent can read, change and delete any file the person can,
+  including browser profiles, keychain items and Hearthscale's own data
+  folder with its grants and settings. An app page's terminal (§1.5) and
+  changed connector tools run with no card and no review.
+- **What it does not change.** The sandboxes that protect the person from
+  an app's own code stay at every level: app backends and connectors run in
+  their environments, and views and app pages stay in their browser
+  sandboxes. The level applies to the agent's calls and to the acts of
+  §1.5, as every level does.
+- **The contract.** `PermissionLevel` gets a fourth value, `'bypass'`
+  (`packages/contract/src/session.ts:78`); `consent/ladder.ts` answers it
+  first, before the floor, with `decidedBy: 'level'`; `tools/bash.ts` runs
+  unsandboxed when the ladder decided by this level. The authority log
+  records every call made at this level as usual.
+- **Where it is chosen.** Only on the app's settings page (the shared
+  `LevelRow`, `03-shell.md` §7), never in the composer's level switch. The
+  composer's switch lists Supervised, Auto and Full access; when the app is
+  at Bypass all permissions, the switch shows that name in `--bad` with its
+  warning mark, and choosing one of the three there lowers the level at
+  once.
+- **The warning.** Choosing it on the settings page opens a confirmation
+  dialog (`ShellConfirm`) before anything changes, with the danger button
+  "Bypass all permissions" and "Cancel":
+
+  > **Bypass all permissions for Ash?**
+  >
+  > Ash's agent runs every command with no sandbox and no checks. It can
+  > read, change and delete any of your files, your browser profiles and
+  > saved passwords, and Hearthscale's own settings and permissions. A web
+  > page, a file or a message it reads can tell it to do harm, and nothing
+  > stops it. Use this only with an app and a model you trust.
+
+- **The CLI.** `hearthscale level <app> bypass` prints the same warning and
+  changes nothing without `--confirm`.
+- **Where it shows.** The App page's level row, the Permissions page and
+  the sidebar's app row mark an app at this level with the warning mark in
+  `--bad`, so the person always sees it.
+
+### 1.4 The origin gate goes
 
 Delete the "signed in" measure (`M/index.ts:381-391`, any `httpOnly`
 cookie), `hs:browser-authenticated`, `SurfaceResult.authenticated` and
@@ -78,7 +127,7 @@ Browser's handoff, when the agent stands on a sign-in page
 (`packages/contract/src/channel.ts:38`) goes too. Backlog B24 is closed by
 the deletion.
 
-### 1.4 Asks that are not permission cards
+### 1.5 Asks that are not permission cards
 
 The person's own panel acts raise no card (§4). A pick, a sign-in, a
 handoff and a CLI dev link stay asks at every level: they are input only
@@ -106,8 +155,8 @@ and a panel read of a deny-read path (D11). They follow the decided rule
   their descriptions) to the reviewer, and a refusal keeps the old pin for
   that app; Supervised asks, naming the connector and the app. Until an app
   takes the new pin, the changed tools are refused to its agent in words.
-- **A panel read of a deny-read path** is refused at every level, in words
-  and with no card.
+- **A panel read of a deny-read path** is refused at every level but Bypass
+  all permissions, in words and with no card.
 
 ## 2 The reviewer
 
@@ -180,7 +229,7 @@ logged.
   `surface` caller is the person opening a shell: no reach check, no grant,
   no card; the app is only the tab's owner. A `realm` caller (an app page
   that opens a shell) keeps the `terminal` right and its grant, asked as
-  §1.4 says; the `fs.read` reach check goes from this route.
+  §1.5 says; the `fs.read` reach check goes from this route.
 - The Files panel reads with the person's authority: no `root` card for a
   panel read. A path in the deny-read set is refused in words: by
   `/fs/list`, as today (`surfaces/files.ts:60-63`), and by `/fs/read`,
@@ -524,6 +573,7 @@ reader, `07-order-of-work.md`).
 | Change                                                                                                                                                                                                                                                            | Where                                      | Rust mirror                             | Slice |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------------- | ----- |
 | `MANIFEST_API` 3; an api 2 manifest is refused in words                                                                                                                                                                                                           | below                                      | no                                      | R2    |
+| `PermissionLevel` `'bypass'` (Bypass all permissions)                                                                                                                                                                                                             | §1.3                                       | no                                      | R2    |
 | Removed: `SurfaceResult.authenticated` and `.origin`, `origins`, the `origin` ask kind, `CardFacts.origin`, the `origin` right                                                                                                                                    | §1.3                                       | no                                      | R2    |
 | The realm bridge's `terminals.write` follows the level: held per line for the reviewer at Auto, a card per line at Supervised                                                                                                                                     | §1.4                                       | no                                      | R2    |
 | `LevelState` gets Auto's availability and its reason                                                                                                                                                                                                              | §2 item 8                                  | no                                      | R2    |

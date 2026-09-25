@@ -88,7 +88,8 @@ From `CLAUDE.md`, and binding on every slice:
    same slice. R13 runs `pnpm dlx knip` over the tree (config in `knip.json`
    at the root) and checks that each entry of `RIGHTS` is read.
 7. Inference and action stay separate. Runtimes are curated. Only
-   Supervised raises a permission card. Nothing in code names an app id, a
+   Supervised raises a permission card; Bypass all permissions, the fourth
+   level, also removes the sandbox (decision D56). Nothing in code names an app id, a
    fork or a model.
 
 The owner's standing UI rules, which this rework makes checkable

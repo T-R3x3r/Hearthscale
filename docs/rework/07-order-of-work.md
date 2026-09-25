@@ -107,7 +107,9 @@ layout unmoved; `pnpm lint` green.
 
 ## R2 Consent, the reviewer, the fence
 
-`04-platform.md` §1-3, §4 (except `/fs/list`'s required path, R10), §8 (the
+`04-platform.md` §1-3 (with Bypass all permissions, §1.3, and its line in
+the "What is decided" list of `CLAUDE.md` and `AGENTS.md`), §4 (except
+`/fs/list`'s required path, R10), §8 (the
 `choose` rule for the utility role, Auto's availability, and the deletion
 of `seedUtility`); `05-server-and-providers.md` §1 item 5; the Browser
 plugin's `origins` removal (`06-apps-and-docs.md` §2); the app contract at
@@ -137,6 +139,12 @@ Check, with Ash, Browser and the test apps, at each level:
 - With the Server stopped (no chat model), Auto shows as unavailable with
   the reason; with the Server running and no utility model set, Auto
   reviews on Bonsai.
+- Bypass all permissions: the composer's switch does not offer it; on Ash's
+  settings page it opens the warning dialog, and Cancel changes nothing;
+  once chosen, the composer shows it in red, and a `bash` command writes a
+  file outside every root and reads a browser profile with no card, no
+  review and no sandbox; choosing Full access in the composer lowers it;
+  `hearthscale level ash bypass` changes nothing without `--confirm`.
 - An app manifest at api 2 is refused in words at install.
 
 ## R3 Models, titles, memory, helpers
