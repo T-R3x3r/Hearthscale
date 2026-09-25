@@ -107,9 +107,9 @@ layout unmoved; `pnpm lint` green.
 
 ## R2 Consent, the reviewer, the fence
 
-`04-platform.md` §1-3 (with Bypass all permissions, §1.3, and its line in
-the "What is decided" list of `CLAUDE.md` and `AGENTS.md`), §4 (except
-`/fs/list`'s required path, R10), §8 (the
+`04-platform.md` §1 (with Bypass all permissions, §1.4, and its line in
+the "What is decided" list of `CLAUDE.md` and `AGENTS.md`), §2, §3, §4
+(except `/fs/list`'s required path, R10), §8 (the
 `choose` rule for the utility role, Auto's availability, and the deletion
 of `seedUtility`); `05-server-and-providers.md` §1 item 5; the Browser
 plugin's `origins` removal (`06-apps-and-docs.md` §2); the app contract at
@@ -129,7 +129,7 @@ Check, with Ash, Browser and the test apps, at each level:
   survives a second command.
 - The Terminal tab opens with no card; the Files panel reads the home
   folder with no card; a panel read of a deny-read path is refused in words
-  with no card, at every level.
+  with no card, at every level but Bypass all permissions.
 - The Notebook page's terminal button, which also types a command: at
   Supervised the open and the line ask; at Auto the reviewer judges both,
   and a refused line never reaches the shell; at Full both run with no

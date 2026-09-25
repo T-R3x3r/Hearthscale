@@ -33,7 +33,7 @@ old client drew itself.
   or `autocomplete="current-password"` in the page state, beside the
   bot-check title rule. Its card then says "The page needs you to sign in"
   (S30). The "signed in" origin card is gone with the gate
-  (`04-platform.md` §1.4); the plugin stops returning `origins`.
+  (`04-platform.md` §1.5); the plugin stops returning `origins`.
 - Google is the default search engine: the default of the tool input's
   engine enum (`app.json:54-62`, `backend.js:902`).
 - Answers are shorter: the element list is cut to the visible part of the
