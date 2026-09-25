@@ -74,6 +74,12 @@ it is missing. Nothing here is scheduled.
   keeps warning against the dead router.
 - **Serving the engine on the local network.** Never as an open bind; the
   remote path is iroh with pairing.
+- **The setup step after an install on a computer with an older Server
+  state.** The bootstrapper selects the freshly installed llama.cpp build
+  and loads a model at once; on a computer whose Server already held a
+  runtime selection and model settings, the load refuses with "the
+  selected runtime does not support ctx-size" until the new build's
+  survey has published its options, and the step offers Retry only.
 - **`hearthd` on the PATH of a computer with the client.** The client
   package carries `hearthd.exe` beside the Server it starts, and nothing
   puts it on the user's PATH; the Windows installer puts only the

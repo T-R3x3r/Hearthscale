@@ -335,9 +335,14 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   const [offered, setOffered] = useState<MarketEntry[]>([]);
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [installing, setInstalling] = useState<Record<string, string>>({});
+  // The daemon fetches the catalogue only for what it installed, and a
+  // first run installed nothing: the offers come from a fetch of their
+  // own, and read what the fetch answered even when it failed.
   const readOffers = useCallback(() => {
     void client.market
-      .list()
+      .refresh()
+      .catch(() => undefined)
+      .then(() => client.market.list())
       .then((listing) =>
         setOffered(
           listing.entries.filter((e) => e.kind !== 'theme' && e.recommendedAtFirstRun === true),
