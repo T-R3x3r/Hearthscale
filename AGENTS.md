@@ -10,7 +10,9 @@ Hearthscale is local AI for people who know nothing about AI: three programs
 and keeps every conversation, and the `hearthd` inference Server — in two
 downloads, any of which may run on a different machine. `main` carries the
 product. [`docs/BACKLOG.md`](docs/BACKLOG.md) is the one list of what is not
-built, and the only planning document.
+built, and the only planning document. The one exception is the rework:
+[`docs/rework/`](docs/rework/README.md) holds its plan and `docs/ISSUES.md`
+the test findings it answers; both are deleted when the rework has shipped.
 
 Two workflows: `.github/workflows/deploy.yml` ships the site and the api only
 when it is dispatched by hand — a push to `main` deploys nothing — and
@@ -156,7 +158,8 @@ tools/         Person-run scripts: release/ (the version stamp, the resources
                staging, the Windows package, the mock update server, a local
                release rehearsal) and seed-registry.mjs (the offline
                catalogue seed).
-docs/          BACKLOG.md, the one list of what is not built.
+docs/          BACKLOG.md, the one list of what is not built; rework/ and
+               ISSUES.md until the rework has shipped.
 web/brand/     Brand assets and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.
 .design-sync/  The design system's vocabulary and conventions.
