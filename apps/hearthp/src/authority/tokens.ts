@@ -85,6 +85,12 @@ export class Attachments {
     return [...this.byId.values()].map((live) => live.attachment);
   }
 
+  /** Whether the attachment holds an open event stream: what a frame
+   *  sent to it alone needs. */
+  hasStream(id: string): boolean {
+    return (this.byId.get(id)?.streams ?? 0) > 0;
+  }
+
   /** Mints a realm token for an app's guest inside an attachment. */
   mintRealm(attachmentId: string, app: string, instance: string): RealmToken | null {
     const live = this.byId.get(attachmentId);

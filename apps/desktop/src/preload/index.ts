@@ -177,6 +177,28 @@ contextBridge.exposeInMainWorld('hearthscale', {
    *  did. */
   oauthCallback: (): Promise<{ code?: string; state?: string; iss?: string } | null> =>
     ipcRenderer.invoke('hs:oauth-callback'),
+  /** Whether the persistent profile holds an `httpOnly` cookie for an
+   *  origin, so a read of it travels as the profile. */
+  browserAuthenticated: (origin: string): Promise<boolean> =>
+    ipcRenderer.invoke('hs:browser-authenticated', origin),
+  /** A driven tab's screenshot as base64 PNG, captured in the main
+   *  process so occlusion cannot blank it. */
+  browserCapture: (webContentsId: number): Promise<string | null> =>
+    ipcRenderer.invoke('hs:browser-capture', webContentsId),
+  /** The headless browser: navigate and run script in a hidden window on
+   *  the persistent profile, for a tab the person has not asked to see.
+   *  Answers the landed url, title and webContents id. */
+  hbNavigate: (
+    sessionId: string,
+    url: string,
+  ): Promise<{ url: string; title: string; wcId: number }> =>
+    ipcRenderer.invoke('hs:hb:navigate', sessionId, url),
+  hbExec: (
+    sessionId: string,
+    code: string,
+  ): Promise<{ result: unknown; url: string; title: string; wcId: number }> =>
+    ipcRenderer.invoke('hs:hb:exec', sessionId, code),
+  hbClose: (sessionId: string): Promise<void> => ipcRenderer.invoke('hs:hb:close', sessionId),
   /** What supervision of the Server app has to say about this device's
    *  engine. */
   serverStatus: (): Promise<ServerAppStatus> => ipcRenderer.invoke('hs:server:status'),

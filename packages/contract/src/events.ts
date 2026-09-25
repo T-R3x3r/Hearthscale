@@ -2,10 +2,13 @@
  * What `GET /events` carries: every durable entry as it is appended, and
  * the transient frames that never enter a log.
  */
-import type { AppState, Entry, Job } from './session.ts';
+import type { AppState, Entry, Job, SurfaceCommand } from './session.ts';
 
 export type PlatformEvent =
   | { type: 'entry'; entry: Entry }
+  /** A tab command for the one attachment `to` names: the session's
+   *  executor. */
+  | { type: 'surface.command'; command: SurfaceCommand; to: string }
   | {
       type: 'text.delta';
       session: string;

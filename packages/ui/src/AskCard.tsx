@@ -46,6 +46,7 @@ export function AskCard({ ask, appName, onAnswer }: AskCardProps) {
   const { facts } = ask;
   const tool = facts.tool ?? '';
   const word = TOOL_WORDS[tool] ?? tool;
+  const question = ask.kind.startsWith('app:');
   const label =
     ask.kind === 'tool'
       ? `PERMISSION · ${word.toUpperCase()}`
@@ -53,7 +54,11 @@ export function AskCard({ ask, appName, onAnswer }: AskCardProps) {
         ? 'PERMISSION · FOLDER'
         : ask.kind === 'sandbox.violation'
           ? 'SANDBOX · OUTSIDE THE FENCE'
-          : `PERMISSION · ${ask.kind.toUpperCase()}`;
+          : ask.kind === 'origin'
+            ? 'PERMISSION · SIGNED-IN SITE'
+            : question
+              ? `${appName.toUpperCase()} · ${(facts.title ?? 'A QUESTION').toUpperCase()}`
+              : `PERMISSION · ${ask.kind.toUpperCase()}`;
   const verb =
     tool === 'read'
       ? 'read'
@@ -64,22 +69,27 @@ export function AskCard({ ask, appName, onAnswer }: AskCardProps) {
           : tool === 'bash'
             ? 'run a command'
             : `use ${tool}`;
-  const sentence =
-    ask.kind === 'sandbox.violation' ? (
-      <>
-        {appName}’s command tried to reach outside its fence:{' '}
-        {[...(facts.paths ?? []), ...(facts.hosts ?? [])].map((what) => (
-          <Chip key={what}>{what}</Chip>
-        ))}
-        {facts.notPreChecked && 'it ran longer than the fence pre-checks'}
-      </>
-    ) : facts.command !== undefined ? (
-      <>{appName} wants to run a command</>
-    ) : (
-      <>
-        {appName} wants to {verb} {facts.path && <Chip>{facts.path}</Chip>}
-      </>
-    );
+  const sentence = question ? (
+    <>{facts.text}</>
+  ) : ask.kind === 'origin' ? (
+    <>
+      {appName} wants to read <Chip>{facts.origin ?? ''}</Chip>, where you are signed in
+    </>
+  ) : ask.kind === 'sandbox.violation' ? (
+    <>
+      {appName}’s command tried to reach outside its fence:{' '}
+      {[...(facts.paths ?? []), ...(facts.hosts ?? [])].map((what) => (
+        <Chip key={what}>{what}</Chip>
+      ))}
+      {facts.notPreChecked && 'it ran longer than the fence pre-checks'}
+    </>
+  ) : facts.command !== undefined ? (
+    <>{appName} wants to run a command</>
+  ) : (
+    <>
+      {appName} wants to {verb} {facts.path && <Chip>{facts.path}</Chip>}
+    </>
+  );
   const detail = [
     facts.denyRead && 'This folder holds credentials or a browser profile.',
     facts.unfenced && 'No fence holds this command: it runs with your own access.',
@@ -126,6 +136,7 @@ export function AskCard({ ask, appName, onAnswer }: AskCardProps) {
         </span>
       ))}
       acceptLabel={first?.label ?? 'Allow'}
+      declineLabel={question ? 'Cancel' : 'Not now'}
       onAccept={() => onAnswer({ allow: true, ...(first && { option: first.id }) })}
       onDecline={() => onAnswer({ allow: false })}
     >

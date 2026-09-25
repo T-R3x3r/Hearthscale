@@ -16,8 +16,19 @@ import type {
   VcsRepo,
 } from '@hearthscale/contract';
 
-/** The three core panels, and an app's own panel drawn in its realm. */
-export type PanelKind = 'files' | 'diff' | 'terminal' | 'app';
+/** The four core panels, and an app's own panel drawn in its realm. */
+export type PanelKind = 'browser' | 'files' | 'diff' | 'terminal' | 'app';
+
+/** What a browser tab's element offers the host: the page an agent's
+ *  commands run against. */
+export interface DrivableWebview extends HTMLElement {
+  loadURL(url: string): Promise<void>;
+  getURL(): string;
+  getTitle(): string;
+  executeJavaScript(code: string): Promise<unknown>;
+  getWebContentsId(): number;
+  isLoading(): boolean;
+}
 
 /** One panel an app declares, as the launcher offers it. */
 export interface AppPanel {
@@ -42,6 +53,13 @@ export interface PanelTab {
   id: string;
   kind: PanelKind;
   title: string;
+  /** The page a browser tab shows. */
+  url?: string;
+  /** The page's own favicon, once it reports one. */
+  icon?: string;
+  /** The tab is agent-driven: the strip marks it, so a navigation the
+   *  person did not make is never anonymous. */
+  driven?: boolean;
   /** The file a files tab has open, which is what names it. */
   path?: string;
   /** The repository and the scope a diff tab reads its patch from. */
@@ -114,6 +132,9 @@ export interface PanelSource {
   /** Opens a path with the OS. */
   openPath(path: string): void;
   openExternal(url: string): void;
+  /** A browser tab's element came up or went, under the tab's id; the
+   *  host's executor runs an agent's commands against it. */
+  registerWebview(tab: string, element: DrivableWebview | null): void;
   /** Every event the host receives, for the retries a card's answer allows. */
   events(listener: (event: PlatformEvent) => void): () => void;
   /** The panels the apps of this window offer to the launcher. */

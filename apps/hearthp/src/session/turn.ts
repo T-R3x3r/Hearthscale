@@ -42,6 +42,7 @@ import type {
 import type { LocalLog } from '../boot/log.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { HostLost, type HostSupervisor } from '../apps/hosts.ts';
+import { ExecutorLost } from '../surface/surface.ts';
 import { appTools } from '../apps/tools.ts';
 import type { Ladder } from '../consent/ladder.ts';
 import { reviewAction } from '../consent/reviewer.ts';
@@ -1426,12 +1427,15 @@ export class TurnRunner {
       await result(content, false, 'completed', { wrote, read, usage });
       for (const path of wrote) this.options.memory.changed(path);
     } catch (e) {
-      if (e instanceof HostLost) {
+      if (e instanceof HostLost || e instanceof ExecutorLost) {
         await result(
           [
             {
               kind: 'text',
-              text: 'Interrupted; outcome unknown: the app host ended before it answered.',
+              text:
+                e instanceof HostLost
+                  ? 'Interrupted; outcome unknown: the app host ended before it answered.'
+                  : 'Interrupted; outcome unknown: the window running this call closed before it answered.',
             },
           ],
           true,

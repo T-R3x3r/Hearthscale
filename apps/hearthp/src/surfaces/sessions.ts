@@ -22,6 +22,7 @@ import { folderHandle, type Roots } from '../session/roots.ts';
 import type { AssetStore } from '../session/assets.ts';
 import { forkSession } from '../session/fork.ts';
 import type { ProjectStore } from '../projects/projects.ts';
+import type { Surface } from '../surface/surface.ts';
 import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
 import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
 import type { ModelRegistry } from '../models/registry.ts';
@@ -43,6 +44,7 @@ export interface SessionRoutesOptions {
   roots: Roots;
   assets: AssetStore;
   projects: ProjectStore;
+  surface: Surface;
 }
 
 /** The parts of a posted message, checked: text, and attachments the
@@ -222,6 +224,8 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   app.get('/:id/entries', async (c) => {
     const id = c.req.param('id');
     own(c, id);
+    if (c.get('caller').scope === 'surface')
+      options.surface.noteReader(id, c.get('caller').attachment ?? null);
     const entries =
       c.req.query('path') === 'leaf' ? await store.leafPath(id) : await store.entries(id);
     if (!entries) throw new Refusal('not-found', 'no such session');
@@ -283,6 +287,8 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       }
     }
     const outcome = await turns.post(id, { parts, by, origin });
+    if (c.get('caller').scope === 'surface')
+      options.surface.noteMessage(id, c.get('caller').attachment ?? null);
     bus.emit({ type: 'session.changed', session: id });
     return c.json({ [outcome]: true }, 202);
   });

@@ -21,8 +21,13 @@ import type {
   RealmClient as Client,
   RealmSlot,
   SlotRenderer as Renderer,
+  SurfaceOp,
+  SurfaceResult,
   ToolAnswer,
 } from '@hearthscale/contract';
+
+/** What a surface command answers a body. */
+export type SurfaceAnswer = Omit<SurfaceResult, 'id' | 'error'>;
 
 export type {
   CallContext,
@@ -38,6 +43,7 @@ export type {
   MountPath,
   RealmAppearance,
   RealmSlot,
+  SurfaceOp,
   ToolAnswer,
 };
 
@@ -108,6 +114,13 @@ export interface AppContext {
   exec?: {
     run(argv: string[], cwd: MountPath, options?: { wall?: number }): Promise<Run>;
   };
+  surface?: {
+    /** A tab command on the session's executor surface, from inside a
+     *  body whose tool is declared outbound. Rejects with the error the
+     *  window met, or with the refusal when the page's origin is one the
+     *  person did not allow. */
+    command(op: SurfaceOp, args?: Record<string, unknown>): Promise<SurfaceAnswer>;
+  };
   store: {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<void>;
@@ -129,6 +142,11 @@ export interface AppContext {
     }): Promise<void>;
   };
   notify?(notice: { title: string; body: string; session?: string }): Promise<void>;
+  /** The app's own question to the person from inside a tool body: a
+   *  choice, a sign-in, a handoff, of a kind the manifest's
+   *  `contributes.asks` declares. Drawn in the conversation at every
+   *  level; it widens nothing. */
+  ask(question: { kind: string; text: string }): Promise<{ allow: boolean; option?: string }>;
   sessions?: {
     /** This app's sessions and the ones it started in other apps. */
     list(): Promise<

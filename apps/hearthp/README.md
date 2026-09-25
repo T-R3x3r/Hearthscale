@@ -55,6 +55,9 @@ src/
                refresh), installs of packages and connectors with the
                recommended ids, and the updates of what it installed
   consent/     the ladder, the judge, the reviewer and the durable asks
+  surface/     surface commands: a tool body drives a tab on the session's
+               executor window; the executor binding, the one dispatch per
+               command, and the origin card over a signed-in page
   projects/    the project records and their folders under an app's workspace
   readers/     the file formats installed apps' backends read for the read
                tool, and their promotion

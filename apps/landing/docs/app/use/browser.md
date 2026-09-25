@@ -3,7 +3,7 @@ title: Browse with Ash
 description: Research a question and open the pages behind the answer.
 ---
 
-The Browser plugin gives an app tools for reading and interacting with websites. Attach its connector to the app in [settings](/docs/app/extend/connectors#attach) before asking for a browsing task.
+The Browser plugin gives every agent app tools for reading and interacting with websites. Install it from the Marketplace; Ash offers it when Ash is installed. An agent finds its tools by searching for them, and the first call of each tool asks you once.
 
 ## Ask for research
 
@@ -25,6 +25,4 @@ Complete sign-in yourself, then tell the agent when it can continue. Read any ap
 
 ## If browsing is unavailable
 
-Check that the Browser plugin is enabled and its connector is attached to the app. A connector switched off in the composer is unavailable for that conversation.
-
-See [connectors and plugins](/docs/app/extend/connectors) for the difference between installing a tool and letting an app use it.
+Check that the Browser plugin is installed and enabled in **Settings**. A browsing task needs a Hearthscale window: a conversation started while every window is closed waits until one opens and shows it.

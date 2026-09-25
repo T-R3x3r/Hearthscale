@@ -59,6 +59,8 @@ export interface FetchAnswer {
 /** The methods a host calls on the core, each with its parameters and
  *  its answer. The namespace the manifest's `uses` must name is in the
  *  contract's prose; a method outside it answers `capability.denied`. */
+import type { SurfaceOp, SurfaceResult } from './session.ts';
+
 export interface ChannelToCore {
   log: { params: { level: 'debug' | 'info' | 'warn' | 'error'; message: string }; result: null };
   'roots.list': { params: Record<never, never>; result: Mount[] };
@@ -82,6 +84,12 @@ export interface ChannelToCore {
   'assets.import': { params: MountPath & { mediaType: string }; result: string };
   'assets.release': { params: { id: string }; result: null };
   'net.fetch': { params: FetchParams; result: FetchAnswer };
+  /** A tab command on the session's executor surface, inside a body
+   *  whose tool is declared outbound. */
+  'surface.command': {
+    params: { op: SurfaceOp; args: Record<string, unknown> };
+    result: Omit<SurfaceResult, 'id' | 'error'>;
+  };
   'net.connect': {
     params: { host: string; port: number; tls: boolean };
     result: { conn: string; state: 'plain' | 'tls' };
@@ -103,6 +111,13 @@ export interface ChannelToCore {
   'store.delete': { params: { key: string }; result: null };
   'secrets.get': { params: { name: string }; result: string | null };
   'secrets.set': { params: { name: string; value: string }; result: null };
+  /** An app's own question to the person during a tool call: a choice,
+   *  a sign-in, a handoff; `kind` is one the manifest's `contributes.asks`
+   *  declares. It widens nothing. */
+  ask: {
+    params: { kind: string; text: string };
+    result: { allow: boolean; option?: string };
+  };
   'events.emit': {
     params: { name: string; session?: string; data: unknown; durable: boolean; context?: string };
     result: null;

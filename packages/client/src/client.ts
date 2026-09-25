@@ -54,6 +54,7 @@ import type {
   SessionEvent,
   SessionRoot,
   SurfaceAttachment,
+  SurfaceResult,
   TerminalFrame,
   TerminalSnapshot,
   UserPart,
@@ -84,6 +85,8 @@ export interface SessionPatch {
 export interface Client {
   hello(): Promise<AttachedHello>;
   detach(id: string): Promise<void>;
+  /** The executor's answer to a surface command it was sent. */
+  answerCommand(id: string, result: Omit<SurfaceResult, 'id'>): Promise<void>;
   authority(after?: number): Promise<AuthorityEntry[]>;
   shutdown(): Promise<void>;
   sessions: {
@@ -346,6 +349,9 @@ export function connect(
     hello: () => call('GET', '/hello'),
     detach: async (id) => {
       await call('DELETE', `/surfaces/${id}`);
+    },
+    answerCommand: async (id, result) => {
+      await call('POST', `/surfaces/commands/${id}`, result);
     },
     authority: (after = 0) => call('GET', `/authority?after=${after}`),
     shutdown: async () => {

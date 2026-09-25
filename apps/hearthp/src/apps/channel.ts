@@ -32,6 +32,7 @@ import type { Jobs } from '../models/jobs.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { EventBus } from '../session/bus.ts';
+import type { Surface } from '../surface/surface.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import type { TurnRunner } from '../session/turn.ts';
 import {
@@ -76,6 +77,7 @@ export interface ChannelDeps {
   readers: Readers;
   capabilities: Capabilities;
   calls: CallDeps;
+  surface: Surface;
 }
 
 type Params<M extends keyof ChannelToCore> = ChannelToCore[M]['params'];
@@ -775,6 +777,44 @@ export function channelHandlers(deps: ChannelDeps) {
         });
         if (outcome.refusal) throw new Error(outcome.refusal);
         return { content: outcome.content };
+      },
+
+      ask: async (p, call) => {
+        const kind = str(p.kind, 'kind');
+        const declared = manifest.contributes?.asks?.find((a) => a.kind === kind);
+        if (!declared) throw denied(`the manifest declares no ask "${kind}"`);
+        if (!call?.context.session || !call.context.turn) {
+          throw new Error('an app question is raised from inside a tool call');
+        }
+        const summary = deps.store.summary(call.context.session);
+        if (!summary) throw new Error(`no such session ${call.context.session}`);
+        const resolution = await deps.asks.ask({
+          session: summary.id,
+          authoritySession: summary.authoritySession,
+          turn: call.context.turn,
+          callId: call.callId,
+          kind: `app:${app}/${kind}`,
+          principal,
+          chain: [principal],
+          facts: { title: declared.title, text: str(p.text, 'text').slice(0, 1500) },
+          options: [{ id: 'done', label: 'Done' }],
+          origin: call.context.origin,
+          signal: call.signal,
+        });
+        return { allow: resolution.allow, ...(resolution.option && { option: resolution.option }) };
+      },
+
+      'surface.command': async (p, call) => {
+        needs('surface');
+        if (!call) throw denied('surface.command runs inside a tool call');
+        outbound(call);
+        const { id: _id, ...answer } = await deps.surface.dispatch(
+          call,
+          app,
+          str(p.op, 'op'),
+          asObject(p.args ?? {}),
+        );
+        return answer;
       },
 
       'readers.register': async (p) => {

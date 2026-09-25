@@ -18,10 +18,12 @@ import {
   DocGlyph,
   ExpandGlyph,
   FolderGlyph,
+  GlobeGlyph,
   PlusGlyph,
   TerminalGlyph,
 } from '../shell-icons.js';
 import { UiIcon } from '../ui-icons.js';
+import { BrowserTab } from './BrowserTab.js';
 import { DiffTab } from './DiffTab.js';
 import { FilesTab } from './FilesTab.js';
 import { TerminalTab } from './TerminalTab.js';
@@ -43,6 +45,12 @@ const panelWidth = (pct: number) =>
   `max(min(${pct}%, calc(100% - ${PANEL_WIDTH.mainLeast}px)), ${PANEL_WIDTH.least}px)`;
 
 const KINDS: { kind: Exclude<PanelKind, 'app'>; label: string; tab: string; mark: ReactNode }[] = [
+  {
+    kind: 'browser',
+    label: 'Browser',
+    tab: 'New tab',
+    mark: <GlobeGlyph className="hs-panel-muted-icon" size={16} />,
+  },
   {
     kind: 'files',
     label: 'Files',
@@ -158,7 +166,13 @@ export function Panel({ state, onChange, source, onAttach, onQuote }: PanelProps
   };
 
   const tabIcon = (tab: PanelTab): ReactNode =>
-    tab.kind === 'diff' ? (
+    tab.kind === 'browser' ? (
+      tab.icon ? (
+        <img src={tab.icon} alt="" width={13} height={13} style={{ borderRadius: 2 }} />
+      ) : (
+        <GlobeGlyph size={13} />
+      )
+    ) : tab.kind === 'diff' ? (
       <BranchGlyph size={13} />
     ) : tab.kind === 'terminal' ? (
       <TerminalGlyph size={13} />
@@ -267,7 +281,14 @@ export function Panel({ state, onChange, source, onAttach, onQuote }: PanelProps
               key={tab.id}
               style={{ display: tab.id === state.active ? 'flex' : 'none' }}
             >
-              {tab.kind === 'files' ? (
+              {tab.kind === 'browser' ? (
+                <BrowserTab
+                  tab={tab}
+                  source={source}
+                  onPatch={(patch) => patchTab(tab.id, patch)}
+                  onNewTab={() => openTab({ id: newTabId(), kind: 'browser', title: 'New tab' })}
+                />
+              ) : tab.kind === 'files' ? (
                 <FilesTab
                   tab={tab}
                   source={source}

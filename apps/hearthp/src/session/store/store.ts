@@ -265,7 +265,25 @@ export class SessionStore {
   }
 
   private toSession(row: SessionRow): Session {
-    return toSession(row, this.reservedOf(row.id));
+    return toSession(row, this.reservedOf(row.id), this.heldCalls.has(row.id));
+  }
+
+  /** The calls of open turns that wait for a window to run their surface
+   *  command, by session; the session reads `requires_action` while any
+   *  does. The wait is in memory: a restart settles the call. */
+  private readonly heldCalls = new Map<string, Set<string>>();
+
+  holdCall(id: string, callId: string): void {
+    const held = this.heldCalls.get(id) ?? new Set<string>();
+    held.add(callId);
+    this.heldCalls.set(id, held);
+  }
+
+  releaseCall(id: string, callId: string): void {
+    const held = this.heldCalls.get(id);
+    if (!held) return;
+    held.delete(callId);
+    if (held.size === 0) this.heldCalls.delete(id);
   }
 
   summary(id: string): Session | null {
@@ -545,7 +563,9 @@ export function pathTo(state: Loaded, leaf: string | null): Entry[] {
   return path.reverse();
 }
 
-function toSession(row: SessionRow, reserved: number): Session {
+/** `held` says a call of the open turn waits for a window to run its
+ *  surface command. */
+function toSession(row: SessionRow, reserved: number, held: boolean): Session {
   return {
     id: row.id,
     app: row.app,
@@ -558,7 +578,7 @@ function toSession(row: SessionRow, reserved: number): Session {
     ...(row.model && { model: row.model }),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-    status: row.openTurn ? (row.waiting ? 'requires_action' : 'running') : 'idle',
+    status: row.openTurn ? (row.waiting || held ? 'requires_action' : 'running') : 'idle',
     ...(row.lastTurn && !row.openTurn && { stopReason: row.lastTurn.stopReason }),
     leaf: row.leaf,
     entries: row.entries,

@@ -391,6 +391,12 @@ function buildContext(params) {
         (await rpc('capabilities.call', { name, input: input ?? {} })).content,
     };
   }
+  ctx.ask = (question) => rpc('ask', question);
+  if (uses.has('surface')) {
+    ctx.surface = {
+      command: (op, args) => rpc('surface.command', { op, args: args ?? {} }),
+    };
+  }
   if (uses.has('sessions.create')) {
     ctx.projects = {
       list: (app) => rpc('projects.list', app ? { app } : {}),

@@ -71,6 +71,8 @@ import { capabilityRoutes } from './capabilities.ts';
 import { marketRoutes } from './market.ts';
 import type { Market } from '../market/market.ts';
 import type { Capabilities } from '../capabilities/index.ts';
+import type { Surface } from '../surface/surface.ts';
+import type { SurfaceResult } from '@hearthscale/contract';
 import type { CallDeps } from '../capabilities/call.ts';
 
 /** How many frames one stream may queue before it is told to resync. */
@@ -113,6 +115,7 @@ export interface ServerOptions {
   capabilities: Capabilities;
   calls: CallDeps;
   market: Market;
+  surface: Surface;
   /** `<data>/skills`, the person's own skills. */
   personSkillsDir: string;
   /** Drains and exits; called by `POST /shutdown`. */
@@ -218,6 +221,31 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     return c.json({ detached: true });
   });
 
+  /** The executor's answer to a command; only the attachment the command
+   *  went to is heard, and a command nobody holds open is named. */
+  app.post('/surfaces/commands/:id', scoped('surface'), async (c) => {
+    const id = c.req.param('id');
+    const body = (await c.req.json().catch(() => ({}))) as Omit<SurfaceResult, 'id'>;
+    const result: SurfaceResult = {
+      id,
+      ...(typeof body.url === 'string' && { url: body.url }),
+      ...(typeof body.title === 'string' && { title: body.title }),
+      ...(typeof body.origin === 'string' && { origin: body.origin }),
+      ...(typeof body.authenticated === 'boolean' && { authenticated: body.authenticated }),
+      ...(body.result !== undefined && { result: body.result }),
+      ...(typeof body.asset === 'string' && { asset: body.asset }),
+      ...(typeof body.error === 'string' && { error: body.error }),
+    };
+    let taken: boolean;
+    try {
+      taken = await options.surface.answer(id, c.get('caller').attachment!.id, result);
+    } catch (e) {
+      throw new Refusal('scope', e instanceof Error ? e.message : String(e));
+    }
+    if (!taken) throw new Refusal('not-found', 'no such command is open');
+    return c.json({ answered: true });
+  });
+
   app.get('/authority', scoped('surface'), async (c) => {
     const after = Number(c.req.query('after') ?? 0);
     return c.json(await options.authority.after(Number.isFinite(after) ? after : 0, 500));
@@ -249,6 +277,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     const attachment = caller.attachment!;
     const realmApp = caller.scope === 'realm' ? caller.realm!.app : null;
     const visible = (event: PlatformEvent): boolean => {
+      if (event.type === 'surface.command') return realmApp === null && event.to === attachment.id;
       if (realmApp === null) return true;
       switch (event.type) {
         case 'entry':
@@ -361,6 +390,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     '/sessions',
     sessionRoutes({
       store,
+      surface: options.surface,
       apps: options.apps,
       models: options.models,
       turns: options.turns,

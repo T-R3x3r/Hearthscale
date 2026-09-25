@@ -165,6 +165,12 @@ export interface AskFacts {
   /** What a backend wants a folder for, on a `root` card it raised. */
   purpose?: string;
   shape?: 'folder' | 'file';
+  /** The web origin an `origin` card asks about. */
+  origin?: string;
+  /** An app's own question: the kind's title from its manifest, and the
+   *  app's words. */
+  title?: string;
+  text?: string;
   /** A connector card: the connector, and the tools waiting on a bulk
    *  card, or the sign-in's issuer and loopback port, or the device
    *  code the person types at the verification address. */
@@ -283,6 +289,42 @@ export interface SurfaceAttachment {
   /** The paired peer a remote attachment registered through. */
   peer?: string;
   commands: boolean;
+}
+
+/** The tab commands a tool body may send to the session's executor
+ *  surface; a desktop window executes the set for any app. `open` opens
+ *  the session's tab, hidden, at an address; `navigate` loads an address
+ *  in it; `evaluate` runs a script and answers its value; `screenshot`
+ *  answers the page as an asset; `show` puts the tab in front of the
+ *  person; `close` ends it. */
+export const SURFACE_OPS = ['open', 'navigate', 'evaluate', 'screenshot', 'show', 'close'] as const;
+
+export type SurfaceOp = (typeof SURFACE_OPS)[number];
+
+/** One command, sent to the session's executor only. `id` is the
+ *  command's own id; `callId` the tool call that issued it. */
+export interface SurfaceCommand {
+  id: string;
+  session: string;
+  app: string;
+  callId: string;
+  op: SurfaceOp;
+  args: Record<string, unknown>;
+}
+
+/** The executor's answer: the page's origin and whether the person is
+ *  signed in there, a script's value, a screenshot's asset, or the error
+ *  the command met. */
+export interface SurfaceResult {
+  id: string;
+  /** The page's address and title after the command. */
+  url?: string;
+  title?: string;
+  origin?: string;
+  authenticated?: boolean;
+  result?: unknown;
+  asset?: string;
+  error?: string;
 }
 
 /** `GET /hello` before a token, with the proof of the daemon's identity

@@ -41,6 +41,7 @@ import { ProjectStore } from '../projects/projects.ts';
 import { Readers } from '../readers/readers.ts';
 import { ConnectorSupervisor } from '../connectors/connectors.ts';
 import { Capabilities } from '../capabilities/index.ts';
+import { Surface } from '../surface/surface.ts';
 import { Market } from '../market/market.ts';
 import type { CallDeps } from '../capabilities/call.ts';
 import { SessionStore } from '../session/store/store.ts';
@@ -109,6 +110,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     const attachments = new Attachments(
       (attachment, reason) => {
         terminals.closeFor(attachment.id);
+        surface.ended(attachment.id);
         void authority.append(
           { kind: 'core' },
           { type: 'surface.detached', id: attachment.id, reason },
@@ -335,7 +337,18 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       calls,
       instanceId,
     });
+    const surface = new Surface({
+      attachments,
+      bus,
+      store,
+      grants,
+      levels,
+      asks,
+      log,
+      review: (app, session, action, signal) => turns.review(app, session, action, signal),
+    });
     const channel = channelHandlers({
+      surface,
       catalogue: apps,
       hosts,
       grants,
@@ -434,6 +447,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       capabilities,
       calls,
       market,
+      surface,
       reach,
       denyRead,
       shutdown: () => void close().then(() => process.exit(0)),

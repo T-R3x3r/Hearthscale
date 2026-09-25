@@ -70,6 +70,7 @@ import { PlatformEvents } from '../events.ts';
 import { EnableCard } from './EnableCard.tsx';
 import { AppOnboarding, ClientOnboarding } from './onboarding/Onboarding.tsx';
 import { RealmSlot } from './RealmSlot.tsx';
+import { registerWebview, useSurfaceExecutor } from './surfaceExecutor.ts';
 import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
 import { DocsNav } from './docs/DocsNav.tsx';
@@ -707,6 +708,7 @@ export function Shell() {
       terminalClose: (id) => client.terminals.close(id),
       openPath: (path) => void window.hearthscale.openPath(path),
       openExternal: (url) => void window.hearthscale.openExternal(url),
+      registerWebview,
       events: subscribeTurn,
       appPanels,
       renderApp: (tab: PanelTab) =>
@@ -728,6 +730,20 @@ export function Shell() {
   patchPanelRef.current = patchPanel;
   const panelStateRef = useRef(panelState);
   panelStateRef.current = panelState;
+  // The window executes the daemon's surface commands for any app,
+  // against the panel of the session each command names.
+  const memoryRef = useRef(memory);
+  memoryRef.current = memory;
+  useSurfaceExecutor({
+    subscribe: subscribeTurn,
+    selectedSession: () => selSessionRef.current,
+    getPanel: (id) => memoryRef.current[id]?.panel ?? PANEL_DEFAULT,
+    patchPanel: (id, patch) =>
+      setMemory((m) => ({
+        ...m,
+        [id]: { ...(m[id] ?? {}), panel: { ...(m[id]?.panel ?? PANEL_DEFAULT), ...patch } },
+      })),
+  });
   useEffect(
     () =>
       window.hearthscale.realm.onPanel((request) => {

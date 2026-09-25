@@ -93,6 +93,17 @@ interface Window {
     pickFiles(): Promise<string[]>;
     oauthLoopback(): Promise<string>;
     oauthCallback(): Promise<{ code?: string; state?: string; iss?: string } | null>;
+    browserAuthenticated(origin: string): Promise<boolean>;
+    browserCapture(webContentsId: number): Promise<string | null>;
+    hbNavigate(
+      sessionId: string,
+      url: string,
+    ): Promise<{ url: string; title: string; wcId: number }>;
+    hbExec(
+      sessionId: string,
+      code: string,
+    ): Promise<{ result: unknown; url: string; title: string; wcId: number }>;
+    hbClose(sessionId: string): Promise<void>;
     serverStatus(): Promise<{
       conflict: string | null;
       stopped: { exitCode: number | null; lastLine: string } | null;

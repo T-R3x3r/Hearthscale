@@ -20,7 +20,9 @@ import {
   nativeTheme,
   protocol,
   screen,
+  session,
   shell,
+  webContents,
 } from 'electron';
 import type { RealmAppearance } from '@hearthscale/contract';
 import { fontFaces } from '../shared/font-faces.ts';
@@ -233,6 +235,8 @@ async function start(): Promise<void> {
       : { titleBarOverlay: captionOverlay(symbol) }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
+      // The right panel's browser tabs render through <webview>.
+      webviewTag: true,
       // The shell's preload reads theme folders and the keybindings file
       // with Node's own modules, which the sandbox has none of; context
       // isolation stays on and is the boundary that matters.
@@ -338,6 +342,106 @@ async function start(): Promise<void> {
     return redirectUri;
   });
   ipcMain.handle('hs:oauth-callback', () => loopback?.landed ?? null);
+
+  // The origin gate's measurement: whether the one persistent profile
+  // carries an `httpOnly` cookie for the origin. A page's own script
+  // cannot set one, so the cookie came from the server and a read of the
+  // page travels as whatever the profile is to that site. Consent
+  // banners, analytics ids and A/B buckets are script-set and do not
+  // count.
+  ipcMain.handle('hs:browser-authenticated', async (_event, origin: string) => {
+    if (!/^https?:\/\//i.test(origin)) return false;
+    const cookies = await session.defaultSession.cookies.get({ url: origin });
+    return cookies.some((c) => c.httpOnly);
+  });
+
+  // A driven tab's screenshot, captured by the process that owns the
+  // guest; an unfocused or occluded webview still paints here.
+  ipcMain.handle('hs:browser-capture', async (_event, webContentsId: number) => {
+    const contents = webContents.fromId(Number(webContentsId));
+    if (!contents) return null;
+    const image = await contents.capturePage();
+    return image.toPNG().toString('base64');
+  });
+
+  // The headless half of a driven tab: a hidden window per session on the
+  // one persistent profile, for a tab the person has not asked to see or
+  // a session not on screen. A hidden `BrowserWindow` loads and runs
+  // script reliably where an offscreen `<webview>` guest does not, and
+  // shares the default session's cookies with the visible tabs. Only a
+  // navigation creates one; five idle minutes destroy it, and a command
+  // on a destroyed one fails by name rather than answering from a blank
+  // page.
+  const HEADLESS_IDLE_MS = 300_000;
+  const headlessWindows = new Map<string, BrowserWindow>();
+  const headlessTimers = new Map<string, NodeJS.Timeout>();
+  const destroyHeadless = (sessionId: string) => {
+    const timer = headlessTimers.get(sessionId);
+    if (timer) clearTimeout(timer);
+    headlessTimers.delete(sessionId);
+    const hidden = headlessWindows.get(sessionId);
+    if (hidden && !hidden.isDestroyed()) hidden.destroy();
+    headlessWindows.delete(sessionId);
+  };
+  const touchHeadless = (sessionId: string) => {
+    const timer = headlessTimers.get(sessionId);
+    if (timer) clearTimeout(timer);
+    headlessTimers.set(
+      sessionId,
+      setTimeout(() => destroyHeadless(sessionId), HEADLESS_IDLE_MS),
+    );
+  };
+  const liveHeadless = (sessionId: string): BrowserWindow | null => {
+    const hidden = headlessWindows.get(sessionId);
+    return hidden && !hidden.isDestroyed() ? hidden : null;
+  };
+  const headlessInfo = (hidden: BrowserWindow) => ({
+    url: hidden.webContents.getURL(),
+    title: hidden.webContents.getTitle(),
+    wcId: hidden.webContents.id,
+  });
+  // The page runs at full speed only while a command is in flight.
+  const unthrottled = async <T>(hidden: BrowserWindow, run: () => Promise<T>): Promise<T> => {
+    hidden.webContents.setBackgroundThrottling(false);
+    try {
+      return await run();
+    } finally {
+      if (!hidden.isDestroyed()) hidden.webContents.setBackgroundThrottling(true);
+    }
+  };
+  ipcMain.handle('hs:hb:navigate', async (_event, sessionId: string, url: string) => {
+    const id = String(sessionId);
+    let hidden = liveHeadless(id);
+    if (!hidden) {
+      hidden = new BrowserWindow({
+        show: false,
+        width: 1280,
+        height: 800,
+        webPreferences: { session: session.defaultSession },
+      });
+      headlessWindows.set(id, hidden);
+    }
+    touchHeadless(id);
+    const target = hidden;
+    await unthrottled(target, () =>
+      target.loadURL(String(url)).catch(() => {
+        // A redirect chain aborts the first load; the info below reports
+        // wherever the page settled.
+      }),
+    );
+    return headlessInfo(target);
+  });
+  ipcMain.handle('hs:hb:exec', async (_event, sessionId: string, code: string) => {
+    const id = String(sessionId);
+    const hidden = liveHeadless(id);
+    if (!hidden) throw new Error('this browse session was closed; navigate again');
+    touchHeadless(id);
+    const result = await unthrottled(hidden, () =>
+      hidden.webContents.executeJavaScript(String(code), true),
+    );
+    return { result, ...headlessInfo(hidden) };
+  });
+  ipcMain.handle('hs:hb:close', (_event, sessionId: string) => destroyHeadless(String(sessionId)));
   ipcMain.handle('hs:open-external', (_event, url: string) => {
     if (!/^https?:\/\//i.test(url)) return;
     return shell.openExternal(url);

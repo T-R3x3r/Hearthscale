@@ -36,9 +36,13 @@ export interface RunningCall {
   callId: string;
   context: CallContext;
   flags: { mutating: boolean; outbound: boolean };
+  signal: AbortSignal;
   onOutput?: ((output: string) => void) | undefined;
   /** The model tokens the body spent through `models.complete`. */
   usage: Usage | null;
+  /** Set when the window running the call's surface command ended
+   *  before answering: the call settles unknown whatever the body says. */
+  lostExecutor?: Error;
 }
 
 export interface Running {
@@ -212,6 +216,7 @@ export class HostSupervisor {
       callId,
       context,
       flags: { mutating: tool.mutating, outbound: tool.outbound },
+      signal,
       onOutput,
       usage: null,
     };
@@ -226,8 +231,10 @@ export class HostSupervisor {
         { callId, name: tool.name, input, context },
         tool.timeoutMs ?? TOOL_MS,
       );
+      if (call.lostExecutor) throw call.lostExecutor;
       return call.usage ? { ...answer, usage: call.usage } : answer;
     } catch (e) {
+      if (call.lostExecutor) throw call.lostExecutor;
       if (this.running.get(app) !== running || running.stopping) throw new HostLost(app);
       throw e;
     } finally {

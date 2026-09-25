@@ -194,6 +194,7 @@ export {
   newTabId,
   type AppPanel,
   type DiffSource,
+  type DrivableWebview,
   type PanelKind,
   type PanelRefusal,
   type PanelSource,
