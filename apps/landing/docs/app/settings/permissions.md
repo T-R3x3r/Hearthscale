@@ -53,4 +53,4 @@ A conversation's permission level does not replace app enablement, model-server 
 
 ## Scheduled work
 
-If a run needs an approval and no window is attached to answer it, the action cannot proceed. Review the failed run and prepare the required access before relying on a [schedule](/docs/app/use/schedules).
+If a run needs an approval and no window is attached to answer it, the action cannot proceed. Review the failed run and prepare the required access before relying on a scheduled run.

@@ -161,6 +161,8 @@ export interface AppContext {
       project?: string;
       title?: string;
       message?: string;
+      /** A chat card `models.for` lists for the app. */
+      model?: string;
     }): Promise<{ id: string }>;
     send(id: string, text: string): Promise<void>;
     wait(id: string): Promise<{ turn: string; stopReason: string; text: string }>;

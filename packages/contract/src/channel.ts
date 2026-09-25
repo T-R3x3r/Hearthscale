@@ -141,7 +141,15 @@ export interface ChannelToCore {
     result: { id: string; title: string; entries: unknown[] };
   };
   'sessions.create': {
-    params: { app?: string; agent?: string; project?: string; title?: string; message?: string };
+    params: {
+      app?: string;
+      agent?: string;
+      project?: string;
+      title?: string;
+      message?: string;
+      /** A chat card `models.for` lists for the app. */
+      model?: string;
+    };
     result: { id: string };
   };
   'projects.list': {

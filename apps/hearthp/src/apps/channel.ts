@@ -680,6 +680,17 @@ export function channelHandlers(deps: ChannelDeps) {
             ),
           });
         }
+        if (typeof p.model === 'string' && p.model) {
+          if (!deps.models.card(p.model)) throw new Error(`no model "${p.model}" in the catalogue`);
+          deps.bus.emit({
+            type: 'entry',
+            entry: await deps.store.append(
+              id,
+              { type: 'session.settings', model: p.model },
+              { by: principal, origin: 'app' },
+            ),
+          });
+        }
         deps.bus.emit({ type: 'session.changed', session: id });
         if (typeof p.message === 'string' && p.message.trim()) {
           const parts: UserPart[] = [{ kind: 'text', text: p.message }];
