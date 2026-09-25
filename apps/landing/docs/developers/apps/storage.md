@@ -5,14 +5,13 @@ description: Keep app data in the right place, start promptly and stop cleanly.
 
 An app keeps its data in places Hearthscale gives it. Each has one purpose; choose by who the data belongs to and how private it is.
 
-| Data                               | Where                                   | Needs            |
-| ---------------------------------- | --------------------------------------- | ---------------- |
-| Small app-wide values              | `ctx.store`                             |                  |
-| Values for one conversation        | `ctx.store.sessionGet` and `sessionSet` | `memory.session` |
-| Passwords, keys and tokens         | `ctx.secrets`                           | `secrets`        |
-| Files the app makes for itself     | The folder `ctx.app.dataDir`            |                  |
-| Files the person works with        | A granted root                          | `roots`          |
-| What a view shows while it is open | `client.storage` in the interface       |                  |
+| Data                                | Where                                        | Needs     |
+| ----------------------------------- | -------------------------------------------- | --------- |
+| Small app-wide values               | `ctx.store`                                  |           |
+| Passwords, keys and tokens          | `ctx.secrets`                                | `secrets` |
+| Pictures, documents and other blobs | `ctx.assets`                                 |           |
+| Files the person works with         | A mount the person granted, through `ctx.fs` | `roots`   |
+| What a page shows while it is open  | `client.storage` in the page                 |           |
 
 ## Store app state
 
@@ -24,57 +23,47 @@ const format = (await ctx.store.get('preferredFormat')) ?? 'plain';
 await ctx.store.delete('preferredFormat');
 ```
 
-A key that was never set comes back as `null`. Avoid keeping a second copy of state the platform already owns, such as conversations or schedules.
+A key that was never set comes back as `null`. Avoid keeping a second copy of state the platform already owns, such as conversations.
 
-## Store state for one conversation
-
-For data that belongs to one conversation, declare `memory.session` and use the session ID of the current call:
-
-```javascript
-async execute(args, run) {
-  await ctx.store.sessionSet(run.sessionId, 'outline', {
-    title: 'Weekly summary',
-    sections: ['Decisions', 'Next steps'],
-  });
-  const outline = await ctx.store.sessionGet(run.sessionId, 'outline');
-  // …
-}
-```
-
-Only the app's own conversations can be used. Do not keep one conversation's working state in an app-wide key that other conversations share.
+The page reads the same store through `client.storage.remote.get(key)` and `set(key, value)`. `client.storage.get` and `set` are local to the page and not shared with the backend; use them only for things like a scroll position.
 
 ## Store secrets
 
-Declare `secrets` and use `ctx.secrets.set(name, value)` and `ctx.secrets.get(name)`. Values live in the operating system's keychain, and a name that was never set comes back as `undefined`. Keep secret values out of the manifest, the store, events, tool results and the log.
+Declare `secrets` and use `ctx.secrets.set(name, value)` and `ctx.secrets.get(name)`. Values live in the operating system's keychain, and a name that was never set comes back as `null`. Keep secret values out of the manifest, the store, events, tool results and the log.
 
-## Keep files
+## Keep blobs as assets
 
-`ctx.app.dataDir` is the one folder the backend can write. Use it for caches, indexes and downloads the app makes for itself. Write files the person should see into a folder they granted, through a [root](/docs/developers/apps/permissions#ask-for-a-folder).
+`ctx.assets.put(bytes, mediaType, name?)` stores bytes and answers an id; `ctx.assets.get(id)` reads them back; `ctx.assets.import(path, mediaType)` copies a file out of a mount; `ctx.fs.export(asset, path)` writes one into a read-write mount. An asset answered in a tool result belongs to that conversation and shows in the transcript. The backend holds nothing on disk of its own: a file the app makes for the person goes into a mount they granted, and everything else is an asset or a store value.
 
-## Share state with the interface
+## Files the person granted
 
-The interface reads the same store through `client.storage.remote.get(key)` and `set(key, value)`. `client.storage.get` and `set` are local to the view and not shared with the backend; use them only for things like a scroll position.
+With `roots`, `ctx.fs.read`, `list`, `write` and `edit` work on paths inside a mount, `{ root: mount.handle, path }`. See [Roots](/docs/developers/apps/roots).
 
-For anything the backend computes, handle `client.call` with `ctx.call`, and push changes with `ctx.events.emit`. See [Build views and panels](/docs/developers/apps/ui#talk-to-the-backend).
+## Talk to the page
+
+For anything the backend computes for its page, export `invoke` handlers and call them from the page with `client.invoke(method, params)`; push changes with `ctx.events.emit`. See [Build a page](/docs/developers/apps/ui#talk-to-the-backend).
 
 ## Start promptly
 
-`activate(ctx)` has 5 seconds. Register tools, handlers and the agent there, then return. Start work that needs I/O or a person's answer in `ctx.onReady`, which runs after activation:
+`activate(ctx)` has 5 seconds. Keep the context, read the store and return. Work that needs a person's answer belongs in a tool body or an `invoke` handler, not in activation.
 
 ```javascript
-module.exports = defineApp({
-  async activate(ctx) {
-    // Register tools and the agent here.
-    ctx.onReady(async () => {
-      const index = (await ctx.store.get('index')) ?? [];
-      await ctx.log('info', 'Loaded ' + index.length + ' entries');
-    });
+let ctx;
+
+module.exports = {
+  async activate(context) {
+    ctx = context;
+    const index = (await ctx.store.get('index')) ?? [];
+    await ctx.log('info', 'Loaded ' + index.length + ' entries');
   },
-});
+  tools: {/* … */},
+};
 ```
+
+The backend starts the first time the app is needed and, unless the manifest declares `lifetime: "service"`, stops after a minute with no page open and no call in flight; it starts again on the next need. Keep what must survive in the store.
 
 ## Stop cleanly
 
-When the app is disabled, updated or Hearthscale quits, the backend has 2 seconds. `ctx.signal` aborts, the handlers given to `ctx.onDispose` run, and then `deactivate()` if the app exports one. Stop timers, close files and end network requests there.
+When the app is disabled, updated or Hearthscale quits, `ctx.signal` aborts, and then `deactivate()` runs if the app exports one. Stop timers, close connections and end network requests there.
 
 A tool call has its own `run.signal`, which aborts when that call is stopped.

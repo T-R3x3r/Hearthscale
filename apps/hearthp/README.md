@@ -17,6 +17,7 @@ hearthscale chat <text>                              one turn on a fresh session
 hearthscale dev [dir]                                build a project outside it, dev-link the build, rebuild on change
 hearthscale logs [app]                               follow the daemon's local log
 hearthscale pack [dir]                               the release zips, the tag and the consent facts
+hearthscale publish [dir]                            pack, tag, push and create the GitHub release
 hearthscale sandbox status|setup                     the fence's probe; the one elevated step
 hearthscale fsck                                     check and repair a data root while no daemon runs it
 ```

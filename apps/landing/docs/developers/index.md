@@ -3,23 +3,23 @@ title: Build for Hearthscale
 description: Create apps, plugins, connectors, skills and themes.
 ---
 
-Extend Hearthscale with a workspace of your own, tools for existing apps, or instructions that make a workflow repeatable.
+Extend Hearthscale with an assistant of your own, tools other apps can call, a connector to a service, or instructions that make a workflow repeatable.
 
-:::figure{caption="An app of your own: a tool in Hearthscale's conversation, and a panel the app draws itself."}
-![The Hello app: a conversation greeting Ada and Grace beside a Greetings panel that lists both greetings.](/docs/images/dev-panel.jpg)
+:::figure{caption="An app of your own: its tool in a conversation Hearthscale draws for it."}
+![The Hello app: a conversation in which the Greet tool answered Hello, Morgan!](/docs/images/dev-first-app.jpg)
 :::
 
 ## Choose what to build
 
-| Extension     | Choose it when you need                                      |
-| ------------- | ------------------------------------------------------------ |
-| App           | Your own assistant, conversations, main view or panels.      |
-| Plugin        | Tools that other Hearthscale apps can attach as a connector. |
-| MCP connector | A tool server usable through the Model Context Protocol.     |
-| Skill         | Reusable instructions and supporting files.                  |
-| Theme         | A different appearance using CSS and local assets.           |
+| Extension     | Choose it when you need                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------ |
+| App           | Your own assistant, conversations, a main view or panels.                                        |
+| Plugin        | Tools, views or skills that other apps reach over the capability bus, with no window of its own. |
+| MCP connector | A tool server other MCP clients can use too, installed and attached to apps by the person.       |
+| Skill         | Reusable instructions and supporting files.                                                      |
+| Theme         | A different appearance using CSS and local assets.                                               |
 
-Apps and plugins are the same kind of package: a folder with `app.json` and code. A plugin publishes its tools as a connector and has no conversation or main view of its own. An app can publish a connector too.
+Apps and plugins are the same kind of package: a folder with `app.json` and code. A plugin is a package with no `contributes.main`; what it offers under `capabilities` is what other apps' agents find and call.
 
 ::::cards
 :::card{title="Set up your environment" href="/docs/developers/start/setup" icon="terminal-line"}
@@ -28,8 +28,8 @@ The development desktop and the `hearthscale` command.
 :::card{title="Build your first app" href="/docs/developers/start/first-app" icon="apps-2-line"}
 A complete app with one tool, in two files.
 :::
-:::card{title="Publish tools as a plugin" href="/docs/developers/extensions/plugins" icon="link"}
-Make tools available to other apps.
+:::card{title="Offer tools to other apps" href="/docs/developers/apps/capabilities" icon="link"}
+The capability bus: what apps offer each other.
 :::
 :::card{title="Publish to the Marketplace" href="/docs/developers/publish" icon="download-2-line"}
 Release it from GitHub and list it.
@@ -38,17 +38,17 @@ Release it from GitHub and list it.
 
 ## How an app runs
 
-Hearthscale reads the manifest first and shows the person what the app asks for. The app's code runs only after it is enabled.
+Hearthscale reads the manifest first and shows the person what the app asks for. The app's code runs only after the app is enabled.
 
-The backend, `backend.js`, runs in a Node process of its own that Hearthscale starts when the app is first needed. It registers tools and composes the app's agent. Hearthscale can draw the whole conversation for you: the transcript, the composer, the model picker and the approval cards.
+The backend, `backend.js`, runs in an environment of its own that Hearthscale starts when the app is first needed, with the folders, hosts and namespaces the manifest declares and nothing else. It exports the bodies of the tools the manifest declares. Hearthscale draws the whole conversation for an app with an agent: the transcript, the composer, the model picker and the approval cards.
 
-A custom interface, `ui.js`, runs in the app's own isolated view and talks to its backend through `AppClient`. Credentials and the platform's token never reach that page.
+A page of its own, `ui.js`, runs in the app's realm: a window Hearthscale owns, loading the app's page with a bridge as its only way out. Credentials and the platform's tokens never reach it. The page can mount the standard chat inside its own layout.
 
-An app can also run models of its own outside a conversation, such as an embedding or image model, through [inference slots](/docs/developers/apps/models).
+Every app runs on the models the person has. An app states what kind of model it needs; Hearthscale picks one that fits, and the person can change it.
 
 ## Before you start
 
-These guides work from a Hearthscale source checkout. It holds the SDK packages your code imports and the `hearthscale` command that links, packs and publishes your work; neither is released on npm. Start with [Set up your environment](/docs/developers/start/setup).
+These guides work from a Hearthscale source checkout. It holds the packages your code imports and the `hearthscale` command that links, packs and publishes your work. Start with [Set up your environment](/docs/developers/start/setup).
 
 :::callout{type="idea" title="For coding agents"}
 Every page is also available as Markdown: add `.md` to its address, for example `/docs/developers/start/first-app.md`.

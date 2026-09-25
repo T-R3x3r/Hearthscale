@@ -7,53 +7,51 @@ An app is a folder. Hearthscale reads its manifest before any of its code runs, 
 
 ## The folder
 
-| File                   | Role                                                                      |
-| ---------------------- | ------------------------------------------------------------------------- |
-| `app.json`             | The [manifest](/docs/developers/apps/manifest). Required.                 |
-| `backend.js`           | The backend: a CommonJS module that exports `defineApp({ activate })`.    |
-| `ui.js`, `ui.css`      | The interface: an ES module whose default export receives an `AppClient`. |
-| `skills/`              | Skills the app's agent can read, one folder each.                         |
-| `icon.svg`, `icon.png` | The app's icon.                                                           |
-| `assets/`              | Pictures and other files the app serves, such as a second icon.           |
+| File                   | Role                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `app.json`             | The [manifest](/docs/developers/apps/manifest). Required.                             |
+| `backend.js`           | The backend: a CommonJS module that exports the tool bodies and the private handlers. |
+| `ui.js`, `ui.css`      | The page: an ES module whose default export receives the realm's client.              |
+| `prompt/`              | The agent's prompt files, named by the manifest.                                      |
+| `skills/`              | Skills the app's agent reads, one folder each.                                        |
+| `views/`               | The entries of the [views](/docs/developers/apps/views) the manifest declares.        |
+| `icon.svg`, `icon.png` | The app's icon.                                                                       |
+| `assets/`              | Pictures and other files the app serves, such as a second icon.                       |
 
-The file names are fixed; no manifest field points at an entry file. Both halves are optional: a plugin has only a backend, and an app whose main view Hearthscale draws needs no `ui.js`. During development you can write `backend.ts` and `ui.tsx` instead, and `hearthscale dev` bundles them.
+The file names are fixed; no manifest field points at an entry file. Both halves are optional: a plugin has only a backend, and an app whose main view Hearthscale draws needs no `ui.js`. An agent with no tools of its own needs no backend at all. During development you can write `backend.ts` and `ui.tsx` instead, and `hearthscale dev` bundles them.
 
 ## From folder to running app
 
 A new folder in the platform's `apps` folder is **found**: it is listed but nothing runs. Its settings page shows everything the app would be allowed to do, and enabling it records those facts. An app installed from the Marketplace is enabled at install, because the store showed the same list first.
 
 :::figure{caption="The enable card lists what the manifest asks for, in plain words, before any code runs."}
-![The settings page of a Reading list app that is not enabled, with Would allow listing network access, a folder, notifications, secrets, the model it needs and two tools, and an Enable button.](/docs/images/dev-enable-card.jpg)
+![The settings page of an app that is not enabled, with the facts it would be allowed and an Enable button.](/docs/images/dev-enable-card.jpg)
 :::
 
-An update that asks for more puts the app in **needs review** and stops it until the person accepts the additions. An update that asks for the same or less applies at once. Titles and descriptions are not part of the consent; these are:
+An update that asks for more puts the app in **needs review** and stops it until the person accepts the additions. An update that asks for the same or less applies at once. Titles and descriptions are not part of the consent; these are the **consent facts**:
 
-- `uses`, `disclosures`, `recommends`, `publishes`, `formats`, `extends` and `sandbox`
-- what the agent needs of a model
-- each tool's name, with its `mutating`, `outbound` and `grantable`
-- declared schedules, the heartbeat and the models of each inference slot
+- the environment's kind, its network hosts and its lifetime
+- each `uses` entry
+- what each agent needs of a model, the roots it names and the core tools it names
+- each model kind the app runs jobs on, and whether it is required
+- each tool's name, with its `mutating` and `outbound`
+- each tool, view and skill folder offered to other apps
+- each `recommends` entry, each format extension and each ask kind
 
-An app that crashes three times in five minutes is **quarantined** until the person restarts it.
+An app whose environment cannot enforce what the manifest relies on, or whose required model kind has no card, is **unavailable** with the reason. An app that crashes three times in five minutes is **quarantined** until the person restarts it.
 
-## The backend process
+## The backend
 
-The backend runs in a Node process of its own, started the first time the app is needed: a conversation turn, a call from its interface, or another app using its tools. Hearthscale calls `activate(ctx)`, which must finish within 5 seconds. Register your tools and agent there, and start slower work in `ctx.onReady`.
+The backend runs in the app's [environment](/docs/developers/apps/environment): a process of its own, started the first time the app is needed, with the folders the person granted and the hosts the manifest names, and nothing else. Hearthscale calls `activate(ctx)` when the backend exports one; it has 5 seconds. A backend with no realm open and no call in flight stops after a minute idle and starts again on the next need; a `service` keeps running.
 
-The process runs under Node's permission model:
+Everything the backend reaches goes through `ctx`: files inside its mounts, the app's store and secrets, sessions, models, jobs, the other apps' capabilities. See [the backend API](/docs/developers/reference/context).
 
-- It can read its own folder, its data folder and the folders the person granted it.
-- It can write only its data folder, `ctx.app.dataDir`.
-- It cannot start programs unless the manifest's `uses` includes `exec`, load native addons without `addons`, or start worker threads without `worker`.
-- Its environment holds only `HEARTHSCALE_APP_ID`, `PATH`, `HOME`, `USERPROFILE`, `SYSTEMROOT`, `TEMP` and `TMP`.
+When the app is disabled or updated, its process gets a moment to stop: `ctx.signal` aborts, and then `deactivate` runs if the app exports one.
 
-Everything else goes through `ctx`: files the person picked, the app's store and secrets, sessions, schedules and models. See [the backend API](/docs/developers/reference/context).
+## The page
 
-When the app is disabled or updated, its process gets 2 seconds to stop: `ctx.signal` aborts, the `ctx.onDispose` handlers run, and then `deactivate`.
-
-## The interface
-
-`ui.js` runs in the app's own web view, apart from Hearthscale's window and from every other app. It reaches its backend and its own data only through the `AppClient` it receives; it never sees a token or a credential. See [Build views and panels](/docs/developers/apps/ui).
+`ui.js` runs in the app's realm, apart from Hearthscale's window and from every other app. It reaches its backend and its own data only through the client it receives; it never sees a token or a credential. See [Build a page](/docs/developers/apps/ui).
 
 ## API versions
 
-`api` in the manifest is the platform API major the app was built for. This release is API **1**. A platform on another major refuses the app and says which side needs updating.
+`api` in the manifest is the platform API major the app was built for. This release is API **2**. A platform on another major refuses the app and says which side needs updating.

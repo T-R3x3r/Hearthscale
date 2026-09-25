@@ -341,14 +341,14 @@ export class ViewHosts {
       if (!host || !target || !sameTarget(target, host.target)) {
         throw new Error('a host frames the one view it was placed for');
       }
-      const instance = await this.client().views.instance({
+      const minted = await this.client().views.instance({
         app: target.app,
         view: target.view,
         session: target.session,
         call: target.call,
       });
-      host.instances.add(instance);
-      return instance;
+      host.instances.add(minted.instance);
+      return minted;
     });
     ipcMain.handle(
       'hs:view:call',

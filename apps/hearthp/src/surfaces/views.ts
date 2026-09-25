@@ -90,7 +90,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
   });
 
   /** A window hosts one view for one tool result: the instance the host
-   *  names on the view's behalf. */
+   *  names on the view's behalf, and the placements the view declares. */
   app.post('/views/instances', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       app?: unknown;
@@ -102,7 +102,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       throw new Refusal('invalid', 'app and view name the view');
     if (typeof body.session !== 'string' || typeof body.call !== 'string')
       throw new Refusal('invalid', 'session and call name the tool result the view renders');
-    declared(body.app, body.view);
+    const { view } = declared(body.app, body.view);
     const summary = store.summary(body.session);
     if (!summary) throw new Refusal('not-found', 'no such session');
     const entries = await store.entries(body.session);
@@ -128,7 +128,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       kind: 'view',
       app: body.app,
     });
-    return c.json({ instance: minted.instance }, 201);
+    return c.json({ instance: minted.instance, sizes: view.sizes }, 201);
   });
 
   /** The instance a window names, or a refusal for one it does not host. */

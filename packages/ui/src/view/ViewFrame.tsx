@@ -36,7 +36,9 @@ export interface ViewSource {
   /** The daemon's origin, which the view's document may load from. */
   origin(): Promise<string>;
   resource(app: string, view: string): Promise<string>;
-  instance(target: ViewTarget): Promise<string>;
+  /** Registers the hosted view and answers its instance and the
+   *  placements its app declares for it. */
+  instance(target: ViewTarget): Promise<{ instance: string; sizes: ViewMode[] }>;
   call(
     instance: string,
     name: string,
@@ -122,6 +124,7 @@ export function ViewFrame({
     if (!frame?.contentWindow) return;
     let disposed = false;
     let instance: string | null = null;
+    let sizes: ViewMode[] = [];
     const bridge = new AppBridge(
       null,
       HOST,
@@ -161,7 +164,9 @@ export function ViewFrame({
     bridge.oninitialized = () => {
       void (async () => {
         try {
-          instance = await live.instance(target);
+          const minted = await live.instance(target);
+          instance = minted.instance;
+          sizes = minted.sizes;
         } catch (e) {
           setFailure(e instanceof Error ? e.message : String(e));
           return;
@@ -223,7 +228,11 @@ export function ViewFrame({
     };
     bridge.onrequestdisplaymode = async (params) => {
       const asked = HOST_MODES[params.mode as 'inline' | 'pip' | 'fullscreen'] ?? 'inline';
-      const granted = await latest.current.source.displayMode(target, asked);
+      // A placement the view's app did not declare for it stays refused;
+      // the host decides among the declared ones.
+      const granted = sizes.includes(asked)
+        ? await latest.current.source.displayMode(target, asked)
+        : latest.current.mode;
       return { mode: SDK_MODES[granted] };
     };
     const transport = new PostMessageTransport(frame.contentWindow, frame.contentWindow);

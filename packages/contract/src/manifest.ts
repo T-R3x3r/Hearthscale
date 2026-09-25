@@ -304,9 +304,7 @@ export const manifestSchema = z.strictObject({
     .optional(),
   contributes: z
     .strictObject({
-      main: z
-        .strictObject({ kind: z.enum(['chat', 'own', 'markdown']), title: z.string().min(1) })
-        .optional(),
+      main: z.strictObject({ kind: z.enum(['chat', 'own']), title: z.string().min(1) }).optional(),
       panels: z
         .array(
           z.strictObject({

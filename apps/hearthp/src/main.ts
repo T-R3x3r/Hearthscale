@@ -31,11 +31,12 @@ import { doctor } from './commands/doctor.ts';
 import { logs } from './commands/logs.ts';
 import { modelRole } from './commands/model.ts';
 import { packFolder } from './commands/pack.ts';
+import { publish } from './commands/publish.ts';
 import { sandbox } from './commands/sandbox.ts';
 import { fsck } from './commands/fsck.ts';
 
 const USAGE =
-  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | account [link|unlink|cancel] | connector login <id> | chat <text> | dev [dir] | logs [app] | pack [dir] | sandbox status|setup | fsck>';
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | account [link|unlink|cancel] | connector login <id> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | sandbox status|setup | fsck>';
 
 /** The switches that take no value. */
 const SWITCHES = new Set(['dev']);
@@ -148,6 +149,9 @@ try {
       break;
     case 'pack':
       await packFolder(resolve(rest[0] ?? '.'));
+      break;
+    case 'publish':
+      await publish(resolve(rest[0] ?? '.'));
       break;
     case 'sandbox':
       await sandbox(platformDataRoot(), rest[0]);

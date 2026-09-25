@@ -1,4 +1,4 @@
 {
   "title": "Reference",
-  "pages": ["context", "client", "cli"]
+  "pages": ["context", "bridge", "surface", "client", "cli"]
 }

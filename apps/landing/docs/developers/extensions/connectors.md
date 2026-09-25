@@ -1,40 +1,59 @@
 ---
 title: Build an MCP connector
-description: Expose an independent tool server and connect it to Hearthscale.
+description: Package a tool server that Hearthscale runs on its own Node, or connect a remote one.
 ---
 
-Use MCP when your tools should run as an independent server that other MCP clients can use too. Use a [Hearthscale plugin](/docs/developers/extensions/plugins) when the tools should live in Hearthscale's app lifecycle and use its SDK.
+Use MCP when your tools should run as an independent server that other MCP clients can use too. Use a [Hearthscale plugin](/docs/developers/extensions/plugins) when the tools should live in Hearthscale's app lifecycle and use its backend API.
 
-Hearthscale connects to local **stdio** servers and remote **Streamable HTTP** servers. It uses their tools; resources and prompts are not used.
+Hearthscale runs a **stdio** server from a folder it copies, on its own Node, in an environment that reaches only the hosts the folder declares; and it connects to a remote **Streamable HTTP** server by address. It uses their tools; resources and prompts are not used.
 
-## Build a small stdio server
+## Build a stdio connector
 
-This example uses the TypeScript MCP SDK that the checkout already installs. Create `mcp-example/server.mjs` inside your checkout, so that Node finds those packages:
+A connector folder holds `connector.json` and the JavaScript entry it names:
 
-```javascript title="mcp-example/server.mjs"
+```text
+scratch-echo/
+  connector.json
+  server.mjs
+```
+
+```json title="connector.json"
+{
+  "id": "scratch-echo",
+  "name": "Scratch echo",
+  "description": "An echo tool and a shout tool.",
+  "version": "1.0.0",
+  "entry": "server.mjs",
+  "endpoints": ["example.com"]
+}
+```
+
+| Field                         | Value                                                                                     |
+| ----------------------------- | ----------------------------------------------------------------------------------------- |
+| `id`                          | Lowercase letters, digits and dashes.                                                     |
+| `entry`                       | A JavaScript file the platform runs on its own Node.                                      |
+| `endpoints`                   | The only hosts the server may reach. Absent, none.                                        |
+| `env`                         | The secrets the person supplies at install, one environment variable each, `["API_KEY"]`. |
+| `homepage`, `license`, `icon` | Listing details.                                                                          |
+
+The entry requires only `@modelcontextprotocol/sdk` and Node's own modules; bundle anything else into it. The Marketplace scan refuses an entry that requires more.
+
+```javascript title="server.mjs"
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 
-const server = new McpServer({
-  name: 'greeting-example',
-  version: '0.1.0',
-});
+const server = new McpServer({ name: 'scratch-echo', version: '1.0.0' });
 
 server.registerTool(
-  'greet',
+  'echo',
   {
-    description: 'Compose a greeting for a name.',
-    inputSchema: { name: z.string().min(1) },
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      openWorldHint: false,
-    },
+    title: 'Echo',
+    description: 'Answers the given text back unchanged.',
+    inputSchema: { text: z.string().describe('The text to echo') },
+    annotations: { readOnlyHint: true },
   },
-  async ({ name }) => ({
-    content: [{ type: 'text', text: 'Hello, ' + name + '!' }],
-  }),
+  async ({ text }) => ({ content: [{ type: 'text', text: `echo: ${text}` }] }),
 );
 
 await server.connect(new StdioServerTransport());
@@ -42,32 +61,32 @@ await server.connect(new StdioServerTransport());
 
 The official [MCP server guide](https://modelcontextprotocol.io/docs/develop/build-server) explains server construction and the other SDKs. With stdio, stdout carries the protocol, so write your own messages to stderr.
 
-## Connect it in Hearthscale
+## Install it
 
-Open **Settings → Connectors**. Under **Install a connector**, enter an ID such as `greeting-example`, keep **command (stdio)**, and enter `node` followed by the server file's absolute path. Choose **Install**.
+Open **Settings → Connectors** and, under the form at the foot of the list, choose the folder. Hearthscale copies it into its own connectors folder, asks for the values of any `env` names, keeps them in the keychain, and starts the entry. The connector appears with its tools; attach it to an app on the connector's page.
 
-:::figure{caption="Installing a local server. The command field splits on spaces, so use paths without spaces."}
-![The Install a connector form with the ID greeting-example, command (stdio), and node C:/dev/Hearthscale/mcp-example/server.mjs, above an Install button.](/docs/images/dev-mcp-install.jpg)
+:::figure{caption="Installing a connector from a folder. The environment names become fields."}
+![The Connectors settings form with a folder chosen, its connector.json read, and an Install button.](/docs/images/dev-mcp-install.jpg)
 :::
 
-The connector appears under **Installed by you** with its tool. Attach it to an app on the app's settings page, and ask the app to greet someone.
-
-For a server that needs a key, fill in **secret env** and its value: the value goes to the system keychain and reaches the process as that environment variable.
+Hearthscale never runs a command line from a form: a stdio connector is always a folder with a `connector.json`.
 
 ## Connect an HTTP server
 
-Choose **url (http)** and enter the server's MCP endpoint, including its path; the service's home page will not work. If the server uses OAuth, choose **Sign in** on the connector's page and finish in the browser. A server that needs a registered client and offers no way to register one says so. Never put an access token in the URL.
+Under the same form, enter the server's MCP endpoint, including its path, and an id you will recognise. If the server uses OAuth, choose **Sign in** on the connector's page and finish in the browser; the token stays in the keychain. A server that needs a registered client and offers no way to register one says so. Never put an access token in the address.
 
 ## Tool changes need review
 
-Hearthscale accepts a connector's tools the first time it lists them, and remembers each tool's description. A new tool, or a changed description, waits for the person to review it before any agent sees it.
+Hearthscale accepts a connector's tools the first time it lists them, and remembers each tool's description and schema. A new tool, or a changed one, waits for the person to review it before any agent sees it.
 
-Every connector tool counts as sending data out, so under **Supervised** the first call from each app asks. MCP's `readOnlyHint` marks a tool as changing nothing; it does not replace that first yes.
+An app reaches an attached connector's tools through the [capability bus](/docs/developers/apps/capabilities): its agent searches, describes and calls them. Under **Supervised** the first call of a tool that changes something asks. MCP's `readOnlyHint` marks a tool as changing nothing; a tool without it asks.
+
+## Publish it
+
+A repository's `connectors/<id>/` folders are packed and listed with its apps; see [Package an extension](/docs/developers/publish/packaging#several). A listed connector installs from the Marketplace with one click.
 
 ## If it does not connect
 
-Hearthscale does not keep a stdio server's output. When a server fails, run its command yourself in a terminal to see the error, and check the path and its dependencies. After three quick failed starts the connector shows **failed**; fix it and choose **Connect**.
+Hearthscale keeps the connector's log: `hearthscale logs <id>` shows what the server wrote to stderr. After three quick failed starts the connector shows **failed**; fix it and choose **Reconnect**.
 
-If it connects but an app does not use it, check that it is attached on the app's settings page and switched on in the composer's **Connectors** menu. A connector whose tools do not fit the model's context window is left out of that turn.
-
-On Windows a local server runs as an ordinary program. On macOS and Linux it runs in Hearthscale's sandbox, without network access.
+If it connects but an app does not use it, check that it is attached on the connector's page. A connector whose tools do not fit the model's context window is left out of that turn.

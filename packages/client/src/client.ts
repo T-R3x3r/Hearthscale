@@ -58,6 +58,7 @@ import type {
   TerminalFrame,
   TerminalSnapshot,
   UserPart,
+  ViewSize,
   VcsDiff,
   VcsDiffQuery,
   VcsRefs,
@@ -319,7 +320,12 @@ export interface Client {
     resource(app: string, view: string): Promise<string>;
     /** Registers a view this window hosts for one tool result of one
      *  session; the answer is the instance the window names it by. */
-    instance(body: { app: string; view: string; session: string; call: string }): Promise<string>;
+    instance(body: {
+      app: string;
+      view: string;
+      session: string;
+      call: string;
+    }): Promise<{ instance: string; sizes: ViewSize[] }>;
     /** One of the view's app's offered tools, for a hosted instance;
      *  `activation` says a click inside the view started it. */
     call(
@@ -654,8 +660,7 @@ export function connect(
         checkAnswer(answer, `/views/${app}/${view}`);
         return answer.text;
       },
-      instance: async (body) =>
-        (await call<{ instance: string }>('POST', '/views/instances', body)).instance,
+      instance: (body) => call('POST', '/views/instances', body),
       call: (instance, name, input, activation) =>
         call('POST', '/views/calls', { instance, name, input, activation }),
       asset: (instance, id) => call('GET', `/views/assets/${instance}/${encodeURIComponent(id)}`),

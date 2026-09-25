@@ -31,7 +31,7 @@ export interface ViewHostBridge {
   /** The sandbox proxy's address, on an origin of its own. */
   proxyUrl: string;
   resource(app: string, view: string): Promise<string>;
-  instance(target: ViewTarget): Promise<string>;
+  instance(target: ViewTarget): Promise<{ instance: string; sizes: ViewMode[] }>;
   call(
     instance: string,
     name: string,

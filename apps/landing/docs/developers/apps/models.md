@@ -1,67 +1,67 @@
 ---
 title: Run models
-description: Give an app models of its own for embeddings, images, speech and more.
+description: Complete on the app's chat model, and run image, music, speech, transcription and embedding jobs.
 ---
 
-An agent's `model` block is a preference: Hearthscale matches it against the models the person has. When the app itself needs a specific model, such as an embedding model for search or an image model, declare an **inference slot**. A slot is a dependency: Hearthscale Server installs its model, and the backend runs it with `ctx.inference.run`.
+An app never names a model the person must have. An agent's `model` block states what a conversation needs; `models` states which other kinds the app itself uses; and the backend runs both on the cards the person has.
 
-## Declare a slot
+## Complete on the chat model
 
-```json title="app.json"
-"inference": {
-  "embed": {
-    "task": "embedding",
-    "required": true,
-    "models": [
-      {
-        "repo": "nomic-ai/nomic-embed-text-v1.5-GGUF",
-        "file": "nomic-embed-text-v1.5.Q4_K_M.gguf"
-      }
-    ]
-  }
+`ctx.models.complete(request)` streams one completion on the card this app runs chat on, or on the chat role when the app has no agent:
+
+```javascript
+let text = '';
+for await (const delta of ctx.models.complete({
+  messages: [{ role: 'user', content: 'One sentence about the sea.' }],
+})) {
+  if (delta.text) text += delta.text;
 }
 ```
 
-| Field      | Value                                                                                                 |
-| ---------- | ----------------------------------------------------------------------------------------------------- |
-| `task`     | `chat`, `image`, `music`, `speech`, `transcription`, `embedding` or `rerank`.                         |
-| `required` | `true` if the app cannot work without it: enabling the app fails when no model can be installed.      |
-| `models`   | The models that can serve the task, first preference first. The Server installs the first it can run. |
+A request takes `messages`, `tools`, `sampling`, `reasoning` and `format`, which asks for JSON against a schema. A call from inside a tool body counts against that conversation's budget.
 
-Each model is a Hugging Face `repo` and one `file` in it. A vision model can name its `projector`, and `companions` add files the repository does not hold, each with a `role`, `repo` and `file`. `runtime` names a build the file needs, by GitHub `repo` and release `build` tag: a fork of the runtime or a newer upstream release. The Server installs that build with the model and makes it the runtime's active build.
+## Declare the kinds the app runs
 
-## Install the models
+`models` names each kind the app runs jobs on, and whether the app works without it:
 
-Enabling the app shows every model its slots would install. The person's yes installs them; a model the Server already has is not downloaded again.
-
-A linked app in development is enabled without that step. Open its page under **Settings → Apps** and choose **Install the models**.
-
-:::figure{caption="An app's slot on its settings page: the model and the runtime build the Server installed for it."}
-![The Similar notes settings page: Models this app installs, on This device, with Embeddings served by nomic-embed-text-v1.5-GGUF Q4_K_M on llama.cpp, Ready.](/docs/images/dev-model-slot.jpg)
-:::
-
-Removing the app removes its slots' records from the Server, and keeps the models in the Server's library.
-
-## Run a slot
-
-`ctx.inference.run(slot, request)` sends the request to the Server route for the slot's task, with the slot's model, and answers that route's JSON:
-
-```javascript
-const answer = await ctx.inference.run('embed', { input: 'Hello, Hearthscale' });
-const vector = answer.data[0].embedding;
+```json title="app.json"
+"models": {
+  "embedding": { "required": true },
+  "image": { "required": false, "recommend": ["stable-diffusion-3.5-medium"] }
+}
 ```
 
-| Task                 | Route                      | Request, without `model`                                    | Answer                                      |
-| -------------------- | -------------------------- | ----------------------------------------------------------- | ------------------------------------------- |
-| `chat`               | `/v1/chat/completions`     | `{ messages, … }`; it never streams.                        | The completion.                             |
-| `embedding`          | `/v1/embeddings`           | `{ input }`                                                 | `{ data: [{ embedding }] }`                 |
-| `rerank`             | `/v1/rerank`               | `{ query, documents }`                                      | `{ results: [{ index, relevance_score }] }` |
-| `image`              | `/v1/images/generations`   | `{ prompt, … }`; the call waits for the picture.            | `{ data: [{ b64Json }] }`                   |
-| `speech` and `music` | `/v1/audio/speech`         | `{ input, voice?, … }`                                      | `{ wavBase64 }`                             |
-| `transcription`      | `/v1/audio/transcriptions` | `{ wavBase64, … }`, with other fields as strings or numbers | `{ text }`                                  |
+The kinds are `embedding`, `image`, `music`, `speech` and `transcription`. A required kind with no card on this computer leaves the app unavailable, with the reason on its settings page. `recommend` names models the app is known to run well on, as a catalogue spells them; the Server prefers a match when it picks. The person chooses the card each kind runs on, per app, on the app's settings page.
 
-The fields each route takes are in the [Server's API reference](/docs/server/api/endpoints). A slot that is not ready refuses with where it stands, for example `inference.slot: "embed" is installing`. Each run is recorded in the platform's authority log, `authority.jsonl`.
+## Run a job
 
-## Models for the agent
+`ctx.jobs.submit(kind, input)` starts one job on the card this app runs that kind on, and answers the job at once:
 
-To let the agent make pictures in a conversation, use `ctx.tools.image()`, which needs `tools.image` in `uses`: it gives the agent the core `create_image` tool on the person's image model. `ctx.models.for(appId)` lists the chat models an app can run on, and the one it runs on by default.
+```javascript
+const job = await ctx.jobs.submit('embedding', { texts: ['Hello, Hearthscale'] });
+const done = await new Promise((resolve) => {
+  const stop = ctx.jobs.on('progress', (update) => {
+    if (update.id === job.id && update.status !== 'running' && update.status !== 'queued') {
+      stop();
+      resolve(update);
+    }
+  });
+});
+const [vectors] = done.result;
+```
+
+| Kind            | Input                            | Result                     |
+| --------------- | -------------------------------- | -------------------------- |
+| `image`         | `{ prompt, size? }`              | One picture asset.         |
+| `music`         | `{ prompt, seconds }`            | One WAV asset.             |
+| `speech`        | `{ text, voice? }`               | One WAV asset.             |
+| `transcription` | `{ audio, language? }`, an asset | One text asset.            |
+| `embedding`     | `{ texts }`                      | One JSON asset of vectors. |
+
+A job's `result` lists the assets it made; `ctx.jobs.get(id)` reads it later and `ctx.jobs.cancel(id)` stops it. A job submitted from a tool body belongs to that conversation, so its assets show there; a job submitted elsewhere belongs to the app.
+
+## Models for a conversation
+
+`ctx.models.for()` lists the chat cards this app's conversations may run on; `ctx.models.for(app)` lists another app's, for a conversation this app starts there under `sessions.create`. See [Start conversations](/docs/developers/apps/sessions).
+
+An agent makes pictures, music, speech and transcriptions itself with the core `generate` tool, on the person's models; the app needs no `models` entry for that.

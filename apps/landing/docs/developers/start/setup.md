@@ -3,7 +3,7 @@ title: Set up your environment
 description: Get a source checkout, run the development desktop and add the hearthscale command.
 ---
 
-You build and test extensions against the development desktop: the Hearthscale desktop app, run from a source checkout. The checkout also holds the SDK packages your code imports and the `hearthscale` command that links, packs and publishes your work.
+You build and test extensions against the development desktop: the Hearthscale desktop app, run from a source checkout. The desktop starts the platform daemon, `hearthp`, in development mode, and only a daemon in development mode takes a linked app. The checkout also holds the packages your code imports and the `hearthscale` command that links, packs and publishes your work.
 
 ## What you need
 
@@ -29,7 +29,7 @@ pnpm install
 
 ### Quit Hearthscale if it is installed
 
-Quit it from its tray icon; closing the window leaves it running. An installed Hearthscale refuses development links, and the development desktop would connect to it instead of starting its own platform.
+Quit it from its tray icon; closing the window leaves it running. An installed Hearthscale runs a daemon that refuses development links, and the development desktop would attach to that daemon instead of starting its own.
 :::
 :::step
 
@@ -39,13 +39,15 @@ Quit it from its tray icon; closing the window leaves it running. An installed H
 pnpm --filter @hearthscale/desktop dev
 ```
 
-The first start takes a minute: it downloads Electron and builds the design system. The window opens when it is ready, and connects to the Server that is running on this computer. Leave the command running while you work.
+The first start takes a minute: it downloads Electron and builds the design system and the daemon. The window opens when it is ready, and connects to the Server running on this computer. Leave the command running while you work.
 :::
 ::::
 
 :::callout{type="info" title="Your own data"}
-The development desktop uses the same data folder as an installed Hearthscale, with your conversations, apps and settings. Apps you link during development are gone after it restarts; nothing else is reset.
+The development desktop uses the same data folder as an installed Hearthscale, with your conversations, apps and settings. Set `HEARTHSCALE_DATA_ROOT` to a folder of your own before starting it to keep development apart from your own work.
 :::
+
+To run the daemon without a window, for example on a machine you reach over SSH, run `pnpm --filter hearthp cli serve --dev` in the checkout instead. The desktop attaches to a daemon that is already running.
 
 ## Add the hearthscale command
 
@@ -69,12 +71,17 @@ With the desktop running, run:
 hearthscale doctor
 ```
 
-It prints the platform the desktop started, the providers and Server it sees, and one line for every app:
+It prints the daemon, the sandbox, the attached windows, the environment, every app with its state, the providers and the roles, and the local engine:
 
 ```text
-daemon http://127.0.0.1:59912 · api 1 · seq 4037
-provider hearthd · hearthd · ready · 15 models
-schedules@0.3.3 · api 1 · enabled · uses scheduler,scheduler.all · ~391 tokens of own tool definitions
+daemon http://127.0.0.1:63499 · api 2 · seq 3009 · 0 running
+fence enforced · keychain blocked · port blocked · Enforced through a dedicated sandbox account, filesystem ACLs and a network fence: a fenced command cannot read the keychain or reach the platform. App backends run inside it.
+attachment 439347e4-3966-49b7-aac3-6d2bf43b2150 · commands true
+environment process · files true · network true · children true · listen false
+ash@5.1.0 · enabled · available
+provider hearthd · hearthd · ready · 20 cards
+roles utility=hearthd/hearthscale/qwen3-0.6b
+engine hearthd 0.1.0 · llama.cpp prism-b10709-9a9394a running · log C:\Users\you\AppData\Local\Hearthscale\inference\logs\hearthd.log
 ```
 
-If it says `no running daemon was found`, the desktop is not running. You are ready to [build your first app](/docs/developers/start/first-app).
+If it says `no daemon is running`, the desktop is not running. You are ready to [build your first app](/docs/developers/start/first-app).

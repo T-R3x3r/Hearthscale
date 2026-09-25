@@ -3,7 +3,7 @@ title: Build your first app
 description: Create a two-file app with a greeting tool and try it in a conversation.
 ---
 
-This guide builds **Hello Hearthscale**, an app with one tool. Hearthscale supplies its conversation, model picker and approval cards, so you do not need to build a frontend.
+This guide builds **Hello Hearthscale**, an app with one tool. Hearthscale supplies its conversation, model picker and approval cards, so you do not need to build a page.
 
 You need the development desktop running and the `hearthscale` command from [Set up your environment](/docs/developers/start/setup), and a chat model that takes tool definitions. **Qwen3 4B** from Hearthscale Server works well.
 
@@ -26,72 +26,53 @@ Save this as `app.json`:
   "id": "hello-hearthscale",
   "name": "Hello Hearthscale",
   "version": "0.1.0",
-  "api": 1,
+  "api": 2,
   "description": "A small assistant with a greeting tool.",
-  "disclosures": {
-    "network": [],
-    "pathsOutsideDataRoot": []
-  },
+  "environment": { "kind": "process" },
   "agent": {
     "name": "Hello",
-    "model": { "kind": "chat", "tools": true, "vision": false }
+    "model": { "kind": "chat", "tools": true },
+    "tools": ["greet"]
   },
-  "sessions": "many",
   "tools": [
     {
       "name": "greet",
       "title": "Greet",
-      "description": "Compose a greeting for a name.",
+      "description": "Composes a greeting for a name.",
+      "input": {
+        "type": "object",
+        "properties": { "name": { "type": "string", "description": "The name to greet." } },
+        "required": ["name"]
+      },
       "mutating": false,
       "outbound": false
     }
   ],
   "contributes": {
-    "main": { "title": "Hello", "kind": "core-session" }
+    "main": { "kind": "chat", "title": "Hello" }
   }
 }
 ```
 
-The `model` block describes what the agent needs from a model, not a model the person must buy or download. The tool changes nothing and sends nothing out, so it needs no network or file access, and it runs without asking.
+The `model` block describes what the agent needs from a model, not a model the person must buy or download. The tool's `input` is the JSON Schema the model sees. The tool changes nothing and sends nothing out, so it runs without asking. `environment` says the backend runs as a process of its own; `agent.tools` names the tools the agent gets, and an agent gets no tool it does not name.
 
-## Register the tool and agent
+## Write the tool's body
 
-Save this as `backend.js`. The backend is CommonJS; the app host supplies `@hearthscale/app` at runtime, so there is nothing to install.
+Save this as `backend.js`. The backend is a CommonJS module that exports one body per declared tool; the body receives the input the model sent and answers text.
 
 ```javascript title="backend.js"
 'use strict';
 
-const { defineApp, tool, p } = require('@hearthscale/app');
-
-module.exports = defineApp({
-  async activate(ctx) {
-    await ctx.tools.register(
-      tool({
-        name: 'greet',
-        title: 'Greet',
-        description: 'Compose a greeting for a name.',
-        mutating: false,
-        outbound: false,
-        parameters: p.object({ name: p.string('The name to greet.') }, ['name']),
-        execute(args) {
-          return 'Hello, ' + args.name + '!';
-        },
-      }),
-    );
-
-    await ctx.agent((agent) => {
-      agent.prompt.layer(
-        'role',
-        'You are a friendly assistant. Use greet when asked to greet someone.',
-        'static',
-      );
-      agent.tools.add('greet');
-    });
+module.exports = {
+  tools: {
+    greet(input) {
+      return 'Hello, ' + input.name + '!';
+    },
   },
-});
+};
 ```
 
-The manifest declares the tool's name and effects. Registration adds its argument schema and the code that runs. Do not run `backend.js` with Node yourself: it expects the app host.
+The manifest declares the tool's name, schema and effects. The backend adds the code that runs. Do not run `backend.js` with Node yourself: it expects the app host.
 
 ## Link it to the desktop
 
@@ -101,16 +82,15 @@ In the app folder, run:
 hearthscale dev .
 ```
 
-The command copies the folder to a build folder in your temp directory and asks before it links that build into the running desktop. Type `y`:
+The command builds the folder into your temp directory and asks before it links that build into the running daemon. The question shows in the desktop window as a card, and in the terminal when no window answers first. Type `y`:
 
 ```text
-link C:\Users\you\AppData\Local\Temp\hearthscale-build-6ba4c09a
-into http://127.0.0.1:59912? [y/N] y
-linked hello-hearthscale from C:\Users\you\hello-hearthscale
-watching for changes — Ctrl+C stops
+Link C:\Users\you\hello-hearthscale as an app on this daemon? [y/N] y
+linked hello-hearthscale@1 from C:\Users\you\AppData\Local\Temp\hearthscale-dev-6ba4c09a
+watching C:\Users\you\hello-hearthscale; press Ctrl-C to stop
 ```
 
-A linked app is enabled at once. You are its author, so no enable card appears and you do not need to switch it on in Settings. Leave the command running: it rebuilds and links again whenever you save.
+A linked app is enabled at once: you are its author, so no enable card appears and you do not need to switch it on in Settings. Leave the command running: it rebuilds and links again whenever you save.
 
 ## Try it
 
@@ -121,23 +101,23 @@ A linked app is enabled at once. You are its author, so no enable card appears a
 The transcript shows the tool call. Open it to see the arguments and the result, **Hello, Morgan!**
 
 :::figure{caption="The tool call, opened: the arguments the model sent and what the tool returned."}
-![The Hello conversation: the request, Used 1 tool, the Greet call with arguments name Morgan and result Hello, Morgan!, and the reply.](/docs/images/dev-first-app.jpg)
+![The Hello conversation: the request, the Greet call with the argument name Morgan and the result Hello, Morgan!, and the reply.](/docs/images/dev-first-app.jpg)
 :::
 
 ## Change it
 
-Change the text the tool returns and save `backend.js`. The terminal prints `rebuilding` and then `linked` again. Your next message runs the new code.
+Change the text the tool returns and save `backend.js`. The terminal prints `rebuilt` and then `linked` again. Your next message runs the new code.
 
-**Ctrl+C** stops watching. The app stays linked until the desktop restarts; run `hearthscale dev .` again after a restart.
+**Ctrl+C** stops watching. The app stays linked until the daemon restarts; run `hearthscale dev .` again after a restart.
 
 ## If it does not work
 
-| What you see                                              | What to do                                                                                                         |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `dev-link refused: the daemon was not started with --dev` | The command reached an installed Hearthscale. Quit it, including its tray icon, and start the development desktop. |
-| `no running daemon was found`                             | No desktop was running. Start the development desktop first, then run the command again.                           |
-| An error about `app.json`, and the command stops          | Fix the manifest field it names and run the command again.                                                         |
-| The turn fails with `failed to start: …`                  | `activate` threw. The message names the error; `hearthscale logs hello-hearthscale` shows the log.                 |
-| The reply never calls the tool                            | Choose a larger model that takes tool definitions.                                                                 |
+| What you see                                             | What to do                                                                                                         |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `no daemon is running on …`                              | No desktop was running. Start the development desktop first, then run the command again.                           |
+| A refusal that names development links                   | The command reached an installed Hearthscale. Quit it, including its tray icon, and start the development desktop. |
+| An error about `app.json`, and the command stops         | Fix the manifest field it names and run the command again.                                                         |
+| The turn fails with a message that names the app's start | The backend failed to activate or a tool body is missing. `hearthscale logs hello-hearthscale` shows the log.      |
+| The reply never calls the tool                           | Choose a larger model that takes tool definitions.                                                                 |
 
-Next: [develop and debug](/docs/developers/start/workflow), [the manifest](/docs/developers/apps/manifest), or [turn this into a plugin](/docs/developers/extensions/plugins).
+Next: [develop and debug](/docs/developers/start/workflow), [the manifest](/docs/developers/apps/manifest), or [offer the tool to other apps](/docs/developers/apps/capabilities).

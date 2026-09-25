@@ -45,7 +45,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
   proxyUrl: info.proxyUrl,
   resource: (app: string, view: string): Promise<string> =>
     ipcRenderer.invoke('hs:view:resource', app, view),
-  instance: (target: ViewTarget): Promise<string> => ipcRenderer.invoke('hs:view:instance', target),
+  instance: (target: ViewTarget): Promise<{ instance: string; sizes: ViewMode[] }> =>
+    ipcRenderer.invoke('hs:view:instance', target),
   call: (
     instance: string,
     name: string,

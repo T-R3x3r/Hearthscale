@@ -89,7 +89,9 @@ const finished = new Map<string, () => void>();
 const since = (await client.hello()).seq;
 void (async () => {
   for await (const event of client.events(since, stream.signal)) {
-    if (event.type === 'turn.finished') finished.get(event.session)?.();
+    if (event.type === 'entry' && event.entry.type === 'turn.finished') {
+      finished.get(event.entry.session)?.();
+    }
   }
 })().catch(() => undefined);
 
