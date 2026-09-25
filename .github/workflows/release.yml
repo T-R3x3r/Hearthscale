@@ -196,20 +196,24 @@ jobs:
           case "$RUNNER_OS" in
             Windows)
               res="build-output/win-unpacked/resources"
-              own=(tray.ico node_modules/@number0/iroh-win32-x64-msvc inference/hearthd.exe
+              own=(tray.ico app.asar.unpacked/node_modules/@number0/iroh-win32-x64-msvc inference/hearthd.exe
                    'inference/Hearthscale Server.exe' ../bin/hearthscale.cmd)
               programs=()
               ;;
             Linux)
               res="build-output/linux-unpacked/resources"
-              own=(tray.png tray@2x.png node_modules/@number0/iroh-linux-x64-gnu
+              own=(tray.png tray@2x.png app.asar.unpacked/node_modules/@number0/iroh-linux-x64-gnu
                    inference/hearthd inference/hearthscale-server)
               programs=(bin/hearthscale inference/hearthd inference/hearthscale-server)
               ;;
           esac
           hearthp=app.asar.unpacked/hearthp
+          modules=app.asar.unpacked/node_modules
           for entry in icon.ico icon.png THIRD-PARTY-NOTICES.md themes fonts \
-                       node_modules/@number0/iroh inference/catalog.json \
+                       inference/catalog.json $modules/@number0/iroh $modules/@napi-rs/keyring \
+                       $modules/@anthropic-ai/sandbox-runtime $modules/@modelcontextprotocol/sdk \
+                       $modules/web-tree-sitter $modules/tree-sitter-bash/tree-sitter-bash.wasm \
+                       $modules/node-pty \
                        $hearthp/hearthp.mjs $hearthp/host/app-host.cjs \
                        $hearthp/host/connector-host.cjs $hearthp/host/iroh-endpoint.cjs \
                        $hearthp/data/registry.json $hearthp/ui/ui.css \

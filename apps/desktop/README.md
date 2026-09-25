@@ -87,13 +87,15 @@ sheets and values.
 ## Traps
 
 - The main and preload bundles include every workspace dependency; Electron
-  and the packages in `dependencies` (`@napi-rs/keyring`, a native module)
-  stay external (`electron.vite.config.ts`).
+  and the keychain, a native module, stay external
+  (`electron.vite.config.ts`).
+- `dependencies` names what the daemon's bundle resolves at run time and
+  nothing the client itself imports beyond the keychain: electron-builder
+  packs those packages with their own dependencies, and `asarUnpack` keeps
+  every module outside the archive, where the daemon, plain Node, walks up
+  from `app.asar.unpacked/hearthp` to find them.
 - `HEARTHSCALE_SHOT` and `HEARTHSCALE_DRIVE` are verification hooks read by the
   main process; never set them in a build a user runs.
-- An unpacked module resolves its own imports from the unpacked tree, so
-  `asarUnpack` carries each native package **and its dependencies**; a
-  dependency left inside the archive is missing at the first import.
 - electron-vite's `dev` rebuilds nothing in main on an edit: a change under
   `src/main/` or `src/preload/` needs the dev run started again.
 - The main process's tool shell may carry `ELECTRON_RUN_AS_NODE`; a dev run
