@@ -31,7 +31,7 @@ not a defect).
 
 ## Summary
 
-- 97 notes: 31 bugs and regressions, 66 UI, UX, model, CLI issues and
+- 98 notes: 31 bugs and regressions, 67 UI, UX, model, CLI, docs issues and
   notes.
 - These functions work end to end: onboarding and first-run install, chat
   with stream, stop, steer, edit and branches, crash recovery, core tools,
@@ -365,7 +365,7 @@ not a defect).
   from the client itself shows a toast, so Schedules did not send one. The
   form has no notification choice. ![](issues/86-notification.jpg)
 
-### Help and CLI
+### Help, docs and CLI
 
 - **#74 · Test gap.** Help reads only `https://hearthscale.com`, where the
   pages answer 404 today, so Help shows "could not be read". A dev build
@@ -378,6 +378,8 @@ not a defect).
 - **#77 · CLI.** `hearthscale model role chat` says "chat: none" while
   Providers says "Automatic". The list has cards that differ only by a
   hash suffix.
+- **#98 · Docs.** `developers/apps/agent.md` says "People can also pick
+  one with `/` in the composer", but the composer has no `/` menu (#85).
 - **#78 · Bug, CLI.** `hearthscale chat` refuses with "No chat role is
   set" on a new install, but the window chats with the automatic choice.
 
