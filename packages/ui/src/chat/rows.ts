@@ -6,7 +6,14 @@
  * the branch pager, and holds the decisions and cards, which are not tree
  * entries.
  */
-import type { AgentStop, DecisionBy, Entry, ToolOutcome, Usage } from '@hearthscale/contract';
+import type {
+  Content,
+  AgentStop,
+  DecisionBy,
+  Entry,
+  ToolOutcome,
+  Usage,
+} from '@hearthscale/contract';
 
 /** An attachment as a row carries it. */
 export interface RowAsset {
@@ -68,9 +75,13 @@ export interface ToolRow {
   arguments: string;
   result?: {
     text: string;
+    /** The parts as the call answered them, for a view. */
+    content: Content[];
     isError: boolean;
     outcome: ToolOutcome;
     assets: RowAsset[];
+    /** The provider's view that renders the result, with the provider. */
+    view?: { app: string; id: string };
     /** Compaction cleared this output from the model's view. */
     cleared?: true;
   };
@@ -292,8 +303,10 @@ export function rowsOf(path: Entry[], all: Entry[]): Row[] {
             text: clearedCalls.has(call.id)
               ? `[tool output cleared: ${resultText(result).length} chars; the model no longer sees it]`
               : resultText(result),
+            content: result.content,
             isError: result.isError,
             outcome: result.outcome,
+            ...(result.view && { view: result.view }),
             ...(clearedCalls.has(call.id) && { cleared: true as const }),
             assets: result.content.flatMap((c) =>
               c.kind === 'asset'

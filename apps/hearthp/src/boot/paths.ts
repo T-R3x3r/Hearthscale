@@ -3,6 +3,7 @@
  * never inside a synced folder. `HEARTHSCALE_DATA_ROOT` overrides it so a
  * scratch daemon and a real one can exist at once.
  */
+import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +41,15 @@ export function seedRegistryPath(): string {
 
 /** The design system's build, served to realms: `ui/` beside the bundle,
  *  `packages/ui/dist` in the workspace. */
+/** The MCP Apps SDK's browser build, served to every view: copied
+ *  beside the design system's build in a bundle, read from the package in
+ *  the workspace. */
+export function mcpAppsSdkPath(): string {
+  return bundled
+    ? join(uiDistDir(), 'mcp-apps.js')
+    : createRequire(import.meta.url).resolve('@modelcontextprotocol/ext-apps/app-with-deps');
+}
+
 export function uiDistDir(): string {
   return bundled
     ? join(dirname(here), 'ui')

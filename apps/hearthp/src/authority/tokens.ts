@@ -33,6 +33,19 @@ interface Live {
   streams: number;
   grace: NodeJS.Timeout | null;
   realms: Set<string>;
+  views: Set<string>;
+}
+
+/** One view a window hosts: the app whose view it is, the app whose
+ *  session hosts it, that session, and the tool result it renders. The
+ *  instance id is known to the window alone and ends with the attachment. */
+export interface ViewInstance {
+  instance: string;
+  app: string;
+  host: string;
+  session: string;
+  call: string;
+  attachment: string;
 }
 
 /** What a token resolves to: an attachment, or a realm of one. */
@@ -44,6 +57,7 @@ export class Attachments {
   private readonly byToken = new Map<string, Live>();
   private readonly byId = new Map<string, Live>();
   private readonly realms = new Map<string, RealmToken>();
+  private readonly views = new Map<string, ViewInstance>();
 
   constructor(
     private readonly onEnded: (attachment: SurfaceAttachment, reason: DetachReason) => void,
@@ -60,6 +74,7 @@ export class Attachments {
       streams: 0,
       grace: null,
       realms: new Set(),
+      views: new Set(),
     };
     this.byToken.set(live.token, live);
     this.byId.set(attachment.id, live);
@@ -79,6 +94,45 @@ export class Attachments {
 
   get(id: string): SurfaceAttachment | null {
     return this.byId.get(id)?.attachment ?? null;
+  }
+
+  /** Registers one view a window hosts; the instance id answers only to
+   *  that attachment. */
+  mintView(
+    attachmentId: string,
+    view: Omit<ViewInstance, 'instance' | 'attachment'>,
+  ): ViewInstance | null {
+    const live = this.byId.get(attachmentId);
+    if (!live) return null;
+    const minted: ViewInstance = {
+      ...view,
+      instance: randomBytes(16).toString('hex'),
+      attachment: attachmentId,
+    };
+    this.views.set(minted.instance, minted);
+    live.views.add(minted.instance);
+    return minted;
+  }
+
+  /** The view instance an attachment hosts under an id, or null. */
+  viewOf(attachmentId: string, instance: string): ViewInstance | null {
+    const view = this.views.get(instance);
+    return view && view.attachment === attachmentId ? view : null;
+  }
+
+  /** Every view instance of an app ends with its realms: the app was
+   *  disabled, updated or removed. */
+  endViewsOf(app: string): void {
+    for (const view of [...this.views.values()]) {
+      if (view.app === app || view.host === app) this.endView(view.instance);
+    }
+  }
+
+  private endView(instance: string): void {
+    const view = this.views.get(instance);
+    if (!view) return;
+    this.views.delete(instance);
+    this.byId.get(view.attachment)?.views.delete(instance);
   }
 
   list(): SurfaceAttachment[] {
@@ -155,6 +209,7 @@ export class Attachments {
     this.byId.delete(id);
     this.byToken.delete(live.token);
     for (const token of [...live.realms]) this.endRealm(token);
+    for (const instance of [...live.views]) this.endView(instance);
     this.onEnded(live.attachment, reason);
     return true;
   }

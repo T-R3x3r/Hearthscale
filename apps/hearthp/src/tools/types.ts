@@ -83,8 +83,12 @@ export interface CoreTool {
   /** The providers a call runs through beyond the caller, each at its own
    *  level; the strictest one decides. */
   chain?: PrincipalRef[];
-  body(args: Record<string, unknown>, run: ToolRun): Promise<Content[]>;
+  body(args: Record<string, unknown>, run: ToolRun): Promise<ToolOutput>;
 }
+
+/** What a body answers: content, with the provider's view that renders
+ *  it where the tool declares one. */
+export type ToolOutput = Content[] | { content: Content[]; view: { app: string; id: string } };
 
 /** The bytes a text answer may carry: a tenth of the window, four
  *  characters to a token. */

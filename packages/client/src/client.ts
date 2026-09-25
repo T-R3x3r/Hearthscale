@@ -314,6 +314,24 @@ export interface Client {
     /** A realm token for an app's guest, bound to this attachment. */
     realm(app: string, instance: string): Promise<string>;
   };
+  views: {
+    /** The view's document, for the host that frames it. */
+    resource(app: string, view: string): Promise<string>;
+    /** Registers a view this window hosts for one tool result of one
+     *  session; the answer is the instance the window names it by. */
+    instance(body: { app: string; view: string; session: string; call: string }): Promise<string>;
+    /** One of the view's app's offered tools, for a hosted instance;
+     *  `activation` says a click inside the view started it. */
+    call(
+      instance: string,
+      name: string,
+      input: Record<string, unknown>,
+      activation: boolean,
+    ): Promise<{ content: Content[]; isError: boolean }>;
+    /** An asset the owning session references, for a hosted instance:
+     *  its media type and its bytes in base64. */
+    asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;
+  };
   /**
    * The event stream from `after`, following the daemon across drops. A
    * `resync` frame is yielded and the stream reopened from the cursor, so
@@ -629,6 +647,18 @@ export function connect(
       },
       dev: (path) => call('POST', '/apps/dev', { path }),
       environment: (id) => call('GET', `/apps/${id}/environment`),
+    },
+    views: {
+      resource: async (app, view) => {
+        const answer = await transport.request('GET', `/views/${app}/${view}`);
+        checkAnswer(answer, `/views/${app}/${view}`);
+        return answer.text;
+      },
+      instance: async (body) =>
+        (await call<{ instance: string }>('POST', '/views/instances', body)).instance,
+      call: (instance, name, input, activation) =>
+        call('POST', '/views/calls', { instance, name, input, activation }),
+      asset: (instance, id) => call('GET', `/views/assets/${instance}/${encodeURIComponent(id)}`),
     },
     tokens: {
       realm: async (app, instance) =>

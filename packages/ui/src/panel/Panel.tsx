@@ -176,7 +176,7 @@ export function Panel({ state, onChange, source, onAttach, onQuote }: PanelProps
       <BranchGlyph size={13} />
     ) : tab.kind === 'terminal' ? (
       <TerminalGlyph size={13} />
-    ) : tab.kind === 'app' ? (
+    ) : tab.kind === 'app' || tab.kind === 'view' ? (
       <UiIcon name="app" size={13} />
     ) : tab.path ? (
       <DocGlyph size={13} />
@@ -299,6 +299,8 @@ export function Panel({ state, onChange, source, onAttach, onQuote }: PanelProps
                 <DiffTab tab={tab} source={source} onPatch={(patch) => patchTab(tab.id, patch)} />
               ) : tab.kind === 'app' ? (
                 <div className="hs-rview hs-panel-app">{source.renderApp(tab)}</div>
+              ) : tab.kind === 'view' ? (
+                <div className="hs-rview hs-panel-app">{source.renderView(tab)}</div>
               ) : (
                 <TerminalTab
                   tab={tab}

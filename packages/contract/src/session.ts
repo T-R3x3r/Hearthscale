@@ -50,7 +50,7 @@ export function principalWords(principal: PrincipalRef): string {
 
 /** Where a message came from: the person, the person while a turn ran,
  *  an app's backend, an app's page, or an agent delegating to a child. */
-export type Origin = 'user' | 'steer' | 'app' | 'realm' | 'agent';
+export type Origin = 'user' | 'steer' | 'app' | 'realm' | 'agent' | 'view';
 
 /** `POST /tokens`: a realm token bound to the calling attachment and to
  *  the guest's `webContents` id. */
@@ -1047,6 +1047,9 @@ export type Entry = EntryBase &
         content: Content[];
         isError: boolean;
         outcome: ToolOutcome;
+        /** The provider's view that renders the result, as its manifest
+         *  declares it for the tool: the provider and the view's id. */
+        view?: { app: string; id: string };
         /** The paths the call changed, and the ones it read. */
         wrote?: string[];
         read?: string[];

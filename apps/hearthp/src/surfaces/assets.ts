@@ -58,12 +58,14 @@ export function assetRoutes(options: AssetRoutesOptions): Hono<{ Variables: Vari
 
   // The vision model reads a picture again, ignoring what it said last
   // time; the newest description is the one the next turn carries.
-  app.post('/:id/describe', scoped('surface'), async (c) => {
+  app.post('/:id/describe', scoped('surface', 'realm'), async (c) => {
     const id = c.req.param('id');
     const body = (await c.req.json().catch(() => ({}))) as { session?: unknown };
     if (typeof body.session !== 'string' || !body.session)
       throw new Refusal('invalid', 'session is required');
-    if (!store.summary(body.session)) throw new Refusal('not-found', 'no such session');
+    const summary = store.summary(body.session);
+    if (!summary) throw new Refusal('not-found', 'no such session');
+    ownApp(c.get('caller'), summary.app);
     if (!assets.held(id, { kind: 'session', id: body.session }))
       throw new Refusal('not-found', 'this session holds no such asset');
     try {

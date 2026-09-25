@@ -163,6 +163,16 @@ contextBridge.exposeInMainWorld('hearthscale', {
       };
     },
   },
+  /** The views the shell hosts over realms: what one asked the shell for. */
+  views: {
+    onOpenPanel: (fn: (target: unknown) => void): (() => void) => {
+      const listener = (_event: unknown, target: unknown) => fn(target);
+      ipcRenderer.on('hs:view-open-panel', listener);
+      return () => {
+        ipcRenderer.off('hs:view-open-panel', listener);
+      };
+    },
+  },
   /** An OS notification, in the person's own notification centre. */
   notify: (title: string, body: string): void => ipcRenderer.send('hs:notify', title, body),
   /** The OS folder picker; null when the person cancelled. */

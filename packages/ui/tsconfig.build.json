@@ -14,5 +14,8 @@
     "declarationMap": true,
     "sourceMap": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  // The two pages are bundled whole by scripts/bundles.mjs, not emitted
+  // as library files.
+  "exclude": ["src/realm", "src/view/host.tsx"]
 }

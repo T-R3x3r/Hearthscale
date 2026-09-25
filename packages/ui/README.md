@@ -16,6 +16,27 @@ import '@hearthscale/ui/ui.css';
 </ThemeRoot>;
 ```
 
+## The chat and the views
+
+`<Chat>` is the transcript plus the composer, fed by a `ChatSource` the
+host fills: the desktop from the client, an app's realm from its bridge.
+`scripts/bundles.mjs` bundles it whole as `dist/realm/chat.js` (with the
+chunks its lazy pieces split into), which the daemon serves to a realm
+document under `/ui/realm/`, and `src/realm/chat.tsx` is its `mount`.
+
+A tool result that names a view renders through the MCP Apps SDK
+(`@modelcontextprotocol/ext-apps`, pinned). `ViewFrame` is the trusted
+host: a sandboxed proxy iframe (`src/view/sandbox.html`, served by the
+desktop on an origin of its own) around the view's document, with the
+host's answers coming from a `ViewSource`. A chat whose own document
+cannot frame a view, one inside a realm, draws a `ViewSlot` instead: a box
+that reports where it lies and what part of it is on screen, so a native
+host outside the document lays the view over it; `ViewCovers` names what
+the chat lays over its transcript, which such a host must not paint over.
+`src/view/host.tsx` is that native host's page, bundled to
+`dist/view-host/host.js` beside `host.html` and the proxy, loaded by the
+desktop over a realm.
+
 ## Sign-in surfaces
 
 `SignInMethod` draws the shared email/social sign-in control. The server entry

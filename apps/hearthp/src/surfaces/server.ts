@@ -51,6 +51,7 @@ import type { EnvironmentProvider } from '../env/provider.ts';
 import { accountRoutes } from './account.ts';
 import { appRoutes, tokenRoutes } from './apps.ts';
 import { realmRoutes } from './realm.ts';
+import { viewRoutes } from './views.ts';
 import { assetRoutes } from './assets.ts';
 import { authorityRoutes } from './authority.ts';
 import { fileRoutes } from './files.ts';
@@ -116,6 +117,8 @@ export interface ServerOptions {
   calls: CallDeps;
   market: Market;
   surface: Surface;
+  /** The MCP Apps SDK's browser build, for the view documents. */
+  sdkPath: string;
   /** `<data>/skills`, the person's own skills. */
   personSkillsDir: string;
   /** Drains and exits; called by `POST /shutdown`. */
@@ -151,7 +154,10 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
 
   // The documents a realm loads answer before any token: an app's page
   // and its fixed files by the app's id, and the design system's build.
-  app.route('/', realmRoutes({ apps: options.apps, uiDir: options.uiDir }));
+  app.route(
+    '/',
+    realmRoutes({ apps: options.apps, uiDir: options.uiDir, sdkPath: options.sdkPath }),
+  );
 
   // `/hello` answers before any token, with the proof of the daemon's
   // identity when the client sent a nonce; with an attachment token it
@@ -427,6 +433,18 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   };
   app.route('/apps', appRoutes(appRouteOptions));
   app.route('/tokens', tokenRoutes(appRouteOptions));
+  app.route(
+    '/',
+    viewRoutes({
+      apps: options.apps,
+      attachments,
+      authority: options.authority,
+      store,
+      assets: options.assets,
+      bus,
+      calls: options.calls,
+    }),
+  );
   app.route('/assets', assetRoutes({ assets: options.assets, store, turns: options.turns }));
   app.route(
     '/fs',

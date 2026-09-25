@@ -63,8 +63,11 @@ src/
                tool, and their promotion
   surfaces/    the HTTP server and its route files: sessions, models, apps,
                the authority (asks, grants, levels, the sandbox setup), the
-               assets, projects, memory, skills, readers, and the files,
-               repositories and terminals a window's panel reads
+               assets, projects, memory, skills, readers, the files,
+               repositories and terminals a window's panel reads, the realm
+               documents with the design system's build and the chat a
+               realm mounts, and the views: an app's `ui://` resources, the
+               instances a window hosts, and the calls a hosted view makes
   commands/    the CLI commands
 ```
 

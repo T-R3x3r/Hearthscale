@@ -54,6 +54,9 @@ import {
   SideWideGlyph,
   SuggestionChip,
   Tip,
+  ViewFrame,
+  type ViewSource,
+  type ViewTarget,
   TrashGlyph,
   UiIcon,
   type AppPanel,
@@ -646,6 +649,24 @@ export function Shell() {
   const panelState = mem.panel ?? PANEL_DEFAULT;
   const patchPanel = (patch: Partial<PanelState>) =>
     patchMem({ panel: { ...panelState, ...patch } });
+  const patchMemRef = useRef(patchMem);
+  patchMemRef.current = patchMem;
+  /** The view source, for the panel's tabs, once it is built below. */
+  const viewsRef = useRef<ViewSource | null>(null);
+  /** Opens a view in the panel, one tab per hosted result. */
+  const openViewTab = (target: ViewTarget) => {
+    const panel = mem.panel ?? PANEL_DEFAULT;
+    const id = `view:${target.call}`;
+    const held = panel.tabs.find((t) => t.id === id);
+    const tab: PanelTab = { id, kind: 'view', title: target.view, view: target };
+    patchPanel({
+      open: true,
+      active: id,
+      ...(held ? {} : { tabs: [...panel.tabs, tab] }),
+    });
+  };
+  const openViewTabRef = useRef(openViewTab);
+  openViewTabRef.current = openViewTab;
   // The panels the enabled apps of this window declare, for the launcher.
   const appPanels = useMemo<AppPanel[]>(
     () =>
@@ -711,6 +732,10 @@ export function Shell() {
       registerWebview,
       events: subscribeTurn,
       appPanels,
+      renderView: (tab: PanelTab) =>
+        tab.view && viewsRef.current ? (
+          <ViewFrame target={tab.view} source={viewsRef.current} mode="panel" />
+        ) : null,
       renderApp: (tab: PanelTab) =>
         tab.app ? (
           <RealmSlot
@@ -834,6 +859,12 @@ export function Shell() {
   }, [apps]);
   const openSessionRef = useRef<(id: string) => void>(() => {});
   useEffect(() => window.hearthscale.realm.onOpenSession((id) => openSessionRef.current(id)), []);
+  // A view hosted over a realm asked for the sidebar: the shell's panel
+  // shows it, as it does for a view of its own chat.
+  useEffect(
+    () => window.hearthscale.views.onOpenPanel((target) => openViewTabRef.current(target)),
+    [],
+  );
   // The picker offers the chat cards the owning app's agent can run on,
   // grouped by provider.
   const agentNeed = selApp?.manifest.agent?.model;
@@ -1099,8 +1130,44 @@ export function Shell() {
     return s.id;
   };
 
+  // A result's view is hosted on this window's attachment: the document
+  // from the daemon, an instance per hosted result, its app's tools on a
+  // click inside, a draft in the composer, and a place in the panel when
+  // it asks for one.
+  const views = useMemo<ViewSource>(
+    () => ({
+      proxyUrl: 'hs-view://host/sandbox.html',
+      origin: async () => {
+        const state = await window.hearthscale.platform.daemon();
+        if (state.kind !== 'running') throw new Error('the daemon is not running');
+        return state.url;
+      },
+      resource: (app, view) => client.views.resource(app, view),
+      instance: (target) =>
+        client.views.instance({
+          app: target.app,
+          view: target.view,
+          session: target.session,
+          call: target.call,
+        }),
+      call: (instance, name, input, activation) =>
+        client.views.call(instance, name, input, activation),
+      asset: (instance, id) => client.views.asset(instance, id),
+      message: (text) => patchMemRef.current({ draft: text }),
+      openLink: (url) => void window.hearthscale.openExternal(url),
+      displayMode: (target, mode) => {
+        if (mode !== 'panel') return 'inline';
+        openViewTabRef.current(target);
+        return 'panel';
+      },
+      theme: prefs.scheme === 'dark' ? 'dark' : 'light',
+    }),
+    [prefs.scheme],
+  );
+  viewsRef.current = views;
   const source = useMemo<ChatSource>(
     () => ({
+      views: { kind: 'frame', source: views },
       entries: (id, path) => client.sessions.entries(id, path === 'leaf' ? { path: 'leaf' } : {}),
       events: subscribeTurn,
       post: async (id, event) => {
@@ -1118,7 +1185,7 @@ export function Shell() {
       describe: (session, asset) => client.assets.describe(asset, session),
       pin: (session, entry, pinned) => client.sessions.pin(session, entry, pinned),
     }),
-    [subscribeTurn],
+    [subscribeTurn, views],
   );
   const greeting = useMemo(
     () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)]!,

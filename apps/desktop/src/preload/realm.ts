@@ -17,10 +17,13 @@ import type {
   PlatformEvent,
   RealmAppearance,
   RealmSlot,
+  SessionEvent,
   UserPart,
 } from '@hearthscale/contract';
+import type { ViewBounds, ViewMode, ViewPlacement, ViewTarget } from '@hearthscale/ui';
 import { ClientError, connect, type ErrorCode, type Transport } from '@hearthscale/client';
 import type { StreamOpened } from '../main/daemon.ts';
+import { wearAppearance } from './appearance.ts';
 
 /** One frame of a streamed answer relayed from the main process. */
 type StreamFrame = { chunk: Uint8Array } | { end: true } | { error: string };
@@ -32,40 +35,7 @@ const info = ipcRenderer.sendSync('hs:realm:info') as {
 if (!info) throw new Error('this document is not a realm');
 const appId = info.app.id;
 
-// ---- The appearance -------------------------------------------------------
-
-let appearance = info.appearance;
-let sheet: HTMLStyleElement | null = null;
-let preferences: CSSStyleDeclaration | null = null;
-const applyAppearance = () => {
-  const root = document.getElementById('root');
-  if (!root) return;
-  document.documentElement.dataset.theme = appearance.scheme;
-  root.dataset.theme = appearance.scheme;
-  if (!sheet) {
-    sheet = document.createElement('style');
-    document.head.append(sheet);
-  }
-  sheet.textContent = `@layer hs.theme { ${appearance.theme} } @layer hs.colourway { ${appearance.colourway} } ${appearance.fontFaces}`;
-  if (!preferences) {
-    const preferenceSheet = document.createElement('style');
-    preferenceSheet.textContent = '.hs-realm {}';
-    document.head.append(preferenceSheet);
-    preferences = (preferenceSheet.sheet!.cssRules[0] as CSSStyleRule).style;
-  }
-  preferences.setProperty('--gs', String(appearance.glass));
-  preferences.setProperty('--chat-size', `${appearance.chatSize}px`);
-  if (appearance.fontApp) preferences.setProperty('--font-app', appearance.fontApp);
-  else preferences.removeProperty('--font-app');
-  if (appearance.fontMono) preferences.setProperty('--font-mono', appearance.fontMono);
-  else preferences.removeProperty('--font-mono');
-  webFrame.setZoomFactor(appearance.zoom);
-};
-document.addEventListener('DOMContentLoaded', applyAppearance, { once: true });
-ipcRenderer.on('hs:realm:appearance', (_event, next: RealmAppearance) => {
-  appearance = next;
-  applyAppearance();
-});
+wearAppearance(info.appearance, '.hs-realm');
 
 // ---- The client over the main process -----------------------------------
 
@@ -130,9 +100,11 @@ const transport: Transport = {
 const client = connect({ transport });
 
 /** One event stream for the page, opened on the first listener; the
- *  daemon filters it to this app. */
+ *  daemon filters it to this app. The chat hears every frame; the page
+ *  hears its app's events and its jobs. */
 const eventHooks = new Map<string, Set<(data: unknown) => void>>();
 const jobHooks = new Set<(job: Job) => void>();
+const streamHooks = new Set<(event: PlatformEvent) => void>();
 let following = false;
 const follow = () => {
   if (following) return;
@@ -146,6 +118,7 @@ const follow = () => {
       after = 0;
     }
     for await (const event of client.events(after, controller.signal)) {
+      for (const fn of streamHooks) fn(event);
       if (event.type === 'job.progress') {
         for (const fn of jobHooks) fn(event.job);
         continue;
@@ -170,8 +143,89 @@ const mediaTypeOf = async (id: string): Promise<string> => {
 
 const textParts = (text: string): UserPart[] => [{ kind: 'text', text }];
 
+// ---- What the shell hands the chat this page mounts -----------------------
+
+/** Text a hosted view drafted, for the composer. */
+const draftHooks = new Set<(text: string) => void>();
+ipcRenderer.on('hs:realm:composer-draft', (_event, text: string) => {
+  for (const fn of draftHooks) fn(text);
+});
+const draft = (fn: (text: string) => void): (() => void) => {
+  draftHooks.add(fn);
+  return () => draftHooks.delete(fn);
+};
+
+/** The height a view the shell lays over the chat asked for. */
+const sizeHooks = new Set<(call: string, height: number) => void>();
+ipcRenderer.on('hs:realm:view-size', (_event, call: string, height: number) => {
+  for (const fn of sizeHooks) fn(call, height);
+});
+
+/** A picture of the chat, fetched on this realm's token and kept as a
+ *  blob of this document. */
+const assetUrl = async (id: string): Promise<string> => {
+  const [bytes, mediaType] = await Promise.all([
+    client.assets.bytes(id, new AbortController().signal),
+    mediaTypeOf(id),
+  ]);
+  return URL.createObjectURL(new Blob([bytes as BlobPart], { type: mediaType }));
+};
+
+/** The boxes the chat keeps for views, in the window's device-independent
+ *  pixels, so the shell lays its hosts over them. */
+const viewHost = {
+  place: (target: ViewTarget, mode: ViewMode, placement: ViewPlacement | null): void => {
+    const zoom = webFrame.getZoomFactor();
+    const scaled = (b: ViewBounds): ViewBounds => ({
+      x: b.x * zoom,
+      y: b.y * zoom,
+      width: b.width * zoom,
+      height: b.height * zoom,
+    });
+    ipcRenderer.send('hs:realm:view-place', {
+      target,
+      mode,
+      zoom,
+      placement: placement && {
+        bounds: scaled(placement.bounds),
+        visible: placement.visible && scaled(placement.visible),
+      },
+    });
+  },
+  drop: (target: ViewTarget): void => {
+    ipcRenderer.send('hs:realm:view-drop', { session: target.session, call: target.call });
+  },
+  onSize: (fn: (call: string, height: number) => void): (() => void) => {
+    sizeHooks.add(fn);
+    return () => sizeHooks.delete(fn);
+  },
+};
+
 contextBridge.exposeInMainWorld('hearthscale', {
   app: info.app,
+
+  chat: {
+    source: {
+      entries: (id: string, path: 'leaf' | 'all') =>
+        client.sessions.entries(id, path === 'leaf' ? { path: 'leaf' } : {}),
+      events: (fn: (event: PlatformEvent) => void): (() => void) => {
+        streamHooks.add(fn);
+        follow();
+        return () => streamHooks.delete(fn);
+      },
+      post: (id: string, event: SessionEvent) => client.sessions.post(id, event),
+      leaf: (id: string, to: string | null, expectedLeaf: string | null) =>
+        client.sessions.leaf(id, { to, expectedLeaf }),
+      assetUrl,
+      describe: (session: string, asset: string) => client.assets.describe(asset, session),
+      pin: (session: string, entry: string, pinned: boolean) =>
+        client.sessions.pin(session, entry, pinned),
+      views: { kind: 'slot', host: viewHost },
+    },
+    create: async (): Promise<string> => (await client.sessions.create({ app: appId })).id,
+    draft,
+  },
+  composer: { draft },
 
   invoke: async (method: string, params?: unknown): Promise<unknown> => {
     const answer = await transport.request('POST', `/apps/${appId}/invoke`, {

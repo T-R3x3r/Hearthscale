@@ -55,6 +55,7 @@ import { LocalLog } from './log.ts';
 import {
   hostScriptPath,
   connectorHostPath,
+  mcpAppsSdkPath,
   seedRegistryPath,
   inferenceDataRoot,
   irohWorkerPath,
@@ -427,6 +428,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       hosts,
       provider,
       uiDir: uiDistDir(),
+      sdkPath: mcpAppsSdkPath(),
       appDataDir: join(dataRoot, 'app-data'),
       models,
       jobs,

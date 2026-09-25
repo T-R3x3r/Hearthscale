@@ -5,7 +5,8 @@
  * The shell renderer says where each realm's slot lies and whether a card
  * covers it; this host places the view, clips it to the slot, and hides
  * it under a card, which also takes its input away. A guest's calls
- * reach the daemon on a realm token minted for it and never see it.
+ * reach the daemon on a realm token minted for it and never see it. The
+ * views the shell hosts over a realm follow its placement.
  */
 import { join } from 'node:path';
 import type { RealmAppearance, RealmSlot } from '@hearthscale/contract';
@@ -30,6 +31,8 @@ interface Guest {
   view: WebContentsView;
   slot: RealmSlot | null;
   ready: boolean;
+  /** Where the shell last placed the slot. */
+  placement: Pick<RealmPlacement, 'bounds' | 'visible'> | null;
 }
 
 /** A well-formed panel request from a page, or null. */
@@ -52,6 +55,10 @@ export class Realms {
     private readonly daemon: Daemon,
     private readonly options: {
       appearance: () => RealmAppearance;
+      /** The realm under this key moved, resized, showed or hid. */
+      placed: (key: string) => void;
+      /** The realm under this key is gone. */
+      dropped: (key: string) => void;
     },
   ) {
     this.registerIpc();
@@ -74,6 +81,23 @@ export class Realms {
     return this.byContents.get(webContentsId)?.app ?? null;
   }
 
+  /** The guest a message came from, or null for any other sender. */
+  guestOf(sender: Electron.WebContents): { key: string; app: string } | null {
+    const guest = this.byContents.get(sender.id);
+    return guest ? { key: guest.key, app: guest.app } : null;
+  }
+
+  /** Where the realm under a key lies, or null for none placed yet. */
+  placementOf(key: string): Pick<RealmPlacement, 'bounds' | 'visible'> | null {
+    return this.guests.get(key)?.placement ?? null;
+  }
+
+  /** The page of the realm under a key, or null for none. */
+  contentsOf(key: string): Electron.WebContents | null {
+    const guest = this.guests.get(key);
+    return guest && !guest.view.webContents.isDestroyed() ? guest.view.webContents : null;
+  }
+
   private place(placement: RealmPlacement): void {
     let guest = this.guests.get(placement.key);
     if (!guest) {
@@ -88,7 +112,14 @@ export class Realms {
           nodeIntegration: false,
         },
       });
-      guest = { key: placement.key, app: placement.app, view, slot: null, ready: false };
+      guest = {
+        key: placement.key,
+        app: placement.app,
+        view,
+        slot: null,
+        ready: false,
+        placement: null,
+      };
       this.guests.set(placement.key, guest);
       this.byContents.set(view.webContents.id, guest);
       const contents = view.webContents;
@@ -138,6 +169,8 @@ export class Realms {
         height: Math.max(0, Math.round(placement.bounds.height)),
       });
     }
+    guest.placement = { bounds: placement.bounds, visible: placement.visible };
+    this.options.placed(guest.key);
   }
 
   private drop(key: string): void {
@@ -145,6 +178,7 @@ export class Realms {
     if (!guest) return;
     this.guests.delete(key);
     this.byContents.delete(guest.view.webContents.id);
+    this.options.dropped(key);
     this.win.contentView.removeChildView(guest.view);
     this.daemon.dropGuest(guest.view.webContents);
     guest.view.webContents.close();
@@ -158,10 +192,6 @@ export class Realms {
 
   dropApp(id: string): void {
     for (const guest of [...this.guests.values()]) if (guest.app === id) this.drop(guest.key);
-  }
-
-  private guestOf(sender: Electron.WebContents): Guest | null {
-    return this.byContents.get(sender.id) ?? null;
   }
 
   private registerIpc(): void {
@@ -195,7 +225,7 @@ export class Realms {
         : null;
     });
     ipcMain.on('hs:realm:ready', (event) => {
-      const guest = this.guestOf(event.sender);
+      const guest = this.byContents.get(event.sender.id);
       if (!guest) return;
       guest.ready = true;
       if (guest.slot) event.sender.send('hs:realm:slot', guest.slot);

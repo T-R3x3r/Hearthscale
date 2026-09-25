@@ -10,6 +10,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import type { Entry, PlatformEvent, SessionEvent } from '@hearthscale/contract';
 import { ChatIcon, type ChatIconName } from '../chat-icons.js';
 import { LiveStatus } from '../LiveStatus.js';
+import { ViewFrame, type ViewSource, type ViewTarget } from '../view/ViewFrame.js';
+import { ViewCovers, ViewSlot, type ViewSlotHost } from '../view/ViewSlot.js';
 import {
   ChevronDownGlyph,
   ChevronRightGlyph,
@@ -39,18 +41,27 @@ import {
 
 /** How a host reaches the session the chat draws. Every method names the
  *  session, because the first message of a new chat creates it. */
+/** Where a picture kept as an asset draws from: an address, or one that
+ *  takes a fetch to know. */
+export type AssetUrl = (asset: string) => string | Promise<string>;
+
+/** How a chat hosts a result's view: framed in its own document, or as
+ *  a box a native host outside the document lays a view over. */
+export type ViewHost = { kind: 'frame'; source: ViewSource } | { kind: 'slot'; host: ViewSlotHost };
+
 export interface ChatSource {
   entries(session: string, path: 'leaf' | 'all'): Promise<Entry[]>;
   /** Every event the host receives; the chat keeps the ones of its session. */
   events(listener: (event: PlatformEvent) => void): () => void;
   post(session: string, event: SessionEvent): Promise<unknown>;
   leaf(session: string, to: string | null, expectedLeaf: string | null): Promise<unknown>;
-  /** Where a picture kept as an asset draws from. */
-  assetUrl(asset: string): string;
+  assetUrl: AssetUrl;
   /** The vision model reads a picture of the session again. */
   describe(session: string, asset: string): Promise<void>;
   /** Pins or unpins a message; a pinned message survives every fold. */
   pin(session: string, entry: string, pinned: boolean): Promise<void>;
+  /** How a result's view is hosted; absent, a result stays readable text. */
+  views?: ViewHost;
 }
 
 export interface ChatProps {
@@ -64,7 +75,8 @@ export interface ChatProps {
   onDraftChange: (text: string) => void;
   /** The attachments riding the next message, uploaded by the host. */
   attachments: ComposerAttachment[];
-  onAttach: () => void;
+  /** Opens the host's file picker; a host with none leaves the control out. */
+  onAttach?: () => void;
   onRemoveAttachment: (asset: string) => void;
   /** What sits left of the composer's button. */
   composerLeading?: ReactNode;
@@ -98,6 +110,13 @@ export function Chat(props: ChatProps) {
   const [openReasoning, setOpenReasoning] = useState<Record<string, boolean>>({});
   const [openTools, setOpenTools] = useState<Record<string, boolean>>({});
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const composeRef = useRef<HTMLDivElement | null>(null);
+  // The composer lies over the transcript's foot; a view a native host
+  // draws over the transcript stops at its edge.
+  const covers = useCallback(
+    () => (composeRef.current ? [composeRef.current.getBoundingClientRect()] : []),
+    [],
+  );
   const sessionRef = useRef(sessionId);
   sessionRef.current = sessionId;
   // Deltas arrive per token; the reply re-parses as Markdown on every state
@@ -369,210 +388,218 @@ export function Chat(props: ChatProps) {
   }, []);
 
   return (
-    <div className="hs-chat">
-      {props.top}
-      <div className="hs-chat-body">
-        <div ref={viewportRef} className="hs-scroll hs-chat-scroll">
-          <div className="hs-transcript">
-            {rows.map((row) => {
-              if (row.kind === 'user') {
-                const siblings = running ? [] : siblingsOf(tree, row.id);
-                const at = siblings.findIndex((e) => e.id === row.id);
+    <ViewCovers.Provider value={covers}>
+      <div className="hs-chat">
+        {props.top}
+        <div className="hs-chat-body">
+          <div ref={viewportRef} className="hs-scroll hs-chat-scroll">
+            <div className="hs-transcript">
+              {rows.map((row) => {
+                if (row.kind === 'user') {
+                  const siblings = running ? [] : siblingsOf(tree, row.id);
+                  const at = siblings.findIndex((e) => e.id === row.id);
+                  return (
+                    <UserBubble
+                      key={row.id}
+                      id={row.id}
+                      text={row.text}
+                      attachments={row.attachments}
+                      assetUrl={source.assetUrl}
+                      onDescribe={(asset) =>
+                        sessionId ? source.describe(sessionId, asset) : Promise.resolve()
+                      }
+                      pinned={row.pinned}
+                      onPin={() => {
+                        if (sessionId)
+                          void source.pin(sessionId, row.id, !row.pinned).catch(() => {});
+                      }}
+                      locked={running}
+                      editing={editing?.id === row.id ? editing.text : null}
+                      onEditChange={(text) => setEditing({ id: row.id, text })}
+                      onEditSubmit={() => {
+                        if (editing?.text.trim()) void rewindTo(row.id, editing.text, false);
+                      }}
+                      onEditCancel={() => setEditing(null)}
+                      onEdit={() => setEditing({ id: row.id, text: row.text })}
+                      onRegenerate={() => void rewindTo(row.id, row.text, false)}
+                      pager={
+                        siblings.length > 1 && at >= 0
+                          ? {
+                              index: at,
+                              count: siblings.length,
+                              onStep: (d) => void switchBranch(siblings[at + d]!.id),
+                            }
+                          : null
+                      }
+                    />
+                  );
+                }
+                if (row.kind === 'fold') {
+                  return <FoldCard key={row.id} row={row} />;
+                }
+                if (row.kind === 'fold-failed') {
+                  return (
+                    <FailureCard
+                      key={row.id}
+                      label="THE SUMMARY FAILED"
+                      text={`${row.reason} (on ${row.model}). Earlier messages stay as they are.`}
+                    />
+                  );
+                }
+                if (row.kind === 'tool') {
+                  return (
+                    <ToolLine
+                      key={row.id}
+                      row={row}
+                      assetUrl={source.assetUrl}
+                      open={openTools[row.id] ?? false}
+                      onToggle={() => setOpenTools((m) => ({ ...m, [row.id]: !m[row.id] }))}
+                      view={
+                        row.result?.view && source.views && sessionId
+                          ? { host: source.views, session: sessionId }
+                          : null
+                      }
+                    />
+                  );
+                }
                 return (
-                  <UserBubble
-                    key={row.id}
-                    id={row.id}
-                    text={row.text}
-                    attachments={row.attachments}
-                    assetUrl={source.assetUrl}
-                    onDescribe={(asset) =>
-                      sessionId ? source.describe(sessionId, asset) : Promise.resolve()
-                    }
-                    pinned={row.pinned}
-                    onPin={() => {
-                      if (sessionId)
-                        void source.pin(sessionId, row.id, !row.pinned).catch(() => {});
-                    }}
-                    locked={running}
-                    editing={editing?.id === row.id ? editing.text : null}
-                    onEditChange={(text) => setEditing({ id: row.id, text })}
-                    onEditSubmit={() => {
-                      if (editing?.text.trim()) void rewindTo(row.id, editing.text, false);
-                    }}
-                    onEditCancel={() => setEditing(null)}
-                    onEdit={() => setEditing({ id: row.id, text: row.text })}
-                    onRegenerate={() => void rewindTo(row.id, row.text, false)}
-                    pager={
-                      siblings.length > 1 && at >= 0
-                        ? {
-                            index: at,
-                            count: siblings.length,
-                            onStep: (d) => void switchBranch(siblings[at + d]!.id),
-                          }
-                        : null
-                    }
-                  />
-                );
-              }
-              if (row.kind === 'fold') {
-                return <FoldCard key={row.id} row={row} />;
-              }
-              if (row.kind === 'fold-failed') {
-                return (
-                  <FailureCard
-                    key={row.id}
-                    label="THE SUMMARY FAILED"
-                    text={`${row.reason} (on ${row.model}). Earlier messages stay as they are.`}
-                  />
-                );
-              }
-              if (row.kind === 'tool') {
-                return (
-                  <ToolLine
+                  <AgentTurn
                     key={row.id}
                     row={row}
-                    assetUrl={source.assetUrl}
-                    open={openTools[row.id] ?? false}
-                    onToggle={() => setOpenTools((m) => ({ ...m, [row.id]: !m[row.id] }))}
+                    reasoningOpen={openReasoning[row.id] ?? false}
+                    onToggleReasoning={() =>
+                      setOpenReasoning((m) => ({ ...m, [row.id]: !m[row.id] }))
+                    }
                   />
                 );
-              }
-              return (
-                <AgentTurn
-                  key={row.id}
-                  row={row}
-                  reasoningOpen={openReasoning[row.id] ?? false}
-                  onToggleReasoning={() =>
-                    setOpenReasoning((m) => ({ ...m, [row.id]: !m[row.id] }))
-                  }
+              })}
+              {pending && (
+                <UserBubble
+                  id="pending"
+                  text={pending}
+                  attachments={[]}
+                  assetUrl={source.assetUrl}
+                  onDescribe={() => Promise.resolve()}
+                  pinned={false}
+                  onPin={() => {}}
+                  locked
+                  editing={null}
+                  onEditChange={() => {}}
+                  onEditSubmit={() => {}}
+                  onEditCancel={() => {}}
+                  onEdit={() => {}}
+                  onRegenerate={() => {}}
+                  pager={null}
                 />
-              );
-            })}
-            {pending && (
-              <UserBubble
-                id="pending"
-                text={pending}
-                attachments={[]}
-                assetUrl={source.assetUrl}
-                onDescribe={() => Promise.resolve()}
-                pinned={false}
-                onPin={() => {}}
-                locked
-                editing={null}
-                onEditChange={() => {}}
-                onEditSubmit={() => {}}
-                onEditCancel={() => {}}
-                onEdit={() => {}}
-                onRegenerate={() => {}}
-                pager={null}
-              />
-            )}
-            {live && (
-              <div className="hs-turn-details">
-                {turnStart !== null && (
-                  <div className="hs-turn-summary">
-                    Working for <Elapsed since={turnStart} />
-                  </div>
-                )}
-                {streamReasoning && (
-                  <ReasoningBlock
-                    text={streamReasoning}
-                    open={openReasoning.live ?? false}
-                    onToggle={() => setOpenReasoning((m) => ({ ...m, live: !m.live }))}
-                    live
-                  />
-                )}
-                {streamText ? (
-                  <div className="hs-turn hs-assistant-turn">
-                    <Markdown>{streamText}</Markdown>
-                  </div>
-                ) : (
-                  !streamReasoning && (
-                    <LiveStatus icon={<ChatIcon name="brain" />} label="Thinking" />
-                  )
-                )}
-              </div>
-            )}
-            {failure && <FailureCard label="THE MESSAGE WAS REFUSED" text={failure} />}
-          </div>
-        </div>
-
-        <TurnRail marks={marks} viewport={viewportRef} onJump={jumpTo} />
-
-        {confirm && (
-          <ShellConfirm
-            title="Regenerate from here?"
-            body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager above the prompt brings them back.`}
-            action="Regenerate"
-            onConfirm={() => void rewindTo(confirm.id, confirm.text, true)}
-            onCancel={() => setConfirm(null)}
-          />
-        )}
-
-        <div className="hs-compose-layer">
-          <div className="hs-compose-wrap">
-            <div
-              className="hs-compose-position"
-              style={empty ? { top: 0, bottom: 0, justifyContent: 'center' } : { bottom: 6 }}
-            >
-              {empty && <span className="hs-chat-greeting">{props.greeting}</span>}
-              {!empty && !atBottom && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    bottom: '100%',
-                    left: 0,
-                    right: 0,
-                    marginBottom: 12,
-                    display: 'flex',
-                    justifyContent: 'center',
-                    zIndex: 6,
-                    pointerEvents: 'none',
-                  }}
-                >
-                  <span
-                    className="hs-jump hs-glassbtn"
-                    onClick={() => {
-                      const vp = viewportRef.current;
-                      vp?.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
-                    }}
-                  >
-                    <ChevronDownGlyph size={12} />
-                  </span>
+              )}
+              {live && (
+                <div className="hs-turn-details">
+                  {turnStart !== null && (
+                    <div className="hs-turn-summary">
+                      Working for <Elapsed since={turnStart} />
+                    </div>
+                  )}
+                  {streamReasoning && (
+                    <ReasoningBlock
+                      text={streamReasoning}
+                      open={openReasoning.live ?? false}
+                      onToggle={() => setOpenReasoning((m) => ({ ...m, live: !m.live }))}
+                      live
+                    />
+                  )}
+                  {streamText ? (
+                    <div className="hs-turn hs-assistant-turn">
+                      <Markdown>{streamText}</Markdown>
+                    </div>
+                  ) : (
+                    !streamReasoning && (
+                      <LiveStatus icon={<ChatIcon name="brain" />} label="Thinking" />
+                    )
+                  )}
                 </div>
               )}
-              {props.chips && <div className="hs-chat-chips">{props.chips}</div>}
-              <div style={{ pointerEvents: 'auto' }}>
-                <Composer
-                  draft={props.draft}
-                  onDraftChange={props.onDraftChange}
-                  onSend={() => void send(props.draft)}
-                  running={running}
-                  onStop={interrupt}
-                  placeholder="Ask anything, or tell it what to do"
-                  attachments={props.attachments}
-                  onAttach={props.onAttach}
-                  onRemoveAttachment={props.onRemoveAttachment}
-                  leading={props.composerLeading}
-                />
-              </div>
-              {!empty && <div style={{ height: 10, flex: 'none' }} />}
+              {failure && <FailureCard label="THE MESSAGE WAS REFUSED" text={failure} />}
             </div>
           </div>
+
+          <TurnRail marks={marks} viewport={viewportRef} onJump={jumpTo} />
+
+          {confirm && (
+            <ShellConfirm
+              title="Regenerate from here?"
+              body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager above the prompt brings them back.`}
+              action="Regenerate"
+              onConfirm={() => void rewindTo(confirm.id, confirm.text, true)}
+              onCancel={() => setConfirm(null)}
+            />
+          )}
+
+          <div className="hs-compose-layer">
+            <div className="hs-compose-wrap">
+              <div
+                ref={composeRef}
+                className="hs-compose-position"
+                style={empty ? { top: 0, bottom: 0, justifyContent: 'center' } : { bottom: 6 }}
+              >
+                {empty && <span className="hs-chat-greeting">{props.greeting}</span>}
+                {!empty && !atBottom && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      bottom: '100%',
+                      left: 0,
+                      right: 0,
+                      marginBottom: 12,
+                      display: 'flex',
+                      justifyContent: 'center',
+                      zIndex: 6,
+                      pointerEvents: 'none',
+                    }}
+                  >
+                    <span
+                      className="hs-jump hs-glassbtn"
+                      onClick={() => {
+                        const vp = viewportRef.current;
+                        vp?.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
+                      }}
+                    >
+                      <ChevronDownGlyph size={12} />
+                    </span>
+                  </div>
+                )}
+                {props.chips && <div className="hs-chat-chips">{props.chips}</div>}
+                <div style={{ pointerEvents: 'auto' }}>
+                  <Composer
+                    draft={props.draft}
+                    onDraftChange={props.onDraftChange}
+                    onSend={() => void send(props.draft)}
+                    running={running}
+                    onStop={interrupt}
+                    placeholder="Ask anything, or tell it what to do"
+                    attachments={props.attachments}
+                    {...(props.onAttach && { onAttach: props.onAttach })}
+                    onRemoveAttachment={props.onRemoveAttachment}
+                    leading={props.composerLeading}
+                  />
+                </div>
+                {!empty && <div style={{ height: 10, flex: 'none' }} />}
+              </div>
+            </div>
+          </div>
+          <div
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              right: 8,
+              height: 48,
+              background: 'linear-gradient(180deg,var(--win) 8%,transparent)',
+              pointerEvents: 'none',
+            }}
+          />
         </div>
-        <div
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 8,
-            height: 48,
-            background: 'linear-gradient(180deg,var(--win) 8%,transparent)',
-            pointerEvents: 'none',
-          }}
-        />
       </div>
-    </div>
+    </ViewCovers.Provider>
   );
 }
 
@@ -611,6 +638,36 @@ function formatElapsed(ms: number): string {
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
+/** A picture kept as an asset, drawn once its address is known. */
+function AssetPicture({
+  assetUrl,
+  asset,
+  alt,
+}: {
+  assetUrl: AssetUrl;
+  asset: string;
+  alt: string;
+}) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const url = assetUrl(asset);
+    if (typeof url === 'string') setSrc(url);
+    else {
+      void url.then(
+        (known) => {
+          if (live) setSrc(known);
+        },
+        () => undefined,
+      );
+    }
+    return () => {
+      live = false;
+    };
+  }, [assetUrl, asset]);
+  return src ? <img className="hs-chat-picture" src={src} alt={alt} /> : null;
+}
+
 const UserBubble = memo(function UserBubble({
   id,
   text,
@@ -631,7 +688,7 @@ const UserBubble = memo(function UserBubble({
   id: string;
   text: string;
   attachments: RowAsset[];
-  assetUrl: (asset: string) => string;
+  assetUrl: AssetUrl;
   /** The vision model reads a picture again; the new words arrive as an entry. */
   onDescribe: (asset: string) => Promise<void>;
   pinned: boolean;
@@ -687,7 +744,7 @@ const UserBubble = memo(function UserBubble({
                   <DescribedImage
                     key={a.asset}
                     picture={
-                      <img className="hs-chat-picture" src={assetUrl(a.asset)} alt={a.name ?? ''} />
+                      <AssetPicture assetUrl={assetUrl} asset={a.asset} alt={a.name ?? ''} />
                     }
                     name={a.name ?? a.asset.slice(0, 8)}
                     text={a.description.text}
@@ -697,10 +754,10 @@ const UserBubble = memo(function UserBubble({
                     busy={describing.has(a.asset)}
                   />
                 ) : a.mediaType.startsWith('image/') ? (
-                  <img
+                  <AssetPicture
                     key={a.asset}
-                    className="hs-chat-picture"
-                    src={assetUrl(a.asset)}
+                    assetUrl={assetUrl}
+                    asset={a.asset}
                     alt={a.name ?? ''}
                   />
                 ) : (
@@ -799,12 +856,28 @@ const ToolLine = memo(function ToolLine({
   assetUrl,
   open,
   onToggle,
+  view,
 }: {
   row: ToolRow;
-  assetUrl: (asset: string) => string;
+  assetUrl: AssetUrl;
   open: boolean;
   onToggle: () => void;
+  /** The host of the result's view, when the row has one and the chat
+   *  is a session. */
+  view: { host: ViewHost; session: string } | null;
 }) {
+  const target: ViewTarget | null =
+    view && row.result?.view
+      ? {
+          app: row.result.view.app,
+          view: row.result.view.id,
+          session: view.session,
+          call: row.id,
+          toolName: row.name,
+          arguments: parseArguments(row.arguments),
+          result: { content: row.result.content, isError: row.result.isError },
+        }
+      : null;
   const word = TOOL_WORDS[row.name] ?? row.name;
   const refused = row.decision?.decision === 'refused';
   const status = row.waiting
@@ -843,17 +916,16 @@ const ToolLine = memo(function ToolLine({
           {open ? <ChevronDownGlyph size={11} /> : <ChevronRightGlyph size={11} />}
         </span>
       </div>
+      {target && view?.host.kind === 'frame' && (
+        <ViewFrame target={target} source={view.host.source} mode="inline" />
+      )}
+      {target && view?.host.kind === 'slot' && <ViewSlot target={target} host={view.host.host} />}
       {row.result?.assets.some((a) => a.mediaType.startsWith('image/')) && (
         <div className="hs-chat-pictures">
           {row.result.assets
             .filter((a) => a.mediaType.startsWith('image/'))
             .map((a) => (
-              <img
-                key={a.asset}
-                className="hs-chat-picture"
-                src={assetUrl(a.asset)}
-                alt={a.name ?? ''}
-              />
+              <AssetPicture key={a.asset} assetUrl={assetUrl} asset={a.asset} alt={a.name ?? ''} />
             ))}
         </div>
       )}
@@ -867,6 +939,18 @@ const ToolLine = memo(function ToolLine({
     </div>
   );
 });
+
+/** The arguments a call was recorded with, as an object. */
+function parseArguments(text: string): Record<string, unknown> {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
 
 /** What a reply's ending says when it is not a clean end. */
 const ENDINGS: Partial<Record<AgentRow['stop'], string>> = {

@@ -43,6 +43,25 @@ export interface RealmAppearance {
   zoom: number;
 }
 
+/** What an app's page asks of the standard chat it mounts. */
+export interface RealmChatOptions {
+  /** The session the chat opens with; none shows the opening screen. */
+  session?: string | null;
+  /** The opening screen's headline. */
+  greeting?: string;
+  /** The session the chat is in, each time that changes: one the first
+   *  message created, or one the page opened. */
+  onSession?: (session: string | null) => void;
+}
+
+/** The mounted chat. */
+export interface RealmChat {
+  /** Shows another session, or the opening screen for null. */
+  open(session: string | null): void;
+  /** Unmounts the chat. */
+  dispose(): void;
+}
+
 /** A realm's client: what `ui.js`'s default export is called with. */
 export interface RealmClient<E = object> {
   app: { id: string; name: string; version: string };
@@ -52,6 +71,14 @@ export interface RealmClient<E = object> {
   panel(id: string, render: SlotRenderer<E>): () => void;
   /** Hears the slot as it stands and each time the shell restates it. */
   slot(fn: (slot: RealmSlot) => void): () => void;
+  /** The standard chat, transcript and composer, mounted into an element
+   *  the page owns and fed this app's sessions; it fills the element's
+   *  box. The cards stay the shell's, drawn above the realm. */
+  chat(element: E, options?: RealmChatOptions): RealmChat;
+  composer: {
+    /** Text a hosted view drafts into the chat's composer. */
+    draft(fn: (text: string) => void): () => void;
+  };
   panels: {
     open(o: { id: string; key?: string; title?: string }): Promise<void>;
     close(o: { id: string; key?: string }): Promise<void>;

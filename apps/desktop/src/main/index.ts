@@ -32,6 +32,7 @@ import { readTheme } from '../shared/theme.ts';
 import { readWornAppearance } from '../shared/worn-appearance.ts';
 import { Daemon } from './daemon.ts';
 import { Realms } from './realms.ts';
+import { ViewHosts } from './view-hosts.ts';
 
 // Pictures the platform keeps as assets draw from their own scheme, so a
 // renderer never holds the attachment token: the main process fetches the
@@ -41,6 +42,12 @@ protocol.registerSchemesAsPrivileged([
     scheme: 'hs-asset',
     privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
   },
+  // The view host's sandbox proxy: a document on an origin of its own,
+  // distinct from the shell's and from every realm's.
+  { scheme: 'hs-view', privileges: { standard: true, secure: true } },
+  // The view-host page laid over a realm: another origin of its own,
+  // distinct from the proxy's.
+  { scheme: 'hs-view-host', privileges: { standard: true, secure: true } },
 ]);
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
@@ -117,6 +124,21 @@ async function start(): Promise<void> {
   protocol.handle('hs-asset', (request) =>
     daemon.assetResponse(new URL(request.url).hostname, request.headers.get('range')),
   );
+  protocol.handle('hs-view', async (request) => {
+    const name = new URL(request.url).pathname.replace(/^\/+/, '');
+    if (name !== 'sandbox.html') return new Response('not here', { status: 404 });
+    const html = await readFile(join(RESOURCES, 'ui', 'view-host', 'sandbox.html'), 'utf8');
+    return new Response(html, {
+      headers: { 'content-type': 'text/html', 'cache-control': 'no-store' },
+    });
+  });
+  protocol.handle('hs-view-host', async (request) => {
+    const name = new URL(request.url).pathname.replace(/^\/+/, '');
+    const type = name === 'host.html' ? 'text/html' : name === 'host.js' ? 'text/javascript' : null;
+    if (!type) return new Response('not here', { status: 404 });
+    const body = await readFile(join(RESOURCES, 'ui', 'view-host', name));
+    return new Response(body, { headers: { 'content-type': type, 'cache-control': 'no-store' } });
+  });
   try {
     await daemon.start();
   } catch (e) {
@@ -253,7 +275,12 @@ async function start(): Promise<void> {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await daemon.addWindow(win.webContents);
-  const realms = new Realms(win, daemon, { appearance: realmAppearance });
+  const realms = new Realms(win, daemon, {
+    appearance: realmAppearance,
+    placed: (key) => viewHosts.realmPlaced(key),
+    dropped: (key) => viewHosts.dropRealm(key),
+  });
+  const viewHosts = new ViewHosts(win, daemon, realms, { appearance: realmAppearance });
   // The renderer reads the catalogue; the realms need the names for their
   // own facts. A daemon that stopped takes every realm with it.
   ipcMain.on(
@@ -521,6 +548,7 @@ async function start(): Promise<void> {
     // Where the system draws the symbols, they follow the colourway too.
     if (process.platform === 'linux') win.setTitleBarOverlay(captionOverlay(next.symbol));
     realms.applyAppearance();
+    viewHosts.applyAppearance();
   };
   nativeTheme.on('updated', recolorFrame);
 

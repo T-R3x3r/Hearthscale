@@ -12,6 +12,7 @@
 // banner, so a bundled module importing that same name would declare it
 // twice and the file would no longer parse.
 import { cpSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
@@ -50,3 +51,7 @@ for (const name of ['app-host.cjs', 'connector-host.cjs', 'iroh-endpoint.cjs']) 
 cpSync(fileURLToPath(new URL('../../packages/ui/dist/', import.meta.url)), `${dist}ui`, {
   recursive: true,
 });
+cpSync(
+  createRequire(import.meta.url).resolve('@modelcontextprotocol/ext-apps/app-with-deps'),
+  `${dist}ui/mcp-apps.js`,
+);

@@ -16,6 +16,9 @@ type ThemeData = import('../../shared/theme.ts').ThemeData;
 type IconSetData = import('../../shared/interface.ts').IconSetData;
 type FontSetData = import('../../shared/interface.ts').FontSetData;
 
+/** A tool result a hosted view renders. */
+type ViewTarget = import('@hearthscale/ui').ViewTarget;
+
 /** Exposed by the preload script; the renderer's only Electron-provided
  *  facts. Everything else arrives over the session API through the
  *  platform transport. */
@@ -87,6 +90,9 @@ interface Window {
           title?: string;
         }) => void,
       ): () => void;
+    };
+    views: {
+      onOpenPanel(fn: (target: ViewTarget) => void): () => void;
     };
     notify(title: string, body: string): void;
     pickFolder(): Promise<string | null>;

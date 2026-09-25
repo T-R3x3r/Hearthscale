@@ -24,8 +24,9 @@ export interface ComposerProps {
   onStop: () => void;
   placeholder: string;
   attachments: ComposerAttachment[];
-  /** Opens the host's picker; the host uploads and adds the chip. */
-  onAttach: () => void;
+  /** Opens the host's picker; the host uploads and adds the chip. A host
+   *  with no picker leaves the control out. */
+  onAttach?: () => void;
   onRemoveAttachment: (asset: string) => void;
   /** What sits left of the button, after the `+`: the level control. */
   leading?: ReactNode;
@@ -78,9 +79,11 @@ export function Composer({
         placeholder={placeholder}
       />
       <div className="hs-composer-toolbar">
-        <span className="hs-hovmut hs-composer-attach" title="Attach a file" onClick={onAttach}>
-          <AttachPlusGlyph size={16} />
-        </span>
+        {onAttach && (
+          <span className="hs-hovmut hs-composer-attach" title="Attach a file" onClick={onAttach}>
+            <AttachPlusGlyph size={16} />
+          </span>
+        )}
         {leading}
         <span style={{ flex: 1 }} />
         {running && !ready ? (

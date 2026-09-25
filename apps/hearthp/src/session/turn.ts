@@ -1195,7 +1195,12 @@ export class TurnRunner {
       content: Content[],
       isError: boolean,
       outcome: Extract<Entry, { type: 'tool.result' }>['outcome'],
-      extra: { wrote?: string[]; read?: string[]; usage?: Usage | null } = {},
+      extra: {
+        wrote?: string[];
+        read?: string[];
+        usage?: Usage | null;
+        view?: { app: string; id: string };
+      } = {},
     ) =>
       this.chained(sessionId, async () => {
         this.emitEntry(
@@ -1209,6 +1214,7 @@ export class TurnRunner {
               content,
               isError,
               outcome,
+              ...(extra.view && { view: extra.view }),
               ...(extra.wrote?.length && { wrote: extra.wrote }),
               ...(extra.read?.length && { read: extra.read }),
               ...(extra.usage && { usage: extra.usage }),
@@ -1423,8 +1429,14 @@ export class TurnRunner {
       },
     };
     try {
-      const content = await tool.body(call.args, run);
-      await result(content, false, 'completed', { wrote, read, usage });
+      const output = await tool.body(call.args, run);
+      const content = Array.isArray(output) ? output : output.content;
+      await result(content, false, 'completed', {
+        wrote,
+        read,
+        usage,
+        ...(!Array.isArray(output) && { view: output.view }),
+      });
       for (const path of wrote) this.options.memory.changed(path);
     } catch (e) {
       if (e instanceof HostLost || e instanceof ExecutorLost) {

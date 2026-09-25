@@ -16,6 +16,8 @@ export interface RealmRoutesOptions {
   apps: AppCatalogue;
   /** The design system's build: `ui.css` and the fonts it names. */
   uiDir: string;
+  /** The MCP Apps SDK's browser build, served as `/ui/mcp-apps.js`. */
+  sdkPath: string;
 }
 
 const APP_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -41,7 +43,7 @@ function typeOf(name: string): string {
 }
 
 /** A file under a folder, resolved and confined; null for one outside. */
-async function fileUnder(root: string, name: string): Promise<Buffer | null> {
+export async function fileUnder(root: string, name: string): Promise<Buffer | null> {
   if (name.includes('..') || name.includes('\0')) return null;
   try {
     const base = await realpath(root);
@@ -68,6 +70,18 @@ function bootScript(id: string): string {
     view(c) { renderers.view = c; return () => { if (renderers.view === c) renderers.view = null; }; },
     panel(pid, c) { renderers.panels.set(pid, c); return () => renderers.panels.delete(pid); },
     slot(fn) { listeners.add(fn); if (drawn) fn(drawn); return () => listeners.delete(fn); },
+    chat(element, options) {
+      let chat = null;
+      let gone = false;
+      const mounted = import('/ui/realm/chat.js').then((m) => {
+        if (!gone) chat = m.mount(element, bridge.chat, options || {});
+      });
+      return {
+        open(session) { void mounted.then(() => chat?.open(session)); },
+        dispose() { gone = true; void mounted.then(() => chat?.dispose()); },
+      };
+    },
+    composer: bridge.composer,
     panels: bridge.panels,
     invoke: bridge.invoke,
     sessions: bridge.sessions,
@@ -123,17 +137,28 @@ export function realmRoutes(options: RealmRoutesOptions): Hono {
     return c.body(new Uint8Array(bytes), 200, { 'content-type': typeOf(name), etag });
   });
 
-  // The design system's build, into every realm.
+  // The design system's build, into every realm and view, the chat a
+  // realm mounts with the chunks it splits into, and the MCP Apps SDK's
+  // browser build, into every view.
   app.get('/ui/*', async (c) => {
     const name = decodeURIComponent(c.req.path.slice('/ui/'.length));
+    const served =
+      name.endsWith('.css') ||
+      name.endsWith('.woff2') ||
+      (name.startsWith('realm/') && name.endsWith('.js'));
     const bytes =
-      name.endsWith('.css') || name.endsWith('.woff2')
-        ? await fileUnder(options.uiDir, name)
-        : null;
+      name === 'mcp-apps.js'
+        ? await readFile(options.sdkPath).catch(() => null)
+        : served
+          ? await fileUnder(options.uiDir, name)
+          : null;
     if (!bytes) return c.json({ error: 'not-found', message: 'no such file' }, 404);
+    const etag = `"${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}"`;
+    if (c.req.header('if-none-match') === etag) return c.body(null, 304);
     return c.body(new Uint8Array(bytes), 200, {
       'content-type': typeOf(name),
-      'cache-control': 'max-age=300',
+      'cache-control': 'no-cache',
+      etag,
     });
   });
 

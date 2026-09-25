@@ -171,7 +171,7 @@ export async function runCapability(
   context: CallContext,
   signal: AbortSignal,
   onUpdate?: (output: string) => void,
-): Promise<{ content: Content[]; isError: boolean }> {
+): Promise<{ content: Content[]; isError: boolean; view?: { app: string; id: string } }> {
   if (entry.id.startsWith('connector:')) {
     const [connector, tool] = entry.id.slice('connector:'.length).split('/') as [string, string];
     const result = await deps.connectors.call(connector, tool, args, signal, onUpdate);
@@ -211,7 +211,13 @@ export async function runCapability(
       );
     }
   }
-  return { content: answer.content, isError: false };
+  // A view rides only when it is the one the tool declares, so a card
+  // never shows less than the result renders through.
+  const view =
+    answer.view !== undefined && answer.view === declared.view
+      ? { app: provider, id: declared.view }
+      : undefined;
+  return { content: answer.content, isError: false, ...(view && { view }) };
 }
 
 /**
@@ -250,6 +256,7 @@ export function deferredTool(deps: CallDeps, entry: CapabilityEntry, caller: str
         chain: [...run.context.chain, ...(entry.id.startsWith('connector:') ? [] : [provider])],
       };
       const result = await runCapability(deps, entry, args, context, run.signal, run.onUpdate);
+      if (result.view && !result.isError) return { content: result.content, view: result.view };
       if (result.isError) {
         const words = result.content.map((c) => (c.kind === 'text' ? c.text : '')).join('\n');
         throw new Error(words || `${entry.name} reported an error`);
