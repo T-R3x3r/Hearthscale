@@ -27,7 +27,12 @@ control, and models found on disk. `packages/contract` and
    143") becomes "This model needs a llama.cpp build that supports its
    format. Select a build that does on the Runtime page." Other causes keep
    the last line of the child's output.
-4. **Thinking off on request.** `reasoning_effort: "none"` becomes
+4. **Progress for every job kind** (decision D32). Image renders
+   (`sd.rs`) and music (`music.rs`, through the Python worker) report a
+   fraction today. Transcription reads whisper.cpp's printed progress
+   (`--print-progress`); speech reports the share of sentences done. The
+   platform shows a percentage for every job.
+5. **Thinking off on request.** `reasoning_effort: "none"` becomes
    `chat_template_kwargs.enable_thinking = false` when the template can think
    (`gguf.rs:341-358` detects it) and the request sets no value.
 
@@ -58,7 +63,11 @@ section and §3). Model settings stay in the Server window only (§4).
    - Ollama: `OLLAMA_MODELS`, else `~/.ollama/models`; each manifest's model
      layer (and projector layer) maps to `blobs/sha256-<hex>`; the header is
      read with `gguf::inspect`. No links are written into Ollama's folder.
-   - Which folders beyond these two is decision D19.
+   - Also the Hugging Face cache (`HF_HUB_CACHE`, else
+     `~/.cache/huggingface/hub`), llama.cpp's own download cache
+     (`LLAMA_CACHE`, else the OS cache folder's `llama.cpp`), Jan's models
+     folder, GPT4All's models folder and Msty's models folder, each with the
+     same GGUF walk (decision D19). A found row names its place.
 2. **The library references outside files.** `file_path(id, file)` becomes
    `file_path(record, file)`, which resolves a found record against its own
    folder. A found record needs no `sha256` (the bytes belong to another app
@@ -68,7 +77,8 @@ section and §3). Model settings stay in the Server window only (§4).
    so a model that comes back keeps them.
 3. Found rows never count in the library size, the space check or the
    "unused" clean-up. Load, unload, pin and settings work as for any row.
-   Delete refuses in words ("Remove it in LM Studio") (decision D19).
+   Delete refuses in words that name the place ("Remove it in LM
+   Studio") (decision D19).
 4. `CatalogModel.foundIn?: "lmstudio" | "ollama"` in both contract sides;
    `ModelCard.foundIn?` in the platform's.
 5. On Windows a loaded file cannot be deleted by the other app; the Server

@@ -23,17 +23,17 @@ own SVGs are not copied.
 
 ## 1 What is replaced
 
-| Now                                                                   | After                                                          |
-| --------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `chat/rows.ts` (one row per entry)                                    | `chat/work.ts` + `chat/timeline.ts`                            |
-| `ToolLine`, `ReasoningBlock`, `FoldCard`, `FailureCard` in `Chat.tsx` | row components in `chat/ActivityRows.tsx`, `chat/TurnRows.tsx` |
-| `TOOL_WORDS` in `AskCard.tsx`, `TOOL_ICONS` in `Chat.tsx`             | `chat/tool-words.ts` and the roles in `chat-icons.tsx`         |
-| `AskCard.tsx`, `PermissionCard.tsx`, `.hs-card-layer`                 | `AskPanel.tsx` (§7)                                            |
-| `HarnessView.tsx` (sheet and `ContextMeter`)                          | `chat/ContextRing.tsx` (§6.5)                                  |
-| `chat/SubagentStrip.tsx`                                              | the spawn row (§10) and sidebar child rows (`03-shell.md` §2)  |
-| `chat/Composer.tsx`                                                   | `chat/ComposerSurface.tsx` + a new `chat/Composer.tsx` (§6)    |
-| `chat/SuggestionChip.tsx`                                             | a drawer row (§7.4)                                            |
-| the model picker in `Shell.tsx:1440-1461, 1783-1810`                  | `ModelPicker.tsx` in the header (`03-shell.md` §3.1)           |
+| Now                                                                   | After                                                                                             |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `chat/rows.ts` (one row per entry)                                    | `chat/work.ts` + `chat/timeline.ts`                                                               |
+| `ToolLine`, `ReasoningBlock`, `FoldCard`, `FailureCard` in `Chat.tsx` | row components in `chat/ActivityRows.tsx`, `chat/TurnRows.tsx`                                    |
+| `TOOL_WORDS` in `AskCard.tsx`, `TOOL_ICONS` in `Chat.tsx`             | `chat/tool-words.ts` and the roles in `chat-icons.tsx`                                            |
+| `AskCard.tsx`, `PermissionCard.tsx`, `.hs-card-layer`                 | `AskPanel.tsx` (§7)                                                                               |
+| `HarnessView.tsx` (sheet and `ContextMeter`)                          | `chat/ContextRing.tsx` (§6.5)                                                                     |
+| `chat/SubagentStrip.tsx`                                              | the spawn row, the helpers banner on the composer (§10) and sidebar child rows (`03-shell.md` §2) |
+| `chat/Composer.tsx`                                                   | `chat/ComposerSurface.tsx` + a new `chat/Composer.tsx` (§6)                                       |
+| `chat/SuggestionChip.tsx`                                             | a drawer row (§7.4)                                                                               |
+| the model picker in `Shell.tsx:1440-1461, 1783-1810`                  | `ModelPicker.tsx` in the header (`03-shell.md` §3.1)                                              |
 
 ## 2 The derivation
 
@@ -187,7 +187,7 @@ Existing roles the chat uses:
 | `pen`      | `edit-box-line`                    | `write`, `edit`, "Changed N files"                            |
 | `terminal` | `terminal-line`                    | `bash`                                                        |
 | `search`   | `search-line`                      | `find`, `grep`, `tool_search`                                 |
-| `brain`    | `brain-line`                       | the memory tool, reads of the memory root (S32)               |
+| `brain`    | `brain-line`                       | "Thinking", "Thought" (decision D5)                           |
 | `image`    | `image-line`                       | `generate` image                                              |
 | `alert`    | `error-warning-line`               | severe failures, turn errors                                  |
 | `x`        | `close-line`                       | the trailing failure mark                                     |
@@ -196,16 +196,16 @@ Existing roles the chat uses:
 
 New roles, added to `CHAT_ICON_NAMES` and the app schema:
 
-| Role         | Remix name               | Used for                                   |
-| ------------ | ------------------------ | ------------------------------------------ |
-| `agent`      | `robot-2-line`           | `delegate`, spawn rows (S32)               |
-| `thinking`   | `lightbulb-line`         | "Thinking", "Thought" (decision D5)        |
-| `music`      | `music-2-line`           | `generate` music                           |
-| `speech`     | `voiceprint-line`        | `generate` speech                          |
-| `transcript` | `closed-captioning-line` | `generate` transcription                   |
-| `connector`  | `plug-line`              | connector tools                            |
-| `question`   | `question-line`          | an app question answered in the transcript |
-| `view`       | `layout-2-line`          | a call that opened a view                  |
+| Role         | Remix name               | Used for                                                     |
+| ------------ | ------------------------ | ------------------------------------------------------------ |
+| `agent`      | `robot-2-line`           | `delegate`, spawn rows (S32)                                 |
+| `lightbulb`  | `lightbulb-line`         | the memory tool, reads of the memory root (S32; decision D5) |
+| `music`      | `music-2-line`           | `generate` music                                             |
+| `speech`     | `voiceprint-line`        | `generate` speech                                            |
+| `transcript` | `closed-captioning-line` | `generate` transcription                                     |
+| `connector`  | `plug-line`              | connector tools                                              |
+| `question`   | `question-line`          | an app question answered in the transcript                   |
+| `view`       | `layout-2-line`          | a call that opened a view                                    |
 
 `wrench` is deleted; `hammer` takes its place as the default
 (`Chat.tsx:907`). A manifest that names `wrench` no longer validates.
@@ -416,8 +416,15 @@ radius and inset and no inline look (S14, S29; #11).
 - **Floating:** every other ask (a session not on screen, a person's panel
   act, a realm chat or any other app page, a card raised from Settings) floats centred in the inner window (`.hs-window`, so it shows in
   every mode: chat, settings, docs, Marketplace) over a light scrim.
-- An app does not choose the placement; the shell chooses from the ask's
-  origin (decision D8). With realms as `<webview>` guests (`03-shell.md`
+- The shell chooses the placement from the ask's origin (decision D8). An
+  own app with a composer of its own tells the shell where that composer
+  is: `client.asks.anchor(element)` in the realm SDK reports the element's
+  rectangle (as a view reports its place), and the shell draws the panel
+  docked on that rectangle's top edge, over the guest. The app chooses the
+  place only. The panel's look is the design system's and the person's
+  theme, never the app's, so an app cannot draw a card that looks like a
+  permission card, and its code cannot press an answer. With no anchor, the
+  panel floats. With realms as `<webview>` guests (`03-shell.md`
   §6) a floating panel draws over an app page without hiding it.
 - An ask of another session also marks that session "needs you" in the
   sidebar.
@@ -457,8 +464,11 @@ Backlog B37, owner S22, issues #85, #98.
   the draft record (§12) as a chip; the first send creates the session and
   calls `attachRoot` before the message is posted. No session exists
   before that send.
-- No built-in commands in the `/` menu (decision D31). Words say "skill",
-  never "command".
+- The `/` menu lists built-in commands first, then skills (decision D31).
+  The commands come from one table in `packages/ui/src/chat/commands.ts`
+  (name, words, action), so a later command is one row: `/compact` runs the
+  ring's Compact, `/fork` forks at the last answer. A command runs on Enter
+  and sends no message.
 
 ## 9 Message actions
 
@@ -507,8 +517,15 @@ are left behind (`04-platform.md` §17.1).
   you, Done, Failed, Stopped), and a one-line preview of its latest action.
   A click opens the child session, finished or not (fixes #36).
 - The helper's own calls never show in the parent.
-- `SubagentStrip` is deleted (decision D6). Child sessions also show under
-  their parent in the sidebar (`03-shell.md` §2.3).
+- While helpers run, the composer's dock shows T3's banner, the full width
+  of the composer, under the "Working for 12s" row: a pulsing dot, "2
+  helpers working", **View** (opens the first running helper) and **Stop**
+  (stops the turn and its helpers). It shows while any helper of the
+  session runs, also after the parent's turn ended, and goes when the last
+  one ends (decision D6). It replaces `SubagentStrip`.
+- Child sessions also show under their parent in the left sidebar
+  (`03-shell.md` §2.3). T3's third part, an "Agents" tab in the right
+  panel with every helper's live activity, is decision D55.
 
 ## 11 Views, compaction, notices, changed files
 

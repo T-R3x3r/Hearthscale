@@ -47,7 +47,7 @@ with the layout unmoved; `pnpm lint` green.
 ## R2 Consent, the reviewer, the fence
 
 `04-platform.md` §1-4, §8 (the model choice rule), `05-server-and-providers.md`
-§1.4; the Browser plugin's `origins` removal (`06-apps-and-docs.md` §2);
+§1.5; the Browser plugin's `origins` removal (`06-apps-and-docs.md` §2);
 the Scratch Post view's button label (`06-apps-and-docs.md` §5).
 
 Check, with Ash and Browser, at each level: Full raises no card; Auto raises
@@ -63,7 +63,7 @@ connector tools and deny-read behave as decision D47 says.
 
 ## R3 Models, titles, memory, helpers
 
-`04-platform.md` §5-9, §11, §12, §15, §16; `05-server-and-providers.md` §1.1-1.3.
+`04-platform.md` §5-9, §11, §12, §15, §16; `05-server-and-providers.md` §1.1-1.4.
 
 Check: a new session gets a two or three word title after its first reply,
 and a rename wins; "remember that we picked sage green tiles" saves a note
@@ -114,9 +114,12 @@ icons (`hs:file-icon`, `hs:folder-icon`, `packages/ui/src/panel/fileIcons.tsx`,
 
 Check with real sessions: a turn with eight calls shows one live row, then
 "Read 3 files, ran 2 commands and changed 1 file" behind "Worked for 22s";
-failed calls show red words; thinking sits in the group with the lightbulb;
+failed calls show red words; thinking sits in the group with the brain, memory calls show the
+lightbulb; a running helper shows the composer banner with View and Stop;
+`/compact` and `/fork` run from the `/` menu;
 a generated picture is a media row outside the fold, opens in the lightbox,
-zooms and steps; speech plays; a job shows "Making an image, 42 %"; a helper
+zooms and steps; speech plays; image, music, speech and transcription
+jobs show a percentage; a helper
 turn shows a spawn row that opens the child; Fork from here opens a forked
 session with its "Forked from" line, and its copied turns show no
 duration; Regenerate keeps attachments; sent files show native icons;
@@ -266,7 +269,6 @@ heading "After the merge, in this order".
 
 **Added by this rework's defaults:** Tiptap chips in the composer (D2), a
 virtual transcript (D3), the resting composer (D35), chip colours per kind
-(D34), app names in "Open with" (D27), more model folders for the Server's
-scan (D19), and, if the cause is in the feed, the full download of #95.
+(D34), and, if the cause is in the feed, the full download of #95.
 Memory consolidation at idle and "always loaded" connectors (planned in the
 rewrite, never built) are added too.

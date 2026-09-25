@@ -178,7 +178,7 @@ prompt reads `<store>/index.md`, and the next conversation found nothing.
    handle when no such entry exists, with words that teach: `"memory/index.md"
 starts with the root name; paths are relative to the root "memory": use
 "index.md"`. This helps every root.
-5. The transcript shows memory calls with the brain mark and words ("Saved a
+5. The transcript shows memory calls with the lightbulb mark and words ("Saved a
    note", "Read your notes"; `02-chat.md` §3-4).
 
 ## 6 Session titles
@@ -319,8 +319,9 @@ true`); a person who presses it wants it now.
 #20, #91, S45.
 
 - `Job` gets `callId?: string`; `generate` passes `run.context.call`; the
-  `job.progress` event carries it. hearthp polls music renders like image
-  renders when hearthd reports a fraction for them (decision D32).
+  `job.progress` event carries it. hearthp polls every job kind for its
+  fraction, as it polls image renders today; hearthd reports one for every
+  kind (`05-server-and-providers.md` §1 item 5; decision D32).
 - `generate`'s tool text names the file and the model's label, and says it
   is shown to the person and must not be linked: "speech.wav is shown to the
   person; refer to it by its name". The raw card id and the false "already
@@ -358,8 +359,9 @@ app out to start in the calling app.` The error reaches the calling model
   the caller may not start conversations in (the `sessions.create` grant,
   `channel.ts:167-174`). This is generic; the Schedules side is in
   `06-apps-and-docs.md` §3.
-- `apps.list` on the channel answers each app's `icon` and whether it has an
-  agent.
+- `apps.list` on the channel answers each app's `icon`, its `description`
+  and whether it has an agent, so an app can reason about the others (the
+  Schedules suggestions of `06-apps-and-docs.md` §3.2).
 - `notify` writes an info line at each step: the channel handler, the
   shell, main's `hs:notify`. On 2026-09-25 the daemon emitted a run's notify
   event, and no toast showed while Windows had "Do not disturb" on; the slice

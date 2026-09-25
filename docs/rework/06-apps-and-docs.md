@@ -76,6 +76,8 @@ Vite) is ported **(report: panel-realm-schedules §10a)**:
   `/apps/<id>/ui/`, no " · ".
 - Not ported (the new backend has none of them): "Runs in: one chat,
   continued", Stop for a running fire, declared schedules (decision D23).
+  Suggestions made by Schedules itself take the place of declared
+  schedules (§3.2).
 - New glyph roles in `shell-icons.tsx`: `PauseGlyph` (`pause-fill`),
   `PlayGlyph` (`play-fill`), `RunGlyph` (`flashlight-fill`).
 
@@ -92,6 +94,15 @@ Generic fixes; no app id in code (S27):
   when an optional string comes before another property
   (`05-server-and-providers.md` §5). This is Schedules' own schema, not a
   platform workaround (D22).
+- **Suggestions of its own** (decision D23). When the set of apps changes
+  and once a day, the backend reads `ctx.apps.list()` (each app's name,
+  description and whether it has an agent) and the schedules it holds, and
+  asks the model through `models.complete` with a JSON schema for up to
+  three useful recurring tasks for the apps with an agent. Each answer is a
+  suggestion like one an agent makes: it waits in the Suggestions section
+  with Add and Dismiss, and a dismissed one is not suggested again. No app
+  declares anything, and the only core change is `description` in
+  `apps.list` (`04-platform.md` §14).
 - `resolveApp(run, named)` for `create`, `suggest`, `invoke.create` and
   `update`: the candidates are the enabled apps with an agent, from
   `ctx.apps.list()`, not Schedules itself. No name: the first app on the
