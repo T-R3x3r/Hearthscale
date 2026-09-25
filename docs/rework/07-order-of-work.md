@@ -99,7 +99,7 @@ through the memory tool, and a new session in the project recalls it;
 Compact on a short conversation says "Nothing to compact yet" and folds a
 long one; the CLI's `authority` follows the log and exits 0, `chat` works on
 a new root, `model role` prints "automatic (…)"; with the PrismML build
-selected, Bonsai 27B loads with "Loading …, 40 %" in the chat and the CLI and
+selected, Bonsai 27B loads with "Loading … into memory, 40 %" in the chat and the CLI and
 no deadline error; a picture description no longer quotes the message; a
 generated speech file is named, not hashed; an unloadable file gets the
 runtime words.

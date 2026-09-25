@@ -265,8 +265,12 @@ ends the turn after three retries.
   when the link is lost. hearthd's own load limit (600 s) is the load
   deadline. Other providers keep the plain idle deadline.
 - The residency frame's new `load` fraction (`05-server-and-providers.md`
-  §1) becomes the platform event's field; the chat shows "Loading Ternary
-  Bonsai 27B, 40 %" on the running turn, the CLI prints it.
+  §1) becomes the platform event's field. The chat shows it on the running
+  turn in words that say what happens: "Loading Ternary Bonsai 27B into
+  memory, 40 %", with the model's display name; the CLI prints the same. It
+  holds for every model and every runtime: when the Server reports no
+  fraction for a load, the row says "Loading Ternary Bonsai 27B into memory"
+  with no number. Nothing names a model or a runtime.
 - A load failure is not transient: no three retries.
 - The backlog line for B32 is deleted when this lands.
 

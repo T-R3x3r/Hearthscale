@@ -14,7 +14,10 @@ control and job progress. `packages/contract` and
    `/models/sse` into `RouterModel.progress` (`router.rs:446-458`) and never
    sends it. The `model/residency` frame gets an optional `load` fraction,
    sent as it changes (`contract.rs:210`, `packages/contract/src/control.ts:180`).
-   hearthp passes it on (`04-platform.md` §9).
+   hearthp passes it on (`04-platform.md` §9). The field belongs to the
+   residency frame, not to llama.cpp: any runtime whose loads report
+   progress fills it the same way; a runtime that reports none sends the
+   frame without it.
 2. **No global lock during a load.** `ensure_loaded` holds the `residency`
    mutex for a whole load (`state.rs:1131-1195`), and `serve` takes it even
    for a resident model (`:1273-1276`), so during a 27B load the reviewer,
