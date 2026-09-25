@@ -65,8 +65,14 @@ const OAUTH_WAIT_MS = 10 * 60_000;
 const RESOURCES = app.isPackaged
   ? process.resourcesPath
   : join(import.meta.dirname, '..', '..', 'resources');
+/** The daemon's folder: its bundle, its host scripts, its data and the
+ *  design system's build. A packaged tree keeps it outside the archive,
+ *  beside the unpacked native modules the bundle resolves by walking up. */
+const HEARTHP = app.isPackaged
+  ? join(RESOURCES, 'app.asar.unpacked', 'hearthp')
+  : join(RESOURCES, 'hearthp');
 /** The view host's pages, in the design system's build beside the daemon. */
-const VIEW_HOST = join(RESOURCES, 'hearthp', 'ui', 'view-host');
+const VIEW_HOST = join(HEARTHP, 'ui', 'view-host');
 
 /**
  * A shallow watch on one directory, or null when there is none to watch.
@@ -119,7 +125,7 @@ async function start(): Promise<void> {
   await mkdir(themesDir, { recursive: true });
 
   const daemon = new Daemon({
-    entry: join(RESOURCES, 'hearthp', 'hearthp.mjs'),
+    entry: join(HEARTHP, 'hearthp.mjs'),
     dev: !app.isPackaged,
     log: (line) => console.log(line),
   });

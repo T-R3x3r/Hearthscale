@@ -398,7 +398,7 @@ pub fn install_pack(
     pack: &Pack,
     mut report: impl FnMut(u64, u64),
 ) -> Result<Option<String>, Fail> {
-    d.post("/local/engines/install", json!({ "name": pack.name }))?;
+    d.post("/local/engines/install", json!({ "name": pack.selection }))?;
     let mut idle = 0u32;
     let row = loop {
         let all = rows(&d.get("/local/engines")?);
