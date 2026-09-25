@@ -85,9 +85,10 @@ hearthscale dev .
 The command builds the folder into your temp directory and asks before it links that build into the running daemon. The question shows in the desktop window as a card, and in the terminal when no window answers first. Type `y`:
 
 ```text
-Link C:\Users\you\hello-hearthscale as an app on this daemon? [y/N] y
-linked hello-hearthscale@1 from C:\Users\you\AppData\Local\Temp\hearthscale-dev-6ba4c09a
+Link C:\Users\you\AppData\Local\Temp\hearthscale-dev-8b6e4b68 as an app on this daemon? [y/N] y
+linked hello-hearthscale@0.1.0+0 from C:\Users\you\AppData\Local\Temp\hearthscale-dev-8b6e4b68
 watching C:\Users\you\hello-hearthscale; press Ctrl-C to stop
+hello-hearthscale: enabled
 ```
 
 A linked app is enabled at once: you are its author, so no enable card appears and you do not need to switch it on in Settings. Leave the command running: it rebuilds and links again whenever you save.
@@ -106,7 +107,7 @@ The transcript shows the tool call. Open it to see the arguments and the result,
 
 ## Change it
 
-Change the text the tool returns and save `backend.js`. The terminal prints `rebuilt` and then `linked` again. Your next message runs the new code.
+Change the text the tool returns and save `backend.js`. The terminal prints `rebuilt` and the app's state. Your next message runs the new code.
 
 **Ctrl+C** stops watching. The app stays linked until the daemon restarts; run `hearthscale dev .` again after a restart.
 

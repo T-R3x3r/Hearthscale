@@ -9,11 +9,11 @@ Skills provide guidance. The app still needs the tools and permissions required 
 
 ## Use a skill in a conversation
 
-Type **/** at the beginning of a line in the composer. Select a skill to insert a request to use it, then add the material or details for your task.
+Name the skill in your message, then add the material or details for your task:
 
 > Use the meeting-summary skill: turn these notes into decisions, action items and open questions.
 
-An app can also discover relevant skills from their descriptions and read their instructions when needed.
+An app also picks a relevant skill up on its own from its description, and reads its instructions when it needs them.
 
 ## See installed skills
 

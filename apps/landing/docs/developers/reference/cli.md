@@ -27,11 +27,12 @@ description: Every command of the CLI, and what each one prints.
 ## dev
 
 ```text
-Link C:\Users\you\hello-hearthscale as an app on this daemon? [y/N] y
-linked hello-hearthscale@1 from C:\Users\you\AppData\Local\Temp\hearthscale-dev-6ba4c09a
+Link C:\Users\you\AppData\Local\Temp\hearthscale-dev-8b6e4b68 as an app on this daemon? [y/N] y
+linked hello-hearthscale@0.1.0+0 from C:\Users\you\AppData\Local\Temp\hearthscale-dev-8b6e4b68
 watching C:\Users\you\hello-hearthscale; press Ctrl-C to stop
+hello-hearthscale: enabled
 rebuilt
-linked hello-hearthscale@2 from C:\Users\you\AppData\Local\Temp\hearthscale-dev-6ba4c09a
+hello-hearthscale: enabled
 ```
 
 It builds the folder into your temp directory, asks once, and links the build. The first link of a path raises a card in the desktop window as well; whichever answers first counts. It needs a daemon started with `--dev`, which the development desktop starts. See [Develop and debug](/docs/developers/start/workflow).

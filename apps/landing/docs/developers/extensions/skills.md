@@ -65,10 +65,6 @@ To give a skill to every app's agent, put its folder in `skills` inside the [pla
 
 ## Use it
 
-The agent picks a skill up on its own when a request matches its description. In a conversation that has started, a person can also type `/` at the start of a line to choose one; the composer then writes "Use the meeting-summary skill:" for them.
-
-:::figure{caption="Typing a slash in a conversation lists the skills its agent has."}
-![A Hello conversation with the composer showing /me and the meeting-summary skill offered above it.](/docs/images/dev-skill-picker.jpg)
-:::
+The agent picks a skill up on its own when a request matches its description, and a person can name it in a message: "Use the meeting-summary skill on these notes."
 
 Try the skill through the real conversation. Give it incomplete input as well as a normal task, and check that it asks for what is missing, uses the tools it has, and produces the format you intended.

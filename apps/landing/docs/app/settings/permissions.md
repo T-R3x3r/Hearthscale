@@ -51,6 +51,6 @@ Give the agent a clear task and the folders it needs. If a review refuses an act
 
 A conversation's permission level does not replace app enablement, model-server pairing or the platform's protection of its own data. Read the separate prompts when setting up those connections.
 
-## Scheduled work
+## Work that runs on its own
 
-If a run needs an approval and no window is attached to answer it, the action cannot proceed. Review the failed run and prepare the required access before relying on a scheduled run.
+An app that starts a conversation on its own, such as one that runs a task on a schedule, runs it under its permission level. If the run needs an approval and no window is open to answer it, the action waits until one is. Prepare the required access before relying on such a run.

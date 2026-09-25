@@ -28,6 +28,10 @@ An app finds a connector's tools by searching for them in a conversation; an age
 
 An `https://` connector that needs a sign-in shows **Sign in** on its page. The page opens your browser; the sign-in comes back to Hearthscale on this computer, and the token stays in the keychain. **Log out** forgets it. On a computer with no window, `hearthscale connector login <id>` does the same from a terminal.
 
+## Plugins {#plugins}
+
+A plugin is an app from the Marketplace that offers tools, views or skills to other apps and draws no window of its own. Unlike a connector, it is not attached: an app's assistant finds what a plugin offers by searching for it, and the first call of a tool that changes something asks you, like any tool. A plugin shows under **Apps** in Settings with what it offers; switching it off takes its offers away from every app at once.
+
 ## Disconnect or remove
 
 **Disconnect** stops a connector. **Reconnect** starts it again, or retries a failed connection. **Remove** deletes its configuration, its folder and its secrets. To take access away from one app, switch the app off on the connector's page, or revoke its grants in [Permissions](/docs/app/settings/permissions#access).

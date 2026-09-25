@@ -51,12 +51,12 @@ In the plugin folder, run `hearthscale dev .` and answer the card. The plugin is
 
 Any app whose agent names `tool_search`, `tool_describe` and `tool_call` reaches the plugin. In an Ash conversation, ask:
 
-> Find a tool that composes a greeting and use it to greet Morgan.
+> Use tool_search to find a tool that composes a greeting, load it with tool_describe, then call it through tool_call to greet Morgan.
 
 Ash searches the bus, loads the tool's schema, and calls `greeting-tools_greet`. The transcript shows the call under Ash's own tools; the plugin's backend runs it in its own environment.
 
 :::figure{caption="Ash calling a plugin's offered tool."}
-![An Ash conversation: tool_search, tool_describe and greeting-tools_greet, then the reply Hello, Morgan!](/docs/images/dev-attach-connector.jpg)
+![An Ash conversation: tool_search, tool_describe, two searches of the workspace and greeting-tools_greet, then the reply Hello, Morgan!](/docs/images/dev-attach-connector.jpg)
 :::
 
 ## Lifecycle and consent

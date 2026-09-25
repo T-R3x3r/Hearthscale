@@ -17,6 +17,6 @@ Every file can be opened and edited on the page, or deleted. Each change keeps t
 
 The notes outside any project are yours to write. Switch an app on under **Your user-wide notes** to let its agent read them in conversations that are not filed in a project. The agent never writes there.
 
-## Switch memory off
+## Switch memory off {#memory-switch}
 
 The switch at the top turns memory off for every agent: no store is read, and an attempt to write one is refused with the reason. The files stay where they are for when you switch it on again.

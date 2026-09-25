@@ -24,7 +24,7 @@ Use **+** in the tab strip to open another panel. Drag the dock's edge to resize
 | [Terminal](/docs/app/use/coding#terminal) | Run your own shell and send selected output to the composer. |
 | [Browser](/docs/app/use/browser)          | Inspect a website and take over when a page needs you.       |
 
-An app may offer its own panels too. The Schedules app, for example, opens a schedule's details in a panel.
+An app may offer its own panels too, and a tool's result may open as a view in the dock when you ask for it there.
 
 ## Files {#files}
 
@@ -46,4 +46,4 @@ Press **Ctrl+T** for a browser tab. Its menu includes zoom, **Find in page** and
 
 Press **Ctrl+B** to collapse or reopen the sidebar. You can change these bindings in [Keyboard shortcuts](/docs/app/settings/keyboard).
 
-A panel offered by another app needs a placement permission. Manage those placements under **Panels** on the receiving app's settings page.
+A view another app renders inside your conversation runs in its own frame: it can draft text into the composer and call its own app's tools, and nothing else.

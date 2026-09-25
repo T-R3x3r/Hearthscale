@@ -33,9 +33,9 @@ An Auto review refusal includes a reason. Address that reason before changing pe
 
 Check the attachment and the folder access shown in Permissions. Protected paths can require additional approval. If the file format cannot be read, try exporting to a supported format and attach that copy.
 
-## A scheduled task did not finish
+## A task an app ran on its own did not finish
 
-Open **Schedules → Completed** and inspect the run. Check the computer was awake, the app and Schedules were enabled, the model was reachable, and any required connector was signed in.
+Open the conversation the app started, listed under that app in the sidebar, and read where it stopped. Check the computer was awake, the app was enabled, the model was reachable, and any required connector was signed in.
 
 ## Find the data folder {#data}
 

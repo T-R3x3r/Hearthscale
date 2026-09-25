@@ -3,9 +3,9 @@ title: Apps and plugins
 description: Choose the tools, permissions and panels each app can use.
 ---
 
-An app is a workspace for a particular kind of work. It can provide an assistant, a main view, panels, tools or a combination of these. Ash is an app; Schedules is an app with its own interface.
+An app is a workspace for a particular kind of work. It can provide an assistant, a main view, panels, tools or a combination of these. Ash is an app; an app from the Marketplace may draw a page of its own instead of a conversation.
 
-A plugin publishes tools for other apps through a connector. It does not need a conversation list or main view of its own.
+A plugin offers tools, views or skills that other apps' assistants find and use. It has no conversation list or main view of its own, and it shows under **Apps** in Settings.
 
 ## Enable an app {#enable}
 
@@ -27,10 +27,10 @@ Attach only the connectors relevant to that app's work. You can switch an attach
 
 ## Disable an app
 
-Switch the app off in Settings to stop it. Its published connector and declared schedules become unavailable. Disabling is different from deleting its conversations or stored data.
+Switch the app off in Settings to stop it. What it offered to other apps becomes unavailable at once. Disabling is different from deleting its conversations or stored data.
 
 Use **Archive** on the app's settings page to restore or delete archived conversations.
 
 ## Build your own
 
-Start with [Build your first app](/docs/developers/start/first-app) for a complete local example. See [Plugins](/docs/developers/extensions/plugins) if you want to contribute tools to existing apps.
+Start with [Build your first app](/docs/developers/start/first-app) for a complete local example. See [Plugins](/docs/developers/extensions/plugins) if you want to offer tools to existing apps.

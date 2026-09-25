@@ -50,7 +50,7 @@ Some decisions are made the first time they happen:
 - **Your own questions.** Declare a kind under `contributes.asks`, then call `ctx.ask({ kind, text })` from inside a tool body. The card shows your text and a **Done** button, at every level; it widens nothing. Use it for a handoff, such as a sign-in the person completes.
 
 :::figure{caption="A tool call under Supervised. The card names the app, the tool and its arguments."}
-![A permission card in a conversation: Scratch Notebook wants to use scratchpost_send, with Always allow, Not now and Allow once.](/docs/images/dev-connector-card.jpg)
+![A permission card in an Ash conversation: Ash wants to use scratchpost_send, with Always allow scratchpost_send, Not now and Allow once.](/docs/images/dev-connector-card.jpg)
 :::
 
 ## Respect the decision

@@ -65,8 +65,8 @@ The official [MCP server guide](https://modelcontextprotocol.io/docs/develop/bui
 
 Open **Settings → Connectors** and, under the form at the foot of the list, choose the folder. Hearthscale copies it into its own connectors folder, asks for the values of any `env` names, keeps them in the keychain, and starts the entry. The connector appears with its tools; attach it to an app on the connector's page.
 
-:::figure{caption="Installing a connector from a folder. The environment names become fields."}
-![The Connectors settings form with a folder chosen, its connector.json read, and an Install button.](/docs/images/dev-mcp-install.jpg)
+:::figure{caption="The Install a connector section: a server address, or a folder on this computer."}
+![Settings, Connectors: the Install a connector section with the kind Server address (http), an id field, an address field and an Install button.](/docs/images/dev-mcp-install.jpg)
 :::
 
 Hearthscale never runs a command line from a form: a stdio connector is always a folder with a `connector.json`.
