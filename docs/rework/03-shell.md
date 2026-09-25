@@ -146,8 +146,9 @@ of entries as two spans, Restore and Delete (#88).
 ## 3 The inner window header and keys
 
 - Order: sidebar toggle, the app's icon and name, the breadcrumb, a spacer,
-  then the panel toggle, always last at the right (S5). The context meter
-  and the model picker move into the composer (`02-chat.md` §6).
+  the model picker (§3.1), then the panel toggle, always last at the right
+  (S5). The context meter moves into the composer as the ring
+  (`02-chat.md` §6.5).
 - The toggle shows when the app has any panel: core kinds it declares or
   panels of its own (§4.7), for chat and own apps alike (#48).
 - Its `Tip` is "Toggle panel" with `Kbd` from the binding (S13).
@@ -159,6 +160,35 @@ of entries as two spans, Restore and Delete (#88).
   reach the shell: main matches `before-input-event` on every guest's
   webContents against the bindings file and sends the command to the shell.
 - Back from Help goes to where the person was before Help (#79).
+
+### 3.1 The model picker
+
+The header is always visible, so it shows the models an app runs, for every
+kind of app: a chat app, an own app with a realm chat, and an app with no
+chat at all (a music app shows its music model).
+
+- `packages/ui/src/ModelPicker.tsx`, drawn by the shell in the header. One
+  trigger per model kind the app uses: `chat` when it has an agent, and each
+  kind its manifest's `models` names (decision D54).
+- The trigger: the model's `ModelAvatar` at 16 px, the display name in
+  `--font-app` at `--fs-body` (no capitals, no mono), a chevron (S6).
+- The avatar comes from the Server: hearthd serves `identity` on every
+  catalogue row; hearthp copies it into `ModelCard.identity`
+  (`04-platform.md` §17). `ModelAvatar` and `BrandMark` exist unchanged
+  (S7).
+- The popover (T3's layout): a provider rail on the left (this computer,
+  paired Servers, LM Studio, Ollama, OpenAI-compatible), a search field
+  above 12 models, rows with the avatar, the display name and a second line
+  with where the model runs (L-D4, L-D5). `absent` and `unavailable` cards
+  are grey with the reason. Section headings are sentence case.
+- An "Automatic (Qwen3 4B)" row shows the daemon's own choice
+  (`04-platform.md` §8); the window never guesses a card.
+- What a choice sets: in a chat session, the session's chat model (as
+  today, `Shell.tsx:882-885`); on the empty chat, the draft's model; for
+  any other kind, and for an app with no session on screen, the app's model
+  for that kind (the same setting as the app page's Model section, §12.3
+  L-E1).
+- While the Server starts, the trigger says "Starting the Server…" (§9).
 
 ## 4 The right panel
 
@@ -479,7 +509,7 @@ slice that builds its part.
 | L-D1         | Help on an app or connector settings page fails ("no page for app:…")                                     | `helpTarget` maps app pages to the apps page and connector pages to the connectors page |
 | L-D2         | The `?` links from settings rows to docs anchors                                                          | `onDocs` from the shell through `SettingsView` to every `HelpTip`                       |
 | L-D3         | "Show introduction" for an app                                                                            | a row on the app page when the manifest has onboarding                                  |
-| L-D4, L-D5   | The model picker's search above 12 models, and where a model runs (this computer, the network, the cloud) | in `02-chat.md` §6.4's picker                                                           |
+| L-D4, L-D5   | The model picker's search above 12 models, and where a model runs (this computer, the network, the cloud) | in §3.1's picker                                                                        |
 | L-D6         | The app row's `…` menu: App settings, Revoke permissions                                                  | restored, Revoke behind a confirmation                                                  |
 | L-D7         | The bold name field when naming a project                                                                 | a class, no inline style                                                                |
 | L-D8         | Selecting several sessions inside a project                                                               | part of §2.1's flat row list                                                            |

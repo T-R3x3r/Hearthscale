@@ -33,7 +33,7 @@ own SVGs are not copied.
 | `chat/SubagentStrip.tsx`                                              | the spawn row (§10) and sidebar child rows (`03-shell.md` §2)  |
 | `chat/Composer.tsx`                                                   | `chat/ComposerSurface.tsx` + a new `chat/Composer.tsx` (§6)    |
 | `chat/SuggestionChip.tsx`                                             | a drawer row (§7.4)                                            |
-| the model picker in `Shell.tsx:1440-1461, 1783-1810`                  | `chat/ModelPicker.tsx` in the composer (§6.4)                  |
+| the model picker in `Shell.tsx:1440-1461, 1783-1810`                  | `ModelPicker.tsx` in the header (`03-shell.md` §3.1)           |
 
 ## 2 The derivation
 
@@ -302,7 +302,7 @@ ends, the media row takes its place.
   .hs-composer-main
     .hs-composer-shelf       attachments (§6.6)
     textarea                 the editor
-    .hs-composer-footer      left: level, model, overflow; right: attach, ring, stop, send
+    .hs-composer-footer      left: level, overflow; right: attach, ring, stop, send
 ```
 
 The editor stays a `<textarea>` (decision D2): minimum 78 px, maximum
@@ -335,20 +335,9 @@ over the guest and alone sets the level (`03-shell.md` §6).
 
 ### 6.4 The model picker
 
-`chat/ModelPicker.tsx` in the footer, after the level switch (S6, S7):
-
-- The trigger: the model's `ModelAvatar` at 16 px, the display name in
-  `--font-app` at `--fs-body` (no capitals, no mono), a chevron.
-- The avatar comes from the Server: hearthd serves `identity` on every
-  catalogue row; hearthp copies it into `ModelCard.identity`
-  (`04-platform.md` §17). `ModelAvatar` and `BrandMark` exist unchanged.
-- The popover (T3's layout): a provider rail on the left (this computer,
-  paired Servers, LM Studio, Ollama, OpenAI-compatible), a search field,
-  rows with the avatar, the display name and a second line with where the
-  model runs. `absent` and `unavailable` cards are grey with the reason.
-  Section headings are sentence case.
-- An "Automatic (Qwen3 4B)" row shows the daemon's own choice
-  (`04-platform.md` §8); the window never guesses a card.
+The model picker is not in the composer. It stays in the inner window's
+header, where every app shows the models it runs, also an app with no
+composer (`03-shell.md` §3.1).
 
 ### 6.5 The context ring
 
@@ -582,7 +571,7 @@ The realm chat (`client.chat(element)`) gets the same transcript and
 composer. The bridge (`packages/contract/src/bridge.ts`, the realm preload)
 gets what the new composer needs and the realm lacks today: attachments
 (upload, file icons through the host), `skills`, `findFiles`, `fork`,
-`levels.get`, the model list and `capabilities()`. None of them changes
+`levels.get` and `capabilities()`. None of them changes
 authority: setting a level, answering an ask and granting a folder stay
 with the shell, which draws its menus and cards over the guest. Asks of a
 realm chat float in the inner window (§7.2), drawn by the shell, so the

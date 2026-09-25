@@ -128,9 +128,8 @@ restores the open groups and the scroll position.
 
 `02-chat.md` §6-8, §13, §14 (L-A2 to L-A6, L-A10, L-A19, L-A20, L-B1 to L-B3); `04-platform.md` §13.
 
-Check: the footer holds the level switch (it changes Ash's level), the model
-picker with the Qwen logo from the Server in the app font, attach, the ring,
-Stop in red and Send in gold; the ring's popover says "Compact", hides the
+Check: the footer holds the level switch (it changes Ash's level), attach,
+the ring, Stop in red and Send in gold, and no model picker; the ring's popover says "Compact", hides the
 technical rows under Details; an approval docks on the composer with two
 buttons and More, never over the transcript; an ask of another session
 floats in the inner window; a suggestion is a drawer row; `/` lists skills,
@@ -147,7 +146,9 @@ attach; a draft survives a restart; the realm chat has the same composer.
 Check: the sidebar files sessions into projects by drag, shows the line or
 filled folder, insets members and helpers, springs a closed project open,
 has "Move to", keeps projects after a restart, lists no session block for
-Schedules; the header's panel toggle is last with its key chip, and every
+Schedules; the header's model picker shows the Qwen logo from the Server in
+the app font, in Ash, in Notebook's own page and in an app with no chat;
+the header's panel toggle is last with its key chip, and every
 bound key works, also from inside a browser tab or app page; Profile opens
 the account page; the Server tip closes on the press; another app's
 project list and hover state close on an app switch; a project's empty chat

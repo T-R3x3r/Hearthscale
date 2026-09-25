@@ -52,17 +52,17 @@ numbers refer to `main` at `f2258375`.
 
 ## How to read this plan
 
-| File                                                       | Holds                                                                                                                                                                      |
-| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`01-design-system.md`](01-design-system.md)               | Tokens, primitives, the lint rules that stop drift, fonts, the reserved accent, scrollbars and schemes in every document                                                   |
-| [`02-chat.md`](02-chat.md)                                 | The transcript, media and the lightbox, message actions, subagents, the composer, its drawers (approvals, questions, suggestions, `/` and `@`), the ring, the model picker |
-| [`03-shell.md`](03-shell.md)                               | Title bar and updates, sidebar, header and keys, the right panel, realms and views, settings pages, onboarding, start and quit                                             |
-| [`04-platform.md`](04-platform.md)                         | `hearthp`: consent levels, the reviewer, the fence, memory, titles, delegation, compaction, the model choice rule, the capability bus, jobs, Schedules support, the CLI    |
-| [`05-server-and-providers.md`](05-server-and-providers.md) | `hearthd` load progress and error words, models found on disk (LM Studio, Ollama), the Providers page                                                                      |
-| [`06-apps-and-docs.md`](06-apps-and-docs.md)               | Browser, Schedules, Ash, the test apps; developer and user docs                                                                                                            |
-| [`07-order-of-work.md`](07-order-of-work.md)               | The slices in order, each ending in a hand check in the real client; the backlog lines this rework closes or corrects                                                      |
-| [`08-decisions.md`](08-decisions.md)                       | Decisions this plan takes as defaults, and the questions for the owner                                                                                                     |
-| [`09-inputs.md`](09-inputs.md)                             | The owner's review list, verbatim, with an `S` number per item and where each item lands                                                                                   |
+| File                                                       | Holds                                                                                                                                                                   |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`01-design-system.md`](01-design-system.md)               | Tokens, primitives, the lint rules that stop drift, fonts, the reserved accent, scrollbars and schemes in every document                                                |
+| [`02-chat.md`](02-chat.md)                                 | The transcript, media and the lightbox, message actions, subagents, the composer, its drawers (approvals, questions, suggestions, `/` and `@`), the ring                |
+| [`03-shell.md`](03-shell.md)                               | Title bar and updates, sidebar, header, model picker and keys, the right panel, realms and views, settings pages, onboarding, start and quit                            |
+| [`04-platform.md`](04-platform.md)                         | `hearthp`: consent levels, the reviewer, the fence, memory, titles, delegation, compaction, the model choice rule, the capability bus, jobs, Schedules support, the CLI |
+| [`05-server-and-providers.md`](05-server-and-providers.md) | `hearthd` load progress and error words, models found on disk (LM Studio, Ollama), the Providers page                                                                   |
+| [`06-apps-and-docs.md`](06-apps-and-docs.md)               | Browser, Schedules, Ash, the test apps; developer and user docs                                                                                                         |
+| [`07-order-of-work.md`](07-order-of-work.md)               | The slices in order, each ending in a hand check in the real client; the backlog lines this rework closes or corrects                                                   |
+| [`08-decisions.md`](08-decisions.md)                       | Decisions this plan takes as defaults, and the questions for the owner                                                                                                  |
+| [`09-inputs.md`](09-inputs.md)                             | The owner's review list, verbatim, with an `S` number per item and where each item lands                                                                                |
 
 ## Ground rules
 
@@ -104,17 +104,17 @@ The owner's standing UI rules, which this rework makes checkable
 
 Most of the rewrite's structure stays. These are the structural changes:
 
-| Area           | Now                                                                               | After                                                                                                                               |
-| -------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Transcript     | `rows.ts` makes one row per entry; one open line per tool call                    | A two-step derivation (work entries, then timeline rows) with grouped runs, one live row, a turn fold, media rows (`02-chat.md` §2) |
-| Asks           | `.hs-card-layer` over the window, `AskCard` + `PermissionCard` with inline styles | One `AskPanel`, docked on the composer or floating in the inner window (`02-chat.md` §7)                                            |
-| Composer       | textarea + `+` + send; level, model and meter elsewhere                           | `ComposerSurface`: dock, shelf, editor, footer with level, model, attach, ring, send and stop (`02-chat.md` §6)                     |
-| Design system  | tokens without spacing; hand-built rows; inline looks                             | spacing and geometry tokens, primitives that own their geometry, ESLint and stylelint rules (`01-design-system.md`)                 |
-| Realm host     | `WebContentsView` over the window                                                 | a sandboxed `<webview>` in the page, so menus, cards and drags work over app pages (`03-shell.md` §6; decision D1)                  |
-| Consent        | strictest level over the call chain; origin gate on a cookie guess                | the level of the conversation's app; no origin gate (`04-platform.md` §1)                                                           |
-| Memory         | the model writes files under the memory root                                      | a `memory` core tool owns the layout (`04-platform.md` §5)                                                                          |
-| Model choice   | four rules, and silent switches to the session's model                            | one `choose(kind, context)` in the daemon, visible to every surface (`04-platform.md` §8)                                           |
-| Models on disk | only the Server's own library                                                     | the Server also runs LM Studio and Ollama files in place (`05-server-and-providers.md` §2)                                          |
+| Area           | Now                                                                               | After                                                                                                                                                               |
+| -------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transcript     | `rows.ts` makes one row per entry; one open line per tool call                    | A two-step derivation (work entries, then timeline rows) with grouped runs, one live row, a turn fold, media rows (`02-chat.md` §2)                                 |
+| Asks           | `.hs-card-layer` over the window, `AskCard` + `PermissionCard` with inline styles | One `AskPanel`, docked on the composer or floating in the inner window (`02-chat.md` §7)                                                                            |
+| Composer       | textarea + `+` + send; level, model and meter elsewhere                           | `ComposerSurface`: dock, shelf, editor, footer with level, attach, ring, send and stop (`02-chat.md` §6); the model picker stays in the header (`03-shell.md` §3.1) |
+| Design system  | tokens without spacing; hand-built rows; inline looks                             | spacing and geometry tokens, primitives that own their geometry, ESLint and stylelint rules (`01-design-system.md`)                                                 |
+| Realm host     | `WebContentsView` over the window                                                 | a sandboxed `<webview>` in the page, so menus, cards and drags work over app pages (`03-shell.md` §6; decision D1)                                                  |
+| Consent        | strictest level over the call chain; origin gate on a cookie guess                | the level of the conversation's app; no origin gate (`04-platform.md` §1)                                                                                           |
+| Memory         | the model writes files under the memory root                                      | a `memory` core tool owns the layout (`04-platform.md` §5)                                                                                                          |
+| Model choice   | four rules, and silent switches to the session's model                            | one `choose(kind, context)` in the daemon, visible to every surface (`04-platform.md` §8)                                                                           |
+| Models on disk | only the Server's own library                                                     | the Server also runs LM Studio and Ollama files in place (`05-server-and-providers.md` §2)                                                                          |
 
 ## Nouns
 
