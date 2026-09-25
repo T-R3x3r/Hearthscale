@@ -65,6 +65,8 @@ const OAUTH_WAIT_MS = 10 * 60_000;
 const RESOURCES = app.isPackaged
   ? process.resourcesPath
   : join(import.meta.dirname, '..', '..', 'resources');
+/** The view host's pages, in the design system's build beside the daemon. */
+const VIEW_HOST = join(RESOURCES, 'hearthp', 'ui', 'view-host');
 
 /**
  * A shallow watch on one directory, or null when there is none to watch.
@@ -127,7 +129,7 @@ async function start(): Promise<void> {
   protocol.handle('hs-view', async (request) => {
     const name = new URL(request.url).pathname.replace(/^\/+/, '');
     if (name !== 'sandbox.html') return new Response('not here', { status: 404 });
-    const html = await readFile(join(RESOURCES, 'ui', 'view-host', 'sandbox.html'), 'utf8');
+    const html = await readFile(join(VIEW_HOST, 'sandbox.html'), 'utf8');
     return new Response(html, {
       headers: { 'content-type': 'text/html', 'cache-control': 'no-store' },
     });
@@ -136,7 +138,7 @@ async function start(): Promise<void> {
     const name = new URL(request.url).pathname.replace(/^\/+/, '');
     const type = name === 'host.html' ? 'text/html' : name === 'host.js' ? 'text/javascript' : null;
     if (!type) return new Response('not here', { status: 404 });
-    const body = await readFile(join(RESOURCES, 'ui', 'view-host', name));
+    const body = await readFile(join(VIEW_HOST, name));
     return new Response(body, { headers: { 'content-type': type, 'cache-control': 'no-store' } });
   });
   try {

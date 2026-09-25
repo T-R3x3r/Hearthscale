@@ -1,12 +1,13 @@
-// Links the design system's build and the daemon's bundle into
-// `apps/desktop/resources`: the part of the resources tree a development
-// run needs, and the part `stage-resources.mjs` links before it copies the
-// inference programs.
+// Links the daemon's bundle into `apps/desktop/resources`: the part of
+// the resources tree a development run needs, and the part the package
+// step links before `stage-resources.mjs` copies the inference programs.
+// The bundle's folder carries the daemon, its host scripts, its data and
+// the design system's build, so the client reads all of them from it.
 //
 //   node tools/release/link-resources.mjs
 //
-// They are linked, not copied: a development run must read what the last
-// build wrote, and electron-builder packs both from their own directories.
+// It is linked, not copied: a development run must read what the last
+// build wrote, and electron-builder packs it from its own directory.
 import { lstatSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';

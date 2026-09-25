@@ -287,6 +287,12 @@ importers:
         specifier: ^19.3.0
         version: 19.3.0(react@19.3.0)
     devDependencies:
+      '@hearthscale/client':
+        specifier: workspace:*
+        version: link:../../packages/client
+      '@napi-rs/keyring':
+        specifier: ^2.0.0
+        version: 2.0.0
       '@types/react':
         specifier: ^19.3.0
         version: 19.3.0

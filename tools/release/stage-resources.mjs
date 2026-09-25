@@ -1,18 +1,16 @@
-// Fills `apps/desktop/resources` — the tree the client reads at
-// `process.resourcesPath` once installed, and from the repository while a
-// development run has no `resources` of its own: the links
-// `link-resources.mjs` makes, and the inference programs.
+// Copies the inference programs into `apps/desktop/resources` — the tree
+// the client reads at `process.resourcesPath` once installed, and from the
+// repository while a development run has no `resources` of its own.
 //
 //   node tools/release/stage-resources.mjs
 //
-// The inference programs are copied out of the Cargo target directory,
-// which the house rule keeps outside the checkout, so no `extraResources`
-// entry can name a fixed source for them.
+// The programs are copied out of the Cargo target directory, which the
+// house rule keeps outside the checkout, so no `extraResources` entry can
+// name a fixed source for them.
 import { copyFileSync, cpSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stageCatalog } from './catalog.mjs';
-import './link-resources.mjs';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 const repo = fileURLToPath(new URL('../../', import.meta.url));

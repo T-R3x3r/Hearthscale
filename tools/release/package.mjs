@@ -31,6 +31,7 @@ run('node', ['tools/release/stamp-version.mjs']);
 run('pnpm', ['--filter', '@hearthscale/ui', 'build']);
 run('pnpm', ['--filter', '@hearthscale/inference-ui', 'build']);
 run('pnpm', ['--filter', 'hearthp', 'build']);
+run('node', ['tools/release/link-resources.mjs']);
 run('pnpm', ['--filter', '@hearthscale/desktop', 'build']);
 run(
   'cargo',

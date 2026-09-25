@@ -207,9 +207,14 @@ jobs:
               programs=(bin/hearthscale inference/hearthd inference/hearthscale-server)
               ;;
           esac
-          for entry in icon.ico icon.png THIRD-PARTY-NOTICES.md themes fonts ui/ui.css \
-                       host/app-host.cjs host/iroh-endpoint.cjs node_modules/@number0/iroh \
-                       app.asar.unpacked/hearthp/cli.mjs inference/catalog.json \
+          hearthp=app.asar.unpacked/hearthp
+          for entry in icon.ico icon.png THIRD-PARTY-NOTICES.md themes fonts \
+                       node_modules/@number0/iroh inference/catalog.json \
+                       $hearthp/hearthp.mjs $hearthp/host/app-host.cjs \
+                       $hearthp/host/connector-host.cjs $hearthp/host/iroh-endpoint.cjs \
+                       $hearthp/data/registry.json $hearthp/ui/ui.css \
+                       $hearthp/ui/realm/chat.js $hearthp/ui/view-host/host.html \
+                       $hearthp/ui/mcp-apps.js \
                        "${own[@]}"; do
             [ -e "$res/$entry" ] || { echo "::error::$res/$entry is missing"; exit 1; }
           done

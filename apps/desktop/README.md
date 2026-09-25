@@ -50,8 +50,10 @@ pnpm --filter @hearthscale/desktop package  the Windows installer, the whole lis
 `dev` fetches the Electron binary when it is missing (Electron 43 fetches it
 on first use, which electron-vite never triggers), builds the design system
 and the daemon's bundle, and runs `tools/release/link-resources.mjs`, which
-links `ui` and `hearthp` to what the workspace builds. Without the inference
-programs a development run attaches to a Server already answering on port 7283. The staging script makes the same links, then copies `hearthd`,
+links `hearthp` to the daemon's build: the bundle, its host scripts, its
+data and the design system's build, which the view host's pages are read
+from. Without the inference programs a development run attaches to a
+Server already answering on port 7283. The staging script copies `hearthd`,
 `Hearthscale Server.exe` and the engine catalogue out of the Cargo target
 directory. Only the icons, the colourways, the fonts and the notices are
 committed. `package` runs the release job's own step list and writes the

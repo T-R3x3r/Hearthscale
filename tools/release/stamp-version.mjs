@@ -1,6 +1,7 @@
 // One version across three toolchains. `apps/desktop/package.json` is the
-// source of truth; the three Rust manifests and the two Tauri configurations
-// are written from it, and every one of the six is read back afterwards.
+// source of truth; the daemon's and the contract's package files, the three
+// Rust manifests and the two Tauri configurations are written from it, and
+// every one of the eight is read back afterwards.
 //
 //   node tools/release/stamp-version.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -11,6 +12,7 @@ const read = (path) => readFileSync(fileURLToPath(new URL(path, repo)), 'utf8');
 const write = (path, text) => writeFileSync(fileURLToPath(new URL(path, repo)), text);
 
 const SOURCE = 'apps/desktop/package.json';
+const PACKAGES = ['apps/hearthp/package.json', 'packages/contract/package.json'];
 const CARGO = [
   'apps/inference/hearthd/Cargo.toml',
   'apps/inference/shell/Cargo.toml',
@@ -27,6 +29,12 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) {
 const CARGO_VERSION = /(\[package\][^[]*?\nversion = ")([^"]*)(")/;
 const TAURI_VERSION = /("version": ")([^"]*)(")/;
 
+for (const path of PACKAGES) {
+  const text = read(path);
+  if (!TAURI_VERSION.test(text)) throw new Error(`${path}: no version`);
+  write(path, text.replace(TAURI_VERSION, `$1${version}$3`));
+}
+
 for (const path of CARGO) {
   const text = read(path);
   if (!CARGO_VERSION.test(text)) throw new Error(`${path}: no [package] version`);
@@ -41,6 +49,7 @@ for (const path of TAURI) {
 
 const stamped = [
   [SOURCE, JSON.parse(read(SOURCE)).version],
+  ...PACKAGES.map((path) => [path, JSON.parse(read(path)).version]),
   ...CARGO.map((path) => [path, read(path).match(CARGO_VERSION)?.[2]]),
   ...TAURI.map((path) => [path, JSON.parse(read(path)).version]),
 ];
