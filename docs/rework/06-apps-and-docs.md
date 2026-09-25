@@ -182,7 +182,7 @@ slice whose check uses it:
 Pages under `apps/landing/docs/app/` for: the composer (level, model, ring,
 attachments, `/` and `@`), approvals in the composer, pictures and the
 lightbox, updates (background download, install at quit, restart now), the
-sidebar's projects and dragging, Providers with found models, memory, the
+sidebar's projects and dragging, Providers with LM Studio and Ollama, memory, the
 Files panel's previews. New figures are captured from the real client after
 the slices land.
 

@@ -536,8 +536,9 @@ are left behind (`04-platform.md` §17.1).
   you, Done, Failed, Stopped), and a one-line preview of its latest action.
   A click opens the child session, finished or not (fixes #36).
 - The helper's own calls never show in the parent.
-- While helpers run, the composer's dock shows T3's banner, the full width
-  of the composer, under the "Working for 12s" row: a pulsing dot, "2
+- While helpers run, the composer's dock shows T3's banner, built on the
+  dock's drawer geometry and tokens so it matches the composer (its width,
+  radius, glass and inset), under the "Working for 12s" row: a pulsing dot, "2
   helpers working", **View** (opens the first running helper) and **Stop**
   (stops the turn and its helpers). It shows while any helper of the
   session runs, also after the parent's turn ended, and goes when the last

@@ -47,7 +47,7 @@ local test catalogue.
 Check: no Hearthscale process runs, no Hearthscale folder is left but the
 kept ones, and the dev client starts into onboarding on an empty data root.
 
-A slice that changes `hearthd` (R2, R3, R11) makes a release build of
+A slice that changes `hearthd` (R2, R3) makes a release build of
 `hearthscale-server` and stages it into `apps/desktop/resources/inference`
 with `tools/release/stage-resources.mjs` before its check; the dev client
 runs the staged Server.
@@ -226,16 +226,15 @@ app pages; tabs survive a restart and the first send of a new chat; Ash
 shows four core panels, Schedules none; an app panel shows its icon; the
 terminal caret is white.
 
-## R11 Models found on disk
+## R11 Providers
 
 `05-server-and-providers.md` §2-4.
 
-Check: with LM Studio closed, its Qwen3-VL-4B file shows under This device
-with an LM Studio mark and runs from Ash; "Settings in the Server" opens
-the Server window at that model; Ollama's smollm2 blob loads or fails with words; with LM
-Studio's server running on 1235 its row shows its models; stopped, it shows
-"Installed, not running"; deleting the file in LM Studio removes the row at
-the next scan.
+Check: with LM Studio's server running on 1235, its row shows its models
+with the LM Studio mark, and Ash runs on its Qwen3-VL-4B; with the server
+stopped, the row says "Installed, not running" and its models are not
+offered; the same for Ollama and its smollm2; "Settings in the Server" on a
+row of This device opens the Server window at that model.
 
 ## R12 Schedules' look and the first-party apps
 
@@ -294,7 +293,9 @@ needed), B27 (keeps "discarding idle browser tabs"; "the browser panel on
 work: it moves to the Server README), B55 (moves to the Server section), the
 heading "After the merge, in this order".
 
-**Added by this rework's defaults:** a virtual transcript (D3), and, if the
-cause is in the feed, the full download of #95.
+**Added by this rework's defaults:** a virtual transcript (D3); the Server
+running other apps' model files in place (LM Studio, Ollama, the Hugging
+Face and llama.cpp caches, Jan, GPT4All, Msty), without their servers (D50);
+and, if the cause is in the feed, the full download of #95.
 Memory consolidation at idle and "always loaded" connectors (planned in the
 rewrite, never built) are added too.

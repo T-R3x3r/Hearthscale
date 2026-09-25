@@ -436,27 +436,26 @@ app out to start in the calling app.` The error reaches the calling model
 
 Both sides of `packages/contract` change in the same commit, and the Rust
 mirror (`apps/inference/hearthd/src/contract.rs`) where the type is
-mirrored. Only two rows are mirrored; every other type below exists in
+mirrored. Only one row is mirrored; every other type below exists in
 TypeScript only.
 
-| Change                                                                                                                                                    | Where                                     | Rust mirror                                |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------ |
-| `ModelCard.identity?: ModelIdentity` (hearthd serves it; hearthp drops it today)                                                                          | `session.ts`, `models/hearthd.ts:80`      | no                                         |
-| `CatalogModel.foundIn?` and `ModelCard.foundIn?`                                                                                                          | `05-server-and-providers.md` §2           | `CatalogModel.foundIn` (`contract.rs:162`) |
-| The residency frame's `load` fraction                                                                                                                     | §9                                        | `ControlEvent::ModelResidency` (`:210`)    |
-| `UserPart` `file` and `skill`                                                                                                                             | §13                                       | no                                         |
-| `Job.callId?`                                                                                                                                             | §12                                       | no                                         |
-| `Session.spawnedByCall?` (the call that started a helper)                                                                                                 | `02-chat.md` §10                          | no                                         |
-| The session summary's agent display name and resolved card                                                                                                | §7, §8                                    | no                                         |
-| `RealmSlot.session?`, the realm bridge additions (`levels.get` only; no bridge call changes authority)                                                    | `03-shell.md` §6, `02-chat.md` §13        | no                                         |
-| `GET /models` `effective`; `ModelsAnswer` per app; `turns.compact` result shape; the session-less `turns.review`                                          | §8, §15 L-E2, §11, §1.2                   | no                                         |
-| The view activation's `label`                                                                                                                             | §1.2 item 4                               | no                                         |
-| `apps.list` on the channel: `icon` and `agent`                                                                                                            | §14                                       | no                                         |
-| `authority.appended` event                                                                                                                                | §16                                       | no                                         |
-| `CHAT_ICON_NAMES` (`manifest.ts:85`): the new roles added, `wrench` removed                                                                               | `02-chat.md` §4                           | no                                         |
-| `ConnectorInfo.name`                                                                                                                                      | §14                                       | no                                         |
-| `ConnectorBinding.disabled`, `AskAnswer.path`                                                                                                             | §15                                       | no                                         |
-| Removed: `SurfaceResult.authenticated`, `origins`, the `origin` right, `recommendedAtFirstRun`, `market.changed`, `pin.set`, `pin.cleared`, `panel.place` | §1.3, `03-shell.md` §8, `02-chat.md` §9.4 | no                                         |
+| Change                                                                                                                                                    | Where                                     | Rust mirror                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | --------------------------------------- |
+| `ModelCard.identity?: ModelIdentity` (hearthd serves it; hearthp drops it today)                                                                          | `session.ts`, `models/hearthd.ts:80`      | no                                      |
+| The residency frame's `load` fraction                                                                                                                     | §9                                        | `ControlEvent::ModelResidency` (`:210`) |
+| `UserPart` `file` and `skill`                                                                                                                             | §13                                       | no                                      |
+| `Job.callId?`                                                                                                                                             | §12                                       | no                                      |
+| `Session.spawnedByCall?` (the call that started a helper)                                                                                                 | `02-chat.md` §10                          | no                                      |
+| The session summary's agent display name and resolved card                                                                                                | §7, §8                                    | no                                      |
+| `RealmSlot.session?`, the realm bridge additions (`levels.get` only; no bridge call changes authority)                                                    | `03-shell.md` §6, `02-chat.md` §13        | no                                      |
+| `GET /models` `effective`; `ModelsAnswer` per app; `turns.compact` result shape; the session-less `turns.review`                                          | §8, §15 L-E2, §11, §1.2                   | no                                      |
+| The view activation's `label`                                                                                                                             | §1.2 item 4                               | no                                      |
+| `apps.list` on the channel: `icon` and `agent`                                                                                                            | §14                                       | no                                      |
+| `authority.appended` event                                                                                                                                | §16                                       | no                                      |
+| `CHAT_ICON_NAMES` (`manifest.ts:85`): the new roles added, `wrench` removed                                                                               | `02-chat.md` §4                           | no                                      |
+| `ConnectorInfo.name`                                                                                                                                      | §14                                       | no                                      |
+| `ConnectorBinding.disabled`, `AskAnswer.path`                                                                                                             | §15                                       | no                                      |
+| Removed: `SurfaceResult.authenticated`, `origins`, the `origin` right, `recommendedAtFirstRun`, `market.changed`, `pin.set`, `pin.cleared`, `panel.place` | §1.3, `03-shell.md` §8, `02-chat.md` §9.4 | no                                      |
 
 `ViewSource` (`packages/ui/src/view/ViewFrame.tsx:33`) is not a contract
 type; its `theme` becomes `appearance` in `packages/ui` (`03-shell.md` §5).

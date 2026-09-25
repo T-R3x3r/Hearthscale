@@ -5,7 +5,7 @@ half), B32.
 
 The rewrite did not touch the inference Server. This rework touches it where
 the platform's product needs it: load progress, error words, thinking
-control, and models found on disk. `packages/contract` and
+control and job progress. `packages/contract` and
 `apps/inference/hearthd/src/contract.rs` change in the same commit.
 
 ## 1 hearthd: loads that the platform can follow
@@ -36,62 +36,16 @@ control, and models found on disk. `packages/contract` and
    `chat_template_kwargs.enable_thinking = false` when the template can think
    (`gguf.rs:341-358` detects it) and the request sets no value.
 
-## 2 hearthd: models found on disk
+## 2 Models of other apps
 
-S24 **(report: providers-detection)**. Atomic Chat does not look for other
-llama.cpp installs; it finds model files on disk (LM Studio's folder,
-Ollama's manifests and blobs, and more) and runs each file in place with its
-own llama.cpp, without a copy. Each found model is an ordinary row of its
-runtime with all the runtime's settings and a badge naming where it came
-from. This PC has proof: Atomic Chat ran the LM Studio file
-`…\.lmstudio\models\lmstudio-community\Qwen3-VL-4B-Instruct-GGUF\…Q4_K_M.gguf`
-that way.
-
-Hearthscale does the same in the Server, because the files are on the
-Server's machine and the curated runtime must run them (decision D18: this
-section and §3). Model settings stay in the Server window only (§4).
-
-1. **Scan** (`hearthd/src/found.rs`): at start, on `POST /local/models/rescan`,
-   and when the platform asks for the catalogue after the Providers page
-   opens.
-   - LM Studio: the home is the content of `~/.lmstudio-home-pointer`, else
-     `~/.lmstudio`; the folder is `settings.json`'s `downloadsFolder`, else
-     `<home>/models`; walk `<publisher>/<repo>/*.gguf`; a projector pairs by
-     folder; shard sets fold to their first shard (`local_import::shards()`);
-     `local_import::task()` classifies and refuses what it refuses today
-     (both become `pub(crate)`).
-   - Ollama: `OLLAMA_MODELS`, else `~/.ollama/models`; each manifest's model
-     layer (and projector layer) maps to `blobs/sha256-<hex>`; the header is
-     read with `gguf::inspect`. No links are written into Ollama's folder.
-   - Also the Hugging Face cache (`HF_HUB_CACHE`, else
-     `~/.cache/huggingface/hub`), llama.cpp's own download cache
-     (`LLAMA_CACHE`, else the OS cache folder's `llama.cpp`), Jan's models
-     folder, GPT4All's models folder and Msty's models folder, each with the
-     same GGUF walk (decision D19). A found row names its place.
-2. **The library references outside files.** `file_path(id, file)` becomes
-   `file_path(record, file)`, which resolves a found record against its own
-   folder. A found record needs no `sha256` (the bytes belong to another app
-   and can change). Found rows are derived at each scan and not written as
-   `model.json`; when the other app deletes the file, the row goes at the next
-   scan. Per-model settings stay in `model-settings.json` under the row's id,
-   so a model that comes back keeps them.
-3. Found rows never count in the library size, the space check or the
-   "unused" clean-up. Load, unload, pin and settings work as for any row.
-   Delete refuses in words that name the place ("Remove it in LM
-   Studio") (decision D19).
-4. `CatalogModel.foundIn?: "lmstudio" | "ollama"` in both contract sides;
-   `ModelCard.foundIn?` in the platform's.
-5. On Windows a loaded file cannot be deleted by the other app; the Server
-   window says to unload it first.
-6. A GGUF that only Ollama's own engine loads fails at load with the words
-   of §1.3; nothing guesses in advance.
-7. The scan is always on; the Server window has no switch for it
-   (decision D50).
-8. The first run does not use a found model: onboarding offers its download
-   as today, and a found model shows in the picker beside it (decision
-   D52).
-9. A file the person imports by hand in the Server window is still copied
-   into the library; only the scanned folders run in place (decision D53).
+Hearthscale uses LM Studio's and Ollama's models only through their own
+servers (decision D50). hearthp calls them over HTTP, lists their models
+with their native routes (LM Studio `/api/v1/models`, Ollama `/api/tags` and
+`/api/show`) and runs chat on their OpenAI-compatible `/v1/chat/completions`
+(`models/adapters.ts`, `models/openai.ts`). The model runs in LM Studio or
+Ollama, never in the Server; its settings are that app's. When their server
+does not run, their models are not offered. The Server does not read their
+model folders; that is a backlog line (`07-order-of-work.md`, the backlog).
 
 ## 3 hearthp: the other apps' servers
 
@@ -111,18 +65,15 @@ The existing HTTP providers stay, fixed:
 ## 4 The Providers page
 
 - **This device** lists the device's models, read only: name, size,
-  quantization, state, and the found badge (`BrandMark` for LM Studio or
-  Ollama). Model settings are the Server window's alone (decision D18): when
+  quantization and state. Model settings are the Server window's alone (decision D18): when
   the Server runs on this computer, a row's "Settings in the Server" opens
   the Server window at that model (`showServer` in the preload); for a
   Server on another device the list is read only. Apps choose which model
   they run (`models.complete`, `models.for`); they never change the
   Server's settings.
 - **Runtimes on this computer** always shows when a runtime row exists, with
-  its message ("LM Studio is installed. Its server is not running."). A file
-  that shows under This device (run by Hearthscale) and under LM Studio (run
-  by LM Studio) is named per place: "run by Hearthscale", "run by LM
-  Studio" (decision D19).
+  its message ("LM Studio is installed. Its server is not running.") and,
+  while it runs, its models with the app's `BrandMark`.
 - The add form uses left-aligned `TextInput`s and plain words; known
   services are listed by name first (#71).
 - "Default" rows show "Automatic (Qwen3 4B)" from the daemon's `effective`
