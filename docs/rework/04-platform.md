@@ -76,11 +76,10 @@ the person can give (a path, a password, a solved check, a code).
 
 Three cards are permissions, not input, and today show at every level: an
 app page that opens a terminal (§4, D36), a connector whose tools changed,
-and a panel read of a deny-read path (refused today, D11). The decided rule
-says only Supervised asks. The plan's default: at Supervised they ask; at
-Auto the terminal and the changed tools go to the reviewer, a deny-read path
-is refused; at Full they run, except deny-read, which is refused at every
-level. This is decision D47.
+and a panel read of a deny-read path (D11). They follow the decided rule
+(decision D47): at Supervised the terminal and the changed tools ask; at
+Auto they go to the reviewer; at Full they run. A deny-read path is refused
+at every level, in words and with no card.
 
 ## 2 The reviewer
 
@@ -105,12 +104,12 @@ logged.
    (`session/compaction.ts:536-539`). §8 gives the one rule.
 7. When no verdict is obtained, Auto refuses in words that name the cause
    and the setting: "Auto could not check this command, because the model
-   that checks commands gave no answer. Pick a larger Utility model in
+   that checks commands gave no answer. Choose another Utility model in
    Settings, Providers, or switch this app to Supervised." The model sees
    the same words.
-8. A usable utility card is required for Auto: the level control shows Auto
-   as unavailable, with the reason, when the utility role resolves to
-   nothing (decision D12).
+8. Auto needs a model that can review: the utility role, which is the chat
+   model when no utility model is set (§8). When neither resolves, the level
+   control shows Auto as unavailable, with the reason (decision D12).
 9. The reviewer runs on the utility role. Whether it gets its own role, or
    a size floor under which Auto is unavailable, is decision D51; the
    default is the utility role and no floor.
@@ -198,8 +197,8 @@ starts with the root name; paths are relative to the root "memory": use
 - Input: the first user message (600 characters) and the first reply with
   text (300 characters) on the leaf path; for a fork, the first exchange
   after the fork point.
-- Card: the utility role through §8's rule. None usable: no title, one info
-  log line, no switch to the session's model.
+- Card: the utility role through §8's rule (the session's chat model when
+  no utility model is set). None usable: no title, one info log line.
 - Request: the old prompt ("You name conversations for a sidebar. Answer
   with a title of two or three words…"), plus `format` (`{title}`, at most
   32 characters) and `reasoning: 'none'`; a 20 s deadline; a small clean-up
@@ -239,8 +238,14 @@ order.
   the reviewer, titles and compaction all call it. The four current rules go
   **(report: daemon-root-causes §13)**.
 - The utility role resolves by the same rule with its own need (a chat card
-  that takes a JSON schema). Whether the automatic utility choice may be the
-  chat card itself is decision D30.
+  that takes a JSON schema). When the person sets no utility model, the
+  utility role is the chat model of the same context: in a session, the
+  session's chat card, which is already loaded, so a review, a title or a
+  compaction needs no second model; outside a session, the chat role's
+  effective card. The window and the CLI show it as "Automatic" with the
+  model's name (decision D30). A utility model the person sets is used
+  alone: when it fails, the task fails in words and nothing switches to
+  another model.
 - `GET /models` returns `effective: Record<kind, { card | null, source,
 reason? }>`; the session summary returns its resolved card. The CLI prints
   "chat: automatic (Qwen3 4B)"; the window prints "Automatic (Qwen3 4B)"

@@ -9,10 +9,11 @@ scratch folders on this PC (`C:\Users\Bebob\hs-verify\plans\rewrite\build\{ash,b
 listed by the local test catalogue. Their sources move to repositories under
 the owner's account, as every Marketplace listing needs a public source for
 the verified build: `T-R3x3r/ash` (exists; its history holds the api 1 app),
-and new `hearthscale-browser` and `hearthscale-schedules`. Creating the
-repositories and publishing releases is an outward act and waits for the
-owner's go-ahead (decision D33). Until then the slices work on the local
-folders and the local catalogue.
+and new `T-R3x3r/hearthscale-browser` and `T-R3x3r/hearthscale-schedules`.
+The owner approved creating the two repositories, updating `ash`, and
+publishing their releases (decision D33). Each slice that changes one of
+the apps pushes its source there and publishes a release when its check
+passes.
 
 `hearthscale-artifacts` (an api 1 plugin) stays delisted; its preview
 renderers come back in the Files panel (`03-shell.md` §4.2).

@@ -32,8 +32,6 @@ Add to `theme.css`, beside the radius set, and document each in
 | `--r-composer`                | 16px (a design value to set)                 | the composer box                                      |
 | `--r-drawer`                  | 14px (a design value to set)                 | a drawer on the composer's top edge                   |
 | `--accent-conic`              | a conic form of `--accent-grad`'s five stops | the update restart mark (S36)                         |
-| `--on`                        | see §4                                       | a switch in its on state                              |
-| `--link`                      | see §4                                       | links in answers, docs and settings                   |
 
 `--accent-conic` is written wherever `--accent-grad` is written today:
 `theme.css`, the bundled colourways
@@ -104,7 +102,9 @@ never touch the card edge.
 
 The gold (`--accent`, `--accent-grad`) is for: the mark, the primary action
 of a view (Send, Allow once, the primary button of a dialog), which is
-`Button variant="primary"`, and the update marks. Nothing else. The one
+`Button variant="primary"`, the update marks, links, and a switch in its
+on state (decision D15). Nothing else. Gold is the default theme's accent; a
+colourway changes it for all of these at once. The one
 `variant="gold"` today (`MarketView.tsx:387-389`) becomes `primary`.
 
 | Where                                                                | Today      | After                                                                           |
@@ -113,8 +113,6 @@ of a view (Send, Allow once, the primary button of a dialog), which is
 | Context meter fill (`shell.css:1996`)                                | `--accent` | `--mut`; `--bad` above 90 %                                                     |
 | Failed, refused status and reason (`shell.css:1013-1017, 1048-1051`) | `--warn`   | `--bad`; interrupted and stopped `--dim`                                        |
 | Onboarding "done" check (`Onboarding.tsx:106`)                       | `--accent` | `--ok`                                                                          |
-| Switch on (`theme.css:1005-1010, 1036-1038`)                         | `--accent` | `--on` (decision D15)                                                           |
-| Links (`theme.css:403`, `1294`, docs, media links)                   | `--accent` | `--link` (decision D15)                                                         |
 | Focus outlines, selected tiles (`shell.css:2876`, `3516`)            | `--accent` | `box-shadow: var(--focus)` (the neutral ring of `theme.css:258`), `--selection` |
 | Drag insertion pip (`theme.css:930-937`)                             | `--accent` | `--text`                                                                        |
 | Prompt edit border (`shell.css:910-918`)                             | `--accent` | `--cardb`                                                                       |

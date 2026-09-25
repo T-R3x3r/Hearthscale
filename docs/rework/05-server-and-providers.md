@@ -43,8 +43,8 @@ from. This PC has proof: Atomic Chat ran the LM Studio file
 that way.
 
 Hearthscale does the same in the Server, because the files are on the
-Server's machine and the curated runtime must run them (decision D18,
-option C = this section and §3).
+Server's machine and the curated runtime must run them (decision D18: this
+section and §3). Model settings stay in the Server window only (§4).
 
 1. **Scan** (`hearthd/src/found.rs`): at start, on `POST /local/models/rescan`,
    and when the platform asks for the catalogue after the Providers page
@@ -97,20 +97,17 @@ The existing HTTP providers stay, fixed:
 3. The probes run in parallel (today 2 × 500 ms per `GET /providers` while
    both are absent).
 4. No Start button: Hearthscale never starts another app (decision D20).
-5. `GET/PUT/DELETE /models/local/:publisher/:model/settings` proxy this
-   device's Server's per-model settings; `POST /models/local/rescan` asks for
-   a scan. `packages/client` gets the methods.
 
 ## 4 The Providers page
 
-- **This device** lists the device's models: name, size, quantization,
-  state, the found badge (`BrandMark` for LM Studio or Ollama), and a
-  Settings action that opens the model settings page (decision D18: the
-  desktop shows and edits this device's model settings).
-- The model settings page moves from `apps/inference/shell/ui/src/ModelSettingsPage.tsx`
-  into `packages/ui` as one component that takes its three calls (read,
-  write, reset) as props. The Server window and the desktop render the same
-  page.
+- **This device** lists the device's models, read only: name, size,
+  quantization, state, and the found badge (`BrandMark` for LM Studio or
+  Ollama). Model settings are the Server window's alone (decision D18): when
+  the Server runs on this computer, a row's "Settings in the Server" opens
+  the Server window at that model (`showServer` in the preload); for a
+  Server on another device the list is read only. Apps choose which model
+  they run (`models.complete`, `models.for`); they never change the
+  Server's settings.
 - **Runtimes on this computer** always shows when a runtime row exists, with
   its message ("LM Studio is installed. Its server is not running."). A file
   that shows under This device (run by Hearthscale) and under LM Studio (run
@@ -131,8 +128,10 @@ Measured on 2026-09-25:
 
 - The file uses a ternary tensor type that upstream llama.cpp does not know:
   the selected CUDA build b11076 refuses it ("invalid ggml type 143").
-- The PrismML build (`llama.cpp-prism-b10709`, installed) loads it in 12 s on
-  the CPU.
+- The PrismML build (`llama.cpp-prism-b10709`, Vulkan, installed) loads it
+  in 12 s. The file is 5.9 GB with a 0.9 GB vision projector, so it fits the
+  RTX 3080's 10 GB. The Server's record gives it vision, tools, reasoning
+  and a 262k context.
 - The Server runs one selected build per runtime family (decided: a fork is
   a source of builds for its family). So the 27B runs only when the PrismML
   build is the family's selection, and then that build runs every chat model
@@ -141,9 +140,10 @@ Measured on 2026-09-25:
   another property in a tool schema breaks the tool-call JSON (backlog B33).
   The core tools keep their strings required or last. App tools may not.
 
-The verification slices therefore switch the llama.cpp selection to the
-PrismML build on this PC for the tool-calling checks, and back after
-(decision D21). B33 gets no workaround in the platform (decision D22): it is
+This PC's llama.cpp selection is the PrismML build, and Ternary-Bonsai-2-27B
+is the chat model for every check (decision D21). With no utility model set,
+it also reviews commands, names sessions and compacts (`04-platform.md` §8).
+This is a setting of this PC; nothing in code names the fork or the model. B33 gets no workaround in the platform (decision D22): it is
 a runtime defect of a fork build.
 
 A repair done on 2026-09-25: the install test of the rewrite had reset the

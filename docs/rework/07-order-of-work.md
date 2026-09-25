@@ -5,9 +5,9 @@ PC, then a commit and a push. Each leaves a working product. The work
 happens on a branch, `rework`, merged into `main` after the last slice's
 check, like the rewrite.
 
-Checks use two models: Qwen3 4B (the default chat card) for the product
-paths, and Ternary-Bonsai-2-27B for tool calling from slice R3 on
-(`05-server-and-providers.md` §5; decision D21). Checks use natural requests
+Checks use Ternary-Bonsai-2-27B as the chat model, on the PrismML build
+(`05-server-and-providers.md` §5; decision D21), with no utility model set,
+so it also reviews, names and compacts. Checks use natural requests
 as well as precise ones. The scratch data root and the local catalogue of
 the 2026-09-25 test are the starting state:
 
@@ -201,8 +201,8 @@ terminal caret is white.
 `05-server-and-providers.md` §2-4.
 
 Check: with LM Studio closed, its Qwen3-VL-4B file shows under This device
-with an LM Studio mark and runs from Ash; its settings page is the Server
-window's page; Ollama's smollm2 blob loads or fails with words; with LM
+with an LM Studio mark and runs from Ash; "Settings in the Server" opens
+the Server window at that model; Ollama's smollm2 blob loads or fails with words; with LM
 Studio's server running on 1235 its row shows its models; stopped, it shows
 "Installed, not running"; deleting the file in LM Studio removes the row at
 the next scan.
@@ -238,8 +238,7 @@ notification and model; the test apps follow the contract.
 
 Check: the site builds; every docs link, image and Help target resolves;
 `pnpm typecheck`, `pnpm lint` and `pnpm format:check` green; then the full
-end-to-end tour of 2026-09-25 again, with screenshots, on Qwen3 4B and on
-Bonsai 27B, and every finding of `docs/ISSUES.md` closed or moved to the
+end-to-end tour of 2026-09-25 again, with screenshots, on Bonsai 27B, and every finding of `docs/ISSUES.md` closed or moved to the
 backlog with its reason.
 
 ## The backlog
