@@ -39,8 +39,8 @@ export function WithSubsAndDisabled() {
         value="qwen3-4b"
         minWidth={240}
         options={[
-          { value: 'qwen3-4b', label: 'Qwen3 4B', sub: 'this device · 2.4 GB' },
-          { value: 'qwen3-30b', label: 'Qwen3 30B', sub: 'this device · 17 GB' },
+          { value: 'qwen3-4b', label: 'Qwen3 4B', sub: 'this device, 2.4 GB' },
+          { value: 'qwen3-30b', label: 'Qwen3 30B', sub: 'this device, 17 GB' },
           { value: 'cloud', label: 'Cloud model', sub: 'needs a subscription', disabled: true },
         ]}
         onPick={() => {}}

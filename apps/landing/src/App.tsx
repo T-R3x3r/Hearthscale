@@ -140,7 +140,7 @@ function GetButton({ os, children }: { os: Os | null; children: ReactNode }) {
       data-href-linux={DOWNLOAD.Linux}
     >
       <Button
-        variant="gold"
+        variant="primary"
         size="lg"
         href={(os && DOWNLOAD[os]) ?? '/download'}
         icon={

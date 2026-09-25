@@ -103,7 +103,7 @@ function GlassRow({
             alignItems: 'center',
             gap: 6,
             fontSize: 'var(--fs-row)',
-            color: 'var(--accent)',
+            color: 'var(--ok)',
           }}
         >
           <CheckGlyph size={16} />
@@ -163,12 +163,12 @@ function ModelRow({
   return (
     <InfoRow
       title={model.name}
-      sub={`${model.role} · ${gigabytes(model.sizeBytes)}${model.reason ? ` · ${model.reason}` : ''}`}
+      sub={`${model.role}, ${gigabytes(model.sizeBytes)}${model.reason ? `. ${model.reason}` : ''}`}
       value={
         held ? (
           'On this computer'
         ) : running ? (
-          `Downloading · ${Math.round(progress * 100)}%`
+          `Downloading, ${Math.round(progress * 100)} %`
         ) : model.state === 'unavailable' ? null : (
           <SettingsButton
             strong

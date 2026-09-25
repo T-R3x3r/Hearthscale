@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { LockClosedGlyph } from './shell-icons.js';
 
 export interface PermissionCardProps {
-  /** The mono header, e.g. "PERMISSION · FILE WRITE". */
+  /** The header, e.g. "Permission to write". */
   label: string;
   /** What will happen, in a sentence. Put a path or a host in a mono chip. */
   children: ReactNode;

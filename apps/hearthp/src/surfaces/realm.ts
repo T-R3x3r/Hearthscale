@@ -187,13 +187,13 @@ export function realmRoutes(options: RealmRoutesOptions): Hono {
       ? `<style>@import url("/apps/${id}/ui/ui.css") layer(hs.base);</style>`
       : '';
     const html = `<!doctype html>
-<html><head><meta charset="utf-8">
+<html class="hs-shell hs-realm"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <title>${manifest.name}</title>
 <link rel="stylesheet" href="/ui/ui.css">
 ${styles}
 <style>@layer hs.base { html,body{margin:0;height:100%;background:transparent}.hs-realm{height:100%;background:var(--win)}.hs-realm[data-slot='panel']{background:transparent} }</style>
-</head><body><div id="root" class="hs-shell hs-realm"></div>
+</head><body><div id="root"></div>
 <script type="module">${boot}</script></body></html>`;
     return c.html(html);
   });

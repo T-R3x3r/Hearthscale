@@ -1,4 +1,4 @@
-import { Notice, GoldActionButton, MonoLabel } from '@hearthscale/ui';
+import { Notice, GoldActionButton, Label } from '@hearthscale/ui';
 
 const stack: React.CSSProperties = {
   display: 'flex',
@@ -28,16 +28,16 @@ export function ChatStates() {
   );
 }
 
-/** In the transcript: a mono status word, the explanation, then the remedy. */
+/** In the transcript: a status word, the explanation, then the remedy. */
 export function TranscriptNotice() {
   return (
     <div style={stack}>
       <Notice>
-        <MonoLabel>Stopped</MonoLabel>
+        <Label>Stopped</Label>
         Generation was stopped before it finished.
       </Notice>
       <Notice>
-        <MonoLabel>Device offline</MonoLabel>
+        <Label>Device offline</Label>
         The model could not finish this response.
         <GoldActionButton onClick={() => {}}>Use prompt again</GoldActionButton>
       </Notice>

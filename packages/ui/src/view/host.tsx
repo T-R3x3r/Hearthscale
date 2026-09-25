@@ -92,4 +92,6 @@ function HostPage() {
   );
 }
 
+document.documentElement.dataset.theme = bridge.theme;
+document.documentElement.style.colorScheme = bridge.theme;
 createRoot(document.getElementById('root')!).render(<HostPage />);

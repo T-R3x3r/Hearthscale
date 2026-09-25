@@ -162,17 +162,8 @@ function FloatingTip({ anchor, text }: { anchor: HTMLElement; text: string }) {
     };
   }, [anchor]);
   return createPortal(
-    <div ref={floating} className="hs-menu-position" style={pos}>
-      <Tip
-        style={{
-          position: 'static',
-          opacity: 1,
-          whiteSpace: 'normal',
-          width: 'max-content',
-          maxWidth: 340,
-        }}
-        title={text}
-      />
+    <div ref={floating} className="hs-menu-position hs-floating-tip" style={pos}>
+      <Tip title={text} />
     </div>,
     popupRoot(anchor),
   );
@@ -193,7 +184,7 @@ export function SettingsSearch({
 }) {
   return (
     <label className="hs-url hs-settings-search" style={style}>
-      <SearchGlyph size={12} style={{ color: 'var(--dim)', flex: 'none' }} />
+      <SearchGlyph size={12} />
       <input
         className="hs-in hs-urlin"
         aria-label={placeholder}
@@ -250,7 +241,7 @@ export function SettingsSelect<T extends string>({
         }}
       >
         {current?.label ?? (value || placeholder)}
-        <ChevronDownGlyph size={11} style={{ color: 'var(--dim)', flex: 'none' }} />
+        <ChevronDownGlyph size={11} />
       </button>
       {anchor &&
         createPortal(
@@ -309,7 +300,7 @@ export function ToggleRow({
     <div
       className="hs-setrow hs-toggle-row"
       data-row={id}
-      style={{ opacity: comingSoon ? 0.45 : undefined }}
+      data-soon={comingSoon ? 'true' : undefined}
     >
       <span className="hs-setting-label">
         <span className="hs-setting-label-line">
@@ -359,6 +350,17 @@ export function InfoRow({
         {sub && <span className="hs-setting-sub">{sub}</span>}
       </span>
       <span className="hs-setting-value">{value}</span>
+    </div>
+  );
+}
+
+/** A row of an information table: a label and a value, the value wrapping
+ *  inside its column however long it is. @category Settings */
+export function FactRow({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="hs-setrow hs-fact-row">
+      <span className="hs-fact-label">{label}</span>
+      <span className="hs-fact-value">{value}</span>
     </div>
   );
 }

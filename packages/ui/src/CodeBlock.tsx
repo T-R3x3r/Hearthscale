@@ -3,7 +3,7 @@ import { CopyGlyph } from './shell-icons.js';
 
 export interface CodeBlockProps {
   code: string;
-  /** Shown uppercase in the header bar; falls back to "code". */
+  /** Shown in the header bar; falls back to "code". */
   language?: string;
   /** One line in the header bar saying why the code is shown as text. */
   reason?: string;
@@ -29,40 +29,16 @@ export function CodeBlock({ code, language, reason }: CodeBlockProps) {
   };
 
   return (
-    <div
-      className="hs-code-block mb-3.5 overflow-hidden rounded-(--r-row) border"
-      style={{ borderColor: 'var(--line)', background: 'var(--card)' }}
-    >
-      <div
-        className="flex items-center gap-2 border-b py-[7px] pr-2.5 pl-3 font-mono text-[0.7em] tracking-[0.1em] uppercase"
-        style={{ borderColor: 'var(--line)', color: 'var(--dim)' }}
-      >
-        {language ?? 'code'}
-        {reason && (
-          <span
-            className="truncate normal-case tracking-normal"
-            style={{ color: 'var(--bad)' }}
-            title={reason}
-          >
-            {reason}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={copy}
-          className="ml-auto flex cursor-pointer items-center gap-[5px] rounded border px-[7px] py-[3px] font-mono text-[0.6667em] tracking-[0.06em] hover:border-(--cardb) hover:text-(--text)"
-          style={{ borderColor: 'var(--line)', background: 'var(--win)', color: 'var(--mut)' }}
-        >
+    <div className="hs-code-block">
+      <div className="hs-code-head">
+        <span className="hs-code-language">{language ?? 'code'}</span>
+        {reason && <span className="hs-code-reason">{reason}</span>}
+        <button type="button" onClick={copy} className="hs-code-copy">
           <CopyGlyph size={11} />
           {copied ? 'Copied' : 'Copy'}
         </button>
       </div>
-      <pre
-        className="m-0 overflow-x-auto px-3.5 py-[13px] font-mono text-[0.8333em] leading-[1.7]"
-        style={{ color: 'var(--text)' }}
-      >
-        {code}
-      </pre>
+      <pre className="hs-code-pre">{code}</pre>
     </div>
   );
 }

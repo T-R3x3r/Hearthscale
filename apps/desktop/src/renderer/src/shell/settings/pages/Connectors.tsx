@@ -9,6 +9,7 @@ import { useCallback, useContext, useEffect, useState } from 'react';
 import type { AppRecord, ConnectorInfo, ConnectorState } from '@hearthscale/contract';
 import {
   ChevronRightGlyph,
+  FactRow,
   SettingsButton,
   SettingsCard,
   SettingsHeader,
@@ -21,7 +22,6 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents } from '../../../events.ts';
-import { FactRow } from '../Facts.tsx';
 
 const STATE_INK: Record<ConnectorState, string> = {
   connected: 'var(--ok)',
@@ -226,7 +226,7 @@ export function ConnectorsPage({
               key={t.name}
               id={`tool-${t.name}`}
               title={t.name}
-              sub={[t.description, !t.mutating && 'read-only'].filter(Boolean).join(' · ')}
+              sub={[t.description, !t.mutating && 'Read only.'].filter(Boolean).join(' ')}
               on={t.pinned}
               onFlip={() =>
                 void act('tool', () => client.connectors.setToolOn(id, t.name, !t.pinned))

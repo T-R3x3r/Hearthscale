@@ -38,7 +38,7 @@ export function UnknownPart({
       >
         {open ? '▾' : '▸'} {kind}
         {app ? ` — from ${app}` : ''}
-        {context !== undefined ? ' · added context for the model' : ''}
+        {context !== undefined ? ', with context for the model' : ''}
       </div>
       {context !== undefined && (
         <pre

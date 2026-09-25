@@ -35,7 +35,7 @@ export function AllKinds() {
           <MItem
             icon={<LaptopGlyph size={14} />}
             label="Device model"
-            sub="qwen3-4b · this device"
+            sub="qwen3-4b, this device"
           />
           <MItem icon={<CloudGlyph size={14} />} label="Cloud model" chip="API key" />
           <MItem label="Current pick" checked />

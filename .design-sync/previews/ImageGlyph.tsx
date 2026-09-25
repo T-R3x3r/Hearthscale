@@ -1,4 +1,4 @@
-import { ArtifactCard, ImageGlyph } from '@hearthscale/ui';
+import { ImageGlyph } from '@hearthscale/ui';
 
 // An image — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
@@ -19,15 +19,6 @@ const caption: React.CSSProperties = {
   letterSpacing: '0.12em',
   textTransform: 'uppercase',
   color: 'var(--dim)',
-};
-
-const panel: React.CSSProperties = {
-  width: 296,
-  padding: 18,
-  borderRadius: 12,
-  background: 'var(--win)',
-  border: '1px solid var(--winb)',
-  color: 'var(--text)',
 };
 
 /** The glyph at the shell's working sizes. */
@@ -60,15 +51,6 @@ export function Ink() {
         <ImageGlyph size={16} />
         <span style={caption}>accent</span>
       </div>
-    </div>
-  );
-}
-
-/** As the kind mark on an artifact card, which is where a written file wears it. */
-export function OnAnArtifact() {
-  return (
-    <div className="hs-shell" style={panel}>
-      <ArtifactCard kind="image" name="boot-sequence.png" size={184320} onClick={() => {}} />
     </div>
   );
 }

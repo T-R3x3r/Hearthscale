@@ -228,9 +228,7 @@ function Unreachable({ what, onRetry }: { what: string; onRetry: () => void }) {
       <span className="hs-search-summary">
         {what} could not be read from {DOCS_ORIGIN}. Check the connection and try again.
       </span>
-      <Button variant="outline" onClick={onRetry}>
-        Try again
-      </Button>
+      <Button onClick={onRetry}>Try again</Button>
     </div>
   );
 }

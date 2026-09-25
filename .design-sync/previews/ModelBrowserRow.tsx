@@ -60,7 +60,7 @@ export function List() {
         name="Qwen3-8B"
         status={marks(false, true, true)}
         summary="A dense 8B model with a thinking mode that can be switched off per request."
-        facts="Qwen · 8B · 3 weeks ago"
+        facts="Qwen, 8B, 3 weeks ago"
       />
       <ModelBrowserRow
         selected
@@ -69,7 +69,7 @@ export function List() {
         name="Llama-3.2-11B-Vision-Instruct"
         status={marks(true, true, false)}
         summary="Meta's image-and-text model tuned for instructions."
-        facts="meta-llama · 11B · 5 months ago"
+        facts="meta-llama, 11B, 5 months ago"
       />
       <ModelBrowserRow
         selected={false}
@@ -77,7 +77,7 @@ export function List() {
         tile={tile('mistral')}
         name="Mistral-Small-3.1-24B-Instruct"
         status={marks(true, true, false)}
-        facts="mistralai · 24B · 2 months ago"
+        facts="mistralai, 24B, 2 months ago"
       />
     </div>
   );
@@ -96,7 +96,7 @@ export function Sparse() {
           </ModelTile>
         }
         name="TinyLlama-1.1B-Chat"
-        facts="TinyLlama · 1B · 1 year ago"
+        facts="TinyLlama, 1B, 1 year ago"
       />
       <ModelBrowserRow
         selected={false}
@@ -104,7 +104,7 @@ export function Sparse() {
         tile={tile('qwen')}
         name="Qwen2.5-Coder-7B"
         summary="A code model that completes, edits and explains."
-        facts="Qwen · 7B · 8 months ago"
+        facts="Qwen, 7B, 8 months ago"
       />
     </div>
   );

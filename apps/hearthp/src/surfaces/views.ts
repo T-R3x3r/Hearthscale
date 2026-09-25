@@ -52,13 +52,13 @@ function resourceDocument(origin: string, title: string, entry: string): string 
     "frame-src 'none'",
   ].join('; ');
   return `<!doctype html>
-<html><head><meta charset="utf-8">
+<html class="hs-shell hs-view"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <title>${title}</title>
 <link rel="stylesheet" href="${origin}/ui/ui.css">
 <style>html,body{margin:0;background:transparent}</style>
 <script type="importmap">${importMap}</script>
-</head><body class="hs-shell hs-view">
+</head><body>
 <script type="module">${entry.replace(/<\/script/gi, '<\\/script')}</script>
 </body></html>`;
 }

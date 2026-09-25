@@ -29,8 +29,8 @@ export function States() {
       {[
         { open: false, empty: false, label: 'closed' },
         { open: true, empty: false, label: 'open' },
-        { open: false, empty: true, label: 'closed · empty' },
-        { open: true, empty: true, label: 'open · empty' },
+        { open: false, empty: true, label: 'closed, empty' },
+        { open: true, empty: true, label: 'open, empty' },
       ].map((state) => (
         <div key={state.label} style={cell}>
           <ProjectGlyph open={state.open} empty={state.empty} size={16} />

@@ -371,13 +371,13 @@ function strip(entry: MarketEntry): StripFact[] {
   facts.push(
     entry.source.verified
       ? {
-          label: `Build · ${entry.source.verified.at.slice(0, 10)}`,
+          label: `Build of ${entry.source.verified.at.slice(0, 10)}`,
           value: 'Verified',
           icon: <VerifiedGlyph size={16} />,
           hint: VERIFIED,
         }
       : {
-          label: `Build · ${entry.updatedAt.slice(0, 10)}`,
+          label: `Build of ${entry.updatedAt.slice(0, 10)}`,
           value: 'Scanned',
           icon: <ScanGlyph size={16} />,
           hint: SCANNED,

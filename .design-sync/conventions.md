@@ -8,7 +8,9 @@ never pretends work is happening somewhere it isn't. Every state the product
 can be in has a designed, honest presentation.
 
 Metadata uses labeled values, subtle shared detail chips, commas or separate
-rows. Do not use middle dots or bullet separators between UI values.
+rows. Do not use middle dots or bullet separators between UI values; the lint
+rule `no-restricted-syntax` refuses a `" · "` in the desktop and in this
+library.
 
 ## 1. Wrap everything in `<ThemeRoot>` — nothing is styled without it
 
@@ -30,14 +32,21 @@ hand-write a dark-mode override. The root paints the glass sheet itself
 
 ## 2. Style with the tokens, not with new utility classes
 
+A component in this library has **no look in `style`**: its colours, corners,
+insets, gaps, faces and sizes are rules on its `hs-*` class in `shell.css` or
+`theme.css`, where a theme reaches them. `style` carries only what is measured
+at run time: a position, a size a person dragged, a value from content.
+
 `styles.css` is a **compiled** stylesheet: it contains the exact utilities this
 library's own components use and nothing more. A utility class you invent will
-not exist. So for your own layout and glue, use inline styles that read the
-tokens:
+not exist. An app's own page (a realm) is the one place where no theme selects
+on the elements, because the elements are the app's. There, for the app's own
+layout and glue, use inline styles that read the tokens:
 
 ```jsx
-<div style={{ display: 'flex', gap: 12, padding: 20, background: 'var(--win)',
-              border: 'var(--bw) solid var(--winb)', borderRadius: 'var(--r-card)' }}>
+<div style={{ display: 'flex', gap: 'var(--gap-row)', padding: 'var(--pad-card)',
+              background: 'var(--win)', border: 'var(--bw) solid var(--winb)',
+              borderRadius: 'var(--r-card)' }}>
 ```
 
 ### The colour axis
@@ -49,7 +58,8 @@ tokens:
 | Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline`                                                                                                  |
 | Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--capt` (caption symbols)                                                                                                        |
 | States       | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                                                                                             |
-| Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow` |
+| Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow`, `--accent-glow` (the glow under a primary button) |
+| Mark         | `--mark-hi`, `--mark-lo` (the mark's two gradient stops; a colourway recolours them with the accent) |
 | Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                        |
 | Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                               |
 | Bubbles      | `--bubu` / `--bubut` (the user bubble and its text), `--buba` / `--bubat` (the assistant's)                                                                                                           |
@@ -57,7 +67,8 @@ tokens:
 | Type faces   | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono), `--font-brand` (the wordmark's face; it never follows the interface font)                                                              |
 | Chat type    | `--chat-size` (the conversation body size, set by the desktop), `--chat-lh` 1.65 (the line height it runs at)                                                                                         |
 
-One helper class ships for text: `hs-gold-text` (the accent gradient as text).
+One helper class ships for text: `hs-link` (a link that runs a handler
+instead of carrying an address).
 
 Shell helper classes: `hs-md` (markdown prose), `hs-doc` (a documentation
 article's prose), `hs-scroll` and `hs-tabscroll` (scrollbars), `hs-tipwrap`
@@ -69,13 +80,13 @@ scroll-to-latest button), `hs-mask` (a drop-in icon set's mark).
 `packages/ui/CLASSES.md` holds the whole list; every name there is versioned
 API.
 
-### The 42 shape, depth, material, type and motion tokens
+### The shape, space, depth, material, type and motion tokens
 
 Beside the colour axis above, `.hs-shell` declares the properties that carry
 the product's _form_. These are the ones a theme rewrites. The value in each
 row is the built-in look's own.
 
-**Shape — 6.** A corner is picked by what the surface **is**, never scaled to
+**Shape — 7.** A corner is picked by what the surface **is**, never scaled to
 how big it is, and the name says which role it serves.
 
 | Token       | Value | The role it names                                |
@@ -86,6 +97,7 @@ how big it is, and the name says which role it serves.
 | `--r-card`  | 12px  | cards, the inner window, popups, dialogs         |
 | `--r-round` | 50%   | the send button, orbs, status dots               |
 | `--r-xs`    | 3px   | favicons, insertion pips, a prompt bubble's tail |
+| `--r-scroll` | 9px  | the scrollbar thumb                              |
 
 There is no `--corner` token. `corner-shape` is not set anywhere in the
 built-in look, so a theme reaches it with an ordinary `hs-*` selector rather
@@ -93,6 +105,33 @@ than through a variable.
 
 **Border — 1.** `--bw` `1px`, read by every hairline. A theme that wants no
 hairlines sets it to `0`.
+
+**Space — 17.** The insets, gaps and heights rows, cards and controls are set
+with. A theme reshapes a whole family of surfaces by changing one of them.
+
+| Token            | Value       | The role it names                                  |
+| ---------------- | ----------- | -------------------------------------------------- |
+| `--pad-row-y`    | 13px        | a row's inset, top and bottom                      |
+| `--pad-row-x`    | 18px        | a row's inset, left and right                      |
+| `--gap-row`      | 14px        | between a row's text and its value                 |
+| `--gap-label`    | 2px         | between a row's title and the line under it        |
+| `--pad-card`     | `13px 15px` | a card's inset                                     |
+| `--pad-ctl`      | `0 14px`    | a button's inset                                   |
+| `--pad-ctl-lg`   | `0 18px`    | a large button's inset                             |
+| `--h-ctl`        | 30px        | a small button's height                            |
+| `--h-ctl-md`     | 36px        | a medium button's height                           |
+| `--h-ctl-lg`     | 44px        | a large button's height                            |
+| `--icon-ctl-sm`  | 22px        | a small icon button's side                         |
+| `--icon-ctl-md`  | 30px        | an icon button's side                              |
+| `--icon-ctl-lg`  | 38px        | a large icon button's side                         |
+| `--gap-stack`    | 8px         | between stacked parts of one block                 |
+| `--gap-inline`   | 6px         | between a mark and its label, and between chips    |
+| `--gap-page`     | 24px        | between the blocks of a page                       |
+| `--scroll-size`  | 11px        | the scrollbar's width                              |
+
+A row owns its inset: `:where(.hs-setrow)` sets `--pad-row-y` and
+`--pad-row-x` at zero specificity, so a role class that sets its own inset
+still wins, and a row can never touch its card's edge.
 
 **Depth — 6.**
 
@@ -122,8 +161,8 @@ already casts a shadow cannot read it as one.
 rest of the texture axis and sit on the colour side. There is no separate
 background-image token: `--fadeL` **is** the background image.
 
-**Type — 16.** Twelve sizes, three weights, one line height. A size names the
-role it serves, never the pixel it holds.
+**Type — 20.** Fifteen sizes, three weights, two line heights. A size names
+the role it serves, never the pixel it holds.
 
 | Token          | Value  | The role it names                                        |
 | -------------- | ------ | -------------------------------------------------------- |
@@ -139,10 +178,14 @@ role it serves, never the pixel it holds.
 | `--fs-lead`    | 15.5px | leading text                                             |
 | `--fs-title`   | 18px   | page titles                                              |
 | `--fs-hero`    | 27px   | the empty-transcript hero                                |
+| `--fs-page`    | 26px   | a page's opening heading                                 |
+| `--fs-page-hero` | 28px | a page that opens with one question                      |
+| `--fs-code`    | 22px   | the slots of a code a person types                       |
 | `--fw-med`     | 500    | the medium weight                                        |
 | `--fw-semi`    | 600    | the semibold weight                                      |
 | `--fw-strong`  | 620    | the one strong weight                                    |
 | `--chat-lh`    | 1.65   | the line height chat prose runs at, beside `--chat-size` |
+| `--lh-body`    | 1.5    | the line height of interface sentences                   |
 
 Chat prose is absent from the size list on purpose: it follows `--chat-size`,
 which the reader sets, and `--chat-lh` beside it. The composer, the user's
@@ -239,7 +282,7 @@ not a substitute for styling those roles.
 
 ### Sites that keep a literal, and why
 
-Three places do not read a token, and none of them is an oversight:
+Two places do not read a token, and neither is an oversight:
 
 - **The miniature window inside an Appearance preview tile.** Its corners are
   computed from its own tiny box, because the tile draws a _picture_ of a
@@ -247,28 +290,37 @@ Three places do not read a token, and none of them is an oversight:
 - **The wordmark's geometry.** `Lockup` holds tuned numbers that move together
   under one scale. The lockup is one artefact, not a set of type and shape
   roles — never re-space it by eye.
-- **`MonoLabel`'s default size**, which is a prop default rather than a
-  declaration.
 
 ## 4. House rules the components encode
 
-- **One accent thing per view.** `<Button variant="gold">` is the single
-  primary action on a screen; everything else is `variant="outline"` or
-  `"ghost"`. The accent also marks liveness (`HearthPulse`), the send button
-  and a selected level — never decoration.
-- **Captions are mono.** Any label under ~11px uses `<MonoLabel>`: uppercase,
-  wide-tracked, `--dim`. Never set a small caption in the UI font.
+- **The gold is reserved.** The accent (`--accent`, `--accent-grad`) is for
+  the mark, the primary action of a view (`<Button variant="primary">`: Send,
+  Allow once, the main button of a dialog), the update marks, links, and a
+  switch in its on state. Nothing else. Everything else is
+  `variant="secondary"` or `"ghost"`; a destructive action is
+  `variant="danger"` and carries a mark. The composer's Stop is `--bad`.
+- **Status has its own colours.** `--ok` for done, `--bad` for failed and
+  refused, `--warn` for a condition that needs attention, `--info` for
+  progress and neutral information, `--dim` for interrupted and stopped. A
+  focus ring is `--focus`; a selected tile or filter is `--selection`.
+- **One interface face.** `--font-app` is for every label, caption, chip,
+  button, menu section, status word and counter; a caption is a `<Label>`.
+  `--font-mono` is for machine text only: code, commands, file paths shown as
+  paths, hashes, keys; inline that is `<Mono>`. No `text-transform:
+  uppercase` and no letter-spacing on labels; headers are in sentence case.
 - **Say what is wrong and offer one remedy.** Blocked states are a `<Notice>`
   holding a sentence and one `<GoldActionButton>`. No toasts, no banners, no
   modal errors. A destructive or irreversible action asks through
   `<ShellConfirm>`; a small text entry opens in `<ShellTextSheet>`; a list to
   pick from opens in `<SelectionDialog>`.
-- **Designed-but-unbuilt is shown, not hidden.** `<ToggleRow comingSoon>` dims
-  the row to 45% and disables it. Ship the surface, admit it is inert.
+- **Designed-but-unbuilt is shown, not hidden.** `<ToggleRow comingSoon>` sets
+  `data-soon` on the row, which dims and disables it. Ship the surface, admit
+  it is inert.
 - **Settings are cards under muted headings.** Every group starts with a
   `<SettingsSection>` (`first` on the first one) and sits in one
-  `<SettingsCard>`; rows are `<ToggleRow>`, `<InfoRow>` and `<HelpTip>`,
-  actions are `<SettingsButton>`, choices are `<SettingsSelect>` and
+  `<SettingsCard>`; rows are `<ToggleRow>`, `<InfoRow>`, `<FactRow>` (a row of
+  an information table) and `<HelpTip>`, actions are `<Button>`, choices are
+  `<SettingsSelect>` and
   `<ModeChip>`, search is `<SettingsSearch>`. The whole column is an
   `hs-settings-content` element, which shares `--content-width` (778px) with
   the composer.
@@ -293,11 +345,23 @@ Three places do not read a token, and none of them is an oversight:
   Never a pill, never a radius scaled to the element. Reach them by role name —
   `--r-ctl`, `--r-row`, `--r-mark`, `--r-card`, `--r-round`, `--r-xs` — never as
   a number. This binds us and every new surface; it does not bind a theme (§3).
-- **Scrollbars are furniture.** `hs-scroll` gives a neutral thumb on
-  `--scroll`, brightening to `--scrollhov`, inset from its track and carrying
-  no stepper arrows. Setting the standard `scrollbar-width` or `scrollbar-color`
-  anywhere makes Chromium drop every `::-webkit-scrollbar` rule, so the shell
-  styles the pseudo-elements only.
+- **Scrollbars are furniture.** Every scroller in a document whose root
+  carries `.hs-shell` wears one look: a neutral thumb on `--scroll`,
+  brightening to `--scrollhov`, inset from its track, `--scroll-size` wide,
+  with `--r-scroll` corners and no stepper arrows. Setting the standard
+  `scrollbar-width` or `scrollbar-color` anywhere makes Chromium drop every
+  `::-webkit-scrollbar` rule, so the shell styles the pseudo-elements only,
+  and stylelint refuses the two standard properties.
+- **Every document knows its scheme.** The shell, a realm page, a view
+  document, the view host and the sandbox proxy each carry `.hs-shell` and
+  `color-scheme` on their root element, so native controls and scrollbars
+  paint in the scheme the window shows. The renderer resolves the scheme in
+  one place, `<ThemeRoot>`, and reads it with `useScheme()`.
+- **The frame has two rows.** `.hs-shell-frame` has exactly two in-flow
+  children, the title bar and the frame body. Every other layer is absolute
+  or fixed, or lives inside the inner window, so nothing can push the layout
+  down. A stopped platform is told by a `<Card variant="gate">` over the
+  inner window, never by a bar across the frame.
 - **Caption symbols are the system's, drawn by us.** On Windows the window
   controls are the OS's — that is what Snap Layouts reads — but the overlay
   paints no symbols, so `WinMinGlyph`, `WinMaxGlyph`, `WinRestoreGlyph` and
@@ -325,20 +389,20 @@ the roles it covers.
 drawing in `currentColor`. Fill variants by default, line variants where a
 lighter mark reads better. 92 roles:
 
-`help` · `person` · `gear` · `dots` · `kebab` · `plus` · `pin` · `pencil` ·
-`archive` · `trash` · `run` · `pause` · `stop` · `play` · `chevron-right` ·
-`chevron-down` · `chevron-up` · `tree-chevron` · `laptop` · `network` ·
-`server` · `cloud` · `check` · `checked` · `unchecked` · `market` · `folder` ·
-`doc` · `back` · `forward` · `reload` · `expand` · `compact` · `search` · `go` ·
-`send` · `retry` · `restart` · `edit` · `attach-plus` · `lock-closed` ·
-`lock-open` · `shield` · `menu` · `palette` · `keyboard` · `package` · `plug` ·
-`clock` · `eye` · `terminal` · `brain` · `sun` · `moon` · `chat` · `hammer` ·
-`code` · `image` · `table` · `diagram` · `chart` · `fork` · `branch` · `tune` ·
-`copy` · `close` · `globe` · `graphics` · `memory` · `level-manual` ·
-`level-auto` · `level-skip` · `integrations` · `skills` · `update` ·
-`download` · `link` · `mail` · `progress-1` … `progress-8` · `project-open` ·
-`project-closed` · `project-open-empty` · `project-closed-empty` · `side-wide` ·
-`side-narrow` · `panel-closed` · `panel-open`.
+`help`, `person`, `gear`, `dots`, `kebab`, `plus`, `pin`, `pencil`,
+`archive`, `trash`, `run`, `pause`, `stop`, `play`, `chevron-right`,
+`chevron-down`, `chevron-up`, `tree-chevron`, `laptop`, `network`,
+`server`, `cloud`, `check`, `checked`, `unchecked`, `market`, `folder`,
+`doc`, `back`, `forward`, `reload`, `expand`, `compact`, `search`, `go`,
+`send`, `retry`, `restart`, `edit`, `attach-plus`, `lock-closed`,
+`lock-open`, `shield`, `menu`, `palette`, `keyboard`, `package`, `plug`,
+`clock`, `eye`, `terminal`, `brain`, `sun`, `moon`, `chat`, `hammer`,
+`code`, `image`, `table`, `diagram`, `chart`, `fork`, `branch`, `tune`,
+`copy`, `close`, `globe`, `graphics`, `memory`, `level-manual`,
+`level-auto`, `level-skip`, `integrations`, `skills`, `update`,
+`download`, `link`, `mail`, `progress-1` … `progress-8`, `project-open`,
+`project-closed`, `project-open-empty`, `project-closed-empty`, `side-wide`,
+`side-narrow`, `panel-closed`, `panel-open`.
 
 The last four are the shell's own rectangles rather than Remix marks. The
 window's caption glyphs, the session status mark and the brand are not icons
@@ -354,9 +418,9 @@ than the interface around them. It is replaced on its own, by a drop-in set's
 `chat/` folder, and an app names a mark from this list for its own tools. 20
 roles:
 
-`back` · `brain` · `camera` · `check` · `chevron-down` · `alert` · `clock` ·
-`code` · `eye` · `globe` · `hammer` · `image` · `keyboard` · `click` ·
-`scroll` · `search` · `pen` · `terminal` · `wrench` · `x`.
+`back`, `brain`, `camera`, `check`, `chevron-down`, `alert`, `clock`,
+`code`, `eye`, `globe`, `hammer`, `image`, `keyboard`, `click`,
+`scroll`, `search`, `pen`, `terminal`, `wrench`, `x`.
 
 **The documentation vocabulary** — `packages/ui/src/docs/icons.tsx`, drawn
 through `<DocsIcon name>`. A documentation page, a `meta.json` and a card
@@ -393,7 +457,11 @@ A settings page, as the desktop and the Server dashboard both draw it:
   <div className="hs-settings-content" style={{ padding: '18px 29px' }}>
     <SettingsSection
       first
-      action={<SettingsButton label="Add a folder" icon={<PlusGlyph size={13} />} onClick={add} />}
+      action={
+        <Button icon={<PlusGlyph size={13} />} onClick={add}>
+          Add a folder
+        </Button>
+      }
     >
       Permissions
     </SettingsSection>
@@ -406,7 +474,7 @@ A settings page, as the desktop and the Server dashboard both draw it:
         onFlip={flip}
       />
       <div className="hs-settings-actions">
-        <SettingsButton label="Manage permissions" onClick={manage} />
+        <Button onClick={manage}>Manage permissions</Button>
       </div>
     </SettingsCard>
     <SettingsSection>Archive</SettingsSection>

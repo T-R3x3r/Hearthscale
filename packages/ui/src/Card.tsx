@@ -3,28 +3,28 @@ import type { CSSProperties, ReactNode } from 'react';
 export interface CardProps {
   children: ReactNode;
   /**
-   * `panel` is the raised white/near-black surface a list or form sits on.
-   * `muted` is the recessed one used for secondary prompts inside a page.
+   * `solid` is the raised surface a block of content sits on, `glass` the
+   * translucent one over the shell's frost, `gate` the opaque one a person
+   * must answer before work goes on.
    */
-  tone?: 'panel' | 'muted';
+  variant?: 'solid' | 'glass' | 'gate';
   className?: string;
+  /** Where the card sits in a page outside the shell's stylesheet rules;
+   *  inside the shell its look is the stylesheet's alone. */
   style?: CSSProperties;
 }
 
 /**
- * The bordered surface every grouped block sits on: `--r-card` corners, a
- * one-pixel `--line` border, and a themed fill.
- *
- * Cards never stack shadows — elevation is reserved for overlays.
+ * The bordered surface every grouped block sits on. Its corners, inset,
+ * border and fill are `.hs-card` in the stylesheet, keyed on
+ * `data-variant`, so a theme reaches every card.
  * @category Surfaces
  */
-export function Card({ children, tone = 'panel', className, style }: CardProps) {
+export function Card({ children, variant = 'solid', className, style }: CardProps) {
   return (
     <div
-      data-tone={tone}
-      className={['hs-card', 'overflow-hidden rounded-(--r-card) border px-5 py-4', className ?? '']
-        .filter(Boolean)
-        .join(' ')}
+      data-variant={variant}
+      className={className ? `hs-card ${className}` : 'hs-card'}
       style={style}
     >
       {children}

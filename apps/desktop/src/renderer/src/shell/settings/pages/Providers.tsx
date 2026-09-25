@@ -103,7 +103,7 @@ function marked(p: ProviderSummary, label: string = p.label): ReactNode {
 /** What one row states: its status, and how many cards it serves. */
 function value(provider: ProviderSummary, cards: ModelCard[]): string {
   const count = cards.filter((c) => c.provider === provider.id).length;
-  return `${STATUS_WORDS[provider.status]} · ${count} model${count === 1 ? '' : 's'}`;
+  return `${STATUS_WORDS[provider.status]}, ${count} model${count === 1 ? '' : 's'}`;
 }
 
 /** A row whose value is an editable field. The draft commits on Enter and
@@ -234,7 +234,7 @@ export function ProvidersPage() {
   const supervision = server?.conflict
     ? server.conflict
     : stopped
-      ? `Server stopped · exit code ${stopped.exitCode ?? 'none'} · ${stopped.lastLine}`
+      ? `Server stopped with exit code ${stopped.exitCode ?? 'none'}: ${stopped.lastLine}`
       : null;
   const deviceSub = supervision ?? (device?.message ? quoted(device.message) : null);
 
@@ -293,10 +293,10 @@ export function ProvidersPage() {
       value: card.id,
       label: card.label,
       sub: windowless
-        ? `${providerLabel(card.provider)} · no context window`
+        ? `${providerLabel(card.provider)}, no context window`
         : card.state === 'ready'
           ? providerLabel(card.provider)
-          : `${providerLabel(card.provider)} · ${card.state}`,
+          : `${providerLabel(card.provider)}, ${card.state}`,
       ...((windowless || card.state !== 'ready') && { disabled: true }),
     };
   };

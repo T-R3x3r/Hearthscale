@@ -25,11 +25,7 @@ export function Modal({ title, children, onClose, width = 460 }: ModalProps) {
     return () => previous?.focus();
   }, []);
   return (
-    <div
-      onClick={onClose}
-      className="hs-modal-backdrop fixed inset-0 z-60 flex items-center justify-center"
-      style={{ background: 'rgba(4,9,18,.55)' }}
-    >
+    <div onClick={onClose} className="hs-modal-backdrop">
       <div
         ref={panel}
         tabIndex={-1}
@@ -61,24 +57,15 @@ export function Modal({ title, children, onClose, width = 460 }: ModalProps) {
           }
         }}
         onClick={(event) => event.stopPropagation()}
-        className="hs-modal relative rounded-(--r-card) border"
-        style={{
-          width,
-          maxWidth: 'calc(100% - 32px)',
-          borderColor: 'var(--line)',
-          background: 'var(--win)',
-          boxShadow: 'var(--shadow-pop)',
-        }}
+        className="hs-modal"
+        style={{ width }}
       >
-        <div
-          className="flex items-center border-b px-5 py-4"
-          style={{ borderColor: 'var(--line)' }}
-        >
-          <p className="m-0 text-[15px] font-semibold">{title}</p>
+        <div className="hs-modal-head">
+          <p className="hs-modal-title">{title}</p>
           <IconButton
             aria-label={`Close ${title.toLowerCase()}`}
             onClick={onClose}
-            className="ml-auto"
+            className="hs-push-end"
           >
             <CloseGlyph size={14} />
           </IconButton>

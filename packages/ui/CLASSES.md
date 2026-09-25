@@ -37,7 +37,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-crow`                                            | the content row: the inner window beside the right panel          |
 | `hs-tool-row`, `hs-tool-line`, `hs-tool-details`     | one tool call in the transcript: its folded line and its details  |
 | `hs-card-layer`, `hs-card-app`                       | the shell's region for open cards, and the app line over a card   |
-| `hs-daemon-bar`                                      | the bar a stopped platform raises across the window               |
+| `hs-window-notice`, `hs-window-notice-text`          | a stopped platform's card over the inner window, and its sentence |
 | `hs-harness`, `hs-harness-layer`, `hs-harness-text`  | the harness sheet, one prompt layer and its text                  |
 | `hs-context-meter`, `hs-context-bar`                 | the toolbar's context meter and its bar                           |
 | `hs-chat-body`                                       | the transcript's box under whatever sits above it                 |
@@ -87,12 +87,11 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | ---------------------------------------- | -------------------------------------------------------- |
 | `hs-turn`                                | one assistant turn                                       |
 | `hs-md`                                  | rendered markdown body text                              |
-| `hs-work`                                | a tool disclosure line ("Worked · n steps")              |
+| `hs-work`                                | a tool disclosure line                                   |
 | `hs-abar`                                | the per-turn action bar (copy, retry)                    |
 | `hs-jump`                                | scroll-to-latest                                         |
 | `hs-unknown-part`                        | a transcript part no registered view claims              |
 | `hs-described-image`                     | an attached picture and the description a model read     |
-| `hs-artifact-card`                       | a file the agent wrote, as a card that opens it          |
 | `hs-live`, `hs-shimmer`, `hs-shimmer-hi` | the live status line, its swept phrase, the bright layer |
 
 ## Documentation
@@ -116,11 +115,25 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 ## Product components (`packages/ui/src`)
 
 One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
-`hs-code-block`, `hs-diagram`, `hs-hearth-pulse`,
-`hs-icon-button`, `hs-lockup`, `hs-mark`, `hs-modal`, `hs-modal-backdrop`,
-`hs-mono-label`, `hs-notice`, `hs-page-title`, `hs-permission-card`,
-`hs-pulse`, `hs-terminal`, `hs-text-field`, `hs-gold-text`,
-`hs-gold-action-button`.
+`hs-code-block`, `hs-diagram`, `hs-hearth-pulse`, `hs-icon-button`,
+`hs-label`, `hs-lockup`, `hs-mark`, `hs-modal`, `hs-modal-backdrop`,
+`hs-mono`, `hs-notice`, `hs-page-title`, `hs-permission-card`, `hs-pulse`,
+`hs-terminal`, `hs-text-field`, `hs-gold-action-button`.
+
+| Class                                                                | Marks                                                                                                                                     |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `hs-button`                                                          | a text button; `data-variant` is `primary`, `secondary`, `ghost` or `danger`, `data-size` is `sm`, `md` or `lg`, `data-full` stretches it |
+| `hs-icon-button`                                                     | a mark-only button; `data-size` is `sm`, `md` or `lg`                                                                                     |
+| `hs-card`                                                            | a grouped surface; `data-variant` is `solid`, `glass` or `gate` (opaque)                                                                  |
+| `hs-label`                                                           | a caption in the interface font                                                                                                           |
+| `hs-mono`                                                            | machine text inside a sentence or a row                                                                                                   |
+| `hs-page-title`, `hs-page-lead`                                      | a page's heading (`data-hero` centres and enlarges it) and the line under it                                                              |
+| `hs-fact-row`, `hs-fact-label`, `hs-fact-value`                      | a row of an information table, its label and its wrapping value                                                                           |
+| `hs-link`                                                            | a link that runs a handler instead of carrying an address                                                                                 |
+| `hs-code-head`, `hs-code-language`, `hs-code-reason`                 | a code block's header bar, its language and the reason the code is shown as text                                                          |
+| `hs-code-copy`, `hs-code-pre`                                        | a code block's copy control and its text                                                                                                  |
+| `hs-modal-head`, `hs-modal-title`                                    | a dialog's header and its title                                                                                                           |
+| `hs-field-label`, `hs-field-input`, `hs-field-note`, `hs-field-hint` | a text field's label, input, the note beside the label, the line under the input                                                          |
 
 ## Rules
 
@@ -148,7 +161,12 @@ named shell presentation hooks. They follow these component families:
 | Overlays            | `hs-menu-*`, `hs-confirm-*`, `hs-sheet-*`, `hs-tooltip-*`                               |
 
 Selection uses `data-sel="true"`; settings buttons expose `data-strong` and
-`data-danger`, menu items expose `data-disabled`, and selects expose `data-open`.
+`data-danger`, menu items expose `data-disabled`, selects expose `data-open`,
+and a toggle row that is not built yet exposes `data-soon`.
+`hs-floating-tip` is a help tip placed beside its mark, `hs-range-value` the
+value beside a slider, `hs-size-step` a step of a size stepper,
+`hs-row-anchor` a row that positions a mark over its corner, and
+`hs-push-end` an element pushed to the end of its row.
 Prefer these hooks to selectors coupled to child order or inline styles.
 
 Virtual slot classes (`hs-session-slot`, `hs-subagent-slot`, `hs-project-slot`) are measured by `SidebarRowMetrics`. Give each role a
@@ -215,3 +233,17 @@ wide and wraps beneath the title and repository subtitle in narrower panes.
 - `.hs-realm-slot` — the box an app's realm is placed over; fills its slot.
 - `.hs-panel-app` — an app's own panel inside the right panel; holds a realm slot.
 - `.hs-settings-plate` — the 52px plate beside an app's name on its settings page.
+
+## Breaks
+
+Removed or renamed classes, with what replaces them:
+
+| Class                                                             | Now                                                         |
+| ----------------------------------------------------------------- | ----------------------------------------------------------- |
+| `hs-daemon-bar`, `hs-daemon-bar-text`, `hs-daemon-bar-action`     | `hs-window-notice`, `hs-window-notice-text`, `hs-button`    |
+| `hs-confirm-button`                                               | `hs-button` with `hs-confirm-cancel` or `hs-confirm-action` |
+| `hs-appearance-row`, `hs-appearance-label`, `hs-appearance-value` | `hs-setrow` with `hs-range-value`                           |
+| `hs-mono-label`                                                   | `hs-label`, or `hs-mono` for machine text                   |
+| `hs-theme-author`                                                 | `hs-label`                                                  |
+| `hs-gold-text`                                                    | `hs-link`                                                   |
+| `hs-artifact-card`                                                | nothing                                                     |

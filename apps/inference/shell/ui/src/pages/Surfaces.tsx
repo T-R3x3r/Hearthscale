@@ -9,7 +9,7 @@ import {
   HelpTip,
   InfoRow,
   Modal,
-  MonoLabel,
+  Mono,
   SettingsButton,
   SettingsCard,
   SettingsSection,
@@ -52,7 +52,7 @@ export function SurfacesPage({
               s.kind === 'platform' ? (
                 'The Hearthscale app on this computer'
               ) : (
-                <MonoLabel size={11}>{shortKey(s.id)}</MonoLabel>
+                <Mono>{shortKey(s.id)}</Mono>
               )
             }
             sub={[

@@ -49,6 +49,8 @@
             if (inner) inner.remove();
             inner = frame;
             document.body.appendChild(frame);
+            const scheme = /<html[^>]*data-theme="(light|dark)"/.exec(params.html);
+            if (scheme) document.documentElement.style.colorScheme = scheme[1];
             frame.srcdoc = params.html;
             return;
           }
@@ -56,9 +58,14 @@
           return;
         }
         if (inner && event.source === inner.contentWindow) {
-          if (message.method === 'tools/call' && message.params && typeof message.params === 'object') {
+          if (
+            message.method === 'tools/call' &&
+            message.params &&
+            typeof message.params === 'object'
+          ) {
             const active =
-              typeof navigator.userActivation === 'object' && navigator.userActivation.isActive === true;
+              typeof navigator.userActivation === 'object' &&
+              navigator.userActivation.isActive === true;
             message.params._meta = Object.assign({}, message.params._meta, {
               'hearthscale/activation': active,
             });

@@ -19,9 +19,9 @@ import { PlatformEvents } from '../../../events.ts';
 /** A store's name in words: the app and the project, or user-wide. */
 function storeWords(store: MemoryStore, apps: AppRecord[], projects: ProjectRecord[]): string {
   const app = apps.find((a) => a.id === store.app)?.manifest.name ?? store.app;
-  if (!store.project) return `${app} · user-wide`;
+  if (!store.project) return `${app}, for every project`;
   const project = projects.find((p) => p.id === store.project)?.name ?? 'a deleted project';
-  return `${app} · ${project}`;
+  return `${app}, ${project}`;
 }
 
 export function MemoryPage({ apps }: { apps: AppRecord[] }) {
@@ -117,7 +117,7 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
               >
                 <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>{file.name}</span>
                 <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-                  {file.bytes} bytes · {new Date(file.updatedAt).toLocaleString()}
+                  {file.bytes} bytes, changed {new Date(file.updatedAt).toLocaleString()}
                 </span>
               </span>
               <SettingsButton
@@ -148,7 +148,7 @@ export function MemoryPage({ apps }: { apps: AppRecord[] }) {
 
       {editing && (
         <ShellTextSheet
-          title={`${editing.name} · ${storeWords(editing.store, apps, projects)}`}
+          title={`${editing.name} in ${storeWords(editing.store, apps, projects)}`}
           hint="The agent reads index.md at the start of a conversation and the other files when their line matters."
           placeholder=""
           initial={editing.text}

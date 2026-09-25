@@ -40,7 +40,7 @@ export function ServerLog({
               {entry.fields.message}
               {Object.entries(entry.fields)
                 .filter(([key]) => key !== 'message')
-                .map(([key, value]) => ` · ${key}=${value}`)
+                .map(([key, value]) => `, ${key}=${value}`)
                 .join('')}
             </span>
           </div>
@@ -70,7 +70,7 @@ export function ModelExecution({
         <span>{phase}</span>
         <span>
           {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}
-          {progress !== null ? ` · ${Math.round(progress * 100)}%` : ''}
+          {progress !== null ? `, ${Math.round(progress * 100)} %` : ''}
         </span>
       </div>
       <progress

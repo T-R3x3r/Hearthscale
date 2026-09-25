@@ -112,7 +112,7 @@ function FenceCard({ report, onSetUp }: { report: SandboxReport; onSetUp: () => 
         <HelpTip text={FENCE_HELP} />
       </span>
       <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-        Keychain try: {words(report.tries.keychain)} · platform port try: {words(report.tries.port)}
+        Keychain try: {words(report.tries.keychain)}. Platform port try: {words(report.tries.port)}.
       </span>
       {!report.enforced && window.hearthscale.platformName === 'win32' && (
         <SettingsButton
@@ -192,7 +192,7 @@ function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
         }}
       >
         {chip}
-        {grant.session ? ' · this session' : ''}
+        {grant.session ? ', this session only' : ''}
       </span>
       <span style={{ fontSize: 'var(--fs-cap)', color: 'var(--dim)', flex: 'none', minWidth: 44 }}>
         {shortDate(grant.createdAt)}

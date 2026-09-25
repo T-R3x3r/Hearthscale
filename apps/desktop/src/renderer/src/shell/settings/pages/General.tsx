@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from 'react';
 import type { AppEnvironment, AppRecord } from '@hearthscale/contract';
-import { InfoRow, SettingsButton, SettingsSection, ToggleRow } from '@hearthscale/ui';
+import { Button, InfoRow, SettingsSection, ToggleRow } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents } from '../../../events.ts';
 import { useUpdates } from '../../updates.tsx';
@@ -51,8 +51,8 @@ function checkedAgo(at: string): string {
 function ReleaseLink({ version }: { version: string }) {
   return (
     <a
+      className="hs-link"
       onClick={() => void window.hearthscale.openExternal(`${RELEASES}${version}`)}
-      style={{ cursor: 'pointer' }}
     >
       {version}
     </a>
@@ -120,10 +120,9 @@ export function GeneralPage() {
             {...(versionSub && { sub: versionSub })}
             value={
               state.status === 'disabled' ? null : (
-                <SettingsButton
-                  label={state.status === 'checking' ? 'Checking…' : 'Check now'}
-                  onClick={updates.check}
-                />
+                <Button onClick={updates.check}>
+                  {state.status === 'checking' ? 'Checking…' : 'Check now'}
+                </Button>
               )
             }
           />
@@ -132,11 +131,15 @@ export function GeneralPage() {
               id="available"
               title={
                 <>
-                  Update available · <ReleaseLink version={state.availableVersion} />
+                  Version <ReleaseLink version={state.availableVersion} /> is available
                 </>
               }
               {...(state.message && { sub: state.message })}
-              value={<SettingsButton label="Download" strong onClick={updates.download} />}
+              value={
+                <Button variant="primary" onClick={updates.download}>
+                  Download
+                </Button>
+              }
             />
           )}
           {state.status === 'downloading' && (
@@ -147,10 +150,14 @@ export function GeneralPage() {
               id="ready"
               title={
                 <>
-                  Ready to install · <ReleaseLink version={state.downloadedVersion} />
+                  Version <ReleaseLink version={state.downloadedVersion} /> is ready to install
                 </>
               }
-              value={<SettingsButton label="Restart" strong onClick={updates.askRestart} />}
+              value={
+                <Button variant="primary" onClick={updates.askRestart}>
+                  Restart
+                </Button>
+              }
             />
           )}
           {state.status === 'installing' && (
@@ -171,9 +178,7 @@ export function GeneralPage() {
       {updates.confirm}
       <SettingsSection>Services</SettingsSection>
       {services.length === 0 && (
-        <span className="hs-setrow hs-settings-note" data-row="services">
-          No installed app runs as a service.
-        </span>
+        <InfoRow id="services" title="No installed app runs as a service." value={null} />
       )}
       {services.map(({ app, environment }, i) => (
         <InfoRow

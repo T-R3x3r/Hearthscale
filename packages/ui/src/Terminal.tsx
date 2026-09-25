@@ -79,7 +79,7 @@ function paletteOf(element: HTMLElement): ITheme {
     ...(scheme === 'light' ? ANSI_LIGHT : ANSI_DARK),
     background: value('--win'),
     foreground: value('--text'),
-    cursor: value('--accent'),
+    cursor: value('--text'),
     cursorAccent: value('--win'),
     selectionBackground: value('--act'),
   };

@@ -1,4 +1,4 @@
-import { ThemeRoot, Card, PageTitle, Button, MonoLabel } from '@hearthscale/ui';
+import { ThemeRoot, Card, PageTitle, Button, Label } from '@hearthscale/ui';
 
 function Sample() {
   return (
@@ -6,9 +6,9 @@ function Sample() {
       <PageTitle lead="Machines running the Hearthscale client answer your chats.">
         Your devices
       </PageTitle>
-      <MonoLabel>Online · 2 models</MonoLabel>
+      <Label>Online, 2 models</Label>
       <div style={{ marginTop: 14 }}>
-        <Button variant="gold">Pair a device</Button>
+        <Button variant="primary">Pair a device</Button>
       </div>
     </Card>
   );

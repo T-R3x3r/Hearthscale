@@ -47,7 +47,7 @@ export function Explore() {
               tile={tile('qwen', 40)}
               name="Qwen3-8B"
               summary="A dense 8B model with a thinking mode that can be switched off per request."
-              facts="Qwen · 8B · 3 weeks ago"
+              facts="Qwen, 8B, 3 weeks ago"
             />
             <ModelBrowserRow
               selected
@@ -55,14 +55,14 @@ export function Explore() {
               tile={tile('meta', 40)}
               name="Llama-3.2-11B-Vision-Instruct"
               summary="Meta's image-and-text model tuned for instructions."
-              facts="meta-llama · 11B · 5 months ago"
+              facts="meta-llama, 11B, 5 months ago"
             />
             <ModelBrowserRow
               selected={false}
               onPick={() => {}}
               tile={tile('mistral', 40)}
               name="Mistral-Small-3.1-24B-Instruct"
-              facts="mistralai · 24B · 2 months ago"
+              facts="mistralai, 24B, 2 months ago"
             />
           </>
         }
@@ -79,9 +79,9 @@ export function Explore() {
               <ModelStat>Updated 5 months ago</ModelStat>
             </div>
             <SettingsSection>Download options</SettingsSection>
-            <InfoRow title="Q4_K_M" sub="6.4 GB · fits this machine's memory" value={null} />
-            <InfoRow title="Q8_0" sub="11.8 GB · fits this machine's memory" value={null} />
-            <InfoRow title="F16" sub="22.1 GB · larger than this machine's memory" value={null} />
+            <InfoRow title="Q4_K_M" sub="6.4 GB, fits this machine's memory" value={null} />
+            <InfoRow title="Q8_0" sub="11.8 GB, fits this machine's memory" value={null} />
+            <InfoRow title="F16" sub="22.1 GB, larger than this machine's memory" value={null} />
           </>
         }
       />

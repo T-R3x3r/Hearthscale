@@ -15,6 +15,7 @@ export function wearAppearance(initial: RealmAppearance, rootSelector: string): 
     const root = document.querySelector<HTMLElement>(rootSelector);
     if (!root) return;
     document.documentElement.dataset.theme = appearance.scheme;
+    document.documentElement.style.colorScheme = appearance.scheme;
     root.dataset.theme = appearance.scheme;
     if (!sheet) {
       sheet = document.createElement('style');

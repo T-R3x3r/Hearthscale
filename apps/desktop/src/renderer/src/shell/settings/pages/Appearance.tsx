@@ -9,233 +9,27 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  Button,
   FolderGlyph,
+  InfoRow,
+  Label,
   MoonGlyph,
   PlusGlyph,
-  SettingsButton,
   SettingsSection,
   SettingsSelect,
   SunGlyph,
+  Tip,
   TrashGlyph,
 } from '@hearthscale/ui';
 import { hex, parseHex, validColourwayName, type Hsl } from '../../../../../shared/colourway.ts';
-import {
-  BUILT_IN,
-  CHAT_SIZE,
-  GLASS,
-  UI_SIZE,
-  themeColor,
-  themeValue,
-} from '../../../../../shared/palette.ts';
+import { BUILT_IN, CHAT_SIZE, GLASS, UI_SIZE } from '../../../../../shared/palette.ts';
 import {
   applyAppearance,
   previewAppearance,
   themePick,
   useAppearance,
 } from '../../../appearance.tsx';
-
-type Palette = (typeof BUILT_IN)['dark'];
-
-/** The preview colours of one scheme: the sheet's literals where it sets
- *  them, the built-in look's where it does not. */
-function paletteOf(scheme: 'light' | 'dark', css: string | null): Palette {
-  const base = BUILT_IN[scheme];
-  if (!css) return base;
-  const pick = (token: keyof Palette) => themeColor(css, token) ?? base[token];
-  return {
-    bg: pick('bg'),
-    win: pick('win'),
-    winb: pick('winb'),
-    text: pick('text'),
-    mut: pick('mut'),
-    capt: pick('capt'),
-    accent: pick('accent'),
-  };
-}
-
-/** The corner, the depth and the grain a preview draws, as CSS values. */
-interface Shape {
-  radius: string;
-  shadow: string;
-  grain: string;
-}
-
-/** A token's value with the references to the sheet's own tokens resolved.
- *  A preview is drawn outside the sheet's cascade, where a `var()` in it
- *  would name nothing. */
-function tokenValue(css: string, token: string, depth = 0): string | undefined {
-  const value = themeValue(css, token);
-  if (value === undefined || depth === 4) return value;
-  return value.replace(
-    /var\(\s*--([\w-]+)\s*\)/g,
-    (reference, name: string) => tokenValue(css, name, depth + 1) ?? reference,
-  );
-}
-
-/** The preview shape of a shape sheet: its own declarations where it makes
- *  them, and the built-in look's — `packages/ui/src/theme.css` — where it
- *  does not. */
-function shapeOf(css: string | null): Shape {
-  const value = (token: string, builtIn: string) =>
-    (css ? tokenValue(css, token) : undefined) ?? builtIn;
-  return {
-    radius: value('r-card', '12px'),
-    shadow: value('shadow-modal', '0 18px 48px rgba(0, 0, 0, 0.25)'),
-    grain: value('grain', '0.016'),
-  };
-}
-
-function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; clip?: string }) {
-  // The window's own layout: an empty grab bar, the sidebar's rows with no
-  // fill of their own, the main surface inset beside them, and the panel
-  // column at the right edge.
-  const BAR = 9;
-  const SIDE = '25%';
-  const RIGHT = '21%';
-  const bar = (
-    left: number | string,
-    top: number,
-    width: number | string,
-    colour: string,
-    opacity: number,
-    height = 3,
-  ) => (
-    <div
-      style={{
-        position: 'absolute',
-        left,
-        top,
-        width,
-        height,
-        borderRadius: height / 2,
-        background: colour,
-        opacity,
-      }}
-    />
-  );
-  const pill = (top: number, width: number, hollow: boolean) => (
-    <div
-      style={{
-        position: 'absolute',
-        left: 7,
-        top,
-        width,
-        height: 6,
-        borderRadius: 3,
-        background: hollow ? 'transparent' : p.mut,
-        opacity: hollow ? 0.9 : 0.35,
-        boxShadow: hollow ? `inset 0 0 0 1px ${p.winb}` : undefined,
-      }}
-    />
-  );
-  return (
-    <div style={{ position: 'absolute', inset: 0, background: p.bg, clipPath: clip }}>
-      <div style={{ position: 'absolute', left: 0, top: BAR, bottom: 0, width: SIDE }}>
-        {pill(4, 26, false)}
-        {pill(14, 30, true)}
-        {pill(24, 22, false)}
-        {pill(34, 28, false)}
-        {pill(44, 18, true)}
-        {pill(54, 24, false)}
-      </div>
-
-      <div
-        style={{
-          position: 'absolute',
-          left: `calc(${SIDE} + 3px)`,
-          right: `calc(${RIGHT} + 8px)`,
-          top: BAR,
-          bottom: 5,
-          borderRadius: shape.radius,
-          background: p.win,
-          border: `var(--bw) solid ${p.winb}`,
-          boxShadow: shape.shadow,
-          boxSizing: 'border-box',
-          overflow: 'hidden',
-        }}
-      >
-        {bar(8, 8, 28, p.text, 0.85, 4)}
-        {bar(8, 16, '58%', p.mut, 0.5)}
-        {bar(8, 22, '44%', p.mut, 0.5)}
-        <div
-          style={{
-            position: 'absolute',
-            right: 7,
-            top: 31,
-            width: '34%',
-            height: 12,
-            borderRadius: 4,
-            background: p.capt,
-            opacity: 0.55,
-          }}
-        />
-        {bar(8, 50, '50%', p.mut, 0.4)}
-        <div
-          style={{
-            position: 'absolute',
-            left: 7,
-            right: 7,
-            bottom: 6,
-            height: 15,
-            borderRadius: 5,
-            border: `var(--bw) solid ${p.winb}`,
-          }}
-        >
-          <div
-            style={{
-              position: 'absolute',
-              right: 3,
-              top: 3,
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              background: p.accent,
-            }}
-          />
-        </div>
-      </div>
-
-      <div
-        style={{
-          position: 'absolute',
-          right: 5,
-          top: BAR,
-          bottom: 5,
-          width: RIGHT,
-          borderRadius: shape.radius,
-          background: p.win,
-          border: `var(--bw) solid ${p.winb}`,
-          boxSizing: 'border-box',
-        }}
-      >
-        <div
-          style={{
-            position: 'absolute',
-            left: 5,
-            right: 5,
-            top: 8,
-            height: 9,
-            borderRadius: 4,
-            background: p.capt,
-            opacity: 0.5,
-          }}
-        />
-        {bar(5, 24, '70%', p.mut, 0.4)}
-        {bar(5, 30, '55%', p.mut, 0.4)}
-      </div>
-
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          opacity: shape.grain as unknown as number,
-          backgroundImage: 'var(--grain-image)',
-          backgroundSize: '140px 140px',
-        }}
-      />
-    </div>
-  );
-}
+import { Orb, paletteOf, shapeOf, ShellPreview, Strip, Swatch } from './AppearancePreviews.tsx';
 
 /** A picture of a look over its name: pressed to wear it, and — where the
  *  caller offers a preview — worn on the shell while the pointer or the
@@ -281,64 +75,10 @@ function Tile({
       <div className="hs-theme-preview">{children}</div>
       <span className="hs-theme-caption">
         <span className="hs-theme-name">{label}</span>
-        {sub && <span className="hs-theme-author">{sub}</span>}
+        {sub && <Label>{sub}</Label>}
       </span>
       {corner}
     </div>
-  );
-}
-
-/** One scheme's palette as an orb: its accent fading through its window
- *  into its background, the way the shell wears them, with the scheme's mark
- *  at the corner. A selected orb carries the ring; nothing else does. */
-function Orb({
-  p,
-  scheme,
-  selected,
-  onPick,
-  size = 66,
-}: {
-  p: Palette;
-  scheme: 'light' | 'dark';
-  selected: boolean;
-  onPick: () => void;
-  size?: number;
-}) {
-  return (
-    <span
-      className="hs-orb"
-      data-sel={selected ? 'true' : 'false'}
-      onClick={(e) => {
-        e.stopPropagation();
-        onPick();
-      }}
-      title={scheme === 'light' ? 'Light' : 'Dark'}
-      style={{
-        position: 'relative',
-        width: size,
-        height: size,
-        borderRadius: 'var(--r-round)',
-        background: `linear-gradient(135deg, ${p.accent} 0%, ${p.win} 52%, ${p.bg} 100%)`,
-        boxShadow: selected
-          ? `inset 0 1.5px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16), 0 0 0 5px var(--card), 0 0 0 7px var(--accent)`
-          : 'inset 0 1.5px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16), 0 2px 8px rgba(0,0,0,.18)',
-        cursor: selected ? undefined : 'pointer',
-        flex: 'none',
-      }}
-    >
-      <span
-        style={{
-          position: 'absolute',
-          inset: 0,
-          borderRadius: 'var(--r-round)',
-          background:
-            'radial-gradient(120% 90% at 30% 0%, rgba(255,255,255,.4) 0%, rgba(255,255,255,0) 55%)',
-        }}
-      />
-      <span className="hs-colourway-check">
-        {scheme === 'light' ? <SunGlyph size={12} /> : <MoonGlyph size={12} />}
-      </span>
-    </span>
   );
 }
 
@@ -347,7 +87,7 @@ function EmptyOrb({ scheme, onPick }: { scheme: 'light' | 'dark'; onPick: () => 
   return (
     <span
       onClick={onPick}
-      title={scheme === 'light' ? 'Pick a light colour' : 'Pick a dark colour'}
+      aria-label={scheme === 'light' ? 'Pick a light colour' : 'Pick a dark colour'}
       className="hs-orb hs-hovink hs-inkmut hs-colourway-custom"
     >
       <PlusGlyph size={22} />
@@ -377,46 +117,9 @@ function ColourwayTile({
     <div ref={tileRef} className="hs-waytile hs-colourway-tile">
       <div className="hs-colourway-orbs">{children}</div>
       <span className="hs-colourway-name">{label}</span>
-      {sub && <span className="hs-theme-author">{sub}</span>}
+      {sub && <Label>{sub}</Label>}
       {corner}
     </div>
-  );
-}
-
-/** A thin strip whose gradient names the channel; a click sets it. */
-function Strip({
-  gradient,
-  value,
-  max,
-  onPick,
-}: {
-  gradient: string;
-  value: number;
-  max: number;
-  onPick: (next: number) => void;
-}) {
-  const set = (e: { currentTarget: HTMLElement; clientX: number }) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    onPick(Math.min(max, Math.max(0, ((e.clientX - box.left) / box.width) * max)));
-  };
-  return (
-    <span
-      className="hs-colour-slider"
-      onMouseDown={(e) => {
-        set(e);
-        const strip = e.currentTarget;
-        const move = (ev: MouseEvent) => set({ currentTarget: strip, clientX: ev.clientX });
-        const up = () => {
-          document.removeEventListener('mousemove', move);
-          document.removeEventListener('mouseup', up);
-        };
-        document.addEventListener('mousemove', move);
-        document.addEventListener('mouseup', up);
-      }}
-      style={{ background: gradient }}
-    >
-      <span className="hs-colour-slider-thumb" style={{ left: `${(value / max) * 100}%` }} />
-    </span>
   );
 }
 
@@ -434,16 +137,7 @@ function AccentPicker({
   return (
     <div className="hs-colour-editor">
       <span className="hs-colour-editor-label">
-        <span
-          style={{
-            width: 30,
-            height: 30,
-            borderRadius: 'var(--r-round)',
-            background: hex(value),
-            boxShadow: 'inset 0 1px 0 rgba(255,255,255,.5), inset 0 0 0 1px rgba(0,0,0,.16)',
-            flex: 'none',
-          }}
-        />
+        <Swatch colour={hex(value)} />
         <span className="hs-colour-editor-name">{title}</span>
         <span className="hs-colour-editor-hex">{hex(value)}</span>
       </span>
@@ -485,13 +179,9 @@ function Stepper({
   onChange: (next: number) => void;
 }) {
   const button = (label: string, next: number, enabled: boolean) => (
-    <span
-      className={`hs-glassbtn hs-inktext hs-size-step${enabled ? ' hs-hovink' : ''}`}
-      onClick={enabled ? () => onChange(next) : undefined}
-      style={{ cursor: enabled ? 'pointer' : 'default', opacity: enabled ? 1 : 0.4 }}
-    >
+    <Button className="hs-size-step" disabled={!enabled} onClick={() => onChange(next)}>
       {label}
-    </span>
+    </Button>
   );
   return (
     <span className="hs-size-picker">
@@ -636,14 +326,15 @@ export function AppearancePage() {
   const removeCorner = (t: ThemeData) =>
     mine.has(t.folder) ? (
       <span
-        className="hs-hovink hs-inkbad hs-theme-remove"
-        title={`Remove ${t.name}`}
+        className="hs-hovink hs-inkbad hs-theme-remove hs-tipwrap"
+        aria-label={`Remove ${t.name}`}
         onClick={(e) => {
           e.stopPropagation();
           removeTheme(t.folder);
         }}
       >
         <TrashGlyph size={12} />
+        <Tip style={{ top: 22, right: 0 }} title={`Remove ${t.name}`} />
       </span>
     ) : undefined;
 
@@ -687,7 +378,7 @@ export function AppearancePage() {
 
   return (
     <>
-      <span data-row="scheme" style={{ display: 'contents' }}>
+      <span data-row="scheme" className="hs-row-anchor">
         <SettingsSection first>Colour scheme</SettingsSection>
       </span>
       <div
@@ -710,11 +401,12 @@ export function AppearancePage() {
 
       <SettingsSection
         action={
-          <SettingsButton
+          <Button
             icon={<FolderGlyph size={13} />}
-            label="Themes folder"
             onClick={() => void window.hearthscale.openPath(window.hearthscale.themesDir)}
-          />
+          >
+            Themes folder
+          </Button>
         }
       >
         <span data-row="theme">Theme</span>
@@ -736,7 +428,11 @@ export function AppearancePage() {
             <Tile
               key={t.folder}
               label={t.name}
-              sub={failed ? undefined : [themeAxes(t), t.author].filter(Boolean).join(' · ')}
+              sub={
+                failed
+                  ? undefined
+                  : [themeAxes(t), t.author && `by ${t.author}`].filter(Boolean).join(', ')
+              }
               selected={prefs.theme === t.folder}
               onClick={failed ? undefined : () => pick(themePick(t))}
               onPreview={
@@ -841,11 +537,16 @@ export function AppearancePage() {
               placeholder="Name"
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
-            <span style={{ flex: 1 }} />
-            <SettingsButton label="Cancel" onClick={cancelDraft} />
-            <span style={{ opacity: complete && validColourwayName(draft.name) ? 1 : 0.45 }}>
-              <SettingsButton strong label="Save colourway" onClick={saveDraft} />
-            </span>
+            <Button className="hs-push-end" onClick={cancelDraft}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={!complete || !validColourwayName(draft.name)}
+              onClick={saveDraft}
+            >
+              Save colourway
+            </Button>
           </span>
           <AccentPicker
             title={draft.editing === 'light' ? 'Light' : 'Dark'}
@@ -870,76 +571,96 @@ export function AppearancePage() {
       <SettingsSection
         action={
           <>
-            <SettingsButton
+            <Button
               icon={<FolderGlyph size={13} />}
-              label="Icons folder"
               onClick={() => void window.hearthscale.openPath(window.hearthscale.iconsDir)}
-            />
-            <SettingsButton
+            >
+              Icons folder
+            </Button>
+            <Button
               icon={<FolderGlyph size={13} />}
-              label="Fonts folder"
               onClick={() => void window.hearthscale.openPath(window.hearthscale.fontsDir)}
-            />
+            >
+              Fonts folder
+            </Button>
           </>
         }
       >
         Interface
       </SettingsSection>
-      <div className="hs-setrow hs-appearance-row" data-row="icons">
-        <span className="hs-appearance-label">Icon set</span>
-        <SettingsSelect
-          value={prefs.icons ?? ''}
-          options={[{ value: '', label: 'Default' }, ...iconOptions]}
-          onPick={(icons) => applyAppearance({ icons: icons || null })}
-        />
-      </div>
-      <div className="hs-setrow hs-appearance-row" data-row="font">
-        <span className="hs-appearance-label">Font</span>
-        <SettingsSelect
-          value={prefs.font ?? ''}
-          options={[{ value: '', label: 'Default' }, ...fontOptions]}
-          onPick={(font) => applyAppearance({ font: font || null })}
-        />
-      </div>
+      <InfoRow
+        id="icons"
+        title="Icon set"
+        value={
+          <SettingsSelect
+            value={prefs.icons ?? ''}
+            options={[{ value: '', label: 'Default' }, ...iconOptions]}
+            onPick={(icons) => applyAppearance({ icons: icons || null })}
+          />
+        }
+      />
+      <InfoRow
+        id="font"
+        title="Font"
+        value={
+          <SettingsSelect
+            value={prefs.font ?? ''}
+            options={[{ value: '', label: 'Default' }, ...fontOptions]}
+            onPick={(font) => applyAppearance({ font: font || null })}
+          />
+        }
+      />
 
       <SettingsSection>Glass</SettingsSection>
-      <div className="hs-setrow hs-appearance-row" data-row="glass">
-        <span className="hs-appearance-label">Glass opacity</span>
-        <span className="hs-appearance-value">{prefs.glass}%</span>
-        <input
-          type="range"
-          className="hs-range"
-          min={GLASS.min}
-          max={GLASS.max}
-          step={5}
-          value={prefs.glass}
-          onChange={(e) => applyAppearance({ glass: Number(e.target.value) })}
-        />
-      </div>
+      <InfoRow
+        id="glass"
+        title="Glass opacity"
+        value={
+          <span className="hs-range-value">
+            {prefs.glass}%
+            <input
+              type="range"
+              className="hs-range"
+              aria-label="Glass opacity"
+              min={GLASS.min}
+              max={GLASS.max}
+              step={5}
+              value={prefs.glass}
+              onChange={(e) => applyAppearance({ glass: Number(e.target.value) })}
+            />
+          </span>
+        }
+      />
 
       <SettingsSection>Typography</SettingsSection>
-      <div className="hs-setrow hs-appearance-row" data-row="uisize">
-        <span className="hs-appearance-label">Interface size</span>
-        <Stepper
-          value={prefs.uiSize}
-          min={UI_SIZE.min}
-          max={UI_SIZE.max}
-          step={10}
-          unit="%"
-          onChange={(uiSize) => applyAppearance({ uiSize })}
-        />
-      </div>
-      <div className="hs-setrow hs-appearance-row" data-row="chatsize">
-        <span className="hs-appearance-label">Chat text size</span>
-        <Stepper
-          value={prefs.chatSize}
-          min={CHAT_SIZE.min}
-          max={CHAT_SIZE.max}
-          step={1}
-          unit="px"
-          onChange={(chatSize) => applyAppearance({ chatSize })}
-        />
-      </div>
+      <InfoRow
+        id="uisize"
+        title="Interface size"
+        value={
+          <Stepper
+            value={prefs.uiSize}
+            min={UI_SIZE.min}
+            max={UI_SIZE.max}
+            step={10}
+            unit="%"
+            onChange={(uiSize) => applyAppearance({ uiSize })}
+          />
+        }
+      />
+      <InfoRow
+        id="chatsize"
+        title="Chat text size"
+        value={
+          <Stepper
+            value={prefs.chatSize}
+            min={CHAT_SIZE.min}
+            max={CHAT_SIZE.max}
+            step={1}
+            unit="px"
+            onChange={(chatSize) => applyAppearance({ chatSize })}
+          />
+        }
+      />
     </>
   );
 }

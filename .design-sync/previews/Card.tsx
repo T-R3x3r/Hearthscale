@@ -1,35 +1,42 @@
-import { Card, Button, NetworkGlyph } from '@hearthscale/ui';
+import { Button, Card, InfoRow, NetworkGlyph } from '@hearthscale/ui';
 
-/** The recessed prompt card that closes the devices page. */
-export function Muted() {
+/** The raised surface a group of rows sits on. */
+export function Solid() {
   return (
-    <div style={{ maxWidth: 620 }}>
-      <Card tone="muted">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <p style={{ margin: 0, flex: 1, fontSize: 13.5, color: 'var(--mut)' }}>
-            Install the Hearthscale client on the machine running your models, then pair it here.
-            macOS and Windows.
-          </p>
-          <Button variant="gold" icon={<NetworkGlyph />}>
-            Pair a device
-          </Button>
-        </div>
+    <div className="hs-shell" style={{ maxWidth: 520 }}>
+      <Card>
+        <InfoRow title="Version" value="0.1.0" />
+        <InfoRow title="Check for updates" sub="Looks once a day" value={<Button>Check now</Button>} />
       </Card>
     </div>
   );
 }
 
-
-/** Padded, holding a form or prose. */
-export function Panel() {
+/** The translucent surface over the shell's frost. */
+export function Glass() {
   return (
-    <div style={{ maxWidth: 460 }}>
-      <Card>
-        <p style={{ margin: 0, fontSize: 14.5, fontWeight: 600 }}>Everything stays local</p>
-        <p style={{ margin: '6px 0 0', fontSize: 13.5, color: 'var(--mut)' }}>
-          Prompts and replies travel between your browser and your own machine. Hearthscale relays
-          them; it never stores the text of a conversation on someone else's hardware.
-        </p>
+    <div className="hs-shell" style={{ maxWidth: 520 }}>
+      <Card variant="glass">
+        <InfoRow
+          title="Pair a device"
+          sub="Install Hearthscale on the machine that runs your models."
+          value={
+            <Button variant="primary" icon={<NetworkGlyph />}>
+              Pair
+            </Button>
+          }
+        />
+      </Card>
+    </div>
+  );
+}
+
+/** The opaque surface a person answers before work goes on. */
+export function Gate() {
+  return (
+    <div className="hs-shell" style={{ maxWidth: 420 }}>
+      <Card variant="gate">
+        <InfoRow title="The platform stopped" sub="Hearthscale can start it again." value={<Button variant="primary">Restart</Button>} />
       </Card>
     </div>
   );

@@ -384,7 +384,7 @@ function Install({
         <Installed onSettings={onSettings} />
       ) : (
         <Button
-          variant="gold"
+          variant="primary"
           size="sm"
           icon={<DownloadGlyph size={13} />}
           onClick={() => {
@@ -446,7 +446,7 @@ function Install({
               </span>
             }
             action={kept.length > 0 ? `Install ${kept.length + 1}` : 'Install'}
-            tone="gold"
+            tone="primary"
             onConfirm={() => {
               setAsking(false);
               void install();

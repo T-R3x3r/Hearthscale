@@ -472,7 +472,7 @@
    reads as a button where it stands alone; a plan's plain button wears the
    same glass. */
 .site-glass-link,
-.site-plan .hs-button[data-variant='outline'] {
+.site-plan .hs-button[data-variant='secondary'] {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -489,7 +489,7 @@
 }
 
 .site-glass-link:hover,
-.site-plan .hs-button[data-variant='outline']:hover {
+.site-plan .hs-button[data-variant='secondary']:hover {
   background: var(--btnhov);
 }
 

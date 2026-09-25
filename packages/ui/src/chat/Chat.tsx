@@ -889,7 +889,7 @@ const ToolLine = memo(function ToolLine({
           ? 'no result'
           : 'running'
       : row.result.cleared
-        ? 'done · output cleared'
+        ? 'done, output cleared'
         : row.result.outcome === 'unknown'
           ? 'Interrupted; outcome unknown'
           : row.result.outcome === 'cancelled'

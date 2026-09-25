@@ -21,6 +21,7 @@
  * theme and a colourway compose without either one knowing about the other. */
 @layer hs.base, hs.theme, hs.colourway, hs.guard;
 
+/* stylelint-disable declaration-property-value-allowed-list -- a font face declares its own family and weight range */
 /* Both families are vendored — the client never fetches chrome from a third
  * party. Inter is one variable file carrying the whole 100–900 weight range;
  * italic text is slanted from it. */
@@ -59,6 +60,7 @@
   font-display: swap;
   src: url('./fonts/JetBrainsMono-Bold.woff2') format('woff2');
 }
+/* stylelint-enable declaration-property-value-allowed-list */
 
 /* Load-bearing, and not only for this package's own stylesheet: apps that
  * `@import` this file inherit the scan, which is what puts the library
@@ -183,6 +185,10 @@
     --subagent-row-height: 27px;
     --project-row-height: 31px;
     --selection-bar-height: 28px;
+    /* The room a dragged app row's closing blocks give up, set on the list
+       while the drag runs. */
+    --sidebar-hold-top: 0px;
+    --sidebar-hold-bottom: 0px;
     --info: #58a6ff;
     --bad: #d5573f;
     --ok: #3fb950;
@@ -194,9 +200,9 @@
     --diff-add-gutter: color-mix(in srgb, var(--ok) 30%, transparent);
     --diff-del: color-mix(in srgb, var(--bad) 16%, transparent);
     --diff-del-gutter: color-mix(in srgb, var(--bad) 30%, transparent);
-    /* The wash over a run of rows the user selected to comment on, which
-       carries the accent so it reads over either tint. */
-    --diff-pick: color-mix(in srgb, var(--accent) 26%, transparent);
+    /* The wash over a run of rows the user selected to comment on, in the
+       information hue so it reads over either tint. */
+    --diff-pick: color-mix(in srgb, var(--info) 26%, transparent);
     --accent-grad: radial-gradient(
       95% 130% at 50% 96%,
       #fff3c4 0%,
@@ -214,6 +220,7 @@
       #91601f 100%
     );
     --accent-ink: #241505;
+    --accent-glow: 0 12px 32px rgba(240, 138, 18, 0.3);
     --accent-shadow:
       inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
       0 2px 8px rgba(240, 138, 18, 0.35);
@@ -237,15 +244,40 @@
     --glimmer: rgba(255, 255, 255, 0.45);
     --barbg: rgba(13, 13, 17, 0.3);
     --wshadow: 0 2px 8px rgba(0, 0, 0, 0.2), 0 10px 28px rgba(0, 0, 0, 0.22);
-    /* Shape: the four corner roles, the round case and the pip. A corner is
-       picked by what the surface is, never scaled to how big it is. */
+    /* Shape: the four corner roles, the round case, the pip and the
+       scrollbar thumb. A corner is picked by what the surface is, never
+       scaled to how big it is. */
     --r-ctl: 6px;
     --r-row: 8px;
     --r-mark: 10px;
     --r-card: 12px;
     --r-round: 50%;
     --r-xs: 3px;
+    --r-scroll: 9px;
     --bw: 1px;
+    /* Space: the insets and gaps rows, cards and controls are set with. A
+       theme reshapes a whole family of surfaces by changing one of these. */
+    --pad-row-y: 13px;
+    --pad-row-x: 18px;
+    --gap-row: 14px;
+    --gap-label: 2px;
+    --pad-card: 13px 15px;
+    --pad-ctl: 0 14px;
+    --pad-ctl-lg: 0 18px;
+    --h-ctl: 30px;
+    --h-ctl-md: 36px;
+    --h-ctl-lg: 44px;
+    --icon-ctl-sm: 22px;
+    --icon-ctl-md: 30px;
+    --icon-ctl-lg: 38px;
+    --gap-stack: 8px;
+    --gap-inline: 6px;
+    --gap-page: 24px;
+    --lh-body: 1.5;
+    --scroll-size: 11px;
+    /* The mark's two gradient stops, which a colourway recolours. */
+    --mark-hi: #ffd074;
+    --mark-lo: #ff9d2e;
     /* Depth: the shadow a surface casts at each height, the inset ring, and
        the lift a hovered control takes. `--shadow-raise` is a whole box-shadow
        value, so a rule that already casts one cannot read it as a layer. */
@@ -273,8 +305,8 @@
     --press: none;
     --press-fade: 1;
     --hov-lift: none;
-    /* Type: the twelve sizes the shell's text is set in and the three weights
-       it leans on. A size names the role it serves, never the pixel it holds.
+    /* Type: the sizes the shell's text is set in and the three weights it
+       leans on. A size names the role it serves, never the pixel it holds.
        Chat prose is absent: it follows --chat-size and --chat-lh. */
     --fs-pip: 9.5px;
     --fs-mono-xs: 10.5px;
@@ -288,6 +320,9 @@
     --fs-lead: 15.5px;
     --fs-title: 18px;
     --fs-hero: 27px;
+    --fs-page: 26px;
+    --fs-code: 22px;
+    --fs-page-hero: 28px;
     --fw-med: 500;
     --fw-semi: 600;
     --fw-strong: 620;
@@ -403,6 +438,15 @@
   .hs-shell a {
     color: var(--accent);
   }
+  /* A link that runs a handler instead of carrying an address. */
+  .hs-shell .hs-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--accent);
+    cursor: pointer;
+  }
   /* The ink an element rests at, named at the site instead of set inline, so
    * the hover and selection rules below can reach it. They are declared first:
    * a state rule that lands on the same element at equal specificity follows
@@ -446,7 +490,7 @@
     box-shadow: inset 0 1px 0 var(--glossline);
   }
   .hs-glassbtn {
-    border-radius: var(--r-row);
+    border-radius: var(--r-ctl);
     background: var(--hov);
     border: var(--bw) solid var(--tipline);
     box-shadow: inset 0 1px 0 var(--glossline);
@@ -464,7 +508,7 @@
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.9),
       0 2px 8px rgba(0, 0, 0, 0.18);
-    color: #1a1a1f;
+    color: rgba(0, 0, 0, 0.88);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
   }
@@ -473,7 +517,7 @@
   }
   .hs-glassbtn[data-on='dark'] {
     border-color: rgba(255, 255, 255, 0.2);
-    background: rgba(24, 24, 28, 0.58);
+    background: rgba(0, 0, 0, 0.58);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.28),
       0 2px 8px rgba(0, 0, 0, 0.35);
@@ -482,7 +526,7 @@
     -webkit-backdrop-filter: blur(10px);
   }
   .hs-glassbtn[data-on='dark']:hover {
-    background: rgba(24, 24, 28, 0.74);
+    background: rgba(0, 0, 0, 0.74);
   }
   /* A walkthrough's presses sit straight on the sheet, as glass: a thin
    * film with a lift, and a bright glimmer across the top edge. */
@@ -567,25 +611,34 @@
     opacity: var(--press-fade);
   }
 
-  .hs-shell .hs-scroll::-webkit-scrollbar {
-    width: 11px;
-    height: 11px;
+  /* One scrollbar for every scroller in the shell, and for the viewport of
+   * a document whose root element is the shell. */
+  .hs-shell::-webkit-scrollbar,
+  .hs-shell ::-webkit-scrollbar {
+    width: var(--scroll-size);
+    height: var(--scroll-size);
   }
-  .hs-shell .hs-scroll::-webkit-scrollbar-button {
+  .hs-shell::-webkit-scrollbar-button,
+  .hs-shell ::-webkit-scrollbar-button {
     display: none;
     height: 0;
     width: 0;
   }
-  .hs-shell .hs-scroll::-webkit-scrollbar-track {
+  .hs-shell::-webkit-scrollbar-track,
+  .hs-shell ::-webkit-scrollbar-track,
+  .hs-shell::-webkit-scrollbar-corner,
+  .hs-shell ::-webkit-scrollbar-corner {
     background: transparent;
   }
-  .hs-shell .hs-scroll::-webkit-scrollbar-thumb {
+  .hs-shell::-webkit-scrollbar-thumb,
+  .hs-shell ::-webkit-scrollbar-thumb {
     background-color: var(--scroll);
     background-clip: content-box;
     border: 3px solid transparent;
-    border-radius: 9px;
+    border-radius: var(--r-scroll);
   }
-  .hs-shell .hs-scroll::-webkit-scrollbar-thumb:hover {
+  .hs-shell::-webkit-scrollbar-thumb:hover,
+  .hs-shell ::-webkit-scrollbar-thumb:hover {
     background-color: var(--scrollhov);
   }
 
@@ -599,6 +652,11 @@
   /* A settings row is one segment of a card: a run of adjacent rows shares
    * the card's border, the first of the run rounds its top corners and the
    * last its bottom ones. A row's own padding is the card's inset. */
+  /* The row's inset at zero specificity, so a role class that sets its own
+   * still wins, and no row can touch the card's edge. */
+  :where(.hs-setrow) {
+    padding: var(--pad-row-y) var(--pad-row-x);
+  }
   .hs-setrow {
     background: color-mix(in srgb, var(--card) 60%, var(--win));
     border-left: var(--bw) solid var(--line);
@@ -933,8 +991,8 @@
     left: 6px;
     right: 6px;
     height: 2px;
-    border-radius: 1px;
-    background: var(--accent);
+    border-radius: var(--r-xs);
+    background: var(--text);
   }
   .hs-sessrow[data-ins='before']::before {
     top: -1px;
@@ -1068,7 +1126,7 @@
     appearance: none;
     width: 180px;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--r-xs);
     background: color-mix(in srgb, var(--mut) 45%, var(--win));
     outline: none;
   }
@@ -1180,30 +1238,6 @@
   }
   .hs-shell .hs-tog[data-on='true']:focus-visible {
     box-shadow: var(--focus), var(--tog-on);
-  }
-
-  .hs-shell ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-
-  .hs-shell ::-webkit-scrollbar-thumb {
-    background: var(--cardb);
-    border-radius: 6px;
-    border: 3px solid transparent;
-    background-clip: content-box;
-  }
-
-  /* Gradient text — the design's link/accent treatment. */
-  .hs-gold-text {
-    background: var(--accent-grad);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-
-  .hs-gold-text:hover {
-    filter: brightness(1.1);
   }
 
   @keyframes hs-pulse {
@@ -1497,14 +1531,14 @@
     position: static;
   }
   .hs-confirm-cancel {
-    display: block;
+    display: inline-flex;
     visibility: visible;
     opacity: 1;
     pointer-events: auto;
     position: static;
   }
   .hs-confirm-action {
-    display: block;
+    display: inline-flex;
     visibility: visible;
     opacity: 1;
     pointer-events: auto;

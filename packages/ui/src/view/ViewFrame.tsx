@@ -95,7 +95,7 @@ function mcpContent(content: Content[]) {
 /** The view's document wearing the host's scheme: the design system's
  *  sheet reads it from the root element. */
 function themed(html: string, theme: 'light' | 'dark'): string {
-  return html.replace('<html>', `<html data-theme="${theme}">`);
+  return html.replace(/<html\b/, `<html data-theme="${theme}" style="color-scheme: ${theme}"`);
 }
 
 /** JSON parts as the SDK's structured content. */

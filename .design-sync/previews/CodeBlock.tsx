@@ -26,7 +26,7 @@ export function Shell() {
       <CodeBlock
         language="bash"
         code={`hearthscale serve --model qwen3-14b-q4_k_m
-# listening on 127.0.0.1:11434 · relay connected`}
+# listening on 127.0.0.1:11434, relay connected`}
       />
     </div>
   );
@@ -36,7 +36,7 @@ export function Shell() {
 export function Unlabelled() {
   return (
     <div style={frame}>
-      <CodeBlock code={`GPU  Apple M2 Pro · 32 GB
+      <CodeBlock code={`GPU  Apple M2 Pro, 32 GB
 tok/s  41.8`} />
     </div>
   );

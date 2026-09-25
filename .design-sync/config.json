@@ -12,7 +12,6 @@
   },
   "componentSrcMap": {
     "ArchiveGlyph": "src/shell-icons.tsx",
-    "ArtifactCard": "src/ArtifactCard.tsx",
     "AskCard": "src/AskCard.tsx",
     "AttachPlusGlyph": "src/shell-icons.tsx",
     "BackGlyph": "src/shell-icons.tsx",
@@ -53,6 +52,7 @@
     "EditGlyph": "src/shell-icons.tsx",
     "ExpandGlyph": "src/shell-icons.tsx",
     "EyeGlyph": "src/shell-icons.tsx",
+    "FactRow": "src/settings.tsx",
     "FileChip": "src/FileChip.tsx",
     "FolderGlyph": "src/shell-icons.tsx",
     "ForkGlyph": "src/shell-icons.tsx",
@@ -73,6 +73,7 @@
     "IntegrationsGlyph": "src/shell-icons.tsx",
     "KebabGlyph": "src/shell-icons.tsx",
     "KeyboardGlyph": "src/shell-icons.tsx",
+    "Label": "src/Typography.tsx",
     "LaptopGlyph": "src/shell-icons.tsx",
     "LevelAutoGlyph": "src/shell-icons.tsx",
     "LevelManualGlyph": "src/shell-icons.tsx",
@@ -107,7 +108,7 @@
     "ModelHeader": "src/ModelBrowser.tsx",
     "ModelStat": "src/ModelBrowser.tsx",
     "ModelTile": "src/ModelBrowser.tsx",
-    "MonoLabel": "src/Typography.tsx",
+    "Mono": "src/Typography.tsx",
     "MoonGlyph": "src/shell-icons.tsx",
     "NavHeader": "src/settings.tsx",
     "NavRow": "src/settings.tsx",
@@ -193,9 +194,6 @@
       "cardMode": "column"
     },
     "UnknownPart": {
-      "cardMode": "column"
-    },
-    "ArtifactCard": {
       "cardMode": "column"
     },
     "LiveStatus": {

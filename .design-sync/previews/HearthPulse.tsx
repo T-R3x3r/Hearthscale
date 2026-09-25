@@ -1,6 +1,6 @@
-import { HearthPulse, MonoLabel } from '@hearthscale/ui';
+import { HearthPulse, Label } from '@hearthscale/ui';
 
-const caption: React.CSSProperties = { marginTop: 10, fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--dim)', fontFamily: 'var(--font-mono)' };
+const caption: React.CSSProperties = { marginTop: 10, fontSize: 11, color: 'var(--dim)' };
 const cell: React.CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'flex-start' };
 
 /** Medley: holds one behaviour for a few seconds, then drifts into another. */
@@ -8,7 +8,7 @@ export function Default() {
   return (
     <div style={cell}>
       <HearthPulse size={30} state="thinking" />
-      <p style={caption}>Medley · the shipped default</p>
+      <p style={caption}>Medley, the shipped default</p>
     </div>
   );
 }
@@ -55,7 +55,7 @@ export function UnderTheReply() {
       </p>
       <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 16 }}>
         <HearthPulse size={15} state="thinking" />
-        <MonoLabel>4.2s</MonoLabel>
+        <Label>4.2s</Label>
       </div>
     </div>
   );

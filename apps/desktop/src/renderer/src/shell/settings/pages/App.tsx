@@ -17,6 +17,7 @@ import type {
 } from '@hearthscale/contract';
 import { isPlugin } from '@hearthscale/contract';
 import {
+  FactRow,
   InfoRow,
   LockClosedGlyph,
   PermissionLevelControl,
@@ -31,7 +32,7 @@ import {
 import { client } from '../../../platform.ts';
 import { PlatformEvents } from '../../../events.ts';
 import { factLines } from '../../EnableCard.tsx';
-import { FactRow, ToolRow } from '../Facts.tsx';
+import { ToolRow } from '../Facts.tsx';
 
 const STATE: Record<AppRecord['state'], [string, string]> = {
   enabled: ['Enabled', 'var(--ok)'],
@@ -153,7 +154,7 @@ export function AppPage({
           </span>
         }
         name={manifest.name}
-        sub={`${manifest.version}${app.dev ? ' · development link' : ''} · ${manifest.description}`}
+        sub={`Version ${manifest.version}${app.dev ? ', a development link' : ''}. ${manifest.description}`}
         action={
           canSwitch ? (
             <Toggle
@@ -254,7 +255,7 @@ export function AppPage({
               <>
                 <FactRow
                   label="Enforces"
-                  value={`files ${yesNo(environment.enforces.files)} · network ${yesNo(environment.enforces.network)} · child processes ${yesNo(environment.enforces.children)}${environment.enforces.reason ? ` · ${environment.enforces.reason}` : ''}`}
+                  value={`Files ${yesNo(environment.enforces.files)}, network ${yesNo(environment.enforces.network)}, child processes ${yesNo(environment.enforces.children)}${environment.enforces.reason ? `. ${environment.enforces.reason}` : ''}`}
                 />
                 <FactRow
                   label="Available"
@@ -373,7 +374,7 @@ export function AppPage({
                   </span>
                   <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
                     {r.promoted ? 'Read for every app' : 'Read for this app only'}
-                    {r.live ? '' : ' · the reader is not running'}
+                    {r.live ? '' : ', not running'}
                   </span>
                 </span>
                 <Toggle

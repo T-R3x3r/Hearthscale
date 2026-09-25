@@ -49,7 +49,7 @@ export function WithStats() {
         <ModelStat>1.2M downloads</ModelStat>
         <ModelStat>1.4K likes</ModelStat>
         <ModelStat>Updated 5 months ago</ModelStat>
-        <ModelStat>Gated · needs your token</ModelStat>
+        <ModelStat>Gated, needs your token</ModelStat>
       </div>
     </div>
   );

@@ -4,9 +4,8 @@
  * person enables it.
  */
 import { isPlugin, type AppRecord, type Manifest } from '@hearthscale/contract';
-import { SettingsButton, SettingsSection } from '@hearthscale/ui';
+import { FactRow, SettingsButton, SettingsSection } from '@hearthscale/ui';
 import { client } from '../platform.ts';
-import { FactRow } from './settings/Facts.tsx';
 
 const STATE: Record<AppRecord['state'], [string, string]> = {
   enabled: ['Enabled', 'var(--ok)'],

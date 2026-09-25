@@ -16,7 +16,7 @@ const chip: React.CSSProperties = {
 export function FileWrite() {
   return (
     <div className="hs-shell" style={stage}>
-      <PermissionCard label="PERMISSION · FILE WRITE" onAccept={() => {}} onDecline={() => {}}>
+      <PermissionCard label="Write a file" onAccept={() => {}} onDecline={() => {}}>
         The agent wants to write <span style={chip}>~/Documents/Quarterly/notes.md</span>.
       </PermissionCard>
     </div>
@@ -29,7 +29,7 @@ export function WithReviewAndGrant() {
   return (
     <div className="hs-shell" style={stage}>
       <PermissionCard
-        label="PERMISSION · RUN COMMAND"
+        label="Run a command"
         detail="The review sent this to you: it deletes a directory outside the session's roots."
         extra={
           <span

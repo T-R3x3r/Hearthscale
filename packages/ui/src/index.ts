@@ -4,7 +4,7 @@
  * Everything must render inside a single `<ThemeRoot>`; see README.
  */
 
-export { ThemeRoot, type ThemePreference, type ThemeRootProps } from './ThemeRoot.js';
+export { ThemeRoot, useScheme, type ThemePreference, type ThemeRootProps } from './ThemeRoot.js';
 
 export { Mark, Lockup, type MarkProps, type LockupProps } from './Logo.js';
 
@@ -22,7 +22,7 @@ export { Notice, GoldActionButton } from './Notice.js';
 
 export { Card, type CardProps } from './Card.js';
 
-export { MonoLabel, PageTitle, type MonoLabelProps, type PageTitleProps } from './Typography.js';
+export { Label, Mono, PageTitle, type PageTitleProps } from './Typography.js';
 
 export { TextField, type TextFieldProps } from './TextField.js';
 export { CodeInput, type CodeInputProps } from './CodeInput.js';
@@ -62,7 +62,6 @@ export {
 } from './Diff.js';
 export { Diagram, type DiagramProps } from './Diagram.js';
 export { Chart, type ChartProps } from './Chart.js';
-export { ArtifactCard, type ArtifactCardProps, type ArtifactKind } from './ArtifactCard.js';
 export { HearthPulse, type HearthPulseProps, type PulseVariant } from './HearthPulse.js';
 /* The shell surface: the desktop client's glass shell primitives. The
    Remix Icon glyphs (https://remixicon.com/) are its icon vocabulary; the
@@ -179,6 +178,7 @@ export {
   SettingsSelect,
   ToggleRow,
   InfoRow,
+  FactRow,
   ModeChip,
   SettingsButton,
 } from './settings.js';

@@ -90,7 +90,7 @@ export function TerminalTab({
             running.current = frame.snapshot.status === 'running';
             shell.current = frame.snapshot.shell;
             patch.current({
-              title: `${frame.snapshot.shell} · ${baseName(frame.snapshot.cwd)}`,
+              title: `${frame.snapshot.shell} in ${baseName(frame.snapshot.cwd)}`,
               term: { cwd: frame.snapshot.cwd },
             });
             grid.current?.write(frame.snapshot.history);

@@ -386,8 +386,8 @@ export function HearthPulse({
           y2="46"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="#ffd074" />
-          <stop offset="1" stopColor="#ff9d2e" />
+          <stop style={{ stopColor: 'var(--mark-hi)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--mark-lo)' }} />
         </linearGradient>
         <linearGradient
           id={`hp-h-${uid}`}
@@ -397,8 +397,8 @@ export function HearthPulse({
           y2="46"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="#fff4dd" />
-          <stop offset="1" stopColor="#ffd074" />
+          <stop style={{ stopColor: 'color-mix(in srgb, var(--mark-hi) 25%, #fff)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--mark-hi)' }} />
         </linearGradient>
       </defs>
       <g stroke={`url(#hp-g-${uid})`} strokeWidth={STROKE} strokeLinecap="round">

@@ -1,4 +1,11 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
@@ -16,6 +23,16 @@ export interface ThemeRootProps {
   palettes?: { light?: string; dark?: string };
   className?: string;
   style?: CSSProperties;
+}
+
+const SchemeContext = createContext<'light' | 'dark' | null>(null);
+
+/** The scheme the nearest `<ThemeRoot>` resolved: `system` already turned
+ *  into the one the OS shows. @category Theme */
+export function useScheme(): 'light' | 'dark' {
+  const scheme = useContext(SchemeContext);
+  if (!scheme) throw new Error('useScheme needs a <ThemeRoot> above it');
+  return scheme;
 }
 
 function systemTheme(): 'light' | 'dark' {
@@ -61,17 +78,23 @@ export function ThemeRoot({
     return () => query.removeEventListener('change', sync);
   }, [theme]);
 
+  useEffect(() => {
+    document.documentElement.style.colorScheme = resolved;
+  }, [resolved]);
+
   return (
-    <div
-      className={className ? `hs-shell ${className}` : 'hs-shell'}
-      data-theme={resolved}
-      style={style}
-    >
-      {themeCss ? <style>{`@layer hs.theme { ${themeCss} }`}</style> : null}
-      {palettes?.[resolved] ? (
-        <style>{`@layer hs.colourway { ${palettes[resolved]} }`}</style>
-      ) : null}
-      {children}
-    </div>
+    <SchemeContext.Provider value={resolved}>
+      <div
+        className={className ? `hs-shell ${className}` : 'hs-shell'}
+        data-theme={resolved}
+        style={style}
+      >
+        {themeCss ? <style>{`@layer hs.theme { ${themeCss} }`}</style> : null}
+        {palettes?.[resolved] ? (
+          <style>{`@layer hs.colourway { ${palettes[resolved]} }`}</style>
+        ) : null}
+        {children}
+      </div>
+    </SchemeContext.Provider>
   );
 }

@@ -55,8 +55,8 @@ export function SeveralSubmenus() {
             <MItem label="System" />
           </MSub>
           <MSub icon={<LaptopGlyph size={14} />} label="Model" minWidth={260}>
-            <MItem label="Qwen3 4B" sub="this device · 2.4 GB" checked />
-            <MItem label="Qwen3 30B" sub="this device · 17 GB" />
+            <MItem label="Qwen3 4B" sub="this device, 2.4 GB" checked />
+            <MItem label="Qwen3 30B" sub="this device, 17 GB" />
           </MSub>
         </MenuSurface>
       )}

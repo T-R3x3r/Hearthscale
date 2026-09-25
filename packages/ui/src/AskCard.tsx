@@ -49,16 +49,16 @@ export function AskCard({ ask, appName, onAnswer }: AskCardProps) {
   const question = ask.kind.startsWith('app:');
   const label =
     ask.kind === 'tool'
-      ? `PERMISSION · ${word.toUpperCase()}`
+      ? `Permission to ${word}`
       : ask.kind === 'root'
-        ? 'PERMISSION · FOLDER'
+        ? 'Permission for a folder'
         : ask.kind === 'sandbox.violation'
-          ? 'SANDBOX · OUTSIDE THE FENCE'
+          ? 'Outside the sandbox'
           : ask.kind === 'origin'
-            ? 'PERMISSION · SIGNED-IN SITE'
+            ? 'Permission for a signed-in site'
             : question
-              ? `${appName.toUpperCase()} · ${(facts.title ?? 'A QUESTION').toUpperCase()}`
-              : `PERMISSION · ${ask.kind.toUpperCase()}`;
+              ? `${appName} asks: ${facts.title ?? 'a question'}`
+              : `Permission for ${ask.kind}`;
   const verb =
     tool === 'read'
       ? 'read'

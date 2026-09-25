@@ -37,8 +37,8 @@ export function Mark({ width = 27, height = 21, mono = false }: MarkProps) {
       </g>
       <defs>
         <linearGradient id={id} x1="32" y1="19" x2="32" y2="46" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#ffd074" />
-          <stop offset="1" stopColor="#ff9d2e" />
+          <stop style={{ stopColor: 'var(--mark-hi)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--mark-lo)' }} />
         </linearGradient>
       </defs>
     </svg>

@@ -74,16 +74,17 @@ import { HeatmapPicture, MeshGradient, LiquidMetal } from '@hearthscale/ui/shade
 Defined on `.hs-shell` in `src/theme.css`, one set for the dark scheme and
 one for `[data-theme='light']`:
 
-| Group           | Variables                                                                          |
-| --------------- | ---------------------------------------------------------------------------------- |
-| Surfaces        | `--bg` `--glass` `--win` `--winb` `--card` `--cardb` `--line` `--sline` `--barbg`  |
-| Text            | `--text` `--mut` `--dim` `--capt`                                                  |
-| States          | `--hov` `--act` `--btnhov` `--selection` `--selection-ink` `--ok` `--warn` `--bad` |
-| Accent          | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-shadow`    |
-| Bubbles         | `--bubu` `--bubut` `--buba` `--bubat`                                              |
-| Shape and depth | `--r-ctl` `--r-row` `--r-mark` `--r-card` `--r-round` `--r-xs` `--bw` `--shadow-*` |
-| Type            | `--fs-*` `--fw-*` `--font-app` `--font-mono` `--font-brand`                        |
-| Chat and glass  | `--chat-size` `--chat-lh` `--gs` (set inline by the desktop)                       |
+| Group           | Variables                                                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Surfaces        | `--bg` `--glass` `--win` `--winb` `--card` `--cardb` `--line` `--sline` `--barbg`                                       |
+| Text            | `--text` `--mut` `--dim` `--capt`                                                                                       |
+| States          | `--hov` `--act` `--btnhov` `--selection` `--selection-ink` `--ok` `--warn` `--bad`                                      |
+| Accent          | `--accent` `--accent-ink` `--accent-grad` `--accent-grad-off` `--accent-shadow` `--accent-glow` `--mark-hi` `--mark-lo` |
+| Bubbles         | `--bubu` `--bubut` `--buba` `--bubat`                                                                                   |
+| Shape and depth | `--r-ctl` `--r-row` `--r-mark` `--r-card` `--r-round` `--r-xs` `--r-scroll` `--bw` `--shadow-*`                         |
+| Space           | `--pad-*` `--gap-*` `--h-ctl*` `--icon-ctl-*` `--scroll-size`                                                           |
+| Type            | `--fs-*` `--fw-*` `--lh-body` `--font-app` `--font-mono` `--font-brand`                                                 |
+| Chat and glass  | `--chat-size` `--chat-lh` `--gs` (set inline by the desktop)                                                            |
 
 The full list with every value is the token section of
 `.design-sync/conventions.md`.
@@ -98,11 +99,13 @@ whose styling branches on an enum prop mirror it as a `data-*` attribute.
 | ThemeRoot                 | `hs-shell`                               | `data-theme="light" \| "dark"` |
 | Mark / Lockup             | `hs-mark` / `hs-lockup`                  |                                |
 | Button                    | `hs-button`                              | `data-variant`, `data-size`    |
-| IconButton                | `hs-icon-button`                         | `data-variant`, `data-size`    |
+| IconButton                | `hs-icon-button`                         | `data-size`                    |
 | Notice / GoldActionButton | `hs-notice` / `hs-gold-action-button`    |                                |
-| Card                      | `hs-card`                                | `data-tone`                    |
-| MonoLabel / PageTitle     | `hs-mono-label` / `hs-page-title`        |                                |
-| TextField                 | `hs-text-field`                          | `data-variant`                 |
+| Card                      | `hs-card`                                | `data-variant`                 |
+| Label / Mono              | `hs-label` / `hs-mono`                   |                                |
+| PageTitle                 | `hs-page-title`, lead `hs-page-lead`     | `data-hero`                    |
+| FactRow                   | `hs-fact-row`                            |                                |
+| TextField                 | `hs-text-field`                          |                                |
 | Toggle                    | `hs-tog`                                 |                                |
 | Modal                     | `hs-modal`, backdrop `hs-modal-backdrop` |                                |
 | PermissionCard            | `hs-permission-card`                     |                                |

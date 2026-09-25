@@ -7,10 +7,9 @@ export interface ShellConfirmProps {
   body: ReactNode;
   /** The action's label, in the imperative: "Regenerate", "Delete 3 sessions". */
   action: string;
-  /** The action's look: the danger ink where the action destroys
-   *  something, the gold button where it installs or buys, and the text
-   *  ink otherwise. */
-  tone?: 'danger' | 'gold' | 'plain';
+  /** The action's look: `danger` where the action destroys something,
+   *  `primary` where it installs or buys, `secondary` otherwise. */
+  tone?: 'danger' | 'primary' | 'secondary';
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -24,16 +23,6 @@ export function ShellConfirm({
   onConfirm,
   onCancel,
 }: ShellConfirmProps) {
-  const button = (label: string, onClick: () => void, strong: boolean) => (
-    <span
-      className={`hs-glassbtn hs-confirm-button ${strong ? 'hs-confirm-action' : 'hs-hovink hs-confirm-cancel'}`}
-      onClick={onClick}
-      data-danger={strong && tone === 'danger' ? 'true' : 'false'}
-      data-strong={strong ? 'true' : 'false'}
-    >
-      {label}
-    </span>
-  );
   return (
     <div
       className="hs-confirm"
@@ -46,14 +35,12 @@ export function ShellConfirm({
         <span className="hs-confirm-title">{title}</span>
         <span className="hs-confirm-body">{body}</span>
         <div className="hs-confirm-footer">
-          {button('Cancel', onCancel, false)}
-          {tone === 'gold' ? (
-            <Button variant="gold" size="sm" onClick={onConfirm}>
-              {action}
-            </Button>
-          ) : (
-            button(action, onConfirm, true)
-          )}
+          <Button className="hs-confirm-cancel" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button className="hs-confirm-action" variant={tone} onClick={onConfirm}>
+            {action}
+          </Button>
         </div>
       </div>
     </div>

@@ -85,6 +85,7 @@
   --accent-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
     0 2px 8px rgba(255, 94, 46, 0.35);
+  --accent-glow: 0 12px 32px rgba(255, 94, 46, 0.3);
   --accent-ink: #230d06;
   --mark-hi: #fc9f83;
   --mark-lo: #ff3b00;

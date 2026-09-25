@@ -3,6 +3,10 @@
  * the colour-blob layer, with the solid inner window floating on it. Owns
  * the app-level state (apps, sessions, selection, menus, the draft per
  * session) and the one event stream every part feeds from.
+ *
+ * `.hs-shell-frame` has exactly two in-flow children, the title bar and the
+ * frame body. Every other layer is absolute or fixed, or lives inside the
+ * inner window, so nothing can push the layout down.
  */
 import {
   useCallback,
@@ -27,38 +31,36 @@ import {
   anchorFrom,
   ArchiveGlyph,
   AskCard,
+  Button,
+  Card,
   Chat,
-  SubagentStrip,
   ChevronDownGlyph,
   ContextMeter,
+  DocGlyph,
+  FolderGlyph,
+  ForkGlyph,
   HarnessView,
   LaptopGlyph,
+  MDivider,
   MenuSurface,
-  PANEL_DEFAULT,
-  Panel,
-  PanelOpenGlyph,
-  PanelClosedGlyph,
   MItem,
   MSection,
-  MDivider,
+  Panel,
+  PANEL_DEFAULT,
+  PanelClosedGlyph,
+  PanelOpenGlyph,
   PencilGlyph,
   PinGlyph,
-  FolderGlyph,
-  DocGlyph,
-  ForkGlyph,
   ProjectGlyph,
-  ShellTextSheet,
   RestartGlyph,
   ShellConfirm,
+  ShellTextSheet,
   SideNarrowGlyph,
   SideWideGlyph,
+  SubagentStrip,
   SuggestionChip,
   Tip,
-  ViewFrame,
-  type ViewSource,
-  type ViewTarget,
   TrashGlyph,
-  UiIcon,
   type AppPanel,
   type ChatSource,
   type ComposerAttachment,
@@ -66,6 +68,11 @@ import {
   type PanelSource,
   type PanelState,
   type PanelTab,
+  type ViewSource,
+  type ViewTarget,
+  UiIcon,
+  useScheme,
+  ViewFrame,
 } from '@hearthscale/ui';
 import { useAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
@@ -619,6 +626,7 @@ export function Shell() {
   const patchMem = (patch: SessionMemory) =>
     setMemory((m) => ({ ...m, [memKey]: { ...(m[memKey] ?? {}), ...patch } }));
   const { prefs } = useAppearance();
+  const scheme = useScheme();
 
   // An attachment is uploaded as soon as it is picked, into the session
   // the composer belongs to; a new chat creates its session for it.
@@ -1160,9 +1168,9 @@ export function Shell() {
         openViewTabRef.current(target);
         return 'panel';
       },
-      theme: prefs.scheme === 'dark' ? 'dark' : 'light',
+      theme: scheme,
     }),
-    [prefs.scheme],
+    [scheme],
   );
   viewsRef.current = views;
   const source = useMemo<ChatSource>(
@@ -1217,25 +1225,6 @@ export function Shell() {
             else openSettings();
           }}
         />
-
-        {daemon?.kind === 'stopped' && (
-          <div className="hs-daemon-bar" role="alert">
-            <span className="hs-daemon-bar-text">{daemon.reason}</span>
-            <span
-              className="hs-glassbtn hs-hovink hs-inktext hs-daemon-bar-action"
-              onClick={() => {
-                if (restarting) return;
-                setRestarting(true);
-                void window.hearthscale.platform
-                  .restartDaemon()
-                  .finally(() => setRestarting(false));
-              }}
-            >
-              <RestartGlyph size={14} />
-              {restarting ? 'Restarting…' : 'Restart'}
-            </span>
-          </div>
-        )}
 
         <div className="hs-frame-body">
           <div className="hs-side">
@@ -1336,6 +1325,26 @@ export function Shell() {
           <PlatformEvents.Provider value={subscribeTurn}>
             <div className="hs-window-wrap">
               <div className="hs-window">
+                {daemon?.kind === 'stopped' && (
+                  <div className="hs-window-notice" role="alert">
+                    <Card variant="gate">
+                      <span className="hs-window-notice-text">{daemon.reason}</span>
+                      <Button
+                        variant="primary"
+                        icon={<RestartGlyph size={14} />}
+                        disabled={restarting}
+                        onClick={() => {
+                          setRestarting(true);
+                          void window.hearthscale.platform
+                            .restartDaemon()
+                            .finally(() => setRestarting(false));
+                        }}
+                      >
+                        {restarting ? 'Restarting…' : 'Restart'}
+                      </Button>
+                    </Card>
+                  </div>
+                )}
                 {docs ? (
                   <DocsView
                     manifest={manifest}
@@ -1471,13 +1480,13 @@ export function Shell() {
                               const name = apps.find((a) => a.id === owner)?.manifest.name ?? owner;
                               const child = children.find((s) => s.id === ask.session);
                               const where = child
-                                ? `child ${child.agent} · ${child.title}`
+                                ? `${child.title}, a helper of ${child.agent}`
                                 : sessions.find((s) => s.id === ask.session)?.title;
                               return (
                                 <div key={ask.id}>
                                   <span className="hs-card-app">
                                     {name}
-                                    {where ? ` · ${where}` : ''}
+                                    {where ? `, ${where}` : ''}
                                   </span>
                                   <AskCard
                                     ask={ask}

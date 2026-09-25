@@ -7,11 +7,6 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
   labelNote?: string;
   /** Muted line under the field for format or consequence. */
   hint?: ReactNode;
-  /**
-   * `code` is the pairing-code treatment: mono, 19px, wide tracking, uppercase.
-   * Use it only for short machine-issued strings the user retypes.
-   */
-  appearance?: 'default' | 'code';
 }
 
 /**
@@ -21,38 +16,20 @@ export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElemen
  * every click, and the product never does that on an input.
  * @category Forms
  */
-export function TextField({
-  label,
-  labelNote,
-  hint,
-  appearance = 'default',
-  id,
-  className,
-  style,
-  ...rest
-}: TextFieldProps) {
+export function TextField({ label, labelNote, hint, id, className, ...rest }: TextFieldProps) {
   const generated = useId();
   const inputId = id ?? generated;
   return (
-    <div className="hs-text-field" data-variant={appearance}>
-      <label htmlFor={inputId} className="mb-2 block text-[13.5px] font-medium">
-        {label} {labelNote && <span className="hs-field-note font-normal">{labelNote}</span>}
+    <div className="hs-text-field">
+      <label htmlFor={inputId} className="hs-field-label">
+        {label} {labelNote && <span className="hs-field-note">{labelNote}</span>}
       </label>
       <input
         {...rest}
         id={inputId}
-        className={[
-          'hs-field-input w-full rounded-(--r-row) border outline-none',
-          appearance === 'code'
-            ? 'px-3.5 py-3 font-mono text-[19px] tracking-[0.2em] uppercase'
-            : 'px-3.5 py-[11px] text-sm',
-          className ?? '',
-        ]
-          .filter(Boolean)
-          .join(' ')}
-        style={style}
+        className={className ? `hs-field-input ${className}` : 'hs-field-input'}
       />
-      {hint && <p className="hs-field-hint mt-2 mb-0 text-[12.5px]">{hint}</p>}
+      {hint && <p className="hs-field-hint">{hint}</p>}
     </div>
   );
 }

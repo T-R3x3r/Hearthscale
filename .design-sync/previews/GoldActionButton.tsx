@@ -1,6 +1,6 @@
-import { GoldActionButton, Notice, MonoLabel } from '@hearthscale/ui';
+import { GoldActionButton, Notice, Label } from '@hearthscale/ui';
 
-/** The remedy inside a notice: the gradient treatment for an action inside body copy. */
+/** The remedy inside a notice: an action inside body copy, set as a link. */
 export function InNotice() {
   return (
     <Notice>
@@ -13,7 +13,7 @@ export function InNotice() {
 export function AfterAFailedTurn() {
   return (
     <Notice>
-      <MonoLabel>Timed out</MonoLabel>
+      <Label>Timed out</Label>
       The model could not finish this response.
       <GoldActionButton onClick={() => {}}>Use prompt again</GoldActionButton>
     </Notice>

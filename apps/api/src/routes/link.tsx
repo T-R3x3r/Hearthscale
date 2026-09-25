@@ -132,7 +132,7 @@ linkRouter.get('/link/:id', async (req, res) => {
         connecting still asks for approval on the device itself.
       </>,
       <form method="post" action={`/api/link/${encodeURIComponent(req.params.id)}/approve`}>
-        <Button variant="gold" size="lg" type="submit">
+        <Button variant="primary" size="lg" type="submit">
           Link device
         </Button>
       </form>,

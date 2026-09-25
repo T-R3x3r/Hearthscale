@@ -17,7 +17,7 @@ export function Values() {
     <div className="hs-shell" style={stage}>
       <InfoRow title="Version" value="0.4.1" />
       <InfoRow title="Data folder" value={'C:\\Users\\simon\\AppData\\Roaming\\Hearthscale'} />
-      <InfoRow title="Engine" value="llama.cpp · CUDA" />
+      <InfoRow title="Engine" value="llama.cpp, CUDA" />
     </div>
   );
 }

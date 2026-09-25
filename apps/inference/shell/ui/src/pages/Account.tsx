@@ -5,7 +5,7 @@
  * is the engine's, not the app's.
  */
 import { useEffect, useState } from 'react';
-import { HearthPulse, InfoRow, MonoLabel, SettingsButton, SettingsSection } from '@hearthscale/ui';
+import { HearthPulse, InfoRow, Mono, SettingsButton, SettingsSection } from '@hearthscale/ui';
 import { get, post } from '../daemon.ts';
 import { shortKey, type Account, type DirectoryDevice } from '../types.ts';
 
@@ -84,7 +84,7 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
               <InfoRow
                 key={d.endpointId}
                 title={d.name}
-                value={<MonoLabel size={10.5}>{shortKey(d.endpointId)}</MonoLabel>}
+                value={<Mono>{shortKey(d.endpointId)}</Mono>}
               />
             ))}
         </>
