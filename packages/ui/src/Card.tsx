@@ -22,11 +22,7 @@ export function Card({ children, tone = 'panel', className, style }: CardProps) 
   return (
     <div
       data-tone={tone}
-      className={[
-        'hs-card',
-        'overflow-hidden rounded-(--r-card) border px-5 py-4',
-        className ?? '',
-      ]
+      className={['hs-card', 'overflow-hidden rounded-(--r-card) border px-5 py-4', className ?? '']
         .filter(Boolean)
         .join(' ')}
       style={style}

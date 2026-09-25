@@ -1,0 +1,18 @@
+# @hearthscale/app
+
+The types an app imports: what `backend.js` exports (`Backend`), what its
+tool bodies and `invoke` handlers receive (`AppContext`, `ToolRun`), and
+what `ui.js`'s default export is called with (`RealmClient`). The package
+carries no runtime: the app host serves `require('@hearthscale/app')` from
+itself, so a bundle with the package marked external ships nothing of the
+platform.
+
+`app.schema.json` is written by `pnpm --filter @hearthscale/app build` from
+the manifest parser in `@hearthscale/contract`; it is never edited by hand.
+
+## Traps
+
+- The channel carries JSON only. Bytes cross as base64 inside the host;
+  the context's `assets` and `net` methods hide that, but a tool body
+  that returns a `Uint8Array` returns nothing useful: publish it as an
+  asset and answer the id.

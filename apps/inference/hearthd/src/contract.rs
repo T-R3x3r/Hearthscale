@@ -172,6 +172,8 @@ pub struct CatalogModel {
     pub params: Option<u64>,
     pub max_context_length: Option<u32>,
     pub planned_context_length: Option<u32>,
+    pub context_tokens: Option<u32>,
+    pub slots: Option<u32>,
     pub capabilities: CatalogCapabilities,
     pub location: String,
     pub provider: String,

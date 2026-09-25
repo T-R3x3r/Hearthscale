@@ -1,49 +1,48 @@
 ---
-title: Interface API
-description: The AppClient an app's ui.js receives.
+title: The session API client
+description: The typed client of the daemon's HTTP API, for a surface of your own.
 ---
 
-The default export of `ui.js` receives an `AppClient`. It is the page's only way to reach its backend, its data and Hearthscale's window. The type is exported by `@hearthscale/app`; its source is `packages/app-sdk/src/client.ts`.
+The desktop, the CLI and every other surface reach the daemon through `@hearthscale/client`: one method per route of the session API, and an event iterator with the resync rule built in. Use it to drive a running daemon from a script or a program of your own. Its source is `packages/client/src/client.ts` in your checkout.
+
+A surface is a window on the person's whole authority: it sees every app, every conversation and every card, and it answers cards. Guard the token as you would guard the person's own session.
+
+## Attach
+
+A surface registers one attachment with the daemon's bootstrap token, which the keychain holds for the data root under the service `hearthscale-platform (<data root>)`. The discovery file `hearthp.json` in the data root names the daemon's port and instance.
 
 ```typescript
-import type { AppClient } from '@hearthscale/app';
+import { connect, hello, register } from '@hearthscale/client';
 
-export default function activate(client: AppClient) {
-  client.view((element) => {
-    element.textContent = 'Hello from ' + client.app.name;
-  });
-}
+const url = 'http://127.0.0.1:' + discovery.port;
+if ((await hello(url)).instanceId !== discovery.instanceId) throw new Error('another daemon');
+const registered = await register(url, bootstrapToken, { commands: false });
+const client = connect({ url, token: registered.token });
 ```
 
-## Surfaces
+`register` proves the daemon holds the same bootstrap token before it sends anything, and answers the attachment's token. `commands: true` offers the attachment as an executor for surface commands, which a window with a browser does and a script does not. `client.detach(registered.surface.id)` ends the attachment; an attachment with no open event stream is dropped after a while.
 
-| Member                                     | What it does                                                                                                                         |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `client.app`                               | `{ id, name, version }`.                                                                                                             |
-| `client.view(renderer)`                    | Draws the `own` main view. Answers a function that unregisters it.                                                                   |
-| `client.panel(id, renderer)`               | Draws a panel declared in `contributes.panels`.                                                                                      |
-| `client.slot(listener)`                    | Hears the current slot at once, and again when it changes without a new surface: a panel opening beside the main view sets `beside`. |
-| `client.panels.open({ id, key?, title? })` | Opens a panel as a tab in the app's window. A `many` panel opens once per key; an open key is focused.                               |
-| `client.panels.close({ id, key? })`        | Closes it.                                                                                                                           |
+`apps/landing/scripts/seed-demo.ts` in the checkout is a complete example: it attaches, archives the sessions of an app, and runs new conversations to their end.
 
-A renderer is `(element, slot) => cleanup`. `slot` is `{ kind: 'main' | 'panel', id?, key?, beside? }`. The cleanup function runs before the web view draws another surface.
+## Events
 
-## Backend and data
+`client.events(after, signal)` iterates the daemon's events from a sequence number, reconnecting on its own. A turn's entries arrive as `{ type: 'entry', entry }`; text streams as `text.delta`; the rest name what changed: `session.changed`, `app.changed`, `ask.changed`, `job.progress`, `market.install` and more. Start at `(await client.hello()).seq` for what happens from now on.
 
-| Member                                       | What it does                                                                                        |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `client.call(name, body?)`                   | Calls the backend's `ctx.call` handler and answers its value. Rejects with its error message.       |
-| `client.events(type, listener)`              | Hears the backend's `ctx.events.emit` events of a type, or all with `'*'`. Answers a stop function. |
-| `client.session(id).entries()`               | The entries of one of the app's own conversations.                                                  |
-| `client.storage.remote.get(key)`             | A value from the app's store, shared with `ctx.store`. `null` when it was never set.                |
-| `client.storage.remote.set(key, value)`      | Stores it.                                                                                          |
-| `client.storage.get(key)`, `set(key, value)` | This web view's own storage, not shared with the backend. Synchronous.                              |
+## Groups
 
-## Leaving the page
+| Group                                                        | What it reaches                                                                                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions`                                                   | Create, list, get, entries, post a message or an interrupt, move the leaf, patch, delete, fork, compact, pin, the harness view. |
+| `projects`, `memory`                                         | Projects and their folders; the memory stores.                                                                                  |
+| `asks`, `grants`, `levels`                                   | The open cards and their answers; every grant; the permission levels.                                                           |
+| `apps`, `market`                                             | Installed apps and their state, enable and disable, dev links; the catalogue and installs.                                      |
+| `connectors`, `capabilities`                                 | Connectors, their tools and attachments; the bus, as an app's agent sees it.                                                    |
+| `models`, `providers`, `jobs`                                | Cards, roles and completions; providers; jobs.                                                                                  |
+| `assets`, `fs`, `vcs`, `terminals`                           | Assets; the files, repositories and terminals a window's panel reads.                                                           |
+| `skills`, `readers`, `account`, `sandbox`, `tokens`, `views` | The rest of the surface's routes.                                                                                               |
 
-| Member                     | What it does                                                |
-| -------------------------- | ----------------------------------------------------------- |
-| `client.open({ url })`     | Opens an `http` or `https` address in the person's browser. |
-| `client.open({ session })` | Opens a conversation in Hearthscale.                        |
+Every method answers the route's JSON or throws a `ClientError` with the daemon's error code, message and status.
 
-The page cannot navigate away or open windows of its own. See [what a page may load](/docs/developers/apps/ui#what-a-page-may-load).
+## What a page gets instead
+
+An app's page never holds a surface token. It receives the realm's client, a narrower bridge served by the desktop; see [the realm bridge](/docs/developers/reference/bridge).

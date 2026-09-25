@@ -1006,6 +1006,13 @@ impl AppState {
                         })
                     })
                     .filter(|context| *context > 0);
+                // The window one request gets: the loaded pool over its
+                // slots while resident, the planned per-slot window before.
+                let context_tokens = instance
+                    .as_ref()
+                    .map(|i| i.context_length / streams)
+                    .filter(|context| *context > 0)
+                    .or(planned_context_length);
                 CatalogModel {
                     id: m.id.clone(),
                     name: m.name.clone(),
@@ -1018,6 +1025,8 @@ impl AppState {
                     params: m.params,
                     max_context_length: m.max_context_length,
                     planned_context_length,
+                    context_tokens,
+                    slots: Some(streams),
                     capabilities: CatalogCapabilities {
                         tasks: {
                             let mut tasks = m.capabilities.tasks.clone();

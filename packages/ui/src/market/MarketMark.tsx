@@ -37,12 +37,9 @@ export function MarketMark({ entry, size }: { entry: MarketEntry; size: number }
 export function pictureOf(entry: MarketEntry): { brand: Brand | null; icon: Schemed | null } {
   const brand =
     entry.kind === 'connector'
-      ? brandOfService(
-          entry.id,
-          entry.config.transport.kind === 'http' ? entry.config.transport.url : undefined,
-        )
+      ? brandOfService(entry.id, 'http' in entry ? entry.http.url : undefined)
       : null;
-  const icon = entry.kind === 'connector' ? null : drawable(entry.icon);
+  const icon = entry.icon ? drawable(entry.icon) : null;
   return { brand, icon };
 }
 

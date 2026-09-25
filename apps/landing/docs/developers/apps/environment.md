@@ -1,0 +1,50 @@
+---
+title: Environments
+description: Where a backend runs, what its environment enforces, services, network, and what an app cannot be.
+---
+
+A backend runs in an environment: a boundary Hearthscale enforces around the app's code. The manifest declares the kind; the platform states what the kind enforces on this computer, and an app whose manifest relies on more than the environment enforces is unavailable with the reason.
+
+## The kinds
+
+| Kind      | What it is                                                                                                                   |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `process` | A process of its own on this computer, inside the sandbox fence, reaching the app's mounts and the hosts the manifest names. |
+| `vm`      | A virtual machine of its own. The kind is named so a manifest can ask for it; no release runs it yet.                        |
+
+Every release runs `process`. An app that declares `vm` is unavailable until a platform provides it.
+
+## What the environment enforces
+
+`hearthscale doctor` and the app's settings page report what the environment enforces on this computer:
+
+```text
+environment process · files true · network true · children true · listen false
+```
+
+| Enforcement | Meaning                                                                                       |
+| ----------- | --------------------------------------------------------------------------------------------- |
+| `files`     | The backend reads and writes only its mounts.                                                 |
+| `network`   | The backend reaches only the hosts in `environment.network`, through the platform's relay.    |
+| `children`  | A program the backend runs stays inside the same fence.                                       |
+| `listen`    | The backend may open a listening port. No release enforces it, so no manifest may rely on it. |
+
+On Windows the fence is a dedicated sandbox account with filesystem rules and a network fence, provisioned by one elevated step at install; on macOS and Linux it is the operating system's sandbox. A computer where the fence is not set up runs backends unfenced, and the settings page says so.
+
+## Network
+
+`environment.network` lists the hosts the backend may reach. `ctx.net.fetch` and `ctx.net.connect` go through the platform's relay, which refuses any other host; a program the backend runs in the sandbox is fenced to the same list. A backend with no `network` reaches nothing, and `ctx.net` is absent. Declare a host as `api.example.com`, `*.example.com` for a domain and its subdomains, or `example.com:8443` for one port.
+
+## Services
+
+`lifetime: "service"` keeps the backend running with no window open and no call in flight: for a watcher, a scheduler, or anything that acts on its own clock. A service starts when the app is enabled and stops only when it is disabled, quarantined for crashing, or the daemon shuts down. Without it, a backend stops after a minute idle and starts again on the next need.
+
+## Running programs
+
+With `exec` in `uses`, `ctx.exec.run(argv, cwd)` runs a program inside a mount, in the sandbox, and answers a run with `wait()`, `cancel()` and its output. The program sees the mounts and the network the backend sees.
+
+## What an app cannot be
+
+- **A server.** No release enforces `listen`, so a backend cannot open a port other programs connect to.
+- **A native binary.** A backend is JavaScript on the platform's own Node; a manifest cannot name a program to install.
+- **A way around the person.** A backend never receives a token, a credential or a path outside its mounts; it asks through `ctx.roots.request` and `ctx.ask`, and the platform decides.

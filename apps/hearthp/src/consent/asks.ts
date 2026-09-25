@@ -1,0 +1,280 @@
+/**
+ * Asks: the cards a turn raises, durable in the session log. `ask.opened`
+ * is fsynced before a card is shown; an answer is one fsync of
+ * `ask.closed` with the option and the grant the core computed, and the
+ * grant is applied before the call resumes. First answer wins strictly.
+ * The deadline is absolute and survives a restart; an ask raised while no
+ * window is attached parks with no deadline. An abort closes the ask.
+ */
+import { randomUUID } from 'node:crypto';
+import type {
+  Ask,
+  AskAnswer,
+  AskFacts,
+  AskKind,
+  AskOption,
+  Entry,
+  Grant,
+  Origin,
+  PrincipalRef,
+} from '@hearthscale/contract';
+import type { AuthorityLog } from '../authority/log.ts';
+import type { GrantStore } from '../authority/grants.ts';
+import type { EventBus } from '../session/bus.ts';
+import type { SessionStore } from '../session/store/store.ts';
+
+/** How long an open card waits before it expires. */
+const ASK_DEADLINE_MS = 10 * 60_000;
+
+export interface AskResolution {
+  ask: string;
+  allow: boolean;
+  outcome: 'answered' | 'expired' | 'closed' | 'covered';
+  option?: string;
+  grant?: Grant;
+  answeredBy?: PrincipalRef;
+}
+
+interface OpenAsk {
+  ask: Ask;
+  origin: Origin;
+  timer: NodeJS.Timeout | null;
+  resolve: (resolution: AskResolution) => void;
+}
+
+export interface AsksOptions {
+  store: SessionStore;
+  grants: GrantStore;
+  authority: AuthorityLog;
+  bus: EventBus;
+  /** How many attachments can draw a card now. */
+  windows(): number;
+}
+
+export interface OpenAskInput {
+  session: string;
+  /** The root of the session's tree, for a child's card. */
+  authoritySession: string;
+  turn: string;
+  callId: string;
+  kind: AskKind;
+  principal: PrincipalRef;
+  chain: PrincipalRef[];
+  facts: AskFacts;
+  options: AskOption[];
+  origin: Origin;
+  signal: AbortSignal;
+}
+
+export class Asks {
+  private readonly open = new Map<string, OpenAsk>();
+
+  constructor(private readonly options: AsksOptions) {}
+
+  list(): Ask[] {
+    return [...this.open.values()].map((o) => o.ask);
+  }
+
+  private emit(entry: Entry): void {
+    this.options.bus.emit({ type: 'entry', entry });
+  }
+
+  /** Opens a durable ask and parks the caller on its answer. */
+  async ask(input: OpenAskInput): Promise<AskResolution> {
+    const now = Date.now();
+    const parked = this.options.windows() === 0;
+    const ask: Ask = {
+      id: randomUUID(),
+      kind: input.kind,
+      principal: input.principal,
+      chain: input.chain,
+      session: input.session,
+      authoritySession: input.authoritySession,
+      turn: input.turn,
+      callId: input.callId,
+      facts: input.facts,
+      options: input.options,
+      openedAt: new Date(now).toISOString(),
+      ...(!parked && { deadline: new Date(now + ASK_DEADLINE_MS).toISOString() }),
+    };
+    this.emit(
+      await this.options.store.append(
+        input.session,
+        { type: 'ask.opened', ask },
+        { by: { kind: 'core' }, origin: input.origin, fsync: true },
+      ),
+    );
+    this.options.bus.emit({ type: 'session.changed', session: input.session });
+    if (parked) {
+      // With no window attached the card waits; the notice reaches the
+      // next window that attaches and names the conversation.
+      const title = this.options.store.summary(input.session)?.title ?? 'a conversation';
+      this.options.bus.emit({
+        type: 'notify',
+        app: input.principal.kind === 'app' ? input.principal.id : '',
+        title: 'Waiting for your answer',
+        body: `${title} needs a permission before it can go on.`,
+        session: input.session,
+      });
+    }
+    return this.wait(ask, input.origin, input.signal);
+  }
+
+  /** Opens an ask that belongs to no session: a surface's own click on a
+   *  file or a folder outside every root. It lives in memory only, so a
+   *  restart drops it, and windows learn of it through `ask.changed`. */
+  askOutside(
+    input: Omit<
+      OpenAskInput,
+      'session' | 'authoritySession' | 'turn' | 'callId' | 'origin' | 'signal'
+    >,
+  ): Promise<AskResolution> {
+    const now = Date.now();
+    const ask: Ask = {
+      id: randomUUID(),
+      kind: input.kind,
+      principal: input.principal,
+      chain: input.chain,
+      facts: input.facts,
+      options: input.options,
+      openedAt: new Date(now).toISOString(),
+      deadline: new Date(now + ASK_DEADLINE_MS).toISOString(),
+    };
+    this.options.bus.emit({ type: 'ask.changed' });
+    return this.wait(ask, 'user', new AbortController().signal);
+  }
+
+  /** Registers an ask the log holds open after a restart and parks the
+   *  caller on it; a deadline already past expires it at once. */
+  restore(ask: Ask, origin: Origin, signal: AbortSignal): Promise<AskResolution> {
+    return this.wait(ask, origin, signal);
+  }
+
+  private wait(ask: Ask, origin: Origin, signal: AbortSignal): Promise<AskResolution> {
+    return new Promise<AskResolution>((resolve) => {
+      const remaining = ask.deadline ? Date.parse(ask.deadline) - Date.now() : null;
+      const timer =
+        remaining === null
+          ? null
+          : setTimeout(
+              () => void this.close(ask.id, { ask: ask.id, allow: false, outcome: 'expired' }),
+              Math.max(0, remaining),
+            );
+      this.open.set(ask.id, { ask, origin, timer, resolve });
+      signal.addEventListener(
+        'abort',
+        () => void this.close(ask.id, { ask: ask.id, allow: false, outcome: 'closed' }),
+        { once: true },
+      );
+    });
+  }
+
+  /** A surface's answer; false when no such ask is open. The grant the
+   *  chosen option carries is recorded before the parked call resumes. */
+  async answer(id: string, answer: AskAnswer, by: PrincipalRef): Promise<boolean> {
+    const held = this.open.get(id);
+    if (!held) return false;
+    const option = answer.allow ? held.ask.options.find((o) => o.id === answer.option) : undefined;
+    if (answer.allow && !option) return false;
+    // The map entry goes first, so a second answer arriving while the
+    // grant is written finds nothing.
+    this.open.delete(id);
+    if (held.timer) clearTimeout(held.timer);
+    let grant: Grant | undefined;
+    if (option?.grant) {
+      grant = {
+        principal: option.grant.principal,
+        right: option.grant.right,
+        subject: option.grant.subject,
+        label: option.label,
+        createdAt: new Date().toISOString(),
+        ...(option.grant.pin && { pin: option.grant.pin }),
+        // A session grant belongs to the tree: a child's card grants the
+        // root, so the siblings and the root itself are covered.
+        ...(option.grant.scope === 'session' &&
+          held.ask.session && { session: held.ask.authoritySession ?? held.ask.session }),
+      };
+      if (await this.options.grants.add(grant)) {
+        await this.options.authority.append(by, { type: 'grant.added', grant });
+        this.options.bus.emit({ type: 'grant.changed' });
+        await this.coverBy(grant);
+      }
+    }
+    await this.options.authority.append(by, {
+      type: 'ask.answered',
+      ask: id,
+      kind: held.ask.kind,
+      option: option?.id ?? 'no',
+      allow: answer.allow,
+    });
+    await this.finish(held, {
+      ask: id,
+      allow: answer.allow,
+      outcome: 'answered',
+      ...(option && { option: option.id }),
+      ...(grant && { grant }),
+      answeredBy: by,
+    });
+    return true;
+  }
+
+  /** Closes every open ask a grant now covers, with the grant as its
+   *  answer, so the parked calls resume: an ask is covered when one of
+   *  its options would grant a right the principal now holds for the
+   *  ask's tree. */
+  async coverBy(grant: Grant): Promise<void> {
+    for (const held of [...this.open.values()]) {
+      const covered = held.ask.options.some(
+        (o) =>
+          o.grant &&
+          this.options.grants.covers(
+            o.grant.principal,
+            o.grant.right,
+            o.grant.subject,
+            held.ask.authoritySession,
+          ),
+      );
+      if (!covered) continue;
+      this.open.delete(held.ask.id);
+      if (held.timer) clearTimeout(held.timer);
+      await this.finish(held, { ask: held.ask.id, allow: true, outcome: 'covered', grant });
+    }
+  }
+
+  private async close(id: string, resolution: AskResolution): Promise<void> {
+    const held = this.open.get(id);
+    if (!held) return;
+    this.open.delete(id);
+    if (held.timer) clearTimeout(held.timer);
+    await this.finish(held, resolution);
+  }
+
+  private async finish(held: OpenAsk, resolution: AskResolution): Promise<void> {
+    const session = held.ask.session;
+    if (!session) {
+      this.options.bus.emit({ type: 'ask.changed' });
+      held.resolve(resolution);
+      return;
+    }
+    try {
+      this.emit(
+        await this.options.store.append(
+          session,
+          {
+            type: 'ask.closed',
+            ask: held.ask.id,
+            outcome: resolution.outcome,
+            ...(resolution.answeredBy && { answeredBy: resolution.answeredBy }),
+            ...(resolution.option && { option: resolution.option }),
+            allow: resolution.allow,
+            ...(resolution.grant && { grant: resolution.grant }),
+          },
+          { by: resolution.answeredBy ?? { kind: 'core' }, origin: held.origin, fsync: true },
+        ),
+      );
+    } finally {
+      this.options.bus.emit({ type: 'session.changed', session });
+      held.resolve(resolution);
+    }
+  }
+}

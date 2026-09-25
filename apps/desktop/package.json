@@ -6,7 +6,7 @@
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {
-    "dev": "install-electron && pnpm --filter @hearthscale/ui build && pnpm --filter @hearthscale/schedules-ui build && node ../../tools/release/link-resources.mjs && electron-vite dev",
+    "dev": "install-electron && pnpm --filter @hearthscale/ui build && pnpm --filter hearthp build && node ../../tools/release/link-resources.mjs && electron-vite dev",
     "build": "electron-vite build",
     "package": "node ../../tools/release/package.mjs",
     "start": "electron-vite preview",
@@ -63,36 +63,10 @@
       {
         "from": "resources/inference",
         "to": "inference"
-      },
-      {
-        "from": "../../packages/platform/host",
-        "to": "host"
-      },
-      {
-        "from": "../../packages/ui/dist",
-        "to": "ui"
-      },
-      {
-        "from": "../../bundled",
-        "to": "bundled",
-        "filter": [
-          "!*/ui/**"
-        ]
-      },
-      {
-        "from": "../../node_modules/@number0",
-        "to": "node_modules/@number0"
       }
     ],
     "asarUnpack": [
-      "**/*.node",
-      "**/node_modules/@napi-rs/keyring*/**",
-      "**/node_modules/@anthropic-ai/sandbox-runtime/**",
-      "**/node_modules/node-pty/**",
-      "**/node_modules/@pondwader/socks5-server/**",
-      "**/node_modules/{commander,node-forge,zod}/**",
-      "**/node_modules/web-tree-sitter/**",
-      "**/node_modules/tree-sitter-bash/**"
+      "**/node_modules/**"
     ],
     "win": {
       "target": [
@@ -176,8 +150,8 @@
     }
   },
   "devDependencies": {
+    "@hearthscale/client": "workspace:*",
     "@hearthscale/contract": "workspace:*",
-    "@hearthscale/platform": "workspace:*",
     "@hearthscale/ui": "workspace:*",
     "@types/node": "^26.2.0",
     "@types/react": "^19.3.0",
@@ -193,14 +167,12 @@
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.74",
-    "@assistant-ui/react": "^0.15.16",
+    "@modelcontextprotocol/sdk": "1.30.1",
     "@napi-rs/keyring": "^2.0.0",
-    "electron-updater": "^6.8.9",
-    "fflate": "^0.8.3",
+    "@number0/iroh": "1.1.0",
     "node-pty": "^1.1.0",
-    "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1",
     "tree-sitter-bash": "0.25.1",
-    "web-tree-sitter": "0.27.0"
+    "web-tree-sitter": "0.27.0",
+    "electron-updater": "^6.8.9"
   }
 }

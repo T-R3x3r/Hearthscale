@@ -35,6 +35,13 @@ export { SelectionDialog } from './SelectionDialog.js';
 
 /* The agent surface: the cards it puts in the user's way. */
 export { PermissionCard, type PermissionCardProps } from './PermissionCard.js';
+export { AskCard, TOOL_WORDS, type AskCardProps } from './AskCard.js';
+export {
+  HarnessView,
+  ContextMeter,
+  type HarnessViewProps,
+  type ContextMeterProps,
+} from './HarnessView.js';
 export { ThreadMark } from './ThreadMark.js';
 export {
   PermissionLevelControl,
@@ -70,10 +77,6 @@ export {
   PlusGlyph,
   PinGlyph,
   PencilGlyph,
-  RunGlyph,
-  StopGlyph,
-  PauseGlyph,
-  PlayGlyph,
   ArchiveGlyph,
   TrashGlyph,
   ChevronRightGlyph,
@@ -181,6 +184,37 @@ export {
 } from './settings.js';
 
 export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
+export {
+  Chat,
+  type AssetUrl,
+  type ChatProps,
+  type ChatSource,
+  type ViewHost,
+} from './chat/Chat.js';
+export { SubagentStrip, type SubagentChip } from './chat/SubagentStrip.js';
+export { SuggestionChip } from './chat/SuggestionChip.js';
+export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './view/ViewFrame.js';
+export {
+  ViewSlot,
+  type ViewBounds,
+  type ViewPlacement,
+  type ViewSlotHost,
+} from './view/ViewSlot.js';
+export { Composer, type ComposerAttachment, type ComposerProps } from './chat/Composer.js';
+export { Panel, type PanelProps } from './panel/Panel.js';
+export {
+  PANEL_DEFAULT,
+  newTabId,
+  type AppPanel,
+  type DiffSource,
+  type DrivableWebview,
+  type PanelKind,
+  type PanelRefusal,
+  type PanelSource,
+  type PanelState,
+  type PanelTab,
+} from './panel/types.js';
+export { Markdown } from './chat/markdown.js';
 export {
   SettingsTabs,
   SettingsBreadcrumbs,

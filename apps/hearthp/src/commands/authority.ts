@@ -1,0 +1,82 @@
+/**
+ * `hearthscale authority`: tails the authority log, one line per act with
+ * the answering principal, and follows it until Ctrl-C.
+ */
+import { principalWords, type AuthorityEntry } from '@hearthscale/contract';
+import { withDaemon } from './daemon.ts';
+
+function words(entry: AuthorityEntry): string {
+  const by = principalWords(entry.by);
+  switch (entry.type) {
+    case 'surface.registered':
+      return `${entry.at} ${by} registered (commands ${entry.commands})`;
+    case 'surface.detached':
+      return `${entry.at} attachment ${entry.id} ended: ${entry.reason}`;
+    case 'token.minted':
+      return `${entry.at} ${by} minted a ${entry.kind} token${entry.app ? ` for ${entry.app}` : ''}`;
+    case 'app.enabled':
+      return `${entry.at} ${by} enabled ${entry.app}`;
+    case 'app.disabled':
+      return `${entry.at} ${by} disabled ${entry.app}`;
+    case 'app.revoked':
+      return `${entry.at} ${by} revoked every grant of ${entry.app}`;
+    case 'app.removed':
+      return `${entry.at} ${by} removed ${entry.app}`;
+    case 'app.dev-linked':
+      return `${entry.at} ${by} dev-linked ${entry.app} from ${entry.path}`;
+    case 'grant.added':
+      return `${entry.at} ${by} granted ${principalWords(entry.grant.principal)} ${entry.grant.right} on ${entry.grant.subject}${entry.grant.session ? ' for one session' : ''}`;
+    case 'grant.revoked':
+      return `${entry.at} ${by} revoked ${principalWords(entry.grant.principal)} ${entry.grant.right} on ${entry.grant.subject}`;
+    case 'level.set':
+      return `${entry.at} ${by} set the level ${entry.app ? `of ${entry.app} ` : ''}to ${entry.label}`;
+    case 'ask.answered':
+      return `${entry.at} ${by} answered a ${entry.kind} card: ${entry.allow ? entry.option : 'no'}`;
+    case 'root.attached':
+      return `${entry.at} ${by} attached ${entry.path} to session ${entry.session}`;
+    case 'memory.switched':
+      return `${entry.at} ${by} switched memory ${entry.enabled ? 'on' : 'off'}`;
+    case 'memory.userWide':
+      return `${entry.at} ${by} ${entry.on ? 'gave' : 'took'} the user-wide memory ${entry.on ? 'to' : 'from'} ${entry.app}`;
+    case 'connector.installed':
+      return `${entry.at} ${by} installed the connector ${entry.connector}`;
+    case 'connector.removed':
+      return `${entry.at} ${by} removed the connector ${entry.connector}`;
+    case 'connector.attached':
+      return `${entry.at} ${by} attached ${entry.connector} to ${entry.app}`;
+    case 'connector.detached':
+      return `${entry.at} ${by} detached ${entry.connector} from ${entry.app}`;
+    case 'connector.tools':
+      return `${entry.at} ${by} accepted ${entry.connector} tools: ${entry.accepted.join(', ')}`;
+    case 'connector.tool-off':
+      return `${entry.at} ${by} switched off ${entry.connector} ${entry.tool}`;
+    case 'connector.login':
+      return `${entry.at} ${by} signed ${entry.connector} in at ${entry.issuer}`;
+    case 'connector.logout':
+      return `${entry.at} ${by} signed ${entry.connector} out`;
+    case 'account.linked':
+      return `${entry.at} linked to ${entry.api} as ${entry.label} (endpoint ${entry.endpointId})`;
+    case 'account.unlinked':
+      return `${entry.at} unlinked from ${entry.api}`;
+  }
+}
+
+export async function authority(dataRoot: string): Promise<void> {
+  await withDaemon(dataRoot, async ({ client }) => {
+    let after = 0;
+    const print = async () => {
+      for (const entry of await client.authority(after)) {
+        console.log(`${String(entry.seq).padStart(4)} ${words(entry)}`);
+        after = entry.seq;
+      }
+    };
+    await print();
+    await new Promise<void>((resolve) => {
+      const timer = setInterval(() => void print(), 1000);
+      process.once('SIGINT', () => {
+        clearInterval(timer);
+        resolve();
+      });
+    });
+  });
+}

@@ -10,8 +10,7 @@ Hearthscale is local AI for people who know nothing about AI: three programs
 and keeps every conversation, and the `hearthd` inference Server — in two
 downloads, any of which may run on a different machine. `main` carries the
 product. [`docs/BACKLOG.md`](docs/BACKLOG.md) is the one list of what is not
-built; the only other planning document is [`docs/rewrite/`](docs/rewrite/),
-the plan of the platform rewrite, which is deleted when the rewrite ships.
+built, and the only planning document.
 
 Two workflows: `.github/workflows/deploy.yml` ships the site and the api only
 when it is dispatched by hand — a push to `main` deploys nothing — and
@@ -129,8 +128,10 @@ apps/
   desktop/     The Electron client. It attaches to a running platform through
                the discovery file, otherwise starts it in-process. One realm
                (WebContentsView) per app draws that app's UI.
-  hearthp/     The `hearthscale` CLI: dev, pack, publish, doctor, logs, pair,
-               unpair, account, connector login, sandbox, fsck.
+  hearthp/     The `hearthp` daemon and the `hearthscale` CLI, one bundle
+               with one entry: `serve` runs the daemon, and every other
+               command is a client of it except `sandbox`, `fsck`, `logs`,
+               `pack` and `publish`, which run alone.
   inference/   The Rust inference Server — its own Cargo workspace.
     hearthd/     The daemon: engines, models, plans, iroh, the contract.
     shell/       The Tauri shell (tray, dashboard); shell/ui is the pnpm member.
@@ -148,21 +149,14 @@ packages/
   ui/          @hearthscale/ui — the design system: theme + components.
   contract/    The shared contracts: inference, the session API, the app
                manifest, the Marketplace's entries.
-  agent/       @hearthscale/agent — the engine: the loop, the session store,
-               compaction, the core tools. No listener, no consent decisions.
-  platform/    @hearthscale/platform — identity, grants, the consent broker,
-               the session API, the app supervisor and its forked host, the
-               boot sequence.
-  app-sdk/     @hearthscale/app — the app contract: the published types, the
-               runtime the host serves, and app.schema.json.
+  client/      @hearthscale/client — the typed client of the session API
+               for the desktop, the CLI and any surface.
   db/          The Drizzle/Postgres layer behind apps/api.
-bundled/       First-party apps installed into <data>/apps at boot: browser
-               (publishes the `browser` connector) and schedules.
 tools/         Person-run scripts: release/ (the version stamp, the resources
                staging, the Windows package, the mock update server, a local
                release rehearsal) and seed-registry.mjs (the offline
                catalogue seed).
-docs/          BACKLOG.md, and rewrite/ while the platform rewrite is in progress.
+docs/          BACKLOG.md, the one list of what is not built.
 web/brand/     Brand assets and the scripts that regenerate them.
 infra/caddy/   The public router container for the site and the api.
 .design-sync/  The design system's vocabulary and conventions.
@@ -174,7 +168,7 @@ have already cost a day. A stale note is worse than none.
 ## Commands
 
 **Three workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
-`apps/installer/ui`, `bundled/*/ui` and `packages/*`. `apps/inference` and
+`apps/installer/ui` and `packages/*`. `apps/inference` and
 `apps/installer` are **separate Cargo workspaces** that no pnpm command
 touches.
 
@@ -182,8 +176,8 @@ touches.
 pnpm install
 pnpm typecheck · pnpm lint · pnpm build · pnpm format
 pnpm --filter @hearthscale/desktop dev      # the Electron app
-pnpm --filter @hearthscale/platform serve   # the platform dev runner (scratch root, token `dev`)
-pnpm --filter hearthp cli doctor            # the `hearthscale` CLI against the running daemon
+pnpm --filter hearthp cli serve             # the platform daemon in a terminal
+pnpm --filter hearthp cli logs              # the `hearthscale` CLI; `logs` follows the daemon's log
 ```
 
 For the Rust side, **always redirect the Cargo target directory** — the repo
@@ -223,5 +217,4 @@ CARGO_TARGET_DIR="$LOCALAPPDATA/hearthscale-installer-target" cargo run --featur
   `hs-*` class names in `packages/ui/CLASSES.md` are public API that themes
   select on; renaming one is a break.
 - **Something not built goes into `docs/BACKLOG.md`**, one line, standalone.
-  Nothing else in `docs/` is created, except `docs/rewrite/` during the
-  platform rewrite.
+  Nothing else in `docs/` is created.

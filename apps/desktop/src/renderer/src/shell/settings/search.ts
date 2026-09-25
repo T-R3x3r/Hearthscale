@@ -1,13 +1,10 @@
 /**
  * The settings search index: one hit per page and per named row, the fixed
- * rows written here and the rest generated from the apps, themes,
- * connectors, grants and skills already loaded. A hit names the
- * row it lands on through `data-row`.
+ * rows written here and the rest generated from the themes already on the
+ * machine. A hit names the row it lands on through `data-row`.
  */
-import { useEffect, useMemo, useState } from 'react';
-import type { AppCatalogEntry, ConnectorInfo, Grant } from '@hearthscale/contract';
-import { listAllSkills, listConnectors, listGrants, type SkillRow } from '../../api.ts';
-import { CORE_PAGES } from './corePages.tsx';
+import { useMemo } from 'react';
+import { CORE_PAGES, appPage } from './corePages.tsx';
 import { COMMANDS, displayCombo } from '../keybindings.ts';
 
 export interface SettingsHit {
@@ -38,13 +35,6 @@ const FIXED: SettingsHit[] = [
     page: 'general',
     title: 'Start minimized',
     sub: 'Open in the tray without a window',
-  },
-  {
-    id: 'onboarding',
-    page: 'general',
-    title: 'Show onboarding',
-    sub: 'The first-run steps again',
-    keywords: 'welcome first run setup steps',
   },
   {
     id: 'updates',
@@ -117,70 +107,74 @@ const FIXED: SettingsHit[] = [
     keywords: 'font typography',
   },
   {
+    id: 'install',
+    page: 'connectors',
+    title: 'Install a connector',
+    sub: 'An MCP server by address, or a folder on this computer',
+    keywords: 'mcp server http stdio folder tools',
+  },
+  {
+    id: 'memory-switch',
+    page: 'memory',
+    title: 'Memory',
+    sub: 'Whether agents keep notes between conversations',
+    keywords: 'remember notes facts forget off',
+  },
+  {
+    id: 'skills-list',
+    page: 'skills',
+    title: 'Skills',
+    sub: 'The skill folders agents can read',
+    keywords: 'SKILL.md agent skills folder',
+  },
+  {
     id: 'device',
     page: 'providers',
     title: 'This device',
-    sub: 'Local runtime — models run on your hardware',
+    sub: 'The models this computer runs itself, and its Server',
+    keywords: 'server engine local models device hearthd',
+  },
+  {
+    id: 'add-computer',
+    page: 'providers',
+    title: 'Add a computer',
+    sub: 'A Server on your account that serves models to this one',
+    keywords: 'server remote computer iroh pair account',
   },
   {
     id: 'add',
     page: 'providers',
     title: 'Add provider',
-    sub: 'An OpenAI-compatible endpoint and its key',
-    keywords: 'provider cloud api key base url openai compatible endpoint',
+    sub: 'An OpenAI-compatible endpoint with a key',
+    keywords: 'cloud api key endpoint openai openrouter',
   },
   {
-    id: 'role-chat',
+    id: 'roles',
     page: 'providers',
-    title: 'Chat model',
-    sub: 'What every app runs on unless it names another',
-    keywords: 'default role model provider',
-  },
-  {
-    id: 'role-utility',
-    page: 'providers',
-    title: 'Utility model',
-    sub: 'What folds a long session and names it',
-    keywords: 'default role compaction title provider',
-  },
-  {
-    id: 'install',
-    page: 'connectors',
-    title: 'Install a connector',
-    sub: 'A command or a URL, granted per app',
-    keywords: 'mcp server',
+    title: 'Defaults',
+    sub: 'The model each kind of work runs on',
+    keywords: 'role chat utility image speech transcription music embedding default model',
   },
   {
     id: 'sandbox',
     page: 'permissions',
-    title: 'The sandbox',
-    sub: 'Reads, writes, network and processes',
+    title: 'The fence',
+    sub: 'What holds a shell command: the probe’s two tries and the setup step',
+    keywords: 'sandbox fence shell command security',
   },
   {
     id: 'level',
     page: 'permissions',
     title: 'Permission level',
-    sub: 'Supervised, Auto or Full access',
-    keywords: 'approve trust skip',
+    sub: 'Supervised, Auto or Full access, for every app or one',
+    keywords: 'permission level supervised auto full access ask card',
   },
   {
     id: 'access',
     page: 'permissions',
     title: 'Access',
-    sub: 'Which app may read which folders and sites',
-    keywords: 'grant path root folder website origin',
-  },
-  {
-    id: 'readers',
-    page: 'permissions',
-    title: 'File readers',
-    sub: 'Which app reads a file format for every app',
-  },
-  {
-    id: 'grant',
-    page: 'permissions',
-    title: 'Grant access',
-    sub: 'Choose a file or folder and the apps that may access it',
+    sub: 'The folders each app may read or change, and the grant control',
+    keywords: 'grants folders files read write revoke access',
   },
   ...COMMANDS.map((c) => ({
     id: `k-${c.id}`,
@@ -191,23 +185,10 @@ const FIXED: SettingsHit[] = [
   })),
 ];
 
-export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): SettingsHit[] {
-  const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
-  const [grants, setGrants] = useState<Grant[]>([]);
-  const [skills, setSkills] = useState<SkillRow[]>([]);
-  useEffect(() => {
-    if (!open) return;
-    void listAllSkills()
-      .then((index) => setSkills(index.skills))
-      .catch(() => {});
-    void listConnectors()
-      .then(setConnectors)
-      .catch(() => {});
-    void listGrants()
-      .then(setGrants)
-      .catch(() => {});
-  }, [open]);
-
+export function useSettingsIndex(
+  open: boolean,
+  apps: { id: string; name: string; description: string }[],
+): SettingsHit[] {
   return useMemo(() => {
     // A theme folder is found once for every kind its files make it, and a
     // folder whose sheets failed the lint is found as none of them.
@@ -216,12 +197,7 @@ export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): Settin
       : [];
     return [
       ...CORE_PAGES.map((p) => ({ id: 'page', page: p.id, title: p.name })),
-      ...apps.map((a) => ({
-        id: 'page',
-        page: `p-${a.manifest.id}`,
-        title: a.manifest.name,
-        sub: a.manifest.description,
-      })),
+      ...apps.map((a) => ({ id: 'page', page: appPage(a.id), title: a.name, sub: a.description })),
       ...FIXED,
       ...themes.flatMap((t) =>
         (
@@ -235,35 +211,8 @@ export function useSettingsIndex(apps: AppCatalogEntry[], open: boolean): Settin
           .filter(([holds]) => holds)
           .map(([, id, sub]) => ({ id, page: 'appearance', title: t.name, sub })),
       ),
-      ...connectors.map((c) => ({
-        id: `c-${c.config.id}`,
-        page: 'connectors',
-        title: c.config.id,
-        sub: c.state.replace(/_/g, ' '),
-        keywords: 'connector',
-      })),
-      ...grants.map((g) => ({
-        id: grantRowId(g),
-        page: 'permissions',
-        title: g.subject,
-        sub: g.principal.kind === 'app' ? g.principal.id : g.principal.kind,
-        keywords: 'grant folder',
-      })),
-      // Two folders can claim one name, and both copies are listed; the
-      // row a hit lands on is one, so the hit is one.
-      ...[...new Map(skills.map((s) => [s.name, s])).values()].map((s) => ({
-        id: `sk-${s.name}`,
-        page: 'skills',
-        title: s.name,
-        sub: s.description,
-        keywords: `skill ${s.app ?? 'user'}`,
-      })),
     ];
-  }, [apps, connectors, grants, skills, open]);
-}
-
-export function grantRowId(g: Grant): string {
-  return `g-${JSON.stringify(g.principal)}|${g.capability}|${g.subject}`;
+  }, [open, apps]);
 }
 
 export function searchSettings(index: SettingsHit[], query: string): SettingsHit[] {

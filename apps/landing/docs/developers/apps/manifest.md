@@ -3,26 +3,24 @@ title: The app manifest
 description: Every field of app.json, and what each one declares.
 ---
 
-Every app folder contains `app.json`. The manifest tells Hearthscale what to show and what the app asks to do before its code runs. `hearthscale dev` and `hearthscale pack` check it and stop with the first problem they find.
+Every app folder contains `app.json`. The manifest tells Hearthscale what to show and what the app asks to do before its code runs. `hearthscale dev` and `hearthscale pack` check it and stop with the first problem they find. Every field beyond the five required ones is absent by default, and absence means none; an unknown field is refused.
 
-For completion in your editor, point `$schema` at `packages/app-sdk/app.schema.json` in your checkout. The TypeScript types are in `packages/contract/src/app.ts`.
+For completion in your editor, point `$schema` at `https://hearthscale.com/app.schema.json`. The TypeScript types are in `packages/contract/src/manifest.ts` of your checkout, and the schema is generated from the same parser.
 
 ## Identity
 
-| Field         | Required | Value                                                                        |
-| ------------- | -------- | ---------------------------------------------------------------------------- |
-| `id`          | yes      | Lowercase letters, digits and dashes. Never changes; equals the folder name. |
-| `name`        | yes      | The name people see.                                                         |
-| `version`     | yes      | Your version string, such as `1.2.0`. A release tag must match it exactly.   |
-| `api`         | yes      | The platform API major the app targets: `1`.                                 |
-| `disclosures` | yes      | Network hosts and outside paths. See [below](#disclosures).                  |
-| `description` | listing  | One or two sentences about the app.                                          |
-| `icon`        | listing  | `icon.svg`, `icon.png` or a file under `assets/`.                            |
-| `license`     | listing  | The licence the app is released under, such as `MIT`.                        |
-| `categories`  | listing  | One to three [categories](/docs/developers/publish/packaging#app).           |
-| `payment`     | listing  | `free`, `optional` or `paid`.                                                |
-| `author`      | no       | Your name or your organisation's.                                            |
-| `homepage`    | no       | A web address for the app.                                                   |
+| Field         | Required | Value                                                                                       |
+| ------------- | -------- | ------------------------------------------------------------------------------------------- |
+| `id`          | yes      | Lowercase letters, digits and dashes, no underscore. Never changes; equals the folder name. |
+| `name`        | yes      | The name people see.                                                                        |
+| `version`     | yes      | Your version string, such as `1.2.0`. A release tag must match it exactly.                  |
+| `api`         | yes      | The platform API major the app targets: `2`.                                                |
+| `description` | yes      | One or two sentences about the app.                                                         |
+| `icon`        | listing  | `icon.svg`, `icon.png` or a file under `assets/`.                                           |
+| `license`     | listing  | The licence the app is released under, such as `MIT`.                                       |
+| `categories`  | listing  | One to three [categories](/docs/developers/publish/packaging#app).                          |
+| `payment`     | listing  | `free`, `optional` or `paid`.                                                               |
+| `author`      | no       | Your name or your organisation's.                                                           |
 
 Fields marked **listing** are optional for a local app and required for a [Marketplace listing](/docs/developers/publish).
 
@@ -32,70 +30,103 @@ Give one icon file and it is shown in both colour schemes, or one file per schem
 "icon": { "light": "assets/icon-light.svg", "dark": "assets/icon-dark.svg" }
 ```
 
-## Agent and conversations
+## Environment
 
-| Field      | Value                                                                                            |
-| ---------- | ------------------------------------------------------------------------------------------------ |
-| `agent`    | `{ name, description?, model }`: the app's assistant. Requires `sessions`.                       |
-| `sessions` | `many` for a list of conversations, `one` for exactly one. Absent, the app has no conversations. |
-| `projects` | `true` to let people group conversations into project folders. Requires `sessions: "many"`.      |
+`environment` declares where the backend and the views run. A package with a `backend.js` or with views needs one; a package with neither must not have one.
 
-`agent.model` states what the agent needs of a model, never a model the person must have: `kind` (`chat`, `embedding` or `image`), `tools` (whether it sends tool definitions), `vision` (whether it sends images) and optionally `models`, names the app runs well on, as a preference. An agent that has tools, or a `tools.*` capability, must set `tools: true`. See [Compose the agent](/docs/developers/apps/agent).
+| Field      | Value                                                                                                            |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| `kind`     | `process`: a process of its own on this computer. `vm` names a later kind that no release runs yet.              |
+| `network`  | The hosts the backend may reach, such as `api.example.com`, `*.example.com` or `example.com:8443`. Absent, none. |
+| `lifetime` | `service`: the backend keeps running with no window and no call. Absent, it stops after a minute idle.           |
+
+See [Environments](/docs/developers/apps/environment).
+
+## Agents
+
+| Field    | Value                                                                                                             |
+| -------- | ----------------------------------------------------------------------------------------------------------------- |
+| `agent`  | The app's default assistant, drawn in the app's conversations.                                                    |
+| `agents` | Named agents beside it, `{ "<name>": { … } }`, for `delegate` and for sessions another app starts. Needs `agent`. |
+
+Each agent block:
+
+| Field        | Value                                                                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`       | The agent's name.                                                                                                                                |
+| `model`      | What it needs of a model: `kind`, `tools`, `vision`, `recommend`, `sampling`, `reasoning`. See [Compose the agent](/docs/developers/apps/agent). |
+| `prompt`     | Files under `prompt/`, in order, that make its instructions.                                                                                     |
+| `compaction` | `{ focus }`: what a summary of a long conversation must keep.                                                                                    |
+| `skills`     | Folders of skills it reads, such as `["skills"]`.                                                                                                |
+| `tools`      | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name.                                  |
+| `roots`      | The well-known folders it works in: `home`, `workspace`, `memory`. See [Roots](/docs/developers/apps/roots).                                     |
+| `budget`     | `{ tokens?, rounds? }`: the most a turn may spend.                                                                                               |
+| `projects`   | `true` to let people file the default agent's conversations into projects.                                                                       |
+
+## Models the app runs jobs on
+
+`models` declares the kinds of model the app itself uses outside a conversation, such as an image or an embedding model:
+
+```json
+"models": { "image": { "required": true, "recommend": ["stable-diffusion-3.5-medium"] } }
+```
+
+A required kind with no card on the computer leaves the app unavailable with the reason. See [Run models](/docs/developers/apps/models).
 
 ## Tools
 
-`tools` declares every tool the backend registers. Registration adds the argument schema and the code; the manifest holds what the person agrees to.
+`tools` declares every tool the backend implements, own and offered alike. The manifest holds the schema and the effects; the backend exports the body.
 
-| Field         | Value                                                                            |
-| ------------- | -------------------------------------------------------------------------------- |
-| `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app.                          |
-| `title`       | The label in the transcript.                                                     |
-| `description` | What the model reads to decide when to call it.                                  |
-| `mutating`    | `true` if it changes anything.                                                   |
-| `outbound`    | `true` if it sends data off this computer.                                       |
-| `timeoutMs`   | How long a call may run. The default is 120 seconds.                             |
-| `minParams`   | The smallest model, in parameters, the tool is offered to, such as `4000000000`. |
-| `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).   |
+| Field         | Value                                                                             |
+| ------------- | --------------------------------------------------------------------------------- |
+| `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app; never a core tool's name. |
+| `title`       | The label in the transcript.                                                      |
+| `description` | What the model reads to decide when to call it.                                   |
+| `input`       | The JSON Schema of its input.                                                     |
+| `output`      | The JSON Schema of its output, when it answers JSON.                              |
+| `mutating`    | `true` if it changes anything.                                                    |
+| `outbound`    | `true` if it sends data off this computer.                                        |
+| `timeoutMs`   | How long a call may run. The default is 120 seconds.                              |
+| `view`        | The id of a declared view that renders its result.                                |
+| `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).    |
 
 See [Build useful tools](/docs/developers/apps/tools).
 
+## What the app offers other apps
+
+`capabilities` names what other apps' agents find on the [capability bus](/docs/developers/apps/capabilities):
+
+| Field    | Value                                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------------------------- |
+| `tools`  | Names from `tools` that other apps may call, as `<id>_<name>`.                                                |
+| `views`  | `[{ id, title, entry, sizes }]`: pages that render a tool's result. See [Views](/docs/developers/apps/views). |
+| `skills` | Folders of skills other apps' agents may read.                                                                |
+
 ## What the app draws
 
-`contributes` declares every surface the app adds. Code binds an implementation to a declared ID; it cannot add surfaces at runtime.
+`contributes` declares every surface the app adds. Code binds an implementation to a declared id; it cannot add surfaces at runtime.
 
-| Field        | Value                                                                                                                                                 |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main`       | `{ title, kind }`. `core-session`: Hearthscale draws the conversation. `own`: your `ui.js` draws the view. `markdown`: your backend returns Markdown. |
-| `panels`     | `[{ id, title, instances?, offersTo? }]`. `instances: "many"` opens one tab per key. `offersTo` lets people place the panel in other apps.            |
-| `corePanels` | Built-in panels the app shows: `files`, `diff`, `terminal`, `browser`.                                                                                |
-| `askKinds`   | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the person.                                                                           |
-| `schedules`  | `[{ id, spec, prompt, title?, timezone?, session?, catchUp? }]`: prompts that run on a cron `spec`, in a `new` or `named` conversation.               |
-| `heartbeat`  | `{ every, prompt }`: a prompt for each idle conversation, every `30m`, `2h` or similar.                                                               |
+| Field        | Value                                                                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `main`       | `{ kind, title }`. `chat`: Hearthscale draws the conversation. `own`: your `ui.js` draws the view. `markdown`: your backend answers Markdown. Absent, the package is a plugin. |
+| `panels`     | `[{ id, title, icon?, instances? }]`. `instances: "many"` opens one tab per key.                                                                                               |
+| `corePanels` | Built-in panels the app shows: `files`, `diff`, `terminal`, `browser`.                                                                                                         |
+| `asks`       | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the person.                                                                                                    |
+| `formats`    | `[{ id, extensions }]`: file formats the app reads for every app's `read` tool, through `ctx.readers`.                                                                         |
 
-See [Build views and panels](/docs/developers/apps/ui).
+See [Build a page](/docs/developers/apps/ui).
 
-## Capabilities and disclosures {#disclosures}
+## What the backend calls
 
-| Field                              | Value                                                                                                                                   |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `uses`                             | The SDK capabilities the app calls. A capability not listed is absent from `ctx`. See [permissions](/docs/developers/apps/permissions). |
-| `disclosures.network`              | Hosts the app talks to, such as `api.example.com`, or `*.example.com` for a domain and its subdomains.                                  |
-| `disclosures.pathsOutsideDataRoot` | Files and folders outside Hearthscale's data the app reads, such as `~/Documents/Reading`.                                              |
-| `sandbox`                          | `own` if the app brings its own sandbox for commands. It requires `exec`, and every tool then asks.                                     |
+`uses` lists the namespaces the backend calls; a namespace not listed is absent from `ctx`. The values are `sessions`, `sessions.spawn`, `sessions.create`, `secrets`, `notifications`, `readers`, `roots`, `exec`, `catalogue`, `oauth` and `surface`. See [permissions](/docs/developers/apps/permissions).
 
-Both disclosure arrays are required, even when they are empty.
+## Other packages
 
-## Other apps and extensions
-
-| Field        | Value                                                                                                                               |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `publishes`  | `{ connector: "id" }`: other apps can attach the declared tools as a connector. See [plugins](/docs/developers/extensions/plugins). |
-| `recommends` | Connector IDs the app works with. Enabling the app attaches each one that is installed and switched on.                             |
-| `extends`    | `{ "<app id>": data }`: a block for another app, which that app defines and reads with `ctx.extensions()`.                          |
-| `formats`    | `[{ id, title, extensions?, magic? }]`: file formats the app can read for every app, through `ctx.readers`.                         |
-| `inference`  | The models the app runs itself, by slot. See [Run models](/docs/developers/apps/models).                                            |
-| `onboarding` | `{ version, cards }`: cards shown once after the app is enabled, and again when `version` rises.                                    |
+| Field        | Value                                                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `recommends` | Ids of listed packages the app works with. Installing the app from the Marketplace offers them, one switch each.                                             |
+| `onboarding` | `{ version, cards }`: cards shown once after the app is enabled, and again when `version` rises. A card has `title`, `text`, `image`, `rows` and `download`. |
 
 ## Transcript icons {#chat-icons}
 
-A tool's `icon` and an onboarding row's `icon` name one of these marks: `alert`, `back`, `brain`, `camera`, `check`, `chevron-down`, `click`, `clock`, `code`, `eye`, `globe`, `hammer`, `image`, `keyboard`, `pen`, `scroll`, `search`, `terminal`, `wrench`, `x`.
+A tool's `icon` and an onboarding row's `icon` name one of these marks: `alert`, `back`, `brain`, `camera`, `check`, `chevron-down`, `click`, `clock`, `code`, `compact`, `eye`, `globe`, `hammer`, `image`, `keyboard`, `pen`, `scroll`, `search`, `terminal`, `wrench`, `x`.

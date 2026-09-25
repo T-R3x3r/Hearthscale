@@ -1,0 +1,52 @@
+---
+title: Roots
+description: The folders an agent works in, and the mounts a backend reaches.
+---
+
+Everything on disk an app touches is inside a root: a folder the platform names for it, or one the person granted. Paths outside are refused.
+
+## The well-known roots
+
+An agent names its roots in the manifest:
+
+```json
+"agent": { "roots": ["home", "workspace", "memory"] }
+```
+
+| Root        | What it is                                                                                                 |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `home`      | The person's home folder, read-only for the file tools; a write asks.                                      |
+| `workspace` | The app's own workspace under the person's Hearthscale folder, read-write. Projects are folders inside it. |
+| `memory`    | The app's memory folder, where the agent keeps notes across conversations, read-write.                     |
+| `project`   | The conversation's project folder, when the conversation is in a project; an agent gets it on its own.     |
+
+The core file tools, `read`, `write`, `edit`, `find` and `grep`, work inside these roots and inside the folders the person attached to the conversation. `bash` runs in the conversation's working folder. Under Supervised, a write outside the workspace asks; under Auto, a path outside the granted folders is reviewed and refused when the review fails.
+
+A conversation's roots grow when the person attaches a folder to it, or answers a folder card.
+
+## Mounts for the backend
+
+The backend sees its roots as mounts: a handle, a path and a mode. `ctx.mounts` lists them at activation; with `roots` in `uses`, `ctx.roots.list()` reads them again and `ctx.fs` works inside them:
+
+```javascript
+for (const mount of ctx.mounts) {
+  const { files } = await ctx.fs.list({ root: mount.handle, path: '' });
+  await ctx.log('info', mount.path + ' holds ' + files.length + ' files');
+}
+```
+
+A path is `{ root: handle, path }`, forward slashes, never leaving the mount. `ctx.fs.read` answers text, with `offset` and `limit` for a slice; `write` and `edit` need a read-write mount.
+
+## Ask for a folder
+
+A backend that needs a folder of the person's asks for one:
+
+```javascript
+const mount = await ctx.roots.request('The photos to sort', 'folder');
+```
+
+The person sees a card, picks a folder, and the pick becomes a grant, the grant a mount. The host restarts with the new mount, so the answer reaches the calling body only when the restart is quick; list the mounts again afterwards rather than relying on the value. `null` means the person refused or no window was open.
+
+## What the person sees
+
+Every grant shows under **Settings → Permissions**, by app, and the person can revoke it there; the mount goes with it. A path a prompt mentions is not a grant.

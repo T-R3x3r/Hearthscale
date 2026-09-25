@@ -7,4 +7,4 @@ rem modules because an ES module resolves the keychain and the sandbox
 rem helper by walking the directories above itself.
 setlocal
 set "ELECTRON_RUN_AS_NODE=1"
-"%~dp0..\Hearthscale.exe" "%~dp0..\resources\app.asar.unpacked\hearthp\cli.mjs" %*
+"%~dp0..\Hearthscale.exe" "%~dp0..\resources\app.asar.unpacked\hearthp\hearthp.mjs" %*

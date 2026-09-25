@@ -4,12 +4,18 @@ import { unzipSync } from 'fflate';
 import {
   archiveFilter,
   checkThemeFiles,
-  consentedFacts,
+  consentFacts,
   isPlugin,
-  parseAppManifest,
+  packageFilesOf,
+  packageProblems,
+  parseConnectorManifest,
+  parseManifest,
   parseThemeManifest,
   perScheme,
-  type AppManifest,
+  type ConnectorManifest,
+  type Manifest,
+  type MarketCapabilities,
+  type MarketConnectorEntry,
   type MarketPackageEntry,
   type MarketThemeEntry,
   type Schemed,
@@ -20,8 +26,9 @@ import { folderAt, rawAddress, type GitHubRelease, type GitHubRepo } from './git
 
 /**
  * The scan: one zip of a release, read as the built code the machine will
- * run, against the archive rules, the manifest, the imports it may take, the
- * code it may not run, the hosts it discloses, concealment, and the pictures
+ * run, against the archive rules, the manifest, the files it names, the
+ * imports it may take, the code it may not run, the hosts its environment
+ * allows, concealment, and the pictures
  * and text beside it in the repository at the tag — in the package's own
  * folder where the repository holds several. An error withholds the version;
  * a warning is shown and lets it through. Nothing a publisher wrote is
@@ -54,9 +61,9 @@ interface ScanResult {
   findings: ScanFinding[];
   passed: boolean;
   /** The package the archive names, known once its manifest parsed. */
-  named: { id: string; kind: MarketPackageEntry['kind'] | 'theme' } | null;
+  named: { id: string; kind: MarketPackageEntry['kind'] | 'theme' | 'connector' } | null;
   /** The entry as the catalogue would list it, when the scan passed. */
-  entry: MarketPackageEntry | MarketThemeEntry | null;
+  entry: MarketPackageEntry | MarketThemeEntry | MarketConnectorEntry | null;
 }
 
 class Findings {
@@ -148,6 +155,58 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   if (!repo.license)
     f.error('manifest', 'the repository carries no LICENSE file GitHub recognises');
 
+  // ---- A connector --------------------------------------------------
+  if (!files['app.json'] && files['connector.json']) {
+    const manifest = readConnector(f, text('connector.json'), tag);
+    if (!manifest) return { findings: f.list, passed: false, named: null, entry: null };
+    const named = { id: manifest.id, kind: 'connector' as const };
+    if (!files[manifest.entry]) {
+      f.error('manifest', `the archive holds no ${manifest.entry}`, manifest.entry);
+    } else {
+      checkConnectorCode(f, text(manifest.entry), manifest.entry, manifest.endpoints ?? []);
+    }
+    let icon: Schemed | undefined;
+    if (manifest.icon !== undefined) {
+      const { light, dark } = perScheme(manifest.icon);
+      for (const name of new Set([light, dark])) {
+        if (!files[name]) f.error('pictures', `the archive holds no ${name}`, name);
+        else if (files[name]!.length > MAX_ICON_BYTES) {
+          f.error('pictures', `${name} weighs more than ${MAX_ICON_BYTES / 1024} KB`, name);
+        }
+      }
+      const at = (path: string) =>
+        rawAddress(repo.full_name, tag, folder ? `${folder}/${path}` : path);
+      icon = light === dark ? at(light) : { light: at(light), dark: at(dark) };
+    }
+    if (f.failed) return { findings: f.list, passed: false, named, entry: null };
+    return {
+      findings: f.list,
+      passed: true,
+      named,
+      entry: {
+        kind: 'connector',
+        id: manifest.id,
+        name: manifest.name,
+        description: manifest.description,
+        homepage: manifest.homepage ?? repo.html_url,
+        ...(icon && { icon }),
+        source: { publisher: repo.owner.login, repo: repo.full_name },
+        publishedAt: input.firstPublished,
+        updatedAt: release.published_at,
+        artifact: {
+          version: manifest.version,
+          url: asset.browser_download_url,
+          sha256,
+          bytes: bytes.length,
+          license: manifest.license ?? common.license,
+          entry: manifest.entry,
+          ...(manifest.endpoints && { endpoints: manifest.endpoints }),
+          ...(manifest.env && { env: manifest.env }),
+        },
+      },
+    };
+  }
+
   // ---- A theme ----------------------------------------------------------
   if (!files['app.json'] && files['manifest.json']) {
     const manifest = readTheme(f, text('manifest.json'), tag);
@@ -206,11 +265,10 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
     kind: isPlugin(manifest) ? ('plugin' as const) : ('app' as const),
   };
 
+  const held = packageFilesOf(files);
+  for (const problem of packageProblems(manifest, held)) f.error('manifest', problem);
   if (files['backend.js']) checkBackend(f, text('backend.js'), manifest);
   if (files['ui.js']) checkUi(f, text('ui.js'), manifest);
-  if (!files['backend.js'] && !files['ui.js']) {
-    f.error('imports', 'the archive holds neither backend.js nor ui.js');
-  }
 
   if (manifest.icon === undefined) {
     f.error('pictures', 'the manifest names no icon; a listing needs one');
@@ -227,8 +285,9 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
   const pictures = await readPictures(f, repo, tag, folder, manifest.icon ?? null);
 
   if (f.failed) return { findings: f.list, passed: false, named, entry: null };
-  const facts = consentedFacts(manifest);
+  const facts = await consentFacts(manifest, held);
   f.pass('manifest', `${facts.length} consent facts`);
+  const capabilities = capabilitiesOf(manifest);
   return {
     findings: f.list,
     passed: true,
@@ -239,21 +298,105 @@ export async function scanAsset(input: ScanInput): Promise<ScanResult> {
       name: manifest.name,
       version: manifest.version,
       api: manifest.api,
-      description: manifest.description!,
+      description: manifest.description,
       categories: manifest.categories!,
       payment: manifest.payment!,
       author: manifest.author ?? repo.owner.login,
       ...common,
       ...pictures,
       facts,
+      ...(capabilities && { capabilities }),
     },
   };
 }
 
-function readApp(f: Findings, json: string, tag: string): AppManifest | null {
-  let manifest: AppManifest;
+/** What a package offers other apps, as the catalogue indexes it before
+ *  an install: each offered tool's first sentence, the views, the count
+ *  of skills folders. Absent when it offers nothing. */
+function capabilitiesOf(manifest: Manifest): MarketCapabilities | undefined {
+  const firstSentence = (text: string) => {
+    const flat = text.replace(/\s+/g, ' ').trim();
+    const cut = flat.search(/[.!?](\s|$)/);
+    return (cut === -1 ? flat : flat.slice(0, cut + 1)).slice(0, 200);
+  };
+  const tools = (manifest.capabilities?.tools ?? []).flatMap((name) => {
+    const tool = manifest.tools?.find((t) => t.name === name);
+    return tool
+      ? [
+          {
+            name,
+            title: tool.title,
+            summary: firstSentence(tool.description),
+            mutating: tool.mutating,
+            outbound: tool.outbound,
+          },
+        ]
+      : [];
+  });
+  const views = (manifest.capabilities?.views ?? []).map((v) => ({ id: v.id, title: v.title }));
+  const skills = manifest.capabilities?.skills?.length ?? 0;
+  if (tools.length === 0 && views.length === 0 && skills === 0) return undefined;
+  return { tools, views, skills };
+}
+
+function readConnector(f: Findings, json: string, tag: string): ConnectorManifest | null {
+  let manifest: ConnectorManifest;
   try {
-    manifest = parseAppManifest(JSON.parse(json));
+    manifest = parseConnectorManifest(JSON.parse(json));
+  } catch (e) {
+    f.error('manifest', e instanceof Error ? e.message : String(e), 'connector.json');
+    return null;
+  }
+  if (manifest.version !== tag) {
+    f.error(
+      'manifest',
+      `the release tag is "${tag}" and the connector's version is "${manifest.version}"`,
+      'connector.json',
+    );
+  }
+  return manifest;
+}
+
+/** What a connector's entry may import: the MCP SDK, zod and Node's own
+ *  modules. Nothing that starts a program is allowed: the entry is the
+ *  server, and the platform runs it on its own Node. */
+function checkConnectorCode(f: Findings, code: string, file: string, endpoints: string[]): void {
+  const allowed = (name: string) =>
+    name.startsWith('.') ||
+    name.startsWith('@modelcontextprotocol/sdk') ||
+    name === 'zod' ||
+    name.startsWith('zod/') ||
+    NODE_MODULES.has(name);
+  const imports =
+    /\b(?:import|export)\b[^'";]*?\bfrom\s*(['"])([^'"]+)\1|\bimport\s*(['"])([^'"]+)\3|\brequire\(\s*(['"])([^'"]+)\5\s*\)/g;
+  let outside = 0;
+  for (const m of code.matchAll(imports)) {
+    const name = m[2] ?? m[4] ?? m[6]!;
+    if (allowed(name)) continue;
+    outside += 1;
+    f.error(
+      'imports',
+      `imports "${name}"; a connector may import @modelcontextprotocol/sdk, zod and Node's own modules`,
+      file,
+      lineAt(code, m.index),
+    );
+  }
+  if (outside === 0) f.pass('imports', `${file} imports only the MCP SDK, zod and Node`);
+  for (const m of code.matchAll(/\b(child_process|npx|uvx)\b/g)) {
+    f.error(
+      'code',
+      `names ${m[1]}; a connector runs as the platform's own program and starts none`,
+      file,
+      lineAt(code, m.index),
+    );
+  }
+  checkCodeAgainst(f, code, file, endpoints);
+}
+
+function readApp(f: Findings, json: string, tag: string): Manifest | null {
+  let manifest: Manifest;
+  try {
+    manifest = parseManifest(JSON.parse(json));
   } catch (e) {
     f.error('manifest', e instanceof Error ? e.message : String(e), 'app.json');
     return null;
@@ -265,7 +408,6 @@ function readApp(f: Findings, json: string, tag: string): AppManifest | null {
       'app.json',
     );
   }
-  if (!manifest.description) f.error('manifest', 'a listing needs a "description"', 'app.json');
   if (!manifest.categories) f.error('manifest', 'a listing needs "categories"', 'app.json');
   if (!manifest.payment) f.error('manifest', 'a listing needs "payment"', 'app.json');
   if (!manifest.license) f.error('manifest', 'a listing needs "license"', 'app.json');
@@ -295,7 +437,7 @@ function readTheme(f: Findings, json: string, tag: string): ThemeManifest | null
 const NODE_MODULES = new Set(builtinModules.flatMap((m) => [m, `node:${m}`]));
 
 /** What `backend.js` may require: the app SDK and Node's own modules. */
-function checkBackend(f: Findings, code: string, manifest: AppManifest): void {
+function checkBackend(f: Findings, code: string, manifest: Manifest): void {
   const file = 'backend.js';
   let outside = 0;
   for (const m of code.matchAll(/\brequire\(\s*(['"])([^'"]+)\1\s*\)/g)) {
@@ -314,7 +456,7 @@ function checkBackend(f: Findings, code: string, manifest: AppManifest): void {
 }
 
 /** What `ui.js` may import: nothing outside the archive. */
-function checkUi(f: Findings, code: string, manifest: AppManifest): void {
+function checkUi(f: Findings, code: string, manifest: Manifest): void {
   const file = 'ui.js';
   const imports =
     /\b(?:import|export)\b[^'";]*?\bfrom\s*(['"])([^'"]+)\1|\bimport\s*(['"])([^'"]+)\3/g;
@@ -333,7 +475,12 @@ function checkUi(f: Findings, code: string, manifest: AppManifest): void {
 }
 
 /** Dynamic code, the network, and concealment, over one bundle. */
-function checkCode(f: Findings, code: string, file: string, manifest: AppManifest): void {
+function checkCode(f: Findings, code: string, file: string, manifest: Manifest): void {
+  checkCodeAgainst(f, code, file, manifest.environment?.network ?? []);
+}
+
+/** The same checks against the hosts a folder discloses. */
+function checkCodeAgainst(f: Findings, code: string, file: string, disclosed: string[]): void {
   const dynamic: [RegExp, string][] = [
     [/\beval\s*\(/g, 'calls eval'],
     [/\bnew\s+Function\s*\(/g, 'builds a function from a string'],
@@ -362,7 +509,6 @@ function checkCode(f: Findings, code: string, file: string, manifest: AppManifes
     }
   }
 
-  const disclosed = manifest.disclosures.network;
   const named = new Map<string, number>();
   for (const m of code.matchAll(/\b(?:https?|wss?):\/\/([a-z0-9.-]+)(?::\d+)?/gi)) {
     const host = m[1]!.toLowerCase();
@@ -371,12 +517,12 @@ function checkCode(f: Findings, code: string, file: string, manifest: AppManifes
   }
   for (const [host, line] of named) {
     if (!discloses(disclosed, host)) {
-      f.error('network', `names ${host}, which "disclosures.network" does not list`, file, line);
+      f.error('network', `names ${host}, which "environment.network" does not list`, file, line);
     }
   }
   for (const pattern of disclosed) {
     if (![...named.keys()].some((host) => discloses([pattern], host))) {
-      f.warning('network', `discloses ${pattern}, which ${file} never names`, file);
+      f.warning('network', `allows ${pattern}, which ${file} never names`, file);
     }
   }
   if (named.size > 0 && ![...named.keys()].some((h) => !discloses(disclosed, h))) {
@@ -384,11 +530,11 @@ function checkCode(f: Findings, code: string, file: string, manifest: AppManifes
   }
 }
 
-/** Whether a disclosure pattern — a host, or `*.` and a domain — covers a
- *  host the code names. */
+/** Whether an allowed host — a host with an optional port, or `*.` and a
+ *  domain — covers a host the code names. */
 function discloses(patterns: string[], host: string): boolean {
   return patterns.some((p) => {
-    const pattern = p.toLowerCase();
+    const pattern = p.toLowerCase().replace(/:\d+$/, '');
     return pattern.startsWith('*.')
       ? host === pattern.slice(2) || host.endsWith(pattern.slice(1))
       : host === pattern;

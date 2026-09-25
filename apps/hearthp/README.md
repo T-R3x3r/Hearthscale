@@ -1,39 +1,155 @@
-# hearthp — the `hearthscale` CLI
+# hearthp — the platform daemon and the `hearthscale` CLI
 
-The developer loop and the person-run checks. It
-finds the running daemon through the discovery file and the keychain token.
+One bundle with one entry. `hearthscale serve` runs the daemon in the
+foreground; the commands that run alone read files or build packages; every
+other command is a client of the running daemon, found through the
+discovery file `<data>/hearthp.json`.
 
 ```
-hearthscale dev [dir]     dev-link an app folder; rebuild and re-link on change
-hearthscale pack [dir]    the distributable zip and the import list
-hearthscale publish       release the packed app on GitHub for the Marketplace's watch
-hearthscale doctor        the catalog: states, majors, capabilities, budgets
-hearthscale logs [app]    tail the daemon's local log, optionally one app's lines
-hearthscale account       link, list and unlink this computer's account
-hearthscale pair|unpair   pair a remote surface
-hearthscale connector login <id>   host the OAuth loopback listener on this machine
-hearthscale sandbox status|setup   the provider's capabilities; the one elevated Windows step
-hearthscale fsck          check every session log and the index; repairs nothing
+hearthscale serve [--data-root <dir>] [--port <n>] [--dev]   run the daemon; --dev admits dev-links
+hearthscale stop                                     ask the daemon to drain and close
+hearthscale doctor                                   the daemon, its attachments, the apps, the models, the engine
+hearthscale authority                                follow the authority log
+hearthscale model role <kind> [card]                 the cards of a kind; set the role
+hearthscale account [link|unlink|cancel]             the account link and the account's computers
+hearthscale connector login <id>                     sign an http connector in from a computer with no window
+hearthscale chat <text>                              one turn on a fresh session, streamed
+hearthscale dev [dir]                                build a project outside it, dev-link the build, rebuild on change
+hearthscale logs [app]                               follow the daemon's local log
+hearthscale pack [dir]                               the release zips, the tag and the consent facts
+hearthscale publish [dir]                            pack, tag, push and create the GitHub release
+hearthscale sandbox status|setup                     the fence's probe; the one elevated step
+hearthscale fsck                                     check and repair a data root while no daemon runs it
 ```
+
+```
+src/
+  boot/        paths, the format file, the lock, discovery, the log, the
+               keychain, the storage floor, and the boot sequence
+  authority/   the append-only authority log, attachments and their tokens,
+               grants, levels, the principals and scopes a route admits
+  session/     the JSONL session store and its index, the prompt, the model
+               view of a session, the turn runner with its tool loop, roots,
+               the asset store, compaction, the budgets of a session tree,
+               the children `delegate` starts, recovery at boot
+  models/      the provider registry (this device's Server, paired Servers, Ollama,
+               LM Studio, OpenAI-compatible endpoints), the cards per kind, one
+               streaming completion, the jobs, the image describer
+  identity/    the iroh dialer that reaches a paired Server, and the account link
+  apps/        the app catalogue (the scan of <data>/apps, the dev-links,
+               states, reviews, updates, quarantine), the host supervisor,
+               the core's side of the app channel, the app tools the loop runs
+  env/         the environment provider interface, the process provider that
+               forks the app host, the per-app network relay, sandboxed runs,
+               the fence over the sandbox runtime, terminals, git
+  tools/       the core tools: read, write, edit, find, grep, bash, generate,
+               delegate, and the bridge (tool_search, tool_describe, tool_call)
+  capabilities/ the catalogue of what apps offer each other: app tools, views
+               and skills, connector tools, and what Marketplace listings
+               promise; the search, the per-session describes, and a call
+               from a route or a channel outside a turn
+  connectors/  MCP connectors: an http server by address, or a JavaScript
+               entry in <data>/connectors/<id>/ run by the connector host in
+               its own environment; the pinned tools, the attachments per app,
+               the bulk card over new tools, and the OAuth relay
+  market/      the catalogue this machine reads (the seed, the copy, the
+               refresh), installs of packages and connectors with the
+               recommended ids, and the updates of what it installed
+  consent/     the ladder, the judge, the reviewer and the durable asks
+  surface/     surface commands: a tool body drives a tab on the session's
+               executor window; the executor binding, the one dispatch per
+               command, and the origin card over a signed-in page
+  projects/    the project records and their folders under an app's workspace
+  readers/     the file formats installed apps' backends read for the read
+               tool, and their promotion
+  surfaces/    the HTTP server and its route files: sessions, models, apps,
+               the authority (asks, grants, levels, the sandbox setup), the
+               assets, projects, memory, skills, readers, the files,
+               repositories and terminals a window's panel reads, the realm
+               documents with the design system's build and the chat a
+               realm mounts, and the views: an app's `ui://` resources, the
+               instances a window hosts, and the calls a hosted view makes
+  commands/    the CLI commands
+```
+
+`host/app-host.cjs` is the app host: plain CommonJS that runs outside the
+bundle, under Node's permission model and inside the fence where the
+machine runs Node in it. `host/connector-host.cjs` is the same host for a
+stdio connector: it runs the connector's entry on the standard streams and
+relays them over the app channel. `host/iroh-endpoint.cjs` is the iroh
+dialer's worker. `build.mjs` copies the three to `dist/host/` and the design
+system's build to `dist/ui/` beside the bundle. `data/registry.json` is the
+catalogue a first run browses before it has fetched one, written by
+`tools/seed-registry.mjs`.
 
 In the workspace: `pnpm --filter hearthp cli <command>`, or
-`node apps/hearthp/bin/hearthscale.mjs <command>` from any directory — both run
+`node apps/hearthp/bin/hearthscale.mjs <command>` from any directory; both run
 the TypeScript source through tsx.
-
-`pnpm --filter hearthp build` writes the shipped form: one ES module, through
-esbuild, into the client's resources tree
-(`apps/desktop/resources/hearthp/cli.mjs`). The installed client carries it at
-`resources\app.asar.unpacked\hearthp\cli.mjs`, beside the modules the archive
-leaves unpacked, and `bin\hearthscale.cmd` — the file the user PATH names —
-runs it through the client's Electron binary.
 
 ## Traps
 
-- `hearthscale dev` raises the daemon's dev-link card and answers it from the
-  terminal; the daemon must run with `--dev` (the dev runner and a desktop
-  run from source do).
-- Builds land under the OS temp path, keyed by the project path — never
+- The data root is per OS (`%LOCALAPPDATA%\Hearthscale\platform` on
+  Windows); `HEARTHSCALE_DATA_ROOT` or `--data-root` points a scratch daemon
+  elsewhere. A folder with files and no `format.json` of this api is refused:
+  nothing is migrated.
+- The lock is an exclusive SQLite handle, so a second `serve` on the same
+  root is refused with the holder's pid and port, and a dead holder leaves
+  no stale lock.
+- `pack` builds under the OS temp path, keyed by the project path, never
   inside the project folder.
-- `esbuild` is external to the shipped bundle, so `dev` and `pack` — the two
-  commands that build an app's sources — need the workspace. `doctor`, `logs`
-  and `fsck` run from an installed tree.
+- An attachment token lives in memory for one boot, so every surface
+  registers again after a restart; a client that carries an old token gets
+  `unauthorized`, logged once per token.
+- `serve` in the workspace runs the source through tsx; the desktop spawns
+  the esbuild bundle `dist/hearthp.mjs`, so a daemon change reaches the dev
+  desktop only through `pnpm --filter hearthp build` (the desktop's `dev`
+  script runs it).
+- The fence's probe runs two shell tries inside the fence and outside it,
+  and reports `enforced` only when both reach their target outside and
+  neither inside. Inside Git Bash `cmdkey /list` needs `MSYS_NO_PATHCONV=1`
+  or `/list` becomes a path, and a fenced `curl` answers the fence proxy's
+  403 with exit code 0, so the port try reads the HTTP status.
+- The fence's network allowlist is stamped per run from the calling app's
+  approved hosts; the sandbox runtime holds one policy at a time, so two
+  apps' consented runs that overlap in time share the stamp of the later.
+- `srt-win exec` stamps a deny on a path that does not exist by creating a
+  placeholder file there; every folder the fence names must exist before
+  the first run, which the boot's `mkdir` of `app-data` guarantees.
+- The data root's own entries are deny-read and deny-write at every level,
+  except `workspace`, which is where agents work; `protectedDataRootEntries`
+  in `boot/paths.ts` is that list.
+- Every attachment lives while its event stream is open; a client that
+  registers and never opens the stream is ended after the 10 s grace, and
+  its token answers `unauthorized` from then. A terminal belongs to the
+  attachment that opened it and closes with it; every other attachment
+  gets `terminal.bound` on its routes.
+- Assets are content-addressed under `assets/<xx>/<sha256>` with their rows
+  and references in `assets.db`; a session's delete releases every
+  reference it holds, and the bytes go with the last reference. The bytes
+  are written before the row, so a crash between the two leaves a file
+  with no row, which `fsck` reports and the boot's sweep removes.
+- `fsck` refuses to run while a daemon holds the root's lock; it rebuilds
+  `index.db` from the session folders, so references, which live in
+  `assets.db`, survive the rebuild.
+- The app channel is a named pipe on Windows and a socket in the temp
+  folder elsewhere, created by the host and connected by the core, because
+  the Windows fence passes no stdin to the child it starts and blocks every
+  loopback socket, and only the host's own listener crosses it. The pipe's
+  name crosses as a plain word: a path in a fenced command's environment
+  loses its backslashes on the way through the shell.
+- The fence forwards no environment to a fenced child. Everything a host or
+  the Node probe needs, `ELECTRON_RUN_AS_NODE` included, rides inside the
+  command line as shell assignments.
+- The fence's read grants are ACL stamps on Windows, and a stamp on a tree
+  every local account already reads (`Program Files`, `ProgramData`,
+  `Windows`) fails without an administrator, so those trees are never
+  stamped. A folder removed and created again loses its stamp until the
+  daemon restarts; `hearthscale dev` clears its build folder's contents
+  instead of the folder for that reason.
+- The fence holds one network policy for the machine: an app's host and a
+  consented shell run of another app that overlap in time share the hosts
+  the later one stamped.
+- A change to an app's `app.json`, `backend.js`, `ui.js`, `ui.css`,
+  `views/` or `assets/` is an update, which stops the host and ends the
+  app's turns with `app_update`; a change under `prompt/` or `skills/` only
+  moves the revision, which the next turn adopts.

@@ -1,18 +1,52 @@
+/// <reference types="vite/client" />
+
+/** The daemon as the main process reports it. */
+type DaemonState = import('../../main/daemon.ts').DaemonState;
+type StreamOpened = import('../../main/daemon.ts').StreamOpened;
+type ThemeInstall = import('../../main/theme-install.ts').ThemeInstall;
+
+/** One frame of a streamed answer relayed from the main process. */
+type StreamFrame = import('../../preload/index.ts').StreamFrame;
+
 /** The update flow's whole state, as the main process holds it. */
 type UpdateState = import('../../main/updates.ts').UpdateState;
 
 /** A theme folder as the loader read it, its lint failures included. */
 type ThemeData = import('../../shared/theme.ts').ThemeData;
-type ThemeInstall = import('../../main/theme-install.ts').ThemeInstall;
 type IconSetData = import('../../shared/interface.ts').IconSetData;
 type FontSetData = import('../../shared/interface.ts').FontSetData;
 
+/** A tool result a hosted view renders. */
+type ViewTarget = import('@hearthscale/ui').ViewTarget;
+
 /** Exposed by the preload script; the renderer's only Electron-provided
- *  facts. Everything else arrives over the session API. */
+ *  facts. Everything else arrives over the session API through the
+ *  platform transport. */
 interface Window {
   hearthscale: {
-    harnessUrl: string;
-    token: string;
+    platform: {
+      request(
+        method: string,
+        path: string,
+        body?: unknown,
+      ): Promise<{ status: number; body: unknown; text: string }>;
+      streamOpen(method: string, path: string, body?: unknown): Promise<StreamOpened>;
+      upload(
+        path: string,
+        bytes: Uint8Array,
+        mediaType: string,
+      ): Promise<{ status: number; body: unknown; text: string }>;
+      uploadFile(
+        path: string,
+        session: string,
+      ): Promise<{ status: number; body: unknown; text: string }>;
+      streamAbort(id: string): void;
+      onStream(fn: (id: string, frame: StreamFrame) => void): () => void;
+      daemon(): Promise<DaemonState>;
+      onDaemon(fn: (state: DaemonState) => void): () => void;
+      restartDaemon(): Promise<DaemonState>;
+    };
+    platformName: string;
     appearance: {
       scheme: 'system' | 'light' | 'dark';
       theme: string | null;
@@ -32,11 +66,39 @@ interface Window {
       icons: IconSetData | null;
       font: FontSetData | null;
     };
-    platform: string;
-    home: string;
     openPath(path: string): Promise<string>;
-    pick(kind: 'files' | 'folder'): Promise<string[]>;
     openExternal(url: string): Promise<void>;
+    home: string;
+    realm: {
+      place(placement: {
+        key: string;
+        app: string;
+        slot: { kind: 'main' | 'panel'; id?: string; key?: string };
+        bounds: { x: number; y: number; width: number; height: number } | null;
+        visible: boolean;
+      }): void;
+      drop(key: string): void;
+      dropApp(id: string): void;
+      catalogue(entries: { id: string; name: string; version: string }[]): void;
+      onOpenSession(fn: (session: string) => void): () => void;
+      onPanel(
+        fn: (request: {
+          app: string;
+          action: 'open' | 'close';
+          id: string;
+          key?: string;
+          title?: string;
+        }) => void,
+      ): () => void;
+    };
+    views: {
+      onOpenPanel(fn: (target: ViewTarget) => void): () => void;
+    };
+    notify(title: string, body: string): void;
+    pickFolder(): Promise<string | null>;
+    pickFiles(): Promise<string[]>;
+    oauthLoopback(): Promise<string>;
+    oauthCallback(): Promise<{ code?: string; state?: string; iss?: string } | null>;
     browserAuthenticated(origin: string): Promise<boolean>;
     browserCapture(webContentsId: number): Promise<string | null>;
     hbNavigate(
@@ -48,8 +110,6 @@ interface Window {
       code: string,
     ): Promise<{ result: unknown; url: string; title: string; wcId: number }>;
     hbClose(sessionId: string): Promise<void>;
-    connectorLogin(id: string): Promise<{ connector?: string; error?: string }>;
-    sandboxSetup(): Promise<{ cancelled: boolean; status: string }>;
     serverStatus(): Promise<{
       conflict: string | null;
       stopped: { exitCode: number | null; lastLine: string } | null;
@@ -64,26 +124,15 @@ interface Window {
     updateInstall(): Promise<UpdateState>;
     updateAuto(on: boolean): Promise<UpdateState>;
     onUpdateChanged(fn: (state: UpdateState) => void): () => void;
-    onRealmPanel(
-      fn: (request: {
-        app: string;
-        action: 'open' | 'close';
-        id: string;
-        key?: string;
-        title?: string;
-      }) => void,
-    ): () => void;
-    onRealmOpenSession(fn: (sessionId: string) => void): () => void;
-    fileIcon(path: string, isDir: boolean, thumbnail: boolean): Promise<string | null>;
-    folderIcon(): Promise<string | null>;
-    onPanelStep(fn: (direction: 'back' | 'forward') => void): () => void;
     onCaptionHover(fn: (index: number) => void): void;
     onMaximized(fn: (maximized: boolean) => void): void;
+    onboardingSeen(): Record<string, number | boolean>;
+    markOnboardingSeen(key: string, value: number | boolean): void;
     readTheme(folder: string): ThemeData | null;
     listThemes(): ThemeData[];
     userThemes(): string[];
-    deleteTheme(folder: string): void;
     installTheme(entry: ThemeInstall): Promise<void>;
+    deleteTheme(folder: string): void;
     onThemesChanged(fn: () => void): () => void;
     onOpenUrl(fn: (url: string) => void): () => void;
     themesDir: string;
@@ -112,8 +161,6 @@ interface Window {
     }): void;
     setZoom(factor: number): void;
     zoomFactor(): number;
-    onboardingSeen(): Record<string, number | boolean>;
-    markOnboardingSeen(key: string, value: number | boolean): void;
     keybindings: Record<string, string | null>;
     setKeybindings(next: Record<string, string | null>): void;
   };

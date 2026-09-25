@@ -1,60 +1,48 @@
 /**
- * The sequences the client draws in the walkthrough: its own first run —
- * the sandbox, an account, a model and the app that talks to it — and an
- * app's introduction, whose cards its manifest declares.
- *
- * Every card draws the control its own surface draws and asks the product
- * whether it is already done, so a sequence holds no step of its own and
- * can be left at any point. The one thing it writes is that it reached its
- * end.
+ * The sequences the client draws in the walkthrough: its own first run,
+ * the account, the sandbox, this device's models and the apps, and an
+ * app's introduction, whose cards its manifest declares. Every card draws
+ * the control its own surface draws and asks the daemon whether it is
+ * already done, so a sequence holds no step of its own and can be left at
+ * any point. The one thing it writes is that it reached its end.
  */
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppsPicture, HeatmapPicture, ServerPicture } from '@hearthscale/ui/shaders';
 import type {
   AccountState,
-  AppCatalogEntry,
+  AppRecord,
   CatalogModel,
+  MarketEntry,
   ModelCatalog,
-  SandboxCapabilities,
+  SandboxReport,
 } from '@hearthscale/contract';
 import {
   ChatIcon,
-  InfoRow,
-  TuneGlyph,
   CheckGlyph,
+  InfoRow,
   IntegrationsGlyph,
   LockClosedGlyph,
   Mark,
   MarketGlyph,
-  PersonGlyph,
+  MarketMark,
   NetworkGlyph,
+  PersonGlyph,
   PlugGlyph,
   SettingsButton,
   ShieldGlyph,
+  TuneGlyph,
   Walkthrough,
   type WalkthroughCard,
 } from '@hearthscale/ui';
-import {
-  getAccount,
-  getAccountDirectory,
-  getDeviceModels,
-  getHello,
-  pullModel,
-  startAccountLink,
-} from '../../api.ts';
-import { fetchAppAsset } from '../../appIcons.tsx';
+import { client, servedUrl } from '../../platform.ts';
 import { PlatformEvents } from '../../events.ts';
-import { sandboxEnforced } from '../../levels.ts';
-import { formatGigabytes } from '../settings/format.ts';
-import { OFFLINE_LINE, unreachable } from '../market/offline.ts';
 
-/** Why the library could not be read. The platform answers 503 for an
- *  engine it cannot reach, which is a computer still starting up rather
- *  than one with no connection. */
-function libraryLine(problem: string): string {
-  if (problem.endsWith('HTTP 503')) return "This computer's engine has not answered yet.";
-  return unreachable(problem) ? OFFLINE_LINE : problem;
-}
+const gigabytes = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+
+/** The states that mean the file is on this computer. */
+const HELD = new Set<CatalogModel['state']>(['present', 'loading', 'resident']);
+
+const words = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 function Prose({ children }: { children: ReactNode }) {
   return (
@@ -156,8 +144,7 @@ function Retry({ message, onRetry }: { message: string; onRetry: () => void }) {
   );
 }
 
-/** One curated row and the press that pulls it, as the dashboard and an
- *  app's Model row draw it. */
+/** One library row and the press that pulls it. */
 function ModelRow({
   model,
   fraction,
@@ -168,7 +155,7 @@ function ModelRow({
   fraction: number | undefined;
   onDownload: () => void;
 }) {
-  const held = ['present', 'loading', 'resident'].includes(model.state);
+  const held = HELD.has(model.state);
   const running = model.state === 'downloading' || fraction !== undefined;
   const progress =
     fraction ??
@@ -176,9 +163,7 @@ function ModelRow({
   return (
     <InfoRow
       title={model.name}
-      sub={`${model.role} · ${formatGigabytes(model.sizeBytes)}${
-        model.reason ? ` · ${model.reason}` : ''
-      }`}
+      sub={`${model.role} · ${gigabytes(model.sizeBytes)}${model.reason ? ` · ${model.reason}` : ''}`}
       value={
         held ? (
           'On this computer'
@@ -196,19 +181,23 @@ function ModelRow({
   );
 }
 
-/** The share of each file a download has, kept from the residency frames. */
+/** The card id a library row pulls under. */
+const cardOf = (model: CatalogModel): string => `${model.provider}/${model.id}`;
+
+/** The share of each file a download has, kept from the residency frames
+ *  by card id. */
 function usePulls(): Record<string, number> {
   const subscribe = useContext(PlatformEvents);
   const [pulling, setPulling] = useState<Record<string, number>>({});
   useEffect(
     () =>
       subscribe((event) => {
-        if (event.type !== 'model/residency') return;
+        if (event.type !== 'model.residency') return;
         setPulling((held) => {
           const next = { ...held };
           if (event.state === 'downloading' && event.progress?.totalBytes) {
-            next[event.modelId] = event.progress.receivedBytes / event.progress.totalBytes;
-          } else delete next[event.modelId];
+            next[event.model] = event.progress.receivedBytes / event.progress.totalBytes;
+          } else delete next[event.model];
           return next;
         });
       }),
@@ -217,14 +206,17 @@ function usePulls(): Record<string, number> {
   return pulling;
 }
 
-/** A picture out of an app's own folder, in the card's picture band. */
+/** A picture out of an app's own package, in the card's picture band. */
 function AppPicture({ app, name }: { app: string; name: string }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void fetchAppAsset(app, name).then((answer) => {
-      if (live) setSrc(answer);
-    });
+    void servedUrl(`/apps/${app}/ui/${name}`)
+      .then((url) => {
+        if (live) setSrc(url);
+        else URL.revokeObjectURL(url);
+      })
+      .catch(() => {});
     return () => {
       live = false;
     };
@@ -240,7 +232,7 @@ function AppPicture({ app, name }: { app: string; name: string }) {
 
 /** An app's own introduction: the cards its manifest declares, drawn once
  *  after it is enabled and again whenever the sequence's version rises. */
-export function AppOnboarding({ app, onClose }: { app: AppCatalogEntry; onClose: () => void }) {
+export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () => void }) {
   const intro = app.manifest.onboarding;
   const id = app.manifest.id;
   const [index, setIndex] = useState(0);
@@ -251,9 +243,10 @@ export function AppOnboarding({ app, onClose }: { app: AppCatalogEntry; onClose:
 
   const readLibrary = useCallback(() => {
     setProblem(null);
-    void getDeviceModels()
+    void client.models
+      .device()
       .then(setLibrary)
-      .catch((e: unknown) => setProblem(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => setProblem(words(e)));
   }, []);
   useEffect(() => {
     if (wanted) readLibrary();
@@ -263,10 +256,7 @@ export function AppOnboarding({ app, onClose }: { app: AppCatalogEntry; onClose:
 
   const download = (model: CatalogModel) => {
     setProblem(null);
-    void pullModel(`${model.provider}/${model.id}`).catch((e: unknown) => {
-      const message = e instanceof Error ? e.message : String(e);
-      setProblem(unreachable(message) ? OFFLINE_LINE : message);
-    });
+    void client.models.pull(cardOf(model)).catch((e: unknown) => setProblem(words(e)));
   };
 
   const cards: WalkthroughCard[] = intro.cards.map((card) => {
@@ -290,7 +280,7 @@ export function AppOnboarding({ app, onClose }: { app: AppCatalogEntry; onClose:
             {model ? (
               <ModelRow
                 model={model}
-                fraction={pulling[model.id]}
+                fraction={pulling[cardOf(model)]}
                 onDownload={() => download(model)}
               />
             ) : (
@@ -323,9 +313,9 @@ export function AppOnboarding({ app, onClose }: { app: AppCatalogEntry; onClose:
 
 /** The client's own first run. */
 export function ClientOnboarding({ onClose }: { onClose: () => void }) {
-  // Undefined until `hello` has answered; null where the machine reports
-  // no sandbox at all.
-  const [sandbox, setSandbox] = useState<SandboxCapabilities | null | undefined>(undefined);
+  // Undefined until `hello` has answered; null where the daemon could not
+  // be asked.
+  const [sandbox, setSandbox] = useState<SandboxReport | null | undefined>(undefined);
   const [account, setAccount] = useState<AccountState | null>(null);
   /** The name on the linked account, once the directory has answered. */
   const [accountName, setAccountName] = useState<string | null>(null);
@@ -340,29 +330,68 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   const [at, setAt] = useState<number | null>(null);
   const [showModels, setShowModels] = useState(false);
   const pulling = usePulls();
+  /** The catalogue's entries marked for a first run, and which of them
+   *  this computer already holds. */
+  const [offered, setOffered] = useState<MarketEntry[]>([]);
+  const [held, setHeld] = useState<Set<string>>(new Set());
+  const [installing, setInstalling] = useState<Record<string, string>>({});
+  // The daemon fetches the catalogue only for what it installed, and a
+  // first run installed nothing: the offers come from a fetch of their
+  // own, and read what the fetch answered even when it failed.
+  const readOffers = useCallback(() => {
+    void client.market
+      .refresh()
+      .catch(() => undefined)
+      .then(() => client.market.list())
+      .then((listing) =>
+        setOffered(
+          listing.entries.filter((e) => e.kind !== 'theme' && e.recommendedAtFirstRun === true),
+        ),
+      )
+      .catch(() => {});
+    void Promise.all([client.apps.list(), client.connectors.list()])
+      .then(([apps, connectors]) =>
+        setHeld(new Set([...apps.map((a) => a.id), ...connectors.map((c) => c.config.id)])),
+      )
+      .catch(() => {});
+  }, []);
+  useEffect(readOffers, [readOffers]);
+  const installOffer = (id: string) => {
+    setInstalling((m) => ({ ...m, [id]: 'Installing…' }));
+    void client.market.install(id).catch((e: unknown) => {
+      setInstalling((m) => ({ ...m, [id]: words(e) }));
+    });
+  };
 
   const readSandbox = useCallback(() => {
-    void getHello()
-      .then((hello) => setSandbox(hello.sandbox ?? null))
+    void client
+      .hello()
+      .then((hello) => setSandbox(hello.sandbox))
       .catch(() => setSandbox(null));
   }, []);
   const enableSandbox = async () => {
     setSandboxBusy(true);
-    const outcome = await window.hearthscale.sandboxSetup();
-    setSandboxNote(outcome.status);
+    try {
+      const outcome = await client.sandbox.setup();
+      setSandboxNote(outcome.status);
+    } catch (e) {
+      setSandboxNote(words(e));
+    }
     setSandboxBusy(false);
     readSandbox();
   };
   const readAccount = useCallback(() => {
-    void getAccount()
+    void client.account
+      .state()
       .then(setAccount)
       .catch(() => {});
   }, []);
   const readLibrary = useCallback(() => {
     setLibraryProblem(null);
-    void getDeviceModels()
+    void client.models
+      .device()
       .then(setLibrary)
-      .catch((e: unknown) => setLibraryProblem(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => setLibraryProblem(words(e)));
   }, []);
 
   useEffect(() => {
@@ -377,18 +406,38 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   useEffect(
     () =>
       subscribe((event) => {
-        if (event.type === 'model/residency' && event.state !== 'downloading') readLibrary();
+        if (event.type === 'model.residency' && event.state !== 'downloading') readLibrary();
+        if (
+          event.type === 'app.changed' ||
+          event.type === 'connector.changed' ||
+          event.type === 'market.changed'
+        ) {
+          readOffers();
+        }
+        if (event.type === 'market.install') {
+          setInstalling((m) => {
+            const next = { ...m };
+            if (event.phase === 'installed') delete next[event.id];
+            else if (event.phase === 'failed')
+              next[event.id] = event.error ?? 'The install failed.';
+            return next;
+          });
+          if (event.phase === 'installed') readOffers();
+        }
       }),
-    [subscribe, readLibrary],
+    [subscribe, readLibrary, readOffers],
   );
 
   const linked = account?.linked === true;
   useEffect(() => {
     if (!linked) return;
     let live = true;
-    void getAccountDirectory().then((listing) => {
-      if (live && typeof listing !== 'string') setAccountName(listing.account.name);
-    });
+    void client.account
+      .directory()
+      .then((listing) => {
+        if (live) setAccountName(listing.account.name);
+      })
+      .catch(() => {});
     return () => {
       live = false;
     };
@@ -404,31 +453,22 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   }, [linking, readAccount]);
 
   const link = async () => {
-    const started = await startAccountLink();
-    if ('linking' in started) {
+    try {
+      const started = await client.account.link();
       setAccountProblem(null);
       void window.hearthscale.openExternal(started.linking);
-    } else {
-      setAccountProblem(
-        started.status === 502
-          ? 'The account service did not answer.'
-          : started.status === 503
-            ? 'This computer has no keychain to keep the account token in.'
-            : started.error,
-      );
+    } catch (e) {
+      setAccountProblem(words(e));
     }
     readAccount();
   };
 
   /** The last row a press asked for, so a failure can be run again. */
-  const lastPull = useRef<{ row: string; provider: string } | null>(null);
-  const download = (row: string, provider: string) => {
-    lastPull.current = { row, provider };
+  const lastPull = useRef<string | null>(null);
+  const download = (card: string) => {
+    lastPull.current = card;
     setModelProblem(null);
-    void pullModel(`${provider}/${row}`).catch((e: unknown) => {
-      const message = e instanceof Error ? e.message : String(e);
-      setModelProblem(unreachable(message) ? OFFLINE_LINE : message);
-    });
+    void client.models.pull(card).catch((e: unknown) => setModelProblem(words(e)));
   };
 
   /** Each card, and whether the product already holds what it offers. An
@@ -446,22 +486,10 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     done: false,
     nextLabel: 'Next',
     rows: [
-      {
-        icon: <MarketGlyph size={28} />,
-        title: 'AI apps that get things done',
-      },
-      {
-        icon: <NetworkGlyph size={28} />,
-        title: 'Local or remote AI. No network setup.',
-      },
-      {
-        icon: <LockClosedGlyph size={28} />,
-        title: 'Keep data and execution on-device',
-      },
-      {
-        icon: <TuneGlyph size={28} />,
-        title: 'Models matched to your machine',
-      },
+      { icon: <MarketGlyph size={28} />, title: 'AI apps that get things done' },
+      { icon: <NetworkGlyph size={28} />, title: 'Local or remote AI. No network setup.' },
+      { icon: <LockClosedGlyph size={28} />, title: 'Keep data and execution on-device' },
+      { icon: <TuneGlyph size={28} />, title: 'Models matched to your machine' },
     ],
   });
   steps.push({
@@ -605,16 +633,16 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
         <GlassRow
           icon={<ShieldGlyph size={20} />}
           label={
-            sandboxEnforced(sandbox)
+            sandbox.enforced
               ? 'Sandbox'
               : sandboxBusy
                 ? 'Waiting for the administrator prompt…'
                 : 'Enable the sandbox (Needs administrator rights)'
           }
-          settled={sandboxEnforced(sandbox)}
+          settled={sandbox.enforced}
           settledLabel="Enabled"
           onPress={
-            window.hearthscale.platform === 'win32' && !sandboxBusy
+            window.hearthscale.platformName === 'win32' && !sandboxBusy
               ? () => void enableSandbox()
               : undefined
           }
@@ -622,8 +650,8 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
         {sandboxNote !== null ? (
           <FinePrint>{sandboxNote} A restart of Hearthscale applies it.</FinePrint>
         ) : (
-          !sandboxEnforced(sandbox) &&
-          window.hearthscale.platform !== 'win32' && <FinePrint>{sandbox.status}</FinePrint>
+          !sandbox.enforced &&
+          window.hearthscale.platformName !== 'win32' && <FinePrint>{sandbox.status}</FinePrint>
         )}
       </div>
     ) : (
@@ -632,11 +660,8 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   });
 
   const rows = (library?.models ?? []).filter((m) => library?.tierModels.includes(m.id));
-  const modelsReady =
-    rows.length > 0 && rows.every((m) => ['present', 'loading', 'resident'].includes(m.state));
-  const needsModels =
-    libraryProblem !== null ||
-    rows.some((m) => !['present', 'loading', 'resident'].includes(m.state));
+  const modelsReady = rows.length > 0 && rows.every((m) => HELD.has(m.state));
+  const needsModels = libraryProblem !== null || rows.some((m) => !HELD.has(m.state));
   if (showModels)
     steps.push({
       title: 'Getting your models ready.',
@@ -649,9 +674,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
           {library === null && libraryProblem === null && (
             <Prose>Asking this computer&apos;s engine what it holds…</Prose>
           )}
-          {libraryProblem !== null && (
-            <Retry message={libraryLine(libraryProblem)} onRetry={readLibrary} />
-          )}
+          {libraryProblem !== null && <Retry message={libraryProblem} onRetry={readLibrary} />}
           {library && rows.length === 0 && (
             <InfoRow title="This computer's engine offers no model." value={null} />
           )}
@@ -659,16 +682,15 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
             <ModelRow
               key={m.id}
               model={m}
-              fraction={pulling[m.id]}
-              onDownload={() => download(m.id, m.provider)}
+              fraction={pulling[cardOf(m)]}
+              onDownload={() => download(cardOf(m))}
             />
           ))}
           {modelProblem && (
             <Retry
               message={modelProblem}
               onRetry={() => {
-                const again = lastPull.current;
-                if (again) download(again.row, again.provider);
+                if (lastPull.current) download(lastPull.current);
               }}
             />
           )}
@@ -684,6 +706,26 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     rowLayout: 'open',
     scrollable: false,
     done: false,
+    ...(offered.length > 0 && {
+      body: (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0 0' }}>
+          {offered.map((entry) => (
+            <GlassRow
+              key={entry.id}
+              icon={<MarketMark entry={entry} size={20} />}
+              label={
+                held.has(entry.id) ? entry.name : (installing[entry.id] ?? `Install ${entry.name}`)
+              }
+              settled={held.has(entry.id)}
+              settledLabel="Installed"
+              onPress={
+                installing[entry.id] === undefined ? () => installOffer(entry.id) : undefined
+              }
+            />
+          ))}
+        </div>
+      ),
+    }),
     rows: [
       {
         icon: <MarketGlyph size={24} />,

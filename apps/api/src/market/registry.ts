@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import { account, marketEntry, marketScan, user, type ScanFinding } from '@hearthscale/db';
-import type { MarketEntry } from '@hearthscale/contract';
+import { MANIFEST_API, type MarketEntry } from '@hearthscale/contract';
 import { hasMail } from '../config.js';
 import { getDb } from '../db/client.js';
 import { sendMail } from '../mail.js';
@@ -411,9 +411,50 @@ async function pollAll(): Promise<void> {
   }
 }
 
+/** A package listed for an older manifest major is withheld with a
+ *  notice: the installer compares facts byte for byte, and facts of
+ *  another major never match. Runs once per start. */
+async function withholdOlderMajor(): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  const rows = await db
+    .select()
+    .from(marketEntry)
+    .where(and(inArray(marketEntry.kind, ['app', 'plugin']), eq(marketEntry.state, 'listed')));
+  for (const row of rows) {
+    const entry = row.entry as MarketEntry | null;
+    if (
+      !entry ||
+      entry.kind === 'connector' ||
+      entry.kind === 'theme' ||
+      entry.api === MANIFEST_API
+    )
+      continue;
+    await db
+      .update(marketEntry)
+      .set({ state: 'withheld', updatedAt: new Date() })
+      .where(eq(marketEntry.id, row.id));
+    await recordScan(
+      row.id,
+      entry.version,
+      [
+        {
+          section: 'manifest',
+          level: 'error',
+          message: `built for api ${entry.api}; Hearthscale now runs api ${MANIFEST_API}, so a new release is needed`,
+        },
+      ],
+      false,
+    );
+  }
+}
+
 /** The five-minute poll; a tick that finds the last one still running
  *  is skipped. */
 export function startWatch(): void {
+  void withholdOlderMajor().catch((e: unknown) =>
+    console.error('[market] withholding older listings:', e instanceof Error ? e.message : e),
+  );
   let running: Promise<void> | null = null;
   setInterval(() => {
     if (running) return;

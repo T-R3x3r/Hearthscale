@@ -1,0 +1,1221 @@
+/**
+ * The session API's wire vocabulary: what the platform daemon serves to
+ * every surface and the shapes that cross it. Versioned by one integer
+ * major, answered by `GET /hello` before any token; a peer on another
+ * major is told so and fails visibly.
+ *
+ * This file is surface-facing protocol and stays free of Node imports:
+ * browser renderers import it directly.
+ */
+import type { AgentDefinition, Manifest, ModelKind } from './manifest.ts';
+
+/** The session API major. */
+export const PLATFORM_API = 2;
+
+/** The discovery file, `<data>/hearthp.json`, written last at boot and
+ *  removed at close. No token is in it. A reader treats a dead pid as
+ *  absent and compares `instanceId` and `api` against `GET /hello` before
+ *  trusting the port. */
+export interface DiscoveryFile {
+  pid: number;
+  port: number;
+  instanceId: string;
+  api: number;
+}
+
+// ---------- Principals ----------
+
+/** Who acts. A surface is one attachment of a client; an app is a package;
+ *  a view is an app's view hosted by another app; the core is the daemon
+ *  itself, which appears only as the author of entries it writes. */
+export type PrincipalRef =
+  | { kind: 'surface'; id: string }
+  | { kind: 'app'; id: string }
+  | { kind: 'view'; id: string; host: string }
+  | { kind: 'core' };
+
+/** The words a principal is shown by. */
+export function principalWords(principal: PrincipalRef): string {
+  switch (principal.kind) {
+    case 'surface':
+      return `surface:${principal.id}`;
+    case 'app':
+      return `app:${principal.id}`;
+    case 'view':
+      return `view:${principal.host}/${principal.id}`;
+    case 'core':
+      return 'core';
+  }
+}
+
+/** Where a message came from: the person, the person while a turn ran,
+ *  an app's backend, an app's page, or an agent delegating to a child. */
+export type Origin = 'user' | 'steer' | 'app' | 'realm' | 'agent' | 'view';
+
+/** `POST /tokens`: a realm token bound to the calling attachment and to
+ *  the guest's `webContents` id. */
+export interface RealmTokenRequest {
+  app: string;
+  instance: string;
+}
+
+/** What every tool call, session write and job carries: who acts, where
+ *  the words came from, and the chain of principals the call crossed,
+ *  outermost first. */
+export interface CallContext {
+  principal: PrincipalRef;
+  origin: Origin;
+  chain: PrincipalRef[];
+  session?: string;
+  turn?: string;
+  call?: string;
+  authoritySession?: string;
+}
+
+// ---------- Authority: levels, grants, asks ----------
+
+/** `manual` is Supervised, `auto` is Auto, `skip` is Full access. */
+export type PermissionLevel = 'manual' | 'auto' | 'skip';
+
+/** The levels file: a global level and the apps that set their own. */
+export interface LevelState {
+  global: PermissionLevel;
+  apps: Record<string, PermissionLevel>;
+}
+
+/** The rights a grant may hold; a closed list. */
+export const RIGHTS = [
+  'fs.read',
+  'fs.write',
+  'net.host',
+  'origin',
+  'connector',
+  'capability',
+  'sessions.spawn',
+  'sessions.create',
+  'terminal',
+  'panel.place',
+  'reader',
+] as const;
+
+export type Right = (typeof RIGHTS)[number];
+
+/** One durable allowance. `fs.write` implies `fs.read`. A grant with
+ *  `session` belongs to that session's delegation tree and ends with it.
+ *  `pin` is the hash of a tool's name, description, schemas and flags. */
+export interface Grant {
+  principal: PrincipalRef;
+  right: Right;
+  subject: string;
+  label: string;
+  createdAt: string;
+  pin?: string;
+  session?: string;
+}
+
+/** What a card asks about. One `tool` kind covers a core tool, an app's
+ *  own tool, a connector tool and another app's capability; an app's own
+ *  question is `app:<id>/<kind>`. */
+export type AskKind =
+  | 'tool'
+  | 'root'
+  | 'connector.tools'
+  | 'connector.login'
+  | 'sessions.spawn'
+  | 'terminal'
+  | 'app.dev'
+  | 'sandbox.violation'
+  | 'origin'
+  | `app:${string}`;
+
+/** One answer a card offers, with the grant the core computed for it. */
+export interface AskOption {
+  id: string;
+  label: string;
+  grant?: {
+    principal: PrincipalRef;
+    right: Right;
+    subject: string;
+    scope: 'session' | 'always';
+    pin?: string;
+  };
+}
+
+/** The facts a card draws, as the core established them. */
+export interface AskFacts {
+  /** The tool's name; `source` names where it comes from when it is not
+   *  a core tool. */
+  tool?: string;
+  source?: string;
+  arguments?: string;
+  /** The absolute path a file call would touch. */
+  path?: string;
+  /** The root handle the path was given against. */
+  root?: string;
+  command?: string;
+  /** The path is inside the deny-read set. */
+  denyRead?: true;
+  /** No fence holds the command. */
+  unfenced?: true;
+  /** A fenced run tripped over these. */
+  paths?: string[];
+  hosts?: string[];
+  /** The quiet run outlived its wall, so nothing was pre-checked. */
+  notPreChecked?: true;
+  /** What a backend wants a folder for, on a `root` card it raised. */
+  purpose?: string;
+  shape?: 'folder' | 'file';
+  /** The web origin an `origin` card asks about. */
+  origin?: string;
+  /** An app's own question: the kind's title from its manifest, and the
+   *  app's words. */
+  title?: string;
+  text?: string;
+  /** A connector card: the connector, and the tools waiting on a bulk
+   *  card, or the sign-in's issuer and loopback port, or the device
+   *  code the person types at the verification address. */
+  connector?: string;
+  tools?: { name: string; description: string }[];
+  issuer?: string;
+  port?: number;
+  userCode?: string;
+  verificationUri?: string;
+}
+
+export interface Ask {
+  id: string;
+  kind: AskKind;
+  principal: PrincipalRef;
+  /** The principals the call crossed, outermost first. */
+  chain: PrincipalRef[];
+  session?: string;
+  /** The root of the session's delegation tree: where a child's card is
+   *  drawn, and the scope a session answer covers. */
+  authoritySession?: string;
+  turn?: string;
+  callId?: string;
+  facts: AskFacts;
+  options: AskOption[];
+  openedAt: string;
+  /** Absolute; absent on a parked ask, which waits for a window. */
+  deadline?: string;
+}
+
+export interface AskAnswer {
+  allow: boolean;
+  option?: string;
+}
+
+/** What the fence proved, once per boot: a fenced run tried to read the
+ *  platform keychain and to reach the daemon's port, and the fence is
+ *  enforced only when both were blocked. The third try runs the Node
+ *  binary inside the fence, which is what an app host needs. */
+export interface SandboxReport {
+  enforced: boolean;
+  status: string;
+  tries: {
+    keychain: 'blocked' | 'reachable' | 'untested';
+    port: 'blocked' | 'reachable' | 'untested';
+    node: 'ran' | 'failed' | 'untested';
+  };
+}
+
+// ---------- Environments ----------
+
+export type EnvironmentKind = 'process' | 'vm';
+
+/** What an environment kind enforces on this machine, computed once per
+ *  boot. An app is available only when every enforcement its manifest
+ *  relies on is true. */
+export interface Enforcement {
+  files: boolean;
+  network: boolean;
+  listen: boolean;
+  children: boolean;
+  reason?: string;
+}
+
+/** One folder an app's host reaches, by the handle its channel names. */
+export interface Mount {
+  handle: string;
+  path: string;
+  mode: 'read' | 'read-write';
+}
+
+/** `GET /apps/:id/environment`: the kind, what it enforces, the mounts
+ *  and the hosts the relay may reach, and the running host when one is. */
+export interface AppEnvironment {
+  kind: EnvironmentKind;
+  enforces: Enforcement;
+  mounts: Mount[];
+  network: string[];
+  host?: { pid: number; since: string };
+}
+
+// ---------- Errors ----------
+
+/** Every error body is `{ error, message }`; the codes are a closed list. */
+export const ERROR_CODES = [
+  'unauthorized',
+  'scope',
+  'not-found',
+  'invalid',
+  'busy',
+  'unavailable',
+  'refused',
+  'storage.full',
+  'stale-leaf',
+  'turn-running',
+  'call.settled',
+  'terminal.bound',
+  'schema.changed',
+  'capability.denied',
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export interface ErrorBody {
+  error: ErrorCode;
+  message: string;
+}
+
+// ---------- Surfaces ----------
+
+/** One registered client: a desktop window, the desktop's tray, or one
+ *  CLI command. `commands: true` means a desktop window, which can draw
+ *  cards and execute surface commands. */
+export interface SurfaceAttachment {
+  id: string;
+  /** The paired peer a remote attachment registered through. */
+  peer?: string;
+  commands: boolean;
+}
+
+/** The tab commands a tool body may send to the session's executor
+ *  surface; a desktop window executes the set for any app. `open` opens
+ *  the session's tab, hidden, at an address; `navigate` loads an address
+ *  in it; `evaluate` runs a script and answers its value; `screenshot`
+ *  answers the page as an asset; `show` puts the tab in front of the
+ *  person; `close` ends it. */
+export const SURFACE_OPS = ['open', 'navigate', 'evaluate', 'screenshot', 'show', 'close'] as const;
+
+export type SurfaceOp = (typeof SURFACE_OPS)[number];
+
+/** One command, sent to the session's executor only. `id` is the
+ *  command's own id; `callId` the tool call that issued it. */
+export interface SurfaceCommand {
+  id: string;
+  session: string;
+  app: string;
+  callId: string;
+  op: SurfaceOp;
+  args: Record<string, unknown>;
+}
+
+/** The executor's answer: the page's origin and whether the person is
+ *  signed in there, a script's value, a screenshot's asset, or the error
+ *  the command met. */
+export interface SurfaceResult {
+  id: string;
+  /** The page's address and title after the command. */
+  url?: string;
+  title?: string;
+  origin?: string;
+  authenticated?: boolean;
+  result?: unknown;
+  asset?: string;
+  error?: string;
+}
+
+/** `GET /hello` before a token, with the proof of the daemon's identity
+ *  when the client sent a nonce. */
+export interface Hello {
+  api: number;
+  instanceId: string;
+  /** The HMAC-SHA256 of the client's nonce keyed by the bootstrap token,
+   *  as lowercase hex. */
+  proof?: string;
+}
+
+/** `GET /hello` with an attachment token. */
+export interface AttachedHello extends Hello {
+  seq: number;
+  attachments: SurfaceAttachment[];
+  /** Sessions with a turn running now. */
+  running: string[];
+  sandbox: SandboxReport;
+  /** Every environment kind this daemon runs, with what it enforces. */
+  environments: { kind: EnvironmentKind; enforces: Enforcement }[];
+}
+
+// ---------- The authority log ----------
+
+/** One act that created, moved or removed authority. */
+export type AuthorityAct =
+  | { type: 'surface.registered'; id: string; commands: boolean }
+  | { type: 'surface.detached'; id: string; reason: 'closed' | 'detached' | 'restart' }
+  | { type: 'token.minted'; kind: 'bootstrap' | 'realm' | 'view'; app?: string }
+  | { type: 'app.enabled'; app: string }
+  | { type: 'app.disabled'; app: string }
+  | { type: 'app.revoked'; app: string }
+  | { type: 'app.removed'; app: string }
+  | { type: 'app.dev-linked'; app: string; path: string }
+  | { type: 'grant.added'; grant: Grant }
+  | { type: 'grant.revoked'; grant: Grant }
+  | { type: 'level.set'; app?: string; level: PermissionLevel | null; label: string }
+  | { type: 'ask.answered'; ask: string; kind: AskKind; option: string; allow: boolean }
+  | { type: 'root.attached'; session: string; path: string }
+  | { type: 'memory.switched'; enabled: boolean }
+  | { type: 'memory.userWide'; app: string; on: boolean }
+  | { type: 'connector.installed'; connector: string }
+  | { type: 'connector.removed'; connector: string }
+  | { type: 'connector.attached'; connector: string; app: string }
+  | { type: 'connector.detached'; connector: string; app: string }
+  | { type: 'connector.tools'; connector: string; accepted: string[] }
+  | { type: 'connector.tool-off'; connector: string; tool: string }
+  | { type: 'connector.login'; connector: string; issuer: string }
+  | { type: 'connector.logout'; connector: string }
+  | { type: 'account.linked'; api: string; endpointId: string; label: string }
+  | { type: 'account.unlinked'; api: string };
+
+/** One line of `<data>/authority.jsonl`: an act with the answering
+ *  principal. */
+export type AuthorityEntry = { seq: number; at: string; by: PrincipalRef } & AuthorityAct;
+
+// ---------- Apps ----------
+
+export type AppState = 'found' | 'needs-review' | 'enabled' | 'disabled' | 'quarantined' | 'error';
+
+/** One installed app as `GET /apps` lists it. `manifest` is the parsed
+ *  `app.json`, or the placeholder of a folder that did not parse, whose
+ *  `reason` says why. */
+export interface AppRecord {
+  id: string;
+  manifest: Manifest;
+  /** The consent facts the person accepted, or null before the first
+   *  enable. */
+  facts: string[] | null;
+  /** The facts an update added that the person has not accepted. */
+  review?: string[];
+  state: AppState;
+  /** Whether this machine can run the app as its manifest needs. */
+  available: boolean;
+  reason?: string;
+  /** The definition a session pins: the version for an installed app,
+   *  `<version>+<n>` for a dev-link, where `n` counts its changes. */
+  revision: string;
+  /** Whether the folder is a developer's dev-link, and where it is. */
+  dev: boolean;
+  devPath?: string;
+}
+
+/** An id the machine still holds state for with no folder to run. */
+export interface AppLeftover {
+  id: string;
+  consent: boolean;
+  appData: boolean;
+  grants: number;
+  level: boolean;
+}
+
+// ---------- Connectors ----------
+
+export type ConnectorState =
+  | 'disabled'
+  | 'connecting'
+  | 'connected'
+  | 'needs_auth'
+  | 'needs_client_registration'
+  | 'failed'
+  | 'unavailable';
+
+/** One tool as the connector's page and the bulk card list it. `pinned`
+ *  means the person accepted this name with this description; an
+ *  unpinned tool is pending and reaches no agent. */
+export interface ConnectorTool {
+  name: string;
+  description: string;
+  pinned: boolean;
+  /** Set while the person has switched this tool off: it is never pinned
+   *  and never offered again as new. */
+  off: boolean;
+  /** Only the server's own read-only declaration lowers this. */
+  mutating: boolean;
+}
+
+/** One connector attached to one app, the person's act. */
+export interface ConnectorBinding {
+  app: string;
+  connector: string;
+}
+
+/** One connector as `GET /connectors` lists it. */
+export interface ConnectorInfo {
+  config: ConnectorConfig;
+  state: ConnectorState;
+  error?: string;
+  tools: ConnectorTool[];
+  /** The apps the connector is attached to. */
+  bindings: ConnectorBinding[];
+  /** Set while the catalogue entry this connector was installed from
+   *  differs from the configuration on disk; the page offers a re-install. */
+  registryChanged?: boolean;
+}
+
+// ---------- The capability catalogue ----------
+
+/** One entry of the catalogue, seen from the calling app: a tool
+ *  another app offers, a connector's tool, a view or a skills folder,
+ *  or a tool a Marketplace listing promises. */
+export interface CapabilityEntry {
+  /** `app:<id>/<name>` or `connector:<id>/<tool>`. */
+  id: string;
+  /** The name the model uses: `<source>_<name>`. */
+  name: string;
+  kind: 'tool' | 'view' | 'skills';
+  source: string;
+  sourceName: string;
+  title: string;
+  description: string;
+  /** Absent for a listing and for an app whose enable card is unanswered. */
+  parameters?: Record<string, unknown>;
+  pin?: string;
+  mutating: boolean;
+  outbound: boolean;
+  state: 'available' | 'unavailable' | 'unenabled' | 'pending' | 'listed';
+  reason?: string;
+  /** Whether the calling app may call it: always for an app's tool, the
+   *  person's attachment for a connector's. */
+  attached: boolean;
+}
+
+// ---------- Projects, memory, skills, readers ----------
+
+/** One project: a folder under its app's workspace that files sessions
+ *  and carries instructions their prompts read. */
+export interface ProjectRecord {
+  id: string;
+  app: string;
+  name: string;
+  instructions: string;
+  rank: number;
+  createdAt: string;
+  folder: string;
+}
+
+/** One file of a memory store, as the Memory page lists it. */
+export interface MemoryFile {
+  /** The path inside the store. */
+  name: string;
+  bytes: number;
+  updatedAt: string;
+  /** Whether a previous version is kept, so the last change can be undone. */
+  previous: boolean;
+}
+
+/** One memory store: an app's notes for one project, or its user-wide
+ *  notes outside any project. */
+export interface MemoryStore {
+  app: string;
+  /** `project-<id>` or `user`. */
+  scope: string;
+  project: string | null;
+  path: string;
+  files: MemoryFile[];
+}
+
+export interface MemoryState {
+  /** The Memory switch: off, no agent gets a memory root. */
+  enabled: boolean;
+  /** The apps the person gave their user-wide store, read-only. */
+  userWide: string[];
+  stores: MemoryStore[];
+}
+
+/** One skill folder the index carries. */
+export interface SkillRow {
+  name: string;
+  description: string;
+  /** The folder that holds SKILL.md. */
+  path: string;
+  source: 'user' | 'app';
+  app?: string;
+}
+
+/** One name declared twice: which owner's copy the index carries. An
+ *  owner is an app id, or `user` for the person's own folder. */
+export interface SkillCollision {
+  name: string;
+  kept: string;
+  dropped: string[];
+}
+
+export interface SkillIndex {
+  skills: SkillRow[];
+  collisions: SkillCollision[];
+}
+
+/** One extension an installed app's reader claims. */
+export interface ReaderClaim {
+  app: string;
+  format: string;
+  extension: string;
+  /** Whether the reader serves every app, through a `reader` grant. */
+  promoted: boolean;
+  /** Whether the app's host has registered the reader right now. */
+  live: boolean;
+}
+
+// ---------- Models ----------
+
+export type ProviderKind = 'hearthd' | 'ollama' | 'lmstudio' | 'openai-compatible';
+
+/** One model card: `<provider>/<model>`, what it answers on, the window
+ *  one request gets and how many run at once, as its provider publishes
+ *  them. A card with no window is listed and cannot run. */
+export interface ModelCard {
+  id: string;
+  kind: ModelKind;
+  provider: string;
+  label: string;
+  contextTokens?: number;
+  slots?: number;
+  params?: number;
+  vision?: boolean;
+  tools?: boolean;
+  location: 'local' | 'lan' | 'cloud';
+  state: 'ready' | 'absent' | 'unavailable';
+}
+
+/** The card each kind runs on, and the utility card the core's own work
+ *  (folds, titles, reviews) runs on. */
+export type Roles = Partial<Record<ModelKind | 'utility', string>>;
+
+/** The card one app runs each kind on, where a person chose one for it. */
+export type AppCards = Partial<Record<ModelKind, string>>;
+
+/** One provider as `GET /providers` and `GET /models` list it: its
+ *  status, and the fields a person may edit on it. A key is never among
+ *  them; `hasKey` says whether the keychain holds one. */
+export interface ProviderSummary {
+  id: string;
+  kind: ProviderKind;
+  label: string;
+  location: ModelCard['location'];
+  status: 'ready' | 'unreachable' | 'unauthenticated' | 'error';
+  /** The upstream's own words, rendered as quoted untrusted text. */
+  message?: string;
+  checkedAt: number;
+  /** False for a record the daemon derives at every start. */
+  removable: boolean;
+  hasKey: boolean;
+  baseUrl?: string;
+  /** The window every card of this provider takes when the provider
+   *  publishes none, as the person entered it. */
+  contextTokens?: number;
+  /** What an endpoint that only lists its models cannot say, so the
+   *  person does: whether its models take tool definitions and images. */
+  tools?: boolean;
+  vision?: boolean;
+  /** A paired Server: the endpoint id dialled over iroh, and the machine
+   *  name the person was shown when they added it. */
+  remote?: { endpointId: string; name: string };
+  /** This machine's own Server reports its iroh endpoint id. */
+  endpointId?: string;
+}
+
+/** The fields a person may write on a provider record. */
+export interface ProviderPatch {
+  label?: string;
+  baseUrl?: string;
+  contextTokens?: number;
+  tools?: boolean;
+  vision?: boolean;
+  /** Written to the keychain; empty deletes the stored key. */
+  key?: string;
+}
+
+/** The body of `POST /providers`: an OpenAI-compatible endpoint, or a
+ *  paired Server named by its endpoint id from the account's directory. */
+export interface NewProvider extends ProviderPatch {
+  kind: 'openai-compatible' | 'hearthd';
+  label: string;
+  remote?: { endpointId: string; name: string };
+}
+
+/** `GET /models`. */
+export interface ModelsAnswer {
+  providers: ProviderSummary[];
+  cards: ModelCard[];
+  roles: Roles;
+  /** The cards apps were given by hand, by app id. */
+  apps: Record<string, AppCards>;
+}
+
+/** The kinds a job runs on: every kind but chat. */
+export type JobKind = Exclude<ModelKind, 'chat'>;
+
+/** What one job of each kind takes. Audio and images cross as assets. */
+export interface JobInputs {
+  image: { prompt: string; size?: string };
+  music: { prompt: string; seconds: number };
+  speech: { text: string; voice?: string };
+  transcription: { audio: string; language?: string };
+  embedding: { texts: string[] };
+}
+
+export type JobInput<K extends JobKind = JobKind> = JobInputs[K];
+
+/** One job as `POST /jobs` answers it and `job.progress` frames it. The
+ *  result is one asset per output: a picture, a WAV, a text or a JSON
+ *  document, owned by the session the job ran for or else by the app. */
+export interface Job {
+  id: string;
+  kind: JobKind;
+  app: string;
+  session?: string;
+  card: string;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
+  progress?: { fraction?: number };
+  result?: string[];
+  error?: string;
+  submittedAt: string;
+  finishedAt?: string;
+}
+
+/** Why an image has no description in place of one. */
+export type DescriptionFailure = 'over_budget' | 'vision_model_absent' | 'engine_failed';
+
+// ---------- The account ----------
+
+/** `GET /account`: local state only, answered offline. */
+export interface AccountState {
+  linked: boolean;
+  /** The approval URL while a link is in flight, and null otherwise. */
+  linking: string | null;
+  /** The account service's origin. */
+  origin: string;
+}
+
+/** One device on the account. `kind` is the identity the machine linked:
+ *  its platform key or its inference key. The name comes from another
+ *  machine, so a surface renders it as plain text. */
+export interface AccountDevice {
+  endpointId: string;
+  kind: 'platform' | 'inference';
+  name: string;
+  linkedAt: string;
+}
+
+/** `GET /account/directory`. */
+export interface AccountDirectory {
+  account: { name: string };
+  devices: AccountDevice[];
+}
+
+/** One chat message as the platform's own model API carries it. */
+export type ChatContentPart =
+  { type: 'text'; text: string } | { type: 'image'; asset: string; mediaType: string };
+
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | ChatContentPart[];
+  toolCalls?: ToolCall[];
+  toolCallId?: string;
+}
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  /** JSON-encoded arguments exactly as the model emitted them. */
+  arguments: string;
+}
+
+export interface ToolDefinition {
+  name: string;
+  description: string;
+  /** JSON Schema for the arguments object. */
+  parameters: Record<string, unknown>;
+}
+
+/** The sampling an agent tunes, as the manifest declares it. */
+export type Sampling = NonNullable<AgentDefinition['model']['sampling']>;
+
+/** The body of `POST /models/complete` and of the channel's
+ *  `models.complete`. */
+export interface CompletionRequest {
+  messages: ChatMessage[];
+  tools?: ToolDefinition[];
+  /** JSON against this schema, sent to the runtime as its structured
+   *  output request; a runtime without the feature refuses with its own
+   *  reason. */
+  format?: { name?: string; schema: Record<string, unknown> };
+  sampling?: Sampling;
+  reasoning?: 'none' | 'auto' | 'high';
+}
+
+/** Token counts as the runtime reported them, or as the shared estimator
+ *  counted them with `estimated: true`. */
+export interface Usage {
+  input: number;
+  output: number;
+  cached?: number;
+  estimated?: true;
+}
+
+export type CompletionStop = 'end_turn' | 'tool_calls' | 'length' | 'cancelled' | 'error';
+
+/** One frame of a streamed completion. */
+export type CompletionDelta =
+  | { text: string; reasoning?: boolean }
+  | { done: true; toolCalls?: ToolCall[]; usage?: Usage; stop: CompletionStop; error?: string };
+
+// ---------- Files, repositories and terminals ----------
+
+/** One folder as `GET /fs/list` answers it. */
+export interface FsListing {
+  path: string;
+  /** The drive or volume the path sits on, where walking up ends. */
+  root: string;
+  dirs: string[];
+  files: string[];
+}
+
+/** The head of one file as `GET /fs/read` answers it. */
+export interface FsRead {
+  path: string;
+  size: number;
+  binary: boolean;
+  text?: string;
+}
+
+/** What one repository answers about itself. */
+export interface VcsRepo {
+  root: string;
+  /** The checked-out branch, empty where HEAD is detached. */
+  branch: string;
+}
+
+export interface VcsRefs {
+  current: string;
+  branches: string[];
+}
+
+export interface VcsDiffQuery {
+  root: string;
+  scope: 'working' | 'staged' | 'branch';
+  /** The ref a `branch` scope compares the current branch against. */
+  base?: string;
+  /** Root-relative pathspecs the patch is narrowed to. */
+  paths?: string[];
+}
+
+export interface VcsDiff {
+  patch: string;
+  /** The cap cut the patch; what came back is whole files up to the cut. */
+  truncated: boolean;
+}
+
+/** One terminal as `POST /terminals` answers it and as its stream's first
+ *  frame carries it. The id is the client's own: a panel re-attaches by
+ *  it and is given the scrollback. */
+export interface TerminalSnapshot {
+  id: string;
+  /** The app whose window the terminal was opened in; the grant names it. */
+  app: string;
+  /** The folder the shell started in; `cd` leaves it. */
+  cwd: string;
+  /** The shell's own name: PowerShell, zsh, bash. */
+  shell: string;
+  status: 'running' | 'exited';
+  /** The scrollback, capped at the core's line ring. */
+  history: string;
+  exitCode: number | null;
+}
+
+/** A frame on `GET /terminals/:id/stream`: the snapshot once, then the
+ *  bytes as they come, then the exit. */
+export type TerminalFrame =
+  | { type: 'snapshot'; snapshot: TerminalSnapshot }
+  | { type: 'output'; data: string }
+  | { type: 'exited'; exitCode: number };
+
+// ---------- Assets ----------
+
+export interface AssetOwner {
+  kind: 'app' | 'session';
+  id: string;
+}
+
+/** One content-addressed file in `<data>/assets`, with the references
+ *  that keep it. */
+export interface Asset {
+  id: string;
+  bytes: number;
+  mediaType: string;
+  references: { owner: AssetOwner; name?: string }[];
+}
+
+// ---------- Sessions ----------
+
+export type SessionStatus = 'idle' | 'running' | 'requires_action' | 'terminated';
+
+/** One folder a session's tools reach, by the handle the model names. */
+export interface SessionRoot {
+  handle: string;
+  path: string;
+  mode: 'read' | 'read-write';
+  kind: 'home' | 'workspace' | 'project' | 'memory' | 'skill' | 'folder';
+}
+
+export type StopReason =
+  | 'end_turn'
+  | 'length'
+  | 'budget'
+  | 'cancelled'
+  | 'error'
+  | 'refused'
+  | 'app_disabled'
+  | 'app_update'
+  | 'interrupted';
+
+export type AgentStop =
+  | 'end_turn'
+  | 'tool_calls'
+  | 'length'
+  | 'cancelled'
+  | 'error'
+  | 'refused'
+  | 'interrupted'
+  | 'budget';
+
+/** The limits of a session and its descendants, as the manifest declares
+ *  them; a field that is absent is no cap. */
+export type Budget = NonNullable<AgentDefinition['budget']>;
+
+/** One session as `GET /sessions` lists it. */
+export interface Session {
+  id: string;
+  app: string;
+  appVersion: string;
+  agent: string;
+  project?: string;
+  startedBy?: PrincipalRef;
+  title: string;
+  preview: string;
+  /** The card the next turn uses, when a person chose one. */
+  model?: string;
+  createdAt: string;
+  updatedAt: string;
+  status: SessionStatus;
+  stopReason?: StopReason;
+  leaf: string | null;
+  entries: number;
+  bytes: number;
+  pinned: boolean;
+  archived: boolean;
+  rank: number;
+  forkedFrom?: string;
+  spawnedBy?: string;
+  authoritySession: string;
+  budget: Budget;
+  /** What the log holds against the budget, and what running requests
+   *  have reserved. */
+  spent: { tokens: number; rounds: number; reserved: number };
+  roots: SessionRoot[];
+  lastTurn?: { id: string; stopReason: StopReason };
+}
+
+/** A part of a user message. */
+export type UserPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'asset'; asset: string; name: string; mediaType: string };
+
+/** A part of an agent message. */
+export type AgentPart = { kind: 'text'; text: string } | { kind: 'reasoning'; text: string };
+
+/** What a tool result carries: a closed union, never a bare string. */
+export type Content =
+  | { kind: 'text'; text: string }
+  | { kind: 'asset'; asset: string; mediaType: string; name?: string }
+  | { kind: 'json'; json: unknown }
+  | { kind: 'resource_link'; uri: string; name?: string };
+
+export type ToolOutcome = 'completed' | 'failed' | 'cancelled' | 'skipped' | 'unknown';
+
+/** Who or what let a call run, or refused it. */
+export type DecisionBy =
+  'level' | 'silent' | 'grant' | 'fence' | 'judge' | 'review' | 'person' | 'floor';
+
+export interface ReviewRecord {
+  risk: 'low' | 'high' | 'too_destructive';
+  authorisation: 'explicitly_no' | 'neutral' | 'explicitly_yes';
+  reason: string;
+  model: string;
+  /** The `user` and `steer` entries the reviewer read as authorisation. */
+  authorisedBy: string[];
+}
+
+/** The envelope every entry shares. Tree entries carry `parent`; the
+ *  others are out of the tree and apply to the whole session. */
+export interface EntryBase {
+  seq: number;
+  id: string;
+  at: string;
+  session: string;
+  by: PrincipalRef;
+  origin: Origin;
+}
+
+export type Entry = EntryBase &
+  (
+    | {
+        type: 'session.created';
+        app: string;
+        appVersion: string;
+        agent: string;
+        authoritySession: string;
+        project?: string;
+        forkedFrom?: { session: string; leaf: string };
+        spawnedBy?: { session: string; callId: string; parentLeaf: string | null };
+        startedBy?: PrincipalRef;
+      }
+    | { type: 'session.title'; title: string }
+    | {
+        type: 'session.filing';
+        project: string | null;
+        pinned: boolean;
+        archived: boolean;
+        rank: number;
+      }
+    | { type: 'session.settings'; model?: string | null }
+    | {
+        type: 'session.definition';
+        appVersion: string;
+        agent: string;
+        revision: string;
+        model: string;
+        contextTokens: number;
+      }
+    | { type: 'session.leaf'; to: string | null }
+    | ({ type: 'session.budget' } & Budget)
+    | { type: 'session.roots'; attached: SessionRoot[] }
+    | {
+        type: 'turn.started';
+        turn: string;
+        model: string;
+        provider: string;
+        location: ModelCard['location'];
+        revision: string;
+      }
+    | { type: 'turn.finished'; turn: string; stopReason: StopReason }
+    | { type: 'user.message'; parent: string | null; parts: UserPart[] }
+    | {
+        type: 'agent.message';
+        parent: string | null;
+        turn: string;
+        parts: AgentPart[];
+        toolCalls?: ToolCall[];
+        usage?: Usage;
+        stop: AgentStop;
+        model: string;
+        provider: string;
+        error?: string;
+      }
+    | { type: 'agent.part'; turn: string; partId: string; text: string }
+    | {
+        type: 'call.prepared';
+        callId: string;
+        turn: string;
+        name: string;
+        /** JSON-encoded, as the model emitted them. */
+        arguments: string;
+        context: CallContext;
+        pin?: string;
+      }
+    | {
+        type: 'call.dispatched';
+        callId: string;
+        turn: string;
+        executor: { principal: PrincipalRef; instance: string };
+      }
+    | {
+        type: 'tool.result';
+        parent: string | null;
+        turn: string;
+        callId: string;
+        content: Content[];
+        isError: boolean;
+        outcome: ToolOutcome;
+        /** The provider's view that renders the result, as its manifest
+         *  declares it for the tool: the provider and the view's id. */
+        view?: { app: string; id: string };
+        /** The paths the call changed, and the ones it read. */
+        wrote?: string[];
+        read?: string[];
+        /** The model tokens the body spent through `models.complete`. */
+        usage?: Usage;
+      }
+    | {
+        type: 'consent.decision';
+        turn: string;
+        callId: string;
+        decision: 'run' | 'refused';
+        decidedBy: DecisionBy;
+        review?: ReviewRecord;
+        ask?: string;
+        grant?: Grant;
+        usage?: Usage;
+        reason?: string;
+      }
+    | { type: 'ask.opened'; ask: Ask }
+    | {
+        type: 'ask.closed';
+        ask: string;
+        outcome: 'answered' | 'expired' | 'closed' | 'covered';
+        answeredBy?: PrincipalRef;
+        option?: string;
+        allow?: boolean;
+        grant?: Grant;
+      }
+    | {
+        type: 'app.entry';
+        parent: string | null;
+        app: string;
+        kind: string;
+        data: unknown;
+        /** Text the model sees for the entry; absent, it is display only. */
+        context?: string;
+      }
+    | {
+        /** What a chat model read in place of a picture: the vision
+         *  model's words, or the reason there are none. The newest entry
+         *  for an asset is the one the next turn carries. */
+        type: 'asset.described';
+        asset: string;
+        model: string | null;
+        text?: string;
+        reason?: DescriptionFailure;
+        usage?: Usage;
+      }
+    | {
+        /** Tier 1 of compaction: from this entry on, tool results outside
+         *  the newest `rounds` rounds and longer than the clearing floor
+         *  are shown to the model as a one-line placeholder. */
+        type: 'compaction.cleared';
+        watermark: string;
+        rounds: number;
+      }
+    | {
+        /** Tier 2: the entries before `tailStart` that are not `kept`
+         *  verbatim are replaced by the summary in the model's view. */
+        type: 'compaction.folded';
+        tailStart: string;
+        summary: string;
+        sections: Record<string, string>;
+        kept: string[];
+        tokensBefore: number;
+        tokensAfter: number;
+        model: string;
+        provider: string;
+        location: ModelCard['location'];
+        usage?: Usage;
+      }
+    | { type: 'compaction.failed'; reason: string; model: string }
+    | { type: 'pin.set'; entry: string }
+    | { type: 'pin.cleared'; entry: string }
+    | { type: 'budget.reached'; parent: string | null; turn: string; what: 'tokens' | 'rounds' }
+    | { type: 'repair.interrupted'; parent: string | null; turn: string; calls: string[] }
+    | { type: 'repair.tail'; cut: number; skipped: number }
+  );
+
+/** The prompt as the next turn will send it, for the harness view. */
+export interface HarnessView {
+  model: string;
+  contextTokens: number;
+  slots?: number;
+  layers: { name: string; text: string; tokens: number; cut: boolean }[];
+  tools: { name: string; tokens: number }[];
+  /** The block the next turn will fence on its newest message. */
+  turnBlock: string;
+  prefixHash: string;
+  /** The estimator's count of what the next request sends, and where
+   *  the two compaction tiers start. */
+  estimate: {
+    prompt: number;
+    history: number;
+    usable: number;
+    reserve: number;
+    tier1: number;
+    fold: number;
+  };
+  /** What the log holds against the budget, and what running requests
+   *  of the session's tree have reserved. */
+  spent: { tokens: number; rounds: number; reserved: number };
+  roots: SessionRoot[];
+  /** The deferred tools: the listing's cost, how many tools are eager
+   *  and deferred, and the names this session has loaded. */
+  deferred: { tokens: number; eager: number; deferred: number; loaded: string[] };
+}
+
+export type EntryType = Entry['type'];
+
+/** Whether an entry is a node of the branch tree. */
+export function isTreeEntry(entry: Entry): entry is Entry & { parent: string | null } {
+  return 'parent' in entry;
+}
+
+/** The body of a `user.message` posted to `/sessions/:id/events`. */
+export interface UserMessageEvent {
+  type: 'user.message';
+  parts: UserPart[];
+  /** The card this and later turns use. */
+  model?: string;
+  /** The leaf the client believes is current; a mismatch answers
+   *  `stale-leaf` with the real one. */
+  expectedLeaf?: string | null;
+}
+
+export interface UserInterruptEvent {
+  type: 'user.interrupt';
+}
+
+/** New limits for the session; usage already spent stays. A field that
+ *  is null lifts the cap, one that is absent keeps the limit. */
+export interface UserBudgetEvent {
+  type: 'user.budget';
+  tokens?: number | null;
+  rounds?: number | null;
+}
+
+export type SessionEvent = UserMessageEvent | UserInterruptEvent | UserBudgetEvent;
+
+// ---------- Connectors ----------
+
+/** One connector as `<data>/connectors.json` records it and as a
+ *  Marketplace connector entry templates it. */
+export interface ConnectorConfig {
+  id: string;
+  transport:
+    /** A JavaScript entry inside `<data>/connectors/<id>/`, run by the
+     *  platform's own Node inside its own environment. */
+    | { kind: 'stdio'; entry: string }
+    /** `headers` rides every request to the server. An `Authorization`
+     *  key is refused when the connector is written, so OAuth stays the
+     *  only credential path. */
+    | { kind: 'http'; url: string; headers?: Record<string, string> };
+  enabled: boolean;
+  timeouts?: { connectMs?: number; callMs?: number };
+  /** Environment variable → keychain reference; the reference must match
+   *  `connector:<own id>/…`. */
+  envSecrets?: Record<string, string>;
+  /** The remote endpoints a stdio server talks to; its environment can
+   *  reach nothing else. */
+  endpoints?: string[];
+  /** A pre-registered OAuth client id, when the server issued one. */
+  clientId?: string;
+  /** The space-separated scope every authorization request for this
+   *  connector asks for. It wins over the scope a `WWW-Authenticate`
+   *  challenge names, and only a registry entry authors it. */
+  scope?: string;
+}

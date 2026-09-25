@@ -28,7 +28,7 @@ Verification starts for the listed version. New listed releases are checked auto
 
 ## What the build checks {#run}
 
-The runner checks out the release tag from the source repository. It installs dependencies from the lockfile without lifecycle scripts, builds with the packaging workflow and compares the output with the release asset. Text-file line endings are normalized for comparison.
+The runner checks out the release tag from the source repository. It installs dependencies from the lockfile without lifecycle scripts, builds the package the way `hearthscale pack` does, an app, a connector or a theme, and compares the output with the release asset. Text-file line endings are normalized for comparison.
 
 A match shows **Verified** on the listing's Build tile. Its information says the build was verified from the repository, or from a private repository, and on which date.
 

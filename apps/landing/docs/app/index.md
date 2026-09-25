@@ -30,7 +30,7 @@ Decide what an app may do on your computer.
 
 ## Make it your workspace
 
-Keep related conversations in a [project](/docs/app/use/conversations#projects). Add [connectors](/docs/app/extend/connectors) for tools and services, and [skills](/docs/app/extend/skills) for repeatable instructions. Use [schedules](/docs/app/use/schedules) to run a task again later.
+Keep related conversations in a [project](/docs/app/use/conversations#projects). Add [connectors](/docs/app/extend/connectors) for tools and services, and [skills](/docs/app/extend/skills) for repeatable instructions. The [Marketplace](/docs/marketplace) has apps and plugins for other kinds of work, such as browsing the web or running a task on a schedule.
 
 Apps have their own conversations and permissions. You can use Ash on its own or add an app built for a particular kind of work.
 

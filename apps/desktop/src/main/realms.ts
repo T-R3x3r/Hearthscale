@@ -1,306 +1,276 @@
 /**
- * The realms: an app's page runs as a guest element inside the shell page,
- * on the app's own storage partition, loading the platform-served realm
- * document with the realm preload as its only bridge. The shell renderer
- * places the guests and tells each which slot it draws; this manager
- * admits a guest, pins it to its document, and stamps every
- * app-originated request with the app before it reaches the platform.
+ * The realms: an app's own page runs in a shell-owned `WebContentsView`
+ * on the app's storage partition, loading the platform's realm document
+ * with the realm preload as its only bridge, under the Chromium sandbox.
+ * The shell renderer says where each realm's slot lies and whether a card
+ * covers it; this host places the view, clips it to the slot, and hides
+ * it under a card, which also takes its input away. A guest's calls
+ * reach the daemon on a realm token minted for it and never see it. The
+ * views the shell hosts over a realm follow its placement.
  */
 import { join } from 'node:path';
-import type { RealmAppearance } from '../shared/realm-appearance.ts';
-import { app, ipcMain, shell, type BrowserWindow, type WebContents } from 'electron';
+import type { RealmAppearance, RealmSlot } from '@hearthscale/contract';
+import { BrowserWindow, WebContentsView, app, dialog, ipcMain, shell } from 'electron';
+import type { Daemon } from './daemon.ts';
 
-interface Connection {
-  url: string;
-  token: string;
+/** Where the shell renderer places one realm. */
+export interface RealmPlacement {
+  key: string;
+  app: string;
+  slot: RealmSlot;
+  /** Device-independent pixels inside the window's content area; null
+   *  while the slot is off screen. */
+  bounds: { x: number; y: number; width: number; height: number } | null;
+  /** False while a card stands over the slot. */
+  visible: boolean;
 }
 
-/** A page may open or close a tab of one of its own panels. */
-interface PanelRequest {
-  id: string;
-  key?: string;
-  title?: string;
+interface Guest {
+  key: string;
+  app: string;
+  view: WebContentsView;
+  slot: RealmSlot | null;
+  ready: boolean;
+  /** Where the shell last placed the slot. */
+  placement: Pick<RealmPlacement, 'bounds' | 'visible'> | null;
 }
 
-export class RealmManager {
-  private readonly guests = new Map<number, { appId: string; contents: WebContents }>();
-  private catalog = new Map<string, { name: string; version: string }>();
+/** A well-formed panel request from a page, or null. */
+function panelRequest(raw: unknown): { id: string; key?: string; title?: string } | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { id, key, title } = raw as { id?: unknown; key?: unknown; title?: unknown };
+  if (typeof id !== 'string' || !id) return null;
+  if (key !== undefined && typeof key !== 'string') return null;
+  if (title !== undefined && typeof title !== 'string') return null;
+  return { id, ...(key !== undefined && { key }), ...(title !== undefined && { title }) };
+}
+
+export class Realms {
+  private readonly guests = new Map<string, Guest>();
+  private readonly byContents = new Map<number, Guest>();
+  private catalogue = new Map<string, { name: string; version: string }>();
 
   constructor(
     private readonly win: BrowserWindow,
-    private readonly conn: Connection,
-    private readonly appearance: () => RealmAppearance,
+    private readonly daemon: Daemon,
+    private readonly options: {
+      appearance: () => RealmAppearance;
+      /** The realm under this key moved, resized, showed or hid. */
+      placed: (key: string) => void;
+      /** The realm under this key is gone. */
+      dropped: (key: string) => void;
+    },
   ) {
-    this.admitGuests();
     this.registerIpc();
-    void this.refreshCatalog();
-    void this.forwardEvents();
+  }
+
+  /** The apps' names and versions, for the realm's own facts. */
+  setCatalogue(entries: { id: string; name: string; version: string }[]): void {
+    this.catalogue = new Map(entries.map((e) => [e.id, { name: e.name, version: e.version }]));
   }
 
   applyAppearance(): void {
-    const appearance = this.appearance();
+    const appearance = this.options.appearance();
     for (const guest of this.guests.values()) {
-      guest.contents.send('hs:realm:appearance', appearance);
+      guest.view.webContents.send('hs:realm:appearance', appearance);
     }
   }
 
-  /** The app whose realm a webContents renders, or null for any other. */
+  /** The app a guest's webContents renders, or null for any other. */
   appOf(webContentsId: number): string | null {
-    return this.guests.get(webContentsId)?.appId ?? null;
+    return this.byContents.get(webContentsId)?.app ?? null;
   }
 
-  /** Every realm's current frame, for the dev-run verification hook. */
-  async captureAll(): Promise<[string, Electron.NativeImage][]> {
-    const shots: [string, Electron.NativeImage][] = [];
-    for (const guest of this.guests.values()) {
-      shots.push([guest.appId, await guest.contents.capturePage()]);
-    }
-    return shots;
+  /** The guest a message came from, or null for any other sender. */
+  guestOf(sender: Electron.WebContents): { key: string; app: string } | null {
+    const guest = this.byContents.get(sender.id);
+    return guest ? { key: guest.key, app: guest.app } : null;
   }
 
-  /** The app a realm document's address names, or null for any other page. */
-  private appOfUrl(url: string): string | null {
-    const prefix = `${this.conn.url}/realm/`;
-    if (!url.startsWith(prefix)) return null;
-    const id = url.slice(prefix.length);
-    return /^[a-z0-9][a-z0-9-]*$/.test(id) ? id : null;
+  /** Where the realm under a key lies, or null for none placed yet. */
+  placementOf(key: string): Pick<RealmPlacement, 'bounds' | 'visible'> | null {
+    return this.guests.get(key)?.placement ?? null;
   }
 
-  /** A guest whose source is a realm document is a realm: it gets the realm
-   *  preload and nothing else, must sit on its app's partition, and never
-   *  leaves its document. Any other guest, the browser panel's, passes
-   *  untouched. */
-  private admitGuests(): void {
-    let admitted: string | null = null;
-    this.win.webContents.on('will-attach-webview', (event, webPreferences, params) => {
-      const appId = this.appOfUrl(params.src ?? '');
-      if (!appId) return;
-      if (params.partition !== `persist:app-${appId}`) {
-        event.preventDefault();
-        return;
-      }
-      webPreferences.preload = join(import.meta.dirname, '../preload/realm.mjs');
-      webPreferences.sandbox = false;
-      webPreferences.nodeIntegration = false;
-      webPreferences.contextIsolation = true;
-      admitted = appId;
-    });
-    this.win.webContents.on('did-attach-webview', (_event, contents) => {
-      if (!admitted) return;
-      const appId = admitted;
-      admitted = null;
-      this.guests.set(contents.id, { appId, contents });
+  /** The page of the realm under a key, or null for none. */
+  contentsOf(key: string): Electron.WebContents | null {
+    const guest = this.guests.get(key);
+    return guest && !guest.view.webContents.isDestroyed() ? guest.view.webContents : null;
+  }
+
+  private place(placement: RealmPlacement): void {
+    let guest = this.guests.get(placement.key);
+    if (!guest) {
+      const state = this.daemon.current();
+      if (state.kind !== 'running') return;
+      const view = new WebContentsView({
+        webPreferences: {
+          preload: join(import.meta.dirname, '../preload/realm.cjs'),
+          partition: `persist:app-${placement.app}`,
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
+      guest = {
+        key: placement.key,
+        app: placement.app,
+        view,
+        slot: null,
+        ready: false,
+        placement: null,
+      };
+      this.guests.set(placement.key, guest);
+      this.byContents.set(view.webContents.id, guest);
+      const contents = view.webContents;
       contents.on('will-navigate', (event) => event.preventDefault());
       contents.setWindowOpenHandler(() => ({ action: 'deny' }));
-      contents.on('destroyed', () => this.guests.delete(contents.id));
+      contents.on('destroyed', () => this.byContents.delete(contents.id));
       // Half of the headless verification hook: realm pages print to the
       // terminal like the shell renderer does. A packaged build never reads it.
       if (!app.isPackaged && process.env.HEARTHSCALE_SHOT) {
         contents.on('console-message', (event) => {
-          console.log(`[realm:${appId}:${event.level}] ${event.message}`);
+          console.log(`[realm:${placement.app}:${event.level}] ${event.message}`);
         });
         contents.on('did-fail-load', (_e, code, description, url) => {
-          console.log(`[realm:${appId}] load failed ${code} ${description} ${url}`);
+          console.log(`[realm:${placement.app}] load failed ${code} ${description} ${url}`);
         });
       }
-    });
-  }
-
-  private async api(path: string, init?: RequestInit): Promise<Response> {
-    return fetch(`${this.conn.url}${path}`, {
-      ...init,
-      headers: {
-        authorization: `Bearer ${this.conn.token}`,
-        ...(init?.body ? { 'content-type': 'application/json' } : {}),
-      },
-    });
-  }
-
-  private async refreshCatalog(): Promise<void> {
-    try {
-      const entries = (await (await this.api('/app')).json()) as {
-        manifest: { id: string; name: string; version: string };
-      }[];
-      this.catalog = new Map(
-        entries.map((e) => [e.manifest.id, { name: e.manifest.name, version: e.manifest.version }]),
-      );
-    } catch {
-      // The catalog refreshes again on the next change.
-    }
-  }
-
-  /** One long stream in the main process fans app events out to the realms
-   *  that own them; a drop reconnects with backoff. */
-  private async forwardEvents(): Promise<void> {
-    for (;;) {
-      try {
-        const res = await fetch(`${this.conn.url}/event`, {
-          headers: { authorization: `Bearer ${this.conn.token}` },
+      this.win.contentView.addChildView(view);
+      // A slot that unmounted before the token came back has dropped the
+      // guest; a closed guest loads nothing.
+      void this.daemon
+        .addGuest(contents, placement.app, this.win.webContents)
+        .then(() => {
+          if (!contents.isDestroyed())
+            return contents.loadURL(`${state.url}/realm/${placement.app}`);
+          return undefined;
+        })
+        .catch((e: unknown) => {
+          console.log(`[realm:${placement.app}] ${e instanceof Error ? e.message : String(e)}`);
         });
-        if (!res.ok || !res.body) throw new Error(`event: ${res.status}`);
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          let cut;
-          while ((cut = buffer.indexOf('\n\n')) !== -1) {
-            const chunk = buffer.slice(0, cut);
-            buffer = buffer.slice(cut + 2);
-            for (const line of chunk.split('\n')) {
-              if (!line.startsWith('data: ')) continue;
-              const event = JSON.parse(line.slice(6)) as {
-                type: string;
-                app?: string;
-                name?: string;
-                data?: unknown;
-              };
-              // The platform names an app's event `app:<id>/<type>`; the
-              // page hears the type its backend emitted.
-              if (event.type === 'app/event' && event.app) {
-                const name = (event.name ?? '').slice(`app:${event.app}/`.length);
-                for (const guest of this.guests.values()) {
-                  if (guest.appId === event.app) {
-                    guest.contents.send('hs:realm:event', { name, data: event.data });
-                  }
-                }
-              }
-              if (event.type === 'app/changed') await this.refreshCatalog();
-            }
-          }
-        }
-      } catch {
-        // Reconnect below.
-      }
-      if (this.win.isDestroyed()) return;
-      await new Promise((resolve) => setTimeout(resolve, 2000));
     }
+    const slotChanged =
+      !guest.slot ||
+      guest.slot.kind !== placement.slot.kind ||
+      guest.slot.id !== placement.slot.id ||
+      guest.slot.key !== placement.slot.key;
+    guest.slot = placement.slot;
+    if (slotChanged && guest.ready && !guest.view.webContents.isDestroyed()) {
+      guest.view.webContents.send('hs:realm:slot', placement.slot);
+    }
+    const shown = placement.bounds !== null && placement.visible;
+    guest.view.setVisible(shown);
+    if (placement.bounds) {
+      guest.view.setBounds({
+        x: Math.round(placement.bounds.x),
+        y: Math.round(placement.bounds.y),
+        width: Math.max(0, Math.round(placement.bounds.width)),
+        height: Math.max(0, Math.round(placement.bounds.height)),
+      });
+    }
+    guest.placement = { bounds: placement.bounds, visible: placement.visible };
+    this.options.placed(guest.key);
   }
 
-  /** A well-formed panel request from a page, or null. */
-  private panelRequest(raw: unknown): PanelRequest | null {
-    if (!raw || typeof raw !== 'object') return null;
-    const { id, key, title } = raw as { id?: unknown; key?: unknown; title?: unknown };
-    if (typeof id !== 'string' || !id) return null;
-    if (key !== undefined && typeof key !== 'string') return null;
-    if (title !== undefined && typeof title !== 'string') return null;
-    return { id, ...(key !== undefined && { key }), ...(title !== undefined && { title }) };
+  private drop(key: string): void {
+    const guest = this.guests.get(key);
+    if (!guest) return;
+    this.guests.delete(key);
+    this.byContents.delete(guest.view.webContents.id);
+    this.options.dropped(key);
+    this.win.contentView.removeChildView(guest.view);
+    this.daemon.dropGuest(guest.view.webContents);
+    guest.view.webContents.close();
+  }
+
+  /** Every realm goes: the app was disabled, updated or removed, or the
+   *  daemon restarted. The shell places them again when it draws them. */
+  dropAll(): void {
+    for (const key of [...this.guests.keys()]) this.drop(key);
+  }
+
+  dropApp(id: string): void {
+    for (const guest of [...this.guests.values()]) if (guest.app === id) this.drop(guest.key);
   }
 
   private registerIpc(): void {
+    // From the shell renderer: where each realm lies.
+    ipcMain.on('hs:realm:place', (event, placement: RealmPlacement) => {
+      if (event.sender !== this.win.webContents) return;
+      if (
+        typeof placement?.key !== 'string' ||
+        typeof placement.app !== 'string' ||
+        !/^[a-z0-9][a-z0-9-]*$/.test(placement.app)
+      ) {
+        return;
+      }
+      this.place(placement);
+    });
+    ipcMain.on('hs:realm:drop', (event, key: string) => {
+      if (event.sender !== this.win.webContents) return;
+      if (typeof key === 'string') this.drop(key);
+    });
+
+    // From a guest: its own facts, the shell's picker, the shell's
+    // navigation and its panels.
     ipcMain.on('hs:realm:info', (event) => {
-      const appId = this.appOf(event.sender.id);
-      const meta = appId ? this.catalog.get(appId) : null;
-      event.returnValue = appId
+      const guest = this.guestOf(event.sender);
+      const meta = guest ? this.catalogue.get(guest.app) : null;
+      event.returnValue = guest
         ? {
-            id: appId,
-            name: meta?.name ?? appId,
-            version: meta?.version ?? '',
-            appearance: this.appearance(),
+            app: { id: guest.app, name: meta?.name ?? guest.app, version: meta?.version ?? '' },
+            appearance: this.options.appearance(),
           }
         : null;
     });
-
-    // A refusal travels as a value, so the page reads the backend's own
-    // words rather than the IPC layer's wrapping of them.
-    ipcMain.handle(
-      'hs:realm:call',
-      async (
-        event,
-        name: string,
-        body: unknown,
-      ): Promise<{ value: unknown } | { error: string }> => {
-        const appId = this.appOf(event.sender.id);
-        if (!appId || typeof name !== 'string') return { error: 'no realm' };
-        const res = await this.api(`/app/${appId}/call`, {
-          method: 'POST',
-          body: JSON.stringify({ name, body }),
-        });
-        const payload = (await res.json()) as { value?: unknown; error?: string };
-        if (!res.ok) return { error: payload.error ?? `call failed (${res.status})` };
-        return { value: payload.value ?? null };
-      },
-    );
-
-    ipcMain.handle('hs:realm:store-get', async (event, key: string) => {
-      const appId = this.appOf(event.sender.id);
-      if (!appId) throw new Error('no realm');
-      const res = await this.api(`/app/${appId}/store/${encodeURIComponent(key)}`);
-      const payload = (await res.json()) as { value?: unknown };
-      return payload.value ?? null;
+    ipcMain.on('hs:realm:ready', (event) => {
+      const guest = this.byContents.get(event.sender.id);
+      if (!guest) return;
+      guest.ready = true;
+      if (guest.slot) event.sender.send('hs:realm:slot', guest.slot);
     });
-
-    ipcMain.handle('hs:realm:store-set', async (event, key: string, value: unknown) => {
-      const appId = this.appOf(event.sender.id);
-      if (!appId) throw new Error('no realm');
-      await this.api(`/app/${appId}/store/${encodeURIComponent(key)}`, {
-        method: 'PUT',
-        body: JSON.stringify({ value }),
+    // The picker is the person's act on this window; the grant is added on
+    // the window's own attachment, and the mount follows from it.
+    ipcMain.handle('hs:realm:pick-root', async (event, purpose: unknown, mode: unknown) => {
+      const guest = this.guestOf(event.sender);
+      if (!guest) throw new Error('no realm');
+      const right = mode === 'read-write' ? 'fs.write' : 'fs.read';
+      const picked = await dialog.showOpenDialog(this.win, {
+        title: typeof purpose === 'string' ? purpose : undefined,
+        properties: ['openDirectory'],
       });
+      const path = picked.filePaths[0];
+      if (picked.canceled || !path) return null;
+      const client = this.daemon.windowClient(this.win.webContents);
+      if (!client) throw new Error('the platform is not running');
+      await client.grants.add({
+        principal: { kind: 'app', id: guest.app },
+        right,
+        subject: path,
+        label: `${this.catalogue.get(guest.app)?.name ?? guest.app} may ${right === 'fs.write' ? 'read and write' : 'read'} ${path}`,
+      });
+      const environment = await client.apps.environment(guest.app);
+      return environment.mounts.find((m) => m.path === path) ?? null;
     });
-
-    // This app's sessions only: the summary's owner is checked before a
-    // single entry crosses.
-    ipcMain.handle('hs:realm:session-entries', async (event, id: string) => {
-      const appId = this.appOf(event.sender.id);
-      if (!appId || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error('no realm');
-      const summaryRes = await this.api(`/session/${id}`);
-      if (!summaryRes.ok) throw new Error('no such session');
-      const summary = (await summaryRes.json()) as { app: string };
-      if (summary.app !== appId) throw new Error('capability.denied: not this app’s session');
-      const res = await this.api(`/session/${id}/entries?path=leaf`);
-      const text = await res.text();
-      return text
-        .split('\n')
-        .filter((line) => line.length > 0)
-        .map((line) => JSON.parse(line) as unknown);
-    });
-
-    ipcMain.handle('hs:realm:roots', async (event) => {
-      const appId = this.appOf(event.sender.id);
-      if (!appId) throw new Error('no realm');
-      const res = await this.api('/grant');
-      const grants = (await res.json()) as {
-        principal: { kind: string; id?: string };
-        capability: string;
-        label: string;
-      }[];
-      return grants
-        .filter((g) => g.principal.kind === 'app' && g.principal.id === appId)
-        .map((g) => ({ label: g.label, capability: g.capability }));
-    });
-
-    // A link opens in the user's browser; a session opens in the shell,
-    // which selects its app and the session. The session must exist: the
-    // page names an id, never a shell state.
     ipcMain.handle('hs:realm:open', async (event, target: { url?: string; session?: string }) => {
-      if (!this.appOf(event.sender.id)) throw new Error('no realm');
-      if (typeof target?.url === 'string' && /^https?:\/\//i.test(target.url)) {
+      const guest = this.guestOf(event.sender);
+      if (!guest) throw new Error('no realm');
+      if (typeof target?.url === 'string' && /^https:\/\//i.test(target.url)) {
         await shell.openExternal(target.url);
         return;
       }
       if (typeof target?.session === 'string' && /^[0-9a-f-]{36}$/i.test(target.session)) {
-        const res = await this.api(`/session/${target.session}`);
-        if (!res.ok) throw new Error('no such session');
         this.win.webContents.send('hs:realm-open-session', target.session);
       }
     });
-
-    // A page opens and closes tabs of its own panels; the shell decides
-    // where, knowing which window the app is drawn in.
-    ipcMain.handle('hs:realm:panel-open', (event, raw: unknown) => {
-      const appId = this.appOf(event.sender.id);
-      const request = this.panelRequest(raw);
-      if (!appId || !request) throw new Error('a panel request names a panel id');
-      this.win.webContents.send('hs:realm-panel', { app: appId, action: 'open', ...request });
-    });
-    ipcMain.handle('hs:realm:panel-close', (event, raw: unknown) => {
-      const appId = this.appOf(event.sender.id);
-      const request = this.panelRequest(raw);
-      if (!appId || !request) throw new Error('a panel request names a panel id');
-      this.win.webContents.send('hs:realm-panel', { app: appId, action: 'close', ...request });
+    ipcMain.handle('hs:realm:panel', (event, action: unknown, raw: unknown) => {
+      const guest = this.guestOf(event.sender);
+      const request = panelRequest(raw);
+      if (!guest || !request || (action !== 'open' && action !== 'close')) {
+        throw new Error('a panel request names a panel id');
+      }
+      this.win.webContents.send('hs:realm-panel', { app: guest.app, action, ...request });
     });
   }
 }

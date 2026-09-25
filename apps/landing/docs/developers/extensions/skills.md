@@ -16,7 +16,7 @@ meeting-summary/
     example.md
 ```
 
-Supporting files are optional. Include them when they add useful detail without making the main instructions hard to scan.
+Supporting files are optional. Include them when they add useful detail without making the main instructions hard to scan. The agent reaches the folder as a read-only root of its own, so `references/` and `scripts/` beside `SKILL.md` resolve.
 
 ## Write the instructions
 
@@ -43,11 +43,19 @@ The front matter is one `key: value` per line: `name`, which defaults to the fol
 
 ## Bundle it with an app
 
-Put skill folders under the app's `skills/` folder. Hearthscale reads them each time the app's backend starts, and they belong to that app's agent only. After you add one to a linked app, send a message: the next turn starts the backend with the new skill.
+Put skill folders under a folder of the app, such as `skills/`, and name that folder in the agent's `skills`:
+
+```json
+"agent": { "skills": ["skills"] }
+```
+
+Hearthscale reads them when the backend's package is read, and they belong to that app's agent. After you add one to a linked app, send a message: the next turn carries the new skill.
+
+To let other apps' agents read the same skills, name the folder under `capabilities.skills` as well; they reach it over the [capability bus](/docs/developers/apps/capabilities) as text.
 
 ## Install it for yourself
 
-To give a skill to every app's agent, put its folder in `skills` inside the [platform data folder](/docs/developers/start/workflow#data), such as `%LOCALAPPDATA%\Hearthscale\platform\skills` on Windows. Restart the desktop afterwards: the folder is read when the platform starts.
+To give a skill to every app's agent, put its folder in `skills` inside the [platform data folder](/docs/developers/start/workflow#data), such as `%LOCALAPPDATA%\Hearthscale\platform\skills` on Windows. The folder is read when the daemon starts.
 
 **Settings → Skills** lists every skill with the app or folder it comes from. When two sources hold the same name, the app's own copy wins, and the page says which copy is in use.
 
@@ -57,10 +65,6 @@ To give a skill to every app's agent, put its folder in `skills` inside the [pla
 
 ## Use it
 
-The agent picks a skill up on its own when a request matches its description. In a conversation that has started, a person can also type `/` at the start of a line to choose one; the composer then writes "Use the meeting-summary skill:" for them.
-
-:::figure{caption="Typing a slash in a conversation lists the skills its agent has."}
-![A Hello conversation whose reply has Decisions, Owners and Open Questions, with the composer showing /me and the meeting-summary skill offered above it.](/docs/images/dev-skill-picker.jpg)
-:::
+The agent picks a skill up on its own when a request matches its description, and a person can name it in a message: "Use the meeting-summary skill on these notes."
 
 Try the skill through the real conversation. Give it incomplete input as well as a normal task, and check that it asks for what is missing, uses the tools it has, and produces the format you intended.

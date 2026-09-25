@@ -5,7 +5,6 @@ import {
   PencilGlyph,
   SideWideGlyph,
   SendGlyph,
-  StopGlyph,
   DotsGlyph,
 } from '@hearthscale/ui';
 
@@ -33,9 +32,6 @@ export function Variants() {
     <div style={{ ...row, gap: 12 }}>
       <IconButton aria-label="Open sidebar" variant="ghost">
         <SideWideGlyph size={18} />
-      </IconButton>
-      <IconButton aria-label="Stop generation" size="lg" variant="bordered">
-        <StopGlyph />
       </IconButton>
       <IconButton aria-label="Send message" size="lg" variant="gold">
         <SendGlyph size={17} />

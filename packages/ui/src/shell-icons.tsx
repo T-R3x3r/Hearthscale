@@ -169,14 +169,6 @@ export const PencilGlyph = remix('pencil', 'edit-2-fill');
 export const ArchiveGlyph = remix('archive', 'archive-fill');
 /** Delete. @category Icons */
 export const TrashGlyph = remix('trash', 'delete-bin-fill');
-/** Fire a schedule now. @category Icons */
-export const RunGlyph = remix('run', 'flashlight-fill');
-/** Pause a schedule. @category Icons */
-export const PauseGlyph = remix('pause', 'pause-fill');
-/** Stop — ends a schedule's running fire. @category Icons */
-export const StopGlyph = remix('stop', 'stop-fill');
-/** Resume a paused schedule. @category Icons */
-export const PlayGlyph = remix('play', 'play-fill');
 /** Disclosure, closed. @category Icons */
 export const ChevronRightGlyph = remix('chevron-right', 'arrow-right-s-line');
 /** Disclosure, open; dropdowns. @category Icons */

@@ -31,7 +31,6 @@ export function MonoLabel({ children, size = 10, tracking = 0.12 }: MonoLabelPro
   );
 }
 
-
 export interface PageTitleProps {
   children: ReactNode;
   /** The single explanatory line under the heading. Keep it to one sentence. */
@@ -65,4 +64,3 @@ export function PageTitle({ children, lead, hero = false }: PageTitleProps) {
     </>
   );
 }
-

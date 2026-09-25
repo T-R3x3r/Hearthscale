@@ -1,54 +1,39 @@
 ---
-title: Connectors and plugins
-description: Give an app access to tools from a plugin or an MCP server.
+title: Connectors
+description: Give an app access to the tools of an MCP server.
 ---
 
-A **connector** is a set of tools an app can use. It may come from an MCP server or from a Hearthscale app. A **plugin** is a Hearthscale app that publishes a connector without its own main view or agent.
+A **connector** is an MCP server whose tools apps can use. Install a connector once, then choose which apps may use it: installing it does not attach it to any app.
 
-Install a connector once, then choose which apps can use it. Installing it does not attach it to every app.
+## Install a connector {#add}
 
-## Add an MCP connector {#add}
+The Marketplace lists connectors; **Install** on a listing is all a listed one needs. For any other server, open **Settings → Connectors** and use the form at the foot of the list:
 
-Open **Settings → Connectors** and find the add form.
+1. **Server address**: an `https://` address the publisher gives you, and an id you will recognise. A server that needs a sign-in shows **Sign in** on its page once it is installed.
+2. **Folder on this computer**: a folder holding a `connector.json` and the JavaScript entry it names. Hearthscale copies the folder into its own connectors folder and runs the entry on its own Node, in an environment that reaches only the endpoints the `connector.json` declares. A folder that names secret environment variables takes their values in the form; they go to the operating system's keychain, never to a file.
 
-1. Give the connector an ID you can recognize.
-2. Choose its transport: a local command using **stdio**, or an **HTTP** endpoint.
-3. Enter the command or URL supplied by the connector's publisher.
-4. If a local command needs a secret environment variable, enter its name and value in the secret fields.
-5. Add the connector and inspect its status and discovered tools.
-
-For local commands, arguments are separated by whitespace. The form is not a shell command editor: do not enter pipelines or rely on shell quoting for paths containing spaces.
-
-An HTTP connector may show **Sign in** when authentication is required. Complete that flow in your browser. A service that requires unavailable client registration cannot be connected just by retrying.
-
-:::figure{caption="Install an MCP connector here, then attach it to the apps that need it."}
-![Connector settings showing the connected Schedules connector and the form for installing an MCP connector.](/docs/images/connectors.jpg)
-:::
+A connector cannot start other programs, and Hearthscale never runs a command line from a form.
 
 ## Attach it to an app {#attach}
 
-Open the app's settings page and its **Connectors** section. Attach the connector there. Review the permission request when the app first uses it.
-
-In a conversation, **+ → Connectors** lets you switch attached connectors on or off for that conversation. **Manage connectors** opens the app's settings.
+Open the connector in **Settings → Connectors**. The **Apps** section has one switch per installed app; switch on the apps that may use it. The list shows which apps use each connector and marks the ones no app has attached.
 
 ## Review the tools {#tools}
 
-Open a connector in **Settings → Connectors** to see its tools, approximate prompt cost and the apps using it. Tool switches control which tools are accepted. **Review new tools** lets you inspect tools that appeared after the connection was established.
+A connector's page lists its tools, and which apps use it. Each tool has a switch. A tool the server adds after the connection is made waits for you: **Review new tools** shows the additions on one card, and a tool stays out of every agent's reach until you accept it. A tool whose description or schema changes is presented again the same way.
 
-A connected server with no accepted tools will not give the agent useful actions. Check this page when an app cannot find a tool you expected.
+An app finds a connector's tools by searching for them in a conversation; an agent describes a tool before it calls it, and the first call of a tool that changes something asks you, unless the app runs at a level that does not ask.
 
-:::figure{caption="Inspect a connector’s tools and see which apps use it."}
-![The Schedules connector details with accepted tools, their descriptions and the app using them.](/docs/images/connector-tools.jpg)
-:::
+## Sign in {#sign-in}
 
-## Built-in plugins {#plugins}
+An `https://` connector that needs a sign-in shows **Sign in** on its page. The page opens your browser; the sign-in comes back to Hearthscale on this computer, and the token stays in the keychain. **Log out** forgets it. On a computer with no window, `hearthscale connector login <id>` does the same from a terminal.
 
-The Browser plugin provides browsing tools. The Schedules app publishes tools for creating and managing scheduled tasks. They use the same per-app connector attachment model.
+## Plugins {#plugins}
 
-A plugin has its own enable switch in Settings. Disabling the publisher makes its connector unavailable.
+A plugin is an app from the Marketplace that offers tools, views or skills to other apps and draws no window of its own. Unlike a connector, it is not attached: an app's assistant finds what a plugin offers by searching for it, and the first call of a tool that changes something asks you, like any tool. A plugin shows under **Apps** in Settings with what it offers; switching it off takes its offers away from every app at once.
 
 ## Disconnect or remove
 
-**Disconnect** stops a connector. **Reconnect** retries a failed connection. **Remove** removes its configuration. To take access away from one app, remove that app's attachment or revoke its grant in [Permissions](/docs/app/settings/permissions#access).
+**Disconnect** stops a connector. **Reconnect** starts it again, or retries a failed connection. **Remove** deletes its configuration, its folder and its secrets. To take access away from one app, switch the app off on the connector's page, or revoke its grants in [Permissions](/docs/app/settings/permissions#access).
 
-Building a connector? Start with [developer documentation](/docs/developers/extensions/connectors).
+Building a connector? Start with the [developer documentation](/docs/developers/extensions/connectors).

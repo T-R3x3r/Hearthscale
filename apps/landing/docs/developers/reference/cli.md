@@ -1,49 +1,55 @@
 ---
 title: The hearthscale command
-description: Every command of the developer CLI, and what each one prints.
+description: Every command of the CLI, and what each one prints.
 ---
 
-`hearthscale` links, packs and publishes extensions, and checks the running platform. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command); the commands that build an app need the checkout. It finds the running desktop on its own and takes no options.
+`hearthscale` is the daemon and its command line in one program. `serve` runs the daemon; every other command is a client of the running daemon, except the ones marked **alone**, which read the data root themselves. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command); the commands that build an app need the checkout.
 
-| Command                              | What it does                                                                        |
-| ------------------------------------ | ----------------------------------------------------------------------------------- |
-| `hearthscale dev [folder]`           | Links an app folder into the development desktop and relinks it on every save.      |
-| `hearthscale pack [folder]`          | Writes the release zip of an app, plugin or theme, or of every package in a folder. |
-| `hearthscale publish [folder]`       | Packs, tags the commit and creates the GitHub release.                              |
-| `hearthscale doctor`                 | Lists the platform, its providers, the Server, and every app and connector.         |
-| `hearthscale logs [app]`             | Prints today's log and follows it, or only one app's lines.                         |
-| `hearthscale fsck`                   | Checks every conversation log and the index. It repairs nothing.                    |
-| `hearthscale account [link\|unlink]` | Shows, links or unlinks the Hearthscale account of this computer.                   |
-| `hearthscale connector login <id>`   | Signs a connector in from a computer with no desktop window.                        |
-| `hearthscale sandbox status\|setup`  | Shows what the sandbox enforces; `setup` runs the one elevated Windows step.        |
+| Command                                                      | What it does                                                                                                   |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| `hearthscale serve [--data-root <dir>] [--port <n>] [--dev]` | Runs the daemon on a data root. `--dev` admits development links.                                              |
+| `hearthscale stop`                                           | Asks the daemon to close.                                                                                      |
+| `hearthscale doctor`                                         | The daemon and what it holds: attachments, the environment, every app, the providers, the engine.              |
+| `hearthscale authority`                                      | Follows the authority log, one line per act with the answering principal.                                      |
+| `hearthscale model role <kind> [card]`                       | Shows a role and the cards of that kind, or sets it.                                                           |
+| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer.                                              |
+| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window.                                                   |
+| `hearthscale chat <text>`                                    | One completion on the chat role, streamed to the terminal.                                                     |
+| `hearthscale dev [folder]`                                   | Links an app folder into the daemon and relinks it on every save.                                              |
+| `hearthscale logs [app]`                                     | Follows the daemon's log, or only one app's lines. **Alone.**                                                  |
+| `hearthscale pack [folder]`                                  | Writes the release zips of an app, a plugin, a connector, a theme, or of every package in a folder. **Alone.** |
+| `hearthscale publish [folder]`                               | Packs, tags the commit and creates the GitHub release. **Alone.**                                              |
+| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces; `setup` runs the one elevated Windows step. **Alone.**                        |
+| `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs it. **Alone.**                                             |
 
-`folder` is the current folder when you leave it out. A command that needs the desktop and finds none prints `no running daemon was found`.
+`folder` is the current folder when you leave it out. `HEARTHSCALE_DATA_ROOT` names the data root every command uses. A command that needs the daemon and finds none prints `no daemon is running on …`.
 
 ## dev
 
 ```text
-link C:\Users\you\AppData\Local\Temp\hearthscale-build-6ba4c09a
-into http://127.0.0.1:59912? [y/N] y
-linked hello-hearthscale from C:\Users\you\hello-hearthscale
-watching for changes — Ctrl+C stops
-rebuilding (backend.js)
-linked hello-hearthscale from C:\Users\you\hello-hearthscale
+Link C:\Users\you\AppData\Local\Temp\hearthscale-dev-8b6e4b68 as an app on this daemon? [y/N] y
+linked hello-hearthscale@0.1.0+0 from C:\Users\you\AppData\Local\Temp\hearthscale-dev-8b6e4b68
+watching C:\Users\you\hello-hearthscale; press Ctrl-C to stop
+hello-hearthscale: enabled
+rebuilt
+hello-hearthscale: enabled
 ```
 
-It builds the folder into your temp directory, asks once, and links the build. It needs the development desktop: an installed Hearthscale answers `dev-link refused: the daemon was not started with --dev`. See [Develop and debug](/docs/developers/start/workflow).
+It builds the folder into your temp directory, asks once, and links the build. The first link of a path raises a card in the desktop window as well; whichever answers first counts. It needs a daemon started with `--dev`, which the development desktop starts. See [Develop and debug](/docs/developers/start/workflow).
 
 ## pack
 
 ```text
-imports: @hearthscale/app
+imports: (none)
 packed 2 files into C:\Users\you\greeting-tools-0.1.0.zip
 release tag: 0.1.0
 facts the listing publishes:
-  publishes:greeting-tools
-  tool:greet:::
+  capability:tool:greet
+  environment:process
+  tool:greet
 ```
 
-It builds the package as `dev` does and writes `<id>-<version>.zip` beside the folder. `imports` lists what the backend requires from outside the zip; `facts` are the permissions the listing will show. A folder with no manifest of its own is packed package by package. See [Package an extension](/docs/developers/publish/packaging).
+It builds the package as `dev` does and writes `<id>-<version>.zip` beside the folder. `imports` lists what the backend requires from outside the zip; `facts` are the consent facts the listing will show. A folder with no manifest of its own is packed package by package. See [Package an extension](/docs/developers/publish/packaging).
 
 ## publish
 
@@ -64,4 +70,19 @@ A zip written inside the repository is an uncommitted change for the next run: a
 
 ## logs
 
-Lines look like `2026-09-22T23:00:07.199Z INFO  [app:hello-hearthscale] Greeted Linus`. The source in brackets is `app:<id>` for an app, and `market`, `scheduler` or `account` for the platform's own parts. It follows today's file by UTC date; start it again after midnight UTC.
+Lines look like `2026-09-25T01:38:08.244Z INFO  [app:hello-hearthscale] enabled`. The source in brackets is `app:<id>` for an app, `connector:<id>` for a connector, and a part's name for the daemon's own parts. It follows the file across midnight UTC.
+
+## doctor
+
+```text
+daemon http://127.0.0.1:63499 · api 2 · seq 3009 · 0 running
+fence enforced · keychain blocked · port blocked · …
+attachment 439347e4-… · commands true
+environment process · files true · network true · children true · listen false
+hello-hearthscale@0.1.0 · enabled · available
+provider hearthd · hearthd · ready · 20 cards
+roles utility=hearthd/hearthscale/qwen3-0.6b
+engine hearthd 0.1.0 · llama.cpp prism-b10709 running · log …
+```
+
+An app that is not available shows the reason at the end of its line.

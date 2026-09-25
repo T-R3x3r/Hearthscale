@@ -6,16 +6,20 @@
  * heading link scrolls to it, and any other link goes to the machine's
  * browser. Escape leaves the mode.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import {
+  anchorFrom,
   Button,
   DocsIcon,
   DocsMarkdown,
   DocsPager,
   DocsUpdated,
+  MenuSurface,
+  MItem,
   SideNarrowGlyph,
   SideWideGlyph,
   Tip,
+  type MenuAnchor,
 } from '@hearthscale/ui';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { DOCS_ORIGIN, fetchPage, pageOf, rootOf, type DocsManifest } from './manifest.ts';
@@ -31,10 +35,15 @@ export function DocsView(props: {
   onToggleCollapsed: () => void;
   onPage: (slug: string, hash: string | null) => void;
   onExternal: (url: string) => void;
-  /** Starts a session with the page as its opening message. */
-  onAsk: (prompt: string) => void;
+  /** The installed apps a page can be asked about: those with an agent
+   *  and a chat as their main view. One draws a press with its name, two
+   *  or more a menu, none nothing. */
+  askIn: { id: string; name: string }[];
+  /** Starts a session in the app with the page as its opening message. */
+  onAsk: (app: string, prompt: string) => void;
   onClose: () => void;
 }) {
+  const [askMenu, setAskMenu] = useState<MenuAnchor | null>(null);
   const keyOverrides = useKeybindingOverrides();
   const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
   const latest = useRef(props);
@@ -102,6 +111,17 @@ export function DocsView(props: {
     props.onExternal(url.href);
   };
 
+  /** Opens a session in the app with the page's Markdown as the message. */
+  const ask = (app: string) => {
+    if (!page) return;
+    void fetchPage(page).then((text) =>
+      props.onAsk(
+        app,
+        `Read ${DOCS_ORIGIN}${page.path}, I want to ask questions about it. Every page of the documentation is listed at ${DOCS_ORIGIN}/llms.txt, and each one is Markdown at its address with .md appended.\n\n---\n\n${text}`,
+      ),
+    );
+  };
+
   /** The folders above the page and the page itself; a root's own index
    *  is named once. */
   const trail = page
@@ -157,7 +177,7 @@ export function DocsView(props: {
             </span>
           </span>
         ))}
-        {page && (
+        {page && props.askIn.length > 0 && (
           <span
             className="hs-glassbtn hs-hovink hs-inktext"
             style={{
@@ -170,17 +190,28 @@ export function DocsView(props: {
               fontSize: 'var(--fs-sm)',
               cursor: 'pointer',
             }}
-            onClick={() =>
-              void fetchPage(page).then((text) =>
-                props.onAsk(
-                  `Read ${DOCS_ORIGIN}${page.path}, I want to ask questions about it. Every page of the documentation is listed at ${DOCS_ORIGIN}/llms.txt, and each one is Markdown at its address with .md appended.\n\n---\n\n${text}`,
-                ),
-              )
-            }
+            onClick={(e: ReactMouseEvent<HTMLElement>) => {
+              if (props.askIn.length === 1) ask(props.askIn[0]!.id);
+              else setAskMenu(anchorFrom('ask', e));
+            }}
           >
             <DocsIcon name="chat-3-line" size={13} />
-            Ask Ash
+            {props.askIn.length === 1 ? `Ask in ${props.askIn[0]!.name}` : 'Ask in…'}
           </span>
+        )}
+        {askMenu && (
+          <MenuSurface anchor={askMenu} align="right" onDismiss={() => setAskMenu(null)}>
+            {props.askIn.map((app) => (
+              <MItem
+                key={app.id}
+                label={app.name}
+                onClick={() => {
+                  setAskMenu(null);
+                  ask(app.id);
+                }}
+              />
+            ))}
+          </MenuSurface>
         )}
       </div>
       <div ref={scrollRef} className="hs-scroll hs-settings-scroll">

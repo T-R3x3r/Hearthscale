@@ -1,881 +1,543 @@
 /**
- * One installed app's page: what it is and what it was granted, the
- * connectors it consumes or publishes, the panels other apps show inside
- * it, and its sessions.
- * The About list is the enable card: the exact facts the user consents to.
+ * One installed app's page: its state and the switch, the review of facts
+ * an update added, the quarantine and its Enable control, the environment
+ * kind with what this machine enforces, the mounts and the hosts the
+ * relay may reach, what the app offers to other apps, the facts the
+ * person agreed to, its permission level and grants, its sessions, and
+ * the removal.
  */
-import { useContext, useEffect, useRef, useState } from 'react';
-import { isPlugin, meetsModelRequirement, modelRequirementWords } from '@hearthscale/contract';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import type {
-  AppAgent,
-  AppCatalogEntry,
-  AppInference,
-  AppInferenceState,
-  ConnectorInfo,
+  AppEnvironment,
+  AppRecord,
   Grant,
-  InferenceCatalog,
-  ProviderStatus,
-  SessionSummary,
+  LevelState,
+  ReaderClaim,
+  Session,
 } from '@hearthscale/contract';
+import { isPlugin } from '@hearthscale/contract';
 import {
-  CloseGlyph,
-  DownloadGlyph,
   InfoRow,
   LockClosedGlyph,
+  PermissionLevelControl,
   SettingsButton,
+  SettingsCard,
   SettingsHeader,
   SettingsSection,
-  SettingsCard,
-  SettingsSelect,
   ShellConfirm,
   Toggle,
-  TrashGlyph,
   UiIcon,
 } from '@hearthscale/ui';
-import { formatBytes } from '../format.ts';
-import { ConnectorMark } from '../ConnectorMark.tsx';
-import { FactRow, ToolRow } from '../Facts.tsx';
-import {
-  createGrant,
-  deleteSessionsOfApp,
-  disableApp,
-  enableApp,
-  getAppInference,
-  getMarket,
-  listProviders,
-  listApps,
-  type MarketListing,
-  listGrants,
-  listSessions,
-  prepareAppInference,
-  pullModel,
-  removeApp,
-  repairAppInference,
-  setAppInferenceTarget,
-  revokeApp,
-  revokeGrant,
-  setAppModel,
-  setConnectorDisabled,
-  attachConnector,
-  detachConnector,
-} from '../../../api.ts';
-import { useLevels } from '../../../levels.ts';
+import { client } from '../../../platform.ts';
 import { PlatformEvents } from '../../../events.ts';
-import { AppIcon } from '../../../appIcons.tsx';
-import { ArchiveSection } from '../ArchiveSection.tsx';
-import { EnableCard } from '../EnableCard.tsx';
-import { GrantGroups } from '../GrantGroups.tsx';
-import { LevelRow } from '../LevelRow.tsx';
+import { factLines } from '../../EnableCard.tsx';
+import { FactRow, ToolRow } from '../Facts.tsx';
+
+const STATE: Record<AppRecord['state'], [string, string]> = {
+  enabled: ['Enabled', 'var(--ok)'],
+  found: ['Not enabled', 'var(--mut)'],
+  'needs-review': ['Needs review', 'var(--warn)'],
+  disabled: ['Switched off', 'var(--mut)'],
+  quarantined: ['Quarantined', 'var(--bad)'],
+  error: ['Not usable', 'var(--bad)'],
+};
+
+function yesNo(value: boolean): string {
+  return value ? 'enforced' : 'not enforced';
+}
+
+/** The size of a set of sessions, in words. */
+function bytesWords(bytes: number): string {
+  if (bytes < 1024) return `${bytes} bytes`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
 
 export function AppPage({
   app,
-  catalog,
-  connectors,
-  onAppsChanged,
-  onConnectorsChanged,
-  onOpenMarket,
-  onShowIntroduction,
+  onChanged,
   onRemoved,
 }: {
-  app: AppCatalogEntry;
-  /** The merged catalogue, which names what this app's next turn runs on. */
-  catalog: InferenceCatalog | null;
-  connectors: ConnectorInfo[];
-  onAppsChanged: () => void;
-  onConnectorsChanged: () => void;
-  /** Opens one catalogue entry's page in the Marketplace. */
-  onOpenMarket: (id: string) => void;
-  /** Draws the app's own introduction again. */
-  onShowIntroduction: () => void;
-  /** The folder is gone; what the app left behind is a leftover, and
-   *  clearing that is the second step of the removal. */
-  onRemoved: (id: string) => void;
+  app: AppRecord;
+  /** The catalogue changed: the page's record is read again by its owner. */
+  onChanged: () => void;
+  /** The app is gone; the page has nothing left to show. */
+  onRemoved: () => void;
 }) {
-  const id = app.manifest.id;
-  const plugin = isPlugin(app.manifest);
-  const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [market, setMarket] = useState<MarketListing | null>(null);
-  const entries = market?.entries ?? [];
-  const [apps, setApps] = useState<AppCatalogEntry[]>([]);
-  const [placements, setPlacements] = useState<Grant[]>([]);
-  const [doomed, setDoomed] = useState(false);
+  const subscribe = useContext(PlatformEvents);
+  const id = app.id;
+  const [environment, setEnvironment] = useState<AppEnvironment | null>(null);
+  const [grants, setGrants] = useState<Grant[]>([]);
+  const [levels, setLevels] = useState<LevelState | null>(null);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [readers, setReaders] = useState<ReaderClaim[]>([]);
+  /** Every enabled app with an agent, for the conversations this one may start. */
+  const [agentApps, setAgentApps] = useState<AppRecord[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
-  const { levels, set } = useLevels(useContext(PlatformEvents));
-  const [grantsKey, setGrantsKey] = useState(0);
+  const [doomed, setDoomed] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const refresh = () => {
-    void listSessions().then((rows) => setSessions(rows.filter((s) => s.app === id)));
-    void listApps().then(setApps);
-    void listGrants().then((rows) =>
-      setPlacements(rows.filter((g) => g.capability === 'panel.place')),
-    );
-  };
-  useEffect(refresh, [id]);
-  useEffect(() => {
-    void getMarket()
-      .then(setMarket)
+  const refresh = useCallback(() => {
+    void client.apps
+      .environment(id)
+      .then(setEnvironment)
+      .catch(() => setEnvironment(null));
+    void client.grants
+      .list()
+      .then((all) =>
+        setGrants(all.filter((g) => g.principal.kind === 'app' && g.principal.id === id)),
+      )
       .catch(() => {});
-  }, []);
-
-  /** Whether this app came from the catalogue and the catalogue no longer
-   *  lists it: the copy keeps working, and the page says so. */
-  const delisted =
-    market !== null && market.installed.includes(id) && !entries.some((e) => e.id === id);
-
-  /** The connectors attached to this app, and the ones that could be. */
-  const attached = connectors.filter((c) => c.bindings.some((b) => b.app === id));
-  const available = connectors.filter((c) => !c.bindings.some((b) => b.app === id));
-  const bindingOf = (connector: string) =>
-    connectors.find((c) => c.config.id === connector)?.bindings.find((b) => b.app === id) ?? null;
-  const tokensOf = (c: ConnectorInfo) => c.tools.filter((t) => t.pinned).length;
-  const isInstalled = (connector: string) => connectors.some((c) => c.config.id === connector);
-  /** A recommendation enabling did not attach: the connector is not
-   *  installed, or the user detached it after the enable that did. */
-  const unattachedRecommends = (app.manifest.recommends ?? []).filter(
-    (c) => !attached.some((a) => a.config.id === c),
+    void client.levels
+      .get()
+      .then(setLevels)
+      .catch(() => {});
+    void client.sessions
+      .list({ app: id })
+      .then(setSessions)
+      .catch(() => {});
+    void client.readers
+      .list()
+      .then((all) => setReaders(all.filter((r) => r.app === id)))
+      .catch(() => {});
+    void client.apps
+      .list()
+      .then((all) => setAgentApps(all.filter((a) => a.state === 'enabled' && !!a.manifest.agent)))
+      .catch(() => {});
+  }, [id]);
+  useEffect(refresh, [refresh]);
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (
+          event.type === 'grant.changed' ||
+          event.type === 'level.changed' ||
+          event.type === 'session.changed' ||
+          event.type === 'session.deleted' ||
+          event.type === 'reader.changed' ||
+          event.type === 'app.changed'
+        ) {
+          refresh();
+        }
+      }),
+    [subscribe, refresh, id],
   );
-  /** A recommendation the catalogue holds and this machine has not taken:
-   *  the Marketplace row is what installs it. */
-  const offeredRecommends = unattachedRecommends.filter(
-    (c) => !isInstalled(c) && entries.some((e) => e.id === c),
-  );
-  /** Every panel another enabled app offers this one: `offersTo` is `*`
-   *  or a list that names this app. */
-  const offers = apps
-    .filter((a) => a.state === 'enabled' && a.manifest.id !== id)
-    .flatMap((a) =>
-      (a.manifest.contributes?.panels ?? [])
-        .filter((p) => p.offersTo === '*' || (p.offersTo ?? []).includes(id))
-        .map((p) => ({ provider: a.manifest, panel: p })),
-    );
-  /** The grant a placement is, found by the app that draws the panel and
-   *  the `<host app>/<panel>` it draws into. */
-  const placementOf = (provider: string, panel: string) =>
-    placements.find(
-      (g) =>
-        g.principal.kind === 'app' && g.principal.id === provider && g.subject === `${id}/${panel}`,
-    ) ?? null;
-  const published = app.manifest.publishes
-    ? (connectors.find((c) => c.config.transport.kind === 'app' && c.config.transport.app === id) ??
-      null)
-    : null;
-  const bytes = sessions.reduce((n, s) => n + s.bytes, 0);
-  /** The block that carries the consent an app still owes: the review
-   *  box, or the enable card. The header's switch leads there when it is
-   *  turned on for an app that is not yet enabled. */
-  const consent = useRef<HTMLDivElement>(null);
-  const flip = (on: boolean) => {
-    if (!on) void disableApp(id).then(onAppsChanged);
-    else consent.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  const act = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await work();
+      onChanged();
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
   };
-  /** A bundled or dev-linked folder offers none. */
-  const removeButton = app.removable ? (
-    <SettingsButton
-      danger
-      icon={<TrashGlyph size={13} />}
-      label={`Remove ${app.manifest.name}`}
-      onClick={() => setDoomed(true)}
-    />
-  ) : null;
+
+  const [stateLabel, stateColor] = STATE[app.state];
+  const plugin = isPlugin(app.manifest);
+  const manifest = app.manifest;
+  const lines = factLines(manifest);
+  const level = levels ? (levels.apps[id] ?? null) : null;
+  const bytes = sessions.reduce((n, s) => n + s.bytes, 0);
+  const canSwitch = app.state === 'enabled' || app.state === 'disabled';
 
   return (
     <>
       <SettingsHeader
         plate={
-          <span
-            style={{
-              display: 'grid',
-              placeItems: 'center',
-              width: 52,
-              height: 52,
-              borderRadius: 'var(--r-card)',
-              background: 'var(--hov)',
-              boxShadow: 'inset 0 1px 0 var(--glossline), var(--ring)',
-              color: 'var(--text)',
-            }}
-          >
-            <AppIcon
-              manifest={app.manifest}
-              size={34}
-              mark={<UiIcon name={plugin ? 'plugin' : 'app'} size={34} />}
-            />
+          <span className="hs-settings-plate">
+            <UiIcon name={plugin ? 'plugin' : 'app'} size={34} />
           </span>
         }
-        name={app.manifest.name}
+        name={manifest.name}
+        sub={`${manifest.version}${app.dev ? ' · development link' : ''} · ${manifest.description}`}
         action={
-          <Toggle
-            aria-label={`${app.manifest.name} on`}
-            checked={app.state === 'enabled'}
-            disabled={app.state === 'quarantined'}
-            onChange={flip}
-          />
-        }
-      />
-      {app.state === 'needs-review' && (
-        <div
-          ref={consent}
-          style={{
-            margin: '10px 0 4px',
-            padding: '12px 18px',
-            borderRadius: 'var(--r-mark)',
-            border: 'var(--bw) dashed var(--cardb)',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-          }}
-        >
-          <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)' }}>
-            This app asks for more than you approved:
-          </span>
-          <ul
-            style={{ margin: 0, paddingLeft: 18, fontSize: 'var(--fs-body)', color: 'var(--text)' }}
-          >
-            {(app.review ?? []).map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-          <SettingsButton
-            strong
-            label="Accept and enable"
-            onClick={() => void enableApp(id).then(onAppsChanged)}
-          />
-        </div>
-      )}
-      {app.error && (
-        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)', margin: '6px 0 0' }}>
-          {app.error}
-        </span>
-      )}
-
-      {notice && (
-        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)', margin: '6px 0 0' }}>
-          {notice}
-        </span>
-      )}
-
-      {app.manifest.agent && (
-        <ModelSection appId={id} agent={app.manifest.agent} catalog={catalog} />
-      )}
-
-      {app.manifest.inference && <InferenceSection appId={id} state={app.state} />}
-
-      <EnableCard
-        app={app}
-        {...(app.state === 'found' && { anchor: consent })}
-        onEnabled={onAppsChanged}
-        listing={
-          delisted && (
-            <FactRow
-              label="Marketplace"
-              value={
-                <span style={{ color: 'var(--warn)' }}>No longer listed in the Marketplace.</span>
+          canSwitch ? (
+            <Toggle
+              aria-label={`${manifest.name} on`}
+              checked={app.state === 'enabled'}
+              disabled={busy}
+              onChange={(on) =>
+                void act(() => (on ? client.apps.enable(id) : client.apps.disable(id)))
               }
             />
-          )
+          ) : undefined
         }
       />
 
-      {app.manifest.onboarding && (
-        <InfoRow
-          id="introduction"
-          title="Show introduction"
-          sub="The cards this app draws when it is first enabled."
-          value={<SettingsButton label="Show" onClick={onShowIntroduction} />}
+      {app.state === 'needs-review' && app.review && (
+        <SettingsCard>
+          <div className="hs-setrow hs-settings-note">
+            This app asks for more than you approved:
+            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+              {app.review.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="hs-setrow hs-settings-actions">
+            <SettingsButton
+              strong
+              label="Accept and enable"
+              disabled={busy}
+              onClick={() => void act(() => client.apps.enable(id))}
+            />
+          </div>
+        </SettingsCard>
+      )}
+      {app.state === 'quarantined' && (
+        <SettingsCard>
+          <div className="hs-setrow hs-settings-note">
+            {app.reason}. Enabling it again clears the quarantine.
+          </div>
+          <div className="hs-setrow hs-settings-actions">
+            <SettingsButton
+              strong
+              label="Enable"
+              disabled={busy}
+              onClick={() => void act(() => client.apps.enable(id))}
+            />
+          </div>
+        </SettingsCard>
+      )}
+      {app.state === 'found' && (
+        <SettingsCard>
+          <div className="hs-setrow hs-settings-actions">
+            <SettingsButton
+              strong
+              label={`Enable ${manifest.name}`}
+              disabled={busy}
+              onClick={() => void act(() => client.apps.enable(id))}
+            />
+          </div>
+        </SettingsCard>
+      )}
+      {notice && <span className="hs-setrow hs-settings-note hs-inkbad">{notice}</span>}
+
+      <SettingsSection first>Information</SettingsSection>
+      <SettingsCard>
+        <FactRow label="State" value={<span style={{ color: stateColor }}>{stateLabel}</span>} />
+        {app.reason && app.state !== 'quarantined' && <FactRow label="Reason" value={app.reason} />}
+        <FactRow label="Kind" value={plugin ? 'Plugin' : 'App'} />
+        <FactRow label="Revision" value={app.revision} />
+        {app.devPath && <FactRow label="Linked from" value={app.devPath} />}
+        <FactRow
+          label={app.state === 'enabled' ? 'Agreed to' : 'Would allow'}
+          value={
+            <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {lines.length === 0 && <span>Nothing beyond talking with you.</span>}
+              {lines.map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </span>
+          }
         />
+      </SettingsCard>
+
+      {manifest.environment && (
+        <>
+          <SettingsSection>Environment</SettingsSection>
+          <SettingsCard>
+            <FactRow label="Kind" value={manifest.environment.kind} />
+            <FactRow
+              label="Lifetime"
+              value={
+                manifest.environment.lifetime === 'service'
+                  ? 'Service: runs from boot with no window and no call'
+                  : 'Runs while a window or a call needs it'
+              }
+            />
+            {environment && (
+              <>
+                <FactRow
+                  label="Enforces"
+                  value={`files ${yesNo(environment.enforces.files)} · network ${yesNo(environment.enforces.network)} · child processes ${yesNo(environment.enforces.children)}${environment.enforces.reason ? ` · ${environment.enforces.reason}` : ''}`}
+                />
+                <FactRow
+                  label="Available"
+                  value={
+                    app.available ? 'Yes' : `No: ${app.reason ?? 'the environment is not enforced'}`
+                  }
+                />
+                <FactRow
+                  label="Folders"
+                  value={
+                    <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {environment.mounts.map((m) => (
+                        <span key={m.handle}>
+                          {m.path} ({m.mode === 'read-write' ? 'read and write' : 'read only'})
+                        </span>
+                      ))}
+                    </span>
+                  }
+                />
+                <FactRow
+                  label="Hosts"
+                  value={environment.network.length ? environment.network.join(', ') : 'None'}
+                />
+                <FactRow
+                  label="Backend"
+                  value={
+                    environment.host
+                      ? `Running (pid ${environment.host.pid}) since ${new Date(environment.host.since).toLocaleTimeString()}`
+                      : 'Not running'
+                  }
+                />
+              </>
+            )}
+          </SettingsCard>
+        </>
+      )}
+
+      {(manifest.capabilities?.tools?.length ||
+        manifest.capabilities?.views?.length ||
+        manifest.capabilities?.skills?.length) && (
+        <>
+          <SettingsSection>Offered to other apps</SettingsSection>
+          <SettingsCard>
+            {(manifest.capabilities?.tools ?? []).map((name) => {
+              const tool = manifest.tools?.find((t) => t.name === name);
+              return <ToolRow key={name} name={name} description={tool?.description ?? ''} />;
+            })}
+            {(manifest.capabilities?.views ?? []).map((view) => (
+              <ToolRow key={view.id} name={view.id} description={`View: ${view.title}`} />
+            ))}
+            {(manifest.capabilities?.skills ?? []).map((folder) => (
+              <ToolRow key={folder} name={folder} description="Skills folder" />
+            ))}
+          </SettingsCard>
+        </>
       )}
 
       {app.state === 'enabled' && levels && (
         <>
           <SettingsSection>Permissions</SettingsSection>
           <SettingsCard>
-            <LevelRow app={id} levels={levels} onChange={(level) => set(id, level)} />
-            <GrantGroups key={grantsKey} appId={id} />
-            <div className="hs-settings-actions">
+            <div className="hs-setrow" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+                  Permission level
+                </span>
+                <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+                  {level === null ? 'Follows the global level' : 'Set for this app'}
+                </span>
+              </span>
+              <PermissionLevelControl
+                scope="app"
+                level={level}
+                inForce={level ?? levels.global}
+                onChange={(next) => void client.levels.set(id, next).catch(() => {})}
+              />
+            </div>
+            {grants.length === 0 && (
+              <span className="hs-setrow hs-settings-note">
+                Nothing granted beyond the facts above.
+              </span>
+            )}
+            {grants.map((grant) => (
+              <FactRow
+                key={`${grant.right}|${grant.subject}|${grant.session ?? ''}`}
+                label={grant.right}
+                value={`${grant.subject}${grant.session ? ' (this session only)' : ''}`}
+              />
+            ))}
+            <div className="hs-setrow hs-settings-actions">
               <SettingsButton
                 danger
                 icon={<LockClosedGlyph size={13} />}
                 label="Revoke every permission of this app"
-                onClick={() =>
-                  void revokeApp(id).then(() => {
-                    setGrantsKey((n) => n + 1);
-                    refresh();
-                  })
-                }
+                disabled={busy || grants.length === 0}
+                onClick={() => void act(() => client.apps.revoke(id))}
               />
             </div>
           </SettingsCard>
         </>
       )}
 
-      {!plugin && (
+      {app.state === 'enabled' && readers.length > 0 && (
         <>
-          <SettingsSection
-            action={
-              available.length > 0 ? (
-                <SettingsSelect
-                  value=""
-                  options={[
-                    { value: '', label: 'Attach a connector' },
-                    ...available.map((c) => ({
-                      value: c.config.id,
-                      label: c.config.id,
-                      sub: `${tokensOf(c)} tool${tokensOf(c) === 1 ? '' : 's'}`,
-                    })),
-                  ]}
-                  onPick={(connector) => {
-                    if (connector) void attachConnector(id, connector).then(onConnectorsChanged);
-                  }}
-                  minWidth={200}
-                />
-              ) : undefined
-            }
-          >
-            Connectors
-          </SettingsSection>
-          {(attached.length === 0 || unattachedRecommends.length > 0) && (
-            <span className="hs-setrow hs-settings-note">
-              {attached.length === 0 && 'Nothing attached. '}
-              {unattachedRecommends.map((c) => {
-                const publisher = apps.find((a) => a.manifest.publishes?.connector === c);
-                return (
-                  <span key={c}>
-                    {isInstalled(c)
-                      ? `${c} is worth attaching. `
-                      : offeredRecommends.includes(c)
-                        ? `${c} is worth attaching; the Marketplace installs it. `
-                        : publisher && publisher.state !== 'enabled'
-                          ? `${c} is worth attaching; enable ${publisher.manifest.name} first. `
-                          : `${c} is worth attaching; no app here or in the Marketplace provides it. `}
-                  </span>
-                );
-              })}
-            </span>
-          )}
-          {attached.map((c) => {
-            const binding = bindingOf(c.config.id);
-            const off = binding?.disabled === true;
-            const pinned = tokensOf(c);
-            return (
+          <SettingsSection>Readers</SettingsSection>
+          <SettingsCard>
+            {readers.map((r) => (
               <div
-                key={c.config.id}
+                key={r.extension}
                 className="hs-setrow"
-                data-row={`connector-${c.config.id}`}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 14,
-                  padding: '12px 18px',
-                }}
+                style={{ display: 'flex', alignItems: 'center', gap: 14 }}
               >
-                <ConnectorMark connector={c} />
-                <span
-                  style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}
-                >
-                  <span
-                    style={{
-                      fontSize: 'var(--fs-md)',
-                      fontWeight: 'var(--fw-strong)',
-                      color: 'var(--text)',
-                    }}
-                  >
-                    {c.config.id}
+                <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+                    {r.extension} files
                   </span>
                   <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-                    {pinned} tool{pinned === 1 ? '' : 's'}
-                    {off ? ', switched off' : ''}
+                    {r.promoted ? 'Read for every app' : 'Read for this app only'}
+                    {r.live ? '' : ' · the reader is not running'}
                   </span>
-                </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 'none' }}>
-                  <SettingsButton
-                    icon={<CloseGlyph size={11} />}
-                    label="Detach"
-                    onClick={() => void detachConnector(id, c.config.id).then(onConnectorsChanged)}
-                  />
-                  <Toggle
-                    checked={!off}
-                    aria-label={`Use ${c.config.id}`}
-                    onChange={() =>
-                      void setConnectorDisabled(id, c.config.id, !off).then(onConnectorsChanged)
-                    }
-                  />
-                </span>
-              </div>
-            );
-          })}
-          {offeredRecommends.map((c) => (
-            <div
-              key={c}
-              className="hs-setrow"
-              style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 18px' }}
-            >
-              <span
-                style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)', minWidth: 0 }}
-              >
-                {entries.find((e) => e.id === c)?.name ?? c}
-              </span>
-              <SettingsButton
-                icon={<UiIcon name="marketplace" size={13} />}
-                label="Open in the Marketplace"
-                onClick={() => onOpenMarket(c)}
-              />
-            </div>
-          ))}
-
-          <SettingsSection>Panels</SettingsSection>
-          {offers.length === 0 && (
-            <span className="hs-setrow hs-settings-note">
-              No other app offers a panel to this one.
-            </span>
-          )}
-          {offers.map(({ provider, panel }) => {
-            const placed = placementOf(provider.id, panel.id);
-            const label = `${provider.name} shows inside ${app.manifest.name}`;
-            const icon = panel.icon ?? provider.icon;
-            return (
-              <div
-                key={`${provider.id}/${panel.id}`}
-                className="hs-setrow"
-                data-row={`panel-${provider.id}/${panel.id}`}
-                style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 18px' }}
-              >
-                <span
-                  style={{
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 20,
-                    height: 20,
-                    color: 'var(--text)',
-                    flex: 'none',
-                  }}
-                >
-                  <AppIcon
-                    manifest={{ id: provider.id, ...(icon && { icon }) }}
-                    size={18}
-                    mark={<UiIcon name="app" size={18} />}
-                  />
-                </span>
-                <span
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 2,
-                    minWidth: 0,
-                  }}
-                >
-                  <span
-                    style={{
-                      fontSize: 'var(--fs-md)',
-                      fontWeight: 'var(--fw-strong)',
-                      color: 'var(--text)',
-                    }}
-                  >
-                    {panel.title}
-                  </span>
-                  <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>{label}</span>
                 </span>
                 <Toggle
-                  checked={placed !== null}
-                  aria-label={label}
-                  onChange={() =>
-                    void (
-                      placed
-                        ? revokeGrant(placed)
-                        : createGrant({
-                            principal: { kind: 'app', id: provider.id },
-                            capability: 'panel.place',
-                            subject: `${id}/${panel.id}`,
-                            label,
-                          })
-                    ).then(refresh)
+                  checked={r.promoted}
+                  disabled={busy}
+                  onChange={(on) =>
+                    void act(() =>
+                      on
+                        ? client.readers.promote(id, r.extension)
+                        : client.readers.demote(id, r.extension),
+                    )
                   }
                 />
               </div>
-            );
-          })}
-          <span className="hs-setrow hs-settings-note">
-            {'Revoking this app’s permissions also removes the panels it shows inside other apps.'}
-          </span>
+            ))}
+          </SettingsCard>
         </>
       )}
 
-      {plugin && app.manifest.publishes && (
+      {app.state === 'enabled' && manifest.uses?.includes('sessions.create') && (
         <>
-          <SettingsSection>Publishes</SettingsSection>
-          <FactRow label="Connector" value={app.manifest.publishes.connector} />
-          <FactRow
-            label="State"
-            value={
-              published ? (
-                <span
-                  style={{ color: published.state === 'connected' ? 'var(--ok)' : 'var(--mut)' }}
-                >
-                  {published.state.replace(/_/g, ' ')}
-                </span>
-              ) : (
-                'Not registered — enable the plugin'
-              )
-            }
-          />
-          <FactRow
-            label="Attached to"
-            value={
-              published?.bindings.length
-                ? [...new Set(published.bindings.map((b) => b.app))].join(', ')
-                : 'No app yet'
-            }
-          />
-          {published && (
-            <>
-              <SettingsSection>Tools</SettingsSection>
-              {published.tools
-                .filter((t) => t.pinned)
-                .map((t) => (
-                  <ToolRow key={t.name} name={t.name} description={t.description} />
-                ))}
-            </>
-          )}
+          <SettingsSection>Conversations in other apps</SettingsSection>
+          <SettingsCard>
+            {(() => {
+              const rights = grants.filter((g) => g.right === 'sessions.create');
+              const every = rights.some((g) => g.subject === '*');
+              const named = rights.map((g) => g.subject.replace(/^app:/, ''));
+              const allows = (target: string) => every || named.includes(target);
+              const setEvery = (on: boolean) =>
+                act(async () => {
+                  for (const g of rights) await client.grants.revoke(g);
+                  if (on) {
+                    await client.grants.add({
+                      principal: { kind: 'app', id },
+                      right: 'sessions.create',
+                      subject: '*',
+                      label: `${manifest.name} may start conversations in your other apps`,
+                    });
+                  }
+                });
+              const setOne = (target: string, on: boolean) =>
+                act(async () => {
+                  if (every) {
+                    for (const g of rights) await client.grants.revoke(g);
+                    for (const a of agentApps) {
+                      if (a.id === id || (a.id === target && !on)) continue;
+                      await client.grants.add({
+                        principal: { kind: 'app', id },
+                        right: 'sessions.create',
+                        subject: `app:${a.id}`,
+                        label: `${manifest.name} may start conversations in ${a.manifest.name}`,
+                      });
+                    }
+                    return;
+                  }
+                  const held = rights.find((g) => g.subject === `app:${target}`);
+                  if (held && !on) await client.grants.revoke(held);
+                  if (!held && on) {
+                    await client.grants.add({
+                      principal: { kind: 'app', id },
+                      right: 'sessions.create',
+                      subject: `app:${target}`,
+                      label: `${manifest.name} may start conversations in ${agentApps.find((a) => a.id === target)?.manifest.name ?? target}`,
+                    });
+                  }
+                });
+              return (
+                <>
+                  <div
+                    className="hs-setrow"
+                    style={{ display: 'flex', alignItems: 'center', gap: 14 }}
+                  >
+                    <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+                        Every app with an agent, now or later
+                      </span>
+                      <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
+                        Off, only the apps ticked below.
+                      </span>
+                    </span>
+                    <Toggle checked={every} disabled={busy} onChange={(on) => void setEvery(on)} />
+                  </div>
+                  {agentApps
+                    .filter((a) => a.id !== id)
+                    .map((a) => (
+                      <div
+                        key={a.id}
+                        className="hs-setrow"
+                        style={{ display: 'flex', alignItems: 'center', gap: 14 }}
+                      >
+                        <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+                          {a.manifest.name}
+                        </span>
+                        <Toggle
+                          checked={allows(a.id)}
+                          disabled={busy}
+                          onChange={(on) => void setOne(a.id, on)}
+                        />
+                      </div>
+                    ))}
+                </>
+              );
+            })()}
+          </SettingsCard>
         </>
       )}
 
-      {!plugin && app.state === 'enabled' && (
+      {manifest.agent && (
         <>
-          <ArchiveSection app={id} />
           <SettingsSection>Sessions</SettingsSection>
-          <InfoRow
-            title="Conversations"
-            help="Stored on this machine, in the platform's session log."
-            value={`${sessions.length} session${sessions.length === 1 ? '' : 's'} (${formatBytes(bytes)})`}
-          />
-          <div className="hs-setrow hs-settings-actions">
-            <SettingsButton
-              danger
-              icon={<TrashGlyph size={13} />}
-              label="Delete every session of this app"
-              onClick={() => void deleteSessionsOfApp(id).then(refresh)}
+          <SettingsCard>
+            <InfoRow
+              title="Conversations"
+              sub="Stored on this machine, in the platform's session log."
+              value={`${sessions.length} session${sessions.length === 1 ? '' : 's'} (${bytesWords(bytes)})`}
             />
-          </div>
+            <InfoRow
+              title="Memory"
+              sub={
+                manifest.agent.roots?.includes('memory')
+                  ? 'Notes per project, and your user-wide notes when you give them on the Memory page.'
+                  : 'This agent keeps no notes between conversations.'
+              }
+              value={manifest.agent.roots?.includes('memory') ? 'On the Memory page' : 'None'}
+            />
+            <div className="hs-setrow hs-settings-actions">
+              <SettingsButton
+                danger
+                label="Delete every session of this app"
+                disabled={busy || sessions.length === 0}
+                onClick={() => void act(() => client.sessions.deleteAll(id))}
+              />
+            </div>
+          </SettingsCard>
         </>
       )}
-      {removeButton && <div className="hs-settings-management">{removeButton}</div>}
+
+      <div className="hs-settings-management">
+        <SettingsButton
+          danger
+          label={app.dev ? `Unlink ${manifest.name}` : `Remove ${manifest.name}`}
+          disabled={busy}
+          onClick={() => setDoomed(true)}
+        />
+      </div>
       {doomed && (
         <ShellConfirm
-          title={`Remove ${app.manifest.name}?`}
-          body="Its folder goes. Your conversations with it, what you allowed it and its own data stay, and the next step offers to clear them."
-          action={`Remove ${app.manifest.name}`}
+          title={app.dev ? `Unlink ${manifest.name}?` : `Remove ${manifest.name}?`}
+          body={
+            app.dev
+              ? 'The link goes; the folder stays where it is.'
+              : 'Its folder goes. Your conversations with it, what you allowed it and its own data stay as leftovers you can clear from the apps list.'
+          }
+          action={app.dev ? 'Unlink' : `Remove ${manifest.name}`}
           onConfirm={() => {
             setDoomed(false);
-            void removeApp(id)
-              .then(() => onRemoved(id))
-              .catch((e: unknown) => setNotice(e instanceof Error ? e.message : String(e)));
+            void act(async () => {
+              await client.apps.remove(id);
+              onRemoved();
+            });
           }}
           onCancel={() => setDoomed(false)}
         />
       )}
-    </>
-  );
-}
-
-/** The engine's own id for a card: the frames a download reports on and
- *  the row the engine's dashboard names both leave the provider out. */
-function engineRow(cardId: string): string {
-  return cardId.slice(cardId.indexOf('/') + 1);
-}
-
-const SLOT_STATE: Record<AppInferenceState['state'], string> = {
-  unplanned: 'Not planned',
-  prepared: 'Prepared',
-  awaiting_approval: 'Waiting for approval',
-  installing: 'Installing',
-  ready: 'Ready',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-  denied: 'Denied',
-  expired: 'Expired',
-};
-
-const TASK_WORDS: Record<AppInferenceState['task'], string> = {
-  chat: 'Chat',
-  image: 'Image generation',
-  music: 'Music generation',
-  speech: 'Speech synthesis',
-  transcription: 'Transcription',
-  embedding: 'Embeddings',
-  rerank: 'Reranking',
-};
-
-/** The models the app's own operations need, one row per slot: the
- *  Server they are installed on, what it installs for each and where that
- *  stands. An app not yet enabled has its plans prepared here, so the
- *  card above says what enabling installs; an enabled app's rows follow
- *  the Server's records. */
-function InferenceSection({ appId, state }: { appId: string; state: AppCatalogEntry['state'] }) {
-  const subscribe = useContext(PlatformEvents);
-  const [inference, setInference] = useState<AppInference | null>(null);
-  const [servers, setServers] = useState<ProviderStatus[]>([]);
-  const [failure, setFailure] = useState<string | null>(null);
-  const read = (prepare: boolean) =>
-    (prepare ? prepareAppInference(appId) : getAppInference(appId))
-      .then((rows) => {
-        setInference(rows);
-        setFailure(null);
-      })
-      .catch((e: Error) => setFailure(e.message));
-  useEffect(() => {
-    void read(state === 'found');
-  }, [appId, state]);
-  useEffect(() => {
-    void listProviders().then((rows) => setServers(rows.filter((p) => p.kind === 'hearthd')));
-  }, [appId]);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (event.type === 'model/residency' || event.type === 'app/changed') void read(false);
-        if (event.type === 'provider/changed') {
-          void listProviders().then((rows) => setServers(rows.filter((p) => p.kind === 'hearthd')));
-        }
-      }),
-    [subscribe, appId],
-  );
-  const slots = inference?.slots ?? null;
-  useEffect(() => {
-    if (
-      !slots ||
-      !Object.values(slots).some(
-        (s) =>
-          s.state === 'installing' ||
-          s.state === 'awaiting_approval' ||
-          s.next?.state === 'installing' ||
-          s.next?.state === 'awaiting_approval',
-      )
-    ) {
-      return;
-    }
-    const timer = setInterval(() => void read(false), 3000);
-    return () => clearInterval(timer);
-  }, [slots, appId]);
-  const rows = Object.entries(slots ?? {});
-  const target = servers.find((p) => p.id === inference?.target);
-  const remote = inference !== null && !inference.local;
-  return (
-    <>
-      <SettingsSection>Models this app installs</SettingsSection>
-      <SettingsCard>
-        <InfoRow
-          title="Installed on"
-          sub={
-            remote
-              ? `A paired machine installs them and approves each install in its own Server window.`
-              : 'This computer\u2019s Server installs them.'
-          }
-          value={
-            <SettingsSelect
-              label="Server"
-              value={inference?.target ?? ''}
-              disabled={inference === null}
-              options={servers.map((p) => ({ value: p.id, label: p.label }))}
-              onPick={(provider) =>
-                void setAppInferenceTarget(appId, provider)
-                  .then((rows) => {
-                    setInference(rows);
-                    setFailure(null);
-                  })
-                  .catch((e: Error) => setFailure(e.message))
-              }
-            />
-          }
-        />
-        {rows.map(([slot, row]) => (
-          <InfoRow
-            key={slot}
-            title={`${TASK_WORDS[row.task]}${row.required ? '' : ' (optional)'}`}
-            sub={[
-              row.model ? `${row.model.name} ${row.model.quantization}`.trim() : `slot "${slot}"`,
-              row.runtime
-                ? `${row.runtime.engine} ${row.runtime.build} from ${row.runtime.repo}${row.runtime.install ? ', installed with it' : ''}${row.runtime.select ? ', becomes the active build' : ''}`
-                : null,
-              row.cost && row.state !== 'ready'
-                ? row.cost.fetchBytes === 0
-                  ? `already on this computer, ${formatBytes(row.cost.storeBytes)} on disk`
-                  : `${formatBytes(row.cost.fetchBytes)} to download, ${formatBytes(row.cost.storeBytes)} on disk`
-                : null,
-              row.state === 'awaiting_approval' && target
-                ? `Approve it in the Server window on ${target.label}.`
-                : null,
-              row.reason ?? null,
-              row.next
-                ? `Update: ${row.next.model ? `${row.next.model.name} ${row.next.model.quantization}`.trim() : 'a new model'} is ${SLOT_STATE[row.next.state].toLowerCase()}${row.next.reason ? `: ${row.next.reason}` : ''}`
-                : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-            value={
-              <span
-                style={{
-                  color:
-                    row.state === 'ready'
-                      ? 'var(--ok)'
-                      : row.state === 'failed'
-                        ? 'var(--bad)'
-                        : 'var(--mut)',
-                }}
-              >
-                {SLOT_STATE[row.state]}
-              </span>
-            }
-          />
-        ))}
-        {state === 'enabled' &&
-          rows.some(([, row]) =>
-            ['failed', 'unplanned', 'denied', 'expired'].includes(row.next?.state ?? row.state),
-          ) && (
-            <div className="hs-settings-actions">
-              <SettingsButton
-                label={
-                  rows.some(([, row]) => (row.next?.state ?? row.state) === 'failed')
-                    ? 'Retry installation'
-                    : rows.some(([, row]) =>
-                          ['denied', 'expired'].includes(row.next?.state ?? row.state),
-                        )
-                      ? 'Ask again'
-                      : 'Install the models'
-                }
-                onClick={() =>
-                  void repairAppInference(appId)
-                    .then(setInference)
-                    .catch((e: Error) => setFailure(e.message))
-                }
-              />
-            </div>
-          )}
-        {failure && (
-          <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)', padding: '6px 18px' }}>
-            {failure}
-          </span>
-        )}
-      </SettingsCard>
-    </>
-  );
-}
-
-/** What this app's next turn runs on, and what the user may take instead:
- *  every card on this machine its agent can use, the automatic pick under
- *  the first option, and — where the platform resolves to none — its
- *  answer in words with the rows this device's engine could pull. */
-function ModelSection({
-  appId,
-  agent,
-  catalog,
-}: {
-  appId: string;
-  agent: AppAgent;
-  catalog: InferenceCatalog | null;
-}) {
-  const subscribe = useContext(PlatformEvents);
-  const [pulling, setPulling] = useState<Record<string, number>>({});
-  const [notice, setNotice] = useState<string | null>(null);
-  useEffect(
-    () =>
-      subscribe((event) => {
-        if (event.type !== 'model/residency') return;
-        setPulling((held) => {
-          const next = { ...held };
-          if (event.state === 'downloading' && event.progress?.totalBytes) {
-            next[event.modelId] = event.progress.receivedBytes / event.progress.totalBytes;
-          } else delete next[event.modelId];
-          return next;
-        });
-      }),
-    [subscribe],
-  );
-
-  const choice = catalog?.apps[appId];
-  if (!catalog || !choice) return null;
-  const nameOf = (cardId: string) => catalog.models.find((m) => m.id === cardId)?.name ?? cardId;
-  const providerOf = (cardId: string) => {
-    const card = catalog.models.find((m) => m.id === cardId);
-    return catalog.providers.find((p) => p.id === card?.provider)?.label ?? card?.provider ?? '';
-  };
-  // The author's own list is a preference in the pick, so a card it names
-  // says so where the pick is made.
-  const named = new Set(agent.model.models ?? []);
-  const meeting = catalog.models.filter((m) => meetsModelRequirement(m, agent.model));
-  const download = (cardId: string) => {
-    setNotice(null);
-    void pullModel(cardId).catch((e: unknown) =>
-      setNotice(e instanceof Error ? e.message : String(e)),
-    );
-  };
-
-  return (
-    <>
-      <SettingsSection>Model</SettingsSection>
-      <InfoRow
-        id="model"
-        title="Model"
-        sub={`Needs ${modelRequirementWords(agent.model)}`}
-        value={
-          <span
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'flex-end',
-              gap: 8,
-              maxWidth: 320,
-              textAlign: 'right',
-            }}
-          >
-            {choice.model === null && <span>{choice.reason}</span>}
-            {meeting.length > 0 && (
-              <SettingsSelect
-                value={choice.model !== null && choice.chosen ? choice.model : ''}
-                options={[
-                  {
-                    value: '',
-                    label: 'Automatic',
-                    ...(choice.model !== null && !choice.chosen && { sub: nameOf(choice.model) }),
-                  },
-                  ...meeting.map((m) => ({
-                    value: m.id,
-                    label: m.name,
-                    sub: named.has(engineRow(m.id))
-                      ? `${providerOf(m.id)} · the author runs this app on it`
-                      : providerOf(m.id),
-                  })),
-                ]}
-                onPick={(model) => {
-                  setNotice(null);
-                  void setAppModel(appId, model || null).catch((e: unknown) =>
-                    setNotice(e instanceof Error ? e.message : String(e)),
-                  );
-                }}
-                minWidth={240}
-              />
-            )}
-            {choice.model !== null && !choice.chosen && <span>{nameOf(choice.model)}</span>}
-          </span>
-        }
-      />
-      {choice.model === null &&
-        choice.candidates.map((cardId) => (
-          <InfoRow
-            key={cardId}
-            title={nameOf(cardId)}
-            sub={engineRow(cardId)}
-            value={
-              pulling[engineRow(cardId)] === undefined ? (
-                <SettingsButton
-                  icon={<DownloadGlyph size={13} />}
-                  label="Download"
-                  onClick={() => download(cardId)}
-                />
-              ) : (
-                `Downloading · ${Math.round((pulling[engineRow(cardId)] ?? 0) * 100)}%`
-              )
-            }
-          />
-        ))}
-      {notice && <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)' }}>{notice}</span>}
     </>
   );
 }

@@ -1,0 +1,496 @@
+/**
+ * The session routes: create, list, read, the events a surface posts into
+ * a session, the leaf, the filing and the delete. Session ids are UUIDs
+ * minted here; anything else in `:id` never reaches the store.
+ */
+import { Hono } from 'hono';
+import { stream } from 'hono/streaming';
+import { resolve } from 'node:path';
+import { stat } from 'node:fs/promises';
+import type {
+  Budget,
+  Entry,
+  PrincipalRef,
+  SessionEvent,
+  SessionRoot,
+  UserPart,
+} from '@hearthscale/contract';
+import type { AppCatalogue } from '../apps/catalogue.ts';
+import type { AuthorityLog } from '../authority/log.ts';
+import type { GrantStore } from '../authority/grants.ts';
+import { folderHandle, type Roots } from '../session/roots.ts';
+import type { AssetStore } from '../session/assets.ts';
+import { forkSession } from '../session/fork.ts';
+import type { ProjectStore } from '../projects/projects.ts';
+import type { Surface } from '../surface/surface.ts';
+import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
+import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
+import type { ModelRegistry } from '../models/registry.ts';
+import type { EventBus } from '../session/bus.ts';
+import type { SessionStore } from '../session/store/store.ts';
+import type { TurnRunner } from '../session/turn.ts';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface SessionRoutesOptions {
+  store: SessionStore;
+  apps: AppCatalogue;
+  models: ModelRegistry;
+  turns: TurnRunner;
+  bus: EventBus;
+  dataRoot: string;
+  grants: GrantStore;
+  authority: AuthorityLog;
+  roots: Roots;
+  assets: AssetStore;
+  projects: ProjectStore;
+  surface: Surface;
+}
+
+/** The parts of a posted message, checked: text, and attachments the
+ *  session holds a reference to. */
+function checkParts(value: unknown, session: string, assets: AssetStore): UserPart[] {
+  if (!Array.isArray(value) || value.length === 0)
+    throw new Refusal('invalid', 'parts is required');
+  const parts: UserPart[] = [];
+  for (const part of value as {
+    kind?: unknown;
+    text?: unknown;
+    asset?: unknown;
+    name?: unknown;
+  }[]) {
+    if (part?.kind === 'text' && typeof part.text === 'string') {
+      parts.push({ kind: 'text', text: part.text });
+      continue;
+    }
+    if (part?.kind === 'asset' && typeof part.asset === 'string') {
+      const asset = assets.get(part.asset);
+      if (!asset || !assets.held(part.asset, { kind: 'session', id: session })) {
+        throw new Refusal('invalid', `this session holds no attachment ${part.asset}`);
+      }
+      const name = typeof part.name === 'string' && part.name ? part.name : part.asset.slice(0, 8);
+      parts.push({ kind: 'asset', asset: part.asset, name, mediaType: asset.mediaType });
+      continue;
+    }
+    throw new Refusal(
+      'invalid',
+      'a part is { kind: "text", text } or { kind: "asset", asset, name }',
+    );
+  }
+  if (!parts.some((p) => (p.kind === 'text' && p.text.trim()) || p.kind === 'asset')) {
+    throw new Refusal('invalid', 'the message has no text and no attachment');
+  }
+  return parts;
+}
+
+/** The budget a body asks for, against the one in force: a whole number
+ *  above zero per field, null lifts a cap where lifting is allowed, and a
+ *  realm may only lower. `lift` allows null on a person's own change. */
+function checkBudget(value: unknown, current: Budget, realm: boolean, lift = false): Budget {
+  if (value === undefined) return current;
+  if (!value || typeof value !== 'object') throw new Refusal('invalid', 'budget is an object');
+  const asked = value as { tokens?: unknown; rounds?: unknown };
+  const next: Budget = { ...current };
+  for (const field of ['tokens', 'rounds'] as const) {
+    const v = asked[field];
+    if (v === undefined) continue;
+    if (v === null) {
+      if (realm || !lift) throw new Refusal('invalid', `${field} cannot be lifted here`);
+      delete next[field];
+      continue;
+    }
+    if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0)
+      throw new Refusal('invalid', `${field} is a whole number above zero`);
+    const limit = current[field];
+    if (realm && (limit === undefined || v > limit))
+      throw new Refusal('invalid', `a realm may only lower ${field}`);
+    next[field] = v;
+  }
+  return next;
+}
+
+export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: Variables }> {
+  const { store, apps, models, turns, bus } = options;
+  const app = new Hono<{ Variables: Variables }>();
+  app.use('*', scoped('surface', 'realm'));
+
+  const emitEntry = (entry: Entry) => bus.emit({ type: 'entry', entry });
+  /** The session a route names, which a realm reaches only for its own app. */
+  const own = (c: { get(key: 'caller'): Variables['caller'] }, id: string) => {
+    const summary = store.summary(id);
+    if (!summary) throw new Refusal('not-found', 'no such session');
+    ownApp(c.get('caller'), summary.app);
+    return summary;
+  };
+  const surfaceOnly = (c: { get(key: 'caller'): Variables['caller'] }) => {
+    if (c.get('caller').scope !== 'surface')
+      throw new Refusal('scope', 'this route is not open to the realm scope');
+  };
+
+  const removeSession = async (id: string): Promise<void> => {
+    await turns.stop(id);
+    await store.delete(id);
+    await options.assets.releaseAll({ kind: 'session', id });
+    bus.emit({ type: 'session.deleted', id });
+  };
+
+  app.use('/:id', async (c, next) => {
+    if (!UUID.test(c.req.param('id'))) throw new Refusal('not-found', 'no such session');
+    return next();
+  });
+  app.use('/:id/*', async (c, next) => {
+    if (!UUID.test(c.req.param('id'))) throw new Refusal('not-found', 'no such session');
+    return next();
+  });
+
+  app.post('/', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      app?: unknown;
+      agent?: unknown;
+      title?: unknown;
+      message?: unknown;
+      budget?: unknown;
+      project?: unknown;
+    };
+    if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
+    ownApp(c.get('caller'), body.app);
+    if (body.project !== undefined && (typeof body.project !== 'string' || !body.project))
+      throw new Refusal('invalid', 'project names one of the app’s projects');
+    if (typeof body.project === 'string' && options.projects.get(body.project)?.app !== body.app)
+      throw new Refusal('not-found', 'no such project in this app');
+    if (body.agent !== undefined && (typeof body.agent !== 'string' || !body.agent))
+      throw new Refusal('invalid', 'agent names one of the app’s agents');
+    const agentName = typeof body.agent === 'string' ? body.agent : 'agent';
+    const agent = apps.agentOf(body.app, agentName);
+    if (typeof agent === 'string') throw new Refusal('refused', agent);
+    const by = c.get('caller').principal;
+    const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
+    // A budget in the body narrows the manifest's; a realm may not widen
+    // it, and a manifest with no limit gives a realm none to set.
+    const budget = checkBudget(body.budget, agent.agent.budget ?? {}, origin === 'realm');
+    const id = await store.create({
+      app: body.app,
+      appVersion: agent.version,
+      agent: agentName,
+      budget,
+      ...(typeof body.project === 'string' && { project: body.project }),
+      by,
+      origin,
+    });
+    if (typeof body.title === 'string' && body.title.trim()) {
+      emitEntry(
+        await store.append(
+          id,
+          { type: 'session.title', title: body.title.trim().slice(0, 200) },
+          { by, origin },
+        ),
+      );
+    }
+    bus.emit({ type: 'session.changed', session: id });
+    if (body.message !== undefined) {
+      const parts = checkParts((body.message as { parts?: unknown })?.parts, id, options.assets);
+      await turns.post(id, { parts, by, origin });
+    }
+    return c.json(store.summary(id), 201);
+  });
+
+  app.get('/', (c) => {
+    const parent = c.req.query('spawnedBy');
+    const caller = c.get('caller');
+    const appId = caller.scope === 'realm' ? caller.realm!.app : c.req.query('app');
+    return c.json(
+      store.list({
+        ...(appId && { app: appId }),
+        archived: c.req.query('archived') === 'true',
+        ...(parent !== undefined && { spawnedBy: parent === '' ? null : parent }),
+      }),
+    );
+  });
+
+  app.delete('/', async (c) => {
+    surfaceOnly(c);
+    const appId = c.req.query('app');
+    if (!appId) throw new Refusal('invalid', 'app is required');
+    const doomed = [...store.list({ app: appId }), ...store.list({ app: appId, archived: true })];
+    for (const row of doomed) await removeSession(row.id);
+    return c.json({ deleted: doomed.length });
+  });
+
+  app.get('/:id', (c) => c.json(own(c, c.req.param('id'))));
+
+  // The transcript, one JSON entry per line: a bounded response whatever
+  // the session's size. `?path=leaf` narrows to the current branch and
+  // `?after=<seq>` to the increment a client is missing.
+  app.get('/:id/entries', async (c) => {
+    const id = c.req.param('id');
+    own(c, id);
+    if (c.get('caller').scope === 'surface')
+      options.surface.noteReader(id, c.get('caller').attachment ?? null);
+    const entries =
+      c.req.query('path') === 'leaf' ? await store.leafPath(id) : await store.entries(id);
+    if (!entries) throw new Refusal('not-found', 'no such session');
+    const after = Number(c.req.query('after'));
+    const chosen = Number.isFinite(after) ? entries.filter((e) => e.seq > after) : entries;
+    c.header('content-type', 'application/x-ndjson');
+    return stream(c, async (body) => {
+      for (const entry of chosen) await body.write(`${JSON.stringify(entry)}\n`);
+    });
+  });
+
+  app.post('/:id/events', async (c) => {
+    const id = c.req.param('id');
+    const summary = own(c, id);
+    const event = (await c.req.json().catch(() => ({}))) as Partial<SessionEvent> &
+      Record<string, unknown>;
+    const by: PrincipalRef = c.get('caller').principal;
+    const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
+    if (event.type === 'user.interrupt') {
+      if (!turns.interrupt(id)) throw new Refusal('invalid', 'no turn is running');
+      return c.json({ interrupted: true });
+    }
+    if (event.type === 'user.budget') {
+      const next = checkBudget(
+        { tokens: event.tokens, rounds: event.rounds },
+        summary.budget,
+        origin === 'realm',
+        true,
+      );
+      emitEntry(await store.append(id, { type: 'session.budget', ...next }, { by, origin }));
+      bus.emit({ type: 'session.changed', session: id });
+      return c.json({ budget: next });
+    }
+    if (event.type !== 'user.message')
+      throw new Refusal('invalid', 'the event is user.message, user.interrupt or user.budget');
+    const parts = checkParts(event.parts, id, options.assets);
+    const agent = apps.agentOf(summary.app);
+    if (typeof agent === 'string') throw new Refusal('refused', agent);
+    if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) {
+      throw new Refusal('storage.full', 'the disk is below the 500 MB free-space floor');
+    }
+    if (!turns.isRunning(id)) {
+      const leaf = await store.leaf(id);
+      if (event.expectedLeaf !== undefined && event.expectedLeaf !== leaf) {
+        return c.json({ error: 'stale-leaf', message: 'the branch moved', leaf }, 409);
+      }
+      if (typeof event.model === 'string') {
+        if (!models.card(event.model))
+          throw new Refusal('invalid', `no model "${event.model}" in the catalogue`);
+        if (summary.model !== event.model) {
+          emitEntry(
+            await store.append(
+              id,
+              { type: 'session.settings', model: event.model },
+              { by, origin },
+            ),
+          );
+        }
+      }
+    }
+    const outcome = await turns.post(id, { parts, by, origin });
+    if (c.get('caller').scope === 'surface')
+      options.surface.noteMessage(id, c.get('caller').attachment ?? null);
+    bus.emit({ type: 'session.changed', session: id });
+    return c.json({ [outcome]: true }, 202);
+  });
+
+  // A fold now, on the person's request, with an optional focus for the
+  // summariser; the fold or its failure arrives as an entry.
+  app.post('/:id/compact', async (c) => {
+    const id = c.req.param('id');
+    own(c, id);
+    const body = (await c.req.json().catch(() => ({}))) as { focus?: unknown };
+    if (body.focus !== undefined && typeof body.focus !== 'string')
+      throw new Refusal('invalid', 'focus is text');
+    const focus = typeof body.focus === 'string' ? body.focus.slice(0, 500) : undefined;
+    const refusal = await turns.compact(id, focus, c.req.raw.signal);
+    if (refusal === 'turn-running') throw new Refusal('turn-running', 'a turn is running');
+    if (refusal) throw new Refusal('refused', refusal);
+    bus.emit({ type: 'session.changed', session: id });
+    return c.json({ compacted: true });
+  });
+
+  // A pin is the person's act: a pinned message survives every fold.
+  app.post('/:id/pin', async (c) => {
+    surfaceOnly(c);
+    const id = c.req.param('id');
+    own(c, id);
+    const body = (await c.req.json().catch(() => ({}))) as { entry?: unknown; pinned?: unknown };
+    if (typeof body.entry !== 'string' || typeof body.pinned !== 'boolean')
+      throw new Refusal('invalid', 'entry is an id and pinned is true or false');
+    if (!(await store.entryExists(id, body.entry))) throw new Refusal('not-found', 'no such entry');
+    emitEntry(
+      await store.append(
+        id,
+        body.pinned
+          ? { type: 'pin.set', entry: body.entry }
+          : { type: 'pin.cleared', entry: body.entry },
+        { by: c.get('caller').principal, origin: 'user' },
+      ),
+    );
+    return c.json({ pinned: body.pinned });
+  });
+
+  // The prompt as the next turn will send it: every layer's text and
+  // cost, the tool costs, the prefix hash and the context estimate.
+  app.get('/:id/harness', async (c) => {
+    const id = c.req.param('id');
+    own(c, id);
+    const view = await turns.harness(id);
+    if (typeof view === 'string') throw new Refusal('refused', view);
+    return c.json(view);
+  });
+
+  // A folder the person picked joins the session's roots; the picker was
+  // the consent, so no card is raised. The data root, a deny-read folder
+  // and a path that leaves itself through a link are refused.
+  app.post('/:id/fork', async (c) => {
+    surfaceOnly(c);
+    const id = c.req.param('id');
+    own(c, id);
+    const body = (await c.req.json().catch(() => ({}))) as { leaf?: unknown };
+    if (body.leaf !== undefined && (typeof body.leaf !== 'string' || !body.leaf))
+      throw new Refusal('invalid', 'leaf names an entry');
+    let forked: string;
+    try {
+      forked = await forkSession(
+        { store, assets: options.assets },
+        id,
+        typeof body.leaf === 'string' ? body.leaf : null,
+        c.get('caller').principal,
+      );
+    } catch (e) {
+      throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
+    }
+    bus.emit({ type: 'session.changed', session: forked });
+    return c.json(store.summary(forked), 201);
+  });
+
+  app.post('/:id/roots', async (c) => {
+    surfaceOnly(c);
+    const id = c.req.param('id');
+    const state = await store.open(id);
+    if (!state) throw new Refusal('not-found', 'no such session');
+    const body = (await c.req.json().catch(() => ({}))) as { path?: unknown; mode?: unknown };
+    if (typeof body.path !== 'string' || !body.path.trim())
+      throw new Refusal('invalid', 'path is required');
+    const mode: SessionRoot['mode'] = body.mode === 'read-write' ? 'read-write' : 'read';
+    const path = resolve(body.path);
+    const info = await stat(path).catch(() => null);
+    if (!info?.isDirectory()) throw new Refusal('invalid', `${path} is not a folder`);
+    const refusal = await options.grants.fileRefusal(path);
+    if (refusal) throw new Refusal('refused', refusal);
+    const handle = folderHandle(path);
+    const attached = [
+      ...state.roots.filter((r) => r.handle !== handle),
+      { handle, path, mode, kind: 'folder' as const },
+    ];
+    const by = c.get('caller').principal;
+    emitEntry(
+      await store.append(
+        id,
+        { type: 'session.roots', attached },
+        { by, origin: 'user', fsync: true },
+      ),
+    );
+    await options.authority.append(by, { type: 'root.attached', session: id, path });
+    bus.emit({ type: 'session.changed', session: id });
+    return c.json(store.summary(id));
+  });
+
+  app.post('/:id/leaf', async (c) => {
+    const id = c.req.param('id');
+    own(c, id);
+    if (turns.isRunning(id)) throw new Refusal('turn-running', 'a turn is running');
+    const body = (await c.req.json().catch(() => ({}))) as { to?: unknown; expectedLeaf?: unknown };
+    if (body.to !== null && typeof body.to !== 'string')
+      throw new Refusal('invalid', 'to is an entry id or null');
+    const current = await store.leaf(id);
+    if (body.expectedLeaf !== undefined && body.expectedLeaf !== current) {
+      return c.json({ error: 'stale-leaf', message: 'the branch moved', leaf: current }, 409);
+    }
+    if (body.to !== null && !(await store.entryExists(id, body.to)))
+      throw new Refusal('not-found', 'no such entry');
+    emitEntry(
+      await store.append(
+        id,
+        { type: 'session.leaf', to: body.to },
+        { by: c.get('caller').principal, origin: 'user' },
+      ),
+    );
+    bus.emit({ type: 'session.changed', session: id });
+    return c.json({ leaf: body.to });
+  });
+
+  // A title appends a title entry; any filing field appends one complete
+  // filing entry over the current values; a model appends a settings
+  // entry.
+  app.patch('/:id', async (c) => {
+    surfaceOnly(c);
+    const id = c.req.param('id');
+    const summary = store.summary(id);
+    if (!summary) throw new Refusal('not-found', 'no such session');
+    const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
+    const by = c.get('caller').principal;
+    const filing = ['project', 'pinned', 'archived', 'rank'].some((k) => k in body);
+    if (body.title === undefined && body.model === undefined && !filing) {
+      throw new Refusal('invalid', 'nothing to change');
+    }
+    if (body.title !== undefined) {
+      if (typeof body.title !== 'string' || !body.title.trim())
+        throw new Refusal('invalid', 'title is a non-empty string');
+      emitEntry(
+        await store.append(
+          id,
+          { type: 'session.title', title: body.title.trim().slice(0, 200) },
+          { by, origin: 'user' },
+        ),
+      );
+    }
+    if (body.model !== undefined) {
+      if (body.model !== null && (typeof body.model !== 'string' || !models.card(body.model))) {
+        throw new Refusal('invalid', `no model "${String(body.model)}" in the catalogue`);
+      }
+      emitEntry(
+        await store.append(
+          id,
+          { type: 'session.settings', model: body.model as string | null },
+          { by, origin: 'user' },
+        ),
+      );
+    }
+    if (filing) {
+      const project = body.project === undefined ? (summary.project ?? null) : body.project;
+      const pinned = body.pinned === undefined ? summary.pinned : body.pinned;
+      const archived = body.archived === undefined ? summary.archived : body.archived;
+      const rank = body.rank === undefined ? summary.rank : body.rank;
+      if (
+        (project !== null && typeof project !== 'string') ||
+        typeof pinned !== 'boolean' ||
+        typeof archived !== 'boolean' ||
+        typeof rank !== 'number' ||
+        !Number.isFinite(rank)
+      ) {
+        throw new Refusal('invalid', 'project, pinned, archived or rank has the wrong type');
+      }
+      emitEntry(
+        await store.append(
+          id,
+          { type: 'session.filing', project, pinned, archived, rank },
+          { by, origin: 'user' },
+        ),
+      );
+    }
+    bus.emit({ type: 'session.changed', session: id });
+    return c.json(store.summary(id));
+  });
+
+  app.delete('/:id', async (c) => {
+    surfaceOnly(c);
+    const id = c.req.param('id');
+    if (!store.summary(id)) throw new Refusal('not-found', 'no such session');
+    await removeSession(id);
+    return c.json({ deleted: true });
+  });
+
+  return app;
+}

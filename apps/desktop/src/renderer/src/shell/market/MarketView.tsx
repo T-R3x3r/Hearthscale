@@ -2,14 +2,17 @@
  * The inner window in Marketplace mode. Opening it asks the daemon for a
  * fresh catalogue once, and a machine with no network browses the copy it
  * has. An install runs through the daemon, and its phases reach the page
- * through the event stream. Escape leaves the mode.
+ * through the event stream; a theme installs through the client. Escape
+ * leaves the mode.
  */
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
-  AppCatalogEntry,
+  AppRecord,
   ConnectorInfo,
+  EnvironmentKind,
   MarketEntry,
+  MarketThemeEntry,
   PlatformEvent,
 } from '@hearthscale/contract';
 import {
@@ -31,21 +34,30 @@ import {
   recommendsOf,
   type MarketFilters,
 } from '@hearthscale/ui';
-import { getHello, getMarket, installMarketEntry, refreshMarket } from '../../api.ts';
 import { applyAppearance, themePick, useAppearance } from '../../appearance.tsx';
-import { PlatformEvents } from '../../events.ts';
+import { PlatformEvents, usePlatformEvent } from '../../events.ts';
+import { client } from '../../platform.ts';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
-import { OFFLINE_LINE, unreachable } from './offline.ts';
+import { appPage } from '../settings/corePages.tsx';
 
-type InstallPhase = Extract<PlatformEvent, { type: 'market/install' }>['phase'];
+type InstallPhase = Extract<PlatformEvent, { type: 'market.install' }>['phase'];
 
-/** The four phases of `market/install`, in the words the page shows. */
+/** The four phases of `market.install`, in the words the page shows. */
 const PHASE_WORDS: Record<Exclude<InstallPhase, 'failed'>, string> = {
   downloading: 'Downloading…',
   verifying: 'Checking…',
   unpacking: 'Unpacking…',
   installed: 'Installed',
 };
+
+/** The line for a package whose facts name the environment it runs in. */
+const ENVIRONMENT_WORDS: Record<EnvironmentKind, string> = {
+  process: 'Runs in its own environment',
+  vm: 'Runs in its own virtual machine',
+};
+
+/** Shown when the catalogue was never fetched and the refresh failed. */
+const OFFLINE_LINE = 'The catalogue could not be reached; this computer shows the copy it has.';
 
 /** READMEs read this run, by address. */
 const readmes = new Map<string, Promise<string>>();
@@ -61,9 +73,10 @@ const readReadme = (url: string) => {
   return held;
 };
 
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 export function MarketView(props: {
-  apps: AppCatalogEntry[];
-  connectors: ConnectorInfo[];
+  apps: AppRecord[];
   /** The entry whose page shows; null for the browse screen. */
   openId: string | null;
   onOpen: (id: string | null) => void;
@@ -88,26 +101,37 @@ export function MarketView(props: {
 
   const [entries, setEntries] = useState<MarketEntry[]>([]);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [hostApi, setHostApi] = useState<number | null>(null);
+  const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [filters, setFilters] = useState<MarketFilters>({
     kind: 'all',
     category: null,
     sort: 'name',
   });
   const load = () =>
-    void getMarket()
+    void client.market
+      .list()
       .then((listing) => {
         setEntries(listing.entries);
         setFetchedAt(listing.fetchedAt);
       })
       .catch(() => {});
-  useEffect(() => {
-    void getHello().then((hello) => setHostApi(hello.api));
-    load();
-    void refreshMarket()
-      .then(load)
+  const loadConnectors = () =>
+    void client.connectors
+      .list()
+      .then(setConnectors)
       .catch(() => {});
+  useEffect(() => {
+    void client
+      .hello()
+      .then((hello) => setHostApi(hello.api))
+      .catch(() => {});
+    load();
+    loadConnectors();
+    void client.market.refresh().then(load, () => setRefreshFailed(true));
   }, []);
+  usePlatformEvent('connector.changed', loadConnectors);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -125,13 +149,12 @@ export function MarketView(props: {
   // Reading the live appearance re-renders this screen when a theme folder
   // arrives or goes, so a theme's "Installed" follows the folder.
   useAppearance();
-  const installedApp = (id: string) => props.apps.some((a) => a.manifest.id === id);
   const installed = (entry: MarketEntry) =>
     entry.kind === 'connector'
-      ? props.connectors.some((c) => c.config.id === entry.id)
+      ? connectors.some((c) => c.config.id === entry.id)
       : entry.kind === 'theme'
         ? window.hearthscale.userThemes().includes(entry.id)
-        : installedApp(entry.id);
+        : props.apps.some((a) => a.id === entry.id);
 
   const open = entries.find((e) => e.id === props.openId) ?? null;
   const trail = open ? [open.name] : [];
@@ -144,7 +167,7 @@ export function MarketView(props: {
           <Tip
             style={{ top: 34, left: 0 }}
             title="Toggle sidebar"
-            chip={sidebarCombo ? displayCombo(sidebarCombo) : undefined}
+            {...(sidebarCombo && { chip: displayCombo(sidebarCombo) })}
           />
         </span>
         <span className="hs-hovbox hs-settings-home" onClick={() => props.onOpen(null)}>
@@ -171,6 +194,9 @@ export function MarketView(props: {
       </div>
       <div ref={scrollRef} className="hs-scroll hs-market-scroll">
         <div className="hs-market-content">
+          {fetchedAt === null && refreshFailed && (
+            <span className="hs-search-summary">{OFFLINE_LINE}</span>
+          )}
           {props.openId && !open ? (
             entries.length > 0 && (
               <span className="hs-search-summary">The catalogue lists no {props.openId}.</span>
@@ -181,7 +207,6 @@ export function MarketView(props: {
               entries={entries}
               apps={props.apps}
               hostApi={hostApi}
-              fetchedAt={fetchedAt}
               installed={installed}
               onOpen={props.onOpen}
               onSettings={props.onSettings}
@@ -203,13 +228,12 @@ export function MarketView(props: {
   );
 }
 
-/** One entry's page with the daemon's install control in its header. */
+/** One entry's page with the install control in its header. */
 function Entry({
   entry,
   entries,
   apps,
   hostApi,
-  fetchedAt,
   installed,
   onOpen,
   onSettings,
@@ -217,9 +241,8 @@ function Entry({
 }: {
   entry: MarketEntry;
   entries: MarketEntry[];
-  apps: AppCatalogEntry[];
+  apps: AppRecord[];
   hostApi: number | null;
-  fetchedAt: string | null;
   installed: (entry: MarketEntry) => boolean;
   onOpen: (id: string | null) => void;
   onSettings: (page: string) => void;
@@ -230,25 +253,29 @@ function Entry({
     setReadme(null);
     if (!('readme' in entry)) return;
     let live = true;
-    readReadme(entry.readme).then((text) => live && setReadme(text));
+    void readReadme(entry.readme).then((text) => live && setReadme(text));
     return () => {
       live = false;
     };
   }, [entry]);
+  const openSettings = () => onSettings(settingsPageOf(entry));
   return (
     <MarketDetail
       entry={entry}
       entries={entries}
       install={
-        <Install
-          entry={entry}
-          entries={entries}
-          apps={apps}
-          hostApi={hostApi}
-          fetchedAt={fetchedAt}
-          installed={installed}
-          onSettings={() => onSettings(settingsPageOf(entry))}
-        />
+        entry.kind === 'theme' ? (
+          <ThemeInstall entry={entry} onSettings={openSettings} />
+        ) : (
+          <Install
+            entry={entry}
+            entries={entries}
+            apps={apps}
+            hostApi={hostApi}
+            installed={installed}
+            onSettings={openSettings}
+          />
+        )
       }
       readme={readme}
       status={(e) => (installed(e) ? 'Installed' : null)}
@@ -261,10 +288,10 @@ function Entry({
 /** The settings page an installed entry is administered on. */
 function settingsPageOf(entry: MarketEntry): string {
   return entry.kind === 'connector'
-    ? `connectors/${entry.id}`
+    ? `connector:${entry.id}`
     : entry.kind === 'theme'
       ? 'appearance'
-      : `p-${entry.id}`;
+      : appPage(entry.id);
 }
 
 /** An installed entry, as a glass press that opens its settings page. */
@@ -278,22 +305,20 @@ function Installed({ onSettings }: { onSettings: () => void }) {
   );
 }
 
-/** The daemon's install control. What comes with a package installs
- *  first, once the dialog has confirmed it. */
+/** The daemon's install control. The recommended entries the confirm
+ *  leaves ticked install in the same call as the entry. */
 function Install({
   entry,
   entries,
   apps,
   hostApi,
-  fetchedAt,
   installed,
   onSettings,
 }: {
   entry: MarketEntry;
   entries: MarketEntry[];
-  apps: AppCatalogEntry[];
+  apps: AppRecord[];
   hostApi: number | null;
-  fetchedAt: string | null;
   installed: (entry: MarketEntry) => boolean;
   onSettings: () => void;
 }) {
@@ -305,27 +330,31 @@ function Install({
   const [asking, setAsking] = useState(false);
   useEffect(() => {
     return subscribe((event) => {
-      if (event.type !== 'market/install') return;
+      if (event.type !== 'market.install') return;
       setPhases((current) => ({
         ...current,
-        [event.id]: event.phase === 'failed' ? '' : PHASE_WORDS[event.phase],
+        [event.id]: event.phase === 'failed' ? (event.error ?? 'Failed') : PHASE_WORDS[event.phase],
       }));
     });
   }, [subscribe]);
 
-  if (entry.kind === 'theme') return <ThemeInstall entry={entry} onSettings={onSettings} />;
-
+  const packaged = 'api' in entry ? entry : null;
   const apiLine =
-    'api' in entry && hostApi !== null && entry.api !== hostApi
-      ? entry.api > hostApi
+    packaged && hostApi !== null && packaged.api !== hostApi
+      ? packaged.api > hostApi
         ? 'Needs a newer Hearthscale'
         : 'Built for an older Hearthscale'
       : null;
-  const version =
-    'api' in entry
-      ? (apps.find((a) => a.manifest.id === entry.id)?.manifest.version ?? null)
-      : null;
-  const update = 'api' in entry && version !== null && version !== entry.version;
+  const environment = packaged?.facts
+    .find((fact) => fact.startsWith('environment:'))
+    ?.slice('environment:'.length);
+  const environmentLine =
+    environment === 'process' || environment === 'vm' ? ENVIRONMENT_WORDS[environment] : null;
+  const version = packaged
+    ? (apps.find((a) => a.id === packaged.id)?.manifest.version ?? null)
+    : null;
+  const updateTo =
+    packaged && version !== null && version !== packaged.version ? packaged.version : null;
   const recommended = recommendsOf(entry)
     .map((id) => entries.find((e) => e.id === id))
     .filter((e): e is MarketEntry => e !== undefined && !installed(e));
@@ -335,19 +364,18 @@ function Install({
     setFailure(null);
     setPhases({});
     setBusy(true);
-    for (const target of [...kept, entry]) {
-      try {
-        await installMarketEntry(target.id);
-      } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        setFailure(fetchedAt === null && unreachable(message) ? OFFLINE_LINE : message);
-        break;
-      }
+    try {
+      await client.market.install(
+        entry.id,
+        kept.map((k) => k.id),
+      );
+    } catch (e) {
+      setFailure(messageOf(e));
     }
     setBusy(false);
   };
 
-  const done = installed(entry) && !update;
+  const done = installed(entry) && updateTo === null;
   return (
     <div className="hs-market-install">
       {apiLine ? (
@@ -367,24 +395,26 @@ function Install({
         >
           {busy
             ? (phases[entry.id] ?? 'Installing…')
-            : update && 'version' in entry
-              ? `Update to ${entry.version}`
+            : updateTo !== null
+              ? `Update to ${updateTo}`
               : 'Install'}
         </Button>
       )}
+      {environmentLine && (
+        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)' }}>{environmentLine}</span>
+      )}
       {failure && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{failure}</span>}
-      {busy &&
-        kept.map(
-          (rec) =>
-            phases[rec.id] && (
-              <span key={rec.id} className="hs-market-recommend">
-                <MarketMark entry={rec} size={22} />
-                <span>
-                  {rec.name}: {phases[rec.id]}
-                </span>
+      {kept.map(
+        (rec) =>
+          phases[rec.id] && (
+            <span key={rec.id} className="hs-market-recommend">
+              <MarketMark entry={rec} size={22} />
+              <span>
+                {rec.name}: {phases[rec.id]}
               </span>
-            ),
-        )}
+            </span>
+          ),
+      )}
       {asking &&
         createPortal(
           <ShellConfirm
@@ -430,13 +460,7 @@ function Install({
 }
 
 /** The client's own install control for a theme. */
-function ThemeInstall({
-  entry,
-  onSettings,
-}: {
-  entry: Extract<MarketEntry, { kind: 'theme' }>;
-  onSettings: () => void;
-}) {
+function ThemeInstall({ entry, onSettings }: { entry: MarketThemeEntry; onSettings: () => void }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   useAppearance();
@@ -455,7 +479,7 @@ function ThemeInstall({
         bytes: entry.bytes,
       });
     } catch (e) {
-      setFailure(e instanceof Error ? e.message : String(e));
+      setFailure(messageOf(e));
     }
     setBusy(false);
   };

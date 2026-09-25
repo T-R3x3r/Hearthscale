@@ -3,7 +3,7 @@ title: Publish to the Marketplace
 description: Package an extension, publish a GitHub release and submit its repository.
 ---
 
-Publish an app, plugin or theme from a public GitHub repository. Hearthscale scans each release's packages and lists the ones that pass. Later releases update the same listings.
+Publish an app, plugin, connector or theme from a public GitHub repository. Hearthscale scans each release's packages and lists the ones that pass. Later releases update the same listings.
 
 The download comes from your repository. Hearthscale records each package's size and hash, and the desktop checks both before it installs anything.
 
@@ -16,6 +16,8 @@ You need:
 - A Hearthscale account with GitHub connected. If you signed in another way, open **Publishing** under your [account](/account) and choose **Connect GitHub**.
 
 Your source can be private, but the repository that hosts the release must be public. See [Verified source](/docs/developers/publish/verified-source) to link a separate source repository.
+
+A listing is built for the platform API major of its release. When the API's major rises, a listing built for the earlier major is withheld with a notice until you publish a release built for the new one.
 
 ## Publish your first version {#steps}
 
@@ -77,8 +79,9 @@ The scan checks:
 
 - The archive's size, file count and paths, and the manifest at its root.
 - The manifest's fields, the release tag and the repository's licence.
-- What the backend and interface import, concealed code and code built at runtime.
+- What the backend, the page and a connector's entry import, concealed code and code built at runtime.
 - Network addresses in the code against the declared hosts.
+- A connector's entry, which must require only the MCP SDK and Node.
 - The icon, README and screenshots.
 - A theme's files and stylesheet rules.
 
@@ -102,6 +105,6 @@ Archiving leaves installed copies working.
 
 ## Installation and updates {#install}
 
-A person sees the requested access in the Marketplace before installing. An app is enabled at install, except one with [inference slots](/docs/developers/apps/models), which its settings page enables after showing the models it installs.
+A person sees the requested access in the Marketplace before installing. An app is enabled at install; one whose required model kind has no card on the computer is installed and shown as unavailable with the reason. A listing's `recommends` are offered at install, one switch each, and a recommended connector is attached to the new app.
 
 Installed copies update when the Marketplace lists a new version: a turn the app is running stops, and the app restarts on the new version. An update that asks for more access stops the app until the person accepts the change. Themes update without asking.

@@ -37,6 +37,7 @@ const ICONS = {
   terminal: mark('terminal', 'terminal-line'),
   wrench: mark('wrench', 'tools-line'),
   x: mark('x', 'close-line'),
+  compact: mark('compact', 'contract-up-down-line'),
 };
 
 export type ChatIconName = keyof typeof ICONS;

@@ -45,4 +45,4 @@ An earlier message is a different point in the conversation history. Files, comm
 
 Hover over an assistant reply and choose **Fork from here** to start a separate conversation with the history up to that reply. Use this when you want to explore another approach while keeping the original task.
 
-Next: [files and attachments](/docs/app/use/files), [panels](/docs/app/use/panels), or [scheduled tasks](/docs/app/use/schedules).
+Next: [files and attachments](/docs/app/use/files) or [panels](/docs/app/use/panels).

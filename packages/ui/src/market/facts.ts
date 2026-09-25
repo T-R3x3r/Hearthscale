@@ -12,10 +12,9 @@ export function factLabel(fact: string): string {
   return kind.slice(0, 1).toUpperCase() + kind.slice(1);
 }
 
-/** The rest of the fact verbatim. A tool fact pads its flags with empty
- *  fields, and only those trailing separators are dropped. */
+/** The rest of the fact verbatim. */
 export function factValue(fact: string): string {
-  return fact.slice(fact.indexOf(':') + 1).replace(/:+$/, '');
+  return fact.slice(fact.indexOf(':') + 1);
 }
 
 /** The ids an entry recommends, read out of the facts the listing carries. */

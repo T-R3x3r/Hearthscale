@@ -3,7 +3,7 @@ title: Package an extension
 description: Build release archives and prepare the files your listing needs.
 ---
 
-`hearthscale pack` builds the release archive the Marketplace downloads. It checks the manifest, builds the package the way `hearthscale dev` does, and prints the tag and the permissions the listing will show. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command).
+`hearthscale pack` builds the release archive the Marketplace downloads. It checks the manifest, builds the package the way `hearthscale dev` does, and prints the tag and the consent facts the listing will show. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command).
 
 ## Package an app or plugin {#app}
 
@@ -14,21 +14,21 @@ hearthscale pack path/to/my-app
 The command writes `<id>-<version>.zip` beside the package folder, with the manifest at the archive root:
 
 ```text
-imports: @hearthscale/app
+imports: (none)
 packed 2 files into C:\Users\you\greeting-tools-0.1.0.zip
 release tag: 0.1.0
 facts the listing publishes:
-  publishes:greeting-tools
-  tool:greet:::
+  capability:tool:greet
+  environment:process
+  tool:greet
 ```
 
-The zip holds only what [the build copies](/docs/developers/start/workflow#what-the-link-does): the manifest, the backend and interface, `ui.css`, the icon, `skills/` and `assets/`. A `backend.ts` or `ui.tsx` is bundled with its dependencies. The backend may import only `@hearthscale/app` and Node's own modules from outside the zip, so write it as `backend.ts` if it uses npm packages. If your interface has its own build, run it first.
+The zip holds only what [the build copies](/docs/developers/start/workflow#what-the-link-does): the manifest, the backend and the page, `ui.css`, the icon, `prompt/`, `skills/`, `assets/` and `views/`. A `backend.ts` or `ui.tsx` is bundled with its dependencies. The backend may require only `@hearthscale/app` and Node's own modules from outside the zip; `imports` lists what it requires. Write it as `backend.ts` if it uses npm packages.
 
 A Marketplace listing needs more of the manifest than a local app. Add these fields:
 
 ```json title="Listing fields in app.json"
 {
-  "description": "A small assistant with a greeting tool.",
   "icon": "icon.svg",
   "license": "MIT",
   "categories": ["utilities"],
@@ -48,7 +48,7 @@ Use one to three categories: `chat`, `writing`, `coding`, `research`, `notes`, `
 
 Explain the requirements in your README. The Marketplace shows the payment kind, never a price.
 
-Declare network hosts in `disclosures.network`. The scan compares every web address in the code, including the code you bundled, with these hosts. `*.example.com` covers `example.com` and its subdomains.
+Declare network hosts in `environment.network`. The scan compares every web address in the code, including the code you bundled, with these hosts.
 
 ## Package several extensions {#several}
 
@@ -58,7 +58,7 @@ For a repository without a manifest at its root, run:
 hearthscale pack .
 ```
 
-The command packs every direct child folder, and every direct child of `plugins/`, that holds a manifest. It writes one zip per package into the folder you passed.
+The command packs every direct child folder that holds a manifest, every child of `plugins/`, and every child of `connectors/` that holds a `connector.json`. It writes one zip per package into the folder you passed.
 
 ```text
 my-repository/
@@ -74,9 +74,16 @@ my-repository/
       backend.js
       icon.svg
       README.md
+  connectors/
+    note-search/
+      connector.json
+      server.mjs
+      README.md
 ```
 
 All packages must declare the same version, because they share one release whose tag is that version. Each package gets its own listing and can be installed on its own. If the repository root holds a manifest itself, the command packs only the root package.
+
+A connector's zip holds every file of its folder but `node_modules`. See [Build an MCP connector](/docs/developers/extensions/connectors).
 
 ## Package a theme {#theme}
 
@@ -97,7 +104,7 @@ A theme has `manifest.json` and no `app.json`:
 }
 ```
 
-The ID matches the installed folder's name. The archive holds the manifest, any `theme.css`, `light.css` and `dark.css`, and any `icons/` and `fonts/` folders; nothing else is allowed. The stylesheets must pass the theme lint, and a listed theme must provide at least one of these. The installed `hearthscale` command can pack themes too.
+The id matches the installed folder's name. The archive holds the manifest, any `theme.css`, `light.css` and `dark.css`, and any `icons/` and `fonts/` folders; nothing else is allowed. The stylesheets must pass the theme lint, and a listed theme must provide at least one of these.
 
 See [Make a theme](/docs/app/extend/themes) for the stylesheet format.
 
@@ -118,6 +125,6 @@ The README is shown as Markdown without HTML. Relative links and pictures point 
 
 ## Check the release archive
 
-Keep each zip within 64 MiB, with no more than 64 MiB unpacked and 2,000 entries, every path inside the archive, and `app.json` or `manifest.json` at its root. Attach one `<id>-<version>.zip` per package to the release, and never replace an attached zip: publish a new version instead.
+Keep each zip within 64 MiB, with every path inside the archive, and `app.json`, `connector.json` or `manifest.json` at its root. Attach one `<id>-<version>.zip` per package to the release, and never replace an attached zip: publish a new version instead.
 
 Next: [publish the release](/docs/developers/publish#steps).

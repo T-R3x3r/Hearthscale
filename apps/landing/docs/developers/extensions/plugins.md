@@ -1,11 +1,11 @@
 ---
 title: Build a plugin
-description: Publish tools that another Hearthscale app can use.
+description: Offer tools, views and skills that other apps' agents find and call.
 ---
 
-A plugin uses the same folder and backend as an app. What makes it a plugin is its manifest: it publishes a connector and has neither an agent nor a main view.
+A plugin uses the same folder and backend as an app. What makes it a plugin is its manifest: it has no `contributes.main`, so no window of its own, and it offers what it has under `capabilities`. The app whose agent calls it supplies the conversation and the model.
 
-Use this for a reusable capability such as a document converter, a local index or a service integration. The app that attaches the connector supplies the conversation and the model.
+Use this for a reusable capability such as a document converter, a local index or a service integration.
 
 ## Turn the greeting example into a plugin
 
@@ -16,75 +16,53 @@ Start from the [first app](/docs/developers/start/first-app), in a folder named 
   "id": "greeting-tools",
   "name": "Greeting tools",
   "version": "0.1.0",
-  "api": 1,
+  "api": 2,
   "description": "Greeting tools for other apps.",
-  "disclosures": {
-    "network": [],
-    "pathsOutsideDataRoot": []
-  },
-  "publishes": { "connector": "greeting-tools" },
+  "environment": { "kind": "process" },
   "tools": [
     {
       "name": "greet",
       "title": "Greet",
-      "description": "Compose a greeting for a name.",
+      "description": "Composes a greeting for a name.",
+      "input": {
+        "type": "object",
+        "properties": { "name": { "type": "string", "description": "The name to greet." } },
+        "required": ["name"]
+      },
       "mutating": false,
       "outbound": false
     }
-  ]
+  ],
+  "capabilities": { "tools": ["greet"] }
 }
 ```
 
-Keep the tool registration in `backend.js` and remove the `ctx.agent` call:
-
-```javascript title="backend.js"
-'use strict';
-
-const { defineApp, tool, p } = require('@hearthscale/app');
-
-module.exports = defineApp({
-  async activate(ctx) {
-    await ctx.tools.register(
-      tool({
-        name: 'greet',
-        title: 'Greet',
-        description: 'Compose a greeting for a name.',
-        mutating: false,
-        outbound: false,
-        parameters: p.object({ name: p.string('The name to greet.') }, ['name']),
-        execute(args) {
-          return 'Hello, ' + args.name + '!';
-        },
-      }),
-    );
-  },
-});
-```
-
-The declared tools become the connector's tools. Other apps see each one under the connector's name, here `greeting-tools_greet`.
+Keep `backend.js` as it was. The offered tool reaches other apps as `greeting-tools_greet`.
 
 ## Link it
 
-In the plugin folder, run `hearthscale dev .` and type `y`. The plugin is enabled at once. It does not appear in the sidebar: find it under **Plugins** in Settings, and its connector under **Settings → Connectors**.
+In the plugin folder, run `hearthscale dev .` and answer the card. The plugin is enabled at once. It does not appear in the sidebar: find it under **Settings → Apps**, where its page lists what it offers.
 
-:::figure{caption="A published connector: the plugin that runs it, its tools and the apps that use it."}
-![Settings, Connectors, greeting-tools: connected, published by the Greeting tools plugin, one accepted tool, used by Ash, with the greet tool listed.](/docs/images/dev-plugin-connector.jpg)
+:::figure{caption="A plugin's settings page: what it offers to other apps."}
+![Settings, Apps, Greeting tools: enabled, offering the tool greet to other apps.](/docs/images/dev-plugin-connector.jpg)
 :::
 
-## Attach it to an app
+## Call it from an app
 
-Open the settings page of the app that should use the tools, such as Ash, and choose **Attach a connector** under **Connectors**. Attaching is the person's own act, so it asks nothing.
+Any app whose agent names `tool_search`, `tool_describe` and `tool_call` reaches the plugin. In an Ash conversation, ask:
 
-:::figure{caption="Connectors attached to an app, each with its own switch."}
-![The Connectors section of an app's settings: artifacts, schedules and greeting-tools, each with Detach and a switch.](/docs/images/dev-attach-connector.jpg)
+> Use tool_search to find a tool that composes a greeting, load it with tool_describe, then call it through tool_call to greet Morgan.
+
+Ash searches the bus, loads the tool's schema, and calls `greeting-tools_greet`. The transcript shows the call under Ash's own tools; the plugin's backend runs it in its own environment.
+
+:::figure{caption="Ash calling a plugin's offered tool."}
+![An Ash conversation: tool_search, tool_describe, two searches of the workspace and greeting-tools_greet, then the reply Hello, Morgan!](/docs/images/dev-attach-connector.jpg)
 :::
 
-In a conversation of that app, ask it to use the greeting tool. The first call asks the person once whether the app may use the connector; the yes covers all its tools from then on.
+## Lifecycle and consent
 
-## Lifecycle and permissions
+Disabling the plugin takes its offers off the bus at once. An app that calls an offered tool gets the tool's answer only; it never gains the plugin's context, store or mounts.
 
-Disabling the plugin stops its backend and takes the connector away from every app. An app that attaches the connector gets its tools only; it never gains the plugin's `ctx`.
+A call runs under the calling app's permission level: a mutating or outbound tool asks under Supervised. Keep tool inputs, outputs and effects explicit, including any network requests the plugin makes, and declare those hosts in `environment.network`.
 
-Connector access is granted per app. Keep tool inputs, outputs and effects explicit, including any network requests the plugin makes, and declare those hosts in `disclosures.network`.
-
-An app with its own agent or main view may also publish a connector. It stays an app, with one more capability; Schedules is an example.
+An app with a main view of its own may offer tools too. It stays an app, with one more capability; the person sees the offers on its settings page.

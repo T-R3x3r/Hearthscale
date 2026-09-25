@@ -1,0 +1,331 @@
+/**
+ * The host supervisor: one environment per running app, started lazily
+ * on the first call, activated with five seconds to answer, stopped on
+ * disable, revoke, update, review and removal, restarted when a grant
+ * becomes a new mount, and stopped after a while idle unless the app is
+ * a service. A host that ends on its own is a crash the catalogue counts.
+ * Every tool call in flight is bound to the host instance that took it:
+ * an instance that ends mid-call leaves the call without an answer, and
+ * the restarted one cannot answer it.
+ */
+import { join } from 'node:path';
+import type { CallContext, Mount, ToolAnswer, ToolDeclaration, Usage } from '@hearthscale/contract';
+import type { GrantStore } from '../authority/grants.ts';
+import type { LocalLog } from '../boot/log.ts';
+import type { Environment, EnvironmentProvider, EnvironmentSpec } from '../env/provider.ts';
+import { folderHandle } from '../session/roots.ts';
+import type { AppCatalogue } from './catalogue.ts';
+
+const ACTIVATE_MS = 5_000;
+const TOOL_MS = 120_000;
+const CANCEL_MS = 5_000;
+const INVOKE_MS = 30_000;
+/** How long a host with no realm and no call stays up. */
+const IDLE_MS = 60_000;
+
+/** The error a call ends with when its host ended first. */
+export class HostLost extends Error {
+  constructor(app: string) {
+    super(`the host of ${app} ended before it answered`);
+    this.name = 'HostLost';
+  }
+}
+
+/** A tool call running in a host. */
+export interface RunningCall {
+  callId: string;
+  context: CallContext;
+  flags: { mutating: boolean; outbound: boolean };
+  signal: AbortSignal;
+  onOutput?: ((output: string) => void) | undefined;
+  /** The model tokens the body spent through `models.complete`. */
+  usage: Usage | null;
+  /** Set when the window running the call's surface command ended
+   *  before answering: the call settles unknown whatever the body says. */
+  lostExecutor?: Error;
+}
+
+export interface Running {
+  app: string;
+  env: Environment;
+  spec: EnvironmentSpec;
+  activated: Promise<void>;
+  calls: Map<string, RunningCall>;
+  /** The realms and other holders that keep the host up while idle. */
+  holds: Set<string>;
+  idle: NodeJS.Timeout | null;
+  stopping: boolean;
+}
+
+export interface HostSupervisorOptions {
+  provider: EnvironmentProvider;
+  catalogue: AppCatalogue;
+  grants: GrantStore;
+  appDataDir: string;
+  log: LocalLog;
+  /** Wires the channel's request handler for one running host. */
+  handlers(running: Running): (method: string, params: unknown, call?: string) => Promise<unknown>;
+}
+
+export class HostSupervisor {
+  private readonly running = new Map<string, Running>();
+  private readonly starting = new Map<string, Promise<Running>>();
+
+  constructor(private readonly options: HostSupervisorOptions) {}
+
+  /** The mounts an app's host gets now: its data folder and the folders
+   *  the person granted it. */
+  mountsOf(app: string): Mount[] {
+    const mounts: Mount[] = [
+      { handle: 'data', path: join(this.options.appDataDir, app), mode: 'read-write' },
+    ];
+    const seen = new Map<string, Mount>();
+    for (const grant of this.options.grants.forPrincipal({ kind: 'app', id: app })) {
+      if (grant.right !== 'fs.read' && grant.right !== 'fs.write') continue;
+      const handle = folderHandle(grant.subject);
+      const held = seen.get(handle);
+      const mode = grant.right === 'fs.write' ? 'read-write' : 'read';
+      if (held && (held.mode === 'read-write' || mode === 'read')) continue;
+      seen.set(handle, { handle, path: grant.subject, mode });
+    }
+    return [...mounts, ...seen.values()];
+  }
+
+  /** The environment of an app, started and activated on first need. */
+  ensure(app: string): Promise<Running> {
+    const held = this.running.get(app);
+    if (held && !held.stopping) return held.activated.then(() => held);
+    const pending = this.starting.get(app);
+    if (pending) return pending;
+    const start = this.start(app).finally(() => this.starting.delete(app));
+    this.starting.set(app, start);
+    return start;
+  }
+
+  private async start(app: string): Promise<Running> {
+    const { catalogue, provider, log } = this.options;
+    const refused = catalogue.runnable(app);
+    if (refused) throw new Error(refused);
+    const manifest = catalogue.manifest(app)!;
+    const dir = catalogue.dir(app)!;
+    const spec: EnvironmentSpec = {
+      app,
+      appDir: dir,
+      appDataDir: join(this.options.appDataDir, app),
+      mounts: this.mountsOf(app),
+      network: manifest.environment?.network ?? [],
+    };
+    const env = await provider.start(spec);
+    const running: Running = {
+      app,
+      env,
+      spec,
+      activated: Promise.resolve(),
+      calls: new Map(),
+      holds: new Set(),
+      idle: null,
+      stopping: false,
+    };
+    env.channel.onRequest(this.options.handlers(running));
+    this.running.set(app, running);
+    void env.ended.then((code) => {
+      if (this.running.get(app) !== running) return;
+      this.running.delete(app);
+      if (running.idle) clearTimeout(running.idle);
+      if (!running.stopping) {
+        void log.write(`app:${app}`, 'error', `the host exited with code ${code}`);
+        void catalogue.crashed(app);
+      }
+    });
+    running.activated = env.channel
+      .request(
+        'activate',
+        {
+          app,
+          version: manifest.version,
+          api: manifest.api,
+          mounts: spec.mounts,
+          environment: { kind: env.kind, network: spec.network },
+          uses: manifest.uses ?? [],
+          tools: (manifest.tools ?? []).map((t) => t.name),
+        },
+        ACTIVATE_MS,
+      )
+      .then(() => undefined);
+    try {
+      await running.activated;
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      await log.write(`app:${app}`, 'error', `activation failed: ${reason}`);
+      await this.stop(app, 'activation failed');
+      throw new Error(`${manifest.name} did not start: ${reason}`);
+    }
+    await log.write(`app:${app}`, 'info', `host started (pid ${env.pid})`);
+    this.armIdle(running);
+    return running;
+  }
+
+  /** A non-service host stops after a while with no call and no holder. */
+  private armIdle(running: Running): void {
+    if (running.idle) clearTimeout(running.idle);
+    running.idle = null;
+    const manifest = this.options.catalogue.manifest(running.app);
+    if (manifest?.environment?.lifetime === 'service') return;
+    if (running.calls.size > 0 || running.holds.size > 0) return;
+    running.idle = setTimeout(() => void this.stop(running.app, 'idle'), IDLE_MS);
+    running.idle.unref();
+  }
+
+  /** Something that needs the host up while it lives: a realm. */
+  hold(app: string, key: string): void {
+    const running = this.running.get(app);
+    if (!running) return;
+    running.holds.add(key);
+    this.armIdle(running);
+  }
+
+  unhold(app: string, key: string): void {
+    const running = this.running.get(app);
+    if (!running) return;
+    running.holds.delete(key);
+    this.armIdle(running);
+  }
+
+  /** The executor instance a call to an app binds to, starting the host. */
+  async instanceOf(app: string): Promise<string> {
+    return (await this.ensure(app)).env.instance;
+  }
+
+  environment(app: string): Environment | null {
+    return this.running.get(app)?.env ?? null;
+  }
+
+  /** One tool body in the app's host, bound to the instance that took
+   *  it. A host that ends first raises `HostLost`. */
+  async execute(
+    app: string,
+    tool: ToolDeclaration,
+    input: unknown,
+    context: CallContext,
+    signal: AbortSignal,
+    onOutput?: (output: string) => void,
+  ): Promise<ToolAnswer> {
+    const running = await this.ensure(app);
+    const callId = context.call ?? `${app}:${Date.now()}`;
+    const call: RunningCall = {
+      callId,
+      context,
+      flags: { mutating: tool.mutating, outbound: tool.outbound },
+      signal,
+      onOutput,
+      usage: null,
+    };
+    running.calls.set(callId, call);
+    if (running.idle) clearTimeout(running.idle);
+    const onAbort = () =>
+      void running.env.channel.request('tool.cancel', { callId }, CANCEL_MS).catch(() => {});
+    signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const answer = await running.env.channel.request<ToolAnswer>(
+        'tool.execute',
+        { callId, name: tool.name, input, context },
+        tool.timeoutMs ?? TOOL_MS,
+      );
+      if (call.lostExecutor) throw call.lostExecutor;
+      return call.usage ? { ...answer, usage: call.usage } : answer;
+    } catch (e) {
+      if (call.lostExecutor) throw call.lostExecutor;
+      if (this.running.get(app) !== running || running.stopping) throw new HostLost(app);
+      throw e;
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+      running.calls.delete(callId);
+      this.armIdle(running);
+    }
+  }
+
+  /** A private call from the app's own realm. */
+  async invoke(
+    app: string,
+    method: string,
+    params: unknown,
+    context: CallContext,
+  ): Promise<unknown> {
+    const running = await this.ensure(app);
+    return running.env.channel.request('invoke', { method, params, context }, INVOKE_MS);
+  }
+
+  /** Sends an event to a running host; a stopped one has nothing to hear. */
+  event(app: string, name: string, data: unknown): void {
+    this.running.get(app)?.env.channel.event(name, data);
+  }
+
+  /** A file of a claimed format, read through the app's reader. */
+  async readerInvoke(
+    app: string,
+    params: { format: string; name: string; bytes: string },
+  ): Promise<{ text: string }> {
+    const running = await this.ensure(app);
+    return running.env.channel.request('reader.invoke', params, TOOL_MS) as Promise<{
+      text: string;
+    }>;
+  }
+
+  /** Starts every enabled service that is not up, so its timers run with
+   *  no window and no call; a service that fails to start is logged and
+   *  tried again at the next change. */
+  async ensureServices(): Promise<void> {
+    for (const record of this.options.catalogue.records()) {
+      if (record.state !== 'enabled' || !record.available) continue;
+      if (record.manifest.environment?.lifetime !== 'service') continue;
+      if (this.running.has(record.id)) continue;
+      await this.ensure(record.id).catch(async (e) => {
+        await this.options.log.write(
+          `app:${record.id}`,
+          'error',
+          `service did not start: ${e instanceof Error ? e.message : String(e)}`,
+        );
+      });
+    }
+  }
+
+  /** The running call a request names, when it names one of this host's. */
+  callOf(running: Running, callId: string | undefined): RunningCall | null {
+    if (!callId) return null;
+    return running.calls.get(callId) ?? null;
+  }
+
+  async stop(app: string, reason: string): Promise<void> {
+    const running = this.running.get(app);
+    if (!running || running.stopping) return;
+    running.stopping = true;
+    if (running.idle) clearTimeout(running.idle);
+    await running.env.stop(reason);
+    if (this.running.get(app) === running) this.running.delete(app);
+    await this.options.log.write(`app:${app}`, 'info', `host stopped: ${reason}`);
+  }
+
+  /** A grant changed: a host whose mounts differ from the ones it was
+   *  started with restarts, because the permission model's flags are
+   *  fixed at fork. */
+  async mountsChanged(): Promise<void> {
+    for (const running of [...this.running.values()]) {
+      const now = JSON.stringify(this.mountsOf(running.app));
+      if (now === JSON.stringify(running.spec.mounts)) continue;
+      await this.stop(running.app, 'mounts.changed');
+    }
+  }
+
+  async stopAll(reason: string): Promise<void> {
+    await Promise.all([...this.running.keys()].map((app) => this.stop(app, reason)));
+  }
+
+  /** The hosts alive now, for the doctor and the environment route. */
+  list(): { app: string; pid: number; since: string }[] {
+    return [...this.running.values()].map((r) => ({
+      app: r.app,
+      pid: r.env.pid,
+      since: r.env.since,
+    }));
+  }
+}

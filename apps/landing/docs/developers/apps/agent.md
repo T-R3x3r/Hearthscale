@@ -1,9 +1,9 @@
 ---
 title: Compose the agent
-description: The model an agent needs, its instructions, its tools and its skills.
+description: The model an agent needs, its instructions, its tools, its skills and its budget.
 ---
 
-An app with an `agent` in its manifest has one assistant. Its conversations run on a model the person has, with the instructions, tools and skills your backend gives it.
+An app with an `agent` in its manifest has an assistant. Its conversations run on a model the person has, with the instructions, tools and skills the manifest gives it. Everything about the agent is declared: the backend implements tools, and nothing else about the agent is code.
 
 ## The model
 
@@ -12,58 +12,64 @@ The manifest says what the agent needs of a model, not which model to use:
 ```json
 "agent": {
   "name": "Hello",
-  "model": { "kind": "chat", "tools": true, "vision": false, "models": ["qwen3-4b"] }
+  "model": { "kind": "chat", "tools": true, "vision": false, "recommend": ["qwen3-4b"] }
 }
 ```
 
-Hearthscale picks the best model on the computer that meets the requirement, and the person can change it for the app or for one conversation. `models` names models the app is known to run well on; a match is preferred, and a name that matches nothing costs nothing.
+Hearthscale picks the best card on the computer that meets the requirement, and the person can change it for the app or for one conversation. `recommend` names models the app is known to run well on, as a catalogue spells them; a match is preferred, and a name that matches nothing costs nothing.
 
-With `vision: true`, people can send the agent pictures; a model that cannot read them receives a description instead. With `vision: false`, the app's conversations take no pictures.
+With `vision: true`, people can send the agent pictures; a model that cannot read them receives a description instead. Without it, the app's conversations take no pictures.
+
+`sampling` sets `temperature`, `topP` and `maxTokens`; `reasoning` asks a model that can think to think `none`, `auto` or `high`.
 
 ## Instructions
 
-Compose the agent in `activate`. Each call to `ctx.agent` adds to the same agent:
+The agent's instructions are files under `prompt/`, named in order:
 
-```javascript
-await ctx.agent((agent) => {
-  agent.prompt.layer('role', 'You help people keep a reading list.', 'static');
-  agent.prompt.layer('today', () => 'Today is ' + new Date().toDateString() + '.', 'turn');
-  agent.tools.add('save_article', 'fetch_article');
-});
-```
-
-A layer is a named piece of the system prompt. Its text can be a string, or a function that runs before each turn and receives `{ sessionId, workspace, project }`. The last argument says how often the text changes, and so where it goes:
-
-| Volatility | Use it for                                         | Position                       |
-| ---------- | -------------------------------------------------- | ------------------------------ |
-| `static`   | The role and rules, which never change.            | After Hearthscale's own rules. |
-| `session`  | Facts about one conversation, such as its project. | After the skills list.         |
-| `turn`     | Facts that change every turn, such as the time.    | Last.                          |
-
-Text that stays the same keeps the start of the prompt identical from turn to turn, which lets the model reuse its work. Put what changes last.
-
-## Tools
-
-The agent can call every tool the app registers. `agent.tools.add(...names)` names them explicitly; a registered tool you do not name is offered anyway.
-
-Core tools come from `ctx.tools` and are added with `agent.tools.use(...)`:
-
-```javascript
-const root = await ctx.roots.request('Notes', 'The notes to search.', 'read', 'folder');
-if (root !== null) {
-  const files = await ctx.tools.file(root);
-  await ctx.agent((agent) => agent.tools.use(...files));
+```json
+"agent": {
+  "prompt": ["prompt/system.md", "prompt/style.md"]
 }
 ```
 
-`ctx.tools.file(root)` gives `read`, `write`, `edit` and `find` for a folder the person granted, `ctx.tools.shell(root)` gives `bash`, and `ctx.tools.image()` gives `create_image`. Each needs its capability in `uses`; see [permissions](/docs/developers/apps/permissions).
+Hearthscale builds the prompt in layers: its own rules, then your files, then the skills list, then what belongs to one conversation, such as the project's instructions and an `AGENTS.md` at the project folder's root, and last what changes every turn. Text that stays the same keeps the start of the prompt identical from turn to turn, which lets the model reuse its work.
 
-Connectors the person attaches to the app are added too. All tool definitions together may fill a quarter of the model's context window; a tool with `minParams` is left out on smaller models.
+`compaction.focus` says what a summary must keep when a long conversation is folded to fit the model's window.
+
+## Tools
+
+`agent.tools` names the tools the agent gets, and an agent gets no tool it does not name:
+
+```json
+"agent": {
+  "tools": ["read", "grep", "greet", "tool_search", "tool_describe", "tool_call"]
+}
+```
+
+The core tools Hearthscale implements are `read`, `write`, `edit`, `find`, `grep`, `bash`, `generate`, `delegate`, `tool_search`, `tool_describe` and `tool_call`. The file tools work inside the agent's [roots](/docs/developers/apps/roots); `bash` runs commands in the sandbox; `generate` makes a picture, music, speech or a transcription on the person's models; `delegate` hands a task to a child conversation. The three bridge tools reach the [capability bus](/docs/developers/apps/capabilities): other apps' offered tools and the connectors the person attached.
+
+The app's own tools are the names declared under `tools`. See [Build useful tools](/docs/developers/apps/tools).
 
 ## Skills
 
-Put each skill in its own folder under `skills/` in the app. Hearthscale reads them when the backend starts, lists their names and descriptions in the prompt, and the agent reads a skill's instructions when it needs them. People can also pick one with `/` in the composer. See [Build a skill](/docs/developers/extensions/skills).
+`agent.skills` names folders of skills, each `<name>/SKILL.md`. Hearthscale lists their names and first sentences in the prompt, and the agent reads a skill's folder when it needs it. People can also pick one with `/` in the composer. See [Build a skill](/docs/developers/extensions/skills).
+
+## Budget
+
+`budget` bounds a turn: `tokens`, the most the turn may spend across rounds, and `rounds`, the most tool rounds. A turn that reaches its budget stops and says so. A conversation another app starts may narrow the budget further, never widen it.
+
+## Named agents
+
+`agents` declares agents beside the default one, each with the same fields:
+
+```json
+"agents": {
+  "reviewer": { "name": "Reviewer", "model": { "kind": "chat" }, "prompt": ["prompt/review.md"] }
+}
+```
+
+The default agent's `delegate` tool can hand a task to a named agent, and another app that starts a conversation in this app can name one. Only the default agent files conversations into projects.
 
 ## Conversations and projects
 
-`sessions: "many"` gives the app a list of conversations in the sidebar; `sessions: "one"` gives it exactly one. With `projects: true`, people can group conversations into projects. Each project is a folder under `~/Hearthscale/<App name>/`, and a layer function receives it as `workspace`, with the project's name and instructions as `project`.
+An app with an agent has a list of conversations in the sidebar. With `projects: true`, people can group them into projects. Each project is a folder under the app's workspace, and the agent works in it: the `project` root and the folder's `AGENTS.md` belong to that conversation. See [Roots](/docs/developers/apps/roots).

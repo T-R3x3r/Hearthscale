@@ -34,7 +34,9 @@ Hearthscale downloads and checks the package before installing it. A Marketplace
 
 A connector may need you to sign in before it can be used. For a theme, choose **Apply** to use the appearance settings it provides. Installed themes also appear in **Settings → Appearance**.
 
-Recommended extensions appear below the install control. Use **Keep** or **Clear** to choose which ones to include. Kept recommendations install first.
+A package that recommends other extensions asks before it installs: one switch per recommendation, on by default. An extension you already have is reused, and a recommended connector is attached to the new app.
+
+An agent may suggest a listed extension it could use: a chip appears in the conversation, never a card. Accepting it installs the extension and shows its enable card, so you see what it may do before it runs. On a first run, Hearthscale offers the extensions the catalogue marks for it.
 
 An internet connection is required to install. You can browse the bundled catalogue on a first run without a connection.
 

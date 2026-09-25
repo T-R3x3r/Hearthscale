@@ -1,5 +1,19 @@
 {
   "title": "Apps",
   "defaultOpen": true,
-  "pages": ["manifest", "agent", "tools", "permissions", "storage", "ui", "models"]
+  "pages": [
+    "manifest",
+    "agent",
+    "tools",
+    "capabilities",
+    "views",
+    "permissions",
+    "environment",
+    "roots",
+    "storage",
+    "ui",
+    "models",
+    "jobs",
+    "sessions"
+  ]
 }

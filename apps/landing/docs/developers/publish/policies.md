@@ -9,7 +9,7 @@ Accept these policies when submitting a repository. Automated scans enforce some
 
 - **Concealed code.** Minification is allowed. Hiding code behind escapes, character codes or decoded strings is not.
 - **Dynamic code execution.** Do not use `eval`, `new Function`, Node's `vm` module, `import()` of any kind, a `require` whose name is computed, or code downloaded at runtime.
-- **Undisclosed network access.** Declare the hosts your code reaches in `disclosures.network`.
+- **Undisclosed network access.** Declare the hosts your code reaches in `environment.network`, or in a connector's `endpoints`.
 - **Client-side telemetry.** Extensions must not send usage telemetry. Explain any server-side telemetry behind a disclosed host in the README and a linked privacy policy.
 - **Dynamic ads.** Do not load ads over the network. Static ads must stay within the extension's own interface.
 - **Self-updating code.** Publish updates as releases. Dependencies must not update themselves.
@@ -20,7 +20,7 @@ Accept these policies when submitting a repository. Automated scans enforce some
 
 Closed-source extensions are allowed. The scan inspects the built package; a private source repository can also be linked for [build verification](/docs/developers/publish/verified-source).
 
-State payment and account requirements in the manifest's `payment` field and explain them in the README. Declare network hosts in `disclosures.network` and outside paths in `disclosures.pathsOutsideDataRoot`. Explain why the extension needs that access.
+State payment and account requirements in the manifest's `payment` field and explain them in the README. Declare network hosts in `environment.network` and ask for folders through the platform as the app runs. Explain why the extension needs that access.
 
 ## Include a licence {#licence}
 

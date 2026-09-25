@@ -24,4 +24,4 @@ case $(uname) in
   *) client="$bin/../../hearthscale" ;;
 esac
 
-ELECTRON_RUN_AS_NODE=1 exec "$client" "$bin/../app.asar.unpacked/hearthp/cli.mjs" "$@"
+ELECTRON_RUN_AS_NODE=1 exec "$client" "$bin/../app.asar.unpacked/hearthp/hearthp.mjs" "$@"

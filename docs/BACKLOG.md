@@ -19,18 +19,18 @@ it is missing. Nothing here is scheduled.
 - **A macOS transcription engine.** whisper.cpp publishes no macOS binary
   in its releases (only an xcframework), so `engine-set.json` has no
   `darwin-arm64` whisper.cpp row; a Mac has speech but no transcription.
-- **The GitHub connector.** The OAuth device authorization grant is not
-  written (`oauth.ts` refuses it) and the seed catalogue's GitHub row
-  carries a placeholder client id; both need a registered GitHub App with
-  the device flow and the repository, issue and pull-request permissions.
+- **The GitHub connector.** The OAuth device authorization grant is written;
+  the seed catalogue's GitHub row still carries a placeholder client id and
+  needs a registered GitHub App with the device flow and the repository,
+  issue and pull-request permissions.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
   which has no Vulkan device and no AppArmor: the Vulkan engine verdict, the
   AppArmor unprivileged-userns trap on Ubuntu 24.04, the Linux hardware
   tier and the systemd user unit of `hearthd service` have not been seen on
   a real Linux desktop.
 - **The live deploy.** `deploy.yml` is dispatched by hand. The rebuilt site,
-  the documentation, the marketplace's migrations (`0014` to `0017`) and the
-  store's live pages have not been deployed since the site was rebuilt.
+  the documentation, the marketplace's migrations and the store's live
+  pages have not been deployed since the site was rebuilt.
 - **Google sign-in on the apex.** The Google OAuth client's redirect URI for
   `hearthscale.com` and a verified consent screen are not confirmed.
 - **Cloud verification.** No real OpenAI-compatible API key has been
@@ -41,6 +41,25 @@ it is missing. Nothing here is scheduled.
   approval between two real machines are untested.
 
 ## Not built
+
+### After the merge, in this order
+
+- **Remote surfaces.** The iroh listener and pairing with the confirm as a
+  gesture in the desktop, `hearthscale pair` and `unpair`, attachments
+  registered by a paired peer, and a second desktop driving sessions and
+  answering cards with the person's full authority, once a second machine
+  exists to verify on. The dial half ships; the accept half does not.
+- **Native binaries in a package.** A `binaries` manifest field, after the
+  verified-source pipeline builds per-target artifacts.
+- **Listening ports for services.** A backend that opens a port other
+  programs connect to, with `listen` enforced by the environment; no
+  release enforces it, so no manifest may rely on it.
+- **The `vm` environment kind.** Named in the manifest so an app can ask
+  for it; no release runs it. It waits on the device tests of the on-device
+  VM study.
+- **The system-input helper**, after Windows signing.
+- **Paid apps, and plugins bundled with them.** Allowed as listing facts;
+  the entitlement work is not written.
 
 ### Inference Server
 
@@ -55,6 +74,12 @@ it is missing. Nothing here is scheduled.
   keeps warning against the dead router.
 - **Serving the engine on the local network.** Never as an open bind; the
   remote path is iroh with pairing.
+- **The setup step after an install on a computer with an older Server
+  state.** The bootstrapper selects the freshly installed llama.cpp build
+  and loads a model at once; on a computer whose Server already held a
+  runtime selection and model settings, the load refuses with "the
+  selected runtime does not support ctx-size" until the new build's
+  survey has published its options, and the step offers Retry only.
 - **`hearthd` on the PATH of a computer with the client.** The client
   package carries `hearthd.exe` beside the Server it starts, and nothing
   puts it on the user's PATH; the Windows installer puts only the
@@ -62,46 +87,46 @@ it is missing. Nothing here is scheduled.
 
 ### Platform and apps
 
-- **Long-running and streaming inference for an app's own slots.**
-  `ctx.inference.run(slot, request)` answers one request at a time; a job
-  or a live stream for an app's own model operations has no contract.
-- **A tool-round cap on a turn.** The loop is bounded by tokens, not rounds.
-- **`DELETE /account/link` and a Cancel control for a link in flight.**
-  Four account routes exist; a started link can only complete or time out.
 - **Offline discovery of nearby Servers.** The Rust sides register mDNS; the
   platform's iroh dialer does not, and no surface lists a nearby Server.
-- **Recoverable app adoption.** An install is one stage-and-swap
-  transaction; an app whose inference slots fail to prepare is not adopted
-  in a recoverable state.
-- **The headless platform, and remote surfaces over iroh.** Planned after
-  the release: `hearthp` runs on its own in a terminal, with no desktop,
-  and a second desktop pairs with it over iroh and drives its sessions,
-  apps and asks. The dial half ships (a paired Server is reached by its
-  endpoint id). The accept half is in the tree but never runs: both
-  callers of `startPlatform` pass `iroh: false`, so the `IrohListener`,
-  `pairing.ts`, `surfaces.json`, the `/surface*` routes, the peer-key
-  principal, the `surface/pairing` event, the discovery file's endpoint
-  id, the platform's `/v1` relay and the CLI's `pair` and `unpair` are
-  unreachable until the listener is bound by a platform that has a reason
-  to accept.
-- **A per-session permission level; durable grants for sandbox path
-  approvals; a per-tool "always allow"; a level shown per turn in the
-  transcript.**
-- **A better browser-profile measurement than `httpOnly`.**
-- **Connector fencing on Windows.** A connector runs unfenced as an
-  ordinary child process; the sandbox account cannot execute a binary
-  outside its working tree.
-- **Network for a local connector on macOS and Linux.** A stdio connector
-  runs fenced to `config.endpoints`, which the install form cannot set, so
-  one installed by hand reaches no network.
+- **Durable grants for sandbox path approvals; a per-session permission
+  level; a level shown per turn in the transcript.** "Always" on a card
+  mints a pinned grant; the rest is not written.
+- **A better browser-profile measurement than `httpOnly`.** It feeds the
+  `origin` right for any app's surface commands.
+- **Node under the Windows sandbox account.** A stdio connector runs on the
+  platform's own Node inside the fence where the fence can run it; on this
+  machine the sandbox account cannot execute Node from the install tree, so
+  an unfenceable connector is unavailable with the reason until the probe
+  passes.
 - **Building an extension without the source checkout.** The installed
-  `hearthscale` cannot build an app (esbuild is not shipped), and an
-  installed desktop refuses development links.
-- **Evicting idle app-host forks; discarding idle browser tabs; the browser
-  panel on `WebContentsView`.**
+  `hearthscale` cannot build an app (esbuild is not shipped).
+- **Discarding idle browser tabs; the browser panel on `WebContentsView`.**
 - **A per-entry character count cached by entry id for the composer's
   context ring.** The ring measures the transcript tail since the last
   reported usage.
+- **A view over the whole window.** A view may declare the `fullscreen`
+  placement; the hosts grant `inline` and `panel` only.
+- **A backend's `roots.request` answers after the restart it causes.** A
+  folder the person picks becomes a grant, the grant a mount, and a new
+  mount restarts the host, so the calling body never sees the answer; the
+  restarted host lists the mount instead.
+- **The fence's network policy is one per machine.** An app's host and a
+  consented shell run of another app that overlap in time share the hosts
+  the later one stamped, because the sandbox runtime holds one policy.
+- **A model load longer than the idle deadline ends the request.** A
+  completion streams nothing while the Server loads the model, and the 60 s
+  idle deadline aborts it; a 27B ternary vision card's load outlasts it on
+  this machine, so the turn ends with "the inference machine stopped
+  responding" before the first token.
+- **An optional string property in a tool schema breaks the runtime's
+  tool-call JSON.** The Server's llama.cpp build (prism b10709) samples a
+  curly or single quote in place of the closing quote of an optional
+  string property when another property follows it, so the call's
+  arguments do not parse; required strings and optional numbers are fine.
+  The core tools keep their string fields required or last for that
+  reason; an app's own tool with an optional string before other fields
+  hits it.
 
 ### Client
 
@@ -110,11 +135,9 @@ it is missing. Nothing here is scheduled.
   already serves; hands-free conversation needs a turn detector on top.
 - **Drag a file onto the composer; paste a picture into it; a draft and its
   attachments surviving a restart; a thumbnail for an attachment on Linux.**
-- **`@` mentions outside the workspace and on folders; built-in slash
-  commands beyond skills; permanent nesting of child sessions; a settings
-  control over the artifact budget.**
-- **`/` and `@` in a new conversation.** Both menus read the session, which
-  exists only after the first message, so neither opens before it.
+- **`/` for a skill and `@` for a file in the composer.** A skill is named
+  in the message and a file is attached; neither menu exists.
+- **Permanent nesting of child sessions in the sidebar.**
 - **Syntax highlighting, split view and word wrap in the diff panel; a
   pull-request surface of any kind.**
 - **A product tour; importing data from another AI app; restoring a
@@ -129,9 +152,7 @@ it is missing. Nothing here is scheduled.
 
 ### Site, documentation and marketplace
 
-- **`llms-full.txt`**, and **`app.schema.json` served at its `$id`**
-  (`https://hearthscale.com/app.schema.json` answers 404; a manifest naming
-  it as `$schema` gets no validation).
+- **`llms-full.txt`.**
 - **A build-time link check** over the client's `shell/docs/map.json`
   targets, the Markdown twins and `llms.txt`.
 - **The install page's platform lines.** `docs/app/start/install.md` names
@@ -142,18 +163,27 @@ it is missing. Nothing here is scheduled.
   design pass over the store** in both hosts.
 - **A public documentation repository; documentation versioning; a second
   language; an offline copy of the documentation; a help popover.**
-- **Ratings, download counts, paid apps, a review queue, a remote kill
-  switch.** Decided against or waiting on a person to staff them.
+- **Ratings, download counts, a review queue, a remote kill switch.**
+  Decided against or waiting on a person to staff them.
 - **The DesignSync upload.** Twelve mapped components have no preview and
   the remote design project is behind the tree; the upload needs an
   interactive `/design-login`.
+- **Matching the person's hardware to the best model automatically**, from
+  a maintained dataset of hardware and model measurements pulled from the
+  site at install time. It needs nothing from the app contract: the Server
+  picks per hardware tier today, and a dataset only changes how it picks.
 
 ### Cloud and accounts
 
 - **Apple sign-in.**
-- **The Claude subscription as a provider; a first-party Hearthscale cloud
-  endpoint; per-model options such as reasoning effort; refreshing the
-  maintained model table from a URL.**
+- **Cloud models through the Server; a first-party Hearthscale cloud
+  endpoint; per-model options such as reasoning effort beyond what a
+  manifest asks.** A card's size comes only from what its provider
+  publishes; there is no maintained model table.
 - **Paid plans, entitlements, seats and billing.** The prices are stated on
   the site; nothing charges them.
 - **Signed directory reads; linked-device expiry; an operator console.**
+- **A llama.cpp router that dies stays dead until the next load.** hearthd
+  replaces the router process only when a model is loaded; a completion on
+  a model it still lists as resident answers 502 until then, so the
+  platform's three retries end the turn visibly instead of continuing.

@@ -1,0 +1,498 @@
+/**
+ * The HTTP layer: one Hono router per area on a loopback listener, the
+ * scope middleware, the event stream and the routes that belong to no
+ * area. Every request passes the `Host` allowlist first, so a page in a
+ * browser on this machine cannot reach the daemon through a name it
+ * controls; CORS is answered before authentication because every surface
+ * is a browser context on another origin, and the token is the boundary
+ * that matters on a loopback listener.
+ */
+import { createHmac } from 'node:crypto';
+import { createServer } from 'node:http';
+import { getRequestListener } from '@hono/node-server';
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { streamSSE } from 'hono/streaming';
+import {
+  PLATFORM_API,
+  type AttachedHello,
+  type Hello,
+  type PlatformEvent,
+} from '@hearthscale/contract';
+import type { AppCatalogue } from '../apps/catalogue.ts';
+import type { HostSupervisor } from '../apps/hosts.ts';
+import type { AuthorityLog } from '../authority/log.ts';
+import {
+  Refusal,
+  authenticate,
+  bearerOf,
+  refusalResponse,
+  refuse,
+  scoped,
+  type Variables,
+} from '../authority/principals.ts';
+import type { Attachments } from '../authority/tokens.ts';
+import type { LocalLog } from '../boot/log.ts';
+import type { AccountClient } from '../identity/account.ts';
+import type { Jobs } from '../models/jobs.ts';
+import type { ModelRegistry } from '../models/registry.ts';
+import type { EventBus } from '../session/bus.ts';
+import type { SessionStore } from '../session/store/store.ts';
+import type { TurnRunner } from '../session/turn.ts';
+import type { Asks } from '../consent/asks.ts';
+import type { GrantStore } from '../authority/grants.ts';
+import type { LevelStore } from '../authority/levels.ts';
+import type { Fence } from '../env/fence.ts';
+import type { Roots } from '../session/roots.ts';
+import type { AssetStore } from '../session/assets.ts';
+import type { Terminals } from '../env/terminals.ts';
+import type { Reach } from '../consent/reach.ts';
+import type { EnvironmentProvider } from '../env/provider.ts';
+import { accountRoutes } from './account.ts';
+import { appRoutes, tokenRoutes } from './apps.ts';
+import { realmRoutes } from './realm.ts';
+import { viewRoutes } from './views.ts';
+import { assetRoutes } from './assets.ts';
+import { authorityRoutes } from './authority.ts';
+import { fileRoutes } from './files.ts';
+import { modelRoutes } from './models.ts';
+import { sessionRoutes } from './sessions.ts';
+import { terminalRoutes } from './terminals.ts';
+import { vcsRoutes } from './vcs.ts';
+import { projectRoutes } from './projects.ts';
+import { memoryRoutes } from './memory.ts';
+import { skillRoutes } from './skills.ts';
+import { readerRoutes } from './readers.ts';
+import type { ProjectStore } from '../projects/projects.ts';
+import type { Memory } from '../session/memory.ts';
+import type { Readers } from '../readers/readers.ts';
+import { connectorRoutes } from './connectors.ts';
+import type { ConnectorSupervisor } from '../connectors/connectors.ts';
+import { capabilityRoutes } from './capabilities.ts';
+import { marketRoutes } from './market.ts';
+import type { Market } from '../market/market.ts';
+import type { Capabilities } from '../capabilities/index.ts';
+import type { Surface } from '../surface/surface.ts';
+import type { SurfaceResult } from '@hearthscale/contract';
+import type { CallDeps } from '../capabilities/call.ts';
+
+/** How many frames one stream may queue before it is told to resync. */
+const STREAM_QUEUE_MAX = 256;
+
+export interface ServerOptions {
+  instanceId: string;
+  /** 0 binds an ephemeral port. */
+  port: number;
+  dataRoot: string;
+  bootstrapToken: string;
+  attachments: Attachments;
+  authority: AuthorityLog;
+  log: LocalLog;
+  bus: EventBus;
+  store: SessionStore;
+  apps: AppCatalogue;
+  hosts: HostSupervisor;
+  provider: EnvironmentProvider;
+  /** The design system's build, served to realms. */
+  uiDir: string;
+  appDataDir: string;
+  models: ModelRegistry;
+  jobs: Jobs;
+  account: AccountClient;
+  turns: TurnRunner;
+  asks: Asks;
+  grants: GrantStore;
+  levels: LevelStore;
+  fence: Fence;
+  roots: Roots;
+  assets: AssetStore;
+  terminals: Terminals;
+  reach: Reach;
+  denyRead: string[];
+  projects: ProjectStore;
+  memory: Memory;
+  readers: Readers;
+  connectors: ConnectorSupervisor;
+  capabilities: Capabilities;
+  calls: CallDeps;
+  market: Market;
+  surface: Surface;
+  /** The MCP Apps SDK's browser build, for the view documents. */
+  sdkPath: string;
+  /** `<data>/skills`, the person's own skills. */
+  personSkillsDir: string;
+  /** Drains and exits; called by `POST /shutdown`. */
+  shutdown(): void;
+}
+
+export interface PlatformServer {
+  port: number;
+  /** Stops listening and drops every open connection, including attached
+   *  streams, which would otherwise hold the listener open. */
+  close(): Promise<void>;
+}
+
+export async function startServer(options: ServerOptions): Promise<PlatformServer> {
+  const { attachments, bus, store, log } = options;
+  const app = new Hono<{ Variables: Variables }>();
+
+  app.onError((error, c) => {
+    if (error instanceof Refusal) return refusalResponse(c, error);
+    void log.write('http', 'error', `${c.req.method} ${c.req.path}: ${error.message}`);
+    return c.json({ error: 'refused', message: error.message }, 500);
+  });
+
+  app.use('*', async (c, next) => {
+    const host = c.req.header('host') ?? '';
+    const name = host.replace(/:\d+$/, '');
+    if (name !== '127.0.0.1' && name !== 'localhost' && name !== '[::1]') {
+      return refuse(c, 'refused', `the daemon does not answer to the host ${host}`, 403);
+    }
+    return next();
+  });
+  app.use('*', cors({ origin: '*', allowHeaders: ['authorization', 'content-type'] }));
+
+  // The documents a realm loads answer before any token: an app's page
+  // and its fixed files by the app's id, and the design system's build.
+  app.route(
+    '/',
+    realmRoutes({ apps: options.apps, uiDir: options.uiDir, sdkPath: options.sdkPath }),
+  );
+
+  // `/hello` answers before any token, with the proof of the daemon's
+  // identity when the client sent a nonce; with an attachment token it
+  // adds what an attached client reads at boot.
+  app.get('/hello', (c) => {
+    const nonce = c.req.query('nonce');
+    const hello: Hello = {
+      api: PLATFORM_API,
+      instanceId: options.instanceId,
+      ...(nonce && {
+        proof: createHmac('sha256', options.bootstrapToken).update(nonce).digest('hex'),
+      }),
+    };
+    const token = bearerOf(c);
+    const resolved = token ? attachments.resolve(token) : null;
+    if (resolved?.kind !== 'surface') return c.json(hello);
+    const attached: AttachedHello = {
+      ...hello,
+      seq: store.currentSeq(),
+      attachments: attachments.list(),
+      running: options.turns.running(),
+      sandbox: options.fence.status(),
+      environments: [{ kind: options.provider.kind, enforces: options.provider.enforces() }],
+    };
+    return c.json(attached);
+  });
+
+  // The one exchange that mints authority on this machine: the bootstrap
+  // token from the keychain for one attachment and its token.
+  app.post('/surfaces', async (c) => {
+    const token = bearerOf(c);
+    if (token !== options.bootstrapToken) {
+      return refuse(c, 'unauthorized', 'registering an attachment needs the bootstrap token', 401);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as { commands?: unknown };
+    if (typeof body.commands !== 'boolean')
+      return refuse(c, 'invalid', 'commands is true or false', 400);
+    const registered = attachments.register(body.commands);
+    await options.authority.append(
+      { kind: 'surface', id: registered.surface.id },
+      { type: 'surface.registered', id: registered.surface.id, commands: body.commands },
+    );
+    return c.json(registered, 201);
+  });
+
+  // One line per refused token: a surface whose attachment ended retries
+  // with the same token from every call it has in flight.
+  const refusedTokens = new Set<string>();
+  app.use(
+    '*',
+    authenticate(attachments, (token) => {
+      if (refusedTokens.has(token)) return;
+      refusedTokens.add(token);
+      void log.write(
+        'auth',
+        'warn',
+        `unauthorized: token ${token.slice(0, 8)}… names no live attachment`,
+      );
+    }),
+  );
+
+  app.delete('/surfaces/:id', scoped('surface'), (c) => {
+    const id = c.req.param('id');
+    if (c.get('caller').attachment?.id !== id)
+      throw new Refusal('scope', 'an attachment detaches only itself');
+    attachments.end(id, 'detached');
+    return c.json({ detached: true });
+  });
+
+  /** The executor's answer to a command; only the attachment the command
+   *  went to is heard, and a command nobody holds open is named. */
+  app.post('/surfaces/commands/:id', scoped('surface'), async (c) => {
+    const id = c.req.param('id');
+    const body = (await c.req.json().catch(() => ({}))) as Omit<SurfaceResult, 'id'>;
+    const result: SurfaceResult = {
+      id,
+      ...(typeof body.url === 'string' && { url: body.url }),
+      ...(typeof body.title === 'string' && { title: body.title }),
+      ...(typeof body.origin === 'string' && { origin: body.origin }),
+      ...(typeof body.authenticated === 'boolean' && { authenticated: body.authenticated }),
+      ...(body.result !== undefined && { result: body.result }),
+      ...(typeof body.asset === 'string' && { asset: body.asset }),
+      ...(typeof body.error === 'string' && { error: body.error }),
+    };
+    let taken: boolean;
+    try {
+      taken = await options.surface.answer(id, c.get('caller').attachment!.id, result);
+    } catch (e) {
+      throw new Refusal('scope', e instanceof Error ? e.message : String(e));
+    }
+    if (!taken) throw new Refusal('not-found', 'no such command is open');
+    return c.json({ answered: true });
+  });
+
+  app.get('/authority', scoped('surface'), async (c) => {
+    const after = Number(c.req.query('after') ?? 0);
+    return c.json(await options.authority.after(Number.isFinite(after) ? after : 0, 500));
+  });
+
+  app.post('/shutdown', scoped('surface'), (c) => {
+    setTimeout(() => options.shutdown(), 0);
+    return c.json({ closing: true });
+  });
+
+  // A notice posted while no window is attached waits here for the next
+  // window's stream, so a card raised with every window closed is not
+  // lost.
+  const keptNotices: PlatformEvent[] = [];
+  bus.subscribe((event) => {
+    if (event.type !== 'notify') return;
+    if (attachments.list().some((a) => a.commands)) return;
+    keptNotices.push(event);
+  });
+
+  // The stream: replay from the index after `after`, then follow the bus.
+  // Transient frames drop first when the queue fills; a durable frame
+  // never silently does, so an overflow tells the client to resync. A
+  // realm's stream carries its own app's events and nothing else.
+  app.get('/events', scoped('surface', 'realm'), (c) => {
+    const afterRaw = c.req.query('after');
+    const after = afterRaw === undefined ? null : Number(afterRaw);
+    const caller = c.get('caller');
+    const attachment = caller.attachment!;
+    const realmApp = caller.scope === 'realm' ? caller.realm!.app : null;
+    const visible = (event: PlatformEvent): boolean => {
+      if (event.type === 'surface.command') return realmApp === null && event.to === attachment.id;
+      if (realmApp === null) return true;
+      switch (event.type) {
+        case 'entry':
+          return store.summary(event.entry.session)?.app === realmApp;
+        case 'text.delta':
+        case 'run.output':
+          return store.summary(event.session)?.app === realmApp;
+        case 'session.changed':
+          return store.summary(event.session)?.app === realmApp;
+        case 'app.changed':
+          return event.id === realmApp;
+        case 'app.event':
+        case 'notify':
+          return event.app === realmApp;
+        case 'job.progress':
+          return event.job.app === realmApp;
+        case 'root.changed':
+          return event.app === realmApp;
+        case 'suggestion':
+          return store.summary(event.session)?.app === realmApp;
+        case 'grant.changed':
+        case 'project.changed':
+        case 'reader.changed':
+        case 'connector.changed':
+        case 'market.install':
+        case 'resync':
+          return true;
+        default:
+          return false;
+      }
+    };
+    return streamSSE(c, async (stream) => {
+      const queue: PlatformEvent[] = [];
+      let wake: (() => void) | null = null;
+      let closed = false;
+      let overflowed = false;
+      const enqueue = (event: PlatformEvent) => {
+        if (closed || overflowed || !visible(event)) return;
+        if (queue.length >= STREAM_QUEUE_MAX) {
+          for (let i = queue.length - 1; i >= 0; i--) {
+            if (queue[i]!.type === 'text.delta') queue.splice(i, 1);
+          }
+          if (queue.length >= STREAM_QUEUE_MAX) {
+            overflowed = true;
+            queue.length = 0;
+            queue.push({ type: 'resync' });
+            wake?.();
+            return;
+          }
+        }
+        queue.push(event);
+        wake?.();
+      };
+      const unsubscribe = bus.subscribe(enqueue);
+      const streamClosed = realmApp === null ? attachments.streamOpened(attachment.id) : () => {};
+      const ping = setInterval(() => void stream.write(': ping\n\n'), 15_000);
+      stream.onAbort(() => {
+        closed = true;
+        clearInterval(ping);
+        unsubscribe();
+        streamClosed();
+        wake?.();
+      });
+
+      let replayedTo = 0;
+      if (after !== null && Number.isFinite(after) && realmApp === null) {
+        if (after > store.currentSeq()) {
+          await stream.writeSSE({ data: JSON.stringify({ type: 'resync' }) });
+          return;
+        }
+        let cursor = after;
+        for (;;) {
+          const rows = store.replayAfter(cursor, 500);
+          if (rows.length === 0) break;
+          for (const row of rows) {
+            try {
+              const entry = await store.readReplayEntry(row);
+              await stream.writeSSE({
+                data: JSON.stringify({ type: 'entry', entry } satisfies PlatformEvent),
+              });
+            } catch {
+              // A deleted session's rows vanish between scan and read.
+            }
+            cursor = row.seq;
+          }
+        }
+        replayedTo = cursor;
+      }
+      if (realmApp === null && attachment.commands) {
+        for (const notice of keptNotices.splice(0)) enqueue(notice);
+      }
+
+      while (!closed) {
+        const next = queue.shift();
+        if (next === undefined) {
+          await new Promise<void>((resolve) => {
+            wake = resolve;
+          });
+          wake = null;
+          continue;
+        }
+        if (next.type === 'entry' && next.entry.seq <= replayedTo) continue;
+        await stream.writeSSE({ data: JSON.stringify(next) });
+        if (next.type === 'resync') break;
+      }
+    });
+  });
+
+  app.route(
+    '/sessions',
+    sessionRoutes({
+      store,
+      surface: options.surface,
+      apps: options.apps,
+      models: options.models,
+      turns: options.turns,
+      bus,
+      dataRoot: options.dataRoot,
+      grants: options.grants,
+      authority: options.authority,
+      roots: options.roots,
+      assets: options.assets,
+      projects: options.projects,
+    }),
+  );
+  app.route('/projects', projectRoutes({ projects: options.projects, apps: options.apps, bus }));
+  app.route('/memory', memoryRoutes({ memory: options.memory, authority: options.authority }));
+  app.route('/skills', skillRoutes({ apps: options.apps, personDir: options.personSkillsDir }));
+  app.route('/readers', readerRoutes(options.readers));
+  app.route('/connectors', connectorRoutes({ connectors: options.connectors, apps: options.apps }));
+  app.route(
+    '/capabilities',
+    capabilityRoutes({ capabilities: options.capabilities, calls: options.calls }),
+  );
+  app.route('/market', marketRoutes(options.market));
+  app.route('/models', modelRoutes({ models: options.models, jobs: options.jobs, store }));
+  app.route('/account', accountRoutes(options.account));
+  const appRouteOptions = {
+    apps: options.apps,
+    hosts: options.hosts,
+    provider: options.provider,
+    asks: options.asks,
+    attachments,
+    authority: options.authority,
+    bus,
+    appDataDir: options.appDataDir,
+  };
+  app.route('/apps', appRoutes(appRouteOptions));
+  app.route('/tokens', tokenRoutes(appRouteOptions));
+  app.route(
+    '/',
+    viewRoutes({
+      apps: options.apps,
+      attachments,
+      authority: options.authority,
+      store,
+      assets: options.assets,
+      bus,
+      calls: options.calls,
+    }),
+  );
+  app.route('/assets', assetRoutes({ assets: options.assets, store, turns: options.turns }));
+  app.route(
+    '/fs',
+    fileRoutes({ reach: options.reach, denyRead: options.denyRead, store, apps: options.apps }),
+  );
+  app.route('/vcs', vcsRoutes(options.reach));
+  app.route(
+    '/terminals',
+    terminalRoutes({
+      terminals: options.terminals,
+      reach: options.reach,
+      grants: options.grants,
+      asks: options.asks,
+    }),
+  );
+  app.route(
+    '/',
+    authorityRoutes({
+      asks: options.asks,
+      grants: options.grants,
+      levels: options.levels,
+      authority: options.authority,
+      bus,
+      fence: options.fence,
+    }),
+  );
+
+  app.notFound((c) =>
+    c.json({ error: 'not-found', message: `${c.req.method} ${c.req.path}` }, 404),
+  );
+
+  const server = createServer(getRequestListener(app.fetch));
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(options.port, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (address === null || typeof address === 'string')
+    throw new Error('the listener bound no TCP port');
+  return {
+    port: address.port,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => (error ? reject(error) : resolve()));
+        server.closeAllConnections();
+      }),
+  };
+}

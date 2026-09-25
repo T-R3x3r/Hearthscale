@@ -1,94 +1,111 @@
 ---
 title: Backend API
-description: Everything ctx offers an app's backend, and the capability each part needs.
+description: Everything ctx offers an app's backend, and the namespace each part needs.
 ---
 
-`activate(ctx)` receives the app's context. Every method is asynchronous, every value is JSON, and handles are opaque IDs. A part marked with a capability is present only when the manifest's `uses` lists it. The types are in `packages/app-sdk/src/index.ts`, exported by `@hearthscale/app`.
+`activate(ctx)` receives the app's context, and every tool body and `invoke` handler runs with it. Every method is asynchronous, every value is JSON, files are paths inside mounts and blobs are asset ids. A part marked with a namespace is present only when the manifest's `uses` lists it. The types are exported by `@hearthscale/app`, from `packages/app/src/index.ts` in your checkout; the app host serves the package at runtime, so there is nothing to install.
 
 ```javascript
-const { defineApp, tool, p } = require('@hearthscale/app');
+let ctx;
+
+module.exports = {
+  activate(context) {
+    ctx = context;
+  },
+  tools: {
+    greet(input, run) {
+      return 'Hello, ' + input.name + '!';
+    },
+  },
+  invoke: {
+    async greetings() {
+      return (await ctx.store.get('greetings')) ?? [];
+    },
+  },
+};
 ```
 
-`defineApp({ activate, deactivate? })` defines the backend, `tool(declaration)` pairs a tool with its body, and `p` builds JSON Schema.
+## What the backend exports
+
+| Export       | What it is                                                                                                                                            |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `activate`   | Runs once when the backend starts, with 5 seconds. Optional.                                                                                          |
+| `deactivate` | Runs when the backend stops. Optional.                                                                                                                |
+| `tools`      | One body per tool the manifest declares: `(input, run) => answer`. A declared tool without a body, or a body without a declaration, fails activation. |
+| `invoke`     | Private handlers the app's own page calls: `(params, ctx) => value`, with 30 seconds each.                                                            |
 
 ## The app
 
-| Member                    | What it is                                                                     |
-| ------------------------- | ------------------------------------------------------------------------------ |
-| `ctx.app`                 | `{ id, version, dataDir }`. `dataDir` is the one folder the backend can write. |
-| `ctx.api`                 | The platform API major, `1`.                                                   |
-| `ctx.signal`              | Aborts when the app stops.                                                     |
-| `ctx.log(level, message)` | A line in the log: `debug`, `info`, `warn` or `error`.                         |
-| `ctx.onReady(fn)`         | Runs `fn` after activation.                                                    |
-| `ctx.onDispose(fn)`       | Runs `fn` when the app stops, within 2 seconds.                                |
+| Member                    | What it is                                                            |
+| ------------------------- | --------------------------------------------------------------------- |
+| `ctx.app`                 | `{ id, version }`.                                                    |
+| `ctx.api`                 | The platform API major, `2`.                                          |
+| `ctx.mounts`              | The folders the host reaches at activation: `{ handle, path, mode }`. |
+| `ctx.signal`              | Aborts when the backend stops.                                        |
+| `ctx.log(level, message)` | A line in the log: `debug`, `info`, `warn` or `error`.                |
 
-## Agent, tools and prompt
+## Folders and files
 
-| Member                                     | Needs         | What it does                                                              |
-| ------------------------------------------ | ------------- | ------------------------------------------------------------------------- |
-| `ctx.agent(build)`                         |               | Composes the agent. See [Compose the agent](/docs/developers/apps/agent). |
-| `ctx.tools.register(tool)`                 |               | Binds a tool declared in the manifest to its schema and body.             |
-| `ctx.tools.file(root)`                     | `tools.file`  | The `read`, `write`, `edit` and `find` tools for a granted root.          |
-| `ctx.tools.shell(root)`                    | `exec`        | The `bash` tool.                                                          |
-| `ctx.tools.image()`                        | `tools.image` | The `create_image` tool.                                                  |
-| `ctx.prompt.layer(name, text, volatility)` |               | A prompt layer, as `agent.prompt.layer` adds one.                         |
+| Member                                             | Needs   | What it does                                                                                                                     |
+| -------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `ctx.roots.list()`                                 | `roots` | The mounts as they stand.                                                                                                        |
+| `ctx.roots.request(purpose, shape)`                | `roots` | Raises the folder card for a `folder` or a `file`; the pick becomes a mount, and the host restarts with it. `null` when refused. |
+| `ctx.fs.read(path, { offset?, limit? })`           | `roots` | The text of a file inside a mount, `{ root, path }`.                                                                             |
+| `ctx.fs.list(path)`                                | `roots` | `{ dirs, files }` of a folder.                                                                                                   |
+| `ctx.fs.write(path, text)`, `edit(path, old, new)` | `roots` | Writes, or replaces one occurrence, inside a read-write mount.                                                                   |
+| `ctx.fs.export(asset, path)`                       | `roots` | Copies an asset's bytes to a path inside a read-write mount.                                                                     |
 
-`build` receives `agent.prompt.layer(name, text, volatility)`, `agent.tools.add(...names)`, `agent.tools.use(...tools)` and `agent.skills.fromFolder(dir)`.
+## Assets and state
 
-## Data
+| Member                                    | Needs     | What it does                                                         |
+| ----------------------------------------- | --------- | -------------------------------------------------------------------- |
+| `ctx.assets.get(id, range?)`              |           | `{ bytes, mediaType }` of an asset, or a `{ offset, length }` slice. |
+| `ctx.assets.put(bytes, mediaType, name?)` |           | Stores bytes or text and answers the asset id.                       |
+| `ctx.assets.import(path, mediaType)`      |           | Copies a file out of a mount into the store.                         |
+| `ctx.assets.release(id)`                  |           | Drops the app's own reference.                                       |
+| `ctx.store.get(key)`, `set`, `delete`     |           | The app's JSON store; `null` for a key never set.                    |
+| `ctx.secrets.get(name)`, `set`            | `secrets` | The keychain; `null` for a name never set.                           |
 
-| Member                                           | Needs            | What it does                                                                                 |
-| ------------------------------------------------ | ---------------- | -------------------------------------------------------------------------------------------- |
-| `ctx.store.get(key)`                             |                  | A value, or `null` when the key was never set.                                               |
-| `ctx.store.set(key, value)`                      |                  | Stores a JSON value.                                                                         |
-| `ctx.store.delete(key)`                          |                  | Removes a value.                                                                             |
-| `ctx.store.sessionGet(sessionId, key)`           | `memory.session` | A value kept for one of the app's conversations.                                             |
-| `ctx.store.sessionSet(sessionId, key, value)`    | `memory.session` | Stores it.                                                                                   |
-| `ctx.secrets.get(name)`                          | `secrets`        | A secret from the keychain, or `undefined`.                                                  |
-| `ctx.secrets.set(name, value)`                   | `secrets`        | Stores a secret in the keychain.                                                             |
-| `ctx.roots.request(label, purpose, want, shape)` | `roots`          | Asks the person for a `folder` or `file` to `read` or `write`. Answers a root ID, or `null`. |
-| `ctx.roots.list()`                               | `roots`          | The roots the app holds: `{ id, label, capability }`.                                        |
-| `ctx.files.read(handle)`                         |                  | The text of a file token, up to 50,000 characters.                                           |
-| `ctx.files.bytes(handle, range?)`                |                  | Its bytes, or `{ offset, length }` of them.                                                  |
+## Network and programs
+
+| Member                                             | Needs                 | What it does                                                                                                                  |
+| -------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `ctx.net.fetch({ url, method?, headers?, body? })` | `environment.network` | One request through the relay, to a declared host. Bodies are base64.                                                         |
+| `ctx.net.connect(host, port, tls)`                 | `environment.network` | A relayed TCP or TLS stream: `write`, `startTls`, `close`, `on('data')`.                                                      |
+| `ctx.exec.run(argv, cwd, { wall? })`               | `exec`                | A program in the sandbox inside a mount: `wait()`, `cancel()`, `on('output')`.                                                |
+| `ctx.surface.command(op, args)`                    | `surface`             | A browser command on the session's window, from an outbound tool. See [Surface commands](/docs/developers/reference/surface). |
+
+## The person
+
+| Member                                                         | Needs           | What it does                                                                                                                     |
+| -------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `ctx.ask({ kind, text })`                                      |                 | A card of a kind declared in `contributes.asks`, from inside a tool body. Answers `{ allow, option? }`.                          |
+| `ctx.notify({ title, body, session? })`                        | `notifications` | An OS notification from the app.                                                                                                 |
+| `ctx.events.emit({ name, data, durable, session?, context? })` |                 | An event for the app's page; durable with a session, an entry in that conversation, which the model reads when `context` is set. |
 
 ## Conversations
 
-| Member                                               | Needs            | What it does                                                                        |
-| ---------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------- |
-| `ctx.sessions.list()`                                | `sessions`       | The app's conversations.                                                            |
-| `ctx.sessions.open(id)`                              | `sessions`       | One conversation with its entries.                                                  |
-| `ctx.sessions.append(id, entry)`                     | `sessions`       | Writes `{ kind, data, context? }` into it. With `context`, the model reads it.      |
-| `ctx.sessions.spawn({ parent, app?, title? })`       | `sessions.spawn` | A child conversation, in this app or another. At most 4 per conversation.           |
-| `ctx.sessions.continue(id, text)`                    | `sessions.spawn` | Sends a message to a child and starts its turn.                                     |
-| `ctx.sessions.wait(id)`                              | `sessions.spawn` | Waits for the child's turn: `{ text, stop }`.                                       |
-| `ctx.projects.list(app)`                             |                  | An app's projects.                                                                  |
-| `ctx.ask({ kind, facts })`                           |                  | Asks the person a question declared in `askKinds`. Answers `{ allow }`.             |
-| `ctx.events.emit({ type, data, durable, session? })` |                  | Tells the app's interface; durable with a session, writes it into the conversation. |
-| `ctx.call(handler)`                                  |                  | Answers `client.call` from the interface: `(name, body, caller) => value`.          |
+| Member                                                                      | Needs                                             | What it does                                                |
+| --------------------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------- |
+| `ctx.sessions.list()`                                                       | `sessions`                                        | The app's conversations and the ones it started elsewhere.  |
+| `ctx.sessions.open(id)`                                                     | `sessions`                                        | One conversation with its entries.                          |
+| `ctx.sessions.create({ app?, agent?, project?, title?, message?, model? })` | `sessions`, and `sessions.create` for another app | A new conversation; answers `{ id }`.                       |
+| `ctx.sessions.send(id, text)`                                               | `sessions`                                        | Posts a message and starts the turn.                        |
+| `ctx.sessions.wait(id)`                                                     | `sessions`                                        | Resolves when the turn ends: `{ turn, stopReason, text }`.  |
+| `ctx.sessions.on('finished' \| 'deleted', fn)`                              | `sessions`                                        | Hears every conversation the app holds.                     |
+| `ctx.projects.list(app?)`                                                   | `sessions.create`                                 | The projects of an app this one may start conversations in. |
 
-## Schedules and notifications
+## Models, jobs and apps
 
-| Member                                                                                                      | Needs           | What it does                                                                    |
-| ----------------------------------------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------- |
-| `ctx.schedule.create(draft)`                                                                                | `scheduler`     | A schedule of the app's own. The first change asks the person under Supervised. |
-| `ctx.schedule.set(id, patch)`, `remove(id)`, `list()`                                                       | `scheduler`     | Changes, removes and lists them.                                                |
-| `ctx.schedules.all()`, `createFor(app, draft)`, `setFor`, `removeFor`, `runs(id)`, `runNow(id)`, `stop(id)` | `scheduler.all` | Every app's schedules.                                                          |
-| `ctx.notify({ title, body, session? })`                                                                     | `notifications` | A notification from the app.                                                    |
+| Member                                                                              | Needs       | What it does                                                                         |
+| ----------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------ |
+| `ctx.models.complete(request, signal?)`                                             |             | One streaming completion on the app's chat card or the chat role.                    |
+| `ctx.models.for(app?)`                                                              |             | The chat cards this app's, or another app's, conversations may run on.               |
+| `ctx.jobs.submit(kind, input)`, `get`, `cancel`, `on('progress')`                   |             | Jobs on the cards the app runs each kind on. See [Jobs](/docs/developers/apps/jobs). |
+| `ctx.apps.list()`                                                                   |             | The enabled apps: `{ id, name, agent, capabilities }`.                               |
+| `ctx.capabilities.search(queries, limit?)`, `describe(names)`, `call(name, input?)` | `catalogue` | The bus. See [The capability bus](/docs/developers/apps/capabilities).               |
+| `ctx.readers.register(format, read)`                                                | `readers`   | A reader for a format declared in `contributes.formats`: `(bytes, name) => text`.    |
 
-A schedule draft has `id`, `title`, `prompt`, either a cron `spec` or one ISO time in `once`, and `session` (`new`, `named` or `here`), `catchUp` (`skip` or `once`) and `notify` (`all`, `failures` or `none`). There are no defaults for the last three.
+## A tool's run
 
-## Models, apps and formats
-
-| Member                                           | Needs     | What it does                                                            |
-| ------------------------------------------------ | --------- | ----------------------------------------------------------------------- |
-| `ctx.inference.run(slot, request)`               |           | Runs one of the app's [inference slots](/docs/developers/apps/models).  |
-| `ctx.models.for(app)`                            |           | The chat models an app can run on, and its default.                     |
-| `ctx.apps.list()`                                |           | The enabled apps: `{ id, name, icon, sessions, projects, agent }`.      |
-| `ctx.extensions()`                               |           | The blocks other apps address to this app with `extends`.               |
-| `ctx.connectors.onChange(fn)`                    |           | Calls `fn` with a connector's ID when one attached to the app changes.  |
-| `ctx.readers.register(id, read)`                 | `readers` | Reads a file format declared in `formats`, for every app's `read` tool. |
-| `ctx.sandbox.exec(argv, options)`, `wait(runId)` | `exec`    | Runs a program in the sandbox and waits for `{ exitCode, output }`.     |
-
-## A tool's run context
-
-`execute(args, run)` receives `run.sessionId`, `run.callId`, `run.signal`, `run.progress(text)`, `run.file(bytes, ext)` and `run.artifact(path)`. See [Build useful tools](/docs/developers/apps/tools#use-the-run-context).
+`(input, run)` receives `run.callId`, `run.context`, `run.signal` and `run.progress(text)`. `run.context` is `{ principal, origin, chain, session?, turn?, call? }`: who is calling, from where, and through whom. See [Build useful tools](/docs/developers/apps/tools#write-the-body).

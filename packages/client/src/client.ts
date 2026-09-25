@@ -1,0 +1,768 @@
+/**
+ * The typed client of the session API: one method per route, and an event
+ * iterator with the resync rule built in. A client is one attachment's
+ * view of the daemon; registering the attachment is `register`, which the
+ * desktop's main process and the CLI call with the bootstrap token.
+ */
+import type {
+  AccountDirectory,
+  AccountState,
+  AppCards,
+  AppEnvironment,
+  AppLeftover,
+  AppRecord,
+  Ask,
+  AskAnswer,
+  Asset,
+  AttachedHello,
+  AuthorityEntry,
+  Budget,
+  CapabilityEntry,
+  ConnectorConfig,
+  ConnectorInfo,
+  Content,
+  FsListing,
+  FsRead,
+  CompletionDelta,
+  CompletionRequest,
+  Entry,
+  Grant,
+  HarnessView,
+  Hello,
+  Job,
+  JobInput,
+  JobKind,
+  LevelState,
+  MarketListing,
+  MarketRefresh,
+  ModelCatalog,
+  ModelKind,
+  ModelsAnswer,
+  NewProvider,
+  PermissionLevel,
+  PlatformEvent,
+  PrincipalRef,
+  ProviderPatch,
+  ProviderSummary,
+  ProjectRecord,
+  MemoryState,
+  ReaderClaim,
+  SkillIndex,
+  Right,
+  Roles,
+  Session,
+  SessionEvent,
+  SessionRoot,
+  SurfaceAttachment,
+  SurfaceResult,
+  TerminalFrame,
+  TerminalSnapshot,
+  UserPart,
+  ViewSize,
+  VcsDiff,
+  VcsDiffQuery,
+  VcsRefs,
+  VcsRepo,
+} from '@hearthscale/contract';
+import { checkAnswer, httpTransport, sseFrames, type Transport } from './transport.ts';
+
+/** How long a dropped stream waits before it dials again, at most. */
+const RECONNECT_MAX_MS = 30_000;
+
+/** What a started sign-in answers. */
+export type ConnectorLogin =
+  | { kind: 'loopback'; loginId: string; authorizationUrl: string }
+  | { kind: 'device'; loginId: string; userCode: string; verificationUri: string };
+
+export interface SessionPatch {
+  title?: string;
+  model?: string | null;
+  project?: string | null;
+  pinned?: boolean;
+  archived?: boolean;
+  rank?: number;
+}
+
+export interface Client {
+  hello(): Promise<AttachedHello>;
+  detach(id: string): Promise<void>;
+  /** The executor's answer to a surface command it was sent. */
+  answerCommand(id: string, result: Omit<SurfaceResult, 'id'>): Promise<void>;
+  authority(after?: number): Promise<AuthorityEntry[]>;
+  shutdown(): Promise<void>;
+  sessions: {
+    create(body: {
+      app: string;
+      /** One of the app's named agents; the default when absent. */
+      agent?: string;
+      /** The project the session is filed in from the start. */
+      project?: string;
+      title?: string;
+      message?: { parts: UserPart[] };
+      /** Narrows the manifest's budget for this session. */
+      budget?: Budget;
+    }): Promise<Session>;
+    list(options?: {
+      app?: string;
+      archived?: boolean;
+      spawnedBy?: string | null;
+    }): Promise<Session[]>;
+    get(id: string): Promise<Session>;
+    entries(id: string, options?: { path?: 'leaf'; after?: number }): Promise<Entry[]>;
+    post(
+      id: string,
+      event: SessionEvent,
+    ): Promise<{ started?: true; queued?: true; interrupted?: true }>;
+    leaf(
+      id: string,
+      body: { to: string | null; expectedLeaf?: string | null },
+    ): Promise<{ leaf: string | null }>;
+    patch(id: string, body: SessionPatch): Promise<Session>;
+    delete(id: string): Promise<void>;
+    deleteAll(app: string): Promise<number>;
+    /** The prompt as the next turn will send it. */
+    harness(id: string): Promise<HarnessView>;
+    /** Attaches a folder the person picked to the session's roots. */
+    attachRoot(id: string, path: string, mode: SessionRoot['mode']): Promise<Session>;
+    /** Folds the history now; the fold or its failure arrives as an entry. */
+    compact(id: string, focus?: string): Promise<void>;
+    pin(id: string, entry: string, pinned: boolean): Promise<void>;
+    /** A new session that starts with a copy of the path to `leaf`, or
+     *  to the current leaf. */
+    fork(id: string, leaf?: string): Promise<Session>;
+  };
+  projects: {
+    list(app?: string): Promise<ProjectRecord[]>;
+    create(app: string, name: string): Promise<ProjectRecord>;
+    patch(
+      id: string,
+      body: { name?: string; instructions?: string; rank?: number },
+    ): Promise<ProjectRecord>;
+    delete(id: string): Promise<void>;
+  };
+  memory: {
+    get(): Promise<MemoryState>;
+    setEnabled(enabled: boolean): Promise<void>;
+    setUserWide(app: string, on: boolean): Promise<void>;
+    read(app: string, scope: string, name: string): Promise<string>;
+    write(app: string, scope: string, name: string, text: string): Promise<void>;
+    delete(app: string, scope: string, name: string): Promise<void>;
+    undo(app: string, scope: string, name: string): Promise<void>;
+  };
+  skills: {
+    list(): Promise<SkillIndex>;
+  };
+  readers: {
+    list(): Promise<ReaderClaim[]>;
+    promote(app: string, extension: string): Promise<void>;
+    demote(app: string, extension: string): Promise<void>;
+  };
+  connectors: {
+    list(): Promise<ConnectorInfo[]>;
+    /** An http connector by configuration; the secrets ride once. */
+    add(config: ConnectorConfig, secrets?: Record<string, string>): Promise<ConnectorInfo>;
+    /** A stdio connector from a folder that holds a `connector.json`. */
+    addFolder(path: string, secrets?: Record<string, string>): Promise<ConnectorInfo>;
+    remove(id: string): Promise<void>;
+    attach(id: string, app: string): Promise<void>;
+    detach(id: string, app: string): Promise<void>;
+    setToolOn(id: string, name: string, on: boolean): Promise<void>;
+    reconnect(id: string): Promise<void>;
+    /** Raises the card over the tools the server added; the answer names them. */
+    review(id: string): Promise<string[]>;
+    disconnect(id: string): Promise<void>;
+    logout(id: string): Promise<void>;
+    /** Starts a sign-in. With a loopback redirect address the answer is
+     *  the address to open; a server with the device grant answers a code
+     *  and finishes on its own. */
+    login(id: string, redirectUri?: string): Promise<ConnectorLogin>;
+    /** The browser came back to the loopback listener with these query
+     *  fields; the daemon redeems them. */
+    finishLogin(
+      loginId: string,
+      callback: { code?: string; state?: string; iss?: string },
+    ): Promise<void>;
+  };
+  capabilities: {
+    /** The catalogue as one app sees it. */
+    list(app: string): Promise<CapabilityEntry[]>;
+    search(app: string, query: string): Promise<string>;
+    /** A call outside any turn, with the app as the caller. */
+    call(app: string, name: string, input: Record<string, unknown>): Promise<Content[]>;
+  };
+  market: {
+    list(): Promise<MarketListing>;
+    refresh(): Promise<MarketRefresh>;
+    /** Installs a listing, and the recommended ids the person ticked.
+     *  `enable: false` lands a package on its enable card instead of
+     *  enabling it: the accept of an agent's suggestion. */
+    install(id: string, recommends?: string[], enable?: boolean): Promise<void>;
+  };
+  asks: {
+    list(): Promise<Ask[]>;
+    answer(id: string, answer: AskAnswer): Promise<void>;
+  };
+  grants: {
+    list(): Promise<Grant[]>;
+    add(body: {
+      principal: PrincipalRef;
+      right: Right;
+      subject: string;
+      label?: string;
+    }): Promise<Grant>;
+    revoke(grant: Pick<Grant, 'principal' | 'right' | 'subject' | 'session'>): Promise<void>;
+  };
+  levels: {
+    get(): Promise<LevelState>;
+    set(app: string | undefined, level: PermissionLevel | null): Promise<LevelState>;
+  };
+  sandbox: {
+    /** The one elevated step on Windows. */
+    setup(): Promise<{ cancelled: boolean; status: string }>;
+  };
+  assets: {
+    /** Uploads bytes into a session; the answer is the asset. */
+    upload(session: string, name: string, mediaType: string, bytes: Uint8Array): Promise<Asset>;
+    /** The bytes of an asset a reference keeps. */
+    bytes(id: string, signal: AbortSignal): Promise<Uint8Array>;
+    /** The vision model reads a picture of a session again. */
+    describe(id: string, session: string): Promise<void>;
+  };
+  fs: {
+    list(path?: string): Promise<FsListing>;
+    /** The head of a file, for the window of an app; a refusal raises a
+     *  card the retry succeeds after. */
+    read(path: string, app: string): Promise<FsRead>;
+    find(
+      session: string,
+      q: string,
+      limit?: number,
+    ): Promise<{ entries: { path: string; dir: boolean }[]; truncated: boolean }>;
+  };
+  vcs: {
+    repo(path: string, app: string): Promise<VcsRepo | null>;
+    refs(root: string, app: string): Promise<VcsRefs>;
+    diff(query: VcsDiffQuery, app: string): Promise<VcsDiff>;
+  };
+  terminals: {
+    open(body: {
+      id: string;
+      app: string;
+      cwd: string;
+      cols: number;
+      rows: number;
+    }): Promise<TerminalSnapshot>;
+    /** The snapshot, then the output, then the exit; ends when the signal aborts. */
+    stream(id: string, signal: AbortSignal): AsyncIterable<TerminalFrame>;
+    write(id: string, data: string): Promise<void>;
+    resize(id: string, cols: number, rows: number): Promise<void>;
+    close(id: string): Promise<void>;
+  };
+  models: {
+    list(): Promise<ModelsAnswer>;
+    /** This device's library as its Server holds it, every row in every state. */
+    device(): Promise<ModelCatalog>;
+    setRole(kind: ModelKind | 'utility', card: string | null): Promise<Roles>;
+    setAppCard(
+      app: string,
+      kind: ModelKind,
+      card: string | null,
+    ): Promise<Record<string, AppCards>>;
+    /** Starts a download on this device's Server; progress arrives on
+     *  `model.residency` frames. */
+    pull(card: string): Promise<void>;
+    /** One completion: on the card named, else on the app's chat card,
+     *  else on the chat role. */
+    complete(
+      request: CompletionRequest & { model?: string; app?: string },
+      signal: AbortSignal,
+    ): AsyncIterable<CompletionDelta>;
+  };
+  providers: {
+    list(): Promise<ProviderSummary[]>;
+    create(body: NewProvider): Promise<ProviderSummary>;
+    update(id: string, patch: ProviderPatch): Promise<ProviderSummary>;
+    remove(id: string): Promise<void>;
+    check(id: string): Promise<ProviderSummary>;
+  };
+  jobs: {
+    submit(body: { kind: JobKind; input: JobInput; app: string; session?: string }): Promise<Job>;
+    get(id: string): Promise<Job>;
+    cancel(id: string): Promise<Job>;
+  };
+  account: {
+    state(): Promise<AccountState>;
+    link(): Promise<{ linking: string }>;
+    cancelLink(): Promise<void>;
+    unlink(): Promise<void>;
+    directory(): Promise<AccountDirectory>;
+  };
+  apps: {
+    list(): Promise<AppRecord[]>;
+    get(id: string): Promise<AppRecord>;
+    enable(id: string): Promise<AppRecord>;
+    disable(id: string): Promise<AppRecord>;
+    /** Drops every grant of the app; it stays enabled. */
+    revoke(id: string): Promise<void>;
+    remove(id: string): Promise<void>;
+    leftovers(): Promise<AppLeftover[]>;
+    removeLeftover(id: string): Promise<void>;
+    /** Dev-links a built folder; the first link of a path raises a card. */
+    dev(path: string): Promise<AppRecord>;
+    environment(id: string): Promise<AppEnvironment>;
+  };
+  tokens: {
+    /** A realm token for an app's guest, bound to this attachment. */
+    realm(app: string, instance: string): Promise<string>;
+  };
+  views: {
+    /** The view's document, for the host that frames it. */
+    resource(app: string, view: string): Promise<string>;
+    /** Registers a view this window hosts for one tool result of one
+     *  session; the answer is the instance the window names it by. */
+    instance(body: {
+      app: string;
+      view: string;
+      session: string;
+      call: string;
+    }): Promise<{ instance: string; sizes: ViewSize[] }>;
+    /** One of the view's app's offered tools, for a hosted instance;
+     *  `activation` says a click inside the view started it. */
+    call(
+      instance: string,
+      name: string,
+      input: Record<string, unknown>,
+      activation: boolean,
+    ): Promise<{ content: Content[]; isError: boolean }>;
+    /** An asset the owning session references, for a hosted instance:
+     *  its media type and its bytes in base64. */
+    asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;
+  };
+  /**
+   * The event stream from `after`, following the daemon across drops. A
+   * `resync` frame is yielded and the stream reopened from the cursor, so
+   * the consumer re-reads state on it; a durable entry moves the cursor.
+   * The iterator ends only when the signal aborts.
+   */
+  events(after: number, signal: AbortSignal): AsyncIterable<PlatformEvent>;
+}
+
+/** A client over one transport. */
+export function connect(
+  connection: { url: string; token: string } | { transport: Transport },
+): Client {
+  const transport =
+    'transport' in connection
+      ? connection.transport
+      : httpTransport(connection.url, connection.token);
+  const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    const answer = await transport.request(method, path, body);
+    checkAnswer(answer, path);
+    return answer.body as T;
+  };
+  const query = (params: Record<string, string | boolean | number | null | undefined>): string => {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value === undefined) continue;
+      search.set(key, value === null ? '' : String(value));
+    }
+    const text = search.toString();
+    return text ? `?${text}` : '';
+  };
+  return {
+    hello: () => call('GET', '/hello'),
+    detach: async (id) => {
+      await call('DELETE', `/surfaces/${id}`);
+    },
+    answerCommand: async (id, result) => {
+      await call('POST', `/surfaces/commands/${id}`, result);
+    },
+    authority: (after = 0) => call('GET', `/authority?after=${after}`),
+    shutdown: async () => {
+      await call('POST', '/shutdown');
+    },
+    sessions: {
+      create: (body) => call('POST', '/sessions', body),
+      list: (options = {}) =>
+        call(
+          'GET',
+          `/sessions${query({ app: options.app, archived: options.archived, spawnedBy: options.spawnedBy })}`,
+        ),
+      get: (id) => call('GET', `/sessions/${id}`),
+      entries: async (id, options = {}) => {
+        const path = `/sessions/${id}/entries${query({ path: options.path, after: options.after })}`;
+        const answer = await transport.request('GET', path);
+        checkAnswer(answer, path);
+        return answer.text
+          .split('\n')
+          .filter((line) => line.trim())
+          .map((line) => JSON.parse(line) as Entry);
+      },
+      post: (id, event) => call('POST', `/sessions/${id}/events`, event),
+      leaf: (id, body) => call('POST', `/sessions/${id}/leaf`, body),
+      patch: (id, body) => call('PATCH', `/sessions/${id}`, body),
+      delete: async (id) => {
+        await call('DELETE', `/sessions/${id}`);
+      },
+      deleteAll: async (app) =>
+        (await call<{ deleted: number }>('DELETE', `/sessions?app=${encodeURIComponent(app)}`))
+          .deleted,
+      harness: (id) => call('GET', `/sessions/${id}/harness`),
+      attachRoot: (id, path, mode) => call('POST', `/sessions/${id}/roots`, { path, mode }),
+      compact: async (id, focus) => {
+        await call('POST', `/sessions/${id}/compact`, focus ? { focus } : {});
+      },
+      pin: async (id, entry, pinned) => {
+        await call('POST', `/sessions/${id}/pin`, { entry, pinned });
+      },
+      fork: (id, leaf) => call('POST', `/sessions/${id}/fork`, leaf ? { leaf } : {}),
+    },
+    projects: {
+      list: (app) => call('GET', `/projects${query({ app })}`),
+      create: (app, name) => call('POST', '/projects', { app, name }),
+      patch: (id, body) => call('PATCH', `/projects/${id}`, body),
+      delete: async (id) => {
+        await call('DELETE', `/projects/${id}`);
+      },
+    },
+    memory: {
+      get: () => call('GET', '/memory'),
+      setEnabled: async (enabled) => {
+        await call('PUT', '/memory', { enabled });
+      },
+      setUserWide: async (app, on) => {
+        await call('PUT', '/memory', { userWide: { app, on } });
+      },
+      read: async (app, scope, name) =>
+        (await call<{ text: string }>('GET', `/memory/${app}/${scope}/file${query({ name })}`))
+          .text,
+      write: async (app, scope, name, text) => {
+        await call('PUT', `/memory/${app}/${scope}/file`, { name, text });
+      },
+      delete: async (app, scope, name) => {
+        await call('DELETE', `/memory/${app}/${scope}/file${query({ name })}`);
+      },
+      undo: async (app, scope, name) => {
+        await call('POST', `/memory/${app}/${scope}/undo`, { name });
+      },
+    },
+    skills: {
+      list: () => call('GET', '/skills'),
+    },
+    readers: {
+      list: () => call('GET', '/readers'),
+      promote: async (app, extension) => {
+        await call('POST', '/readers/promote', { app, extension });
+      },
+      demote: async (app, extension) => {
+        await call('POST', '/readers/demote', { app, extension });
+      },
+    },
+    connectors: {
+      list: () => call('GET', '/connectors'),
+      add: (config, secrets) =>
+        call('POST', '/connectors', { config, ...(secrets && { secrets }) }),
+      addFolder: (path, secrets) =>
+        call('POST', '/connectors/folder', { path, ...(secrets && { secrets }) }),
+      remove: async (id) => {
+        await call('DELETE', `/connectors/${id}`);
+      },
+      attach: async (id, app) => {
+        await call('POST', `/connectors/${id}/attach`, { app });
+      },
+      detach: async (id, app) => {
+        await call('POST', `/connectors/${id}/detach`, { app });
+      },
+      setToolOn: async (id, name, on) => {
+        await call('POST', `/connectors/${id}/tools/${encodeURIComponent(name)}`, { on });
+      },
+      reconnect: async (id) => {
+        await call('POST', `/connectors/${id}/reconnect`);
+      },
+      review: async (id) =>
+        (await call<{ pending: string[] }>('POST', `/connectors/${id}/review`)).pending,
+      disconnect: async (id) => {
+        await call('POST', `/connectors/${id}/disconnect`);
+      },
+      logout: async (id) => {
+        await call('POST', `/connectors/${id}/logout`);
+      },
+      login: (id, redirectUri) =>
+        call('POST', `/connectors/${id}/login`, redirectUri ? { redirectUri } : {}),
+      finishLogin: async (loginId, callback) => {
+        await call('POST', `/connectors/login/${loginId}/callback`, callback);
+      },
+    },
+    capabilities: {
+      list: (app) => call('GET', `/capabilities${query({ app })}`),
+      search: async (app, q) =>
+        (await call<{ answer: string }>('GET', `/capabilities${query({ app, q })}`)).answer,
+      call: async (app, name, input) =>
+        (
+          await call<{ content: Content[] }>('POST', `/capabilities/${app}/${name}/call`, {
+            input,
+          })
+        ).content,
+    },
+    market: {
+      list: () => call('GET', '/market'),
+      refresh: () => call('POST', '/market/refresh'),
+      install: async (id, recommends, enable) => {
+        await call('POST', `/market/install/${id}`, {
+          ...(recommends && { recommends }),
+          ...(enable === false && { enable }),
+        });
+      },
+    },
+    asks: {
+      list: () => call('GET', '/asks'),
+      answer: async (id, answer) => {
+        await call('POST', `/asks/${id}`, answer);
+      },
+    },
+    grants: {
+      list: () => call('GET', '/grants'),
+      add: (body) => call('POST', '/grants', body),
+      revoke: async (grant) => {
+        await call('POST', '/grants/revoke', grant);
+      },
+    },
+    levels: {
+      get: () => call('GET', '/levels'),
+      set: (app, level) => call('PUT', '/levels', { ...(app && { app }), level }),
+    },
+    sandbox: {
+      setup: () => call('POST', '/sandbox/setup'),
+    },
+    assets: {
+      upload: async (session, name, mediaType, bytes) => {
+        const path = `/assets${query({ session, name })}`;
+        const answer = await transport.upload(path, bytes, mediaType);
+        checkAnswer(answer, path);
+        return answer.body as Asset;
+      },
+      bytes: async (id, signal) => {
+        const body = await transport.stream('GET', `/assets/${id}`, undefined, signal);
+        const chunks: Uint8Array[] = [];
+        const reader = body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+        }
+        const out = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+        let at = 0;
+        for (const chunk of chunks) {
+          out.set(chunk, at);
+          at += chunk.byteLength;
+        }
+        return out;
+      },
+      describe: async (id, session) => {
+        await call('POST', `/assets/${id}/describe`, { session });
+      },
+    },
+    fs: {
+      list: (path) => call('GET', `/fs/list${query({ path })}`),
+      read: (path, app) => call('GET', `/fs/read${query({ path, app })}`),
+      find: (session, q, limit) => call('GET', `/fs/find${query({ session, q, limit })}`),
+    },
+    vcs: {
+      repo: async (path, app) => {
+        const answer = await transport.request('GET', `/vcs/repo${query({ path, app })}`);
+        if (answer.status === 404) return null;
+        checkAnswer(answer, '/vcs/repo');
+        return answer.body as VcsRepo;
+      },
+      refs: (root, app) => call('GET', `/vcs/refs${query({ root, app })}`),
+      diff: (q, app) => {
+        const search = new URLSearchParams({ root: q.root, scope: q.scope, app });
+        if (q.base) search.set('base', q.base);
+        for (const path of q.paths ?? []) search.append('paths', path);
+        return call('GET', `/vcs/diff?${search.toString()}`);
+      },
+    },
+    terminals: {
+      open: (body) => call('POST', '/terminals', body),
+      stream: async function* (id, signal) {
+        const body = await transport.stream('GET', `/terminals/${id}/stream`, undefined, signal);
+        yield* sseFrames<TerminalFrame>(body, signal);
+      },
+      write: async (id, data) => {
+        await call('POST', `/terminals/${id}/write`, { data });
+      },
+      resize: async (id, cols, rows) => {
+        await call('POST', `/terminals/${id}/resize`, { cols, rows });
+      },
+      close: async (id) => {
+        await call('DELETE', `/terminals/${id}`);
+      },
+    },
+    models: {
+      list: () => call('GET', '/models'),
+      device: () => call('GET', '/models/device'),
+      setRole: (kind, card) => call('PUT', `/models/roles/${kind}`, { card }),
+      setAppCard: (app, kind, card) => call('PUT', `/models/apps/${app}/${kind}`, { card }),
+      pull: async (card) => {
+        await call('POST', '/models/pull', { card });
+      },
+      complete: async function* (request, signal) {
+        const body = await transport.stream('POST', '/models/complete', request, signal);
+        yield* sseFrames<CompletionDelta>(body, signal);
+      },
+    },
+    providers: {
+      list: () => call('GET', '/models/providers'),
+      create: (body) => call('POST', '/models/providers', body),
+      update: (id, patch) => call('PATCH', `/models/providers/${id}`, patch),
+      remove: async (id) => {
+        await call('DELETE', `/models/providers/${id}`);
+      },
+      check: (id) => call('POST', `/models/providers/${id}/check`),
+    },
+    jobs: {
+      submit: (body) => call('POST', '/models/jobs', body),
+      get: (id) => call('GET', `/models/jobs/${id}`),
+      cancel: (id) => call('POST', `/models/jobs/${id}/cancel`),
+    },
+    account: {
+      state: () => call('GET', '/account'),
+      link: () => call('POST', '/account/link'),
+      cancelLink: async () => {
+        await call('DELETE', '/account/link');
+      },
+      unlink: async () => {
+        await call('POST', '/account/unlink');
+      },
+      directory: () => call('GET', '/account/directory'),
+    },
+    apps: {
+      list: () => call('GET', '/apps'),
+      get: (id) => call('GET', `/apps/${id}`),
+      enable: (id) => call('POST', `/apps/${id}/enable`),
+      disable: (id) => call('POST', `/apps/${id}/disable`),
+      revoke: async (id) => {
+        await call('POST', `/apps/${id}/revoke`);
+      },
+      remove: async (id) => {
+        await call('DELETE', `/apps/${id}`);
+      },
+      leftovers: () => call('GET', '/apps/leftover'),
+      removeLeftover: async (id) => {
+        await call('DELETE', `/apps/leftover/${id}`);
+      },
+      dev: (path) => call('POST', '/apps/dev', { path }),
+      environment: (id) => call('GET', `/apps/${id}/environment`),
+    },
+    views: {
+      resource: async (app, view) => {
+        const answer = await transport.request('GET', `/views/${app}/${view}`);
+        checkAnswer(answer, `/views/${app}/${view}`);
+        return answer.text;
+      },
+      instance: (body) => call('POST', '/views/instances', body),
+      call: (instance, name, input, activation) =>
+        call('POST', '/views/calls', { instance, name, input, activation }),
+      asset: (instance, id) => call('GET', `/views/assets/${instance}/${encodeURIComponent(id)}`),
+    },
+    tokens: {
+      realm: async (app, instance) =>
+        (await call<{ token: string }>('POST', '/tokens', { app, instance })).token,
+    },
+    events: (after, signal) => follow(transport, after, signal),
+  };
+}
+
+/** The stream with the resync rule: reopen from the cursor after a drop
+ *  with exponential backoff, move the cursor on every durable entry, and
+ *  hand a `resync` frame to the consumer before reopening. */
+async function* follow(
+  transport: Transport,
+  after: number,
+  signal: AbortSignal,
+): AsyncGenerator<PlatformEvent> {
+  let cursor = after;
+  let attempt = 0;
+  while (!signal.aborted) {
+    try {
+      const body = await transport.stream('GET', `/events?after=${cursor}`, undefined, signal);
+      for await (const event of sseFrames<PlatformEvent>(body, signal)) {
+        attempt = 0;
+        if (event.type === 'entry') cursor = Math.max(cursor, event.entry.seq);
+        yield event;
+        if (event.type === 'resync') break;
+      }
+    } catch {
+      if (signal.aborted) return;
+      attempt += 1;
+    }
+    if (signal.aborted) return;
+    const wait =
+      Math.min(RECONNECT_MAX_MS, 500 * 2 ** Math.min(attempt, 6)) * (0.5 + Math.random());
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, wait);
+      signal.addEventListener(
+        'abort',
+        () => {
+          clearTimeout(timer);
+          resolve();
+        },
+        { once: true },
+      );
+    });
+  }
+}
+
+/** The HMAC-SHA256 of a nonce keyed by the bootstrap token, as hex. */
+async function proofOf(nonce: string, token: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(token),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signature = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(nonce));
+  return Array.from(new Uint8Array(signature))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/** `GET /hello` before any token; a client whose api differs stops here. */
+export async function hello(url: string): Promise<Hello> {
+  const res = await fetch(`${url}/hello`);
+  if (!res.ok) throw new Error(`${url}/hello answered HTTP ${res.status}`);
+  return (await res.json()) as Hello;
+}
+
+/**
+ * Registers one attachment with the bootstrap token after verifying the
+ * daemon's identity: `/hello` must answer the HMAC of the client's nonce,
+ * so a port reused by another process gets nothing.
+ */
+export async function register(
+  url: string,
+  bootstrapToken: string,
+  options: { commands: boolean },
+): Promise<{ surface: SurfaceAttachment; token: string; hello: Hello }> {
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  const res = await fetch(`${url}/hello?nonce=${nonce}`);
+  if (!res.ok) throw new Error(`${url}/hello answered HTTP ${res.status}`);
+  const answer = (await res.json()) as Hello;
+  if (answer.proof !== (await proofOf(nonce, bootstrapToken))) {
+    throw new Error(`the daemon on ${url} did not prove the bootstrap token`);
+  }
+  const registered = await fetch(`${url}/surfaces`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${bootstrapToken}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ commands: options.commands }),
+  });
+  if (!registered.ok)
+    throw new Error(`registering an attachment answered HTTP ${registered.status}`);
+  return {
+    ...((await registered.json()) as { surface: SurfaceAttachment; token: string }),
+    hello: answer,
+  };
+}

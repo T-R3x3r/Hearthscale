@@ -5,10 +5,8 @@
  * anchor throws by name: a link to the index instead would hide the
  * mistake.
  */
-import { isPlugin } from '@hearthscale/contract';
-import type { AppCatalogEntry } from '@hearthscale/contract';
 import map from './map.json';
-import { appOfPage, type CorePageId } from '../settings/corePages.tsx';
+import type { CorePageId } from '../settings/corePages.tsx';
 
 /** A place in the documentation: a page by its slug, and a heading on it. */
 export interface DocsTarget {
@@ -44,16 +42,9 @@ export function marketHelp(): DocsTarget {
 
 /**
  * What the Help button opens over what is on screen: the index with the
- * settings mode closed, a settings page's own documentation otherwise. An
- * app documents itself; a plugin is a connector with a manifest, so it is
- * documented as one. A page id with a detail after it — `connectors/<id>` —
- * carries the same page as its root.
+ * settings mode closed, a settings page's own documentation otherwise.
  */
-export function helpTarget(page: string | null, apps: AppCatalogEntry[]): DocsTarget {
+export function helpTarget(page: string | null): DocsTarget {
   if (page === null) return { slug: 'app', hash: null };
-  const app = appOfPage(page, apps);
-  if (app)
-    return isPlugin(app.manifest) ? docsTarget('connectors', 'plugins') : targetOf(CONCEPTS, 'app');
-  const slash = page.indexOf('/');
-  return docsTarget(slash === -1 ? page : page.slice(0, slash));
+  return docsTarget(page);
 }

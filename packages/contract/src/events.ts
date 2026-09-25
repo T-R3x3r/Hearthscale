@@ -1,0 +1,64 @@
+/**
+ * What `GET /events` carries: every durable entry as it is appended, and
+ * the transient frames that never enter a log.
+ */
+import type { AppState, Entry, Job, SurfaceCommand } from './session.ts';
+
+export type PlatformEvent =
+  | { type: 'entry'; entry: Entry }
+  /** A tab command for the one attachment `to` names: the session's
+   *  executor. */
+  | { type: 'surface.command'; command: SurfaceCommand; to: string }
+  | {
+      type: 'text.delta';
+      session: string;
+      turn: string;
+      partId: string;
+      delta: string;
+      reasoning?: true;
+    }
+  | { type: 'session.changed'; session: string }
+  | { type: 'session.deleted'; id: string }
+  | { type: 'app.changed'; id: string; state: AppState; available: boolean; reason?: string }
+  /** A transient event an app's backend emitted for its realms. */
+  | { type: 'app.event'; app: string; name: string; session?: string; data: unknown }
+  /** An OS notification an app asked for, through the surfaces. */
+  | { type: 'notify'; app: string; title: string; body: string; session?: string }
+  /** A snapshot of a running tool call's output. */
+  | { type: 'run.output'; session: string; callId: string; output: string }
+  | { type: 'grant.changed' }
+  | { type: 'level.changed' }
+  | { type: 'project.changed' }
+  | { type: 'reader.changed' }
+  /** A connector's state, tools or attachments moved; a page re-reads
+   *  `GET /connectors`. */
+  | { type: 'connector.changed'; connector: string }
+  /** How far a catalogue install has got; `error` carries the refusal. */
+  | {
+      type: 'market.install';
+      id: string;
+      phase: 'downloading' | 'verifying' | 'unpacking' | 'installed' | 'failed';
+      error?: string;
+    }
+  /** The catalogue was fetched anew; `GET /market` answers the new one. */
+  | { type: 'market.changed' }
+  /** An agent proposed a Marketplace entry that is not installed: the
+   *  shell draws a chip beside the turn, never a card. */
+  | { type: 'suggestion'; session: string; turn: string; entry: string; name: string }
+  /** A file under a memory root changed, by an agent or the person. */
+  | { type: 'root.changed'; app: string; path: string }
+  /** An ask outside any session opened or closed; a window re-reads
+   *  `GET /asks`. */
+  | { type: 'ask.changed' }
+  | { type: 'provider.changed'; provider: string }
+  /** A job moved: queued, running with its fraction, or ended. */
+  | { type: 'job.progress'; job: Job }
+  | {
+      type: 'model.residency';
+      model: string;
+      state: string;
+      progress?: { receivedBytes: number; totalBytes: number };
+    }
+  /** The stream is behind the writer or overflowed: the client re-reads
+   *  state and opens the stream again from its last `seq`. */
+  | { type: 'resync' };

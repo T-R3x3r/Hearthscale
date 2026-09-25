@@ -1,79 +1,19 @@
 /**
  * The marketplace: one catalogue of four kinds — an app, a plugin, a
- * connector and a theme — the categories a listing may name, the payment
- * kinds it discloses, and the theme manifest with the lint every theme sheet
- * must pass. The api writes the catalogue, the daemon and the client read
- * it, and the packer, the scanner and the client all validate a theme
+ * connector and a theme — and the theme manifest with the lint every theme
+ * sheet must pass. The api writes the catalogue, the daemon and the client
+ * read it, and the packer, the scanner and the client all validate a theme
  * through the one parser and the one lint here.
  */
 
-import { APP_ID_PATTERN, type Schemed } from './app.ts';
-import type { ConnectorConfig } from './platform.ts';
-
-/** What an app or a plugin is for: one to three per listing, from this
- *  list and no other. */
-export const CATEGORIES = {
-  chat: 'Chat and assistants',
-  writing: 'Writing',
-  coding: 'Coding and developer tools',
-  research: 'Research and knowledge',
-  notes: 'Notes and documents',
-  productivity: 'Productivity and tasks',
-  communication: 'Communication',
-  data: 'Data and spreadsheets',
-  finance: 'Finance',
-  design: 'Design and images',
-  audio: 'Audio and music',
-  video: 'Video',
-  games: 'Games',
-  education: 'Education',
-  health: 'Health',
-  lifestyle: 'Lifestyle',
-  automation: 'Automation',
-  utilities: 'Utilities',
-} as const;
-
-export type Category = keyof typeof CATEGORIES;
-
-export const CATEGORY_NAMES = Object.keys(CATEGORIES) as Category[];
-
-/** How many categories one listing may name. */
-const MAX_CATEGORIES = 3;
-
-/** What a listing discloses about money, never a price: nothing is paid,
- *  something behind it is, or the whole of it is. */
-const PAYMENT_KINDS = ['free', 'optional', 'paid'] as const;
-
-export type PaymentKind = (typeof PAYMENT_KINDS)[number];
-
-export const PAYMENT_LABELS: Record<PaymentKind, string> = {
-  free: 'Free',
-  optional: 'Optional payment',
-  paid: 'Paid',
-};
-
-/** Checks a manifest's `categories` and `payment` fields in place; throws
- *  with the reason on the first violation. Both are optional on a
- *  manifest, and a listing requires both. */
-export function checkListingFields(m: Record<string, unknown>): void {
-  if (m.categories !== undefined) {
-    const list = m.categories;
-    if (!Array.isArray(list) || list.length === 0 || list.length > MAX_CATEGORIES) {
-      throw new Error(`"categories" must name one to ${MAX_CATEGORIES} categories`);
-    }
-    for (const c of list) {
-      if (typeof c !== 'string' || !(c in CATEGORIES)) {
-        throw new Error(
-          `"categories" names "${String(c)}", which is not one of ${CATEGORY_NAMES.join(', ')}`,
-        );
-      }
-    }
-    if (new Set(list).size !== list.length) throw new Error('"categories" names one twice');
-  }
-  if (m.payment !== undefined && !PAYMENT_KINDS.includes(m.payment as PaymentKind)) {
-    throw new Error(`"payment" must be one of ${PAYMENT_KINDS.join(', ')}`);
-  }
-}
+import { z } from 'zod';
+import {
+  APP_ID_PATTERN,
+  paymentSchema,
+  type Category,
+  type PaymentKind,
+  type Schemed,
+} from './manifest.ts';
 
 // ---------- The catalogue ----------
 
@@ -127,6 +67,18 @@ export interface MarketPackageEntry extends MarketArtifactBase {
   api: number;
   categories: Category[];
   facts: string[];
+  /** What the package offers other apps, as the scan summarised it. */
+  capabilities?: MarketCapabilities;
+  /** The onboarding offers this entry on a first run; set by an admin. */
+  recommendedAtFirstRun?: true;
+}
+
+/** The capabilities summary of a listing: enough for the catalogue to
+ *  index and suggest, never a schema. */
+export interface MarketCapabilities {
+  tools: { name: string; title: string; summary: string; mutating: boolean; outbound: boolean }[];
+  views: { id: string; title: string }[];
+  skills: number;
 }
 
 /** A theme: a folder of sheets the client installs into its own themes
@@ -137,25 +89,63 @@ export interface MarketThemeEntry extends MarketArtifactBase {
   theme: { shape: boolean; light: boolean; dark: boolean; icons: boolean; font: boolean };
 }
 
-/** A connector: no artifact and no repository behind it, so it carries a
- *  `ConnectorConfig` template instead. `enabled` is not on it — the
- *  Install click is the consent, and nothing is written into
- *  `connectors.json` until then. */
-export interface MarketConnectorEntry {
+/** A connector: an http server by address with its OAuth scope, written
+ *  by an admin, or a stdio server delivered as an artifact from a
+ *  repository's `connectors/<id>/` folder. The Install click is the
+ *  consent; nothing is written until then. A connector is always free. */
+export type MarketConnectorEntry = {
   kind: 'connector';
   id: string;
   name: string;
   description: string;
   homepage: string;
-  config: Omit<ConnectorConfig, 'id' | 'enabled'>;
-  /** Hearthscale's own editorial row: there is no repository behind it and
-   *  no release to date. */
-  source: { publisher: string };
+  icon?: Schemed;
+  source: { publisher: string; repo?: string; verified?: { repo?: string; at: string } };
+  publishedAt: string;
+  updatedAt: string;
   featured?: true;
-}
+  recommendedAtFirstRun?: true;
+} & (
+  | {
+      http: {
+        url: string;
+        headers?: Record<string, string>;
+        scope?: string;
+        clientId?: string;
+      };
+    }
+  | {
+      artifact: {
+        version: string;
+        url: string;
+        sha256: string;
+        bytes: number;
+        license: string;
+        entry: string;
+        endpoints?: string[];
+        env?: string[];
+      };
+    }
+);
 
 /** One row of the catalogue. Ids are global across the four kinds. */
 export type MarketEntry = MarketPackageEntry | MarketThemeEntry | MarketConnectorEntry;
+
+/** What `GET /market` answers. */
+export interface MarketListing {
+  entries: MarketEntry[];
+  fetchedAt: string | null;
+  stale: boolean;
+  /** The ids this machine took from the catalogue. */
+  installed: string[];
+}
+
+/** What `POST /market/refresh` answers: 200 replaced the entries, 304
+ *  confirmed the ones in hand. */
+export interface MarketRefresh {
+  status: 200 | 304;
+  fetchedAt: string;
+}
 
 // ---------- The archive ----------
 
@@ -204,31 +194,31 @@ export const THEME_SHEETS = ['theme.css', 'light.css', 'dark.css'] as const;
 /** The folders a theme may hold beside its sheets. */
 export const THEME_FOLDERS = ['icons', 'fonts'] as const;
 
-export interface ThemeManifest {
+const themeManifestSchema = z.strictObject({
   /** Equals the folder name. */
-  id: string;
-  name: string;
+  id: z.string().regex(APP_ID_PATTERN, 'must be lowercase kebab-case'),
+  name: z.string().min(1),
   /** Semver, shown and never interpreted. */
-  version: string;
-  description: string;
-  author?: string;
-  payment?: PaymentKind;
-}
+  version: z.string().min(1),
+  description: z.string().min(1),
+  author: z.string().min(1).optional(),
+  payment: paymentSchema.optional(),
+});
+
+export type ThemeManifest = z.infer<typeof themeManifestSchema>;
 
 /** Parses and validates a theme's `manifest.json`; throws with the
  *  reason on the first violation. */
 export function parseThemeManifest(value: unknown): ThemeManifest {
-  const m = value as Record<string, unknown>;
-  if (typeof m !== 'object' || m === null) throw new Error('manifest.json is not an object');
-  for (const field of ['id', 'name', 'version', 'description'] as const) {
-    if (typeof m[field] !== 'string' || !m[field]) throw new Error(`"${field}" must be a string`);
+  const result = themeManifestSchema.safeParse(value);
+  if (!result.success) {
+    const words = result.error.issues.map((issue) => {
+      const path = issue.path.map(String).join('.');
+      return path ? `"${path}" ${issue.message}` : issue.message;
+    });
+    throw new Error(`manifest.json: ${words.join('; ')}`);
   }
-  if (!APP_ID_PATTERN.test(m.id as string)) throw new Error('"id" must be lowercase kebab-case');
-  if (m.author !== undefined && typeof m.author !== 'string') {
-    throw new Error('"author" must be a string');
-  }
-  checkListingFields({ payment: m.payment });
-  return m as unknown as ThemeManifest;
+  return result.data;
 }
 
 /** What a sheet may never contain: a reach off the machine, a declaration

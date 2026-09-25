@@ -7,11 +7,15 @@
  *     pnpm exec tsx apps/landing/scripts/seed-demo.ts
  *
  * Needs the desktop running with Ash installed and a local model ready.
+ * The daemon is found the way the CLI finds it: the discovery file in the
+ * platform's data root names its port, and the keychain holds the
+ * bootstrap token this script registers one attachment with.
  */
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { KeychainSecretStore } from '../../../packages/platform/src/secrets.ts';
-import { platformDataRoot } from '../../../packages/platform/src/paths.ts';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { Entry } from '@napi-rs/keyring';
+import { connect, hello, register } from '@hearthscale/client';
 
 const APP = 'ash';
 
@@ -47,58 +51,84 @@ const SESSIONS: { title: string; prompt: string }[] = [
   },
 ];
 
-const root = platformDataRoot();
-const { port } = JSON.parse(readFileSync(join(root, 'hearthp.json'), 'utf8')) as { port: number };
-const token = await new KeychainSecretStore(root).get('token');
-if (!token) throw new Error('no platform token in the keychain');
-const base = `http://127.0.0.1:${port}`;
-
-async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(base + path, {
-    method,
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${method} ${path} -> ${res.status} ${await res.text()}`);
-  return (await res.json()) as T;
-}
-
-interface Summary {
-  id: string;
-  app: string;
-  title: string | null;
-  archived: boolean;
-}
-
-/** Resolves once the model has answered the turn just sent. */
-async function answered(id: string): Promise<void> {
-  const deadline = Date.now() + 5 * 60_000;
-  while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 2000));
-    const res = await fetch(`${base}/session/${id}/entries`, {
-      headers: { authorization: `Bearer ${token}` },
-    });
-    const lines = (await res.text()).split('\n').filter(Boolean);
-    const types = lines.map((line) => (JSON.parse(line) as { type: string }).type);
-    if (types.lastIndexOf('assistant') > types.lastIndexOf('user')) return;
+/** The platform's data root, as the daemon chooses it. */
+function dataRoot(): string {
+  if (process.env.HEARTHSCALE_DATA_ROOT) return resolve(process.env.HEARTHSCALE_DATA_ROOT);
+  switch (process.platform) {
+    case 'win32':
+      return join(process.env.LOCALAPPDATA!, 'Hearthscale', 'platform');
+    case 'darwin':
+      return join(homedir(), 'Library', 'Application Support', 'Hearthscale', 'platform');
+    default:
+      return join(
+        process.env.XDG_DATA_HOME ?? join(homedir(), '.local', 'share'),
+        'hearthscale',
+        'platform',
+      );
   }
-  throw new Error(`session ${id}: no answer within five minutes`);
 }
 
-const before = await api<Summary[]>('GET', '/session');
-for (const s of before.filter((s) => s.app === APP && !s.archived)) {
-  await api('PATCH', `/session/${s.id}`, { archived: true });
-  console.log(`archived  ${s.title ?? s.id}`);
+const root = dataRoot();
+const discovery = JSON.parse(readFileSync(join(root, 'hearthp.json'), 'utf8')) as {
+  port: number;
+  instanceId: string;
+};
+const url = `http://127.0.0.1:${discovery.port}`;
+if ((await hello(url)).instanceId !== discovery.instanceId) {
+  throw new Error(`${url} is not the daemon the discovery file names`);
+}
+const bootstrap = new Entry(`hearthscale-platform (${root})`, 'bootstrap').getPassword();
+if (!bootstrap) throw new Error(`the keychain holds no bootstrap token for ${root}`);
+const registered = await register(url, bootstrap, { commands: false });
+const client = connect({ url, token: registered.token });
+
+// The stream keeps the attachment alive for the whole seed and carries
+// the turns' ends.
+const stream = new AbortController();
+const finished = new Map<string, () => void>();
+const since = (await client.hello()).seq;
+void (async () => {
+  for await (const event of client.events(since, stream.signal)) {
+    if (event.type === 'entry' && event.entry.type === 'turn.finished') {
+      finished.get(event.entry.session)?.();
+    }
+  }
+})().catch(() => undefined);
+
+/** Resolves once the turn just sent in a session has finished. */
+function answered(id: string): Promise<void> {
+  return new Promise((done, fail) => {
+    const timer = setTimeout(
+      () => fail(new Error(`session ${id}: no answer within five minutes`)),
+      5 * 60_000,
+    );
+    finished.set(id, () => {
+      clearTimeout(timer);
+      finished.delete(id);
+      done();
+    });
+  });
 }
 
-const ids: string[] = [];
-for (const spec of [...SESSIONS].reverse()) {
-  const { id } = await api<Summary>('POST', '/session', { app: APP });
-  await api('POST', `/session/${id}/message`, { text: spec.prompt });
-  process.stdout.write(`answering ${spec.title} …`);
-  await answered(id);
-  await api('PATCH', `/session/${id}`, { title: spec.title, rank: Date.now() });
-  console.log(' done');
-  ids.push(id);
+try {
+  for (const s of await client.sessions.list({ app: APP })) {
+    await client.sessions.patch(s.id, { archived: true });
+    console.log(`archived  ${s.title}`);
+  }
+  let seeded = 0;
+  for (const spec of [...SESSIONS].reverse()) {
+    const session = await client.sessions.create({
+      app: APP,
+      title: spec.title,
+      message: { parts: [{ kind: 'text', text: spec.prompt }] },
+    });
+    process.stdout.write(`answering ${spec.title} …`);
+    await answered(session.id);
+    console.log(' done');
+    seeded += 1;
+  }
+  console.log(`${seeded} sessions seeded`);
+} finally {
+  stream.abort();
+  await client.detach(registered.surface.id).catch(() => undefined);
 }
-console.log(`${ids.length} sessions seeded`);

@@ -1,0 +1,250 @@
+/**
+ * The model routes: the merged catalogue with its roles and app cards,
+ * this device's library, the role per kind and the card per app and
+ * kind, a download, the provider records and their four writes, one
+ * streaming completion answered as SSE frames, and the jobs. A realm
+ * reads its own app's choices and completes on its own app's card; a
+ * surface reaches everything.
+ */
+import { Hono } from 'hono';
+import { streamSSE } from 'hono/streaming';
+import {
+  MODEL_KINDS,
+  type CompletionRequest,
+  type JobInput,
+  type JobKind,
+  type ModelKind,
+  type NewProvider,
+  type ProviderPatch,
+} from '@hearthscale/contract';
+import { Refusal, ownApp, scoped, type Caller, type Variables } from '../authority/principals.ts';
+import type { Jobs } from '../models/jobs.ts';
+import { send } from '../models/openai.ts';
+import type { ModelRegistry } from '../models/registry.ts';
+import type { SessionStore } from '../session/store/store.ts';
+
+const ROLE_KINDS = new Set<string>([...MODEL_KINDS, 'utility']);
+const KINDS = new Set<string>(MODEL_KINDS);
+const JOB_KINDS = new Set<string>(MODEL_KINDS.filter((k) => k !== 'chat'));
+
+export interface ModelRoutesOptions {
+  models: ModelRegistry;
+  jobs: Jobs;
+  store: SessionStore;
+}
+
+/** The completion body a caller sent, checked. */
+function completionOf(body: Partial<CompletionRequest>): CompletionRequest {
+  if (!Array.isArray(body.messages) || body.messages.length === 0)
+    throw new Refusal('invalid', 'messages is required');
+  if (body.format !== undefined) {
+    if (!body.format || typeof body.format !== 'object' || typeof body.format.schema !== 'object')
+      throw new Refusal('invalid', 'format names a schema');
+  }
+  return {
+    messages: body.messages,
+    ...(body.tools && { tools: body.tools }),
+    ...(body.format && { format: body.format }),
+    ...(body.sampling && { sampling: body.sampling }),
+    ...(body.reasoning && { reasoning: body.reasoning }),
+  };
+}
+
+/** Relays one answer of the Server's plane as it came. */
+async function relayed(res: Response) {
+  return new Response(res.body, {
+    status: res.status,
+    headers: { 'content-type': res.headers.get('content-type') ?? 'application/json' },
+  });
+}
+
+export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Variables }> {
+  const { models, jobs, store } = options;
+  const app = new Hono<{ Variables: Variables }>();
+
+  /** The app a job or a completion runs for: a realm's own app, or the
+   *  app a surface names in its body. */
+  const appOf = (caller: Caller, stated: unknown): string | null => {
+    if (caller.scope === 'realm') return caller.realm!.app;
+    return typeof stated === 'string' && stated ? stated : null;
+  };
+
+  app.get('/', scoped('surface', 'realm'), (c) => {
+    const caller = c.get('caller');
+    const answer = models.models();
+    if (caller.scope === 'realm') {
+      const own = caller.realm!.app;
+      answer.apps = own in answer.apps ? { [own]: answer.apps[own]! } : {};
+    }
+    return c.json(answer);
+  });
+
+  // This device's library as the Server itself holds it: every row in
+  // every state, and the tier this machine's memory earns.
+  app.get('/device', scoped('surface'), async (c) => {
+    const res = await send(models.local(), '/control/models', { signal: c.req.raw.signal });
+    return relayed(res);
+  });
+
+  app.put('/roles/:kind', scoped('surface'), async (c) => {
+    const kind = c.req.param('kind');
+    if (!ROLE_KINDS.has(kind)) throw new Refusal('invalid', `no role "${kind}"`);
+    const body = (await c.req.json().catch(() => ({}))) as { card?: unknown };
+    if (body.card !== null && typeof body.card !== 'string')
+      throw new Refusal('invalid', 'card is an id or null');
+    const refusal = await models.setRole(kind as ModelKind | 'utility', body.card);
+    if (refusal) throw new Refusal('invalid', refusal);
+    return c.json(models.models().roles);
+  });
+
+  app.put('/apps/:app/:kind', scoped('surface'), async (c) => {
+    const kind = c.req.param('kind');
+    if (!KINDS.has(kind)) throw new Refusal('invalid', `no kind "${kind}"`);
+    const body = (await c.req.json().catch(() => ({}))) as { card?: unknown };
+    if (body.card !== null && typeof body.card !== 'string')
+      throw new Refusal('invalid', 'card is an id or null');
+    const refusal = await models.setAppCard(c.req.param('app'), kind as ModelKind, body.card);
+    if (refusal) throw new Refusal('invalid', refusal);
+    return c.json(models.models().apps);
+  });
+
+  // A download is the person's own act on a surface that holds full
+  // authority; progress arrives on the `model.residency` frame.
+  app.post('/pull', scoped('surface'), async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { card?: unknown };
+    if (typeof body.card !== 'string' || !body.card)
+      throw new Refusal('invalid', 'card is required');
+    const started = await models.pull(body.card);
+    if (typeof started === 'string') throw new Refusal('refused', started);
+    return relayed(started);
+  });
+
+  // One completion on the app's chosen chat card or the chat role; a
+  // surface may name the card outright.
+  app.post('/complete', scoped('surface', 'realm'), async (c) => {
+    const caller = c.get('caller');
+    const body = (await c.req.json().catch(() => ({}))) as Partial<CompletionRequest> & {
+      model?: unknown;
+      app?: unknown;
+    };
+    const request = completionOf(body);
+    const forApp = appOf(caller, body.app);
+    let card;
+    if (caller.scope === 'surface' && typeof body.model === 'string') {
+      card = models.usableChat(body.model);
+      if (typeof card === 'string')
+        throw new Refusal('unavailable', `${body.model} cannot run: ${card}`);
+    } else if (forApp) {
+      card = models.chatCardFor(forApp);
+      if (typeof card === 'string') throw new Refusal('unavailable', card);
+    } else {
+      const role = models.models().roles.chat;
+      if (!role)
+        throw new Refusal(
+          'unavailable',
+          'no chat role is set; run `hearthscale model role chat <card>`',
+        );
+      card = models.usableChat(role);
+      if (typeof card === 'string') throw new Refusal('unavailable', `${role} cannot run: ${card}`);
+    }
+    const chosen = card;
+    const controller = new AbortController();
+    return streamSSE(c, async (stream) => {
+      stream.onAbort(() => controller.abort());
+      try {
+        for await (const delta of models.complete(chosen, request, controller.signal)) {
+          await stream.writeSSE({ data: JSON.stringify(delta) });
+        }
+      } catch (e) {
+        await stream.writeSSE({
+          data: JSON.stringify({
+            done: true,
+            stop: 'error',
+            error: e instanceof Error ? e.message : String(e),
+          }),
+        });
+      }
+    });
+  });
+
+  // ---- Providers ---------------------------------------------------------
+
+  app.get('/providers', scoped('surface'), async (c) => {
+    await models.discover();
+    return c.json(models.statuses());
+  });
+
+  app.post('/providers', scoped('surface'), async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as NewProvider;
+    const made = await models.create(body);
+    if (typeof made === 'string') throw new Refusal('invalid', made);
+    return c.json(made, body.remote ? 202 : 201);
+  });
+
+  app.patch('/providers/:id', scoped('surface'), async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as ProviderPatch;
+    const edited = await models.update(c.req.param('id'), body);
+    if (typeof edited === 'string') throw new Refusal('invalid', edited);
+    return c.json(edited);
+  });
+
+  app.delete('/providers/:id', scoped('surface'), async (c) => {
+    const refusal = await models.remove(c.req.param('id'));
+    if (refusal) throw new Refusal('invalid', refusal);
+    return c.json({ removed: c.req.param('id') });
+  });
+
+  app.post('/providers/:id/check', scoped('surface'), async (c) => {
+    const found = await models.check(c.req.param('id'));
+    if (!found) throw new Refusal('not-found', `no provider "${c.req.param('id')}"`);
+    return c.json(found);
+  });
+
+  // ---- Jobs --------------------------------------------------------------
+
+  app.post('/jobs', scoped('surface', 'realm'), async (c) => {
+    const caller = c.get('caller');
+    const body = (await c.req.json().catch(() => ({}))) as {
+      kind?: unknown;
+      input?: unknown;
+      app?: unknown;
+      session?: unknown;
+    };
+    if (typeof body.kind !== 'string' || !JOB_KINDS.has(body.kind))
+      throw new Refusal('invalid', `kind is one of ${[...JOB_KINDS].join(', ')}`);
+    if (!body.input || typeof body.input !== 'object')
+      throw new Refusal('invalid', 'input is an object');
+    const forApp = appOf(caller, body.app);
+    if (!forApp) throw new Refusal('invalid', 'app is required');
+    let session: string | undefined;
+    if (typeof body.session === 'string' && body.session) {
+      const summary = store.summary(body.session);
+      if (!summary) throw new Refusal('not-found', 'no such session');
+      ownApp(caller, summary.app);
+      session = body.session;
+    }
+    const card = models.cardFor(forApp, body.kind as ModelKind);
+    if (typeof card === 'string') throw new Refusal('unavailable', card);
+    const job = jobs.submit(body.kind as JobKind, body.input as JobInput, card, {
+      app: forApp,
+      ...(session && { session }),
+    });
+    return c.json(job, 202);
+  });
+
+  app.get('/jobs/:id', scoped('surface', 'realm'), (c) => {
+    const job = jobs.get(c.req.param('id'));
+    if (!job) throw new Refusal('not-found', 'no such job');
+    ownApp(c.get('caller'), job.app);
+    return c.json(job);
+  });
+
+  app.post('/jobs/:id/cancel', scoped('surface', 'realm'), (c) => {
+    const job = jobs.get(c.req.param('id'));
+    if (!job) throw new Refusal('not-found', 'no such job');
+    ownApp(c.get('caller'), job.app);
+    return c.json(jobs.cancel(job.id));
+  });
+
+  return app;
+}

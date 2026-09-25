@@ -356,9 +356,7 @@ export function Publishing() {
                   setOpen(e.id);
                 }}
               >
-                {listed && 'icon' in listed && (
-                  <SchemedImage src={listed.icon} alt="" width={36} height={36} />
-                )}
+                {listed?.icon && <SchemedImage src={listed.icon} alt="" width={36} height={36} />}
                 <span className="site-publishing-row-text">
                   <strong>{listed?.name ?? e.id}</strong>
                   <span>

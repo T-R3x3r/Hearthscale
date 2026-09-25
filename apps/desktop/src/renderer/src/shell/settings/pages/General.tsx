@@ -1,6 +1,37 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import type { AppEnvironment, AppRecord } from '@hearthscale/contract';
 import { InfoRow, SettingsButton, SettingsSection, ToggleRow } from '@hearthscale/ui';
+import { client } from '../../../platform.ts';
+import { PlatformEvents } from '../../../events.ts';
 import { useUpdates } from '../../updates.tsx';
+
+/** The apps whose backend runs from boot with no window, and their hosts. */
+function useServices(): { app: AppRecord; environment: AppEnvironment | null }[] {
+  const subscribe = useContext(PlatformEvents);
+  const [services, setServices] = useState<
+    { app: AppRecord; environment: AppEnvironment | null }[]
+  >([]);
+  useEffect(() => {
+    const load = async () => {
+      const apps = (await client.apps.list()).filter(
+        (a) => a.state === 'enabled' && a.manifest.environment?.lifetime === 'service',
+      );
+      setServices(
+        await Promise.all(
+          apps.map(async (app) => ({
+            app,
+            environment: await client.apps.environment(app.id).catch(() => null),
+          })),
+        ),
+      );
+    };
+    void load().catch(() => {});
+    return subscribe((event) => {
+      if (event.type === 'app.changed') void load().catch(() => {});
+    });
+  }, [subscribe]);
+  return services;
+}
 
 /** The release the version text opens: the notes are the body the release
  *  carries, and the client draws none of its own. */
@@ -29,7 +60,8 @@ function ReleaseLink({ version }: { version: string }) {
 }
 
 /** Startup preferences and the desktop client's update controls. */
-export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void }) {
+export function GeneralPage() {
+  const services = useServices();
   const [automatic, setAutomatic] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -79,13 +111,6 @@ export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void
           {serverError}
         </p>
       )}
-      <InfoRow
-        id="onboarding"
-        title="Show onboarding"
-        sub="The first-run steps again. Each one reads what this computer already has."
-        value={<SettingsButton label="Show" onClick={onShowOnboarding} />}
-      />
-
       <SettingsSection>Updates</SettingsSection>
       {state && (
         <>
@@ -144,6 +169,25 @@ export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void
         </>
       )}
       {updates.confirm}
+      <SettingsSection>Services</SettingsSection>
+      {services.length === 0 && (
+        <span className="hs-setrow hs-settings-note" data-row="services">
+          No installed app runs as a service.
+        </span>
+      )}
+      {services.map(({ app, environment }, i) => (
+        <InfoRow
+          key={app.id}
+          {...(i === 0 && { id: 'services' })}
+          title={app.manifest.name}
+          sub="Runs from boot with no window and no call."
+          value={
+            environment?.host
+              ? `Running (pid ${environment.host.pid}) since ${new Date(environment.host.since).toLocaleTimeString()}`
+              : 'Not running'
+          }
+        />
+      ))}
     </>
   );
 }

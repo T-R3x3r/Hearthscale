@@ -88,7 +88,7 @@ export function PermissionCard({
           {detail}
         </span>
       )}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         {extra}
         <span style={{ flex: 1 }} />
         <span
