@@ -39,7 +39,8 @@ Removed:
 
 Kept: the model library (47 GB, with Ternary-Bonsai-2-27B) and the runtime
 builds (the PrismML build among them), because a new download costs hours
-and the checks need them; LM Studio and Ollama with their models, which R11
+and the checks need them (9.3 GB of builds); the check harness scripts in `hs-verify`
+(`hs.ps1`, `cap.ps1`, `tour\lib.js`, `tour\step.mjs`, the terminal tools); LM Studio and Ollama with their models, which R11
 checks; the build caches (`hearthscale-target*`, `hearthscale-vite`); the
 local test catalogue.
 
