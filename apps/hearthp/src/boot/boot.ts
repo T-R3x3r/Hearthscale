@@ -11,7 +11,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { IROH_ALPN, PLATFORM_API, type ReviewRecord } from '@hearthscale/contract';
+import { IROH_ALPN, MANIFEST_API, PLATFORM_API, type ReviewRecord } from '@hearthscale/contract';
 import { AppCatalogue } from '../apps/catalogue.ts';
 import { channelHandlers } from '../apps/channel.ts';
 import { HostSupervisor } from '../apps/hosts.ts';
@@ -229,7 +229,9 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
         if (change === 'disabled' || change === 'removed') await turns.endFor(id, 'app_disabled');
         if (change === 'removed') await market.dropInstalled(id);
         await hosts.stop(id, change);
-        if (change === 'removed') provider.forget(id);
+        // A removed or replaced folder is a new folder under the same path,
+        // which the fence stamps afresh at the next start.
+        if (change === 'removed' || change === 'update') provider.forget(id);
         attachments.endRealmsOf(id);
       },
       releaseAssets: (id) => assets.releaseAll({ kind: 'app', id }),
@@ -259,11 +261,20 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       bus,
       windows: () => attachments.list().filter((a) => a.commands).length,
     });
-    const reach = new Reach({ grants, asks, denyRead, workspaceDir: join(dataRoot, 'workspace') });
+    const reach = new Reach({
+      grants,
+      asks,
+      roots,
+      catalogue: apps,
+      denyRead,
+      workspaceDir: join(dataRoot, 'workspace'),
+    });
     const connectors = new ConnectorSupervisor({
       dataRoot,
       secrets,
       asks,
+      levels,
+      review: (app, session, action, signal) => turns.review(app, session, action, signal),
       authority,
       log,
       provider,
@@ -275,7 +286,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     const market: Market = new Market({
       dataRoot,
       seedFile: seedRegistryPath(),
-      api: PLATFORM_API,
+      api: MANIFEST_API,
       devLinked: (id) => apps.isDev(id),
       installedVersion: (id) => apps.record(id)?.manifest.version ?? null,
       adopt: (id, by, enable) => apps.adopt(id, by, enable),
@@ -304,6 +315,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       levels,
       grants,
       emit: (event) => bus.emit(event),
+      review: (app, session, action, signal) => turns.review(app, session, action, signal),
     };
     const ladder: Ladder = new Ladder({
       levels,
@@ -338,16 +350,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       calls,
       instanceId,
     });
-    const surface = new Surface({
-      attachments,
-      bus,
-      store,
-      grants,
-      levels,
-      asks,
-      log,
-      review: (app, session, action, signal) => turns.review(app, session, action, signal),
-    });
+    const surface = new Surface({ attachments, bus, store, log });
     const channel = channelHandlers({
       surface,
       catalogue: apps,

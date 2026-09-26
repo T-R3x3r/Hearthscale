@@ -1,8 +1,8 @@
 /**
- * One card for one ask, over the permission gate: the kind and the tool
- * in the header, what the app wants in a sentence with the path or the
- * command as data, the reason the card was raised, and the options the
- * core computed as its buttons. Renders inside `.hs-shell`.
+ * One card for one ask, over the permission gate: the act in words in the
+ * header, what the app wants in a sentence with the path or the command
+ * as data, the reason the card was raised, and the options the core
+ * computed as its buttons. Renders inside `.hs-shell`.
  */
 import type { Ask, AskAnswer } from '@hearthscale/contract';
 import { PermissionCard } from './PermissionCard.js';
@@ -45,36 +45,24 @@ function Chip({ children }: { children: string }) {
 export function AskCard({ ask, appName, onAnswer }: AskCardProps) {
   const { facts } = ask;
   const tool = facts.tool ?? '';
-  const word = TOOL_WORDS[tool] ?? tool;
+  const act = facts.title ?? TOOL_WORDS[tool] ?? tool;
   const question = ask.kind.startsWith('app:');
   const label =
     ask.kind === 'tool'
-      ? `Permission to ${word}`
+      ? act
       : ask.kind === 'root'
-        ? 'Permission for a folder'
+        ? 'A folder outside its reach'
         : ask.kind === 'sandbox.violation'
           ? 'Outside the sandbox'
-          : ask.kind === 'origin'
-            ? 'Permission for a signed-in site'
-            : question
-              ? `${appName} asks: ${facts.title ?? 'a question'}`
-              : `Permission for ${ask.kind}`;
-  const verb =
-    tool === 'read'
-      ? 'read'
-      : tool === 'write' || tool === 'edit'
-        ? 'change'
-        : tool === 'find' || tool === 'grep'
-          ? 'search'
-          : tool === 'bash'
-            ? 'run a command'
-            : `use ${tool}`;
+          : ask.kind === 'terminal'
+            ? 'Your shell'
+            : ask.kind === 'connector.tools'
+              ? `New tools from ${facts.connector ?? 'a connector'}`
+              : question
+                ? `${appName} asks: ${facts.title ?? 'a question'}`
+                : act || ask.kind;
   const sentence = question ? (
     <>{facts.text}</>
-  ) : ask.kind === 'origin' ? (
-    <>
-      {appName} wants to read <Chip>{facts.origin ?? ''}</Chip>, where you are signed in
-    </>
   ) : ask.kind === 'sandbox.violation' ? (
     <>
       {appName}’s command tried to reach outside its fence:{' '}
@@ -83,25 +71,43 @@ export function AskCard({ ask, appName, onAnswer }: AskCardProps) {
       ))}
       {facts.notPreChecked && 'it ran longer than the fence pre-checks'}
     </>
+  ) : ask.kind === 'terminal' ? (
+    <>
+      {appName} wants to {facts.title?.toLowerCase() ?? 'use your shell'} in{' '}
+      <Chip>{facts.path ?? ''}</Chip>
+    </>
+  ) : ask.kind === 'connector.tools' ? (
+    <>
+      {appName} would get{' '}
+      {(facts.tools ?? []).map((t) => (
+        <Chip key={t.name}>{t.name}</Chip>
+      ))}
+    </>
+  ) : ask.kind === 'root' ? (
+    <>
+      {appName} wants to {act.toLowerCase()} <Chip>{facts.path ?? ''}</Chip>
+    </>
   ) : facts.command !== undefined ? (
     <>{appName} wants to run a command</>
   ) : (
     <>
-      {appName} wants to {verb} {facts.path && <Chip>{facts.path}</Chip>}
+      {appName} wants to use “{act}”{facts.path && <> on </>}
+      {facts.path && <Chip>{facts.path}</Chip>}
     </>
   );
   const detail = [
-    facts.denyRead && 'This folder holds credentials or a browser profile.',
+    facts.label && `The button said: ${facts.label}`,
     facts.unfenced && 'No fence holds this command: it runs with your own access.',
     ask.kind === 'root' && `The folder is outside every folder ${appName} reaches.`,
   ].filter(Boolean);
+  const data = ask.kind === 'sandbox.violation' ? facts.stderr : facts.command;
   const [first, ...rest] = ask.options;
   return (
     <PermissionCard
       label={label}
       detail={
         <>
-          {facts.command !== undefined && (
+          {data !== undefined && (
             <pre
               style={{
                 margin: '0 0 6px',
@@ -114,7 +120,7 @@ export function AskCard({ ask, appName, onAnswer }: AskCardProps) {
                 wordBreak: 'break-all',
               }}
             >
-              {facts.command}
+              {data}
             </pre>
           )}
           {detail.join(' ')}

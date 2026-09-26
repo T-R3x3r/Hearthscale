@@ -8,6 +8,7 @@ import {
   RIGHTS,
   principalWords,
   type Grant,
+  type LevelState,
   type PrincipalRef,
   type Right,
 } from '@hearthscale/contract';
@@ -15,8 +16,10 @@ import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import { LEVEL_LABELS, isPermissionLevel, type LevelStore } from '../authority/levels.ts';
 import { Refusal, scoped, type Variables } from '../authority/principals.ts';
+import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { Asks } from '../consent/asks.ts';
 import { setupWindowsSandbox, type Fence } from '../env/fence.ts';
+import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
 
 export interface AuthorityRoutesOptions {
@@ -26,6 +29,8 @@ export interface AuthorityRoutesOptions {
   authority: AuthorityLog;
   bus: EventBus;
   fence: Fence | null;
+  models: ModelRegistry;
+  catalogue: AppCatalogue;
 }
 
 function checkPrincipal(value: unknown): PrincipalRef {
@@ -35,7 +40,14 @@ function checkPrincipal(value: unknown): PrincipalRef {
 }
 
 export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variables: Variables }> {
-  const { asks, grants, levels, authority, bus } = options;
+  const { asks, grants, levels, authority, bus, models, catalogue } = options;
+
+  /** The levels with Auto's availability: Auto reviews on the utility
+   *  role, so it is unavailable only while no model resolves for it. */
+  const state = (): LevelState => {
+    const utility = models.choose('utility');
+    return { ...levels.get(), ...(typeof utility === 'string' && { autoUnavailable: utility }) };
+  };
   const app = new Hono<{ Variables: Variables }>();
 
   app.get('/grants', scoped('surface', 'realm'), (c) => {
@@ -123,18 +135,26 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
     return c.json({ revoked: true });
   });
 
-  app.get('/levels', (c) => c.json(levels.get()));
+  app.get('/levels', (c) => c.json(state()));
 
   app.put('/levels', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { app?: unknown; level?: unknown };
     if (body.app !== undefined && (typeof body.app !== 'string' || !body.app))
       throw new Refusal('invalid', 'app is a string');
     if (body.level !== null && !isPermissionLevel(body.level))
-      throw new Refusal('invalid', 'level is manual, auto, skip, or null for an app');
+      throw new Refusal('invalid', 'level is manual, auto, skip, bypass, or null for an app');
     const appId = typeof body.app === 'string' ? body.app : undefined;
     const level = body.level as Parameters<LevelStore['set']>[1];
     if (level === null && appId === undefined)
       throw new Refusal('invalid', 'the global level cannot be cleared');
+    if (level === 'bypass' && appId === undefined)
+      throw new Refusal('invalid', 'Bypass all permissions is set for one app only');
+    if (appId !== undefined && level !== null) {
+      const manifest = catalogue.manifest(appId);
+      if (!manifest) throw new Refusal('not-found', `no app "${appId}"`);
+      if (!manifest.agent)
+        throw new Refusal('refused', `${manifest.name} has no agent, so it has no level`);
+    }
     await levels.set(appId, level);
     await authority.append(c.get('caller').principal, {
       type: 'level.set',
@@ -143,7 +163,7 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
       label: level === null ? 'Follow the global level' : LEVEL_LABELS[level],
     });
     bus.emit({ type: 'level.changed' });
-    return c.json(levels.get());
+    return c.json(state());
   });
 
   app.post('/sandbox/setup', async (c) => {

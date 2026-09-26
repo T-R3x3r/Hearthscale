@@ -12,7 +12,7 @@
 import { z } from 'zod';
 
 /** The session API major a manifest must be built against. */
-export const MANIFEST_API = 2;
+export const MANIFEST_API = 3;
 
 /** An app id, a connector id: lowercase kebab-case, never an underscore,
  *  because the model-visible tool name `<id>_<tool>` splits at the first

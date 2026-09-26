@@ -65,6 +65,7 @@ function checkEdits(value: unknown): Edit[] {
 }
 
 export const editTool: CoreTool = {
+  title: 'Edit a file',
   definition: {
     name: 'edit',
     description:

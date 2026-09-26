@@ -39,6 +39,7 @@ export function imageMediaType(path: string): string | null {
 }
 
 export const writeTool: CoreTool = {
+  title: 'Write a file',
   definition: {
     name: 'write',
     description:

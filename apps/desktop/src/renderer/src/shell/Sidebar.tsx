@@ -20,11 +20,13 @@ import {
   MarketGlyph,
   PinGlyph,
   GearGlyph,
+  LevelBypassGlyph,
   PlusGlyph,
   ProjectGlyph,
   SessionStatusGlyph,
   SidebarAction,
   SidebarRowMetrics,
+  Tip,
 } from '@hearthscale/ui';
 
 export interface ShellApp {
@@ -33,6 +35,8 @@ export interface ShellApp {
   logo: ReactNode;
   /** Whether the app files sessions into projects. */
   projects: boolean;
+  /** Whether the app is at Bypass all permissions, which its row warns of. */
+  bypass: boolean;
 }
 
 /** Where a drag lands: the app row un-files nothing and keeps the order,
@@ -751,6 +755,12 @@ export function Sidebar(props: SidebarProps) {
               >
                 <span className="hs-sidebar-mark">{p.logo}</span>
                 {p.name}
+                {p.bypass && (
+                  <span className="hs-tipwrap hs-app-bypass">
+                    <LevelBypassGlyph size={14} />
+                    <Tip title="Bypass all permissions" sub="No sandbox and no checks" />
+                  </span>
+                )}
                 <span style={{ flex: 1 }} />
                 <RowAction tight onClick={() => props.onAppSettings(p.id)}>
                   <span style={{ display: 'grid', placeItems: 'center' }}>

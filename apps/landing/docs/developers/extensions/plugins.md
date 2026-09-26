@@ -16,7 +16,7 @@ Start from the [first app](/docs/developers/start/first-app), in a folder named 
   "id": "greeting-tools",
   "name": "Greeting tools",
   "version": "0.1.0",
-  "api": 2,
+  "api": 3,
   "description": "Greeting tools for other apps.",
   "environment": { "kind": "process" },
   "tools": [

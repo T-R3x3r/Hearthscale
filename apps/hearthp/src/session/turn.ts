@@ -1357,6 +1357,7 @@ export class TurnRunner {
       denyRead: this.options.denyRead,
       app: appId,
       decidedBy: gate.decidedBy,
+      level: ladder.levelFor(appId),
       cwd,
       spill: async (bytes, name, mediaType) => {
         const asset = await this.options.assets.publish(
@@ -1514,30 +1515,39 @@ export class TurnRunner {
     return null;
   }
 
-  /** One reviewer turn on the utility card, or the session's own card
-   *  when no utility role is set; the session's leaf path is the
-   *  transcript. */
-  async review(app: string, sessionId: string, action: string, signal: AbortSignal) {
-    const { models, store } = this.options;
-    const state = await store.open(sessionId);
-    if (!state) throw new Error(`no session ${sessionId}`);
-    const utility = models.models().roles.utility;
-    let card = utility ? models.usableChat(utility) : 'no utility role is set';
-    if (typeof card === 'string') {
-      const held = this.prefixes.get(sessionId);
-      const own = held ? models.usableChat(held.model) : 'no card';
-      if (typeof own === 'string') throw new Error(`no card can review: ${card}; ${own}`);
-      card = own;
+  /** One reviewer turn on the utility role. In a session its leaf path is
+   *  the transcript and the role is the session's own card when no
+   *  utility model is set; outside any conversation the act alone is
+   *  reviewed, on the app's utility role. */
+  async review(app: string, sessionId: string | null, action: string, signal: AbortSignal) {
+    const { models, store, apps, log } = this.options;
+    let choice: ReturnType<ModelRegistry['choose']>;
+    let entries: Entry[] = [];
+    if (sessionId === null) {
+      choice = models.choose('utility', { app });
+    } else {
+      const state = await store.open(sessionId);
+      if (!state) throw new Error(`no session ${sessionId}`);
+      const agent = apps.agentOf(state.created.app, state.created.agent);
+      if (typeof agent === 'string') throw new Error(agent);
+      choice = models.choose('utility', {
+        app: state.created.app,
+        agent: agent.agent,
+        session: state.model,
+      });
+      // A child's model never sees the person's words; the reviewer reads
+      // them from the root of the tree.
+      entries = await store.leafPath(state.created.authoritySession);
     }
-    const chosen = card;
-    // A child's model never sees the person's words; the reviewer reads
-    // them from the root of the tree.
+    if (typeof choice === 'string') throw new Error(choice);
+    const card = choice.card as ResolvedCard;
     return reviewAction({
       app,
       action,
-      entries: await store.leafPath(state.created.authoritySession),
-      model: chosen.id,
-      complete: (request, s) => models.complete(chosen, request, s),
+      entries,
+      model: card.id,
+      complete: (request, s) => models.complete(card, request, s),
+      log: (message) => void log.write('review', 'warn', message),
       signal,
     });
   }

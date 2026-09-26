@@ -34,6 +34,7 @@ export interface ChildrenDeps {
 
 export function delegateTool(deps: ChildrenDeps): CoreTool {
   return {
+    title: 'Hand a task to a helper',
     definition: {
       name: 'delegate',
       description:

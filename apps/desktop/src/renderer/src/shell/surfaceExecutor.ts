@@ -116,9 +116,7 @@ function settle(el: Drivable, timeoutMs = NAVIGATE_TIMEOUT_MS): Promise<void> {
   });
 }
 
-async function pageInfo(
-  el: Drivable,
-): Promise<Pick<SurfaceResult, 'url' | 'title' | 'origin' | 'authenticated'>> {
+function pageInfo(el: Drivable): Pick<SurfaceResult, 'url' | 'title'> {
   let url = '';
   let title = '';
   try {
@@ -127,17 +125,7 @@ async function pageInfo(
   } catch {
     // A guest torn down mid-command answers with what it had.
   }
-  let origin: string | undefined;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') origin = parsed.origin;
-  } catch {
-    // Not a web page (about:blank, a file view).
-  }
-  const authenticated = origin
-    ? await window.hearthscale.browserAuthenticated(origin).catch(() => false)
-    : false;
-  return { url, title, ...(origin && { origin }), authenticated };
+  return { url, title };
 }
 
 const clip = (text: string, cap: number) =>
@@ -297,7 +285,7 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
         extra = { asset: asset.id };
       }
 
-      const info = await pageInfo(el);
+      const info = pageInfo(el);
       patchTab(sessionId, binding.tabId, {
         ...(info.url && info.url !== 'about:blank' && { url: info.url }),
         ...(info.title && { title: info.title }),

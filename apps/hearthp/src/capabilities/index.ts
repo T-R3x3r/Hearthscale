@@ -136,7 +136,7 @@ export class Capabilities {
         });
       }
     }
-    for (const t of connectors.tools()) {
+    for (const t of connectors.tools(caller)) {
       const attached = connectors.attached(caller, t.connector);
       out.push({
         id: `connector:${t.connector}/${t.tool.name}`,

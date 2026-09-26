@@ -187,10 +187,6 @@ contextBridge.exposeInMainWorld('hearthscale', {
    *  did. */
   oauthCallback: (): Promise<{ code?: string; state?: string; iss?: string } | null> =>
     ipcRenderer.invoke('hs:oauth-callback'),
-  /** Whether the persistent profile holds an `httpOnly` cookie for an
-   *  origin, so a read of it travels as the profile. */
-  browserAuthenticated: (origin: string): Promise<boolean> =>
-    ipcRenderer.invoke('hs:browser-authenticated', origin),
   /** A driven tab's screenshot as base64 PNG, captured in the main
    *  process so occlusion cannot blank it. */
   browserCapture: (webContentsId: number): Promise<string | null> =>

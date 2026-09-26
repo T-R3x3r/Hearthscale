@@ -325,6 +325,40 @@
   max-width: 420px;
   align-items: flex-start;
 }
+/* The permission level: the mark and the name in force, read as text
+   until pressed. Bypass all permissions wears the error colour. */
+.hs-level {
+  flex: none;
+}
+.hs-level-control {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--r-row);
+  font-size: var(--fs-body);
+  color: var(--mut);
+  cursor: pointer;
+  user-select: none;
+}
+.hs-level-control[data-open='true'] {
+  color: var(--text);
+}
+.hs-level-control[data-level='bypass'] {
+  color: var(--bad);
+}
+.hs-level-chevron {
+  color: var(--dim);
+}
+.hs-app-bypass {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-left: var(--gap-inline);
+  color: var(--bad);
+}
+
 .hs-window-notice-text {
   font-size: var(--fs-md);
   line-height: var(--lh-body);

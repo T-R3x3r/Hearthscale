@@ -78,7 +78,7 @@ export interface ChatProps {
   /** Opens the host's file picker; a host with none leaves the control out. */
   onAttach?: () => void;
   onRemoveAttachment: (asset: string) => void;
-  /** What sits left of the composer's button. */
+  /** What sits first in the composer's toolbar. */
   composerLeading?: ReactNode;
   /** What sits above the transcript, such as the strip of children. */
   top?: ReactNode;

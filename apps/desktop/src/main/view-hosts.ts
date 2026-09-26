@@ -362,7 +362,20 @@ export class ViewHosts {
           input && typeof input === 'object' && !Array.isArray(input)
             ? (input as Record<string, unknown>)
             : {};
-        return this.client().views.call(instance, name, known, activation === true);
+        const pressed =
+          activation && typeof activation === 'object'
+            ? (activation as { label?: unknown }).label
+            : undefined;
+        return this.client().views.call(
+          instance,
+          name,
+          known,
+          activation && typeof activation === 'object'
+            ? typeof pressed === 'string'
+              ? { label: pressed }
+              : {}
+            : null,
+        );
       },
     );
     ipcMain.handle('hs:view:asset', (event, instance: unknown, id: unknown) => {

@@ -26,7 +26,7 @@ Save this as `app.json`:
   "id": "hello-hearthscale",
   "name": "Hello Hearthscale",
   "version": "0.1.0",
-  "api": 2,
+  "api": 3,
   "description": "A small assistant with a greeting tool.",
   "environment": { "kind": "process" },
   "agent": {

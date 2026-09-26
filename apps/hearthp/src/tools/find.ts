@@ -33,6 +33,7 @@ export function globToRegExp(glob: string): RegExp {
 const isGlob = (query: string) => /[*?[]/.test(query);
 
 export const findTool: CoreTool = {
+  title: 'Find files',
   definition: {
     name: 'find',
     description:

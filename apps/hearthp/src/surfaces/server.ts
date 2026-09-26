@@ -236,15 +236,13 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       id,
       ...(typeof body.url === 'string' && { url: body.url }),
       ...(typeof body.title === 'string' && { title: body.title }),
-      ...(typeof body.origin === 'string' && { origin: body.origin }),
-      ...(typeof body.authenticated === 'boolean' && { authenticated: body.authenticated }),
       ...(body.result !== undefined && { result: body.result }),
       ...(typeof body.asset === 'string' && { asset: body.asset }),
       ...(typeof body.error === 'string' && { error: body.error }),
     };
     let taken: boolean;
     try {
-      taken = await options.surface.answer(id, c.get('caller').attachment!.id, result);
+      taken = options.surface.answer(id, c.get('caller').attachment!.id, result);
     } catch (e) {
       throw new Refusal('scope', e instanceof Error ? e.message : String(e));
     }
@@ -448,16 +446,24 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.route('/assets', assetRoutes({ assets: options.assets, store, turns: options.turns }));
   app.route(
     '/fs',
-    fileRoutes({ reach: options.reach, denyRead: options.denyRead, store, apps: options.apps }),
+    fileRoutes({
+      reach: options.reach,
+      levels: options.levels,
+      denyRead: options.denyRead,
+      store,
+    }),
   );
   app.route('/vcs', vcsRoutes(options.reach));
   app.route(
     '/terminals',
     terminalRoutes({
       terminals: options.terminals,
-      reach: options.reach,
+      catalogue: options.apps,
       grants: options.grants,
+      levels: options.levels,
       asks: options.asks,
+      authority: options.authority,
+      review: options.calls.review,
     }),
   );
   app.route(
@@ -469,6 +475,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       authority: options.authority,
       bus,
       fence: options.fence,
+      models: options.models,
+      catalogue: options.apps,
     }),
   );
 

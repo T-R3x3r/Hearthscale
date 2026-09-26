@@ -1,14 +1,15 @@
 /**
  * The permission level, `<data>/levels.json`: what runs without asking,
  * per app over a global default. A level silences the card, never the
- * record. A file that does not parse stops the boot with its path.
+ * record. Bypass all permissions is an app's own level only, never the
+ * global one. A file that does not parse stops the boot with its path.
  */
 import { existsSync } from 'node:fs';
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { LevelState, PermissionLevel } from '@hearthscale/contract';
 
-const LEVELS = new Set<PermissionLevel>(['manual', 'auto', 'skip']);
+const LEVELS = new Set<PermissionLevel>(['manual', 'auto', 'skip', 'bypass']);
 
 /** The words the control shows for each level; the authority line uses
  *  the label the person read. */
@@ -16,25 +17,30 @@ export const LEVEL_LABELS: Record<PermissionLevel, string> = {
   manual: 'Supervised',
   auto: 'Auto',
   skip: 'Full access',
+  bypass: 'Bypass all permissions',
 };
 
 export const isPermissionLevel = (value: unknown): value is PermissionLevel =>
   typeof value === 'string' && LEVELS.has(value as PermissionLevel);
 
+/** What the file holds: the levels without the answer's availability. */
+type LevelFile = Omit<LevelState, 'autoUnavailable'>;
+
 export class LevelStore {
-  private state: LevelState = { global: 'manual', apps: {} };
+  private state: LevelFile = { global: 'manual', apps: {} };
 
   constructor(private readonly file: string) {}
 
   async load(): Promise<void> {
     if (!existsSync(this.file)) return;
-    let parsed: Partial<LevelState>;
+    let parsed: Partial<LevelFile>;
     try {
-      parsed = JSON.parse(await readFile(this.file, 'utf8')) as Partial<LevelState>;
+      parsed = JSON.parse(await readFile(this.file, 'utf8')) as Partial<LevelFile>;
     } catch (e) {
       throw new Error(`${this.file} does not parse: ${e instanceof Error ? e.message : String(e)}`);
     }
-    if (!isPermissionLevel(parsed.global)) throw new Error(`${this.file} names no global level`);
+    if (!isPermissionLevel(parsed.global) || parsed.global === 'bypass')
+      throw new Error(`${this.file} names no global level`);
     const apps: Record<string, PermissionLevel> = {};
     for (const [app, level] of Object.entries(parsed.apps ?? {})) {
       if (!isPermissionLevel(level)) throw new Error(`${this.file}: "${app}" has no valid level`);
@@ -43,7 +49,7 @@ export class LevelStore {
     this.state = { global: parsed.global, apps };
   }
 
-  get(): LevelState {
+  get(): LevelFile {
     return { global: this.state.global, apps: { ...this.state.apps } };
   }
 
@@ -57,6 +63,7 @@ export class LevelStore {
   async set(app: string | undefined, level: PermissionLevel | null): Promise<void> {
     if (app === undefined) {
       if (level === null) throw new Error('the global level cannot be cleared');
+      if (level === 'bypass') throw new Error('Bypass all permissions is set for one app only');
       this.state = { ...this.state, global: level };
     } else {
       const apps = { ...this.state.apps };

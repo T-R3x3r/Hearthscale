@@ -8,6 +8,7 @@ import type {
   CallContext,
   Content,
   DecisionBy,
+  PermissionLevel,
   PrincipalRef,
   SessionRoot,
   ToolDefinition,
@@ -48,6 +49,8 @@ export interface ToolRun {
   /** What let the call run: a body that pre-checks under a fence does so
    *  only when the fence itself is the decision. */
   decidedBy: DecisionBy;
+  /** The level the call runs at. */
+  level: PermissionLevel;
   /** The folder a shell command starts in. */
   cwd: string;
   /** Raises a `sandbox.violation` card for what a fenced run tripped over
@@ -57,6 +60,7 @@ export interface ToolRun {
     paths?: string[];
     hosts?: string[];
     notPreChecked?: true;
+    stderr?: string;
   }): Promise<{ allowed: true } | { allowed: false; reason: string }>;
 }
 
@@ -65,6 +69,9 @@ export type Target = { root: SessionRoot; path: string };
 
 export interface CoreTool {
   definition: ToolDefinition;
+  /** The words a card names the tool by: its manifest title, or the
+   *  core's own words for a core tool. */
+  title: string;
   mutating: boolean;
   outbound: boolean;
   /** The absolute path the call would touch, a path outside every root,
@@ -80,8 +87,8 @@ export interface CoreTool {
   /** The durable allowance an "always" answer mints for a deferred tool,
    *  pinned to the tool as it was described. */
   capability?: { right: 'capability' | 'connector'; subject: string; pin: string };
-  /** The providers a call runs through beyond the caller, each at its own
-   *  level; the strictest one decides. */
+  /** The providers a call runs through beyond the caller, named on its
+   *  card. */
   chain?: PrincipalRef[];
   body(args: Record<string, unknown>, run: ToolRun): Promise<ToolOutput>;
 }

@@ -1,13 +1,14 @@
 /**
  * The fence: the core computes the policy, the bundled provider
  * (`@anthropic-ai/sandbox-runtime`) only enforces it, and an app never
- * authors one. Two tiers: the quiet tier writes only session temp and the
- * app's own data and reaches no host; the consented tier adds what a card
- * approved for that app. On Windows the write fence is ACL grants stamped
- * at initialisation, so the allow set is session scope and a run may only
- * deny inside it; off Windows the whole filesystem policy is an argument
- * of each exec. The network allowlist is stamped per run from the calling
- * app's hosts.
+ * authors one. Two tiers: the quiet tier writes session temp, the app's
+ * own data and the run's own folders (a session's read-write roots, a
+ * backend's read-write mounts) and reaches no host; the consented tier
+ * adds what a card approved for that app. On Windows the write fence is
+ * ACL grants stamped at initialisation, so the allow set is session scope
+ * and a run denies the part of it that is not its own; off Windows the
+ * whole filesystem policy is an argument of each exec. The network
+ * allowlist is stamped per run from the calling app's hosts.
  *
  * The probe proves the fence once per boot: a fenced run tries to read
  * the platform keychain and to reach the daemon's port, and the fence is
@@ -16,7 +17,7 @@
  */
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { copyFile, mkdir, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -39,6 +40,13 @@ const execFileAsync = promisify(execFile);
 
 /** The quiet tier's wall; a longer command goes to the card. */
 export const QUIET_WALL_MS = 10_000;
+
+/** The words a program prints when the file system refused it. */
+const DENIED = '(?:Permission denied|Operation not permitted|Read-only file system)';
+/** A coreutils refusal that quotes its path: `rm: cannot remove 'x': ...`. */
+const QUOTED_DENIAL = new RegExp(`^[\\w.-]+: cannot [a-z ]+ '(.+)': ${DENIED}$`);
+/** A shell refusal with a bare path: `bash: line 1: /x/y: ...`. */
+const BARE_DENIAL = new RegExp(`^(?:[\\w./-]+: )?(?:line \\d+: )?(.+?): ${DENIED}$`);
 
 /** The trees every local account reads on Windows, where a read grant
  *  for the sandbox account changes nothing. */
@@ -103,19 +111,27 @@ interface SessionSets {
   write: Set<string>;
 }
 
+/** What violation cards approved for one app. */
+interface Approved {
+  paths: Set<string>;
+  hosts: Set<string>;
+}
+
 type Try = SandboxReport['tries']['keychain'];
 
 export class Fence {
   private report: SandboxReport | null = null;
   private readonly session: SessionSets = { read: new Set(), write: new Set() };
-  /** Hosts a violation card approved, per app. */
-  private readonly hosts = new Map<string, Set<string>>();
+  /** What violation cards approved, per app; the allow set holds the
+   *  folders, and every other app's run denies them. */
+  private readonly approved = new Map<string, Approved>();
   private stampedHosts: string[] = [];
   private initialized = false;
   private dirty = false;
   private ensureChain: Promise<void> = Promise.resolve();
   private srtWinPath: string | null = null;
-  private readonly cwds = new Set<string>();
+  /** Folders stamped for a run, dropped from the sets once deleted. */
+  private readonly granted = new Set<string>();
 
   constructor(private readonly options: FenceOptions) {}
 
@@ -238,7 +254,12 @@ export class Fence {
     const outside = parse(plain.output);
     let fenced: RunOutcomeLike;
     try {
-      const wrapped = await this.wrap(script, { cwd: this.tempDir, app: 'probe', tier: 'quiet' });
+      const wrapped = await this.wrap(script, {
+        cwd: this.tempDir,
+        app: 'probe',
+        tier: 'quiet',
+        own: [],
+      });
       fenced = await run({
         argv: wrapped.argv,
         env: wrapped.env,
@@ -294,7 +315,7 @@ export class Fence {
       const asNode = process.env.ELECTRON_RUN_AS_NODE ? 'ELECTRON_RUN_AS_NODE=1 ' : '';
       const wrapped = await this.wrap(
         `${asNode}${shellQuote(node)} --preserve-symlinks-main -e 'process.exit(0)'`,
-        { cwd: this.tempDir, app: 'probe', tier: 'quiet' },
+        { cwd: this.tempDir, app: 'probe', tier: 'quiet', own: [] },
       );
       const outcome = await run({
         argv: wrapped.argv,
@@ -332,33 +353,15 @@ export class Fence {
 
   /** Wraps a long-lived host for one app: it reads its program, its
    *  package and its read-only mounts, writes its own data folder and its
-   *  read-write mounts, and reaches no host. On Windows the write set is
-   *  session-wide, so the other apps' data folders are denied per exec. */
+   *  read-write mounts, and reaches no host. */
   async wrapHost(
     command: string,
     opts: { app: string; read: string[]; write: string[]; hosts: string[] },
   ): Promise<{ argv: string[]; env: NodeJS.ProcessEnv }> {
     for (const dir of opts.read) this.grantRead(dir);
-    for (const dir of opts.write) {
-      if (this.session.write.has(dir)) continue;
-      this.session.read.add(dir);
-      this.session.write.add(dir);
-      this.dirty = true;
-    }
+    for (const dir of opts.write) this.grantWrite(dir);
     await this.ensureSession(undefined, opts.hosts);
-    const own = new Set([...opts.write, this.tempDir]);
-    const override: Partial<SandboxRuntimeConfig> =
-      process.platform === 'win32'
-        ? {
-            filesystem: {
-              denyRead: [],
-              allowWrite: [],
-              denyWrite: [...this.session.write, this.options.appDataDir].filter(
-                (p) => !own.has(p) && !isInsideAny(p, [...own]),
-              ),
-            },
-          }
-        : this.posixPolicy([...own]);
+    const override = this.policy([...opts.write, this.tempDir]);
     const { argv: wrapped, env } = await SandboxManager.wrapWithSandboxArgv(
       command,
       findBash(),
@@ -376,7 +379,7 @@ export class Fence {
     for (const dir of dirs) {
       if (!this.session.read.delete(dir) && !this.session.write.delete(dir)) continue;
       this.session.write.delete(dir);
-      this.cwds.delete(dir);
+      this.granted.delete(dir);
       this.dirty = true;
     }
   }
@@ -384,46 +387,55 @@ export class Fence {
   /** A card approval widens what one app's consented runs may write and
    *  reach. Approving a file grants its containing folder. */
   approve(app: string, paths: string[], hosts: string[]): void {
+    const held = this.approvedFor(app);
     for (const p of paths) {
       const dir = looksLikeDir(p) ? p : dirname(p);
-      this.session.write.add(dir);
-      this.session.read.add(dir);
+      held.paths.add(dir);
+      this.grantWrite(dir);
     }
-    if (hosts.length > 0) {
-      const held = this.hosts.get(app) ?? new Set<string>();
-      for (const h of hosts) held.add(h);
-      this.hosts.set(app, held);
-    }
-    if (paths.length > 0 || hosts.length > 0) this.dirty = true;
+    for (const h of hosts) held.hosts.add(h);
+    if (hosts.length > 0) this.dirty = true;
   }
 
-  private grantCwd(cwd: string): void {
-    this.cwds.add(cwd);
-    if (this.session.read.has(cwd) && this.session.write.has(cwd)) return;
-    this.session.read.add(cwd);
-    this.session.write.add(cwd);
+  private approvedFor(app: string): Approved {
+    let held = this.approved.get(app);
+    if (!held) {
+      held = { paths: new Set(), hosts: new Set() };
+      this.approved.set(app, held);
+    }
+    return held;
+  }
+
+  /** A folder joins the session's write set, so a run whose own set holds
+   *  it may write it. */
+  private grantWrite(dir: string): void {
+    this.granted.add(dir);
+    if (this.session.read.has(dir) && this.session.write.has(dir)) return;
+    this.session.read.add(dir);
+    this.session.write.add(dir);
     this.dirty = true;
   }
 
-  private async pruneCwds(): Promise<void> {
-    for (const dir of this.cwds) {
+  private async pruneGranted(): Promise<void> {
+    for (const dir of this.granted) {
       const exists = await stat(dir)
         .then(() => true)
         .catch(() => false);
       if (exists) continue;
-      this.cwds.delete(dir);
+      this.granted.delete(dir);
       this.session.read.delete(dir);
       this.session.write.delete(dir);
       this.dirty = true;
     }
   }
 
-  private async ensureSession(cwd?: string, hosts: string[] = []): Promise<void> {
+  private async ensureSession(own: string[] = [], hosts: string[] = []): Promise<void> {
     const win = process.platform === 'win32';
-    if (cwd) await mkdir(cwd, { recursive: true }).catch(() => {});
     if (win) {
-      if (cwd) this.grantCwd(cwd);
-      await this.pruneCwds();
+      // A folder that does not exist holds no grant; the run cannot make
+      // it either, so nothing is made on its behalf.
+      for (const dir of own) if (existsSync(dir)) this.grantWrite(dir);
+      await this.pruneGranted();
     }
     const hostsChanged = hosts.join('\n') !== this.stampedHosts.join('\n');
     const next = this.ensureChain.then(async () => {
@@ -469,12 +481,6 @@ export class Fence {
     };
   }
 
-  private quietOverrides(app: string, cwd: string): Partial<SandboxRuntimeConfig> {
-    const keep = new Set([this.tempDir, join(this.options.appDataDir, app)]);
-    const denyWrite = [cwd, this.options.appDataDir].filter((p) => !keep.has(p));
-    return { filesystem: { denyRead: [], allowWrite: [], denyWrite } };
-  }
-
   private posixPolicy(allowWrite: string[]): Partial<SandboxRuntimeConfig> {
     return {
       filesystem: {
@@ -486,29 +492,42 @@ export class Fence {
     };
   }
 
-  private runPolicy(
-    tier: 'quiet' | 'consented',
-    app: string,
-    cwd: string,
-  ): Partial<SandboxRuntimeConfig> | undefined {
-    if (process.platform === 'win32')
-      return tier === 'quiet' ? this.quietOverrides(app, cwd) : undefined;
-    return this.posixPolicy(
-      tier === 'quiet'
-        ? [this.tempDir, join(this.options.appDataDir, app)]
-        : [this.tempDir, this.options.appDataDir, cwd, ...this.session.write],
+  /** The policy of one run that writes its own folders and nothing else.
+   *  On Windows the allow set is session-wide, so the run denies what of
+   *  it is not its own; only folders that exist are denied, because a
+   *  deny of a missing path would make the path. */
+  private policy(own: string[]): Partial<SandboxRuntimeConfig> {
+    if (process.platform !== 'win32') return this.posixPolicy(own);
+    const denyWrite = [...this.session.write, this.options.appDataDir].filter(
+      (p) => !isInsideAny(p, own) && existsSync(p),
     );
+    return { filesystem: { denyRead: [], allowWrite: [], denyWrite } };
   }
 
-  /** Wraps one command for a tier; `commandId` keys its violations. */
+  /** The folders a run of a tier writes: temp, the app's own data, the
+   *  run's own folders, and in the consented tier what cards approved for
+   *  the app. */
+  ownOf(app: string, tier: 'quiet' | 'consented', own: string[]): string[] {
+    return [
+      this.tempDir,
+      join(this.options.appDataDir, app),
+      ...own,
+      ...(tier === 'consented' ? [...this.approvedFor(app).paths] : []),
+    ];
+  }
+
+  /** Wraps one command for a tier; `own` is the run's own folders, and
+   *  `commandId` keys its violations. */
   async wrap(
     command: string,
-    opts: { cwd: string; app: string; tier: 'quiet' | 'consented' },
+    opts: { cwd: string; app: string; tier: 'quiet' | 'consented'; own: string[] },
   ): Promise<{ argv: string[]; env: NodeJS.ProcessEnv; commandId: string }> {
-    const hosts = opts.tier === 'consented' ? [...(this.hosts.get(opts.app) ?? [])] : [];
-    await this.ensureSession(opts.cwd, hosts);
+    const hosts = opts.tier === 'consented' ? [...this.approvedFor(opts.app).hosts] : [];
+    const own = this.ownOf(opts.app, opts.tier, opts.own);
+    if (!isInsideAny(opts.cwd, own)) this.grantRead(opts.cwd);
+    await this.ensureSession(own, hosts);
     const commandId = randomUUID();
-    const override = this.runPolicy(opts.tier, opts.app, opts.cwd);
+    const override = this.policy(own);
     const { argv, env } = await SandboxManager.wrapWithSandboxArgv(
       command,
       findBash(),
@@ -521,22 +540,30 @@ export class Fence {
   }
 
   /** The denied paths and hosts one run tripped over, from the provider's
-   *  violation store and the denial lines the process printed. */
+   *  violation store and the denial lines the process printed, with those
+   *  lines. A path inside the run's own write set or inside the data root
+   *  is a plain error of the program, not the fence's, and is left out. */
   violationsFor(
     commandId: string,
     stderr: string,
     cwd: string,
-  ): { paths: string[]; hosts: string[] } {
+    own: string[],
+  ): { paths: string[]; hosts: string[]; lines: string[] } {
     const paths = new Set<string>();
     const hosts = new Set<string>();
-    const addPath = (raw: string) => {
-      const trimmed = fromPosix(raw.trim().replace(/^['"`]|['"`]$/g, ''));
-      if (!trimmed) return;
-      if (!isAbsoluteLike(trimmed)) {
-        paths.add(resolve(cwd, trimmed));
-        return;
-      }
-      paths.add(trimmed.startsWith('/') ? posix.normalize(trimmed) : trimmed);
+    const lines: string[] = [];
+    const floor = [this.options.dataRoot, this.options.appsDir];
+    const addPath = (raw: string): boolean => {
+      const trimmed = fromPosix(raw.trim());
+      if (!trimmed) return false;
+      const path = !isAbsoluteLike(trimmed)
+        ? resolve(cwd, trimmed)
+        : trimmed.startsWith('/')
+          ? posix.normalize(trimmed)
+          : resolve(trimmed);
+      if (isInsideAny(path, own) || isInsideAny(path, floor)) return false;
+      paths.add(path);
+      return true;
     };
     for (const v of SandboxManager.getSandboxViolationStore().getViolationsForCommand(commandId)) {
       const host = v.line.match(
@@ -544,30 +571,20 @@ export class Fence {
       );
       if (host) {
         hosts.add(host[1]!);
+        lines.push(v.line);
         continue;
       }
       const path = v.line.match(/((?:[A-Za-z]:)?[\\/][^\s'"`]+)/);
-      if (path) addPath(path[1]!);
+      if (path && addPath(path[1]!)) lines.push(v.line);
     }
-    for (const line of stderr.split('\n')) {
-      if (
-        !/EACCES|EPERM|EROFS|Permission denied|Access is denied|Operation not permitted|Read-only file system/i.test(
-          line,
-        )
-      ) {
-        continue;
-      }
-      const shellForm = line.match(
-        /(?::\s*line\s+\d+)?:\s*(.+?):\s*(?:Permission denied|Operation not permitted|Read-only file system)/i,
-      );
-      if (shellForm) {
-        addPath(shellForm[1]!);
-        continue;
-      }
-      const quoted = line.match(/'([^']+)'/);
-      if (quoted) addPath(quoted[1]!);
+    for (const raw of stderr.split('\n')) {
+      const line = raw.trim();
+      const quoted = QUOTED_DENIAL.exec(line);
+      const bare = line.includes("'") ? null : BARE_DENIAL.exec(line);
+      const candidate = quoted?.[1] ?? bare?.[1];
+      if (candidate && addPath(candidate)) lines.push(line);
     }
-    return { paths: [...paths], hosts: [...hosts] };
+    return { paths: [...paths], hosts: [...hosts], lines };
   }
 
   async close(): Promise<void> {

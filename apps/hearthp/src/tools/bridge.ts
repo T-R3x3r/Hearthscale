@@ -11,6 +11,7 @@ import { text, type CoreTool } from './types.ts';
 export function bridgeTools(capabilities: Capabilities): CoreTool[] {
   return [
     {
+      title: 'Search for tools',
       definition: {
         name: 'tool_search',
         description:
@@ -43,6 +44,7 @@ export function bridgeTools(capabilities: Capabilities): CoreTool[] {
       },
     },
     {
+      title: 'Load tools',
       definition: {
         name: 'tool_describe',
         description:
@@ -69,6 +71,7 @@ export function bridgeTools(capabilities: Capabilities): CoreTool[] {
       },
     },
     {
+      title: 'Call tools',
       definition: {
         name: 'tool_call',
         description:

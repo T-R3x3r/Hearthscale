@@ -44,6 +44,15 @@ pub struct Capabilities {
     pub reasoning: Option<String>,
 }
 
+impl Capabilities {
+    /// Whether the model's chat template can think.
+    pub fn thinks(&self) -> bool {
+        self.reasoning
+            .as_deref()
+            .is_some_and(|value| value != "off")
+    }
+}
+
 pub type Defaults = crate::model_settings::ModelSettings;
 
 /// One model as `model.json` records it.

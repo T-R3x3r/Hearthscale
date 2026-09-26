@@ -387,7 +387,7 @@ the roles it covers.
 **The interface vocabulary** — `packages/ui/src/shell-icons.tsx`, one
 `<Name>Glyph` component per role, taking `size`, `style` and `className` and
 drawing in `currentColor`. Fill variants by default, line variants where a
-lighter mark reads better. 92 roles:
+lighter mark reads better. 93 roles:
 
 `help`, `person`, `gear`, `dots`, `kebab`, `plus`, `pin`, `pencil`,
 `archive`, `trash`, `run`, `pause`, `stop`, `play`, `chevron-right`,
@@ -399,7 +399,7 @@ lighter mark reads better. 92 roles:
 `clock`, `eye`, `terminal`, `brain`, `sun`, `moon`, `chat`, `hammer`,
 `code`, `image`, `table`, `diagram`, `chart`, `fork`, `branch`, `tune`,
 `copy`, `close`, `globe`, `graphics`, `memory`, `level-manual`,
-`level-auto`, `level-skip`, `integrations`, `skills`, `update`,
+`level-auto`, `level-skip`, `level-bypass`, `integrations`, `skills`, `update`,
 `download`, `link`, `mail`, `progress-1` … `progress-8`, `project-open`,
 `project-closed`, `project-open-empty`, `project-closed-empty`, `side-wide`,
 `side-narrow`, `panel-closed`, `panel-open`.

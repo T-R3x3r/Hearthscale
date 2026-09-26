@@ -1,9 +1,12 @@
 /**
- * The decision ladder one call climbs before it runs. The deny-write
- * floor holds at every level; Full access runs everything; Auto judges,
- * then reviews, then runs or refuses with the reason and never asks;
- * Supervised runs the silent cases and raises a card for the rest. A
- * grant is minted only by a person's yes on a card, keyed by the ask.
+ * The decision ladder one call climbs before it runs, at the level of the
+ * conversation's app; a provider on the chain brings no level of its own.
+ * Bypass all permissions runs everything with nothing in the way. Below
+ * it, the deny-write floor holds and a path in the deny-read set is
+ * refused in words; Full access runs the rest; Auto judges, then reviews,
+ * then runs or refuses with the reason and never asks; Supervised runs the
+ * silent cases and raises a card for the rest. A grant is minted only by a
+ * person's yes on a card, keyed by the ask.
  */
 import { dirname } from 'node:path';
 import type {
@@ -31,7 +34,7 @@ export interface LadderOptions {
   fence: Fence | null;
   asks: Asks;
   denyRead: string[];
-  /** Paths no tool may write into, whatever the level says. */
+  /** Paths no tool may write into below Bypass all permissions. */
   denyWrite: string[];
   /** One reviewer turn for an action in words; throws where no review
    *  could be obtained. */
@@ -76,11 +79,36 @@ const UNFENCED_FORBIDDEN = [
   /127\.0\.0\.1:\d+|localhost:\d+|\[::1\]:\d+/,
 ];
 
+/** The refusal of a path in the deny-read set, in words. */
+export function denyReadRefusal(path: string): string {
+  return `refused: ${path} is inside a folder that holds credentials or a browser profile, which nothing reads below Bypass all permissions`;
+}
+
+/** Whether a review lets the action run: `low` runs unless the person
+ *  refused it, `high` only where the person asked for it, and
+ *  `too_destructive` never. */
+export function reviewRuns(review: ReviewRecord): boolean {
+  return review.risk === 'low'
+    ? review.authorisation !== 'explicitly_no'
+    : review.risk === 'high' && review.authorisation === 'explicitly_yes';
+}
+
+/** The refusal Auto answers when no review was obtained. */
+export function unreviewed(error: unknown): string {
+  const detail = error instanceof Error ? error.message : String(error);
+  return `refused: Auto could not check this, because the model that checks it gave no answer (${detail}). Choose another Utility model in Settings, Providers, or switch this app to Supervised.`;
+}
+
 export class Ladder {
   constructor(private readonly options: LadderOptions) {}
 
   private fenced(): boolean {
     return this.options.fence?.enforced() === true;
+  }
+
+  /** The level a call runs at: its conversation's app's. */
+  levelFor(app: string): PermissionLevel {
+    return this.options.levels.levelFor(app);
   }
 
   async gate(input: GateInput): Promise<GateResult> {
@@ -94,17 +122,15 @@ export class Ladder {
       resolved = e instanceof Error ? e.message : String(e);
     }
     if (typeof resolved === 'string') return { run: false, decidedBy: 'floor', reason: resolved };
-    // A call through providers runs at the strictest level over the chain.
-    const order: PermissionLevel[] = ['manual', 'auto', 'skip'];
-    const level = [app, ...(tool.chain ?? []).flatMap((p) => (p.kind === 'app' ? [p.id] : []))]
-      .map((id) => this.options.levels.levelFor(id))
-      .sort((a, b) => order.indexOf(a) - order.indexOf(b))[0]!;
+    const level = this.levelFor(app);
     if (resolved && 'outside' in resolved) return this.outside(input, resolved.outside, level);
+    if (level === 'bypass') return { run: true, decidedBy: 'level' };
     const target = resolved;
     const path = target?.path;
     const command = name === 'bash' ? String(input.args.command ?? '') : null;
 
-    // 1. The floor holds regardless of the level.
+    // 1. The floor and the deny-read set hold at every level below Bypass
+    // all permissions.
     if (tool.mutating && path && isInsideAny(path, this.options.denyWrite)) {
       return {
         run: false,
@@ -112,16 +138,18 @@ export class Ladder {
         reason: `${path} is inside the Hearthscale data root`,
       };
     }
+    if (path !== undefined && isInsideAny(path, this.options.denyRead)) {
+      return { run: false, decidedBy: 'floor', reason: denyReadRefusal(path) };
+    }
 
     // 2. Full access answers everything a conversation can answer.
     if (level === 'skip') return { run: true, decidedBy: 'level' };
 
-    const denyRead = path !== undefined && isInsideAny(path, this.options.denyRead);
     const writable = target?.root.mode === 'read-write';
 
     // 3. Auto asks nothing. A command is judged and then reviewed; a
-    // mutating or outbound call and a read in the deny-read set are
-    // reviewed; everything else runs inside the roots the person gave.
+    // mutating call is reviewed; everything else runs inside the roots the
+    // person gave.
     if (level === 'auto') {
       if (command !== null) {
         if (!this.fenced()) {
@@ -137,18 +165,11 @@ export class Ladder {
         }
         return this.reviewed(input, command, `Shell command:\n${command}`);
       }
-      if (denyRead) {
+      if (tool.mutating) {
         return this.reviewed(
           input,
           null,
-          `File ${tool.mutating ? 'write' : 'read'} inside a folder that holds credentials or a browser profile, with the ${name} tool:\n${path}\nArguments:\n${input.argumentsText.slice(0, 1500)}`,
-        );
-      }
-      if (tool.mutating || tool.outbound) {
-        return this.reviewed(
-          input,
-          null,
-          `${tool.mutating ? 'File change' : 'Outbound call'} with the ${name} tool${path ? `:\n${path}` : ''}\nArguments:\n${input.argumentsText.slice(0, 1500)}`,
+          `File change with the ${name} tool${path ? `:\n${path}` : ''}\nArguments:\n${input.argumentsText.slice(0, 1500)}`,
         );
       }
       return { run: true, decidedBy: 'silent' };
@@ -169,12 +190,10 @@ export class Ladder {
         );
       if (held) return { run: true, decidedBy: 'grant' };
     }
-    if (!denyRead) {
-      if (!tool.mutating && !tool.outbound) return { run: true, decidedBy: 'silent' };
-      if (command !== null && this.fenced()) return { run: true, decidedBy: 'fence' };
-      if (path && tool.mutating && !tool.outbound && writable) {
-        return { run: true, decidedBy: target?.root.kind === 'folder' ? 'grant' : 'silent' };
-      }
+    if (!tool.mutating && !tool.outbound) return { run: true, decidedBy: 'silent' };
+    if (command !== null && this.fenced()) return { run: true, decidedBy: 'fence' };
+    if (path && tool.mutating && !tool.outbound && writable) {
+      return { run: true, decidedBy: target?.root.kind === 'folder' ? 'grant' : 'silent' };
     }
 
     // 5. The card.
@@ -182,7 +201,7 @@ export class Ladder {
     if (tool.capability) {
       options.push({
         id: 'always',
-        label: `Always allow ${name}`,
+        label: `Always allow ${tool.title}`,
         grant: {
           principal,
           right: tool.capability.right,
@@ -192,25 +211,18 @@ export class Ladder {
         },
       });
     }
-    if (
-      path &&
-      !denyRead &&
-      (name === 'read' || name === 'find' || name === 'grep' || name === 'write' || name === 'edit')
-    ) {
-      const folder =
-        target?.root.kind === 'folder' || name === 'find' || name === 'grep' ? path : dirname(path);
-      const right = tool.mutating ? 'fs.write' : 'fs.read';
-      const verb = tool.mutating ? 'read and write' : 'read';
+    if (path && (name === 'write' || name === 'edit')) {
+      const folder = target?.root.kind === 'folder' ? path : dirname(path);
       options.push(
         {
           id: 'session',
-          label: `${verb[0]!.toUpperCase()}${verb.slice(1)} ${folder} for this session`,
-          grant: { principal, right, subject: folder, scope: 'session' },
+          label: `Read and write ${folder} for this session`,
+          grant: { principal, right: 'fs.write', subject: folder, scope: 'session' },
         },
         {
           id: 'always',
-          label: `Always ${verb} ${folder}`,
-          grant: { principal, right, subject: folder, scope: 'always' },
+          label: `Always read and write ${folder}`,
+          grant: { principal, right: 'fs.write', subject: folder, scope: 'always' },
         },
       );
     }
@@ -223,15 +235,15 @@ export class Ladder {
           callId: input.callId,
           kind: 'tool',
           principal,
-          chain: [principal],
+          chain: [principal, ...(tool.chain ?? [])],
           facts: {
             tool: name,
+            title: tool.title,
             ...(tool.source && { source: tool.source }),
             arguments: input.argumentsText.slice(0, 1500),
             ...(path && { path }),
             ...(target && { root: target.root.handle }),
             ...(command !== null && { command }),
-            ...(denyRead && { denyRead: true as const }),
             ...(command !== null && !this.fenced() && { unfenced: true as const }),
           },
           options,
@@ -241,8 +253,9 @@ export class Ladder {
     return this.answered(resolution);
   }
 
-  /** A path outside every root the session reaches: the floor holds,
-   *  Full access runs, Auto reviews, Supervised raises a `root` card whose
+  /** A path outside every root the session reaches: Bypass all
+   *  permissions and Full access run, the floor and the deny-read set hold
+   *  below Bypass, Auto reviews, Supervised raises a `root` card whose
    *  session and always answers grant the folder. */
   private async outside(
     input: GateInput,
@@ -253,6 +266,9 @@ export class Ladder {
     const name = tool.definition.name;
     const principal: PrincipalRef = { kind: 'app', id: app };
     const mode: SessionRoot['mode'] = tool.mutating ? 'read-write' : 'read';
+    const folder = name === 'find' || name === 'grep' ? path : dirname(path);
+    if (level === 'bypass')
+      return { run: true, decidedBy: 'level', outside: { path: folder, mode } };
     if (tool.mutating && isInsideAny(path, this.options.denyWrite)) {
       return {
         run: false,
@@ -260,14 +276,15 @@ export class Ladder {
         reason: `${path} is inside the Hearthscale data root`,
       };
     }
-    const denyRead = isInsideAny(path, this.options.denyRead);
-    const folder = name === 'find' || name === 'grep' ? path : dirname(path);
+    if (isInsideAny(path, this.options.denyRead)) {
+      return { run: false, decidedBy: 'floor', reason: denyReadRefusal(path) };
+    }
     if (level === 'skip') return { run: true, decidedBy: 'level', outside: { path: folder, mode } };
     if (level === 'auto') {
       const verdict = await this.reviewed(
         input,
         null,
-        `File ${tool.mutating ? 'write' : 'read'} outside the folders the person gave${denyRead ? ', inside a folder that holds credentials or a browser profile' : ''}, with the ${name} tool:
+        `File ${tool.mutating ? 'write' : 'read'} outside the folders the person gave, with the ${name} tool:
 ${path}
 Arguments:
 ${input.argumentsText.slice(0, 1500)}`,
@@ -276,21 +293,19 @@ ${input.argumentsText.slice(0, 1500)}`,
     }
     const right = tool.mutating ? 'fs.write' : 'fs.read';
     const verb = tool.mutating ? 'read and write' : 'read';
-    const options: AskOption[] = [{ id: 'once', label: 'Allow once' }];
-    if (!denyRead) {
-      options.push(
-        {
-          id: 'session',
-          label: `${verb[0]!.toUpperCase()}${verb.slice(1)} ${folder} for this session`,
-          grant: { principal, right, subject: folder, scope: 'session' },
-        },
-        {
-          id: 'always',
-          label: `Always ${verb} ${folder}`,
-          grant: { principal, right, subject: folder, scope: 'always' },
-        },
-      );
-    }
+    const options: AskOption[] = [
+      { id: 'once', label: 'Allow once' },
+      {
+        id: 'session',
+        label: `${verb[0]!.toUpperCase()}${verb.slice(1)} ${folder} for this session`,
+        grant: { principal, right, subject: folder, scope: 'session' },
+      },
+      {
+        id: 'always',
+        label: `Always ${verb} ${folder}`,
+        grant: { principal, right, subject: folder, scope: 'always' },
+      },
+    ];
     const resolution = input.restore
       ? await this.options.asks.restore(input.restore, input.origin, input.signal)
       : await this.options.asks.ask({
@@ -300,12 +315,12 @@ ${input.argumentsText.slice(0, 1500)}`,
           callId: input.callId,
           kind: 'root',
           principal,
-          chain: [principal],
+          chain: [principal, ...(tool.chain ?? [])],
           facts: {
             tool: name,
+            title: tool.title,
             arguments: input.argumentsText.slice(0, 1500),
             path,
-            ...(denyRead && { denyRead: true as const }),
           },
           options,
           origin: input.origin,
@@ -315,31 +330,40 @@ ${input.argumentsText.slice(0, 1500)}`,
     return answered.run ? { ...answered, outside: { path: folder, mode } } : answered;
   }
 
-  /** A fenced run tripped over paths or hosts: Supervised asks and a yes
-   *  widens that app's consented tier; Auto and Full access refuse with
-   *  the reason and never widen the policy. */
+  /** A fenced run tripped over paths or hosts: Supervised asks, and a yes
+   *  widens that app's consented tier, for now or as a durable grant of
+   *  the folder; the other levels refuse in words and never widen it. */
   async violation(
     input: Pick<
       GateInput,
       'app' | 'session' | 'authoritySession' | 'turn' | 'callId' | 'origin' | 'signal'
     >,
     command: string,
-    facts: { paths?: string[]; hosts?: string[]; notPreChecked?: true },
+    facts: { paths?: string[]; hosts?: string[]; notPreChecked?: true; stderr?: string },
   ): Promise<GateResult> {
-    const level = this.options.levels.levelFor(input.app);
+    const level = this.levelFor(input.app);
     if (level !== 'manual') {
-      const what = [
-        ...(facts.paths ?? []).map((p) => `write to ${p}`),
-        ...(facts.hosts ?? []).map((h) => `reach ${h}`),
-        ...(facts.notPreChecked ? ['run longer than the fence pre-checks'] : []),
-      ].join(', ');
-      return {
-        run: false,
-        decidedBy: 'fence',
-        reason: `refused: the fenced command tried to ${what}; ${LEVEL_LABELS[level]} never widens the fence`,
-      };
+      return { run: false, decidedBy: 'fence', reason: fenceRefusal(facts, level) };
     }
     const principal: PrincipalRef = { kind: 'app', id: input.app };
+    const folders = [...new Set((facts.paths ?? []).map((p) => dirname(p)))];
+    const options: AskOption[] = [{ id: 'yes', label: 'Allow' }];
+    // A durable answer names one folder, so it is offered for one path.
+    if (folders.length === 1 && (facts.hosts ?? []).length === 0) {
+      const folder = folders[0]!;
+      options.push(
+        {
+          id: 'session',
+          label: 'Allow for this session',
+          grant: { principal, right: 'fs.write', subject: folder, scope: 'session' },
+        },
+        {
+          id: 'always',
+          label: 'Always allow',
+          grant: { principal, right: 'fs.write', subject: folder, scope: 'always' },
+        },
+      );
+    }
     const resolution = await this.options.asks.ask({
       session: input.session,
       authoritySession: input.authoritySession,
@@ -349,7 +373,7 @@ ${input.argumentsText.slice(0, 1500)}`,
       principal,
       chain: [principal],
       facts: { tool: 'bash', command, ...facts },
-      options: [{ id: 'yes', label: 'Allow' }],
+      options,
       origin: input.origin,
       signal: input.signal,
     });
@@ -376,9 +400,7 @@ ${input.argumentsText.slice(0, 1500)}`,
   }
 
   /** The `auto` level's answer for one action: the free judge for a
-   *  command, then the reviewer, then the verdict. `low` runs unless the
-   *  person refused it, `high` runs only where the person asked for it,
-   *  and `too_destructive` never runs. */
+   *  command, then the reviewer, then the verdict. */
   private async reviewed(
     input: GateInput,
     command: string | null,
@@ -389,23 +411,30 @@ ${input.argumentsText.slice(0, 1500)}`,
     try {
       review = await this.options.review(input.app, input.session, action, input.signal);
     } catch (e) {
-      return {
-        run: false,
-        decidedBy: 'review',
-        reason: `refused: no review of this call was obtained: ${e instanceof Error ? e.message : String(e)}`,
-      };
+      return { run: false, decidedBy: 'review', reason: unreviewed(e) };
     }
-    const runs =
-      review.risk === 'low'
-        ? review.authorisation !== 'explicitly_no'
-        : review.risk === 'high' && review.authorisation === 'explicitly_yes';
-    if (!runs)
+    if (!reviewRuns(review)) {
       return {
         run: false,
         decidedBy: 'review',
         reason: `refused by the review: ${review.reason}`,
         review,
       };
+    }
     return { run: true, decidedBy: 'review', review };
   }
+}
+
+/** A fenced run's refusal in words, at a level that never widens the
+ *  fence. */
+export function fenceRefusal(
+  facts: { paths?: string[]; hosts?: string[]; notPreChecked?: true },
+  level: PermissionLevel,
+): string {
+  const what = [
+    ...(facts.paths ?? []).map((p) => `write to ${p}`),
+    ...(facts.hosts ?? []).map((h) => `reach ${h}`),
+    ...(facts.notPreChecked ? ['run longer than the fence pre-checks'] : []),
+  ].join(', ');
+  return `refused: the fenced command tried to ${what}; ${LEVEL_LABELS[level]} never widens the fence`;
 }

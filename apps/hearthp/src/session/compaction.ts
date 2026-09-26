@@ -11,7 +11,7 @@
  * the log is never rewritten, and every projection is reproducible from
  * the entries alone.
  */
-import type { ChatMessage, Entry, ModelCard, Sampling, Usage } from '@hearthscale/contract';
+import type { ChatMessage, Entry, Sampling, Usage } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import { ModelError } from '../models/openai.ts';
 import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
@@ -522,6 +522,14 @@ export class Compaction {
     const focus = options.focus?.trim();
     const system = `${INSTRUCTIONS}${focus ? ` ${focus}` : ''}`;
 
+    // A utility model the person set summarises alone; none set, the
+    // session's own card does.
+    const utility = models.utility({ card, source: 'session' });
+    if (typeof utility === 'string') {
+      await this.fail(sessionId, models.models().roles.utility!, utility);
+      return false;
+    }
+    const summariser = utility.card as ResolvedCard;
     for (let attempt = 0; ; attempt++) {
       const transcript = folded
         .map((e) => this.line(e, prepared, refusals))
@@ -532,11 +540,6 @@ export class Compaction {
         `Transcript of what leaves the view:\n${transcript}\n\n`,
         system,
       ].join('');
-      const inputTokens = tokensOf(system) + tokensOf(input) + cap + 300;
-      const utility = models.models().roles.utility;
-      const small = utility ? models.usableChat(utility) : null;
-      const summariser: ResolvedCard =
-        small && typeof small !== 'string' && small.contextTokens >= inputTokens ? small : card;
       const sampling: Sampling = { temperature: 0, maxTokens: cap };
       let text = '';
       let usage: Usage | undefined;
@@ -568,7 +571,7 @@ export class Compaction {
           folded = folded.slice(Math.ceil(folded.length / 2));
           continue;
         }
-        await this.fail(sessionId, summariser, e instanceof Error ? e.message : String(e));
+        await this.fail(sessionId, summariser.id, e instanceof Error ? e.message : String(e));
         return false;
       }
       const sections = parseSections(text.replace(/<think>[\s\S]*?<\/think>/g, ''));
@@ -581,7 +584,7 @@ export class Compaction {
         );
         await this.fail(
           sessionId,
-          summariser,
+          summariser.id,
           text.trim() ? 'the summary lacks its sections' : 'the summariser answered nothing',
         );
         return false;
@@ -631,11 +634,11 @@ export class Compaction {
     }
   }
 
-  private async fail(sessionId: string, card: ModelCard, reason: string): Promise<void> {
+  private async fail(sessionId: string, model: string, reason: string): Promise<void> {
     this.options.emitEntry(
       await this.options.store.append(
         sessionId,
-        { type: 'compaction.failed', reason, model: card.id },
+        { type: 'compaction.failed', reason, model },
         { by: { kind: 'core' }, origin: 'user' },
       ),
     );

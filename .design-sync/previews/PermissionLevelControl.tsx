@@ -1,7 +1,7 @@
 import { PermissionLevelControl } from '@hearthscale/ui';
 
-// The control is the mark; the menu with the three levels and the two foot
-// lines opens under it on a click.
+// The control is the mark; the menu with the levels opens under it on a
+// click.
 
 const row: React.CSSProperties = {
   position: 'relative',
@@ -45,6 +45,7 @@ export function FollowingTheGlobalLevel() {
     <div className="hs-shell" style={row}>
       <PermissionLevelControl
         scope="app"
+        appName="Ash"
         level={null}
         inForce="auto"
         onChange={() => {}}
@@ -59,10 +60,45 @@ export function InTheComposer() {
     <div className="hs-shell" style={row}>
       <PermissionLevelControl
         scope="app"
+        appName="Ash"
+        plain
         level="auto"
         inForce="auto"
         onChange={() => {}}
         dir="up"
+      />
+    </div>
+  );
+}
+
+/** An app at Bypass all permissions: the name in the error colour with the
+ *  warning mark; the composer's switch offers only the three levels. */
+export function BypassAllPermissions() {
+  return (
+    <div className="hs-shell" style={row}>
+      <PermissionLevelControl
+        scope="app"
+        appName="Ash"
+        plain
+        level="bypass"
+        inForce="bypass"
+        onChange={() => {}}
+        dir="up"
+      />
+    </div>
+  );
+}
+
+/** Auto while no model can review: the row is dimmed with the reason. */
+export function AutoUnavailable() {
+  return (
+    <div className="hs-shell" style={row}>
+      <PermissionLevelControl
+        scope="global"
+        level="manual"
+        inForce="manual"
+        autoUnavailable="No chat model is set and none is available on this computer."
+        onChange={() => {}}
       />
     </div>
   );

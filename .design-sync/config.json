@@ -78,6 +78,7 @@
     "LevelAutoGlyph": "src/shell-icons.tsx",
     "LevelManualGlyph": "src/shell-icons.tsx",
     "LevelSkipGlyph": "src/shell-icons.tsx",
+    "LevelBypassGlyph": "src/shell-icons.tsx",
     "LinkGlyph": "src/shell-icons.tsx",
     "LiveStatus": "src/LiveStatus.tsx",
     "LockClosedGlyph": "src/shell-icons.tsx",

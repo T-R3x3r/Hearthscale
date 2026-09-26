@@ -46,7 +46,6 @@ export { ThreadMark } from './ThreadMark.js';
 export {
   PermissionLevelControl,
   PERMISSION_LEVEL_LABELS,
-  type PermissionLevel,
   type PermissionLevelControlProps,
 } from './PermissionLevelControl.js';
 export { CodeBlock, type CodeBlockProps } from './CodeBlock.js';
@@ -139,6 +138,7 @@ export {
   LevelManualGlyph,
   LevelAutoGlyph,
   LevelSkipGlyph,
+  LevelBypassGlyph,
   IntegrationsGlyph,
   SkillsGlyph,
   UpdateGlyph,

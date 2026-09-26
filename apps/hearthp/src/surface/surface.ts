@@ -6,27 +6,18 @@
  * goes to that attachment only, once, and only its answer counts. A
  * command with no executor waits, and the session reads
  * `requires_action`; a dispatched command whose executor ended settles
- * the tool call as unknown. A page answered on an authenticated origin
- * climbs the ladder for the `origin` right before the body sees it.
- * Nothing here names an app.
+ * the tool call as unknown. Nothing here names an app.
  */
 import { randomUUID } from 'node:crypto';
 import {
   SURFACE_OPS,
-  type AskOption,
-  type PermissionLevel,
-  type PrincipalRef,
-  type ReviewRecord,
   type SurfaceAttachment,
   type SurfaceCommand,
   type SurfaceOp,
   type SurfaceResult,
 } from '@hearthscale/contract';
 import type { Attachments } from '../authority/tokens.ts';
-import type { GrantStore } from '../authority/grants.ts';
-import type { LevelStore } from '../authority/levels.ts';
 import type { EventBus } from '../session/bus.ts';
-import type { Asks } from '../consent/asks.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import type { RunningCall } from '../apps/hosts.ts';
@@ -46,13 +37,7 @@ export interface SurfaceOptions {
   attachments: Attachments;
   bus: EventBus;
   store: SessionStore;
-  grants: GrantStore;
-  levels: LevelStore;
-  asks: Asks;
   log: LocalLog;
-  /** One reviewer turn for an action in words; throws where no review
-   *  could be obtained. */
-  review(app: string, session: string, action: string, signal: AbortSignal): Promise<ReviewRecord>;
 }
 
 interface Pending {
@@ -158,7 +143,7 @@ export class Surface {
 
   /** The executor's answer; false when no such command is open. Only the
    *  attachment the command went to may answer it. */
-  async answer(id: string, attachmentId: string, result: SurfaceResult): Promise<boolean> {
+  answer(id: string, attachmentId: string, result: SurfaceResult): boolean {
     const held = this.pending.get(id);
     if (!held || held.executor === null) return false;
     if (held.executor !== attachmentId) throw new Error('the command went to another window');
@@ -168,11 +153,7 @@ export class Surface {
       held.reject(new Error(result.error));
       return true;
     }
-    const refusal = await this.originGate(held, result).catch(
-      (e: unknown) => `refused: ${e instanceof Error ? e.message : String(e)}`,
-    );
-    if (refusal) held.reject(new Error(refusal));
-    else held.resolve(result);
+    held.resolve(result);
     return true;
   }
 
@@ -202,61 +183,5 @@ export class Surface {
       this.options.store.releaseCall(session, held.command.callId);
       this.send(held, executor);
     }
-  }
-
-  /** A page on an origin the person is signed in to: Full access runs,
-   *  Auto reviews, Supervised asks once per origin and a yes mints the
-   *  `origin` right. The answer is the refusal, or null to hand the page
-   *  over. */
-  private async originGate(held: Pending, result: SurfaceResult): Promise<string | null> {
-    const { origin, authenticated } = result;
-    if (!origin || !authenticated) return null;
-    const { app, session, callId } = held.command;
-    const principal: PrincipalRef = { kind: 'app', id: app };
-    const context = held.call.context;
-    if (this.options.grants.covers(principal, 'origin', origin, context.authoritySession))
-      return null;
-    const level: PermissionLevel = this.options.levels.levelFor(app);
-    if (level === 'skip') return null;
-    if (level === 'auto') {
-      const review = await this.options.review(
-        app,
-        session,
-        `Read a page on ${origin}, where the person is signed in, through a ${held.command.op} command of the browser`,
-        held.call.signal,
-      );
-      const runs =
-        review.risk === 'low'
-          ? review.authorisation !== 'explicitly_no'
-          : review.risk === 'high' && review.authorisation === 'explicitly_yes';
-      return runs ? null : `refused by the review: ${review.reason}`;
-    }
-    const options: AskOption[] = [
-      { id: 'once', label: 'Allow once' },
-      {
-        id: 'session',
-        label: `Read ${origin} for this session`,
-        grant: { principal, right: 'origin', subject: origin, scope: 'session' },
-      },
-      {
-        id: 'always',
-        label: `Always read ${origin}`,
-        grant: { principal, right: 'origin', subject: origin, scope: 'always' },
-      },
-    ];
-    const resolution = await this.options.asks.ask({
-      session,
-      authoritySession: context.authoritySession ?? session,
-      turn: context.turn ?? '',
-      callId,
-      kind: 'origin',
-      principal,
-      chain: context.chain.length > 0 ? context.chain : [principal],
-      facts: { origin },
-      options,
-      origin: context.origin,
-      signal: held.call.signal,
-    });
-    return resolution.allow ? null : `refused: the person did not allow reading ${origin}`;
   }
 }

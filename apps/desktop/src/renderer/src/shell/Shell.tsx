@@ -21,6 +21,7 @@ import type {
   Ask,
   Asset,
   HarnessView as HarnessData,
+  LevelState,
   ModelsAnswer,
   ProjectRecord,
   PlatformEvent,
@@ -50,6 +51,7 @@ import {
   PanelClosedGlyph,
   PanelOpenGlyph,
   PencilGlyph,
+  PermissionLevelControl,
   PinGlyph,
   ProjectGlyph,
   RestartGlyph,
@@ -171,6 +173,7 @@ export function Shell() {
   const walkApp = walk?.app ? (apps.find((a) => a.id === walk.app) ?? null) : null;
   const [sessions, setSessions] = useState<Session[]>([]);
   const [models, setModels] = useState<ModelsAnswer | null>(null);
+  const [levels, setLevels] = useState<LevelState | null>(null);
   const [asks, setAsks] = useState<Ask[]>([]);
   /** The children the selected conversation delegated to. */
   const [children, setChildren] = useState<Session[]>([]);
@@ -281,6 +284,14 @@ export function Shell() {
     return list;
   }, []);
   const refreshApps = useCallback(() => client.apps.list().then(setApps), []);
+  const refreshLevels = useCallback(
+    () =>
+      client.levels
+        .get()
+        .then(setLevels)
+        .catch(() => {}),
+    [],
+  );
   const refreshProjects = useCallback(() => client.projects.list().then(setProjects), []);
   useEffect(() => {
     localStorage.setItem('shell:openProjects', JSON.stringify(openProjects));
@@ -391,13 +402,20 @@ export function Shell() {
             void refreshAsks().catch(() => {});
             break;
           case 'model.residency':
+            void refreshModels();
+            break;
           case 'provider.changed':
             void refreshModels();
+            void refreshLevels();
+            break;
+          case 'level.changed':
+            void refreshLevels();
             break;
           case 'resync':
             void refreshSessions().catch(() => {});
             void refreshApps().catch(() => {});
             void refreshModels();
+            void refreshLevels();
             void refreshRunning();
             void refreshAsks().catch(() => {});
             break;
@@ -405,9 +423,17 @@ export function Shell() {
       }
     })();
     return () => controller.abort();
-  }, [refreshSessions, refreshApps, refreshModels, refreshRunning, refreshAsks, refreshMeter]);
+  }, [
+    refreshSessions,
+    refreshApps,
+    refreshModels,
+    refreshLevels,
+    refreshRunning,
+    refreshAsks,
+    refreshMeter,
+  ]);
 
-  // The daemon's state, for the bar a crash raises; a daemon that comes
+  // The daemon's state, for the notice a crash raises; a daemon that comes
   // back has a new instance, so everything is read again.
   useEffect(() => {
     void window.hearthscale.platform.daemon().then(setDaemon);
@@ -417,11 +443,12 @@ export function Shell() {
         void refreshSessions().catch(() => {});
         void refreshApps().catch(() => {});
         void refreshModels();
+        void refreshLevels();
         void refreshRunning();
         void refreshAsks().catch(() => {});
       }
     });
-  }, [refreshSessions, refreshApps, refreshModels, refreshRunning, refreshAsks]);
+  }, [refreshSessions, refreshApps, refreshModels, refreshLevels, refreshRunning, refreshAsks]);
 
   // Boot: sessions, the app catalogue and the models. Brief retries cover
   // the daemon still binding.
@@ -434,6 +461,7 @@ export function Shell() {
           setApps(catalogue);
           await refreshRunning();
           await refreshAsks();
+          await refreshLevels();
           setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
           // The first app with a chat window opens, on its first session.
           const first = catalogue.find((a) => a.manifest.contributes?.main)?.id ?? null;
@@ -506,8 +534,9 @@ export function Shell() {
         name: a.manifest.contributes?.main?.title ?? a.manifest.name,
         logo: <UiIcon name="app" size={18} />,
         projects: a.manifest.agent?.projects === true,
+        bypass: levels?.apps[a.id] === 'bypass',
       }));
-  }, [apps, appOrder]);
+  }, [apps, appOrder, levels]);
 
   // The selection follows the catalogue: an app that arrives while none is
   // selected is selected, and one that leaves hands over to the first.
@@ -697,7 +726,7 @@ export function Shell() {
     () => ({
       home: window.hearthscale.home,
       paint: `${prefs.scheme}/${prefs.light ?? ''}/${prefs.dark ?? ''}`,
-      fsList: (path) => client.fs.list(path),
+      fsList: (path) => client.fs.list(path, selAppId ?? ''),
       fsRead: (path) =>
         client.fs.read(path, selAppId ?? '').catch((e: unknown) => {
           throw e instanceof ClientError ? { code: e.code, message: e.message } : e;
@@ -1545,6 +1574,25 @@ export function Shell() {
                             onAttach={() => void window.hearthscale.pickFiles().then(attachPaths)}
                             onRemoveAttachment={removeAttachment}
                             greeting={greeting}
+                            {...(selApp?.manifest.agent &&
+                              levels && {
+                                composerLeading: (
+                                  <PermissionLevelControl
+                                    scope="app"
+                                    plain
+                                    dir="up"
+                                    appName={selApp.manifest.name}
+                                    level={levels.apps[selApp.id] ?? null}
+                                    inForce={levels.apps[selApp.id] ?? levels.global}
+                                    {...(levels.autoUnavailable && {
+                                      autoUnavailable: levels.autoUnavailable,
+                                    })}
+                                    onChange={(next) =>
+                                      void client.levels.set(selApp.id, next).catch(() => {})
+                                    }
+                                  />
+                                ),
+                              })}
                           />
                         ) : showOwn && selApp ? (
                           <RealmSlot

@@ -34,10 +34,10 @@ return [{ kind: 'text', text: String(text.result) }];
 | `show`       | none              | Brings the tab into the window's browser panel for the person.                                                      |
 | `close`      | none              | Closes the session's tab.                                                                                           |
 
-Every answer carries `url`, `title`, `origin` and `authenticated`: the page's address and title after the command, and whether the person is signed in there.
+Every answer carries `url` and `title`: the page's address and title after the command.
 
 ## Consent
 
-Under **Supervised**, an `open` or `navigate` to an origin where the person is signed in raises a card the first time; the yes covers that origin for the app. **Auto** reviews the command, and **Full access** runs it. A tool's answer may name the origins it touched under `origins`, so the transcript shows them.
+A surface command runs inside the tool that sends it, so the tool's own consent covers it: under **Supervised** the tool's card asks, **Auto** reviews a tool that changes something, and **Full access** runs it. Browsing a site is allowed at Auto and Full access.
 
 The tab belongs to the session: it closes with the conversation, and the person can take it over at any time by showing it. See [Browse with Ash](/docs/app/use/browser) for what the person sees.

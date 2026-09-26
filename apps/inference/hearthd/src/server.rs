@@ -617,7 +617,9 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
 /// needed. The engine's response streams through untouched, except that
 /// its final timings are read for the catalogue; the model's active count
 /// drops when the stream ends. The engine's own overflow answer becomes
-/// `context_overflow`.
+/// `context_overflow`. `reasoning_effort: "none"` turns a thinking
+/// template's thinking off over the model's thinking setting; an
+/// `enable_thinking` in the request's own template parameters still wins.
 async fn chat(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
@@ -647,8 +649,13 @@ async fn chat(
             ),
         );
     }
-    let settings = state.resolved_settings(&record);
+    let mut settings = state.resolved_settings(&record);
     let request = req.as_object_mut().expect("model field requires an object");
+    if record.capabilities.thinks()
+        && request.get("reasoning_effort").and_then(|e| e.as_str()) == Some("none")
+    {
+        settings.prompt.enable_thinking = Some(false);
+    }
     settings.generation.apply(request);
     if let Err(e) = settings.prompt.apply(request) {
         return error(StatusCode::BAD_REQUEST, e);

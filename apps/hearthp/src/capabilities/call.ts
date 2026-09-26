@@ -16,6 +16,7 @@ import type {
   Origin,
   PlatformEvent,
   PrincipalRef,
+  ReviewRecord,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { HostSupervisor } from '../apps/hosts.ts';
@@ -23,6 +24,7 @@ import type { GrantStore } from '../authority/grants.ts';
 import type { LevelStore } from '../authority/levels.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
 import type { Asks } from '../consent/asks.ts';
+import { reviewRuns, unreviewed } from '../consent/ladder.ts';
 import type { AssetStore } from '../session/assets.ts';
 import type { CoreTool, ToolRun } from '../tools/types.ts';
 import { text } from '../tools/types.ts';
@@ -42,9 +44,14 @@ export interface CallDeps {
   levels: LevelStore;
   grants: GrantStore;
   emit(event: PlatformEvent): void;
+  /** One reviewer turn for an act outside any conversation; throws where
+   *  no review could be obtained. */
+  review(app: string, session: null, action: string, signal: AbortSignal): Promise<ReviewRecord>;
 }
 
-/** A call made outside a turn: from a surface, a realm or a backend. */
+/** A call made outside a turn: from a surface, a realm, a backend or a
+ *  view. `activation` is set for a click inside a view, with the label of
+ *  the control the view reported. */
 export interface OutsideCall {
   caller: string;
   name: string;
@@ -53,13 +60,19 @@ export interface OutsideCall {
   origin: Origin;
   by: PrincipalRef;
   signal: AbortSignal;
+  activation?: { label?: string };
 }
 
 /**
- * A capability call with no turn to draw a card in: Full access runs
- * it, Auto runs a call that neither changes nor reaches out and refuses
- * the rest, Supervised raises a card outside any session, with "always"
- * minting the pinned grant. The level is the strictest over the chain.
+ * A capability call with no turn to draw a card in, at the level of the
+ * app the person acts in or whose backend calls. A call that neither
+ * changes nor reaches out runs, as does one the app holds a pinned grant
+ * for. Otherwise Bypass all permissions and Full access run it; Auto runs
+ * a click in a view, which is the person's act, and a call that reaches
+ * out without changing anything, and sends a change made outside any
+ * conversation to the reviewer; Supervised raises a card outside any
+ * session, with "always" minting the pinned grant. An app without an
+ * agent has no level, and runs only what its grants cover.
  */
 export async function callCapability(
   deps: CallDeps,
@@ -75,10 +88,6 @@ export async function callCapability(
   const provider: PrincipalRef | null = entry.id.startsWith('connector:')
     ? null
     : { kind: 'app', id: entry.source };
-  const order = ['manual', 'auto', 'skip'];
-  const level = [call.caller, ...(provider ? [provider.id] : [])]
-    .map((id) => deps.levels.levelFor(id))
-    .sort((a, b) => order.indexOf(a) - order.indexOf(b))[0]!;
   const right = entry.id.startsWith('connector:')
     ? ('connector' as const)
     : ('capability' as const);
@@ -87,42 +96,9 @@ export async function callCapability(
     deps.grants
       .forPrincipal(principal)
       .some((g) => g.right === right && g.subject === entry.id && g.pin === entry.pin);
-  if (level !== 'skip' && !granted && (entry.mutating || entry.outbound)) {
-    if (level === 'auto') {
-      return {
-        content: [],
-        refusal: `refused: ${call.name} changes something or reaches out, and Auto reviews such a call only inside a conversation`,
-      };
-    }
-    const answer = await deps.asks.askOutside({
-      kind: 'tool',
-      principal,
-      chain: [principal, ...(provider ? [provider] : [])],
-      facts: {
-        tool: call.name,
-        source: entry.source,
-        arguments: JSON.stringify(call.input).slice(0, 1500),
-      },
-      options: [
-        { id: 'once', label: 'Allow once' },
-        ...(entry.pin
-          ? [
-              {
-                id: 'always',
-                label: `Always allow ${call.name}`,
-                grant: {
-                  principal,
-                  right,
-                  subject: entry.id,
-                  scope: 'always' as const,
-                  pin: entry.pin,
-                },
-              },
-            ]
-          : []),
-      ],
-    });
-    if (!answer.allow) return { content: [], refusal: 'The person did not allow this call.' };
+  if (!granted && (entry.mutating || entry.outbound)) {
+    const refusal = await consent(deps, call, entry, principal, provider, right);
+    if (refusal) return { content: [], refusal };
   }
   const context: CallContext = {
     principal,
@@ -142,6 +118,70 @@ export async function callCapability(
   return { content: result.content };
 }
 
+/** The consent a call outside a turn needs before it changes something or
+ *  reaches out: null to run, or the refusal in words. */
+async function consent(
+  deps: CallDeps,
+  call: OutsideCall,
+  entry: CapabilityEntry,
+  principal: PrincipalRef,
+  provider: PrincipalRef | null,
+  right: 'connector' | 'capability',
+): Promise<string | null> {
+  const app = deps.catalogue.manifest(call.caller);
+  if (!app?.agent) {
+    return `refused: ${app?.name ?? call.caller} has no agent, so it runs only what the person granted it, and ${entry.title} is not granted`;
+  }
+  const level = deps.levels.levelFor(call.caller);
+  if (level === 'bypass' || level === 'skip') return null;
+  if (level === 'auto') {
+    if (call.activation || !entry.mutating) return null;
+    let review: ReviewRecord;
+    try {
+      review = await deps.review(
+        call.caller,
+        null,
+        `The tool "${entry.title}" of ${entry.sourceName}, with the arguments:\n${JSON.stringify(call.input).slice(0, 1500)}`,
+        call.signal,
+      );
+    } catch (e) {
+      return unreviewed(e);
+    }
+    return reviewRuns(review) ? null : `refused by the review: ${review.reason}`;
+  }
+  const answer = await deps.asks.askOutside({
+    kind: 'tool',
+    principal,
+    chain: [principal, ...(provider ? [provider] : [])],
+    facts: {
+      tool: call.name,
+      title: entry.title,
+      source: entry.source,
+      arguments: JSON.stringify(call.input).slice(0, 1500),
+      ...(call.activation?.label && { label: call.activation.label }),
+    },
+    options: [
+      { id: 'once', label: 'Allow once' },
+      ...(entry.pin
+        ? [
+            {
+              id: 'always',
+              label: `Always allow ${entry.title}`,
+              grant: {
+                principal,
+                right,
+                subject: entry.id,
+                scope: 'always' as const,
+                pin: entry.pin,
+              },
+            },
+          ]
+        : []),
+    ],
+  });
+  return answer.allow ? null : 'The person did not allow this call.';
+}
+
 /** The refusal a call earns before it runs, or null. */
 export function callRefusal(
   entry: CapabilityEntry,
@@ -155,7 +195,7 @@ export function callRefusal(
   if (entry.state === 'unenabled')
     return `refused: ${entry.sourceName} is installed and not enabled`;
   if (entry.state === 'pending')
-    return `refused: ${entry.name} waits for the person to accept it in Settings`;
+    return `refused: ${entry.name} changed, and ${caller} has not taken it as it is now`;
   if (entry.state === 'unavailable')
     return `refused: ${entry.name} is unavailable${entry.reason ? `: ${entry.reason}` : ''}`;
   if (!entry.attached)
@@ -235,6 +275,7 @@ export function deferredTool(deps: CallDeps, entry: CapabilityEntry, caller: str
       description: entry.description,
       parameters: { type: 'object', properties: {} },
     },
+    title: entry.title,
     mutating: entry.mutating,
     outbound: entry.outbound,
     target: () => null,

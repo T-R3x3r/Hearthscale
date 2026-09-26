@@ -31,11 +31,10 @@ export interface MountPath {
   path: string;
 }
 
-/** What a tool body answers: content for the model, the origins a
- *  browser call touched, and the view that renders the result. */
+/** What a tool body answers: content for the model and the view that
+ *  renders the result. */
 export interface ToolAnswer {
   content: Content[];
-  origins?: { origin: string; authenticated: boolean }[];
   view?: string;
   /** The model tokens the body spent through `models.complete`, summed
    *  by the core. */

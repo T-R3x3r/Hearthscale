@@ -50,17 +50,19 @@ function LevelRow({
   onChange,
   helpOpen,
 }: {
-  app?: string;
+  /** The app whose level this is, or none for the global level. */
+  app?: { id: string; name: string };
   levels: LevelState;
   onChange: (level: PermissionLevel | null) => void;
   helpOpen?: () => void;
 }) {
-  const own = app ? (levels.apps[app] ?? null) : levels.global;
+  const own = app ? (levels.apps[app.id] ?? null) : levels.global;
   const inForce = own ?? levels.global;
+  const auto = levels.autoUnavailable ? { autoUnavailable: levels.autoUnavailable } : {};
   return (
     <div
       className="hs-setrow"
-      data-row={app ? `level-${app}` : 'level'}
+      data-row={app ? `level-${app.id}` : 'level'}
       style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 18px' }}
     >
       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -74,12 +76,24 @@ function LevelRow({
           </span>
         )}
       </span>
-      <PermissionLevelControl
-        scope={app ? 'app' : 'global'}
-        level={own}
-        inForce={inForce}
-        onChange={onChange}
-      />
+      {app ? (
+        <PermissionLevelControl
+          scope="app"
+          appName={app.name}
+          level={own}
+          inForce={inForce}
+          {...auto}
+          onChange={onChange}
+        />
+      ) : (
+        <PermissionLevelControl
+          scope="global"
+          level={own}
+          inForce={inForce}
+          {...auto}
+          onChange={onChange}
+        />
+      )}
     </div>
   );
 }
@@ -137,7 +151,6 @@ const RIGHT_WORDS: Record<Right, string> = {
   'fs.read': 'read',
   'fs.write': 'read & write',
   'net.host': 'network',
-  origin: 'website',
   connector: 'connector tool',
   capability: 'app tool',
   'sessions.spawn': 'subagents',
@@ -393,8 +406,12 @@ export function PermissionsPage() {
               </div>
               {isOpen && (
                 <>
-                  {levels && app && (
-                    <LevelRow app={id} levels={levels} onChange={(level) => setLevel(id, level)} />
+                  {levels && app?.manifest.agent && (
+                    <LevelRow
+                      app={{ id, name: app.manifest.name }}
+                      levels={levels}
+                      onChange={(level) => setLevel(id, level)}
+                    />
                   )}
                   <div className="hs-settings-group">
                     <span className="hs-settings-group-title">Folders</span>

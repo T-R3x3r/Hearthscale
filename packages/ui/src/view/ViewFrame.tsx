@@ -43,7 +43,7 @@ export interface ViewSource {
     instance: string,
     name: string,
     input: Record<string, unknown>,
-    activation: boolean,
+    activation: { label?: string } | null,
   ): Promise<{ content: Content[]; isError: boolean }>;
   asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;
   /** Text the view drafts into the composer for the person to submit. */
@@ -189,8 +189,16 @@ export function ViewFrame({
     };
     bridge.oncalltool = async (params) => {
       if (!instance) throw new Error('the view is not registered yet');
+      // The proxy states whether a click inside the view started the call;
+      // the label is the view's own words for the control it drew.
+      const meta = params._meta as Record<string, unknown> | undefined;
+      const label = meta?.['hearthscale/label'];
       const activation =
-        (params._meta as Record<string, unknown> | undefined)?.['hearthscale/activation'] === true;
+        meta?.['hearthscale/activation'] === true
+          ? typeof label === 'string'
+            ? { label }
+            : {}
+          : null;
       const answer = await latest.current.source.call(
         instance,
         params.name,

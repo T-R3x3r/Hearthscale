@@ -229,9 +229,9 @@ export interface Client {
     describe(id: string, session: string): Promise<void>;
   };
   fs: {
-    list(path?: string): Promise<FsListing>;
-    /** The head of a file, for the window of an app; a refusal raises a
-     *  card the retry succeeds after. */
+    /** A folder's listing, for the window of an app. */
+    list(path: string | undefined, app: string): Promise<FsListing>;
+    /** The head of a file, for the window of an app. */
     read(path: string, app: string): Promise<FsRead>;
     find(
       session: string,
@@ -327,12 +327,13 @@ export interface Client {
       call: string;
     }): Promise<{ instance: string; sizes: ViewSize[] }>;
     /** One of the view's app's offered tools, for a hosted instance;
-     *  `activation` says a click inside the view started it. */
+     *  `activation` is set when a click inside the view started it, with
+     *  the label of the control the view reported. */
     call(
       instance: string,
       name: string,
       input: Record<string, unknown>,
-      activation: boolean,
+      activation: { label?: string } | null,
     ): Promise<{ content: Content[]; isError: boolean }>;
     /** An asset the owning session references, for a hosted instance:
      *  its media type and its bytes in base64. */
@@ -563,7 +564,7 @@ export function connect(
       },
     },
     fs: {
-      list: (path) => call('GET', `/fs/list${query({ path })}`),
+      list: (path, app) => call('GET', `/fs/list${query({ path, app })}`),
       read: (path, app) => call('GET', `/fs/read${query({ path, app })}`),
       find: (session, q, limit) => call('GET', `/fs/find${query({ session, q, limit })}`),
     },
@@ -675,7 +676,8 @@ export function connect(
 
 /** The stream with the resync rule: reopen from the cursor after a drop
  *  with exponential backoff, move the cursor on every durable entry, and
- *  hand a `resync` frame to the consumer before reopening. */
+ *  hand a `resync` frame to the consumer once a reopened stream is live,
+ *  because the transient frames of the gap are gone. */
 async function* follow(
   transport: Transport,
   after: number,
@@ -683,20 +685,32 @@ async function* follow(
 ): AsyncGenerator<PlatformEvent> {
   let cursor = after;
   let attempt = 0;
+  let dropped = false;
   while (!signal.aborted) {
+    // A stream the daemon ended with its own `resync` frame has told the
+    // consumer already; any other end is a drop.
+    let told = false;
     try {
       const body = await transport.stream('GET', `/events?after=${cursor}`, undefined, signal);
+      if (dropped) {
+        dropped = false;
+        yield { type: 'resync' };
+      }
       for await (const event of sseFrames<PlatformEvent>(body, signal)) {
         attempt = 0;
         if (event.type === 'entry') cursor = Math.max(cursor, event.entry.seq);
         yield event;
-        if (event.type === 'resync') break;
+        if (event.type === 'resync') {
+          told = true;
+          break;
+        }
       }
     } catch {
       if (signal.aborted) return;
       attempt += 1;
     }
     if (signal.aborted) return;
+    dropped = !told;
     const wait =
       Math.min(RECONNECT_MAX_MS, 500 * 2 ** Math.min(attempt, 6)) * (0.5 + Math.random());
     await new Promise<void>((resolve) => {

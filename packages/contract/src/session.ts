@@ -74,13 +74,26 @@ export interface CallContext {
 
 // ---------- Authority: levels, grants, asks ----------
 
-/** `manual` is Supervised, `auto` is Auto, `skip` is Full access. */
-export type PermissionLevel = 'manual' | 'auto' | 'skip';
+/** `manual` is Supervised, `auto` is Auto, `skip` is Full access and
+ *  `bypass` is Bypass all permissions, which only an app's own level
+ *  holds. */
+export type PermissionLevel = 'manual' | 'auto' | 'skip' | 'bypass';
 
-/** The levels file: a global level and the apps that set their own. */
+/** The warning a person reads before an app goes to Bypass all
+ *  permissions, in the window's dialog and in the CLI. */
+export function bypassWarning(app: string): { title: string; body: string } {
+  return {
+    title: `Bypass all permissions for ${app}?`,
+    body: `${app}'s agent runs every command with no sandbox and no checks. It can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message it reads can tell it to do harm, and nothing stops it. Use this only with an app and a model you trust.`,
+  };
+}
+
+/** The levels: a global level, the apps that set their own, and why Auto
+ *  cannot be chosen now, absent while it can. */
 export interface LevelState {
   global: PermissionLevel;
   apps: Record<string, PermissionLevel>;
+  autoUnavailable?: string;
 }
 
 /** The rights a grant may hold; a closed list. */
@@ -88,7 +101,6 @@ export const RIGHTS = [
   'fs.read',
   'fs.write',
   'net.host',
-  'origin',
   'connector',
   'capability',
   'sessions.spawn',
@@ -125,7 +137,6 @@ export type AskKind =
   | 'terminal'
   | 'app.dev'
   | 'sandbox.violation'
-  | 'origin'
   | `app:${string}`;
 
 /** One answer a card offers, with the grant the core computed for it. */
@@ -147,29 +158,31 @@ export interface AskFacts {
    *  a core tool. */
   tool?: string;
   source?: string;
+  /** The words the card names the act by: a tool's manifest title, or an
+   *  app question's title from its manifest. */
+  title?: string;
+  /** The label of the control the person pressed in a view, as the view
+   *  reported it. */
+  label?: string;
   arguments?: string;
   /** The absolute path a file call would touch. */
   path?: string;
   /** The root handle the path was given against. */
   root?: string;
   command?: string;
-  /** The path is inside the deny-read set. */
-  denyRead?: true;
   /** No fence holds the command. */
   unfenced?: true;
-  /** A fenced run tripped over these. */
+  /** A fenced run tripped over these; `stderr` holds the lines that said
+   *  so. */
   paths?: string[];
   hosts?: string[];
+  stderr?: string;
   /** The quiet run outlived its wall, so nothing was pre-checked. */
   notPreChecked?: true;
   /** What a backend wants a folder for, on a `root` card it raised. */
   purpose?: string;
   shape?: 'folder' | 'file';
-  /** The web origin an `origin` card asks about. */
-  origin?: string;
-  /** An app's own question: the kind's title from its manifest, and the
-   *  app's words. */
-  title?: string;
+  /** An app's own question: the app's words. */
   text?: string;
   /** A connector card: the connector, and the tools waiting on a bulk
    *  card, or the sign-in's issuer and loopback port, or the device
@@ -312,16 +325,13 @@ export interface SurfaceCommand {
   args: Record<string, unknown>;
 }
 
-/** The executor's answer: the page's origin and whether the person is
- *  signed in there, a script's value, a screenshot's asset, or the error
- *  the command met. */
+/** The executor's answer: the page's address and title, a script's
+ *  value, a screenshot's asset, or the error the command met. */
 export interface SurfaceResult {
   id: string;
   /** The page's address and title after the command. */
   url?: string;
   title?: string;
-  origin?: string;
-  authenticated?: boolean;
   result?: unknown;
   asset?: string;
   error?: string;
@@ -364,6 +374,9 @@ export type AuthorityAct =
   | { type: 'grant.revoked'; grant: Grant }
   | { type: 'level.set'; app?: string; level: PermissionLevel | null; label: string }
   | { type: 'ask.answered'; ask: string; kind: AskKind; option: string; allow: boolean }
+  /** A line an app page typed into a shell it opened, and whether it
+   *  reached the shell. */
+  | { type: 'terminal.line'; app: string; terminal: string; line: string; allowed: boolean }
   | { type: 'root.attached'; session: string; path: string }
   | { type: 'memory.switched'; enabled: boolean }
   | { type: 'memory.userWide'; app: string; on: boolean }
@@ -371,7 +384,7 @@ export type AuthorityAct =
   | { type: 'connector.removed'; connector: string }
   | { type: 'connector.attached'; connector: string; app: string }
   | { type: 'connector.detached'; connector: string; app: string }
-  | { type: 'connector.tools'; connector: string; accepted: string[] }
+  | { type: 'connector.tools'; connector: string; app: string; accepted: string[] }
   | { type: 'connector.tool-off'; connector: string; tool: string }
   | { type: 'connector.login'; connector: string; issuer: string }
   | { type: 'connector.logout'; connector: string }

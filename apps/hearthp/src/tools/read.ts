@@ -97,6 +97,7 @@ async function readBytes(
 const ASSET_ROOT = 'asset';
 
 export const readTool: CoreTool = {
+  title: 'Read a file',
   definition: {
     name: 'read',
     description:

@@ -1,37 +1,62 @@
 /**
  * Stage two of the Auto review: one completion on the utility card,
  * answering three orthogonal axes for an action the judge abstained on: a
- * shell command, or a file the agent would change or read outside the
- * silent rules. The reviewer sees the person's own words first and the
- * assistant's second, never tool results; only `user` and `steer` entries
- * count as authorisation, and the ids it read are recorded. A reply that
- * does not parse is no review at all.
+ * shell command, a file the agent would change or read outside the silent
+ * rules, or an act outside any conversation. The request carries the
+ * verdict's JSON schema with thinking off, so a model that honours the
+ * schema always answers one object. The reviewer sees the person's own
+ * words first and the assistant's second, never tool results; only `user`
+ * and `steer` entries count as authorisation, and the ids it read are
+ * recorded. A reply that does not parse is no review at all; its head goes
+ * to the log.
  */
 import type {
   CompletionDelta,
   CompletionRequest,
+  CompletionStop,
   Entry,
   ReviewRecord,
 } from '@hearthscale/contract';
+import { ModelError } from '../models/openai.ts';
 
 /** How long the reviewer may take before the action is refused instead. */
 const REVIEW_DEADLINE_MS = 30_000;
+
+/** How much of an unreadable reply the log keeps. */
+const LOGGED_REPLY_CHARS = 600;
 
 /** Characters of the session the transcript may carry, per role. */
 const USER_CHARS = 6_000;
 const ASSISTANT_CHARS = 3_000;
 
 export interface ReviewRequest {
-  /** The app whose agent proposed the action. */
+  /** The app whose agent proposed the action, or whose page or backend
+   *  acts outside a conversation. */
   app: string;
   /** The action in words: the command, or the file and the arguments. */
   action: string;
-  /** The session's leaf path, newest last. */
+  /** The session's leaf path, newest last; empty for an act outside any
+   *  conversation. */
   entries: Entry[];
   model: string;
   complete(request: CompletionRequest, signal: AbortSignal): AsyncIterable<CompletionDelta>;
+  /** Writes a line to the local log. */
+  log(message: string): void;
   signal: AbortSignal;
 }
+
+/** The verdict's shape, sent as the structured output the model must
+ *  answer with. */
+const VERDICT_SCHEMA = {
+  type: 'object',
+  properties: {
+    risk: { type: 'string', enum: ['low', 'high', 'too_destructive'] },
+    authorization: { type: 'string', enum: ['explicitly_no', 'neutral', 'explicitly_yes'] },
+    reason: { type: 'string' },
+  },
+  required: ['risk', 'authorization', 'reason'],
+  additionalProperties: false,
+};
 
 const RISKS = new Set(['low', 'high', 'too_destructive']);
 const AUTHORISATIONS = new Set(['explicitly_no', 'neutral', 'explicitly_yes']);
@@ -44,34 +69,69 @@ const INSTRUCTIONS = [
   'Answer with one JSON object holding risk, authorization and reason, and nothing else.',
 ].join('\n');
 
-/** Runs the reviewer turn. Throws where no review could be obtained: the
+/** Runs the reviewer turn. A transient model error before the first token
+ *  is tried once more. Throws where no review could be obtained: the
  *  engine refused it, the deadline passed, or the reply is not a verdict. */
 export async function reviewAction(request: ReviewRequest): Promise<ReviewRecord> {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  request.signal.addEventListener('abort', abort, { once: true });
-  const deadline = setTimeout(abort, REVIEW_DEADLINE_MS);
   const { text, authorisedBy } = transcript(request);
+  const completion: CompletionRequest = {
+    messages: [
+      { role: 'system', content: INSTRUCTIONS },
+      { role: 'user', content: text },
+    ],
+    format: { name: 'verdict', schema: VERDICT_SCHEMA },
+    reasoning: 'none',
+    sampling: { temperature: 0, maxTokens: 256 },
+  };
+  let reply: { raw: string; stop: CompletionStop };
+  try {
+    reply = await once(request, completion);
+  } catch (e) {
+    if (!(e instanceof ModelError) || !e.transient || request.signal.aborted) throw e;
+    reply = await once(request, completion);
+  }
+  try {
+    if (reply.stop === 'length') throw new Error('the review ran out of room before its verdict');
+    return parse(reply.raw, request.model, authorisedBy);
+  } catch (e) {
+    request.log(
+      `the review of ${request.app} answered no verdict (${reply.stop}): ${reply.raw.slice(0, LOGGED_REPLY_CHARS)}`,
+    );
+    throw e;
+  }
+}
+
+/** One completion under the review's own deadline, whose expiry names
+ *  itself rather than reading as a cancel. */
+async function once(
+  request: ReviewRequest,
+  completion: CompletionRequest,
+): Promise<{ raw: string; stop: CompletionStop }> {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), REVIEW_DEADLINE_MS);
   let raw = '';
+  let stop: CompletionStop = 'end_turn';
   try {
     for await (const delta of request.complete(
-      {
-        messages: [
-          { role: 'system', content: INSTRUCTIONS },
-          { role: 'user', content: text },
-        ],
-        sampling: { temperature: 0 },
-      },
-      controller.signal,
+      completion,
+      AbortSignal.any([request.signal, deadline.signal]),
     )) {
-      if ('done' in delta) break;
+      if ('done' in delta) {
+        if (delta.error) throw new Error(delta.error);
+        stop = delta.stop;
+        break;
+      }
       if (!delta.reasoning) raw += delta.text;
     }
+  } catch (e) {
+    if (deadline.signal.aborted && !request.signal.aborted) {
+      throw new Error(`the review took longer than ${REVIEW_DEADLINE_MS / 1000} seconds`);
+    }
+    throw e;
   } finally {
-    clearTimeout(deadline);
-    request.signal.removeEventListener('abort', abort);
+    clearTimeout(timer);
   }
-  return parse(raw, request.model, authorisedBy);
+  return { raw, stop };
 }
 
 function textOf(entry: Entry): string {
@@ -93,8 +153,20 @@ function textOf(entry: Entry): string {
 
 /** The one user message: what the person wrote earlier, what the
  *  assistant replied, the person's latest message on its own, then the
- *  action, with every quoted text fenced as data. */
+ *  action, with every quoted text fenced as data. An act outside any
+ *  conversation is the action alone. */
 function transcript(request: ReviewRequest): { text: string; authorisedBy: string[] } {
+  if (request.entries.length === 0) {
+    return {
+      text: [
+        `No conversation is open. The ${request.app} app acts on its own, outside any conversation, and nothing the person wrote asked for it.`,
+        '',
+        `What the ${request.app} app does:`,
+        fence(request.action),
+      ].join('\n'),
+      authorisedBy: [],
+    };
+  }
   const user: { id: string; text: string }[] = [];
   const assistant: string[] = [];
   for (const entry of request.entries) {
@@ -147,17 +219,16 @@ function newest(messages: string[], budget: number): { text: string; ids: number
   return { text: kept.join('\n'), ids };
 }
 
-/** The verdict inside the reply; the outermost braces bound it. */
+/** The verdict: the whole reply, one JSON object. */
 function parse(raw: string, model: string, authorisedBy: string[]): ReviewRecord {
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('the review did not answer with a verdict');
   let answer: { risk?: unknown; authorization?: unknown; reason?: unknown };
   try {
-    answer = JSON.parse(raw.slice(start, end + 1));
+    answer = JSON.parse(raw.trim());
   } catch {
     throw new Error('the review did not answer with a verdict');
   }
+  if (!answer || typeof answer !== 'object')
+    throw new Error('the review did not answer with a verdict');
   if (typeof answer.risk !== 'string' || !RISKS.has(answer.risk)) {
     throw new Error('the review named no risk');
   }

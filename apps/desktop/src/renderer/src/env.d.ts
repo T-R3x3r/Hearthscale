@@ -99,7 +99,6 @@ interface Window {
     pickFiles(): Promise<string[]>;
     oauthLoopback(): Promise<string>;
     oauthCallback(): Promise<{ code?: string; state?: string; iss?: string } | null>;
-    browserAuthenticated(origin: string): Promise<boolean>;
     browserCapture(webContentsId: number): Promise<string | null>;
     hbNavigate(
       sessionId: string,

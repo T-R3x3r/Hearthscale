@@ -32,6 +32,8 @@ function words(entry: AuthorityEntry): string {
       return `${entry.at} ${by} set the level ${entry.app ? `of ${entry.app} ` : ''}to ${entry.label}`;
     case 'ask.answered':
       return `${entry.at} ${by} answered a ${entry.kind} card: ${entry.allow ? entry.option : 'no'}`;
+    case 'terminal.line':
+      return `${entry.at} ${entry.app} typed into terminal ${entry.terminal}${entry.allowed ? '' : ' (refused)'}: ${entry.line}`;
     case 'root.attached':
       return `${entry.at} ${by} attached ${entry.path} to session ${entry.session}`;
     case 'memory.switched':
@@ -47,7 +49,7 @@ function words(entry: AuthorityEntry): string {
     case 'connector.detached':
       return `${entry.at} ${by} detached ${entry.connector} from ${entry.app}`;
     case 'connector.tools':
-      return `${entry.at} ${by} accepted ${entry.connector} tools: ${entry.accepted.join(', ')}`;
+      return `${entry.at} ${by} gave ${entry.app} the ${entry.connector} tools: ${entry.accepted.join(', ')}`;
     case 'connector.tool-off':
       return `${entry.at} ${by} switched off ${entry.connector} ${entry.tool}`;
     case 'connector.login':

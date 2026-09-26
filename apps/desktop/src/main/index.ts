@@ -378,18 +378,6 @@ async function start(): Promise<void> {
   });
   ipcMain.handle('hs:oauth-callback', () => loopback?.landed ?? null);
 
-  // The origin gate's measurement: whether the one persistent profile
-  // carries an `httpOnly` cookie for the origin. A page's own script
-  // cannot set one, so the cookie came from the server and a read of the
-  // page travels as whatever the profile is to that site. Consent
-  // banners, analytics ids and A/B buckets are script-set and do not
-  // count.
-  ipcMain.handle('hs:browser-authenticated', async (_event, origin: string) => {
-    if (!/^https?:\/\//i.test(origin)) return false;
-    const cookies = await session.defaultSession.cookies.get({ url: origin });
-    return cookies.some((c) => c.httpOnly);
-  });
-
   // A driven tab's screenshot, captured by the process that owns the
   // guest; an unfocused or occluded webview still paints here.
   ipcMain.handle('hs:browser-capture', async (_event, webContentsId: number) => {

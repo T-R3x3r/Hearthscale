@@ -297,12 +297,14 @@ export class ProcessProvider implements EnvironmentProvider {
       socket.destroy();
     });
 
+    // A program writes the app's read-write mounts in either tier.
+    const own = spec.mounts.filter((m) => m.mode === 'read-write').map((m) => m.path);
     const runIn = async (
       input: RunInEnvironment,
       tier: 'quiet' | 'consented',
     ): Promise<{ outcome: RunOutcome; commandId: string }> => {
       const command = input.argv.map(shellQuote).join(' ');
-      const wrapped = await fence.wrap(command, { cwd: input.cwd, app: spec.app, tier });
+      const wrapped = await fence.wrap(command, { cwd: input.cwd, app: spec.app, tier, own });
       const outcome = await run({
         argv: wrapped.argv,
         env: wrapped.env,
@@ -324,10 +326,15 @@ export class ProcessProvider implements EnvironmentProvider {
       ended,
       run: async (input): Promise<RunResult> => {
         const { outcome, commandId } = await runIn(input, 'quiet');
-        const violations =
+        const violations: RunResult['violations'] =
           outcome.code === 0 || outcome.aborted
             ? { paths: [], hosts: [] }
-            : fence.violationsFor(commandId, outcome.stderr, input.cwd);
+            : fence.violationsFor(
+                commandId,
+                outcome.stderr,
+                input.cwd,
+                fence.ownOf(spec.app, 'quiet', own),
+              );
         if (outcome.wallTimedOut) violations.paths.push(input.cwd);
         return { outcome, violations };
       },

@@ -17,6 +17,7 @@ const LINE_CAP = 500;
 const FILE_CAP = 4 * 1024 * 1024;
 
 export const grepTool: CoreTool = {
+  title: 'Search in files',
   definition: {
     name: 'grep',
     description:

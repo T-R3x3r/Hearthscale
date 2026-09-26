@@ -229,8 +229,7 @@ export interface ToolRun {
 }
 
 /** A tool body: the input the model sent, checked by the body, and the
- *  answer for the model: text, content, or content with origins and a
- *  view. */
+ *  answer for the model: text, content, or content with a view. */
 export type ToolBody = (
   input: unknown,
   run: ToolRun,

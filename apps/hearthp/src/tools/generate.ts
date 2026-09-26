@@ -52,6 +52,7 @@ function inputOf(kind: JobKind, raw: Record<string, unknown>): JobInput {
 
 export function generateTool(jobs: Jobs, models: ModelRegistry): CoreTool {
   return {
+    title: 'Generate media',
     definition: {
       name: 'generate',
       description:

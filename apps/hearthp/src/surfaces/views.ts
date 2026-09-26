@@ -160,7 +160,17 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
     const entry = calls.capabilities.resolve(view.host, name);
     if (!entry || entry.source !== view.app)
       throw new Refusal('not-found', `${view.app} offers no tool ${body.name}`);
-    if ((entry.mutating || entry.outbound) && body.activation !== true) {
+    const raw = body.activation;
+    const activation =
+      raw && typeof raw === 'object' && !Array.isArray(raw)
+        ? (() => {
+            const label = (raw as { label?: unknown }).label;
+            return typeof label === 'string' && label.trim()
+              ? { label: label.trim().slice(0, 200) }
+              : {};
+          })()
+        : null;
+    if ((entry.mutating || entry.outbound) && !activation) {
       throw new Refusal(
         'refused',
         `${body.name} changes something or reaches out; it runs on a click inside the view`,
@@ -175,6 +185,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       origin: 'view',
       by: principal,
       signal: new AbortController().signal,
+      ...(activation && { activation }),
     });
     const content: Content[] = outcome.refusal
       ? [{ kind: 'text', text: outcome.refusal }]

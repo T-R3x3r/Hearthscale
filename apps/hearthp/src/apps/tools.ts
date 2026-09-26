@@ -14,6 +14,7 @@ export function appTools(app: string, manifest: Manifest, hosts: HostSupervisor)
       description: declared.description,
       parameters: declared.input,
     },
+    title: declared.title,
     mutating: declared.mutating,
     outbound: declared.outbound,
     target: () => null,

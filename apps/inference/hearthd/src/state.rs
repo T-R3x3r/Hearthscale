@@ -1039,11 +1039,7 @@ impl AppState {
                         },
                         vision: m.capabilities.vision,
                         tools: m.capabilities.tools,
-                        reasoning: m
-                            .capabilities
-                            .reasoning
-                            .as_deref()
-                            .is_some_and(|value| value != "off"),
+                        reasoning: m.capabilities.thinks(),
                     },
                     location: "device".into(),
                     provider: "hearthd".into(),

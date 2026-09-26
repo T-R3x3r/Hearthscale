@@ -1,8 +1,8 @@
 /**
  * The panel's file browser: a listing, the head of one file, and the
- * search behind a session's workspace. Reads change nothing, but the deny
- * read set applies here like in every path that opens a file, and a read
- * outside the root set raises the `root` card that makes a retry succeed.
+ * search behind a session's workspace. The panel reads with the person's
+ * own authority, so no read raises a card; a path in the deny-read set is
+ * refused in words, unless the window's app is at Bypass all permissions.
  */
 import { execFile } from 'node:child_process';
 import { open, readdir } from 'node:fs/promises';
@@ -11,9 +11,9 @@ import { parse, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { Hono } from 'hono';
 import type { FsListing, FsRead } from '@hearthscale/contract';
+import type { LevelStore } from '../authority/levels.ts';
 import { Refusal, scoped, type Variables } from '../authority/principals.ts';
-import { Reach } from '../consent/reach.ts';
-import type { AppCatalogue } from '../apps/catalogue.ts';
+import { DENY_READ_WORDS, type Reach } from '../consent/reach.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import { isInsideAny } from '../tools/paths.ts';
 import { rankMatches, walkRoot } from '../tools/walk.ts';
@@ -25,9 +25,9 @@ const HEAD_BYTES = 256 * 1024;
 
 export interface FileRoutesOptions {
   reach: Reach;
+  levels: LevelStore;
   denyRead: string[];
   store: SessionStore;
-  apps: AppCatalogue;
 }
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
@@ -50,7 +50,7 @@ async function hiddenIn(dir: string): Promise<Set<string>> {
 }
 
 export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variables }> {
-  const { reach, denyRead, store } = options;
+  const { reach, levels, denyRead, store } = options;
   const app = new Hono<{ Variables: Variables }>();
   app.use('*', scoped('surface'));
 
@@ -58,8 +58,10 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
     // Resolved, because a client that walks up from `C:\Users` arrives at
     // `C:`, which names the drive's working directory, not its root.
     const path = resolve(c.req.query('path') || parse(homedir()).root);
-    if (isInsideAny(path, denyRead)) {
-      throw new Refusal('refused', 'This folder holds credentials or another program’s secrets.');
+    const appId = c.req.query('app');
+    if (!appId) throw new Refusal('invalid', 'app is required');
+    if (isInsideAny(path, denyRead) && levels.levelFor(appId) !== 'bypass') {
+      throw new Refusal('refused', DENY_READ_WORDS);
     }
     let entries;
     try {
@@ -109,8 +111,9 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
     if (!raw) throw new Refusal('invalid', 'path is required');
     if (!appId) throw new Refusal('invalid', 'app is required');
     const path = resolve(raw);
-    const verdict = reach.check(path, appId, 'file');
-    if (verdict !== 'ok') throw new Refusal('refused', Reach.words(verdict));
+    if (isInsideAny(path, denyRead) && levels.levelFor(appId) !== 'bypass') {
+      throw new Refusal('refused', DENY_READ_WORDS);
+    }
     let answer: FsRead;
     try {
       const file = await open(path, 'r');

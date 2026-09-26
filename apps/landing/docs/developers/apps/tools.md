@@ -74,11 +74,11 @@ Check the signal before slow work and pass it to APIs that take one. Report real
 
 A body answers text, content, or content with more:
 
-| Answer                         | What it means                                                                                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A string                       | Text for the model.                                                                                                                               |
-| `Content[]`                    | Parts: `{ kind: 'text', text }`, `{ kind: 'json', json }`, `{ kind: 'asset', asset, mediaType, name? }`, `{ kind: 'resource_link', uri, name? }`. |
-| `{ content, view?, origins? }` | Content, the declared view that renders it, and the browser origins a surface command touched.                                                    |
+| Answer               | What it means                                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A string             | Text for the model.                                                                                                                               |
+| `Content[]`          | Parts: `{ kind: 'text', text }`, `{ kind: 'json', json }`, `{ kind: 'asset', asset, mediaType, name? }`, `{ kind: 'resource_link', uri, name? }`. |
+| `{ content, view? }` | Content, and the declared view that renders it.                                                                                                   |
 
 A picture or a file goes into the asset store with `ctx.assets.put` and is answered as an asset part, so the transcript shows it and the model can refer to it. Answer JSON as a `json` part when a view or another app reads it. The transcript keeps the content readable whether or not a view renders it.
 

@@ -22,10 +22,11 @@ import {
   type UserPart,
 } from '@hearthscale/contract';
 import type { GrantStore } from '../authority/grants.ts';
-import { LEVEL_LABELS, type LevelStore } from '../authority/levels.ts';
+import type { LevelStore } from '../authority/levels.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { Asks } from '../consent/asks.ts';
+import { fenceRefusal } from '../consent/ladder.ts';
 import type { Fence } from '../env/fence.ts';
 import type { Relay } from '../env/relay.ts';
 import type { Jobs } from '../models/jobs.ts';
@@ -174,21 +175,17 @@ export function channelHandlers(deps: ChannelDeps) {
       return target;
     };
 
-    /** A fenced run tripped over paths or hosts: Supervised asks, the
-     *  other levels refuse with the reason and never widen the fence. */
+    /** A fenced run tripped over paths or hosts, at the level of the app
+     *  the call started in, or this app's outside a call: Supervised asks,
+     *  the other levels refuse with the reason and never widen the fence. */
     const violation = async (
       call: RunningCall | null,
       command: string,
       facts: { paths?: string[]; hosts?: string[] },
     ): Promise<string | null> => {
-      const level = deps.levels.levelFor(app);
-      const what = [
-        ...(facts.paths ?? []).map((p) => `write to ${p}`),
-        ...(facts.hosts ?? []).map((h) => `reach ${h}`),
-      ].join(', ');
-      if (level !== 'manual') {
-        return `refused: the fenced program tried to ${what}; ${LEVEL_LABELS[level]} never widens the fence`;
-      }
+      const started = call?.context.chain[0];
+      const level = deps.levels.levelFor(started?.kind === 'app' ? started.id : app);
+      if (level !== 'manual') return fenceRefusal(facts, level);
       const options: AskOption[] = [{ id: 'yes', label: 'Allow' }];
       const askFacts = { tool: 'exec', command, ...facts };
       const session = call?.context.session;

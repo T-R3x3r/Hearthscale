@@ -286,6 +286,8 @@ export const LevelManualGlyph = remix('level-manual', 'hand');
 export const LevelAutoGlyph = remix('level-auto', 'shield-check-fill');
 /** The permission level Full access: an open lock. @category Icons */
 export const LevelSkipGlyph = remix('level-skip', 'lock-unlock-line');
+/** The permission level Bypass all permissions: a warning. @category Icons */
+export const LevelBypassGlyph = remix('level-bypass', 'error-warning-fill');
 /** Integrations settings. @category Icons */
 export const IntegrationsGlyph = remix('integrations', 'puzzle-fill');
 /** Skills settings. @category Icons */

@@ -36,7 +36,7 @@ export interface ViewHostBridge {
     instance: string,
     name: string,
     input: Record<string, unknown>,
-    activation: boolean,
+    activation: { label?: string } | null,
   ): Promise<{ content: Content[]; isError: boolean }>;
   asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;
   message(text: string): Promise<void>;

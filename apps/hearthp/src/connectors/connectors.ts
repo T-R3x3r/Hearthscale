@@ -9,10 +9,13 @@
  * connector reaches its server with the OAuth token the relay holds.
  *
  * Every connector tool is outbound and reaches an agent only through the
- * bridge, only for an app the person attached the connector to. Two
- * things wait on a card whatever the level: a new tool name and a
- * changed description, which stay pending and reach no agent until the
- * person accepts them in bulk from Settings.
+ * bridge, only for an app the person attached the connector to. Each
+ * attached app holds its own pin of the tool set: attaching is the
+ * consent to the tools listed then. A new tool name or a changed
+ * description is taken per app at that app's level: Bypass all
+ * permissions and Full access take it at once, Auto sends the change to
+ * the reviewer, and Supervised asks, naming the connector and the app.
+ * Until an app takes it, the changed tool is refused to its agent.
  */
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, realpath, rm, stat, symlink } from 'node:fs/promises';
@@ -35,12 +38,15 @@ import type {
   Content,
   PlatformEvent,
   PrincipalRef,
+  ReviewRecord,
   ToolDefinition,
 } from '@hearthscale/contract';
+import type { LevelStore } from '../authority/levels.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { Asks } from '../consent/asks.ts';
+import { reviewRuns } from '../consent/ladder.ts';
 import type { Environment, EnvironmentProvider } from '../env/provider.ts';
 import { atomicWrite } from '../tools/write.ts';
 import { insufficientScope, OAuthRelay, tokenAccount } from './oauth.ts';
@@ -126,8 +132,9 @@ type StoredConfig = Omit<ConnectorConfig, 'id'>;
 
 interface GrantsFile {
   bindings: ConnectorBinding[];
-  /** connector → tool name → sha256 of the accepted description. */
-  pins: Record<string, Record<string, string>>;
+  /** connector → attached app → tool name → sha256 of the description
+   *  that app took. */
+  pins: Record<string, Record<string, Record<string, string>>>;
   /** connector → the tool names the person switched off. */
   off: Record<string, string[]>;
 }
@@ -149,8 +156,8 @@ interface Runtime {
   tools: Map<string, LiveTool>;
   retries: number;
   retryTimer: NodeJS.Timeout | null;
-  /** One pending-tools card at a time per connector. */
-  askOpen: boolean;
+  /** The apps a changed-tools decision is open for, one at a time. */
+  deciding: Set<string>;
   /** Increases on every (re)connect so a stale attempt cannot write. */
   epoch: number;
   everConnected: boolean;
@@ -160,6 +167,10 @@ export interface ConnectorSupervisorOptions {
   dataRoot: string;
   secrets: KeychainStore;
   asks: Asks;
+  levels: LevelStore;
+  /** One reviewer turn for an act outside any conversation; throws where
+   *  no review could be obtained. */
+  review(app: string, session: null, action: string, signal: AbortSignal): Promise<ReviewRecord>;
   authority: AuthorityLog;
   log: LocalLog;
   provider: EnvironmentProvider;
@@ -288,7 +299,7 @@ export class ConnectorSupervisor {
       tools: new Map(),
       retries: 0,
       retryTimer: null,
-      askOpen: false,
+      deciding: new Set(),
       epoch: 0,
       everConnected: false,
     };
@@ -309,17 +320,18 @@ export class ConnectorSupervisor {
   }
 
   private info(r: Runtime): ConnectorInfo {
-    const pins = this.grants.pins[r.config.id] ?? {};
-    const off = new Set(this.grants.off[r.config.id] ?? []);
+    const id = r.config.id;
+    const off = new Set(this.grants.off[id] ?? []);
+    const waiting = new Set(this.pending(id).map((t) => t.name));
     const tools: ConnectorTool[] = [...r.tools.values()].map((t) => ({
       name: t.name,
       description: t.description,
-      pinned: pins[t.name] === descHash(t.description),
+      pinned: !off.has(t.name) && !waiting.has(t.name),
       off: off.has(t.name),
       mutating: !t.readOnly,
     }));
-    // A disconnected connector still lists what was pinned.
-    for (const name of Object.keys(pins)) {
+    // A disconnected connector still lists what the apps took.
+    for (const name of new Set(Object.values(this.grants.pins[id] ?? {}).flatMap(Object.keys))) {
       if (!r.tools.has(name)) {
         tools.push({ name, description: '', pinned: true, off: false, mutating: true });
       }
@@ -621,6 +633,13 @@ export class ConnectorSupervisor {
     this.setState(id, 'disabled');
   }
 
+  /** Stops the connector before its folder is replaced: the new folder
+   *  under the same path is stamped afresh at the next start. */
+  async release(id: string): Promise<void> {
+    await this.disconnect(id);
+    this.options.provider.forget(id);
+  }
+
   /** Forgets the stored tokens; the next connect reports `needs_auth`. */
   async logout(id: string, by: PrincipalRef): Promise<void> {
     this.oauth.forget(id);
@@ -675,81 +694,123 @@ export class ConnectorSupervisor {
     this.options.emit({ type: 'connector.changed', connector: id });
   }
 
+  /** The listing arrived: pins of tools that are gone are dropped, and
+   *  each attached app decides on the tools that changed for it. */
   private async adoptPins(id: string): Promise<void> {
     const r = this.runtimes.get(id);
     if (!r) return;
-    const pins = this.grants.pins[id] ?? {};
     const off = this.grants.off[id] ?? [];
-    const stalePins = Object.keys(pins).filter((name) => !r.tools.has(name));
     const liveOff = off.filter((name) => r.tools.has(name));
-    if (stalePins.length > 0 || liveOff.length < off.length) {
-      for (const name of stalePins) delete pins[name];
-      if (liveOff.length > 0) this.grants.off[id] = liveOff;
-      else delete this.grants.off[id];
-      await this.saveGrants();
+    let changed = liveOff.length < off.length;
+    if (liveOff.length > 0) this.grants.off[id] = liveOff;
+    else delete this.grants.off[id];
+    for (const pins of Object.values(this.grants.pins[id] ?? {})) {
+      for (const name of Object.keys(pins)) {
+        if (r.tools.has(name)) continue;
+        delete pins[name];
+        changed = true;
+      }
     }
-    const switched = new Set(liveOff);
-    const pending = [...r.tools.values()].filter(
-      (t) => !switched.has(t.name) && pins[t.name] !== descHash(t.description),
-    );
-    if (pending.length === 0) return;
-    // The first sight of a connector's tools is part of installing it:
-    // the install was the consent. Later additions wait on a card.
-    if (Object.keys(pins).length === 0 && switched.size === 0) {
-      await this.pinAll(id, pending, { kind: 'core' });
-      return;
-    }
-    void this.raisePendingCard(id, pending);
+    if (changed) await this.saveGrants();
+    this.review(id);
   }
 
-  /** New names and changed descriptions wait on one card, in bulk; the
-   *  card parks nobody, and the pending tools stay out of every agent
-   *  until it is answered. */
-  private async raisePendingCard(id: string, pending: LiveTool[]): Promise<void> {
-    const r = this.runtimes.get(id);
-    if (!r || r.askOpen) return;
-    r.askOpen = true;
-    const principal: PrincipalRef = { kind: 'core' };
-    const resolution = await this.options.asks.askOutside({
-      kind: 'connector.tools',
-      principal,
-      chain: [principal],
-      facts: {
-        connector: id,
-        tools: pending.map((t) => ({ name: t.name, description: t.description })),
-      },
-      options: [{ id: 'yes', label: 'Accept these tools' }],
-    });
-    r.askOpen = false;
-    if (resolution.allow) {
-      await this.pinAll(id, pending, resolution.answeredBy ?? principal);
-    }
-  }
-
-  /** The pending tools of one connector, for a review from Settings. */
-  pending(id: string): LiveTool[] {
+  /** The tools one attached app has not taken as they are now. */
+  private waitingFor(id: string, app: string): LiveTool[] {
     const r = this.runtimes.get(id);
     if (!r) return [];
-    const pins = this.grants.pins[id] ?? {};
+    const pins = this.grants.pins[id]?.[app] ?? {};
     const off = new Set(this.grants.off[id] ?? []);
     return [...r.tools.values()].filter(
       (t) => !off.has(t.name) && pins[t.name] !== descHash(t.description),
     );
   }
 
-  /** Raises the bulk card for the pending tools now. */
-  review(id: string): void {
-    const pending = this.pending(id);
-    if (pending.length > 0) void this.raisePendingCard(id, pending);
+  /** The tools any attached app waits on, for Settings. */
+  pending(id: string): LiveTool[] {
+    const waiting = new Map<string, LiveTool>();
+    for (const { app } of this.bindingsOf(id)) {
+      for (const t of this.waitingFor(id, app)) waiting.set(t.name, t);
+    }
+    return [...waiting.values()];
   }
 
-  private async pinAll(id: string, tools: LiveTool[], by: PrincipalRef): Promise<void> {
-    const pins = (this.grants.pins[id] ??= {});
+  /** Each attached app decides on the tools it waits on now. */
+  review(id: string): void {
+    for (const { app } of this.bindingsOf(id)) void this.decide(id, app);
+  }
+
+  /** One app takes the changed tools at its level. An app that holds no
+   *  pin yet was attached before the tools were listed, and its
+   *  attachment was the consent. */
+  private async decide(id: string, app: string): Promise<void> {
+    const r = this.runtimes.get(id);
+    const waiting = this.waitingFor(id, app);
+    if (!r || waiting.length === 0 || r.deciding.has(app)) return;
+    r.deciding.add(app);
+    try {
+      const held = this.grants.pins[id]?.[app] ?? {};
+      if (Object.keys(held).length === 0) {
+        await this.pinFor(id, app, waiting, { kind: 'core' });
+        return;
+      }
+      const level = this.options.levels.levelFor(app);
+      if (level === 'bypass' || level === 'skip') {
+        await this.pinFor(id, app, waiting, { kind: 'core' });
+        return;
+      }
+      const tools = waiting.map((t) => `${t.name}: ${t.description}`).join('\n');
+      if (level === 'auto') {
+        const verdict = await this.options
+          .review(
+            app,
+            null,
+            `The connector ${id} added or changed these tools, which ${app}'s agent would call:\n${tools}`,
+            new AbortController().signal,
+          )
+          .catch(() => null);
+        if (verdict && reviewRuns(verdict)) await this.pinFor(id, app, waiting, { kind: 'core' });
+        else {
+          await this.options.log.write(
+            `connector:${id}`,
+            'warn',
+            `${app} keeps the tools it took: ${verdict ? `the review refused (${verdict.reason})` : 'no review was obtained'}`,
+          );
+        }
+        return;
+      }
+      const principal: PrincipalRef = { kind: 'app', id: app };
+      const resolution = await this.options.asks.askOutside({
+        kind: 'connector.tools',
+        principal,
+        chain: [principal],
+        facts: {
+          connector: id,
+          tools: waiting.map((t) => ({ name: t.name, description: t.description })),
+        },
+        options: [{ id: 'yes', label: 'Accept these tools' }],
+      });
+      if (resolution.allow) {
+        await this.pinFor(id, app, waiting, resolution.answeredBy ?? principal);
+      }
+    } finally {
+      r.deciding.delete(app);
+    }
+  }
+
+  private async pinFor(
+    id: string,
+    app: string,
+    tools: LiveTool[],
+    by: PrincipalRef,
+  ): Promise<void> {
+    const pins = ((this.grants.pins[id] ??= {})[app] ??= {});
     for (const t of tools) pins[t.name] = descHash(t.description);
     await this.saveGrants();
     await this.options.authority.append(by, {
       type: 'connector.tools',
       connector: id,
+      app,
       accepted: tools.map((t) => t.name),
     });
     this.options.emit({ type: 'connector.changed', connector: id });
@@ -769,14 +830,17 @@ export class ConnectorSupervisor {
       const kept = off.filter((n) => n !== name);
       if (kept.length > 0) this.grants.off[id] = kept;
       else delete this.grants.off[id];
-      pins[name] = descHash(tool.description);
-      await this.options.authority.append(by, {
-        type: 'connector.tools',
-        connector: id,
-        accepted: [name],
-      });
+      for (const { app } of this.bindingsOf(id)) {
+        (pins[app] ??= {})[name] = descHash(tool.description);
+        await this.options.authority.append(by, {
+          type: 'connector.tools',
+          connector: id,
+          app,
+          accepted: [name],
+        });
+      }
     } else {
-      delete pins[name];
+      for (const held of Object.values(pins)) delete held[name];
       if (!off.includes(name)) this.grants.off[id] = [...off, name];
       await this.options.authority.append(by, {
         type: 'connector.tool-off',
@@ -810,13 +874,20 @@ export class ConnectorSupervisor {
     const held = this.attached(app, connector);
     if (attached) {
       if (held) return true;
-      if (!this.runtimes.has(connector)) return false;
+      const r = this.runtimes.get(connector);
+      if (!r) return false;
       this.grants.bindings.push({ app, connector });
+      const off = new Set(this.grants.off[connector] ?? []);
+      const pins: Record<string, string> = {};
+      for (const t of r.tools.values())
+        if (!off.has(t.name)) pins[t.name] = descHash(t.description);
+      (this.grants.pins[connector] ??= {})[app] = pins;
     } else {
       if (!held) return true;
       this.grants.bindings = this.grants.bindings.filter(
         (b) => !(b.app === app && b.connector === connector),
       );
+      delete this.grants.pins[connector]?.[app];
     }
     await this.saveGrants();
     await this.options.authority.append(by, {
@@ -830,10 +901,10 @@ export class ConnectorSupervisor {
 
   // ---- What the catalogue and the bridge read --------------------------
 
-  /** Every pinned tool of every connector, with its definition under the
-   *  `<connector>_<tool>` name the model sees, and whether the connector
-   *  is up. */
-  tools(): {
+  /** Every tool of every connector as one app sees it, with its
+   *  definition under the `<connector>_<tool>` name the model sees,
+   *  whether the connector is up, and whether the app waits to take it. */
+  tools(app: string): {
     connector: string;
     tool: LiveTool;
     definition: ToolDefinition;
@@ -843,7 +914,8 @@ export class ConnectorSupervisor {
   }[] {
     const out = [];
     for (const [id, r] of this.runtimes) {
-      const pins = this.grants.pins[id] ?? {};
+      const attached = this.attached(app, id);
+      const pins = this.grants.pins[id]?.[app] ?? {};
       const off = new Set(this.grants.off[id] ?? []);
       for (const t of r.tools.values()) {
         if (off.has(t.name)) continue;
@@ -857,11 +929,11 @@ export class ConnectorSupervisor {
           },
           mutating: !t.readOnly,
           available: r.state === 'connected',
-          pending: pins[t.name] !== descHash(t.description),
+          pending: attached && pins[t.name] !== descHash(t.description),
         });
       }
-      // A connector that is not up still lists what the person accepted,
-      // by name, so an agent sees what a sign-in or a reconnect brings.
+      // A connector that is not up still lists what the app took, by
+      // name, so an agent sees what a sign-in or a reconnect brings.
       if (r.tools.size === 0) {
         for (const name of Object.keys(pins)) {
           if (off.has(name)) continue;

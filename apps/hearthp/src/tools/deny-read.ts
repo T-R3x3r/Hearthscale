@@ -1,9 +1,10 @@
 /**
  * The deny-read set: credentials, key stores, browser profiles and the
  * platform's own state under its data root, all but the workspace.
- * Reading one raises an ask even for a read-only tool, for every
- * principal, in every path that opens a file. It is a deny list, not a
- * policy engine: enumerated here, enforced everywhere.
+ * Reading one is refused in words, even with a read-only tool, for every
+ * principal and in every path that opens a file, below Bypass all
+ * permissions. It is a deny list, not a policy engine: enumerated here,
+ * enforced everywhere.
  */
 import { homedir } from 'node:os';
 import { join } from 'node:path';

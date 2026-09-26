@@ -114,7 +114,10 @@ Respect these. Do not re-open them; do not invent the rest.
    specific fork or model.
 5. **Permission levels never ask at Auto or Full access.** Only Supervised
    raises a card; Auto reviews commands and out-of-reach file access and
-   refuses what fails the review.
+   refuses what fails the review. The level of a call is the level of the
+   conversation's app. A fourth level, Bypass all permissions, is chosen
+   only on an app's settings page after a warning: the agent runs with no
+   sandbox, no checks and no floor.
 6. **Pricing, as the site states it**: Hearthscale and Ash are free; a
    Supporter plan at 5 USD a month; a licence for organisations at 20 USD per
    user a month or 200 USD per user a year. Cloud models and every other paid

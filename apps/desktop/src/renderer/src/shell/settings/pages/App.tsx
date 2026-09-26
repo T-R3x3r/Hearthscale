@@ -317,22 +317,22 @@ export function AppPage({
         <>
           <SettingsSection>Permissions</SettingsSection>
           <SettingsCard>
-            <div className="hs-setrow" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-              <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
-                  Permission level
-                </span>
-                <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-                  {level === null ? 'Follows the global level' : 'Set for this app'}
-                </span>
-              </span>
-              <PermissionLevelControl
-                scope="app"
-                level={level}
-                inForce={level ?? levels.global}
-                onChange={(next) => void client.levels.set(id, next).catch(() => {})}
+            {app.manifest.agent && (
+              <InfoRow
+                title="Permission level"
+                sub={level === null ? 'Follows the global level' : 'Set for this app'}
+                value={
+                  <PermissionLevelControl
+                    scope="app"
+                    appName={app.manifest.name}
+                    level={level}
+                    inForce={level ?? levels.global}
+                    {...(levels.autoUnavailable && { autoUnavailable: levels.autoUnavailable })}
+                    onChange={(next) => void client.levels.set(id, next).catch(() => {})}
+                  />
+                }
               />
-            </div>
+            )}
             {grants.length === 0 && (
               <span className="hs-setrow hs-settings-note">
                 Nothing granted beyond the facts above.

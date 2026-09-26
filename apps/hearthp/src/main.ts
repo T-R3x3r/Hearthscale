@@ -9,6 +9,7 @@
  *   hearthscale doctor                                   the daemon, its apps, providers and engine
  *   hearthscale authority                                tail the authority log
  *   hearthscale model role <kind> [card]                 read or set the card a kind runs on
+ *   hearthscale level [app] [level] [--confirm]          read or set an app's permission level
  *   hearthscale account [link|unlink|cancel]             the account link and the account's computers
  *   hearthscale chat <text>                              one completion on the chat role
  *   hearthscale dev [dir]                                build and dev-link a project, rebuilding on change
@@ -28,6 +29,7 @@ import { connectorLogin } from './commands/connector.ts';
 import { withDaemon } from './commands/daemon.ts';
 import { dev } from './commands/dev.ts';
 import { doctor } from './commands/doctor.ts';
+import { level } from './commands/level.ts';
 import { logs } from './commands/logs.ts';
 import { modelRole } from './commands/model.ts';
 import { packFolder } from './commands/pack.ts';
@@ -36,10 +38,10 @@ import { sandbox } from './commands/sandbox.ts';
 import { fsck } from './commands/fsck.ts';
 
 const USAGE =
-  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | account [link|unlink|cancel] | connector login <id> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | sandbox status|setup | fsck>';
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | sandbox status|setup | fsck>';
 
 /** The switches that take no value. */
-const SWITCHES = new Set(['dev']);
+const SWITCHES = new Set(['dev', 'confirm']);
 
 /** `--name value` pairs, `--switch` words and the positional words of a
  *  command line. */
@@ -130,6 +132,11 @@ try {
         throw new Error('usage: hearthscale model role <kind> [card]');
       await modelRole(platformDataRoot(), rest[1], rest[2]);
       break;
+    case 'level': {
+      const { switches, words } = parseArgs(rest);
+      await level(platformDataRoot(), words[0], words[1], switches.has('confirm'));
+      break;
+    }
     case 'account':
       await account(platformDataRoot(), rest[0]);
       break;

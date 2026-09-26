@@ -51,7 +51,7 @@ contextBridge.exposeInMainWorld('hearthscale', {
     instance: string,
     name: string,
     input: Record<string, unknown>,
-    activation: boolean,
+    activation: { label?: string } | null,
   ): Promise<{ content: Content[]; isError: boolean }> =>
     ipcRenderer.invoke('hs:view:call', instance, name, input, activation),
   asset: (instance: string, id: string): Promise<{ mediaType: string; blob: string }> =>
