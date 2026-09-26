@@ -72,6 +72,11 @@ interface Window {
     };
     openPath(path: string): Promise<string>;
     openExternal(url: string): Promise<void>;
+    files: {
+      icon(name: string): Promise<string | null>;
+      save(asset: string, name: string): Promise<boolean>;
+      open(asset: string, name: string): Promise<boolean>;
+    };
     home: string;
     realm: {
       catalogue(entries: { id: string; name: string; version: string }[]): void;

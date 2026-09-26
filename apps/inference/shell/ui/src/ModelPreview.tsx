@@ -12,8 +12,37 @@ import {
   SettingsTextArea,
   SettingsFileInput,
 } from '@hearthscale/ui';
-import type { AudioSpeechRequest, CatalogModel, RenderState } from '@hearthscale/contract';
+import type {
+  CatalogModel,
+  RenderAccepted,
+  RenderKind,
+  RenderRequest,
+  RenderState,
+} from '@hearthscale/contract';
 import { post, readJson, request } from './daemon.ts';
+
+const RUNNING_WORDS: Record<RenderKind, string> = {
+  image: 'Rendering image',
+  music: 'Generating audio',
+  speech: 'Generating speech',
+  transcription: 'Transcribing audio',
+};
+
+/** A file from this computer as a data URL, read until `signal` aborts. */
+async function readDataUrl(file: File, signal: AbortSignal): Promise<string> {
+  const data = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    const abort = () => reader.abort();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error(`${file.name} could not be read.`));
+    reader.onabort = () => reject(new DOMException('Cancelled', 'AbortError'));
+    reader.onloadend = () => signal.removeEventListener('abort', abort);
+    signal.addEventListener('abort', abort, { once: true });
+    reader.readAsDataURL(file);
+  });
+  signal.throwIfAborted();
+  return data;
+}
 
 export function ModelPreview({
   model,
@@ -218,18 +247,7 @@ export function ModelPreview({
         let content: string | { type: string; text?: string; image_url?: { url: string } }[] =
           input;
         if (vision && imageFile) {
-          const data = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            const abort = () => reader.abort();
-            reader.onload = () => resolve(String(reader.result));
-            reader.onerror = () =>
-              reject(reader.error ?? new Error('The image could not be read.'));
-            reader.onabort = () => reject(new DOMException('Cancelled', 'AbortError'));
-            reader.onloadend = () => active.signal.removeEventListener('abort', abort);
-            active.signal.addEventListener('abort', abort, { once: true });
-            reader.readAsDataURL(imageFile);
-          });
-          active.signal.throwIfAborted();
+          const data = await readDataUrl(imageFile, active.signal);
           content = [
             { type: 'text', text: input },
             { type: 'image_url', image_url: { url: data } },
@@ -286,100 +304,79 @@ export function ModelPreview({
         if (!text && !thinking) throw new Error('The model finished without returning text.');
         setStatus('Reply ready.');
         setProgress(1);
-      } else if (image || music) {
-        const started = await readJson<{ jobId: string }>(
-          await call(music ? '/local/preview/music' : '/v1/images/generations', {
+      } else {
+        const kind: RenderKind = image
+          ? 'image'
+          : music
+            ? 'music'
+            : speech
+              ? 'speech'
+              : 'transcription';
+        let request: RenderRequest | null = null;
+        if (kind === 'image') request = { kind, model: model.id, input: { prompt: input } };
+        if (kind === 'speech') request = { kind, model: model.id, input: { text: input } };
+        if (kind === 'transcription') {
+          if (!file) throw new Error('Choose a WAV audio file.');
+          const data = await readDataUrl(file, active.signal);
+          request = { kind, model: model.id, input: { audio: data.slice(data.indexOf(',') + 1) } };
+        }
+        const started = await readJson<RenderAccepted>(
+          await call(request ? '/control/renders' : '/local/preview/music', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(
-              music
-                ? { model: model.id, lyrics: input, instructions }
-                : { model: model.id, prompt: input },
-            ),
+            body: JSON.stringify(request ?? { model: model.id, lyrics: input, instructions }),
           }),
         );
-        job.current = String(started.jobId);
+        job.current = started.jobId;
         if (active.signal.aborted) {
           await post(`/control/renders/${job.current}/cancel`);
           setStatus('Cancelled.');
           return;
         }
         while (!active.signal.aborted) {
-          const rendered = await readJson<RenderState & { data?: { b64Json?: unknown }[] }>(
+          const rendered = await readJson<RenderState>(
             await call(`/control/renders/${job.current}`, { signal: active.signal }),
           );
           if (rendered.state === 'done') {
-            if (music) {
-              const response = await call(`/local/renders/${job.current}/audio`, {
-                signal: active.signal,
-              });
-              if (!response.ok) throw new Error('Generated audio could not be read');
+            const response = await call(`/control/renders/${job.current}/output`, {
+              signal: active.signal,
+            });
+            if (!response.ok) await readJson(response);
+            if (kind === 'transcription') setTranscript(await response.text());
+            else {
               const address = URL.createObjectURL(await response.blob());
               source.current = address;
               setOutput(address);
-            } else {
-              const bytes = rendered.data?.[0]?.b64Json;
-              if (typeof bytes !== 'string')
-                throw new Error('The render finished without an image.');
-              setOutput(`data:image/png;base64,${bytes}`);
             }
             setProgress(1);
-            setStatus(music ? 'Audio ready.' : 'Image ready.');
+            setStatus(
+              kind === 'image'
+                ? 'Image ready.'
+                : kind === 'transcription'
+                  ? 'Transcription ready.'
+                  : 'Audio ready.',
+            );
             break;
           }
-          if (rendered.state === 'failed') throw new Error(String(rendered.error));
+          if (rendered.state === 'failed') throw new Error(rendered.error);
           if (rendered.state === 'cancelled') {
             setStatus('Cancelled.');
             break;
           }
           setProgress(
-            rendered.state === 'running' &&
-              typeof rendered.progress === 'number' &&
-              rendered.progress > 0
-              ? rendered.progress
-              : null,
+            rendered.state === 'running' && rendered.progress > 0 ? rendered.progress : null,
           );
           setStatus(
             rendered.state === 'running'
-              ? Number(rendered.progress) === 0
+              ? rendered.progress === 0
                 ? 'Loading model weights…'
-                : `${music ? 'Generating audio' : 'Rendering image'} ${Math.round(Number(rendered.progress) * 100)}%`
+                : `${RUNNING_WORDS[kind]} ${Math.round(rendered.progress * 100)}%`
               : rendered.state === 'waiting'
                 ? 'Waiting for the device…'
                 : 'Queued…',
           );
           await new Promise((resolve) => setTimeout(resolve, 700));
         }
-      } else if (speech) {
-        const response = await call('/v1/audio/speech', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            model: model.id,
-            input,
-            response_format: 'wav',
-          } satisfies AudioSpeechRequest),
-          signal: active.signal,
-        });
-        if (!response.ok) await readJson(response);
-        const address = URL.createObjectURL(await response.blob());
-        source.current = address;
-        setOutput(address);
-        setStatus('Audio ready.');
-      } else {
-        if (!file) throw new Error('Choose a WAV audio file.');
-        const body = new FormData();
-        body.set('file', file);
-        body.set('model', model.id);
-        const response = await readJson<{ text: string }>(
-          await call('/v1/audio/transcriptions', {
-            method: 'POST',
-            body,
-            signal: active.signal,
-          }),
-        );
-        setTranscript(String(response.text));
-        setStatus('Transcription ready.');
       }
     } catch (error) {
       if (active.signal.aborted) setStatus('Cancelled.');

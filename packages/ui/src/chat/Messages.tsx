@@ -1,0 +1,368 @@
+/**
+ * The person's prompts and the model's answers. A prompt shows its
+ * pictures as tiles that open over the window, its other files as rows
+ * with their system icons, and folds a long text; under it, on hover,
+ * Copy, Edit, Regenerate and the branch pager. An answer's actions, on
+ * the final answer of a settled turn, are Copy and Fork from here.
+ */
+import { memo, useState, type ReactNode } from 'react';
+import type { DescriptionFailure, Entry } from '@hearthscale/contract';
+import type { LightboxItem } from '../Lightbox.js';
+import { SystemIcon } from '../panel/fileIcons.js';
+import {
+  ChevronLeftGlyph,
+  ChevronRightGlyph,
+  CopyGlyph,
+  DocGlyph,
+  DoneGlyph,
+  DownloadGlyph,
+  EditGlyph,
+  ExternalGlyph,
+  ForkGlyph,
+  RetryGlyph,
+} from '../shell-icons.js';
+import { Markdown, type MarkdownLinks } from './markdown.js';
+import { useAssetUrl } from './Media.js';
+import { useChat, type Described } from './source.js';
+
+type UserMessage = Extract<Entry, { type: 'user.message' }>;
+
+const FOLD_CHARS = 600;
+const FOLD_LINES = 8;
+
+/** A moment as the transcript shows it on hover: the time today, the day
+ *  and time before. */
+function momentOf(at: string): { short: string; full: string } {
+  const when = new Date(at);
+  const today = new Date().toDateString() === when.toDateString();
+  const time = when.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return {
+    short: today
+      ? time
+      : `${when.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`,
+    full: when.toLocaleString(),
+  };
+}
+
+function Moment({ at }: { at: string }) {
+  const moment = momentOf(at);
+  return (
+    <span className="hs-chat-time" title={moment.full}>
+      {moment.short}
+    </span>
+  );
+}
+
+/** One action under a message. */
+function Action({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className="hs-chat-action hs-hovink hs-inkdim"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Copy, and a moment of thanks when the words landed. */
+function CopyAction({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className="hs-copy">
+      <Action
+        label="Copy"
+        onClick={() =>
+          void navigator.clipboard.writeText(text).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1000);
+          })
+        }
+      >
+        {copied ? <DoneGlyph /> : <CopyGlyph />}
+      </Action>
+      {copied && <span className="hs-copy-tip">Copied</span>}
+    </span>
+  );
+}
+
+/** Why a picture was not read, in words. */
+function gapWords(reason: DescriptionFailure | undefined): string {
+  switch (reason) {
+    case 'over_budget':
+      return 'Not read: it did not fit the model’s window';
+    case 'vision_model_absent':
+      return 'Not read: this computer has no picture model';
+    default:
+      return 'Not read: the picture model failed';
+  }
+}
+
+/** A picture the person sent, as a tile. */
+function PictureTile({ asset, name, onOpen }: { asset: string; name: string; onOpen: () => void }) {
+  const { source } = useChat();
+  const src = useAssetUrl(source.assetUrl, asset);
+  const [broken, setBroken] = useState(false);
+  return (
+    <button type="button" className="hs-user-tile" aria-label={`Show ${name}`} onClick={onOpen}>
+      {broken ? (
+        <span className="hs-user-tile-name">{name}</span>
+      ) : (
+        src && <img src={src} alt="" onError={() => setBroken(true)} />
+      )}
+    </button>
+  );
+}
+
+/** What a model read in a picture, under its tile. */
+function PictureCaption({ described }: { described: Described }) {
+  const [open, setOpen] = useState(false);
+  if (described.text === undefined)
+    return <span className="hs-user-caption">{gapWords(described.reason)}</span>;
+  const model = described.label ?? 'the picture model';
+  return (
+    <span className="hs-user-caption">
+      <button
+        type="button"
+        className="hs-user-caption-toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        Read by {model}
+        <span className="hs-work-chevron" data-open={open ? 'true' : 'false'}>
+          <ChevronRightGlyph size={10} />
+        </span>
+      </button>
+      {open && <span className="hs-user-caption-text">{described.text}</span>}
+    </span>
+  );
+}
+
+/** What a model read in a picture, in full under the picture over the
+ *  window, and the way to have it read again. It follows the conversation,
+ *  so a new reading replaces the old one where it shows. */
+function DescriptionNote({ asset }: { asset: string }) {
+  const { source, session, described } = useChat();
+  const [busy, setBusy] = useState(false);
+  const read = described.get(asset);
+  if (!read) return null;
+  return (
+    <>
+      {read.text ?? gapWords(read.reason)}
+      <button
+        type="button"
+        className="hs-lightbox-reread"
+        disabled={busy || !session}
+        onClick={() => {
+          if (!session) return;
+          setBusy(true);
+          void source.describe(session, asset).finally(() => setBusy(false));
+        }}
+      >
+        {busy ? 'Reading the picture again…' : 'Read the picture again'}
+      </button>
+    </>
+  );
+}
+
+export interface UserRowProps {
+  id: string;
+  at: string;
+  entry: UserMessage | null;
+  text: string;
+  /** No branch actions while a turn runs, or before the prompt is logged. */
+  locked: boolean;
+  editing: string | null;
+  onEditChange: (text: string) => void;
+  onEditSubmit: () => void;
+  onEditCancel: () => void;
+  onEdit: () => void;
+  onRegenerate: () => void;
+  pager: { index: number; count: number; onStep: (delta: -1 | 1) => void } | null;
+}
+
+export const UserRow = memo(function UserRow(props: UserRowProps) {
+  const { source, described, showPictures } = useChat();
+  const [full, setFull] = useState(false);
+  const parts = props.entry?.parts ?? [];
+  const pictures = parts.flatMap((p) =>
+    p.kind === 'asset' && p.mediaType.startsWith('image/') ? [p] : [],
+  );
+  const files = parts.flatMap((p) =>
+    p.kind === 'asset' && !p.mediaType.startsWith('image/') ? [p] : [],
+  );
+  const long = props.text.length > FOLD_CHARS || props.text.split('\n').length > FOLD_LINES;
+  const openPictures = async (start: number) => {
+    const items: LightboxItem[] = await Promise.all(
+      pictures.map(async (p) => {
+        return {
+          src: await source.assetUrl(p.asset),
+          name: p.name,
+          ...(source.saveAsset && { onSave: () => source.saveAsset?.(p.asset, p.name) }),
+          ...(source.canOpen?.(p.mediaType) && {
+            onOpen: () => source.openAsset?.(p.asset, p.name),
+          }),
+          ...(described.has(p.asset) && { note: <DescriptionNote asset={p.asset} /> }),
+        };
+      }),
+    );
+    showPictures(items, start);
+  };
+  return (
+    <div className="hs-turn hs-user-turn" data-turn={props.id}>
+      {props.editing !== null ? (
+        <textarea
+          className="hs-ta hs-user-edit"
+          autoFocus
+          value={props.editing}
+          onChange={(e) => props.onEditChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              props.onEditCancel();
+            } else if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              props.onEditSubmit();
+            }
+          }}
+          rows={Math.min(12, Math.max(1, props.editing.split('\n').length))}
+        />
+      ) : (
+        <div className="hs-user-bubble">
+          {pictures.length > 0 && (
+            <div className="hs-user-tiles">
+              {pictures.map((p, i) => (
+                <div key={p.asset} className="hs-user-tile-cell">
+                  <PictureTile asset={p.asset} name={p.name} onOpen={() => void openPictures(i)} />
+                  {described.get(p.asset) && <PictureCaption described={described.get(p.asset)!} />}
+                </div>
+              ))}
+            </div>
+          )}
+          {files.map((f) => (
+            <div key={f.asset} className="hs-user-file">
+              <SystemIcon
+                path={f.name}
+                size={16}
+                source={source.fileIcon}
+                fallback={<DocGlyph size={14} />}
+              />
+              <span className="hs-user-file-name" title={f.name}>
+                {f.name}
+              </span>
+              {source.canOpen?.(f.mediaType) && (
+                <Action label="Open" onClick={() => source.openAsset?.(f.asset, f.name)}>
+                  <ExternalGlyph size={13} />
+                </Action>
+              )}
+              {source.saveAsset && (
+                <Action label="Save" onClick={() => source.saveAsset?.(f.asset, f.name)}>
+                  <DownloadGlyph size={13} />
+                </Action>
+              )}
+            </div>
+          ))}
+          {props.text && (
+            <span className="hs-user-text" data-folded={long && !full ? 'true' : undefined}>
+              {props.text}
+            </span>
+          )}
+          {long && (
+            <button type="button" className="hs-user-more" onClick={() => setFull((f) => !f)}>
+              {full ? 'Show less' : 'Show full message'}
+            </button>
+          )}
+        </div>
+      )}
+      <div className="hs-abar hs-user-actions">
+        {props.pager && (
+          <span className="hs-chat-pager">
+            <button
+              type="button"
+              className="hs-chat-action"
+              aria-label="Previous branch"
+              disabled={props.pager.index === 0}
+              onClick={() => props.pager!.onStep(-1)}
+            >
+              <ChevronLeftGlyph size={12} />
+            </button>
+            {props.pager.index + 1} / {props.pager.count}
+            <button
+              type="button"
+              className="hs-chat-action"
+              aria-label="Next branch"
+              disabled={props.pager.index === props.pager.count - 1}
+              onClick={() => props.pager!.onStep(1)}
+            >
+              <ChevronRightGlyph size={12} />
+            </button>
+          </span>
+        )}
+        {props.text && <CopyAction text={props.text} />}
+        {!props.locked && props.editing === null && (
+          <Action label="Edit" onClick={props.onEdit}>
+            <EditGlyph size={13} />
+          </Action>
+        )}
+        {!props.locked && props.editing === null && (
+          <Action label="Regenerate" onClick={props.onRegenerate}>
+            <RetryGlyph size={13} />
+          </Action>
+        )}
+        {props.entry && <Moment at={props.at} />}
+      </div>
+    </div>
+  );
+});
+
+/** Copy, Fork from here and the moment, under a settled turn's final
+ *  answer or under the calls that followed it. */
+export function AnswerActions({ answer, text, at }: { answer: string; text: string; at: string }) {
+  const { source, session, openSession } = useChat();
+  return (
+    <div className="hs-abar hs-assistant-actions">
+      <CopyAction text={text} />
+      {source.fork && session && openSession && (
+        <Action
+          label="Fork from here"
+          onClick={() => void source.fork?.(session, answer).then(openSession, () => undefined)}
+        >
+          <ForkGlyph size={13} />
+        </Action>
+      )}
+      <Moment at={at} />
+    </div>
+  );
+}
+
+export const AssistantRow = memo(function AssistantRow({
+  id,
+  at,
+  text,
+  meta,
+  links,
+}: {
+  id: string;
+  at: string;
+  text: string;
+  meta: boolean;
+  links: MarkdownLinks;
+}) {
+  return (
+    <div className="hs-turn hs-assistant-turn" data-turn={id}>
+      <Markdown links={links}>{text}</Markdown>
+      {meta && <AnswerActions answer={id} text={text} at={at} />}
+    </div>
+  );
+});

@@ -3,7 +3,13 @@
  * dashboard puts on them. The catalogue's own shapes come from
  * `@hearthscale/contract`; everything here is local-plane only.
  */
-import type { CatalogModel, InstallPlan, ModelIdentity, RenderState } from '@hearthscale/contract';
+import type {
+  CatalogModel,
+  InstallPlan,
+  ModelIdentity,
+  RenderKind,
+  RenderState,
+} from '@hearthscale/contract';
 
 export interface Host {
   endpointId: string;
@@ -64,8 +70,15 @@ export interface EngineSet {
   forks: Record<string, string[]>;
 }
 
-/** A render that has not ended, as `GET /control/renders` lists it. */
-export type RenderRow = { jobId: string; model: string; prompt: string } & RenderState;
+/** A media job that has not ended, as `GET /control/renders` lists it.
+ *  `prompt` is the prompt, the text to speak, or the length of the audio
+ *  to transcribe. */
+export type RenderRow = {
+  jobId: string;
+  kind: RenderKind;
+  model: string;
+  prompt: string;
+} & RenderState;
 
 /** The daemon's settings, as `GET /local/settings` answers them. */
 export interface DaemonSettings {
@@ -293,6 +306,13 @@ export function stateLabel(m: CatalogModel, operation: 'download' | 'import' = '
   }
 }
 
+export const RENDER_KIND_LABELS: Record<RenderKind, string> = {
+  image: 'Image',
+  music: 'Music',
+  speech: 'Speech',
+  transcription: 'Transcription',
+};
+
 export function renderLabel(r: RenderState): string {
   switch (r.state) {
     case 'queued':
@@ -300,7 +320,7 @@ export function renderLabel(r: RenderState): string {
     case 'waiting':
       return `waiting for ${r.running} running turn${r.running === 1 ? '' : 's'}`;
     case 'running':
-      return `rendering ${Math.round(r.progress * 100)}%`;
+      return `${Math.round(r.progress * 100)}% done`;
     default:
       return r.state;
   }

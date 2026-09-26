@@ -179,6 +179,7 @@ export class Capabilities {
           source: record.id,
           sourceName: manifest.name,
           title: tool.title,
+          ...(tool.icon && { icon: tool.icon }),
           description: summaryOnly
             ? tool.description.slice(0, SUMMARY_CHARS)
             : tool.description.slice(0, DESCRIPTION_CHARS),
@@ -228,7 +229,7 @@ export class Capabilities {
         name: t.definition.name,
         kind: 'tool',
         source: t.connector,
-        sourceName: t.connector,
+        sourceName: t.connectorName,
         title: t.tool.name,
         description: t.tool.description,
         parameters: t.tool.inputSchema,

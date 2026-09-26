@@ -514,6 +514,7 @@ export class TurnRunner {
               type: 'asset.described',
               asset: image.asset,
               model: target.card,
+              label: target.label,
               text: described.text,
               ...(described.usage && { usage: described.usage }),
             };
@@ -1017,7 +1018,7 @@ export class TurnRunner {
         }));
         const leaf = await store.leaf(sessionId);
         const parts: AgentPart[] = [];
-        if (outcome.reasoning) parts.push({ kind: 'reasoning', text: outcome.reasoning });
+        if (outcome.reasoning.trim()) parts.push({ kind: 'reasoning', text: outcome.reasoning });
         if (outcome.text) parts.push({ kind: 'text', text: outcome.text });
         this.emitEntry(
           await store.append(

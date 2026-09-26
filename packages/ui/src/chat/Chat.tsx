@@ -5,64 +5,63 @@
  * realm fills it from its bridge, and the two draw the same thing. The
  * component fills the box it is given and owns nothing outside it: cards
  * stay the host's.
+ *
+ * The transcript follows the newest words while the reader is at the end,
+ * keeps a sent prompt near the top while its answer streams below it, and
+ * stays where the reader scrolled to otherwise. The groups the person
+ * opened and where they read are kept per conversation in the host's
+ * records.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Entry, PlatformEvent, SessionEvent } from '@hearthscale/contract';
-import { ChatIcon, type ChatIconName } from '../chat-icons.js';
-import { LiveStatus } from '../LiveStatus.js';
-import { ViewFrame, type ViewSource, type ViewTarget } from '../view/ViewFrame.js';
-import { ViewCovers, ViewSlot, type ViewSlotHost } from '../view/ViewSlot.js';
 import {
-  ChevronDownGlyph,
-  ChevronRightGlyph,
-  CopyGlyph,
-  EditGlyph,
-  PinGlyph,
-  RetryGlyph,
-} from '../shell-icons.js';
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { CapabilityEntry, Entry, Session } from '@hearthscale/contract';
+import { Lightbox, type LightboxItem } from '../Lightbox.js';
+import { ChevronDownGlyph } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
-import { TOOL_WORDS } from '../AskCard.js';
-import { Composer, type ComposerAttachment } from './Composer.js';
-import { DescribedImage } from '../DescribedImage.js';
-import { FileChip } from '../FileChip.js';
-import { DocGlyph } from '../shell-icons.js';
-import { Markdown } from './markdown.js';
+import { ThreadMark } from '../ThreadMark.js';
+import { ViewFrame, type ViewTarget } from '../view/ViewFrame.js';
+import { ViewCovers, ViewSlot } from '../view/ViewSlot.js';
 import {
-  leafOf,
-  newestLeafUnder,
-  openTurnOf,
-  rowsOf,
-  siblingsOf,
-  type AgentRow,
-  type FoldRow,
-  type RowAsset,
-  type ToolRow,
-} from './rows.js';
+  ActivityGroupRow,
+  LiveRow,
+  OpenedRun,
+  RunToggleRow,
+  SpawnRow,
+  WorkRow,
+} from './ActivityRows.js';
+import { Composer, type ComposerAttachment } from './Composer.js';
+import type { MarkdownLinks } from './markdown.js';
+import { MediaRow, playAsset } from './Media.js';
+import { AnswerActions, AssistantRow, UserRow } from './Messages.js';
+import {
+  ChatRuntimeContext,
+  type ChatRecords,
+  type ChatRuntime,
+  type ChatSource,
+  type Described,
+} from './source.js';
+import { promptText, timelineRowsOf, type LiveTurn, type TimelineRow } from './timeline.js';
+import type { WordContext } from './tool-words.js';
+import {
+  AppEntryRow,
+  ChangedFilesCard,
+  CompactionRow,
+  NoticeRow,
+  TailMarkRow,
+  ThinkingRow,
+  TurnFoldRow,
+  WorkingRow,
+} from './TurnRows.js';
+import { workEntriesOf, type MediaItem, type WorkEntry } from './work.js';
 
-/** How a host reaches the session the chat draws. Every method names the
- *  session, because the first message of a new chat creates it. */
-/** Where a picture kept as an asset draws from: an address, or one that
- *  takes a fetch to know. */
-export type AssetUrl = (asset: string) => string | Promise<string>;
-
-/** How a chat hosts a result's view: framed in its own document, or as
- *  a box a native host outside the document lays a view over. */
-export type ViewHost = { kind: 'frame'; source: ViewSource } | { kind: 'slot'; host: ViewSlotHost };
-
-export interface ChatSource {
-  entries(session: string, path: 'leaf' | 'all'): Promise<Entry[]>;
-  /** Every event the host receives; the chat keeps the ones of its session. */
-  events(listener: (event: PlatformEvent) => void): () => void;
-  post(session: string, event: SessionEvent): Promise<unknown>;
-  leaf(session: string, to: string | null, expectedLeaf: string | null): Promise<unknown>;
-  assetUrl: AssetUrl;
-  /** The vision model reads a picture of the session again. */
-  describe(session: string, asset: string): Promise<void>;
-  /** Pins or unpins a message; a pinned message survives every fold. */
-  pin(session: string, entry: string, pinned: boolean): Promise<void>;
-  /** How a result's view is hosted; absent, a result stays readable text. */
-  views?: ViewHost;
-}
+export type { AssetUrl, ChatRecord, ChatRecords, ChatSource, ViewHost } from './source.js';
 
 export interface ChatProps {
   /** Null on the opening screen, before the first message creates one. */
@@ -89,6 +88,14 @@ export interface ChatProps {
   /** What the running turn waits on before its first words, such as a
    *  model loading into memory. */
   waiting?: string;
+  /** The platform stopped: a running turn will not finish. */
+  stopped?: boolean;
+  /** The title of the conversation this one was forked from. */
+  forkedFrom?: string;
+  /** Opens another conversation: a helper, a fork. */
+  onOpenSession?: (id: string) => void;
+  /** Where the conversation's open groups and reading place are kept. */
+  records?: ChatRecords;
 }
 
 /** The pitch one mark occupies on the rail at rest, the tightest it
@@ -97,33 +104,51 @@ const RAIL_STEP = 9;
 const RAIL_STEP_MIN = 4;
 const RAIL_PAD = 10;
 
+/** How near the end the reader must be for the transcript to follow the
+ *  newest words again, and where a sent prompt is held from the top. */
+const FOLLOW_BAND = 40;
+const ANCHOR_OFFSET = 24;
+const RECORD_DELAY_MS = 400;
+
+type ScrollMode = 'follow' | 'anchor' | 'free';
+
 /** @category Chat */
 export function Chat(props: ChatProps) {
-  const { sessionId, source } = props;
+  const { sessionId, source, records } = props;
   const [path, setPath] = useState<Entry[]>([]);
   const [tree, setTree] = useState<Entry[]>([]);
-  const [running, setRunning] = useState(false);
-  const [turnStart, setTurnStart] = useState<number | null>(null);
+  const [live, setLive] = useState<{ turn: string | null; since: number } | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [streamText, setStreamText] = useState('');
   const [streamReasoning, setStreamReasoning] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
   const [confirm, setConfirm] = useState<{ id: string; text: string; hidden: number } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [openReasoning, setOpenReasoning] = useState<Record<string, boolean>>({});
-  const [openTools, setOpenTools] = useState<Record<string, boolean>>({});
-  // What each running call has printed so far, by call id.
-  const [outputs, setOutputs] = useState<Record<string, string>>({});
+  const [outputs, setOutputs] = useState<ReadonlyMap<string, string>>(new Map());
+  const [progress, setProgress] = useState<ReadonlyMap<string, number>>(new Map());
+  const [children, setChildren] = useState<Session[]>([]);
+  const [catalogue, setCatalogue] = useState<CapabilityEntry[]>([]);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [lightbox, setLightbox] = useState<{ items: LightboxItem[]; start: number } | null>(null);
+  const [atEnd, setAtEnd] = useState(true);
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const spacerRef = useRef<HTMLDivElement | null>(null);
   const composeRef = useRef<HTMLDivElement | null>(null);
-  // The composer lies over the transcript's foot; a view a native host
-  // draws over the transcript stops at its edge.
+  const mode = useRef<ScrollMode>('follow');
+  const restore = useRef<number | null>(null);
+  const kept = useRef<{ row: HTMLElement; top: number } | null>(null);
+  // The composer lies over the transcript's foot; a view a host draws over
+  // the transcript stops at its edge.
   const covers = useCallback(
     () => (composeRef.current ? [composeRef.current.getBoundingClientRect()] : []),
     [],
   );
   const sessionRef = useRef(sessionId);
   sessionRef.current = sessionId;
+  // Whether the conversation handed work to helpers, whose changes then
+  // move its rows.
+  const handsOff = useRef(false);
   // Deltas arrive per token; the reply re-parses as Markdown on every state
   // change, so they land in buffers that flush once per frame.
   const buffers = useRef({ text: '', reasoning: '', frame: null as number | null });
@@ -140,18 +165,29 @@ export function Chat(props: ChatProps) {
   const resetTurn = useCallback(() => {
     if (buffers.current.frame !== null) cancelAnimationFrame(buffers.current.frame);
     buffers.current = { text: '', reasoning: '', frame: null };
-    setRunning(false);
-    setTurnStart(null);
+    setLive(null);
     setPending(null);
     setStreamText('');
     setStreamReasoning('');
+    setOutputs(new Map());
+    setProgress(new Map());
   }, []);
+
+  const loadChildren = useCallback(
+    async (id: string) => {
+      const rows = await source.children(id);
+      if (sessionRef.current === id) setChildren(rows);
+    },
+    [source],
+  );
 
   const load = useCallback(
     async (id: string | null) => {
       if (!id) {
+        handsOff.current = false;
         setPath([]);
         setTree([]);
+        setChildren([]);
         return;
       }
       const [leaf, all] = await Promise.all([
@@ -161,61 +197,116 @@ export function Chat(props: ChatProps) {
       if (sessionRef.current !== id) return;
       setPath(leaf);
       setTree(all);
-      const open = openTurnOf(all);
-      if (open) {
-        setRunning(true);
-        setTurnStart(Date.parse(open.since));
-        setStreamText(open.text);
+      let openTurn: { turn: string; since: number } | null = null;
+      let text = '';
+      for (const entry of all) {
+        if (entry.type === 'turn.started')
+          openTurn = { turn: entry.turn, since: Date.parse(entry.at) };
+        if (entry.type === 'turn.finished' && openTurn?.turn === entry.turn) openTurn = null;
+        if (entry.type === 'agent.part' && openTurn && entry.turn === openTurn.turn)
+          text = entry.text;
+        if (entry.type === 'agent.message' && openTurn && entry.turn === openTurn.turn) text = '';
       }
+      if (openTurn) {
+        setLive(openTurn);
+        setStreamText(text);
+      }
+      handsOff.current = all.some(
+        (e) => e.type === 'agent.message' && e.toolCalls?.some((c) => c.name === 'delegate'),
+      );
+      if (handsOff.current) await loadChildren(id);
     },
-    [source],
+    [source, loadChildren],
   );
 
-  // The session switch is a clean cut: turn state belongs to the session.
+  // The session switch is a clean cut: turn state belongs to the session,
+  // and the reader's place and open groups come back from its record.
   useEffect(() => {
     resetTurn();
-    setOutputs({});
     setFailure(null);
     setEditing(null);
     setConfirm(null);
+    setChildren([]);
+    const record = sessionId ? records?.read(sessionId) : null;
+    setOpen(new Set(record?.open ?? []));
+    mode.current = record && record.scroll !== 'end' ? 'free' : 'follow';
+    restore.current = record && record.scroll !== 'end' ? record.scroll : null;
     void load(sessionId).catch(() => {});
-  }, [sessionId, load, resetTurn]);
+  }, [sessionId, load, resetTurn, records]);
+
+  // The catalogue gives an app's and a connector's tools their words and
+  // marks; it is read once per conversation.
+  useEffect(() => {
+    let current = true;
+    void source.capabilities().then(
+      (entries) => {
+        if (current) setCatalogue(entries);
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [source, sessionId]);
 
   useEffect(() => {
     return source.events((event) => {
-      if (event.type === 'resync') {
-        void load(sessionRef.current).catch(() => {});
-        return;
+      const session = sessionRef.current;
+      switch (event.type) {
+        case 'resync':
+          // The turn may have ended while nothing was heard; the log says
+          // whether one still runs.
+          resetTurn();
+          void load(session).catch(() => {});
+          return;
+        case 'run.output':
+          if (event.session === session)
+            setOutputs((m) => new Map(m).set(event.callId, event.output));
+          return;
+        case 'job.progress': {
+          const job = event.job;
+          if (job.session !== session || !job.callId) return;
+          const call = job.callId;
+          setProgress((m) => {
+            const next = new Map(m);
+            if (job.status === 'running') next.set(call, job.progress?.fraction ?? 0);
+            else next.delete(call);
+            return next;
+          });
+          return;
+        }
+        case 'session.changed':
+          if (session && handsOff.current && event.session !== session) {
+            void loadChildren(session).catch(() => {});
+          }
+          return;
+        case 'text.delta': {
+          if (event.session !== session) return;
+          setLive((l) => l ?? { turn: null, since: Date.now() });
+          const held = buffers.current;
+          if (event.reasoning) held.reasoning += event.delta;
+          else held.text += event.delta;
+          if (held.frame === null) held.frame = requestAnimationFrame(flush);
+          return;
+        }
+        case 'entry':
+          break;
+        default:
+          return;
       }
-      if (event.type === 'run.output') {
-        if (event.session !== sessionRef.current) return;
-        setOutputs((m) => ({ ...m, [event.callId]: event.output }));
-        return;
-      }
-      if (event.type === 'text.delta') {
-        if (event.session !== sessionRef.current) return;
-        setRunning(true);
-        const held = buffers.current;
-        if (event.reasoning) held.reasoning += event.delta;
-        else held.text += event.delta;
-        if (held.frame === null) held.frame = requestAnimationFrame(flush);
-        return;
-      }
-      if (event.type !== 'entry' || event.entry.session !== sessionRef.current) return;
+      if (event.entry.session !== session) return;
       const entry = event.entry;
+      const add = (current: Entry[]) =>
+        current.some((e) => e.id === entry.id) ? current : [...current, entry];
       switch (entry.type) {
         case 'turn.started':
-          setRunning(true);
-          setTurnStart((t) => t ?? Date.parse(entry.at));
+          setLive((l) => ({ turn: entry.turn, since: l?.since ?? Date.parse(entry.at) }));
+          setTree(add);
           break;
         case 'user.message':
           setPending(null);
-          setPath((current) =>
-            current.some((e) => e.id === entry.id) ? current : [...current, entry],
-          );
-          setTree((current) =>
-            current.some((e) => e.id === entry.id) ? current : [...current, entry],
-          );
+          setPath(add);
+          setTree(add);
           break;
         case 'agent.message':
           if (buffers.current.frame !== null) {
@@ -224,39 +315,353 @@ export function Chat(props: ChatProps) {
           }
           setStreamText('');
           setStreamReasoning('');
-          setPath((current) =>
-            current.some((e) => e.id === entry.id) ? current : [...current, entry],
-          );
-          setTree((current) =>
-            current.some((e) => e.id === entry.id) ? current : [...current, entry],
-          );
+          setPath(add);
+          setTree(add);
+          if (entry.toolCalls?.some((c) => c.name === 'delegate') && session) {
+            handsOff.current = true;
+            void loadChildren(session).catch(() => {});
+          }
           break;
         case 'turn.finished':
+          setTree(add);
           resetTurn();
           break;
         case 'session.leaf':
-          void load(sessionRef.current).catch(() => {});
+          void load(session).catch(() => {});
           break;
         case 'tool.result':
         case 'budget.reached':
         case 'repair.interrupted':
-          setPath((current) =>
-            current.some((e) => e.id === entry.id) ? current : [...current, entry],
-          );
-          setTree((current) =>
-            current.some((e) => e.id === entry.id) ? current : [...current, entry],
-          );
+        case 'app.entry':
+          setPath(add);
+          setTree(add);
           break;
         default:
-          setTree((current) =>
-            current.some((e) => e.id === entry.id) ? current : [...current, entry],
-          );
+          setTree(add);
       }
     });
-  }, [source, load, flush, resetTurn]);
+  }, [source, load, loadChildren, flush, resetTurn]);
 
-  const rows = useMemo(() => rowsOf(path, tree), [path, tree]);
-  const leaf = leafOf(path);
+  const work = useMemo(
+    () =>
+      workEntriesOf(path, tree, {
+        outputs,
+        progress,
+        children: new Map(children.flatMap((c) => (c.spawnedByCall ? [[c.spawnedByCall, c]] : []))),
+      }),
+    [path, tree, outputs, progress, children],
+  );
+
+  const liveTurn: LiveTurn | null = useMemo(() => {
+    if (!live && pending === null) return null;
+    const asks = new Set<string>();
+    for (const entry of tree) {
+      if (entry.type === 'ask.opened') asks.add(entry.ask.id);
+      if (entry.type === 'ask.closed') asks.delete(entry.ask);
+    }
+    return {
+      turn: live?.turn ?? null,
+      since: live?.since ?? Date.now(),
+      text: streamText,
+      reasoning: streamReasoning,
+      waitingForYou: asks.size > 0,
+    };
+  }, [live, pending, tree, streamText, streamReasoning]);
+
+  const rows = useMemo(
+    () =>
+      timelineRowsOf({
+        path,
+        all: tree,
+        work,
+        live: liveTurn,
+        pending,
+        open,
+        stopped: props.stopped ?? false,
+      }),
+    [path, tree, work, liveTurn, pending, open, props.stopped],
+  );
+
+  const words: WordContext = useMemo(() => {
+    const assetNames = new Map<string, string>();
+    for (const entry of path) {
+      if (entry.type !== 'user.message') continue;
+      for (const part of entry.parts)
+        if (part.kind === 'asset') assetNames.set(part.asset, part.name);
+    }
+    return { tools: new Map(catalogue.map((t) => [t.name, t])), assetNames };
+  }, [catalogue, path]);
+
+  const described = useMemo(() => {
+    const out = new Map<string, Described>();
+    for (const entry of tree) {
+      if (entry.type !== 'asset.described') continue;
+      out.set(entry.asset, {
+        ...(entry.label && { label: entry.label }),
+        ...(entry.text !== undefined && { text: entry.text }),
+        ...(entry.reason && { reason: entry.reason }),
+      });
+    }
+    return out;
+  }, [tree]);
+
+  /** Every picture of a turn, in order, for the lightbox. */
+  const turnMedia = useMemo(() => {
+    const out = new Map<string, MediaItem[]>();
+    for (const entry of work.values()) {
+      if (entry.media.length) out.set(entry.turn, [...(out.get(entry.turn) ?? []), ...entry.media]);
+    }
+    return out;
+  }, [work]);
+
+  const showPictures = useCallback((items: LightboxItem[], start: number) => {
+    setLightbox({ items, start });
+  }, []);
+
+  const showTurnPicture = useCallback(
+    async (turn: string, asset: string) => {
+      const pictures = (turnMedia.get(turn) ?? []).filter((m) => m.mediaType.startsWith('image/'));
+      const items: LightboxItem[] = await Promise.all(
+        pictures.map(async (m) => {
+          const name = m.name ?? 'picture';
+          return {
+            src: await source.assetUrl(m.asset),
+            name,
+            ...(source.saveAsset && { onSave: () => source.saveAsset?.(m.asset, name) }),
+            ...(source.canOpen?.(m.mediaType) && {
+              onOpen: () => source.openAsset?.(m.asset, name),
+            }),
+          };
+        }),
+      );
+      setLightbox({
+        items,
+        start: Math.max(
+          0,
+          pictures.findIndex((m) => m.asset === asset),
+        ),
+      });
+    },
+    [turnMedia, source],
+  );
+
+  /** The links of one turn's answers: a web address opens through the
+   *  host; a file of the turn named by its name opens or draws. */
+  const linksOf = useCallback(
+    (turn: string): MarkdownLinks => ({
+      open: (href) => source.openLink(href),
+      file: (name) => {
+        const files = [...work.values()]
+          .filter((w) => w.turn === turn)
+          .flatMap((w) =>
+            w.content.flatMap((part) =>
+              part.kind === 'asset'
+                ? [{ asset: part.asset, mediaType: part.mediaType, name: part.name }]
+                : [],
+            ),
+          );
+        const match = files.find((f) => f.name === name);
+        if (!match) return null;
+        const label = match.name ?? name;
+        if (match.mediaType.startsWith('image/')) {
+          return {
+            picture: source.assetUrl(match.asset),
+            open: () => void showTurnPicture(turn, match.asset),
+          };
+        }
+        return {
+          picture: null,
+          open: () => {
+            if (match.mediaType.startsWith('audio/') && playAsset(match.asset)) return;
+            if (source.canOpen?.(match.mediaType)) source.openAsset?.(match.asset, label);
+          },
+        };
+      },
+    }),
+    [work, source, showTurnPicture],
+  );
+
+  const writeRecord = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveRecord = useCallback(
+    (openIds: ReadonlySet<string>) => {
+      const session = sessionRef.current;
+      if (!session || !records) return;
+      if (writeRecord.current) clearTimeout(writeRecord.current);
+      writeRecord.current = setTimeout(() => {
+        const vp = viewportRef.current;
+        records.write(session, {
+          open: [...openIds],
+          scroll: !vp || mode.current !== 'free' ? 'end' : Math.round(vp.scrollTop),
+        });
+      }, RECORD_DELAY_MS);
+    },
+    [records],
+  );
+
+  // The pressed row stays where it is: the view stops following the end
+  // until the reader returns there.
+  const toggle = useCallback((id: string, row: HTMLElement | null) => {
+    if (row) kept.current = { row, top: row.getBoundingClientRect().top };
+    mode.current = 'free';
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+  useEffect(() => saveRecord(open), [open, saveRecord]);
+
+  const runtime: ChatRuntime = useMemo(
+    () => ({
+      source,
+      session: sessionId,
+      words,
+      open,
+      described,
+      toggle,
+      ...(props.onOpenSession && { openSession: props.onOpenSession }),
+      showPictures,
+    }),
+    [source, sessionId, words, open, described, toggle, props.onOpenSession, showPictures],
+  );
+
+  // Where the view goes after the rows change: back to the reader's place
+  // on a restored conversation, to the end while following, to the sent
+  // prompt while anchored, and the pressed row stays where it was.
+  const place = useCallback(() => {
+    const vp = viewportRef.current;
+    const content = contentRef.current;
+    const spacer = spacerRef.current;
+    if (!vp || !content || !spacer) return;
+    if (mode.current === 'anchor') {
+      const prompts = content.querySelectorAll<HTMLElement>('[data-row="user"]');
+      const prompt = prompts[prompts.length - 1];
+      if (prompt) {
+        // The room under the prompt must reach a viewport's height, less
+        // the offset it is held at; the spacer makes up what the rows lack.
+        spacer.style.height = '0px';
+        const below = vp.scrollHeight - prompt.offsetTop;
+        const missing = vp.clientHeight - ANCHOR_OFFSET - below;
+        spacer.style.height = `${Math.max(0, missing)}px`;
+        vp.scrollTop = prompt.offsetTop - ANCHOR_OFFSET;
+        return;
+      }
+    }
+    spacer.style.height = '0px';
+    if (mode.current === 'follow') vp.scrollTop = vp.scrollHeight;
+  }, []);
+
+  // A restored place holds until the rows are tall enough to reach it;
+  // until then every change of height tries again.
+  const restored = useCallback(() => {
+    const vp = viewportRef.current;
+    const want = restore.current;
+    if (!vp || want === null) return false;
+    vp.scrollTop = want;
+    if (vp.scrollHeight - vp.clientHeight >= want) restore.current = null;
+    return true;
+  }, []);
+
+  useLayoutEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    if (rows.length > 0 && restored()) return;
+    if (kept.current) {
+      const { row, top } = kept.current;
+      kept.current = null;
+      vp.scrollTop += row.getBoundingClientRect().top - top;
+      return;
+    }
+    place();
+  }, [rows, place, restored]);
+
+  // Late content, a picture arriving or a view growing, moves the end.
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!content) return;
+    const observer = new ResizeObserver(() => {
+      if (restored()) return;
+      if (mode.current !== 'free') place();
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [place, restored]);
+
+  // Following stops only on a gesture that moves the view away from the
+  // end: a wheel up in the transcript itself, a press on its scroll bar,
+  // or a key that pages up; it resumes when the reader is back at the end.
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const onWheel = (event: WheelEvent) => {
+      restore.current = null;
+      if (event.deltaY >= 0) return;
+      const scroller = (event.target as HTMLElement).closest('.hs-scroll');
+      if (scroller === vp) mode.current = 'free';
+    };
+    const onPointer = (event: PointerEvent) => {
+      restore.current = null;
+      if (event.target === vp && event.offsetX >= vp.clientWidth) mode.current = 'free';
+    };
+    const onKey = (event: KeyboardEvent) => {
+      restore.current = null;
+      if (['PageUp', 'Home', 'ArrowUp'].includes(event.key)) mode.current = 'free';
+    };
+    const onScroll = () => {
+      // A place still being restored is not the reader's doing.
+      if (restore.current !== null) return;
+      const distance = vp.scrollHeight - vp.scrollTop - vp.clientHeight;
+      if (
+        mode.current === 'free' &&
+        distance < FOLLOW_BAND &&
+        (spacerRef.current?.offsetHeight ?? 0) === 0
+      ) {
+        mode.current = 'follow';
+      }
+      setAtEnd(mode.current !== 'free' || distance < FOLLOW_BAND);
+      saveRecord(openRef.current);
+    };
+    vp.addEventListener('wheel', onWheel, { passive: true });
+    vp.addEventListener('pointerdown', onPointer);
+    vp.addEventListener('keydown', onKey);
+    vp.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      vp.removeEventListener('wheel', onWheel);
+      vp.removeEventListener('pointerdown', onPointer);
+      vp.removeEventListener('keydown', onKey);
+      vp.removeEventListener('scroll', onScroll);
+    };
+  }, [saveRecord]);
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  // The pill that returns to the end shows once the reader has been away
+  // for a moment, and goes at once.
+  const [pill, setPill] = useState(false);
+  useEffect(() => {
+    if (atEnd) {
+      setPill(false);
+      return;
+    }
+    const timer = setTimeout(() => setPill(true), 150);
+    return () => clearTimeout(timer);
+  }, [atEnd]);
+  const toEnd = () => {
+    mode.current = 'follow';
+    const vp = viewportRef.current;
+    if (spacerRef.current) spacerRef.current.style.height = '0px';
+    vp?.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
+    setAtEnd(true);
+  };
+
+  const leaf = useMemo(() => {
+    for (let i = path.length - 1; i >= 0; i--) {
+      const entry = path[i]!;
+      if ('parent' in entry) return entry.id;
+    }
+    return null;
+  }, [path]);
 
   const send = async (text: string) => {
     const attachments = props.attachments;
@@ -264,13 +669,13 @@ export function Chat(props: ChatProps) {
     props.onDraftChange('');
     for (const a of attachments) props.onRemoveAttachment(a.asset);
     setFailure(null);
-    const wasRunning = running;
+    const wasRunning = live !== null;
+    mode.current = 'anchor';
     try {
       const id = sessionId ?? (await props.ensureSession());
       if (!wasRunning) {
         setPending(text);
-        setRunning(true);
-        setTurnStart(Date.now());
+        setLive({ turn: null, since: Date.now() });
       }
       await source.post(id, {
         type: 'user.message',
@@ -295,21 +700,22 @@ export function Chat(props: ChatProps) {
     if (sessionId) void source.post(sessionId, { type: 'user.interrupt' }).catch(() => {});
   };
 
-  /** Rewinds the branch to a prompt's parent and posts `text` there. The
-   *  prompt's own reply is always replaced; anything the branch held after
-   *  that reply needs the confirmation once. */
+  const prompts = useMemo(
+    () =>
+      path.filter((e): e is Extract<Entry, { type: 'user.message' }> => e.type === 'user.message'),
+    [path],
+  );
+
+  /** Rewinds the branch to a prompt's parent and posts `text` there with
+   *  the files the prompt carried. The prompt's own reply is always
+   *  replaced; anything the branch held after that reply needs the
+   *  confirmation once. */
   const rewindTo = async (id: string, text: string, force: boolean) => {
     if (!sessionId) return;
-    const at = rows.findIndex((r) => r.id === id);
-    const target = rows[at];
-    if (
-      !target ||
-      target.kind === 'tool' ||
-      target.kind === 'fold' ||
-      target.kind === 'fold-failed'
-    )
-      return;
-    const hidden = rows.slice(at + 1).filter((r) => r.kind === 'user').length;
+    const at = prompts.findIndex((p) => p.id === id);
+    const target = prompts[at];
+    if (!target) return;
+    const hidden = prompts.length - at - 1;
     if (hidden > 0 && !force) {
       setConfirm({ id, text, hidden });
       return;
@@ -330,12 +736,15 @@ export function Chat(props: ChatProps) {
       ),
     );
     setPending(text);
-    setRunning(true);
-    setTurnStart(Date.now());
+    setLive({ turn: null, since: Date.now() });
+    mode.current = 'anchor';
     try {
       await source.post(sessionId, {
         type: 'user.message',
-        parts: [{ kind: 'text', text }],
+        parts: [
+          ...(text.trim() ? [{ kind: 'text' as const, text }] : []),
+          ...target.parts.filter((p) => p.kind === 'asset'),
+        ],
         expectedLeaf: target.parent,
       });
     } catch (e) {
@@ -355,267 +764,271 @@ export function Chat(props: ChatProps) {
     }
   };
 
-  // The viewport follows the stream while the reader is at the bottom and
-  // stays put once they scrolled up to read.
-  const [atBottom, setAtBottom] = useState(true);
-  useEffect(() => {
-    const vp = viewportRef.current;
-    if (!vp) return;
-    const onScroll = () => setAtBottom(vp.scrollHeight - vp.scrollTop - vp.clientHeight < 40);
-    vp.addEventListener('scroll', onScroll, { passive: true });
-    return () => vp.removeEventListener('scroll', onScroll);
-  }, []);
-  useEffect(() => {
-    const vp = viewportRef.current;
-    if (vp && atBottom) vp.scrollTop = vp.scrollHeight;
-  }, [rows, streamText, streamReasoning, pending, atBottom]);
-
-  const empty = rows.length === 0 && !pending && !running;
-  const live = running || streamText || streamReasoning;
+  const empty = rows.length === 0 && pending === null && live === null;
 
   const marks = useMemo(
     () =>
-      rows.flatMap((row, i) =>
-        row.kind === 'user'
-          ? [
-              {
-                id: row.id,
-                prompt: previewText(row.text),
-                reply: previewText(
-                  rows.slice(i + 1).find((r): r is AgentRow => r.kind === 'agent')?.text ?? '',
-                ),
-              },
-            ]
-          : [],
-      ),
-    [rows],
+      prompts.map((prompt, i) => {
+        const next = prompts[i + 1];
+        const reply = path
+          .filter(
+            (e) => e.type === 'agent.message' && e.seq > prompt.seq && (!next || e.seq < next.seq),
+          )
+          .flatMap((e) => (e.type === 'agent.message' ? e.parts : []))
+          .filter((p) => p.kind === 'text')
+          .map((p) => p.text)
+          .join(' ');
+        const file = prompt.parts.find((p) => p.kind === 'asset');
+        return {
+          id: prompt.id,
+          prompt: previewText(promptText(prompt)) || (file?.kind === 'asset' ? file.name : ''),
+          reply: previewText(reply),
+        };
+      }),
+    [prompts, path],
   );
   const jumpTo = useCallback((id: string) => {
     const vp = viewportRef.current;
     const el = vp?.querySelector(`[data-turn="${id}"]`);
     if (!vp || !el) return;
+    mode.current = 'free';
     const top = el.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop - 28;
     vp.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   }, []);
 
-  return (
-    <ViewCovers.Provider value={covers}>
-      <div className="hs-chat">
-        {props.top}
-        <div className="hs-chat-body">
-          <div ref={viewportRef} className="hs-scroll hs-chat-scroll">
-            <div className="hs-transcript">
-              {rows.map((row) => {
-                if (row.kind === 'user') {
-                  const siblings = running ? [] : siblingsOf(tree, row.id);
-                  const at = siblings.findIndex((e) => e.id === row.id);
-                  return (
-                    <UserBubble
-                      key={row.id}
-                      id={row.id}
-                      text={row.text}
-                      attachments={row.attachments}
-                      assetUrl={source.assetUrl}
-                      onDescribe={(asset) =>
-                        sessionId ? source.describe(sessionId, asset) : Promise.resolve()
-                      }
-                      pinned={row.pinned}
-                      onPin={() => {
-                        if (sessionId)
-                          void source.pin(sessionId, row.id, !row.pinned).catch(() => {});
-                      }}
-                      locked={running}
-                      editing={editing?.id === row.id ? editing.text : null}
-                      onEditChange={(text) => setEditing({ id: row.id, text })}
-                      onEditSubmit={() => {
-                        if (editing?.text.trim()) void rewindTo(row.id, editing.text, false);
-                      }}
-                      onEditCancel={() => setEditing(null)}
-                      onEdit={() => setEditing({ id: row.id, text: row.text })}
-                      onRegenerate={() => void rewindTo(row.id, row.text, false)}
-                      pager={
-                        siblings.length > 1 && at >= 0
-                          ? {
-                              index: at,
-                              count: siblings.length,
-                              onStep: (d) => void switchBranch(siblings[at + d]!.id),
-                            }
-                          : null
-                      }
-                    />
-                  );
-                }
-                if (row.kind === 'fold') {
-                  return <FoldCard key={row.id} row={row} />;
-                }
-                if (row.kind === 'fold-failed') {
-                  return (
-                    <FailureCard
-                      key={row.id}
-                      label="THE SUMMARY FAILED"
-                      text={`${row.reason} (on ${row.model}). Earlier messages stay as they are.`}
-                    />
-                  );
-                }
-                if (row.kind === 'tool') {
-                  return (
-                    <ToolLine
-                      key={row.id}
-                      row={row}
-                      assetUrl={source.assetUrl}
-                      open={openTools[row.id] ?? false}
-                      onToggle={() => setOpenTools((m) => ({ ...m, [row.id]: !m[row.id] }))}
-                      output={outputs[row.id]}
-                      view={
-                        row.result?.view && source.views && sessionId
-                          ? { host: source.views, session: sessionId }
-                          : null
-                      }
-                    />
-                  );
-                }
-                return (
-                  <AgentTurn
-                    key={row.id}
-                    row={row}
-                    reasoningOpen={openReasoning[row.id] ?? false}
-                    onToggleReasoning={() =>
-                      setOpenReasoning((m) => ({ ...m, [row.id]: !m[row.id] }))
+  const viewOf = (entry: WorkEntry): ReactNode => {
+    const views = source.views;
+    if (!entry.view || !views || !sessionId) return null;
+    const target: ViewTarget = {
+      app: entry.view.app,
+      view: entry.view.id,
+      session: sessionId,
+      call: entry.id,
+      toolName: entry.name,
+      arguments: entry.args,
+      result: { content: entry.content, isError: entry.isError },
+    };
+    return views.kind === 'frame' ? (
+      <ViewFrame target={target} source={views.source} mode="inline" />
+    ) : (
+      <ViewSlot target={target} host={views.host} />
+    );
+  };
+
+  const drawRow = (row: TimelineRow): ReactNode => {
+    switch (row.kind) {
+      case 'user': {
+        const siblings = live || !row.entry ? [] : siblingsOf(tree, row.id);
+        const at = siblings.findIndex((e) => e.id === row.id);
+        return (
+          <div key={row.id} data-row="user">
+            <UserRow
+              id={row.id}
+              at={row.at}
+              entry={row.entry}
+              text={row.text}
+              locked={live !== null || !row.entry}
+              editing={editing?.id === row.id ? editing.text : null}
+              onEditChange={(text) => setEditing({ id: row.id, text })}
+              onEditSubmit={() => {
+                const files = row.entry?.parts.some((p) => p.kind === 'asset') ?? false;
+                if (editing && (editing.text.trim() || files))
+                  void rewindTo(row.id, editing.text, false);
+              }}
+              onEditCancel={() => setEditing(null)}
+              onEdit={() => setEditing({ id: row.id, text: row.text })}
+              onRegenerate={() => void rewindTo(row.id, row.text, false)}
+              pager={
+                siblings.length > 1 && at >= 0
+                  ? {
+                      index: at,
+                      count: siblings.length,
+                      onStep: (d) => void switchBranch(siblings[at + d]!.id),
                     }
-                  />
-                );
-              })}
-              {pending && (
-                <UserBubble
-                  id="pending"
-                  text={pending}
-                  attachments={[]}
-                  assetUrl={source.assetUrl}
-                  onDescribe={() => Promise.resolve()}
-                  pinned={false}
-                  onPin={() => {}}
-                  locked
-                  editing={null}
-                  onEditChange={() => {}}
-                  onEditSubmit={() => {}}
-                  onEditCancel={() => {}}
-                  onEdit={() => {}}
-                  onRegenerate={() => {}}
-                  pager={null}
-                />
-              )}
-              {live && (
-                <div className="hs-turn-details">
-                  {turnStart !== null && (
-                    <div className="hs-turn-summary">
-                      Working for <Elapsed since={turnStart} />
-                    </div>
-                  )}
-                  {streamReasoning && (
-                    <ReasoningBlock
-                      text={streamReasoning}
-                      open={openReasoning.live ?? false}
-                      onToggle={() => setOpenReasoning((m) => ({ ...m, live: !m.live }))}
-                      live
-                    />
-                  )}
-                  {streamText ? (
-                    <div className="hs-turn hs-assistant-turn">
-                      <Markdown>{streamText}</Markdown>
-                    </div>
-                  ) : (
-                    !streamReasoning &&
-                    (props.waiting ? (
-                      <LiveStatus icon={<ChatIcon name="clock" />} label={props.waiting} />
-                    ) : (
-                      <LiveStatus icon={<ChatIcon name="brain" />} label="Thinking" />
-                    ))
-                  )}
-                </div>
-              )}
-              {failure && <FailureCard label="THE MESSAGE WAS REFUSED" text={failure} />}
-            </div>
-          </div>
-
-          <TurnRail marks={marks} viewport={viewportRef} onJump={jumpTo} />
-
-          {confirm && (
-            <ShellConfirm
-              title="Regenerate from here?"
-              body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager above the prompt brings them back.`}
-              action="Regenerate"
-              onConfirm={() => void rewindTo(confirm.id, confirm.text, true)}
-              onCancel={() => setConfirm(null)}
+                  : null
+              }
             />
-          )}
+          </div>
+        );
+      }
+      case 'assistant':
+        return (
+          <AssistantRow
+            key={row.id}
+            id={row.id}
+            at={row.at}
+            text={row.text}
+            meta={row.meta}
+            links={linksOf(row.turn)}
+          />
+        );
+      case 'assistant-meta':
+        return (
+          <div key={row.id} className="hs-turn">
+            <AnswerActions answer={row.answer} text={row.text} at={row.at} />
+          </div>
+        );
+      case 'activity-group':
+        return <ActivityGroupRow key={row.id} row={row} />;
+      case 'work-live':
+        return <LiveRow key={row.id} row={row} />;
+      case 'work-toggle':
+        return <RunToggleRow key={row.id} row={row} />;
+      case 'work':
+        return row.opened ? (
+          <OpenedRun key={row.id} entries={row.entries} />
+        ) : (
+          <WorkRow key={row.id} entry={row.entries[0]!} />
+        );
+      case 'spawn':
+        return <SpawnRow key={row.id} row={row} />;
+      case 'media':
+        return (
+          <MediaRow
+            key={row.id}
+            row={row}
+            onPicture={(asset) => void showTurnPicture(row.turn, asset)}
+          />
+        );
+      case 'view':
+        return (
+          <div key={row.id} className="hs-view-row">
+            {viewOf(row.work)}
+          </div>
+        );
+      case 'changed-files':
+        return <ChangedFilesCard key={row.id} row={row} />;
+      case 'turn-fold':
+        return <TurnFoldRow key={row.id} row={row} />;
+      case 'working':
+        return (
+          <WorkingRow key={row.id} row={row} {...(props.waiting && { waiting: props.waiting })} />
+        );
+      case 'thinking':
+        return <ThinkingRow key={row.id} row={row} />;
+      case 'compaction':
+        return <CompactionRow key={row.id} row={row} />;
+      case 'thread-mark':
+        return <TailMarkRow key={row.id} />;
+      case 'notice':
+        return <NoticeRow key={row.id} row={row} />;
+      case 'app-entry':
+        return <AppEntryRow key={row.id} row={row} />;
+    }
+  };
 
-          <div className="hs-compose-layer">
-            <div className="hs-compose-wrap">
-              <div
-                ref={composeRef}
-                className="hs-compose-position"
-                style={empty ? { top: 0, bottom: 0, justifyContent: 'center' } : { bottom: 6 }}
-              >
-                {empty && <span className="hs-chat-greeting">{props.greeting}</span>}
-                {!empty && !atBottom && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      bottom: '100%',
-                      left: 0,
-                      right: 0,
-                      marginBottom: 12,
-                      display: 'flex',
-                      justifyContent: 'center',
-                      zIndex: 6,
-                      pointerEvents: 'none',
-                    }}
-                  >
-                    <span
-                      className="hs-jump hs-glassbtn"
-                      onClick={() => {
-                        const vp = viewportRef.current;
-                        vp?.scrollTo({ top: vp.scrollHeight, behavior: 'smooth' });
-                      }}
-                    >
-                      <ChevronDownGlyph size={12} />
-                    </span>
+  return (
+    <ChatRuntimeContext.Provider value={runtime}>
+      <ViewCovers.Provider value={covers}>
+        <div className="hs-chat">
+          {props.top}
+          <div className="hs-chat-body">
+            <div ref={viewportRef} className="hs-scroll hs-chat-scroll" tabIndex={-1}>
+              <div ref={contentRef} className="hs-transcript">
+                {props.forkedFrom && (
+                  <div className="hs-fork-origin">
+                    <ThreadMark>Forked from {props.forkedFrom}</ThreadMark>
                   </div>
                 )}
-                {props.chips && <div className="hs-chat-chips">{props.chips}</div>}
-                <div style={{ pointerEvents: 'auto' }}>
-                  <Composer
-                    draft={props.draft}
-                    onDraftChange={props.onDraftChange}
-                    onSend={() => void send(props.draft)}
-                    running={running}
-                    onStop={interrupt}
-                    placeholder="Ask anything, or tell it what to do"
-                    attachments={props.attachments}
-                    {...(props.onAttach && { onAttach: props.onAttach })}
-                    onRemoveAttachment={props.onRemoveAttachment}
-                    leading={props.composerLeading}
+                {rows.map(drawRow)}
+                {failure && (
+                  <NoticeRow
+                    row={{
+                      kind: 'notice',
+                      id: 'refused',
+                      tone: 'bad',
+                      text: `The message was refused: ${failure}`,
+                    }}
                   />
-                </div>
-                {!empty && <div style={{ height: 10, flex: 'none' }} />}
+                )}
+                <div ref={spacerRef} className="hs-transcript-spacer" />
               </div>
             </div>
+
+            <TurnRail marks={marks} viewport={viewportRef} onJump={jumpTo} />
+
+            {confirm && (
+              <ShellConfirm
+                title="Regenerate from here?"
+                body={`A new reply replaces the old one. The ${confirm.hidden} exchange${confirm.hidden === 1 ? '' : 's'} after it will no longer show in this conversation; the branch pager above the prompt brings them back.`}
+                action="Regenerate"
+                onConfirm={() => void rewindTo(confirm.id, confirm.text, true)}
+                onCancel={() => setConfirm(null)}
+              />
+            )}
+
+            <div className="hs-compose-layer">
+              <div className="hs-compose-wrap">
+                <div
+                  ref={composeRef}
+                  className="hs-compose-position"
+                  data-empty={empty ? 'true' : 'false'}
+                >
+                  {empty && <span className="hs-chat-greeting">{props.greeting}</span>}
+                  {!empty && pill && (
+                    <div className="hs-jump-place">
+                      <button type="button" className="hs-jump hs-glassbtn" onClick={toEnd}>
+                        <ChevronDownGlyph size={12} />
+                        Scroll to end
+                      </button>
+                    </div>
+                  )}
+                  {props.chips && <div className="hs-chat-chips">{props.chips}</div>}
+                  <div className="hs-compose-box">
+                    <Composer
+                      draft={props.draft}
+                      onDraftChange={props.onDraftChange}
+                      onSend={() => void send(props.draft)}
+                      running={live !== null}
+                      onStop={interrupt}
+                      placeholder="Ask anything, or tell it what to do"
+                      attachments={props.attachments}
+                      {...(props.onAttach && { onAttach: props.onAttach })}
+                      onRemoveAttachment={props.onRemoveAttachment}
+                      leading={props.composerLeading}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="hs-chat-fade" />
           </div>
-          <div
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              right: 8,
-              height: 48,
-              background: 'linear-gradient(180deg,var(--win) 8%,transparent)',
-              pointerEvents: 'none',
-            }}
-          />
+          {lightbox && (
+            <Lightbox
+              items={lightbox.items}
+              start={lightbox.start}
+              onClose={() => setLightbox(null)}
+            />
+          )}
         </div>
-      </div>
-    </ViewCovers.Provider>
+      </ViewCovers.Provider>
+    </ChatRuntimeContext.Provider>
   );
+}
+
+const isTree = (e: Entry): e is Entry & { parent: string | null } => 'parent' in e;
+
+/** The prompts that share a parent with one prompt, oldest first: the
+ *  branches the pager steps through. */
+function siblingsOf(tree: Entry[], id: string): Entry[] {
+  const me = tree.find((e) => e.id === id);
+  if (!me || !isTree(me)) return [];
+  return tree
+    .filter((e) => e.type === 'user.message' && e.parent === me.parent)
+    .sort((a, b) => a.at.localeCompare(b.at));
+}
+
+/** The newest leaf under an entry: where a branch switch lands. */
+function newestLeafUnder(tree: Entry[], id: string): string {
+  let cursor = id;
+  for (;;) {
+    const children = tree
+      .filter((e) => isTree(e) && e.parent === cursor)
+      .sort((a, b) => a.at.localeCompare(b.at));
+    const last = children.at(-1);
+    if (!last) return cursor;
+    cursor = last.id;
+  }
 }
 
 /** Markdown reads as noise at preview size; the rail wants the words. */
@@ -630,581 +1043,6 @@ function previewText(text: string): string {
     .trim();
 }
 
-/** The live turn's age, written straight into the span once a second so
- *  the tick never re-renders the transcript. */
-function Elapsed({ since }: { since: number }) {
-  const ref = useRef<HTMLSpanElement | null>(null);
-  useEffect(() => {
-    const paint = () => {
-      if (ref.current) ref.current.textContent = formatElapsed(Date.now() - since);
-    };
-    paint();
-    const timer = setInterval(paint, 1000);
-    return () => clearInterval(timer);
-  }, [since]);
-  return <span ref={ref} style={{ fontVariantNumeric: 'tabular-nums' }} />;
-}
-
-function formatElapsed(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s}s`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m ${s % 60}s`;
-  return `${Math.floor(m / 60)}h ${m % 60}m`;
-}
-
-/** A picture kept as an asset, drawn once its address is known. */
-function AssetPicture({
-  assetUrl,
-  asset,
-  alt,
-}: {
-  assetUrl: AssetUrl;
-  asset: string;
-  alt: string;
-}) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    const url = assetUrl(asset);
-    if (typeof url === 'string') setSrc(url);
-    else {
-      void url.then(
-        (known) => {
-          if (live) setSrc(known);
-        },
-        () => undefined,
-      );
-    }
-    return () => {
-      live = false;
-    };
-  }, [assetUrl, asset]);
-  return src ? <img className="hs-chat-picture" src={src} alt={alt} /> : null;
-}
-
-const UserBubble = memo(function UserBubble({
-  id,
-  text,
-  attachments,
-  assetUrl,
-  onDescribe,
-  pinned,
-  onPin,
-  locked,
-  editing,
-  onEditChange,
-  onEditSubmit,
-  onEditCancel,
-  onEdit,
-  onRegenerate,
-  pager,
-}: {
-  id: string;
-  text: string;
-  attachments: RowAsset[];
-  assetUrl: AssetUrl;
-  /** The vision model reads a picture again; the new words arrive as an entry. */
-  onDescribe: (asset: string) => Promise<void>;
-  pinned: boolean;
-  onPin: () => void;
-  /** No branch actions while a turn runs or the row is not yet in the log. */
-  locked: boolean;
-  editing: string | null;
-  onEditChange: (text: string) => void;
-  onEditSubmit: () => void;
-  onEditCancel: () => void;
-  onEdit: () => void;
-  onRegenerate: () => void;
-  pager: { index: number; count: number; onStep: (delta: -1 | 1) => void } | null;
-}) {
-  const action = (title: string, glyph: ReactNode, onClick: () => void) => (
-    <span className="hs-hovink hs-inkdim hs-chat-action" title={title} onClick={onClick}>
-      {glyph}
-    </span>
-  );
-  /** The pictures the vision model is reading again right now. */
-  const [describing, setDescribing] = useState<Set<string>>(new Set());
-  const describe = (asset: string) => {
-    setDescribing((held) => new Set([...held, asset]));
-    void onDescribe(asset).finally(() =>
-      setDescribing((held) => new Set([...held].filter((a) => a !== asset))),
-    );
-  };
-  return (
-    <div className="hs-turn hs-user-turn" data-turn={id}>
-      {editing !== null ? (
-        <textarea
-          className="hs-ta hs-user-edit"
-          autoFocus
-          value={editing}
-          onChange={(e) => onEditChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              onEditCancel();
-            } else if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              onEditSubmit();
-            }
-          }}
-          rows={Math.min(12, Math.max(1, editing.split('\n').length))}
-        />
-      ) : (
-        <>
-          {attachments.length > 0 && (
-            <div className="hs-user-files">
-              {attachments.map((a) =>
-                a.mediaType.startsWith('image/') && a.description ? (
-                  <DescribedImage
-                    key={a.asset}
-                    picture={
-                      <AssetPicture assetUrl={assetUrl} asset={a.asset} alt={a.name ?? ''} />
-                    }
-                    name={a.name ?? a.asset.slice(0, 8)}
-                    text={a.description.text}
-                    model={a.description.model}
-                    {...(a.description.gap && { gap: a.description.gap })}
-                    onReprocess={() => describe(a.asset)}
-                    busy={describing.has(a.asset)}
-                  />
-                ) : a.mediaType.startsWith('image/') ? (
-                  <AssetPicture
-                    key={a.asset}
-                    assetUrl={assetUrl}
-                    asset={a.asset}
-                    alt={a.name ?? ''}
-                  />
-                ) : (
-                  <FileChip
-                    key={a.asset}
-                    mark={<DocGlyph size={14} />}
-                    name={a.name ?? a.asset.slice(0, 8)}
-                  />
-                ),
-              )}
-            </div>
-          )}
-          {text && (
-            <span className="hs-user-bubble" data-pinned={pinned ? 'true' : 'false'}>
-              {text}
-            </span>
-          )}
-        </>
-      )}
-      <div className="hs-abar hs-user-actions">
-        {pinned && (
-          <span className="hs-inkdim hs-chat-action" title="Pinned: survives every fold">
-            <PinGlyph size={13} />
-          </span>
-        )}
-        {pager && (
-          <span className="hs-chat-pager">
-            <span
-              className={pager.index > 0 ? 'hs-hovink' : undefined}
-              onClick={pager.index > 0 ? () => pager.onStep(-1) : undefined}
-              style={{ padding: '0 4px', cursor: pager.index > 0 ? 'pointer' : 'default' }}
-            >
-              ‹
-            </span>
-            {pager.index + 1} / {pager.count}
-            <span
-              className={pager.index < pager.count - 1 ? 'hs-hovink' : undefined}
-              onClick={pager.index < pager.count - 1 ? () => pager.onStep(1) : undefined}
-              style={{
-                padding: '0 4px',
-                cursor: pager.index < pager.count - 1 ? 'pointer' : 'default',
-              }}
-            >
-              ›
-            </span>
-          </span>
-        )}
-        {action('Copy', <CopyGlyph />, () => void navigator.clipboard.writeText(text))}
-        {id !== 'pending' && action(pinned ? 'Unpin' : 'Pin', <PinGlyph size={13} />, onPin)}
-        {!locked && editing === null && action('Edit', <EditGlyph size={13} />, onEdit)}
-        {!locked &&
-          editing === null &&
-          action('Regenerate', <RetryGlyph size={13} />, onRegenerate)}
-      </div>
-    </div>
-  );
-});
-
-/** The mark a core tool's row carries. */
-const TOOL_ICONS: Record<string, ChatIconName> = {
-  read: 'eye',
-  write: 'pen',
-  edit: 'pen',
-  find: 'search',
-  grep: 'search',
-  bash: 'terminal',
-};
-
-/** The one thing a call names, for its folded line. */
-function callSummary(name: string, argumentsText: string): string {
-  try {
-    const args = JSON.parse(argumentsText) as Record<string, unknown>;
-    const pick = (keys: string[]) =>
-      keys.map((k) => args[k]).find((v) => typeof v === 'string' && v) as string | undefined;
-    if (name === 'bash') return pick(['command']) ?? '';
-    if (name === 'grep')
-      return `/${pick(['pattern']) ?? ''}/ in ${pick(['path', 'root']) ?? ''}`.trim();
-    if (name === 'find')
-      return `${pick(['query']) ?? ''} in ${pick(['path', 'root']) ?? ''}`.trim();
-    const path = pick(['path']);
-    const root = pick(['root']);
-    return path
-      ? root && !/^[A-Za-z]:|^[\\/]/.test(path)
-        ? `${root}/${path}`
-        : path
-      : (root ?? '');
-  } catch {
-    return argumentsText.slice(0, 80);
-  }
-}
-
-/** One tool call, folded to a line: the mark, the words, what it named
- *  and how it ended; open, the arguments and the result. */
-/** The newest lines of a running call's output the row shows. */
-const LIVE_LINES = 12;
-
-const ToolLine = memo(function ToolLine({
-  row,
-  assetUrl,
-  open,
-  onToggle,
-  output,
-  view,
-}: {
-  row: ToolRow;
-  assetUrl: AssetUrl;
-  open: boolean;
-  onToggle: () => void;
-  /** What the call has printed so far, while it runs. */
-  output: string | undefined;
-  /** The host of the result's view, when the row has one and the chat
-   *  is a session. */
-  view: { host: ViewHost; session: string } | null;
-}) {
-  const target: ViewTarget | null =
-    view && row.result?.view
-      ? {
-          app: row.result.view.app,
-          view: row.result.view.id,
-          session: view.session,
-          call: row.id,
-          toolName: row.name,
-          arguments: parseArguments(row.arguments),
-          result: { content: row.result.content, isError: row.result.isError },
-        }
-      : null;
-  const word = TOOL_WORDS[row.name] ?? row.name;
-  const refused = row.decision?.decision === 'refused';
-  const status = row.waiting
-    ? 'waiting for your answer'
-    : !row.result
-      ? refused
-        ? 'refused'
-        : row.settled
-          ? 'no result'
-          : 'running'
-      : row.result.cleared
-        ? 'done, output cleared'
-        : row.result.outcome === 'unknown'
-          ? 'Interrupted; outcome unknown'
-          : row.result.outcome === 'cancelled'
-            ? 'stopped'
-            : row.result.outcome === 'skipped'
-              ? 'skipped'
-              : row.result.isError
-                ? 'failed'
-                : 'done';
-  const live = row.waiting || (!row.result && !refused && !row.settled);
-  return (
-    <div className="hs-tool-row" data-turn={row.id} data-status={status.split(' ')[0]}>
-      <div className="hs-hovbox hs-tool-line" onClick={onToggle}>
-        <span className="hs-tool-mark">
-          <ChatIcon name={TOOL_ICONS[row.name] ?? 'wrench'} />
-        </span>
-        <span className="hs-tool-word">{word}</span>
-        <span className="hs-tool-summary">{callSummary(row.name, row.arguments)}</span>
-        <span className="hs-tool-status">
-          {live && <LiveStatus label={status} />}
-          {!live && status}
-        </span>
-        <span className="hs-tool-chevron">
-          {open ? <ChevronDownGlyph size={11} /> : <ChevronRightGlyph size={11} />}
-        </span>
-      </div>
-      {live && output && (
-        <div className="hs-tool-details">
-          <pre className="hs-tool-pre">{output.split('\n').slice(-LIVE_LINES).join('\n')}</pre>
-        </div>
-      )}
-      {target && view?.host.kind === 'frame' && (
-        <ViewFrame target={target} source={view.host.source} mode="inline" />
-      )}
-      {target && view?.host.kind === 'slot' && <ViewSlot target={target} host={view.host.host} />}
-      {row.result?.assets.some((a) => a.mediaType.startsWith('image/')) && (
-        <div className="hs-chat-pictures">
-          {row.result.assets
-            .filter((a) => a.mediaType.startsWith('image/'))
-            .map((a) => (
-              <AssetPicture key={a.asset} assetUrl={assetUrl} asset={a.asset} alt={a.name ?? ''} />
-            ))}
-        </div>
-      )}
-      {open && (
-        <div className="hs-tool-details">
-          <pre className="hs-tool-pre">{row.arguments}</pre>
-          {row.decision?.reason && <div className="hs-tool-reason">{row.decision.reason}</div>}
-          {row.result && <pre className="hs-tool-pre">{row.result.text || '(no output)'}</pre>}
-        </div>
-      )}
-    </div>
-  );
-});
-
-/** The arguments a call was recorded with, as an object. */
-function parseArguments(text: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(text);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-/** What a reply's ending says when it is not a clean end. */
-const ENDINGS: Partial<Record<AgentRow['stop'], string>> = {
-  cancelled: 'Stopped here.',
-  interrupted: 'Interrupted: Hearthscale stopped while this reply was streaming.',
-  length: 'The reply reached the model’s length limit.',
-  budget: 'The session’s budget stopped this reply.',
-};
-
-const AgentTurn = memo(function AgentTurn({
-  row,
-  reasoningOpen,
-  onToggleReasoning,
-}: {
-  row: AgentRow;
-  reasoningOpen: boolean;
-  onToggleReasoning: () => void;
-}) {
-  const ending = ENDINGS[row.stop];
-  return (
-    <div className="hs-turn-details" data-turn={row.id}>
-      {row.workedMs !== undefined && row.stop !== 'refused' && (
-        <div className="hs-turn-summary">Worked for {formatElapsed(row.workedMs)}</div>
-      )}
-      {row.reasoning && (
-        <ReasoningBlock text={row.reasoning} open={reasoningOpen} onToggle={onToggleReasoning} />
-      )}
-      {row.text && (
-        <div className="hs-turn hs-assistant-turn">
-          <Markdown>{row.text}</Markdown>
-          <div className="hs-assistant-footer">
-            <div className="hs-abar hs-assistant-actions">
-              <span
-                className="hs-hovink hs-inkdim hs-chat-action"
-                title="Copy"
-                onClick={() => void navigator.clipboard.writeText(row.text)}
-              >
-                <CopyGlyph />
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-      {row.stop === 'refused' && (
-        <FailureCard label="THE TURN DID NOT RUN" text={row.error ?? 'refused'} />
-      )}
-      {row.stop === 'error' && (
-        <FailureCard label="THE TURN FAILED" text={row.error ?? 'the turn failed'} />
-      )}
-      {ending && (
-        <span className="hs-chat-date" style={{ alignSelf: 'flex-start' }}>
-          {ending}
-        </span>
-      )}
-    </div>
-  );
-});
-
-/** The model's reasoning, folded under one line. */
-function ReasoningBlock({
-  text,
-  open,
-  onToggle,
-  live,
-}: {
-  text: string;
-  open: boolean;
-  onToggle: () => void;
-  live?: boolean;
-}) {
-  return (
-    <div className="hs-work-group">
-      <div className="hs-work hs-work-toggle" onClick={onToggle}>
-        <span className="hs-work-mark">
-          <ChatIcon name="brain" />
-        </span>
-        <span className="hs-inkmut" style={{ fontSize: 'var(--fs-md)', userSelect: 'none' }}>
-          {live ? 'Thinking' : 'Thought'}
-        </span>
-        <ChevronRightGlyph size={11} style={{ transform: open ? 'rotate(90deg)' : undefined }} />
-      </div>
-      {open && (
-        <pre
-          className="hs-scroll"
-          style={{
-            margin: '0 0 0 28px',
-            padding: '8px 11px',
-            maxHeight: 260,
-            overflow: 'auto',
-            borderRadius: 'var(--r-row)',
-            background: 'var(--tipbg)',
-            border: 'var(--bw) solid var(--tipline)',
-            fontSize: 'var(--fs-sm)',
-            lineHeight: 1.6,
-            color: 'var(--mut)',
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-word',
-            fontFamily: 'var(--font-app)',
-          }}
-        >
-          {text}
-        </pre>
-      )}
-    </div>
-  );
-}
-
-/** A failure is a fact, not a gate: glass card, the glyph carries the colour. */
-/** A fold: the card opens to the summary the model reads in place of
- *  the earlier messages, names the model, and says when the summary was
- *  written away from this machine. */
-function FoldCard({ row }: { row: FoldRow }) {
-  const [open, setOpen] = useState(false);
-  const where =
-    row.location === 'local'
-      ? `written on this computer by ${row.model}`
-      : `written by ${row.model}; the earlier messages left this computer for ${row.provider}`;
-  return (
-    <div
-      className="hs-fold-card"
-      data-turn={row.id}
-      style={{
-        margin: '8px 0 2px',
-        padding: '10px 14px',
-        borderRadius: 'var(--r-card)',
-        background: 'var(--hov)',
-        border: 'var(--bw) solid var(--tipline)',
-        boxShadow: 'inset 0 1px 0 var(--glossline)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-      }}
-    >
-      <div
-        className="hs-hovink hs-inkmut"
-        onClick={() => setOpen((o) => !o)}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          cursor: 'pointer',
-          userSelect: 'none',
-        }}
-      >
-        <ChatIcon name="compact" />
-        <span style={{ flex: 1, fontSize: 'var(--fs-body)' }}>
-          Earlier messages were summarised to fit this model
-        </span>
-        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)' }}>
-          {row.tokensBefore.toLocaleString('en-GB')} → {row.tokensAfter.toLocaleString('en-GB')}{' '}
-          tokens
-        </span>
-        {open ? <ChevronDownGlyph size={11} /> : <ChevronRightGlyph size={11} />}
-      </div>
-      {open && (
-        <>
-          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)' }}>
-            The summary was {where}.
-          </span>
-          <div className="hs-fold-summary">
-            <Markdown>{row.summary}</Markdown>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function FailureCard({ label, text }: { label: string; text: string }) {
-  return (
-    <div
-      style={{
-        margin: '8px 0 2px',
-        padding: '12px 14px',
-        borderRadius: 'var(--r-card)',
-        background: 'var(--hov)',
-        border: 'var(--bw) solid var(--tipline)',
-        boxShadow: 'inset 0 1px 0 var(--glossline)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <svg
-          width={11}
-          height={11}
-          viewBox="0 0 10 10"
-          style={{ color: 'var(--bad)', flex: 'none' }}
-        >
-          <path
-            d="M0.8 0.8l8.4 8.4M9.2 0.8 0.8 9.2"
-            stroke="currentColor"
-            strokeWidth={1.4}
-            fill="none"
-          />
-        </svg>
-        <span
-          style={{
-            fontFamily: 'var(--font-mono)',
-            fontSize: 'var(--fs-pip)',
-            letterSpacing: '0.12em',
-            color: 'var(--mut)',
-          }}
-        >
-          {label}
-        </span>
-      </div>
-      <pre
-        style={{
-          margin: 0,
-          padding: '8px 11px',
-          borderRadius: 'var(--r-row)',
-          background: 'var(--tipbg)',
-          fontFamily: 'var(--font-mono)',
-          fontSize: 'var(--fs-mono-xs)',
-          lineHeight: 1.6,
-          color: 'var(--mut)',
-          whiteSpace: 'pre-wrap',
-          wordBreak: 'break-word',
-        }}
-      >
-        {text}
-      </pre>
-    </div>
-  );
-}
-
 interface TurnMark {
   id: string;
   prompt: string;
@@ -1214,7 +1052,8 @@ interface TurnMark {
 /** The turn rail: one mark per prompt beside the transcript, the whole
  *  session's. Two marks read as an accident rather than a spine, so it
  *  waits for a third. Hovering swells the marks around the pointer and
- *  previews that exchange; clicking travels to it. */
+ *  previews that exchange; clicking travels to it. From the keyboard, the
+ *  arrow keys move along the marks and Enter travels. */
 function TurnRail({
   marks,
   viewport,
@@ -1282,7 +1121,22 @@ function TurnRail({
     <div
       className="hs-turn-rail"
       ref={railRef}
+      role="navigation"
+      aria-label="Prompts"
+      tabIndex={0}
       onMouseLeave={() => setHover(null)}
+      onBlur={() => setHover(null)}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          const delta = event.key === 'ArrowDown' ? 1 : -1;
+          setHover((h) =>
+            Math.max(0, Math.min(marks.length - 1, (h ?? (delta > 0 ? -1 : marks.length)) + delta)),
+          );
+        } else if (event.key === 'Enter' && hover !== null) {
+          onJump(marks[hover]!.id);
+        }
+      }}
       style={{ padding: `${RAIL_PAD}px 8px` }}
     >
       {marks.map((mark, i) => {
@@ -1292,28 +1146,15 @@ function TurnRail({
         return (
           <span
             key={mark.id}
+            className="hs-turn-rail-mark"
             onMouseEnter={() => setHover(i)}
             onClick={() => onJump(mark.id)}
-            style={{
-              width: 46,
-              height: step,
-              display: 'flex',
-              alignItems: 'center',
-              cursor: 'pointer',
-              flex: 'none',
-            }}
+            style={{ height: step }}
           >
             <span
-              style={{
-                display: 'block',
-                width,
-                height: 2,
-                borderRadius: 'var(--r-xs)',
-                background: bright ? 'var(--text)' : 'var(--dim)',
-                opacity: bright ? 1 : 0.6,
-                transition:
-                  'width var(--dur) var(--ease), background var(--dur) var(--ease), opacity var(--dur) var(--ease)',
-              }}
+              className="hs-turn-rail-line"
+              data-bright={bright ? 'true' : 'false'}
+              style={{ width }}
             />
           </span>
         );

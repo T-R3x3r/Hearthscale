@@ -65,11 +65,11 @@ function hubName(name: string, format: string): string {
 
 /** What one Server catalogue says: the cards, the row the engine names as
  *  its image describer, and the rows that read images and are on the
- *  machine. */
+ *  machine, with the names they show under. */
 export interface TakenCatalog {
   cards: ModelCard[];
   visionModel: string | null;
-  visionRows: Set<string>;
+  visionRows: Map<string, string>;
 }
 
 export function cardsOf(
@@ -78,7 +78,7 @@ export function cardsOf(
   catalog: ModelCatalog,
 ): TakenCatalog {
   const cards: ModelCard[] = [];
-  const visionRows = new Set<string>();
+  const visionRows = new Map<string, string>();
   // A repository downloaded in more than one file is told apart by the
   // quantization in its label.
   const named = new Map<string, number>();
@@ -94,7 +94,7 @@ export function cardsOf(
   };
   for (const row of catalog.models) {
     const present = row.state !== 'absent' && row.state !== 'unavailable' && row.state !== 'failed';
-    if (row.capabilities.vision && present) visionRows.add(row.id);
+    if (row.capabilities.vision && present) visionRows.set(row.id, labelOf(row));
     const kind = cardKind(row.role);
     if (!kind) continue;
     const id = `${providerId}/${row.id}`;

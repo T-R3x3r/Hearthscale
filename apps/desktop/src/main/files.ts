@@ -1,0 +1,69 @@
+/**
+ * The window's hands on files outside the platform: the system's icon for
+ * a file's name, and a file of a conversation saved where the person picks
+ * or opened in the system's own app.
+ */
+import { mkdir, writeFile } from 'node:fs/promises';
+import { basename, extname, join } from 'node:path';
+import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron';
+import { openingExtension } from '../shared/file-types.ts';
+import type { Daemon } from './daemon.ts';
+
+const ASSET_ID = /^[A-Za-z0-9_-]+$/;
+
+/** A name made safe to write: no folders, no characters a file system
+ *  refuses. */
+const fileName = (name: string) =>
+  [...basename(name)].map((c) => (c < ' ' || '<>:"/\\|?*'.includes(c) ? '_' : c)).join('');
+
+export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
+  // The icon depends on the extension alone and the name never reaches a
+  // file on disk, so any page of the window may ask; one answer serves
+  // every file of the kind.
+  const icons = new Map<string, string | null>();
+  ipcMain.handle('hs:file-icon', async (_event, name: unknown) => {
+    if (typeof name !== 'string') return null;
+    const kind = extname(fileName(name)).toLowerCase();
+    const held = icons.get(kind);
+    if (held !== undefined) return held;
+    const icon = await app
+      .getFileIcon(join(app.getPath('temp'), `hearthscale-icon${kind}`), { size: 'normal' })
+      .catch(() => null);
+    const answer = icon && !icon.isEmpty() ? icon.toDataURL() : null;
+    icons.set(kind, answer);
+    return answer;
+  });
+
+  // The save dialog is the person's consent; the bytes come from the
+  // daemon on the window's attachment and never pass through a page.
+  ipcMain.handle('hs:asset:save', async (event, asset: unknown, name: unknown) => {
+    if (event.sender !== win.webContents) return false;
+    if (typeof asset !== 'string' || !ASSET_ID.test(asset) || typeof name !== 'string')
+      return false;
+    const picked = await dialog.showSaveDialog(win, {
+      defaultPath: join(app.getPath('downloads'), fileName(name)),
+    });
+    if (picked.canceled || !picked.filePath) return false;
+    const answer = await daemon.assetResponse(asset, null);
+    if (!answer.ok) return false;
+    await writeFile(picked.filePath, new Uint8Array(await answer.arrayBuffer()));
+    return true;
+  });
+
+  // A copy opens under the extension its type names, and only a type the
+  // system shows without running it opens at all.
+  ipcMain.handle('hs:asset:open', async (event, asset: unknown, name: unknown) => {
+    if (event.sender !== win.webContents) return false;
+    if (typeof asset !== 'string' || !ASSET_ID.test(asset) || typeof name !== 'string')
+      return false;
+    const answer = await daemon.assetResponse(asset, null);
+    const extension = openingExtension(answer.headers.get('content-type') ?? '');
+    if (!answer.ok || !extension) return false;
+    const folder = join(app.getPath('temp'), 'hearthscale-open', asset);
+    await mkdir(folder, { recursive: true });
+    const stem = basename(fileName(name), extname(name)) || 'file';
+    const file = join(folder, `${stem}${extension}`);
+    await writeFile(file, new Uint8Array(await answer.arrayBuffer()));
+    return (await shell.openPath(file)) === '';
+  });
+}

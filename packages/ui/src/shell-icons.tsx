@@ -271,7 +271,7 @@ export const DiagramGlyph = remix('diagram', 'flow-chart');
 /** A chart: bars on an axis. @category Icons */
 export const ChartGlyph = remix('chart', 'bar-chart-fill');
 /** Fork: one line that splits in two. @category Icons */
-export const ForkGlyph = remix('fork', 'git-fork-fill');
+export const ForkGlyph = remix('fork', 'git-fork-line');
 /** A branch of a repository, and the changes read against it. @category Icons */
 export const BranchGlyph = remix('branch', 'git-branch-line');
 /** File-tree twisty. @category Icons */
@@ -279,7 +279,17 @@ export const TreeChevronGlyph = remix('tree-chevron', 'arrow-right-s-line');
 /** Site controls: two sliders. @category Icons */
 export const TuneGlyph = remix('tune', 'equalizer-fill');
 /** Copy a message. @category Icons */
-export const CopyGlyph = remix('copy', 'file-copy-fill', 13);
+export const CopyGlyph = remix('copy', 'file-copy-line', 13);
+/** Done: a copy landed, a step finished. @category Icons */
+export const DoneGlyph = remix('done', 'check-line', 13);
+/** Step back: the previous picture. @category Icons */
+export const ChevronLeftGlyph = remix('chevron-left', 'arrow-left-s-line');
+/** Open outside Hearthscale, in the system's own app. @category Icons */
+export const ExternalGlyph = remix('external', 'external-link-line');
+/** Play a sound. @category Icons */
+export const PlayGlyph = remix('play', 'play-fill');
+/** Pause a sound. @category Icons */
+export const PauseGlyph = remix('pause', 'pause-fill');
 /** The permission level Supervised. @category Icons */
 export const LevelManualGlyph = remix('level-manual', 'hand');
 /** The permission level Auto. @category Icons */

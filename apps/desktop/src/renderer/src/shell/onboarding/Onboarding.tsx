@@ -34,7 +34,8 @@ import {
   Walkthrough,
   type WalkthroughCard,
 } from '@hearthscale/ui';
-import { client, servedUrl } from '../../platform.ts';
+import { client } from '../../platform.ts';
+import { useAppPicture } from '../appPicture.ts';
 import { PlatformEvents } from '../../events.ts';
 
 const gigabytes = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
@@ -207,20 +208,8 @@ function usePulls(): Record<string, number> {
 }
 
 /** A picture out of an app's own package, in the card's picture band. */
-function AppPicture({ app, name }: { app: string; name: string }) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    void servedUrl(`/apps/${app}/ui/${name}`)
-      .then((url) => {
-        if (live) setSrc(url);
-        else URL.revokeObjectURL(url);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [app, name]);
+function AppPicture({ app, version, name }: { app: string; version: string; name: string }) {
+  const src = useAppPicture(app, version, name);
   return src ? (
     <img
       src={src}
@@ -264,7 +253,9 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
       ? (library?.models.find((m) => m.id === card.download) ?? null)
       : null;
     return {
-      ...(card.image && { image: <AppPicture app={id} name={card.image} /> }),
+      ...(card.image && {
+        image: <AppPicture app={id} version={app.manifest.version} name={card.image} />,
+      }),
       title: card.title,
       ...(card.text && { text: card.text }),
       ...(card.rows && {

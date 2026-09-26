@@ -84,6 +84,13 @@ it is missing. Nothing here is scheduled.
   package carries `hearthd.exe` beside the Server it starts, and nothing
   puts it on the user's PATH; the Windows installer puts only the
   client's `bin` folder, with `hearthscale`, there.
+- **Render jobs nobody follows.** A platform daemon that stops while a
+  render job runs leaves the job on the Server, which finishes it for
+  nobody and holds the GPU until then; the daemon that comes back marks
+  the call interrupted and does not cancel the job.
+- **The music worker beside a loaded chat model.** A MiniMax Music3 job
+  once ended with the Python process's access violation (`0xc0000005`)
+  at 5 % while a 35B chat model was resident; the retry ran.
 
 ### Platform and apps
 

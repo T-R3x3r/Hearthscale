@@ -75,6 +75,7 @@ export function RealmSlot({
   appearance,
   onSession,
   onOpenView,
+  onOpenLink,
 }: {
   /** The daemon's address, which serves the realm document. */
   url: string;
@@ -87,13 +88,15 @@ export function RealmSlot({
   onSession?: (session: string | null) => void;
   /** A hosted view asks for another placement its app declares. */
   onOpenView: (target: ViewTarget, mode: ViewMode) => void;
+  /** A web address the page's chat links to. */
+  onOpenLink: (url: string) => void;
 }) {
   const ref = useRef<Guest | null>(null);
   /** The page said hello, and later that its renderers are registered. */
   const stage = useRef<'loading' | 'hello' | 'ready'>('loading');
   const [boxes, setBoxes] = useState<Map<string, Box>>(() => new Map());
-  const latest = useRef({ slot, appearance, onSession });
-  latest.current = { slot, appearance, onSession };
+  const latest = useRef({ slot, appearance, onSession, onOpenLink });
+  latest.current = { slot, appearance, onSession, onOpenLink };
 
   useEffect(() => {
     const guest = ref.current;
@@ -112,6 +115,9 @@ export function RealmSlot({
           break;
         case 'hs:realm:session':
           if (args[0] === null || typeof args[0] === 'string') latest.current.onSession?.(args[0]);
+          break;
+        case 'hs:realm:open-link':
+          if (typeof args[0] === 'string') latest.current.onOpenLink(args[0]);
           break;
         case 'hs:realm:view-place': {
           const box = boxOf(args[0]);

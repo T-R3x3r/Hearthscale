@@ -56,9 +56,11 @@ recommended by no default row and named by no model record and no plan.
 ## Interfaces
 
 The contract plane (`/hello`, `/control/*`, `/v1/*`) serves authenticated
-loopback and granted iroh peers; contract major 4, ALPN
-`hearthscale/contract/4`. It carries chat, queued image generation, audio
-transcription, speech and music, `/v1/embeddings` and `/v1/rerank`. The local
+loopback and granted iroh peers; contract major 5, ALPN
+`hearthscale/contract/5`. It carries chat, `/v1/embeddings`, `/v1/rerank`,
+and one queue of media jobs (`render.rs`) for images, music, speech and
+transcription, which `/control/renders` submits and follows and the
+OpenAI routes under `/v1/images` and `/v1/audio` also feed. The local
 plane (`/local/*`) is loopback only and needs the install token: runtimes,
 plans, settings, grants, account linking, logs. `diagnostics.rs` keeps a
 1,000-event buffer beside the rotating file log, redacted by default.

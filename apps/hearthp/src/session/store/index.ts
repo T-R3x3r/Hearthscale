@@ -9,7 +9,7 @@ import { rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { Budget, PrincipalRef, SessionRoot, StopReason } from '@hearthscale/contract';
 
-const FORMAT = 2;
+const FORMAT = 3;
 
 /** One session's row: the derived facts the list and the boot recovery
  *  read without opening the log. */
@@ -29,6 +29,8 @@ export interface SessionRow {
   leaf: string | null;
   forkedFrom: string | null;
   spawnedBy: string | null;
+  /** The call of the parent's that started this session. */
+  spawnedByCall: string | null;
   authoritySession: string;
   startedBy: PrincipalRef | null;
   project: string | null;
@@ -107,6 +109,7 @@ export class SessionIndex {
           leaf TEXT,
           forked_from TEXT,
           spawned_by TEXT,
+          spawned_by_call TEXT,
           authority_session TEXT NOT NULL,
           started_by TEXT,
           project TEXT,
@@ -139,15 +142,17 @@ export class SessionIndex {
     this.db
       .prepare(
         `INSERT INTO session (id, app, app_version, agent, title, preview, model, created_at, updated_at,
-           entries, bytes, last_seq, leaf, forked_from, spawned_by, authority_session, started_by,
-           project, pinned, archived, rank, open_turn, waiting, last_turn, budget, spent, roots)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           entries, bytes, last_seq, leaf, forked_from, spawned_by, spawned_by_call, authority_session,
+           started_by, project, pinned, archived, rank, open_turn, waiting, last_turn, budget, spent,
+           roots)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            app = excluded.app, app_version = excluded.app_version, agent = excluded.agent,
            title = excluded.title, preview = excluded.preview, model = excluded.model,
            updated_at = excluded.updated_at, entries = excluded.entries, bytes = excluded.bytes,
            last_seq = excluded.last_seq, leaf = excluded.leaf, forked_from = excluded.forked_from,
-           spawned_by = excluded.spawned_by, authority_session = excluded.authority_session,
+           spawned_by = excluded.spawned_by, spawned_by_call = excluded.spawned_by_call,
+           authority_session = excluded.authority_session,
            started_by = excluded.started_by, project = excluded.project, pinned = excluded.pinned,
            archived = excluded.archived, rank = excluded.rank, open_turn = excluded.open_turn,
            waiting = excluded.waiting, last_turn = excluded.last_turn, budget = excluded.budget,
@@ -169,6 +174,7 @@ export class SessionIndex {
         row.leaf,
         row.forkedFrom,
         row.spawnedBy,
+        row.spawnedByCall,
         row.authoritySession,
         row.startedBy ? JSON.stringify(row.startedBy) : null,
         row.project,
@@ -297,6 +303,7 @@ function toRow(row: Record<string, unknown>): SessionRow {
     leaf: (row.leaf as string | null) ?? null,
     forkedFrom: (row.forked_from as string | null) ?? null,
     spawnedBy: (row.spawned_by as string | null) ?? null,
+    spawnedByCall: (row.spawned_by_call as string | null) ?? null,
     authoritySession: row.authority_session as string,
     startedBy: row.started_by ? (JSON.parse(row.started_by as string) as PrincipalRef) : null,
     project: (row.project as string | null) ?? null,

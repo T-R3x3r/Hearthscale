@@ -1,7 +1,7 @@
 //! The job shape: one engine process per request, run to its end on the
 //! calling thread. The process leads its own group and is recorded for
-//! the sweep, its stderr goes to the Server log, each line of its stdout
-//! goes to the caller, a cancel or a passed deadline ends it with its
+//! the sweep, both its streams go to the Server log and each of their
+//! lines to the caller, a cancel or a passed deadline ends it with its
 //! process tree, and a non-zero exit fails with the line that says why.
 //! What a family puts on the command line and reads from the output is
 //! that family's own.
@@ -20,8 +20,8 @@ pub struct Output {
 }
 
 /// Runs the process and waits for it. `cancelled` is read before the spawn
-/// and while the process runs; `on_line` receives each line of stdout as
-/// it arrives.
+/// and while the process runs; `on_line` receives each line the process
+/// writes, on either stream, as it arrives.
 pub fn run(
     engine: &str,
     mut command: Command,
@@ -48,9 +48,14 @@ pub fn run(
         .stderr
         .take()
         .with_context(|| format!("{engine} stderr"))?;
+    let on_line = std::sync::Mutex::new(on_line);
+    let each = |line: &str| {
+        let mut on_line = on_line.lock().unwrap();
+        (*on_line)(line)
+    };
     let (waited, out, err) = std::thread::scope(|scope| {
-        let out = scope.spawn(|| crate::diagnostics::relay(engine, stdout, on_line));
-        let err = scope.spawn(|| crate::diagnostics::relay(engine, stderr, |_| {}));
+        let out = scope.spawn(|| crate::diagnostics::relay(engine, stdout, each));
+        let err = scope.spawn(|| crate::diagnostics::relay(engine, stderr, each));
         let started = Instant::now();
         let waited = loop {
             let timed_out = deadline.is_some_and(|limit| started.elapsed() > limit);

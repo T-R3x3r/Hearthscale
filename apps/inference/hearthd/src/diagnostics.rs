@@ -272,7 +272,11 @@ impl Drop for RequestLifetime {
 /// ended. Request content is logged only with redaction off.
 pub async fn audit(mut req: Request, next: Next) -> Response {
     if req.method() != axum::http::Method::POST
-        || !(req.uri().path().starts_with("/v1/") || req.uri().path() == "/local/preview/music")
+        || !(req.uri().path().starts_with("/v1/")
+            || matches!(
+                req.uri().path(),
+                "/control/renders" | "/local/preview/music"
+            ))
     {
         return next.run(req).await;
     }
@@ -315,7 +319,7 @@ pub async fn audit(mut req: Request, next: Next) -> Response {
             .is_some_and(|v| v.to_str().unwrap_or("").starts_with("application/json"));
         if json {
             let body = std::mem::replace(req.body_mut(), Body::empty());
-            let bytes = match axum::body::to_bytes(body, 32 * 1024 * 1024).await {
+            let bytes = match axum::body::to_bytes(body, crate::server::MAX_REQUEST_BYTES).await {
                 Ok(bytes) => bytes,
                 Err(e) => {
                     return crate::server::error(

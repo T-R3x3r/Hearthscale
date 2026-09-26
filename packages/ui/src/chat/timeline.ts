@@ -1,0 +1,773 @@
+/**
+ * The transcript's rows, derived from a session's entries and its live
+ * turn. The log becomes a list of timeline entries in the order the
+ * person reads them: prompts, thoughts, answers, calls, and what calls
+ * made. The rows then fold that list: a settled turn behind "Worked for
+ * 22s", a finished run of calls into one sentence, the live turn into one
+ * row that names what runs now. What a call made for the person, its
+ * pictures, sounds and views, and the helpers it started, never folds.
+ */
+import type { Entry } from '@hearthscale/contract';
+import { settledTurns, type MediaItem, type WorkEntry } from './work.js';
+import { formatDuration } from './tool-words.js';
+
+type UserMessage = Extract<Entry, { type: 'user.message' }>;
+type AppEntry = Extract<Entry, { type: 'app.entry' }>;
+type Folded = Extract<Entry, { type: 'compaction.folded' }>;
+
+export type NoticeTone = 'bad' | 'warn';
+
+/** One thing the person reads, in order, before any folding. */
+export type TimelineEntry =
+  | { kind: 'user'; id: string; at: string; entry: UserMessage | null; text: string }
+  | { kind: 'reasoning'; id: string; at: string; turn: string; text: string; streaming: boolean }
+  | {
+      kind: 'assistant';
+      id: string;
+      at: string;
+      turn: string;
+      text: string;
+      streaming: boolean;
+    }
+  | { kind: 'work'; id: string; at: string; turn: string; work: WorkEntry }
+  | { kind: 'media'; id: string; at: string; turn: string; items: MediaItem[]; call: WorkEntry }
+  | { kind: 'view'; id: string; at: string; turn: string; work: WorkEntry }
+  | { kind: 'changed-files'; id: string; at: string; turn: string; paths: string[] }
+  | { kind: 'compaction'; id: string; at: string; entry: Folded }
+  | { kind: 'thread-mark'; id: string; at: string }
+  | { kind: 'notice'; id: string; at: string; turn: string | null; tone: NoticeTone; text: string }
+  | { kind: 'app-entry'; id: string; at: string; entry: AppEntry };
+
+type ActivityEntry = Extract<TimelineEntry, { kind: 'reasoning' | 'work' }>;
+
+/** One row of the transcript. */
+export type TimelineRow =
+  | { kind: 'user'; id: string; at: string; entry: UserMessage | null; text: string }
+  | {
+      kind: 'assistant';
+      id: string;
+      at: string;
+      turn: string;
+      text: string;
+      streaming: boolean;
+      /** The actions under a settled turn's final answer show here. */
+      meta: boolean;
+    }
+  /** The actions of a final answer, moved below the calls that followed it. */
+  | { kind: 'assistant-meta'; id: string; at: string; answer: string; text: string }
+  | {
+      kind: 'activity-group';
+      id: string;
+      groupId: string;
+      turn: string;
+      entries: ActivityEntry[];
+      expanded: boolean;
+      active: boolean;
+    }
+  | {
+      kind: 'work-live';
+      id: string;
+      groupId: string;
+      /** The call the row names: the running one, else the newest. */
+      entry: WorkEntry;
+      entries: WorkEntry[];
+      expanded: boolean;
+      active: boolean;
+    }
+  | {
+      kind: 'work-toggle';
+      id: string;
+      groupId: string;
+      turn: string;
+      entries: WorkEntry[];
+      expanded: boolean;
+      hasFailure: boolean;
+    }
+  /** One call alone, or the opened list of a run. */
+  | { kind: 'work'; id: string; entries: WorkEntry[]; opened: boolean }
+  | {
+      kind: 'spawn';
+      id: string;
+      groupId: string;
+      turn: string;
+      entries: WorkEntry[];
+      expanded: boolean;
+      live: boolean;
+    }
+  | { kind: 'media'; id: string; turn: string; items: MediaItem[]; call: WorkEntry }
+  | { kind: 'view'; id: string; work: WorkEntry }
+  | { kind: 'changed-files'; id: string; turn: string; paths: string[] }
+  | { kind: 'turn-fold'; id: string; turn: string; label: string; expanded: boolean }
+  /** The live turn's header; its clock stands still while the turn waits
+   *  for the person. */
+  | { kind: 'working'; id: string; since: number | null; paused: boolean }
+  | { kind: 'thinking'; id: string; waitingForYou: boolean }
+  | { kind: 'compaction'; id: string; entry: Folded }
+  | { kind: 'thread-mark'; id: string }
+  | { kind: 'notice'; id: string; tone: NoticeTone; text: string }
+  | { kind: 'app-entry'; id: string; entry: AppEntry };
+
+/** The live turn as the chat holds it between entries. */
+export interface LiveTurn {
+  turn: string | null;
+  /** When the turn started, for the working row's clock. */
+  since: number | null;
+  text: string;
+  reasoning: string;
+  /** A card of the turn waits for the person. */
+  waitingForYou: boolean;
+}
+
+export interface TimelineInput {
+  path: Entry[];
+  all: Entry[];
+  work: ReadonlyMap<string, WorkEntry>;
+  /** The running turn, or null while none runs. */
+  live: LiveTurn | null;
+  /** The prompt sent and not yet in the log. */
+  pending: string | null;
+  /** The ids of the groups, runs and folds the person opened. */
+  open: ReadonlySet<string>;
+  /** The platform stopped while a turn ran. */
+  stopped: boolean;
+}
+
+/** One id for whatever row stands for the live turn's activity, so the
+ *  row changes in place as it turns from thinking to a call and back. */
+const LIVE_ROW = 'live-activity-row';
+
+/** The words a reply's ending says when it is not a clean end. */
+const ENDINGS: Partial<Record<Extract<Entry, { type: 'agent.message' }>['stop'], string>> = {
+  interrupted: 'Hearthscale stopped while this reply was being written.',
+  length: 'The reply reached the model’s length limit.',
+  budget: 'This conversation used all it may spend.',
+};
+
+/** The prompt's text, its text parts one per line. */
+export function promptText(entry: UserMessage): string {
+  return entry.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n');
+}
+
+/** The log in reading order, before any folding. */
+function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
+  const { path, all, work, live } = input;
+  const out: TimelineEntry[] = [];
+  // Each turn's final answer, and the calls that came before it: their
+  // pictures and sounds wait for the final answer, the rest follow their
+  // call.
+  const finalAnswer = new Map<string, string>();
+  for (const entry of path) {
+    if (entry.type !== 'agent.message') continue;
+    if (entry.parts.some((p) => p.kind === 'text' && p.text.trim()))
+      finalAnswer.set(entry.turn, entry.id);
+  }
+  const waitingMedia = new Map<string, Extract<TimelineEntry, { kind: 'media' }>[]>();
+  const changed = new Map<string, Set<string>>();
+  const settled = settledTurns(all);
+  const cards = all
+    .filter((e) => e.type === 'compaction.folded' || e.type === 'compaction.failed')
+    .sort((a, b) => a.seq - b.seq);
+  const lastFold = cards.filter((e): e is Folded => e.type === 'compaction.folded').at(-1);
+  let nextCard = 0;
+  const placeCards = (beforeSeq: number) => {
+    while (nextCard < cards.length && cards[nextCard]!.seq < beforeSeq) {
+      const card = cards[nextCard]!;
+      if (card.type === 'compaction.folded') {
+        out.push({ kind: 'compaction', id: card.id, at: card.at, entry: card });
+      } else if (card.type === 'compaction.failed') {
+        out.push({
+          kind: 'notice',
+          id: card.id,
+          at: card.at,
+          turn: null,
+          tone: 'warn',
+          text: `The summary of earlier messages failed on ${card.model}: ${card.reason}. They stay as they are.`,
+        });
+      }
+      nextCard += 1;
+    }
+  };
+  const flushMedia = (turn: string) => {
+    for (const media of waitingMedia.get(turn) ?? []) out.push(media);
+    waitingMedia.delete(turn);
+  };
+  const flushChanged = (turn: string, at: string) => {
+    const paths = changed.get(turn);
+    if (paths?.size && settled.has(turn)) {
+      out.push({ kind: 'changed-files', id: `changed:${turn}`, at, turn, paths: [...paths] });
+    }
+    changed.delete(turn);
+  };
+  for (const entry of path) {
+    placeCards(entry.seq);
+    if (lastFold && entry.id === lastFold.tailStart) {
+      out.push({ kind: 'thread-mark', id: `tail:${lastFold.id}`, at: entry.at });
+    }
+    switch (entry.type) {
+      case 'user.message':
+        out.push({ kind: 'user', id: entry.id, at: entry.at, entry, text: promptText(entry) });
+        break;
+      case 'agent.message': {
+        const reasoning = entry.parts
+          .filter((p) => p.kind === 'reasoning')
+          .map((p) => p.text)
+          .join('');
+        const answer = entry.parts
+          .filter((p) => p.kind === 'text')
+          .map((p) => p.text)
+          .join('');
+        if (reasoning.trim()) {
+          out.push({
+            kind: 'reasoning',
+            id: `${entry.id}:thought`,
+            at: entry.at,
+            turn: entry.turn,
+            text: reasoning,
+            streaming: false,
+          });
+        }
+        const final = finalAnswer.get(entry.turn) === entry.id;
+        if (final) flushMedia(entry.turn);
+        if (answer.trim()) {
+          out.push({
+            kind: 'assistant',
+            id: entry.id,
+            at: entry.at,
+            turn: entry.turn,
+            text: answer,
+            streaming: false,
+          });
+        }
+        for (const call of entry.toolCalls ?? []) {
+          const held = work.get(call.id);
+          if (!held) continue;
+          out.push({ kind: 'work', id: call.id, at: entry.at, turn: entry.turn, work: held });
+          if (held.view) {
+            out.push({
+              kind: 'view',
+              id: `view:${call.id}`,
+              at: entry.at,
+              turn: entry.turn,
+              work: held,
+            });
+          }
+          if (held.media.length) {
+            const media = {
+              kind: 'media' as const,
+              id: `media:${call.id}`,
+              at: entry.at,
+              turn: entry.turn,
+              items: held.media,
+              call: held,
+            };
+            if (finalAnswer.has(entry.turn) && !final) {
+              waitingMedia.set(entry.turn, [...(waitingMedia.get(entry.turn) ?? []), media]);
+            } else out.push(media);
+          }
+          // Notes the memory tool keeps are the agent's own, not the
+          // person's files.
+          if (held.changedFiles.length && held.name !== 'memory') {
+            const set = changed.get(entry.turn) ?? new Set<string>();
+            for (const path of held.changedFiles) set.add(path);
+            changed.set(entry.turn, set);
+          }
+        }
+        if ((entry.toolCalls ?? []).length === 0) {
+          flushChanged(entry.turn, entry.at);
+          if (entry.stop === 'error' || entry.stop === 'refused') {
+            out.push({
+              kind: 'notice',
+              id: `${entry.id}:ending`,
+              at: entry.at,
+              turn: entry.turn,
+              tone: 'bad',
+              text:
+                entry.stop === 'refused'
+                  ? `The turn did not run: ${entry.error ?? 'it was refused'}`
+                  : `The turn failed: ${entry.error ?? 'the model gave no reason'}`,
+            });
+          }
+          const ending = ENDINGS[entry.stop];
+          if (ending) {
+            out.push({
+              kind: 'notice',
+              id: `${entry.id}:ending`,
+              at: entry.at,
+              turn: entry.turn,
+              tone: 'warn',
+              text: ending,
+            });
+          }
+        }
+        break;
+      }
+      case 'app.entry':
+        out.push({ kind: 'app-entry', id: entry.id, at: entry.at, entry });
+        break;
+      case 'budget.reached':
+        out.push({
+          kind: 'notice',
+          id: entry.id,
+          at: entry.at,
+          turn: entry.turn,
+          tone: 'warn',
+          text:
+            entry.what === 'rounds'
+              ? 'This conversation reached its limit of requests.'
+              : 'This conversation reached its limit of tokens.',
+        });
+        break;
+      case 'repair.interrupted':
+        out.push({
+          kind: 'notice',
+          id: entry.id,
+          at: entry.at,
+          turn: entry.turn,
+          tone: 'warn',
+          text: 'Hearthscale stopped while these calls ran; their result is unknown.',
+        });
+        break;
+    }
+  }
+  for (const turn of waitingMedia.keys()) flushMedia(turn);
+  for (const turn of [...changed.keys()]) flushChanged(turn, path.at(-1)?.at ?? '');
+  placeCards(Number.MAX_SAFE_INTEGER);
+  if (input.pending !== null) {
+    out.push({
+      kind: 'user',
+      id: 'pending',
+      at: new Date().toISOString(),
+      entry: null,
+      text: input.pending,
+    });
+  }
+  if (live?.turn) {
+    const at = new Date().toISOString();
+    if (live.reasoning.trim()) {
+      out.push({
+        kind: 'reasoning',
+        id: 'live:thought',
+        at,
+        turn: live.turn,
+        text: live.reasoning,
+        streaming: true,
+      });
+    }
+    if (live.text.trim()) {
+      out.push({
+        kind: 'assistant',
+        id: 'live:answer',
+        at,
+        turn: live.turn,
+        text: live.text,
+        streaming: true,
+      });
+    }
+  }
+  return out;
+}
+
+const turnOf = (entry: TimelineEntry): string | null => ('turn' in entry ? entry.turn : null);
+
+const isDelegate = (entry: TimelineEntry) =>
+  entry.kind === 'work' && entry.work.name === 'delegate';
+
+/** Reasoning and calls of one turn: the stuff of an activity group. */
+const isActivity = (entry: TimelineEntry): entry is ActivityEntry =>
+  entry.kind === 'reasoning' || (entry.kind === 'work' && !isDelegate(entry));
+
+const failed = (work: WorkEntry) => work.status === 'failed' || work.status === 'declined';
+
+/** What never folds: what a call made for the person, its helpers, and
+ *  what went wrong. */
+const neverFolds = (entry: TimelineEntry) =>
+  entry.kind === 'media' ||
+  entry.kind === 'view' ||
+  entry.kind === 'changed-files' ||
+  entry.kind === 'notice' ||
+  isDelegate(entry);
+
+interface TurnFold {
+  turn: string;
+  hidden: Set<string>;
+  label: string;
+}
+
+/** The folds of the settled turns, by the entry each one stands before. */
+function foldsOf(entries: TimelineEntry[], input: TimelineInput): Map<string, TurnFold> {
+  const started = new Map<string, number>();
+  const finished = new Map<string, Extract<Entry, { type: 'turn.finished' }>>();
+  for (const entry of input.all) {
+    if (entry.type === 'turn.started') started.set(entry.turn, Date.parse(entry.at));
+    if (entry.type === 'turn.finished') finished.set(entry.turn, entry);
+  }
+  const byTurn = new Map<string, TimelineEntry[]>();
+  for (const entry of entries) {
+    const turn = turnOf(entry);
+    if (!turn || turn === input.live?.turn) continue;
+    byTurn.set(turn, [...(byTurn.get(turn) ?? []), entry]);
+  }
+  const folds = new Map<string, TurnFold>();
+  for (const [turn, group] of byTurn) {
+    const final = group.findLastIndex((e) => e.kind === 'assistant');
+    const end = final === -1 ? group.length : final;
+    const trailing = group.filter((e, i) => i > end && e.kind !== 'reasoning' && !neverFolds(e));
+    const hidden = new Set<string>();
+    group.forEach((entry, i) => {
+      if (i === end || neverFolds(entry)) return;
+      const loneTrailingCall =
+        trailing.length === 1 && entry.kind === 'work' && !failed(entry.work);
+      if (i > end && entry.kind !== 'reasoning' && !loneTrailingCall) return;
+      hidden.add(entry.id);
+    });
+    // A fold that would hide nothing but thoughts leaves them standing.
+    if (!group.some((e) => hidden.has(e.id) && e.kind !== 'reasoning')) continue;
+    const first = group.find((e) => hidden.has(e.id))!;
+    const from = started.get(turn);
+    const to = finished.get(turn);
+    const duration = from !== undefined && to ? formatDuration(Date.parse(to.at) - from) : null;
+    const label =
+      to?.stopReason === 'cancelled'
+        ? duration
+          ? `You stopped after ${duration}`
+          : 'You stopped this reply'
+        : duration
+          ? `Worked for ${duration}`
+          : 'Worked';
+    folds.set(first.id, { turn, hidden, label });
+  }
+  return folds;
+}
+
+/** The transcript's rows. */
+export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
+  const entries = timelineEntriesOf(input);
+  const { open, live } = input;
+  const working = live !== null;
+  const liveTurn = live?.turn ?? null;
+  const folds = foldsOf(entries, input);
+  const collapsed = new Set<string>();
+  for (const fold of folds.values()) {
+    if (!open.has(`fold:${fold.turn}`)) for (const id of fold.hidden) collapsed.add(id);
+  }
+
+  // The live turn's trailing calls, newest last: they make one live row.
+  const headerAt = working ? entries.findLastIndex((e) => e.kind === 'user') + 1 : entries.length;
+  const liveCalls: Extract<TimelineEntry, { kind: 'work' }>[] = [];
+  for (let i = entries.length - 1; i >= headerAt; i -= 1) {
+    const entry = entries[i]!;
+    if (entry.kind !== 'work' || isDelegate(entry) || entry.turn !== liveTurn) break;
+    liveCalls.unshift(entry);
+    if (failed(entry.work)) break;
+  }
+  const newest = liveCalls.at(-1);
+  const running = liveCalls.findLast(
+    (e) => e.work.status === 'running' || e.work.status === 'waiting',
+  );
+  const newestFailed = running === undefined && newest !== undefined && failed(newest.work);
+  const keepsLive = running !== undefined || (newest !== undefined && !failed(newest.work));
+  // A stopped platform moves nothing on: its live rows stand still.
+  const moving = !input.stopped;
+  const liveGroupId = liveCalls[0] ? `work:${liveCalls[0].id}` : '';
+  const liveRow: Extract<TimelineRow, { kind: 'work-live' }> | null =
+    liveCalls[0] && newest && !newestFailed
+      ? {
+          kind: 'work-live',
+          id: keepsLive ? LIVE_ROW : `work-live:${liveCalls[0].id}`,
+          groupId: liveGroupId,
+          entry: (running ?? newest).work,
+          entries: liveCalls.map((e) => e.work),
+          expanded: open.has(liveGroupId),
+          active: keepsLive && moving,
+        }
+      : null;
+  const liveIds = new Set(liveRow || newestFailed ? liveCalls.map((e) => e.id) : []);
+
+  const rows: TimelineRow[] = [];
+  let hasActivityRow = false;
+  const spawned = new Set<string>();
+  let scannedThrough = -1;
+  const pushWorking = () => {
+    if (input.stopped) {
+      rows.push({
+        kind: 'notice',
+        id: 'stopped',
+        tone: 'bad',
+        text: 'Hearthscale stopped. The reply will not finish.',
+      });
+      return;
+    }
+    rows.push({
+      kind: 'working',
+      id: 'working',
+      since: live?.since ?? null,
+      paused: live?.waitingForYou ?? false,
+    });
+  };
+
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]!;
+    if (working && i === headerAt) pushWorking();
+    if (liveRow && newest && entry.id === newest.id) {
+      rows.push(liveRow);
+      hasActivityRow ||= liveRow.active;
+      if (liveRow.expanded) {
+        rows.push({
+          kind: 'work',
+          id: `${liveRow.groupId}:open`,
+          entries: liveRow.entries,
+          opened: true,
+        });
+      }
+    }
+    const fold = folds.get(entry.id);
+    if (fold) {
+      rows.push({
+        kind: 'turn-fold',
+        id: `fold:${fold.turn}`,
+        turn: fold.turn,
+        label: fold.label,
+        expanded: open.has(`fold:${fold.turn}`),
+      });
+    }
+    if (collapsed.has(entry.id)) continue;
+
+    // A run of thoughts and calls of one turn with at least one thought is
+    // one activity group.
+    const turn = turnOf(entry);
+    if (i > scannedThrough && turn && isActivity(entry)) {
+      const run: ActivityEntry[] = [entry];
+      let cursor = i + 1;
+      while (cursor < entries.length) {
+        const next = entries[cursor]!;
+        if (
+          !isActivity(next) ||
+          turnOf(next) !== turn ||
+          collapsed.has(next.id) ||
+          folds.has(next.id)
+        )
+          break;
+        run.push(next);
+        cursor += 1;
+      }
+      scannedThrough = cursor - 1;
+      if (run.some((e) => e.kind === 'reasoning')) {
+        const active =
+          working &&
+          turn === liveTurn &&
+          cursor === entries.length &&
+          !newestFailed &&
+          (newest === undefined || keepsLive) &&
+          moving;
+        const groupId = `activity:${entry.id}`;
+        rows.push({
+          kind: 'activity-group',
+          id: active ? LIVE_ROW : groupId,
+          groupId,
+          turn,
+          entries: run,
+          expanded: open.has(groupId),
+          active,
+        });
+        hasActivityRow ||= active;
+        i = cursor - 1;
+        continue;
+      }
+    }
+    if (liveIds.has(entry.id)) continue;
+
+    if (entry.kind === 'work') {
+      if (isDelegate(entry)) {
+        if (spawned.has(entry.turn)) continue;
+        spawned.add(entry.turn);
+        const members = entries.flatMap((e) =>
+          isDelegate(e) && turnOf(e) === entry.turn && e.kind === 'work' ? [e.work] : [],
+        );
+        const groupId = `spawn:${entry.turn}`;
+        const liveSpawn = members.some(
+          (m) =>
+            m.status === 'running' ||
+            m.child?.status === 'running' ||
+            m.child?.status === 'requires_action',
+        );
+        rows.push({
+          kind: 'spawn',
+          id: groupId,
+          groupId,
+          turn: entry.turn,
+          entries: members,
+          expanded: open.has(groupId),
+          live: liveSpawn,
+        });
+        hasActivityRow ||= working && entry.turn === liveTurn && liveSpawn;
+        continue;
+      }
+      const run = [entry.work];
+      let cursor = i + 1;
+      while (cursor < entries.length) {
+        const next = entries[cursor]!;
+        if (
+          next.kind !== 'work' ||
+          isDelegate(next) ||
+          next.turn !== entry.turn ||
+          liveIds.has(next.id) ||
+          collapsed.has(next.id) ||
+          folds.has(next.id)
+        )
+          break;
+        run.push(next.work);
+        cursor += 1;
+      }
+      i = cursor - 1;
+      const groupId = `work:${entry.id}`;
+      const runningHere = run.filter(
+        (w) => working && w.turn === liveTurn && w.status === 'running',
+      );
+      if (runningHere.length > 0) {
+        rows.push({
+          kind: 'work-live',
+          id: `work-live:${entry.id}`,
+          groupId,
+          entry: runningHere.at(-1)!,
+          entries: run,
+          expanded: open.has(groupId),
+          active: moving,
+        });
+        hasActivityRow = true;
+        if (open.has(groupId))
+          rows.push({ kind: 'work', id: `${groupId}:open`, entries: run, opened: true });
+      } else if (run.length === 1) {
+        rows.push({ kind: 'work', id: entry.id, entries: run, opened: false });
+      } else {
+        rows.push({
+          kind: 'work-toggle',
+          id: `work-toggle:${entry.id}`,
+          groupId,
+          turn: entry.turn,
+          entries: run,
+          expanded: open.has(groupId),
+          hasFailure: failed(run.at(-1)!),
+        });
+        if (open.has(groupId))
+          rows.push({ kind: 'work', id: `${groupId}:open`, entries: run, opened: true });
+      }
+      continue;
+    }
+
+    switch (entry.kind) {
+      case 'user':
+        rows.push({
+          kind: 'user',
+          id: entry.id,
+          at: entry.at,
+          entry: entry.entry,
+          text: entry.text,
+        });
+        break;
+      case 'assistant':
+        rows.push({
+          kind: 'assistant',
+          id: entry.id,
+          at: entry.at,
+          turn: entry.turn,
+          text: entry.text,
+          streaming: entry.streaming,
+          meta: !entry.streaming && entry.turn !== liveTurn && isFinalAnswer(entries, entry),
+        });
+        break;
+      case 'reasoning':
+        rows.push({
+          kind: 'activity-group',
+          id: `activity:${entry.id}`,
+          groupId: `activity:${entry.id}`,
+          turn: entry.turn,
+          entries: [entry],
+          expanded: open.has(`activity:${entry.id}`),
+          active: false,
+        });
+        break;
+      case 'media':
+        rows.push({
+          kind: 'media',
+          id: entry.id,
+          turn: entry.turn,
+          items: entry.items,
+          call: entry.call,
+        });
+        break;
+      case 'view':
+        rows.push({ kind: 'view', id: entry.id, work: entry.work });
+        break;
+      case 'changed-files':
+        rows.push({ kind: 'changed-files', id: entry.id, turn: entry.turn, paths: entry.paths });
+        break;
+      case 'compaction':
+        rows.push({ kind: 'compaction', id: entry.id, entry: entry.entry });
+        break;
+      case 'thread-mark':
+        rows.push({ kind: 'thread-mark', id: entry.id });
+        break;
+      case 'notice':
+        rows.push({ kind: 'notice', id: entry.id, tone: entry.tone, text: entry.text });
+        break;
+      case 'app-entry':
+        rows.push({ kind: 'app-entry', id: entry.id, entry: entry.entry });
+        break;
+    }
+  }
+  if (working && headerAt === entries.length) pushWorking();
+  const answering = entries.at(-1)?.kind === 'assistant' && entries.at(-1)?.id === 'live:answer';
+  if (working && !input.stopped && !answering && (!hasActivityRow || newestFailed)) {
+    rows.push({ kind: 'thinking', id: LIVE_ROW, waitingForYou: live?.waitingForYou ?? false });
+  }
+  return withTrailingMeta(rows);
+}
+
+/** Whether an answer is its turn's last. */
+function isFinalAnswer(
+  entries: TimelineEntry[],
+  answer: Extract<TimelineEntry, { kind: 'assistant' }>,
+): boolean {
+  return (
+    entries.findLast((e) => e.kind === 'assistant' && e.turn === answer.turn)?.id === answer.id
+  );
+}
+
+/** A settled answer followed by calls of its own turn keeps its actions
+ *  under the last of those calls, so the answer and its calls read as one
+ *  reply. */
+function withTrailingMeta(rows: TimelineRow[]): TimelineRow[] {
+  const moved = new Map<number, Extract<TimelineRow, { kind: 'assistant-meta' }>>();
+  const stripped = new Set<string>();
+  rows.forEach((row, at) => {
+    if (row.kind !== 'assistant' || !row.meta) return;
+    let last = -1;
+    for (let i = at + 1; i < rows.length; i += 1) {
+      const next = rows[i]!;
+      if (next.kind === 'user' || next.kind === 'assistant') break;
+      const sameTurn =
+        next.kind === 'work-toggle' || next.kind === 'activity-group' || next.kind === 'spawn'
+          ? next.turn === row.turn
+          : next.kind === 'work'
+            ? next.entries.some((w) => w.turn === row.turn)
+            : false;
+      if (sameTurn) last = i;
+    }
+    if (last < 0) return;
+    stripped.add(row.id);
+    moved.set(last, {
+      kind: 'assistant-meta',
+      id: `meta:${row.id}`,
+      at: row.at,
+      answer: row.id,
+      text: row.text,
+    });
+  });
+  const out: TimelineRow[] = [];
+  rows.forEach((row, at) => {
+    out.push(row.kind === 'assistant' && stripped.has(row.id) ? { ...row, meta: false } : row);
+    const meta = moved.get(at);
+    if (meta) out.push(meta);
+  });
+  return out;
+}

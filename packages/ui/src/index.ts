@@ -188,9 +188,17 @@ export {
   Chat,
   type AssetUrl,
   type ChatProps,
+  type ChatRecord,
+  type ChatRecords,
   type ChatSource,
   type ViewHost,
 } from './chat/Chat.js';
+export { Lightbox, type LightboxItem, type LightboxProps } from './Lightbox.js';
+export { Meter, type MeterProps } from './Meter.js';
+export { StatusWord, type StatusTone, type StatusWordProps } from './StatusWord.js';
+export { Chip, type ChipProps, type ChipTone } from './Chip.js';
+export { AppIcon, type AppIconProps } from './AppIcon.js';
+export type { FileIconSource } from './panel/fileIcons.js';
 export { SubagentStrip, type SubagentChip } from './chat/SubagentStrip.js';
 export { SuggestionChip } from './chat/SuggestionChip.js';
 export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './view/ViewFrame.js';
@@ -222,7 +230,6 @@ export {
   ModelRuntimeRow,
 } from './ModelSettings.js';
 export { FileChip } from './FileChip.js';
-export { DescribedImage, type DescribedImageProps } from './DescribedImage.js';
 export { UiIcon, type UiIconName } from './ui-icons.js';
 export {
   BrandMark,

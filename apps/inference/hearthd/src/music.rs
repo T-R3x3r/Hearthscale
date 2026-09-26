@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     fail::fail,
-    render::{Input, Job, JobState},
+    render::{Input, Job},
     state::SharedState,
 };
 
@@ -73,16 +73,6 @@ impl MusicConfig {
     }
 }
 
-struct Pending {
-    state: SharedState,
-    id: String,
-}
-impl Drop for Pending {
-    fn drop(&mut self) {
-        self.state.renders.cancel(&self.id);
-    }
-}
-
 pub async fn submit(
     state: &SharedState,
     model_id: &str,
@@ -131,46 +121,11 @@ pub async fn submit(
             .selected_binary(&model.engine)?;
         let config = state.resolved_settings(&model).music.with(&config);
         config.validate()?;
-        state.renders.submit(Job {
-            submitted: 0,
-            model: model.id,
-            prompt: instructions,
-            input: Input::Music { lyrics, config },
-            state: JobState::Queued,
-            output: None,
-            cancel: false,
-        })
-    }
-}
-
-pub async fn synthesize(
-    state: &SharedState,
-    model_id: &str,
-    lyrics: String,
-    instructions: String,
-    config: MusicConfig,
-) -> Result<Vec<u8>> {
-    let id = submit(state, model_id, lyrics, instructions, config).await?;
-    let pending = Pending {
-        state: state.clone(),
-        id,
-    };
-    loop {
-        {
-            let mut jobs = state.renders.jobs.lock().unwrap();
-            let job = jobs.get_mut(&pending.id).context("Music job disappeared")?;
-            match &job.state {
-                JobState::Done => {
-                    return job.output.take().context("Music worker returned no audio")
-                }
-                JobState::Failed { error } => return Err(fail("engine_failed", error.clone())),
-                JobState::Cancelled => {
-                    return Err(fail("cancelled", "Music generation was cancelled"))
-                }
-                _ => {}
-            }
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        state.renders.submit(Job::new(
+            model.id,
+            instructions,
+            Input::Music { lyrics, config },
+        ))
     }
 }
 

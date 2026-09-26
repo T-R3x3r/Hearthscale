@@ -26,7 +26,7 @@ The limit counts models, not memory: two large models can still not fit.
 - **In parallel**: jobs run beside the loaded chat models. Choose this when there is memory for both.
 - **One at a time**: a job waits for chat requests to finish, then unloads the chat models before it starts.
 
-Speech and transcription run on the CPU, two requests at a time. They never unload a chat model.
+Speech and transcription run on the CPU, in the same queue as image and music jobs. They never unload a chat model.
 
 ## Stop a model
 

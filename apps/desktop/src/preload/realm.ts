@@ -207,8 +207,14 @@ contextBridge.exposeInMainWorld('hearthscale', {
         client.sessions.leaf(id, { to, expectedLeaf }),
       assetUrl,
       describe: (session: string, asset: string) => client.assets.describe(asset, session),
-      pin: (session: string, entry: string, pinned: boolean) =>
-        client.sessions.pin(session, entry, pinned),
+      capabilities: () => client.capabilities.list(appId),
+      children: (session: string) => client.sessions.list({ spawnedBy: session }),
+      openLink: (url: string): void => {
+        ipcRenderer.sendToHost('hs:realm:open-link', url);
+      },
+      fileIcon: (path: string): Promise<string | null> => ipcRenderer.invoke('hs:file-icon', path),
+      fork: async (session: string, entry: string) =>
+        (await client.sessions.fork(session, entry)).id,
       views: { kind: 'slot', host: viewHost },
     },
     create: async (): Promise<string> => (await client.sessions.create({ app: appId })).id,

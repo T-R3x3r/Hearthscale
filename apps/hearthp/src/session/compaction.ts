@@ -30,7 +30,6 @@ const FOLD_SHARE = 0.8;
 /** What a fold keeps verbatim. */
 const FIRST_USER_TOKENS = 1_000;
 const USER_SHARE = 0.1;
-const PIN_SHARE = 0.1;
 const TAIL_MIN_TOKENS = 2_000;
 const TAIL_SHARE = 0.2;
 /** The tail never takes more of the usable window than this, so a small
@@ -489,20 +488,12 @@ export class Compaction {
     const span = view.slice(0, tailStart);
     if (span.length === 0) return nothing;
 
-    // Kept verbatim: the session's first message, the pins, then later
-    // user messages newest first under their budget.
+    // Kept verbatim: the session's first message, then later user
+    // messages newest first under their budget.
     const kept = new Set<string>();
     const first = state.entries.find((e): e is UserMessage => e.type === 'user.message');
     if (first && span.some((e) => e.id === first.id) && cost(first) <= FIRST_USER_TOKENS)
       kept.add(first.id);
-    let pinTokens = 0;
-    for (const e of span) {
-      if (!state.pins.has(e.id)) continue;
-      const c = cost(e);
-      if (pinTokens + c > t.usable * PIN_SHARE) continue;
-      pinTokens += c;
-      kept.add(e.id);
-    }
     let userTokens = 0;
     for (const e of [...span].reverse()) {
       if (e.type !== 'user.message' || kept.has(e.id)) continue;

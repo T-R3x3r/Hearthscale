@@ -3,10 +3,10 @@
  * starts with a copy of one path of the source, root to the chosen
  * entry, with fresh entry ids. It shows the source's title until its own
  * first exchange names it, and carries the chosen card, the descriptions
- * of the pictures on the path, the fold and clearing
- * watermark when they point into the path, the pins on the path, and a
- * reference to every asset the copied entries name. The source is never
- * touched.
+ * of the pictures on the path, the fold and clearing watermark when they
+ * point into the path, and a reference to every asset the copied entries
+ * name. The copied turns have no `turn.started` of their own. The source
+ * is never touched.
  */
 import { readFile } from 'node:fs/promises';
 import type { Entry, PrincipalRef } from '@hearthscale/contract';
@@ -96,10 +96,6 @@ export async function forkSession(
     const draft = strip(state.cleared) as Extract<Draft, { type: 'compaction.cleared' }>;
     draft.watermark = ids.get(state.cleared.watermark)!;
     await store.append(forked, draft, { by: state.cleared.by, origin: state.cleared.origin });
-  }
-  for (const pinned of state.pins) {
-    const fresh = ids.get(pinned);
-    if (fresh) await store.append(forked, { type: 'pin.set', entry: fresh }, { by, origin });
   }
   for (const [asset, name] of named) {
     const held = assets.get(asset);

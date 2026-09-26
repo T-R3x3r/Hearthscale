@@ -129,4 +129,4 @@ See [Build a page](/docs/developers/apps/ui).
 
 ## Transcript icons {#chat-icons}
 
-A tool's `icon` and an onboarding row's `icon` name one of these marks: `alert`, `back`, `brain`, `camera`, `check`, `chevron-down`, `click`, `clock`, `code`, `compact`, `eye`, `globe`, `hammer`, `image`, `keyboard`, `pen`, `scroll`, `search`, `terminal`, `wrench`, `x`.
+A tool's `icon` and an onboarding row's `icon` name one of these marks: `agent`, `alert`, `back`, `brain`, `camera`, `check`, `chevron-down`, `click`, `clock`, `code`, `compact`, `connector`, `eye`, `globe`, `hammer`, `image`, `keyboard`, `lightbulb`, `music`, `pen`, `question`, `scroll`, `search`, `speech`, `terminal`, `transcript`, `view`, `x`. A tool with no `icon` shows its app's icon.

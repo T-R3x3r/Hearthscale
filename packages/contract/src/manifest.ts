@@ -102,9 +102,16 @@ export const CHAT_ICON_NAMES = [
   'search',
   'pen',
   'terminal',
-  'wrench',
   'x',
   'compact',
+  'agent',
+  'lightbulb',
+  'music',
+  'speech',
+  'transcript',
+  'connector',
+  'question',
+  'view',
 ] as const;
 
 export type ChatIconRole = (typeof CHAT_ICON_NAMES)[number];

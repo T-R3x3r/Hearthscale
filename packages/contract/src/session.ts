@@ -7,7 +7,7 @@
  * This file is surface-facing protocol and stays free of Node imports:
  * browser renderers import it directly.
  */
-import type { AgentDefinition, Manifest, ModelKind } from './manifest.ts';
+import type { AgentDefinition, ChatIconRole, Manifest, ModelKind } from './manifest.ts';
 
 /** The session API major. */
 export const PLATFORM_API = 2;
@@ -495,6 +495,8 @@ export interface CapabilityEntry {
   source: string;
   sourceName: string;
   title: string;
+  /** The transcript mark an app's manifest names for the tool. */
+  icon?: ChatIconRole;
   description: string;
   /** Absent for a listing and for an app whose enable card is unanswered. */
   parameters?: Record<string, unknown>;
@@ -689,7 +691,7 @@ export type JobKind = Exclude<ModelKind, 'chat'>;
 /** What one job of each kind takes. Audio and images cross as assets. */
 export interface JobInputs {
   image: { prompt: string; size?: string };
-  music: { prompt: string; seconds: number };
+  music: { prompt: string; seconds: number; lyrics?: string };
   speech: { text: string; voice?: string };
   transcription: { audio: string; language?: string };
   embedding: { texts: string[] };
@@ -705,6 +707,8 @@ export interface Job {
   kind: JobKind;
   app: string;
   session?: string;
+  /** The tool call that submitted it, for a job a tool started. */
+  callId?: string;
   card: string;
   status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled';
   progress?: { fraction?: number };
@@ -952,6 +956,8 @@ export interface Session {
   rank: number;
   forkedFrom?: string;
   spawnedBy?: string;
+  /** On a helper: the parent's `delegate` call that started it. */
+  spawnedByCall?: string;
   authoritySession: string;
   budget: Budget;
   /** What the log holds against the budget, and what running requests
@@ -1129,6 +1135,8 @@ export type Entry = EntryBase &
         type: 'asset.described';
         asset: string;
         model: string | null;
+        /** The name the model that read the picture shows under. */
+        label?: string;
         text?: string;
         reason?: DescriptionFailure;
         usage?: Usage;
@@ -1157,8 +1165,6 @@ export type Entry = EntryBase &
         usage?: Usage;
       }
     | { type: 'compaction.failed'; reason: string; model: string }
-    | { type: 'pin.set'; entry: string }
-    | { type: 'pin.cleared'; entry: string }
     | { type: 'budget.reached'; parent: string | null; turn: string; what: 'tokens' | 'rounds' }
     | { type: 'repair.interrupted'; parent: string | null; turn: string; calls: string[] }
     | { type: 'repair.tail'; cut: number; skipped: number }
@@ -1235,6 +1241,9 @@ export type SessionEvent = UserMessageEvent | UserInterruptEvent | UserBudgetEve
  *  Marketplace connector entry templates it. */
 export interface ConnectorConfig {
   id: string;
+  /** The name people see: the one its `connector.json` or its Marketplace
+   *  listing declares, or the one the person gave it. */
+  name: string;
   transport:
     /** A JavaScript entry inside `<data>/connectors/<id>/`, run by the
      *  platform's own Node inside its own environment. */

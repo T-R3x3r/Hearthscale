@@ -193,9 +193,31 @@ export type ControlEvent =
   | { type: 'catalog/changed' }
   | { type: 'plan/changed'; digest: string };
 
-/** A render job as `GET /control/renders/:jobId` and the progress frame
+/** `POST /control/renders`: one media job, of any kind. A music `prompt`
+ *  is the musical description, `seconds` the length's upper bound, 1 to
+ *  300, and `lyrics` the words to sing, each section tag on its own line;
+ *  a speech `voice` is a speaker number as text, such as `"0"`; a
+ *  transcription's `audio` is a mono, 16-bit PCM WAV file's bytes in
+ *  base64. */
+export type RenderRequest =
+  | { kind: 'image'; model: string; input: { prompt: string; size?: string } }
+  | { kind: 'music'; model: string; input: { prompt: string; seconds?: number; lyrics?: string } }
+  | { kind: 'speech'; model: string; input: { text: string; voice?: string } }
+  | { kind: 'transcription'; model: string; input: { audio: string; language?: string } };
+
+export type RenderKind = RenderRequest['kind'];
+
+/** The answer to `POST /control/renders`, sent at once. */
+export interface RenderAccepted {
+  jobId: string;
+}
+
+/** A media job as `GET /control/renders/:jobId` and the progress frame
  *  state it: `waiting` is a job at the head that stepped back because
- *  turns were still running. */
+ *  turns were still running; `progress` is the share done, 0 to 1. A done
+ *  job's output is read once from `GET /control/renders/:jobId/output`: a
+ *  PNG for an image, a WAV for music and speech, and the transcript as
+ *  UTF-8 text. */
 export type RenderState =
   | { state: 'queued' }
   | { state: 'waiting'; running: number }
@@ -203,9 +225,6 @@ export type RenderState =
   | { state: 'done' }
   | { state: 'cancelled' }
   | { state: 'failed'; error: string };
-
-/** `GET /control/renders/:jobId`: the state, and the image once done. */
-export type RenderJob = RenderState & { data?: { b64Json: string }[] };
 
 /** One runtime build as the engine set names it. */
 export interface RuntimeSpec {

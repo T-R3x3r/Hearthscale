@@ -52,6 +52,7 @@ function RealmChatApp({
       attachments={[]}
       onRemoveAttachment={() => undefined}
       greeting={greeting}
+      onOpenSession={onSession}
     />
   );
 }

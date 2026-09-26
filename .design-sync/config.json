@@ -11,6 +11,7 @@
     "component": "ThemeRoot"
   },
   "componentSrcMap": {
+    "AppIcon": "src/AppIcon.tsx",
     "ArchiveGlyph": "src/shell-icons.tsx",
     "AskCard": "src/AskCard.tsx",
     "AttachPlusGlyph": "src/shell-icons.tsx",
@@ -29,6 +30,7 @@
     "CheckedGlyph": "src/shell-icons.tsx",
     "ChevronDownGlyph": "src/shell-icons.tsx",
     "ChevronRightGlyph": "src/shell-icons.tsx",
+    "Chip": "src/Chip.tsx",
     "ClockGlyph": "src/shell-icons.tsx",
     "CloseGlyph": "src/shell-icons.tsx",
     "CloudGlyph": "src/shell-icons.tsx",
@@ -38,7 +40,6 @@
     "Composer": "src/chat/Composer.tsx",
     "ContextMeter": "src/HarnessView.tsx",
     "CopyGlyph": "src/shell-icons.tsx",
-    "DescribedImage": "src/DescribedImage.tsx",
     "Diagram": "src/Diagram.tsx",
     "DiagramGlyph": "src/shell-icons.tsx",
     "DiffView": "src/Diff.tsx",
@@ -76,9 +77,10 @@
     "Label": "src/Typography.tsx",
     "LaptopGlyph": "src/shell-icons.tsx",
     "LevelAutoGlyph": "src/shell-icons.tsx",
+    "LevelBypassGlyph": "src/shell-icons.tsx",
     "LevelManualGlyph": "src/shell-icons.tsx",
     "LevelSkipGlyph": "src/shell-icons.tsx",
-    "LevelBypassGlyph": "src/shell-icons.tsx",
+    "Lightbox": "src/Lightbox.tsx",
     "LinkGlyph": "src/shell-icons.tsx",
     "LiveStatus": "src/LiveStatus.tsx",
     "LockClosedGlyph": "src/shell-icons.tsx",
@@ -99,6 +101,7 @@
     "MaskedGlyph": "src/shell-icons.tsx",
     "MemoryGlyph": "src/shell-icons.tsx",
     "MenuSurface": "src/ShellMenu.tsx",
+    "Meter": "src/Meter.tsx",
     "Modal": "src/Modal.tsx",
     "ModeChip": "src/settings.tsx",
     "ModelAvatar": "src/ModelAvatar.tsx",
@@ -152,6 +155,7 @@
     "SideWideGlyph": "src/shell-icons.tsx",
     "SidebarRowMetrics": null,
     "SkillsGlyph": "src/shell-icons.tsx",
+    "StatusWord": "src/StatusWord.tsx",
     "SunGlyph": "src/shell-icons.tsx",
     "TableGlyph": "src/shell-icons.tsx",
     "Terminal": "src/Terminal.tsx",
@@ -189,9 +193,6 @@
       "cardMode": "column"
     },
     "Diagram": {
-      "cardMode": "column"
-    },
-    "DescribedImage": {
       "cardMode": "column"
     },
     "UnknownPart": {

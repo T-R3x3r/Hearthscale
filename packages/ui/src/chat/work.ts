@@ -1,0 +1,205 @@
+/**
+ * The transcript's work: one record per tool call. The call's id is stable
+ * across the log, so the model's request, the decision, an open card, the
+ * result, the turn's end and what the live stream says while it runs all
+ * fold into the one record the transcript draws.
+ */
+import type { Content, DecisionBy, Entry, Session } from '@hearthscale/contract';
+
+export type WorkStatus =
+  'running' | 'waiting' | 'completed' | 'failed' | 'declined' | 'stopped' | 'skipped' | 'unknown';
+
+/** A picture, a sound or a film a call made. */
+export interface MediaItem {
+  asset: string;
+  mediaType: string;
+  name?: string;
+}
+
+export interface WorkEntry {
+  /** The call id. */
+  id: string;
+  turn: string;
+  /** The tool as the model called it. */
+  name: string;
+  args: Record<string, unknown>;
+  /** When the model asked for it, and when its result came. */
+  at: string;
+  endedAt: string | null;
+  status: WorkStatus;
+  /** The result's text, or what the call has printed so far while it
+   *  runs. */
+  output: string;
+  /** The result's parts as the call answered them, for a view. */
+  content: Content[];
+  isError: boolean;
+  media: MediaItem[];
+  view?: { app: string; id: string };
+  changedFiles: string[];
+  readFiles: string[];
+  /** Who let the call run or refused it, and the reason given. */
+  decision?: { decision: 'run' | 'refused'; by: DecisionBy; reason?: string };
+  /** The share done of the job the call runs, while it runs. */
+  progress?: number;
+  /** The helper a `delegate` call started. */
+  child?: Session;
+  /** Compaction replaced the output in the model's view. */
+  cleared: boolean;
+}
+
+/** What the live stream adds to the log while calls run. */
+export interface WorkLive {
+  /** What each running call has printed, by call id. */
+  outputs: ReadonlyMap<string, string>;
+  /** The share done of each running job, by the call that submitted it. */
+  progress: ReadonlyMap<string, number>;
+  /** The session's helpers, by the call that started each. */
+  children: ReadonlyMap<string, Session>;
+}
+
+/** Tier 1 of compaction, as the daemon applies it to the model's view:
+ *  results at or before the watermark, outside the newest rounds and
+ *  longer than the floor, are one-line placeholders. */
+const CLEAR_CHARS = 1_000;
+
+const MEDIA = /^(image|audio|video)\//;
+
+/** A result's text as the transcript shows it. */
+export function resultText(content: Content[]): string {
+  return content
+    .map((part) => {
+      switch (part.kind) {
+        case 'text':
+          return part.text;
+        case 'asset':
+          return `${part.name ?? part.mediaType} (kept as a file)`;
+        case 'json':
+          return JSON.stringify(part.json, null, 2);
+        case 'resource_link':
+          return part.name ? `${part.name} (${part.uri})` : part.uri;
+      }
+    })
+    .join('\n');
+}
+
+function clearedCalls(path: Entry[], all: Entry[]): Set<string> {
+  const out = new Set<string>();
+  let cleared: Extract<Entry, { type: 'compaction.cleared' }> | null = null;
+  for (const entry of all) if (entry.type === 'compaction.cleared') cleared = entry;
+  if (!cleared) return out;
+  const watermark = path.find((e) => e.id === cleared.watermark)?.seq ?? Number.MAX_SAFE_INTEGER;
+  const totalRounds = path.filter((e) => e.type === 'agent.message').length;
+  const keepFrom = Math.max(0, totalRounds - cleared.rounds);
+  let round = 0;
+  for (const entry of path) {
+    if (entry.type === 'agent.message') round += 1;
+    if (entry.type !== 'tool.result' || entry.seq > watermark || round >= keepFrom) continue;
+    if (resultText(entry.content).length > CLEAR_CHARS) out.add(entry.callId);
+  }
+  return out;
+}
+
+function parsed(text: string): Record<string, unknown> {
+  try {
+    const value: unknown = JSON.parse(text);
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The turns that have ended: those with a `turn.finished`, and those a
+ *  fork copied, which never started in this session. */
+export function settledTurns(all: Entry[]): Set<string> {
+  const started = new Set<string>();
+  const settled = new Set<string>();
+  for (const entry of all) {
+    if (entry.type === 'turn.started') started.add(entry.turn);
+    if (entry.type === 'turn.finished') settled.add(entry.turn);
+  }
+  for (const entry of all) {
+    if (entry.type === 'agent.message' && !started.has(entry.turn)) settled.add(entry.turn);
+  }
+  return settled;
+}
+
+/** Every call on the path, by id. */
+export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<string, WorkEntry> {
+  const results = new Map<string, Extract<Entry, { type: 'tool.result' }>>();
+  for (const entry of path) if (entry.type === 'tool.result') results.set(entry.callId, entry);
+  const decisions = new Map<string, Extract<Entry, { type: 'consent.decision' }>>();
+  const open = new Map<string, string>();
+  for (const entry of all) {
+    if (entry.type === 'consent.decision') decisions.set(entry.callId, entry);
+    if (entry.type === 'ask.opened' && entry.ask.callId) open.set(entry.ask.id, entry.ask.callId);
+    if (entry.type === 'ask.closed') open.delete(entry.ask);
+  }
+  const waiting = new Set(open.values());
+  const settled = settledTurns(all);
+  const cleared = clearedCalls(path, all);
+  const out = new Map<string, WorkEntry>();
+  for (const entry of path) {
+    if (entry.type !== 'agent.message') continue;
+    for (const call of entry.toolCalls ?? []) {
+      const result = results.get(call.id);
+      const decision = decisions.get(call.id);
+      const status: WorkStatus = result
+        ? result.outcome === 'completed'
+          ? result.isError
+            ? 'failed'
+            : 'completed'
+          : result.outcome === 'cancelled'
+            ? 'stopped'
+            : result.outcome
+        : decision?.decision === 'refused'
+          ? 'declined'
+          : waiting.has(call.id)
+            ? 'waiting'
+            : settled.has(entry.turn)
+              ? 'stopped'
+              : 'running';
+      const content = result?.content ?? [];
+      const child = live.children.get(call.id);
+      const progress = live.progress.get(call.id);
+      out.set(call.id, {
+        id: call.id,
+        turn: entry.turn,
+        name: call.name,
+        args: parsed(call.arguments),
+        at: entry.at,
+        endedAt: result?.at ?? null,
+        status,
+        output: result ? resultText(content) : (live.outputs.get(call.id) ?? ''),
+        content,
+        isError: result?.isError ?? false,
+        media: content.flatMap((part) =>
+          part.kind === 'asset' && MEDIA.test(part.mediaType)
+            ? [
+                {
+                  asset: part.asset,
+                  mediaType: part.mediaType,
+                  ...(part.name && { name: part.name }),
+                },
+              ]
+            : [],
+        ),
+        ...(result?.view && { view: result.view }),
+        changedFiles: result?.wrote ?? [],
+        readFiles: result?.read ?? [],
+        ...(decision && {
+          decision: {
+            decision: decision.decision,
+            by: decision.decidedBy,
+            ...(decision.reason && { reason: decision.reason }),
+          },
+        }),
+        ...(status === 'running' && progress !== undefined && { progress }),
+        ...(child && { child }),
+        cleared: cleared.has(call.id),
+      });
+    }
+  }
+  return out;
+}

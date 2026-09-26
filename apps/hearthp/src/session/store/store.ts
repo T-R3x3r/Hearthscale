@@ -58,8 +58,6 @@ export interface Loaded {
   /** The newest fold and the newest clearing watermark. */
   fold: Folded | null;
   cleared: Cleared | null;
-  /** The entries a person pinned. */
-  pins: Set<string>;
 }
 
 /** What the store remembers about a session for the process's life,
@@ -217,6 +215,7 @@ export class SessionStore {
       leaf: state.leaf,
       forkedFrom: created.forkedFrom?.session ?? null,
       spawnedBy: created.spawnedBy?.session ?? null,
+      spawnedByCall: created.spawnedBy?.callId ?? null,
       authoritySession: created.authoritySession,
       startedBy: created.startedBy ?? null,
       project: filedProject(state),
@@ -467,7 +466,6 @@ function buildState(entries: Entry[], bytes: number): Loaded {
     descriptions: new Map(),
     fold: null,
     cleared: null,
-    pins: new Set(),
   };
   for (const entry of entries) {
     state.entries.push(entry);
@@ -550,12 +548,6 @@ function applyEntry(state: Loaded, entry: Entry): void {
     case 'compaction.cleared':
       state.cleared = entry;
       break;
-    case 'pin.set':
-      state.pins.add(entry.entry);
-      break;
-    case 'pin.cleared':
-      state.pins.delete(entry.entry);
-      break;
     case 'user.message': {
       if (!state.preview) {
         const text = entry.parts
@@ -623,6 +615,7 @@ function toSession(row: SessionRow, reserved: number, held: boolean): SessionRec
     rank: row.rank,
     ...(row.forkedFrom && { forkedFrom: row.forkedFrom }),
     ...(row.spawnedBy && { spawnedBy: row.spawnedBy }),
+    ...(row.spawnedByCall && { spawnedByCall: row.spawnedByCall }),
     authoritySession: row.authoritySession,
     budget: row.budget,
     spent: { ...row.spent, reserved },

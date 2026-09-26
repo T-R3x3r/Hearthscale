@@ -27,7 +27,7 @@ const ICONS = {
   code: mark('code', 'code-line'),
   eye: mark('eye', 'eye-line'),
   globe: mark('globe', 'global-line'),
-  hammer: mark('hammer', 'hammer-line'),
+  hammer: mark('hammer', 'hammer-fill'),
   image: mark('image', 'image-line'),
   keyboard: mark('keyboard', 'keyboard-line'),
   click: mark('click', 'cursor-line'),
@@ -35,9 +35,16 @@ const ICONS = {
   search: mark('search', 'search-line'),
   pen: mark('pen', 'edit-box-line'),
   terminal: mark('terminal', 'terminal-line'),
-  wrench: mark('wrench', 'tools-line'),
   x: mark('x', 'close-line'),
   compact: mark('compact', 'contract-up-down-line'),
+  agent: mark('agent', 'robot-2-line'),
+  lightbulb: mark('lightbulb', 'lightbulb-line'),
+  music: mark('music', 'music-2-line'),
+  speech: mark('speech', 'voiceprint-line'),
+  transcript: mark('transcript', 'closed-captioning-line'),
+  connector: mark('connector', 'plug-line'),
+  question: mark('question', 'question-line'),
+  view: mark('view', 'layout-2-line'),
 };
 
 export type ChatIconName = keyof typeof ICONS;

@@ -1,12 +1,11 @@
-//! Transcription and speech synthesis: one whisper.cpp or sherpa-onnx
-//! process per request, run to completion under a two-slot limit, with
-//! the WAV in and out on disk in a folder that goes with the request.
-//! A music model answers the speech route too, through the render queue.
+//! Transcription and speech synthesis as jobs on the render queue: one
+//! whisper.cpp or sherpa-onnx process per job, with the WAV in and out on
+//! disk in a folder that goes with the job. The OpenAI routes queue a job
+//! and answer its output once it ends; a music model answers the speech
+//! route too.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -21,123 +20,17 @@ use crate::engines::{self, EngineSpec};
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::model_settings::AudioConfig;
+use crate::render::{Input, Job};
 use crate::server::{principal_of, refuse};
 use crate::state::SharedState;
 
-const MAX_AUDIO_BYTES: usize = 25 * 1024 * 1024;
-
-pub struct Workers {
-    slots: Arc<tokio::sync::Semaphore>,
-    jobs: Mutex<(bool, Vec<Weak<AtomicBool>>)>,
-}
-
-impl Default for Workers {
-    fn default() -> Self {
-        Self {
-            slots: Arc::new(tokio::sync::Semaphore::new(2)),
-            jobs: Mutex::new((false, Vec::new())),
-        }
-    }
-}
-
-impl Workers {
-    fn acquire(&self) -> Result<(tokio::sync::OwnedSemaphorePermit, Arc<AtomicBool>)> {
-        let mut jobs = self.jobs.lock().unwrap();
-        anyhow::ensure!(!jobs.0, "speech workers are shutting down");
-        let slot = self
-            .slots
-            .clone()
-            .try_acquire_owned()
-            .map_err(|_| fail("no_capacity", "both speech workers are busy"))?;
-        let cancelled = Arc::new(AtomicBool::new(false));
-        jobs.1.retain(|job| job.strong_count() > 0);
-        jobs.1.push(Arc::downgrade(&cancelled));
-        Ok((slot, cancelled))
-    }
-
-    pub async fn shutdown(&self) {
-        {
-            let mut jobs = self.jobs.lock().unwrap();
-            jobs.0 = true;
-            for job in jobs.1.iter().filter_map(Weak::upgrade) {
-                job.store(true, Ordering::Release);
-            }
-        }
-        if tokio::time::timeout(
-            Duration::from_secs(10),
-            self.slots.clone().acquire_many_owned(2),
-        )
-        .await
-        .is_err()
-        {
-            tracing::error!("speech workers did not exit within ten seconds of shutdown");
-        }
-    }
-}
+pub const MAX_AUDIO_BYTES: usize = 25 * 1024 * 1024;
 
 pub fn router() -> Router<SharedState> {
     Router::new()
-        .route("/v1/audio/transcriptions", post(transcribe))
+        .route("/v1/audio/transcriptions", post(transcriptions))
         .route("/v1/audio/speech", post(speech))
         .layer(DefaultBodyLimit::max(MAX_AUDIO_BYTES + 65536))
-}
-
-/// What one run holds until its process ends: the worker slot, the request
-/// counted on the model, and the flag the handler raises when the caller
-/// goes away, which ends the process.
-struct Run {
-    held: Arc<Held>,
-    cancelled: Arc<AtomicBool>,
-}
-
-struct Held {
-    _lease: crate::state::Lease,
-    _slot: tokio::sync::OwnedSemaphorePermit,
-}
-
-impl Drop for Run {
-    fn drop(&mut self) {
-        self.cancelled.store(true, Ordering::Release);
-    }
-}
-
-async fn acquire(
-    state: &SharedState,
-    id: &str,
-    role: &str,
-) -> Result<(ModelRecord, EngineSpec, AudioConfig, Run)> {
-    let (slot, cancelled) = state.audio.acquire()?;
-    let _lock = state.residency.lock().await;
-    let model = state
-        .model(id)
-        .ok_or_else(|| fail("model_unknown", format!("no model named {id}")))?;
-    if model.role != role {
-        return Err(fail(
-            "invalid_request",
-            format!("{id} does not provide {role}"),
-        ));
-    }
-    if !library::present(&model) {
-        return Err(fail("model_unavailable", format!("{id} is not downloaded")));
-    }
-    let spec = {
-        let engines = state.engines.lock().unwrap();
-        engines.selected_binary(&model.engine)?;
-        engines
-            .selected_row(&model.engine)
-            .context("selected audio runtime is missing")?
-            .spec
-            .clone()
-    };
-    let config = state.resolved_settings(&model).audio;
-    let run = Run {
-        held: Arc::new(Held {
-            _lease: state.lease(id),
-            _slot: slot,
-        }),
-        cancelled,
-    };
-    Ok((model, spec, config, run))
 }
 
 /// A request the caller got wrong, as the code says.
@@ -145,7 +38,94 @@ fn invalid(message: impl Into<String>) -> anyhow::Error {
     fail("invalid_request", message)
 }
 
-async fn transcribe(
+/// The model a job names, once it is known to provide the role, to be
+/// downloaded and to have a runtime build this machine can run.
+fn usable(state: &SharedState, id: &str, role: &str) -> Result<ModelRecord> {
+    let model = state
+        .model(id)
+        .ok_or_else(|| fail("model_unknown", format!("no model named {id}")))?;
+    if model.role != role {
+        return Err(invalid(format!("{id} does not provide {role}")));
+    }
+    if !library::present(&model) {
+        return Err(fail("model_unavailable", format!("{id} is not downloaded")));
+    }
+    state
+        .engines
+        .lock()
+        .unwrap()
+        .selected_binary(&model.engine)?;
+    Ok(model)
+}
+
+/// Queues a speech job under the model's saved settings, with the voice
+/// and the speed the request names over them.
+pub async fn submit_speech(
+    state: &SharedState,
+    model_id: &str,
+    text: String,
+    voice: Option<String>,
+    speed: Option<f32>,
+) -> Result<String> {
+    if text.trim().is_empty() || text.len() > 16000 {
+        return Err(invalid("speech input must contain 1–16000 bytes of text"));
+    }
+    let _plan = state.residency.lock().await;
+    let model = usable(state, model_id, "speech")?;
+    if model.engine != "sherpa-onnx" {
+        return Err(fail(
+            "engine_absent",
+            format!("{} has no speech synthesis adapter", model.engine),
+        ));
+    }
+    let mut config = state.resolved_settings(&model).audio;
+    if let Some(voice) = voice {
+        config.speaker = Some(
+            voice
+                .parse()
+                .map_err(|_| invalid("voice must be a numeric speaker ID"))?,
+        );
+    }
+    if let Some(speed) = speed {
+        config.speed = Some(speed);
+    }
+    config.validate()?;
+    state
+        .renders
+        .submit(Job::new(model.id, text, Input::Speech { config }))
+}
+
+/// Queues a transcription job under the model's saved settings, with the
+/// language the request names over them.
+pub async fn submit_transcription(
+    state: &SharedState,
+    model_id: &str,
+    wav: Vec<u8>,
+    language: Option<String>,
+) -> Result<String> {
+    let seconds = validate_wav(&wav).map_err(|e| invalid(e.to_string()))?;
+    let _plan = state.residency.lock().await;
+    let model = usable(state, model_id, "transcription")?;
+    if !matches!(model.engine.as_str(), "whisper.cpp" | "sherpa-onnx") {
+        return Err(fail(
+            "engine_absent",
+            format!("{} has no transcription adapter", model.engine),
+        ));
+    }
+    let mut config = state.resolved_settings(&model).audio;
+    if let Some(language) = language {
+        config.language = Some(language);
+    }
+    config.validate()?;
+    let seconds = seconds.round() as u64;
+    state.renders.submit(Job::new(
+        model.id,
+        format!("{}:{:02} of audio", seconds / 60, seconds % 60),
+        Input::Transcription { wav, config },
+    ))
+}
+
+async fn transcriptions(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<crate::server::Peer>>,
     multipart: Multipart,
@@ -200,102 +180,12 @@ async fn transcription(
         }
     }
     let audio = audio.ok_or_else(|| invalid("a WAV file is required"))?;
-    validate_wav(&audio).map_err(|e| invalid(e.to_string()))?;
     let model_id = model_id.ok_or_else(|| invalid("model is required"))?;
-    let (model, spec, mut config, run) = acquire(state, &model_id, "transcription").await?;
-    if let Some(language) = language {
-        config.language = Some(language);
-    }
-    config.validate()?;
+    let id = submit_transcription(state, &model_id, audio.to_vec(), language).await?;
     let (principal, kind) = principal_of(&peer);
     state.note_surface(principal, kind, &model_id);
-    let dir = Arc::new(
-        tempfile::Builder::new()
-            .prefix("hearthscale-audio-")
-            .tempdir()?,
-    );
-    let input = dir.path().join("input.wav");
-    std::fs::write(&input, &audio)?;
-    let mut command;
-    let output_path = dir.path().join("transcript");
-    match model.engine.as_str() {
-        "whisper.cpp" => {
-            command = audio_command(&engines::companion_binary(&spec, "whisper-cli"));
-            command
-                .arg("-m")
-                .arg(required_asset(&model, "weights")?)
-                .arg("-f")
-                .arg(&input)
-                .args(["-otxt", "-of"])
-                .arg(&output_path)
-                .arg("-ng");
-            if let Some(threads) = config.threads {
-                command.args(["-t", &threads.to_string()]);
-            }
-            command.args(["-l", config.language.as_deref().unwrap_or("auto")]);
-            if config.translate == Some(true) {
-                command.arg("-tr");
-            }
-        }
-        "sherpa-onnx" => {
-            command = audio_command(&engines::companion_binary(&spec, "sherpa-onnx-offline"));
-            for (part, flag) in [
-                ("encoder", "--whisper-encoder"),
-                ("decoder", "--whisper-decoder"),
-                ("tokens", "--tokens"),
-            ] {
-                command.arg(format!(
-                    "{flag}={}",
-                    required_asset(&model, part)?.display()
-                ));
-            }
-            command.arg("--provider=cpu");
-            if let Some(threads) = config.threads {
-                command.arg(format!("--num-threads={threads}"));
-            }
-            if let Some(language) = &config.language {
-                if language != "auto" {
-                    command.arg(format!("--whisper-language={language}"));
-                }
-            }
-            command.arg(format!(
-                "--whisper-task={}",
-                if config.translate == Some(true) {
-                    "translate"
-                } else {
-                    "transcribe"
-                }
-            ));
-            command.arg("--").arg(&input);
-        }
-        engine => {
-            return Err(fail(
-                "engine_absent",
-                format!("{engine} has no transcription adapter"),
-            ))
-        }
-    }
-    let (output, errors) = execute(&model.engine, command, run, dir.clone()).await?;
-    if model.engine == "whisper.cpp" {
-        // whisper-cli exits 0 with no transcript when it refuses an
-        // argument, and says why in one stderr line among its usage text.
-        return match std::fs::read_to_string(output_path.with_extension("txt")) {
-            Ok(text) => Ok(text.trim().to_owned()),
-            Err(_) => Err(fail(
-                "engine_failed",
-                format!(
-                    "whisper.cpp wrote no transcript: {}",
-                    crate::diagnostics::reason(&errors)
-                ),
-            )),
-        };
-    }
-    let result: serde_json::Value =
-        serde_json::from_str(output.trim()).context("transcription runtime did not return JSON")?;
-    Ok(result["text"]
-        .as_str()
-        .context("transcription runtime returned no text")?
-        .to_owned())
+    String::from_utf8(crate::render::output(state, id).await?)
+        .context("the transcript is not UTF-8 text")
 }
 
 async fn speech(
@@ -335,14 +225,13 @@ async fn synthesize(
             format!("no model named {}", request.model),
         ));
     };
-    if model.role == "music" {
+    let id = if model.role == "music" {
         if request.voice.is_some() || request.speed.is_some() {
             return Err(invalid(
                 "Music uses instructions for vocals and tempo; voice and speed are speech settings",
             ));
         }
-        state.note_surface(principal, kind, &request.model);
-        return crate::music::synthesize(
+        crate::music::submit(
             state,
             &request.model,
             request.input,
@@ -357,43 +246,160 @@ async fn synthesize(
                 offload: None,
             },
         )
-        .await;
-    }
-    if request.instructions.is_some()
-        || request.duration.is_some()
-        || request.seed.is_some()
-        || request.steps.is_some()
-        || request.guidance_scale.is_some()
-    {
-        return Err(invalid("Music parameters require a music model"));
-    }
-    if request.input.trim().is_empty() || request.input.len() > 16000 {
-        return Err(invalid("speech input must contain 1–16000 bytes of text"));
-    }
-    let (model, spec, mut config, run) = acquire(state, &model.id, "speech").await?;
-    if model.engine != "sherpa-onnx" {
-        return Err(fail(
-            "engine_absent",
-            format!("{} has no speech synthesis adapter", model.engine),
-        ));
-    }
-    if let Some(voice) = request.voice {
-        config.speaker = Some(
-            voice
-                .parse()
-                .map_err(|_| invalid("voice must be a numeric speaker ID"))?,
-        );
-    }
-    if let Some(speed) = request.speed {
-        config.speed = Some(speed);
-    }
-    config.validate()?;
+        .await?
+    } else {
+        if request.instructions.is_some()
+            || request.duration.is_some()
+            || request.seed.is_some()
+            || request.steps.is_some()
+            || request.guidance_scale.is_some()
+        {
+            return Err(invalid("Music parameters require a music model"));
+        }
+        submit_speech(
+            state,
+            &request.model,
+            request.input,
+            request.voice,
+            request.speed,
+        )
+        .await?
+    };
     state.note_surface(principal, kind, &request.model);
-    let dir = Arc::new(
-        tempfile::Builder::new()
-            .prefix("hearthscale-speech-")
-            .tempdir()?,
-    );
+    crate::render::output(state, id).await
+}
+
+/// The model's record and its runtime family's selected build, as a job
+/// starts.
+fn runtime(state: &SharedState, id: &str) -> Result<(ModelRecord, EngineSpec)> {
+    let model = state
+        .model(id)
+        .ok_or_else(|| fail("model_unknown", format!("no model named {id}")))?;
+    let engines = state.engines.lock().unwrap();
+    engines.selected_binary(&model.engine)?;
+    let spec = engines
+        .selected_row(&model.engine)
+        .context("selected audio runtime is missing")?
+        .spec
+        .clone();
+    Ok((model, spec))
+}
+
+/// Runs a transcription job and answers the transcript as UTF-8 text.
+/// whisper.cpp reports the share of the audio it has passed; sherpa-onnx
+/// reports nothing before it ends.
+pub async fn transcribe(
+    state: &SharedState,
+    id: &str,
+    model_id: &str,
+    wav: Vec<u8>,
+    config: AudioConfig,
+) -> Result<Vec<u8>> {
+    let (model, spec) = runtime(state, model_id)?;
+    let dir = tempfile::Builder::new()
+        .prefix("hearthscale-audio-")
+        .tempdir()?;
+    let input = dir.path().join("input.wav");
+    std::fs::write(&input, wav)?;
+    let output_path = dir.path().join("transcript");
+    let mut command;
+    let progress: fn(&str) -> Option<f64>;
+    match model.engine.as_str() {
+        "whisper.cpp" => {
+            command = audio_command(&engines::companion_binary(&spec, "whisper-cli"));
+            command
+                .arg("-m")
+                .arg(required_asset(&model, "weights")?)
+                .arg("-f")
+                .arg(&input)
+                .args(["-otxt", "-of"])
+                .arg(&output_path)
+                .args(["-ng", "-pp"]);
+            if let Some(threads) = config.threads {
+                command.args(["-t", &threads.to_string()]);
+            }
+            command.args(["-l", config.language.as_deref().unwrap_or("auto")]);
+            if config.translate == Some(true) {
+                command.arg("-tr");
+            }
+            progress = whisper_progress;
+        }
+        "sherpa-onnx" => {
+            command = audio_command(&engines::companion_binary(&spec, "sherpa-onnx-offline"));
+            for (part, flag) in [
+                ("encoder", "--whisper-encoder"),
+                ("decoder", "--whisper-decoder"),
+                ("tokens", "--tokens"),
+            ] {
+                command.arg(format!(
+                    "{flag}={}",
+                    required_asset(&model, part)?.display()
+                ));
+            }
+            command.arg("--provider=cpu");
+            if let Some(threads) = config.threads {
+                command.arg(format!("--num-threads={threads}"));
+            }
+            if let Some(language) = &config.language {
+                if language != "auto" {
+                    command.arg(format!("--whisper-language={language}"));
+                }
+            }
+            command.arg(format!(
+                "--whisper-task={}",
+                if config.translate == Some(true) {
+                    "translate"
+                } else {
+                    "transcribe"
+                }
+            ));
+            command.arg("--").arg(&input);
+            progress = |_| None;
+        }
+        engine => {
+            return Err(fail(
+                "engine_absent",
+                format!("{engine} has no transcription adapter"),
+            ))
+        }
+    }
+    let output = execute(state, id, &model.engine, command, progress).await?;
+    if model.engine == "whisper.cpp" {
+        // whisper-cli exits 0 with no transcript when it refuses an
+        // argument, and says why in one stderr line among its usage text.
+        return match std::fs::read_to_string(output_path.with_extension("txt")) {
+            Ok(text) => Ok(text.trim().as_bytes().to_vec()),
+            Err(_) => Err(fail(
+                "engine_failed",
+                format!(
+                    "whisper.cpp wrote no transcript: {}",
+                    crate::diagnostics::reason(&output.stderr)
+                ),
+            )),
+        };
+    }
+    let result: serde_json::Value = serde_json::from_str(output.stdout.trim())
+        .context("transcription runtime did not return JSON")?;
+    Ok(result["text"]
+        .as_str()
+        .context("transcription runtime returned no text")?
+        .as_bytes()
+        .to_vec())
+}
+
+/// Runs a speech job and answers the WAV. sherpa-onnx synthesizes the text
+/// one sentence at a time and reports the share of sentences done.
+pub async fn speak(
+    state: &SharedState,
+    id: &str,
+    model_id: &str,
+    text: String,
+    config: AudioConfig,
+) -> Result<Vec<u8>> {
+    let (model, spec) = runtime(state, model_id)?;
+    let dir = tempfile::Builder::new()
+        .prefix("hearthscale-speech-")
+        .tempdir()?;
     let output_path = dir.path().join("speech.wav");
     let mut command = audio_command(&engines::binary(&spec));
     let (kind, weights) = if let Some(weights) = library::asset_path(&model, "kokoro") {
@@ -461,14 +467,29 @@ async fn synthesize(
     command
         .arg(format!("--output-filename={}", output_path.display()))
         .arg("--")
-        .arg(request.input);
-    execute(&model.engine, command, run, dir.clone()).await?;
+        .arg(text);
+    execute(state, id, &model.engine, command, speech_progress).await?;
     let wav = std::fs::read(&output_path).context("speech runtime produced no WAV")?;
     anyhow::ensure!(
         wav.len() >= 44 && wav.starts_with(b"RIFF"),
         "speech runtime produced an invalid WAV"
     );
     Ok(wav)
+}
+
+/// whisper-cli's `--print-progress` line on stderr: `…: progress =  35%`.
+fn whisper_progress(line: &str) -> Option<f64> {
+    let (_, rest) = line.split_once("progress =")?;
+    let percent: f64 = rest.trim().strip_suffix('%')?.trim().parse().ok()?;
+    Some(percent / 100.0).filter(|fraction| (0.0..=1.0).contains(fraction))
+}
+
+/// The line sherpa-onnx's speech program prints on stdout as each sentence
+/// is done: `sample=N, progress=F`, where F is the share of sentences done.
+fn speech_progress(line: &str) -> Option<f64> {
+    let (_, rest) = line.split_once("progress=")?;
+    let fraction: f64 = rest.trim().parse().ok()?;
+    (0.0..=1.0).contains(&fraction).then_some(fraction)
 }
 
 /// Whether whisper.cpp weights transcribe English only, which the `.en`
@@ -487,21 +508,22 @@ fn required_asset(model: &ModelRecord, part: &str) -> Result<PathBuf> {
         .with_context(|| format!("{} requires a {part} asset", model.id))
 }
 
-fn validate_wav(bytes: &[u8]) -> Result<()> {
+/// Checks a mono, 16-bit PCM WAV file and answers its length in seconds.
+fn validate_wav(bytes: &[u8]) -> Result<f64> {
     anyhow::ensure!(
         bytes.len() >= 44 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WAVE",
         "upload a mono, 16-bit PCM WAV file"
     );
     let mut offset = 12;
-    let mut pcm = false;
-    let mut data = false;
+    let mut rate = None;
+    let mut data = None;
     while offset + 8 <= bytes.len() {
         let size = u32::from_le_bytes(bytes[offset + 4..offset + 8].try_into()?) as usize;
         let start = offset + 8;
         let end = start.checked_add(size).context("invalid WAV chunk size")?;
         anyhow::ensure!(end <= bytes.len(), "truncated WAV file");
         if &bytes[offset..offset + 4] == b"fmt " {
-            anyhow::ensure!(!pcm, "WAV file has multiple format chunks");
+            anyhow::ensure!(rate.is_none(), "WAV file has multiple format chunks");
             anyhow::ensure!(size >= 16, "invalid WAV format");
             let format = u16::from_le_bytes(bytes[start..start + 2].try_into()?);
             let channels = u16::from_le_bytes(bytes[start + 2..start + 4].try_into()?);
@@ -519,19 +541,21 @@ fn validate_wav(bytes: &[u8]) -> Result<()> {
                     && block_align == 2,
                 "WAV file has an invalid sample rate or block alignment"
             );
-            pcm = true;
+            rate = Some(byte_rate);
         }
         if &bytes[offset..offset + 4] == b"data" {
             anyhow::ensure!(
-                !data && size > 0 && size.is_multiple_of(2),
+                data.is_none() && size > 0 && size.is_multiple_of(2),
                 "WAV file has an invalid audio data chunk"
             );
-            data = true;
+            data = Some(size);
         }
         offset = end + (size % 2);
     }
-    anyhow::ensure!(pcm && data, "WAV file has no PCM audio");
-    Ok(())
+    let (Some(rate), Some(data)) = (rate, data) else {
+        anyhow::bail!("WAV file has no PCM audio");
+    };
+    Ok(data as f64 / f64::from(rate))
 }
 
 fn audio_command(binary: &Path) -> Command {
@@ -542,30 +566,32 @@ fn audio_command(binary: &Path) -> Command {
     command
 }
 
-/// Runs the process to its end on a blocking thread, which keeps the run
-/// and its folder alive past the handler: a dropped handler raises the
-/// cancel flag and the thread ends the process. Answers the tails of what
-/// the process wrote to stdout and to stderr.
+/// Runs the job's process to its end on a blocking thread, under the job's
+/// cancel and a ten-minute deadline, and reports each fraction `progress`
+/// reads off a line of its output.
 async fn execute(
+    state: &SharedState,
+    id: &str,
     engine: &str,
     command: Command,
-    run: Run,
-    directory: Arc<tempfile::TempDir>,
-) -> Result<(String, String)> {
-    let cancelled = run.cancelled.clone();
-    let held = run.held.clone();
+    progress: fn(&str) -> Option<f64>,
+) -> Result<crate::job::Output> {
+    let state = state.clone();
+    let id = id.to_owned();
     let engine = engine.to_owned();
     tokio::task::spawn_blocking(move || {
-        let _keepalive = (held, directory);
-        let output = crate::job::run(
+        crate::job::run(
             &engine,
             command,
             Some(Duration::from_secs(600)),
-            || cancelled.load(Ordering::Acquire),
-            |_| {},
-        )?;
-        Ok((output.stdout, output.stderr))
+            || state.renders.cancelled(&id),
+            |line| {
+                if let Some(fraction) = progress(line) {
+                    state.renders.progress(&state, &id, fraction);
+                }
+            },
+        )
     })
     .await
-    .context("speech worker failed")?
+    .context("audio worker failed")?
 }

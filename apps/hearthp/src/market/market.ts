@@ -195,6 +195,7 @@ export class Market {
         await this.options.connectors.upsert(
           {
             id: entry.id,
+            name: entry.name,
             transport: {
               kind: 'http',
               url: entry.http.url,
@@ -234,6 +235,7 @@ export class Market {
         );
         const config: ConnectorConfig = {
           id: entry.id,
+          name: manifest.name,
           transport: { kind: 'stdio', entry: manifest.entry },
           enabled: true,
           ...(manifest.endpoints && { endpoints: manifest.endpoints }),

@@ -264,6 +264,9 @@ export class ConnectorSupervisor {
       };
     }
     for (const [id, stored] of Object.entries(registry ?? {})) {
+      if (typeof stored.name !== 'string' || !stored.name) {
+        throw new Error(`${this.registryFile}: the connector ${id} has no name`);
+      }
       this.runtimes.set(id, this.freshRuntime({ ...stored, id }));
     }
     // Connections happen after the boot returns; a slow or broken server
@@ -907,6 +910,8 @@ export class ConnectorSupervisor {
    *  whether the connector is up, and whether the app waits to take it. */
   tools(app: string): {
     connector: string;
+    /** The connector's name people see. */
+    connectorName: string;
     tool: LiveTool;
     definition: ToolDefinition;
     mutating: boolean;
@@ -922,6 +927,7 @@ export class ConnectorSupervisor {
         if (off.has(t.name)) continue;
         out.push({
           connector: id,
+          connectorName: r.config.name,
           tool: t,
           definition: {
             name: `${id}_${t.name}`,
@@ -946,6 +952,7 @@ export class ConnectorSupervisor {
           };
           out.push({
             connector: id,
+            connectorName: r.config.name,
             tool,
             definition: { name: `${id}_${name}`, description: '', parameters: tool.inputSchema },
             mutating: true,

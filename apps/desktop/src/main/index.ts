@@ -30,6 +30,7 @@ import { readAppearance } from '../shared/preference.ts';
 import { readTheme } from '../shared/theme.ts';
 import { VIEW_HOST_PARTITION, VIEW_HOST_URL } from '../shared/view-host.ts';
 import { Daemon } from './daemon.ts';
+import { registerFiles } from './files.ts';
 import { Realms } from './realms.ts';
 import { ViewHosts } from './view-hosts.ts';
 
@@ -259,6 +260,7 @@ async function start(): Promise<void> {
   await daemon.addWindow(win.webContents);
   const realms = new Realms(win, daemon);
   const viewHosts = new ViewHosts(win, daemon);
+  registerFiles(win, daemon);
   // The renderer reads the catalogue; the realms need the names for their
   // own facts.
   ipcMain.on(

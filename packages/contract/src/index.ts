@@ -6,14 +6,14 @@
  * told so in the handshake response; it must never fail as if it had never
  * connected. Required fields are never added to existing messages.
  */
-export const CONTRACT_VERSION = '4.0.0';
+export const CONTRACT_VERSION = '5.0.0';
 
 /** Well-known loopback port for same-machine discovery. Never the
  *  directory service: local use must work with no account and no internet. */
 export const LOOPBACK_PORT = 7283;
 
 /** ALPN for the identical protocol served over iroh streams. */
-export const IROH_ALPN = 'hearthscale/contract/4';
+export const IROH_ALPN = 'hearthscale/contract/5';
 
 export * from './generation.ts';
 export * from './control.ts';

@@ -117,9 +117,8 @@ pub struct AppState {
     /// `loopback` for this machine's platform, the endpoint id for a
     /// granted peer.
     pub surfaces: std::sync::Mutex<HashMap<String, Surface>>,
-    /// The render queue and the device gate it drives.
+    /// The media job queue and the device gate it drives.
     pub renders: crate::render::Renders,
-    pub audio: crate::audio::Workers,
     /// Every installation plan, by digest; `plans` is its only writer.
     pub plans: std::sync::Mutex<BTreeMap<String, crate::plans::Plan>>,
     stopping: AtomicBool,
@@ -239,7 +238,6 @@ impl AppState {
             peers: std::sync::Mutex::new(HashMap::new()),
             surfaces: std::sync::Mutex::new(HashMap::new()),
             renders: crate::render::Renders::default(),
-            audio: crate::audio::Workers::default(),
             plans: std::sync::Mutex::new(crate::plans::read_all()),
             stopping: AtomicBool::new(false),
             quit: tokio::sync::Notify::new(),
@@ -2094,7 +2092,7 @@ impl AppState {
                 cancel.store(true, Ordering::Release);
             }
         }
-        tokio::join!(self.audio.shutdown(), self.renders.shutdown());
+        self.renders.shutdown().await;
         self.router_stop_all().await;
     }
 }

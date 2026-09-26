@@ -10,8 +10,10 @@ description: The routes of the local API, and the options for chat, embeddings a
 | `POST /v1/embeddings`                  | Vectors from an embedding model. |
 | `POST /v1/rerank`                      | Score documents against a query. |
 | `POST /v1/images/generations`          | Start an image job.              |
-| `GET /control/renders/{jobId}`         | An image job's state and result. |
-| `POST /control/renders/{jobId}/cancel` | Cancel an image job.             |
+| `POST /control/renders`                | Start a media job of any kind.   |
+| `GET /control/renders/{jobId}`         | A media job's state.             |
+| `GET /control/renders/{jobId}/output`  | A done media job's output.       |
+| `POST /control/renders/{jobId}/cancel` | Cancel a media job.              |
 | `POST /v1/audio/transcriptions`        | Transcribe a WAV file.           |
 | `POST /v1/audio/speech`                | Speech or music as WAV audio.    |
 

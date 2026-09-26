@@ -7,7 +7,7 @@ description: Generate images, transcribe audio, and make speech or music through
 
 Send `model` and `prompt` to `POST /v1/images/generations`. You can add `size` (such as `1024x1024`), `negative_prompt`, `steps`, `seed`, `cfg_scale`, `sampler` and `scheduler`.
 
-The answer is a `jobId`, not the image. Ask `GET /control/renders/{jobId}` until its `state` is `done`, `failed` or `cancelled`. A done job holds the PNG in `data[0].b64Json`. The control routes are at `http://127.0.0.1:7283`, without `/v1`, and take the same token.
+The answer is a `jobId`, not the image. Ask `GET /control/renders/{jobId}` until its `state` is `done`, `failed` or `cancelled`, then read the PNG from `GET /control/renders/{jobId}/output`. The control routes are at `http://127.0.0.1:7283`, without `/v1`, and take the same token.
 
 ## Transcription {#transcription}
 
@@ -17,7 +17,7 @@ Send a form with `model` and `file` to `POST /v1/audio/transcriptions`. The file
 
 Send `model` and `input` to `POST /v1/audio/speech`. You can add `voice`, a speaker number as text such as `"0"`, and `speed`, from 0.25 to 4. The answer is WAV audio.
 
-Speech and transcription run on the CPU, two requests at a time. Closing a request cancels its work.
+Speech and transcription run on the CPU, one job at a time in the Server's media queue. Closing a request cancels its work.
 
 ## Music {#music}
 
@@ -37,3 +37,16 @@ Download a music model in Explore and install the music runtime in **Runtime**. 
 :::callout{type="info" title="What music generation needs"}
 An NVIDIA graphics card with bfloat16 support. Server runs the model through its own worker: no code from the model's repository runs on your computer.
 :::
+
+## Jobs with progress {#jobs}
+
+Every kind also runs as a job that tells you how far it has come. Send `kind`, `model` and `input` to `POST /control/renders`:
+
+| `kind`          | `input`                                                                                                       |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `image`         | `prompt`, and `size` such as `1024x1024`.                                                                     |
+| `music`         | `prompt`, the style, `seconds`, an upper limit from 1 to 300, and `lyrics`, each section tag on its own line. |
+| `speech`        | `text`, and `voice`, a speaker number as text.                                                                |
+| `transcription` | `audio`, a mono, 16-bit PCM WAV file in base64, and `language`.                                               |
+
+The answer is a `jobId`. `GET /control/renders/{jobId}` answers its `state`: `queued`, `waiting`, `running` with `progress` from 0 to 1, `done`, `failed` with `error`, or `cancelled`. Read a done job's output once from `GET /control/renders/{jobId}/output`: a PNG, a WAV, or the transcript as text. `POST /control/renders/{jobId}/cancel` cancels the job.

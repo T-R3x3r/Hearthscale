@@ -18,6 +18,7 @@ import {
 } from 'react';
 import {
   loadingWords,
+  perScheme,
   type AppRecord,
   type Ask,
   type Asset,
@@ -28,6 +29,7 @@ import {
   type ProjectRecord,
   type PlatformEvent,
   type Session,
+  type VcsRepo,
 } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
@@ -49,8 +51,10 @@ import {
   MenuSurface,
   MItem,
   MSection,
+  newTabId,
   Panel,
   PANEL_DEFAULT,
+  parsePatch,
   PanelClosedGlyph,
   PanelOpenGlyph,
   PencilGlyph,
@@ -77,15 +81,19 @@ import {
   type ViewSource,
   type ViewTarget,
   UiIcon,
+  useScheme,
   ViewFrame,
   ViewSheet,
 } from '@hearthscale/ui';
+import { openingExtension } from '../../../shared/file-types.ts';
 import { useAppearance, useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PlatformEvents } from '../events.ts';
+import { appPicture } from './appPicture.ts';
 import { EnableCard } from './EnableCard.tsx';
 import { AppOnboarding, ClientOnboarding } from './onboarding/Onboarding.tsx';
 import { RealmSlot } from './RealmSlot.tsx';
+import { chatRecords, dropRecord } from './records.ts';
 import { registerWebview, useSurfaceExecutor } from './surfaceExecutor.ts';
 import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
@@ -124,6 +132,31 @@ function dropFrom(set: Set<string>, id: string): Set<string> {
 
 function sortSessions(list: Session[]): Session[] {
   return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.rank - a.rank);
+}
+
+/** A path with forward slashes and in one case, for comparing paths. */
+const slashed = (path: string) => path.replace(/\\/g, '/').toLowerCase();
+
+/** The repositories an app may read that hold some of the files, each
+ *  with those files as `git` names them inside it. */
+async function reposOf(paths: string[], app: string): Promise<Map<string, string[]>> {
+  const heads = new Map<string, VcsRepo | null>();
+  const out = new Map<string, string[]>();
+  for (const path of paths) {
+    const folder = path.replace(/[\\/][^\\/]*$/, '');
+    if (!heads.has(folder)) heads.set(folder, await client.vcs.repo(folder, app).catch(() => null));
+    const head = heads.get(folder);
+    if (!head) continue;
+    const inside = path.replace(/\\/g, '/').slice(head.root.replace(/\\/g, '/').length + 1);
+    out.set(head.root, [...(out.get(head.root) ?? []), inside]);
+  }
+  return out;
+}
+
+/** A stream that tells its reader to read everything again first. */
+async function* afterResync(events: AsyncIterable<PlatformEvent>): AsyncGenerator<PlatformEvent> {
+  yield { type: 'resync' };
+  yield* events;
 }
 
 function dropKey<T>(map: Record<string, T>, key: string): Record<string, T> {
@@ -335,10 +368,17 @@ export function Shell() {
     return () => listeners.current.delete(fn);
   }, []);
 
-  // One subscription for the window's lifetime; the chat listens through
-  // the fan-out. Session rows update from the stream's own events; a
-  // resync refetches once, then resumes at the last durable seq.
+  // One subscription per daemon instance; the chat listens through the
+  // fan-out. Session rows update from the stream's own events; a resync
+  // refetches once, then resumes at the last durable seq. A daemon that
+  // came back is a new instance whose stream opens at once, with a resync
+  // first, because what happened while it was away reached nobody.
+  const instance = daemon?.kind === 'running' ? daemon.instanceId : null;
+  const heldInstance = useRef<string | null>(null);
   useEffect(() => {
+    if (!instance) return;
+    const again = heldInstance.current !== null && heldInstance.current !== instance;
+    heldInstance.current = instance;
     const controller = new AbortController();
     void (async () => {
       let after = 0;
@@ -347,7 +387,8 @@ export function Shell() {
       } catch {
         after = 0;
       }
-      for await (const event of client.events(after, controller.signal)) {
+      const events = client.events(after, controller.signal);
+      for await (const event of again ? afterResync(events) : events) {
         for (const listener of listeners.current) listener(event);
         switch (event.type) {
           case 'entry': {
@@ -395,6 +436,7 @@ export function Shell() {
             setSessions((rows) => rows.filter((r) => r.id !== event.id));
             setUnread((s) => dropFrom(s, event.id));
             setMemory((m) => dropKey(m, event.id));
+            dropRecord(event.id);
             break;
           case 'app.changed':
             void refreshApps().catch(() => {});
@@ -460,6 +502,7 @@ export function Shell() {
     })();
     return () => controller.abort();
   }, [
+    instance,
     refreshSessions,
     refreshApps,
     refreshModels,
@@ -469,31 +512,11 @@ export function Shell() {
     refreshMeter,
   ]);
 
-  // The daemon's state, for the notice a crash raises; a daemon that comes
-  // back has a new instance, so everything is read again.
+  // The daemon's state, for the notice a crash raises.
   useEffect(() => {
     void window.hearthscale.platform.daemon().then(setDaemon);
-    return window.hearthscale.platform.onDaemon((state) => {
-      setDaemon(state);
-      if (state.kind === 'running') {
-        void refreshSessions().catch(() => {});
-        void refreshApps().catch(() => {});
-        void refreshModels();
-        void refreshLevels();
-        void refreshRunning();
-        void refreshAsks().catch(() => {});
-      }
-    });
-  }, [
-    refreshSessions,
-    refreshApps,
-    refreshModels,
-    refreshLevels,
-    refreshRunning,
-    refreshAsks,
-    refreshChildren,
-    refreshProjects,
-  ]);
+    return window.hearthscale.platform.onDaemon(setDaemon);
+  }, []);
 
   // Boot: sessions, projects, the app catalogue and the models. Brief
   // retries cover the daemon still binding.
@@ -706,6 +729,26 @@ export function Shell() {
   const settingsPages = settingsHits ? new Set(settingsHits.map((h) => h.page)) : null;
 
   const session = sessions.find((s) => s.id === selSession) ?? null;
+  // The title of the conversation the open one was forked from: the
+  // session list's, else read once.
+  const forkSource = session?.forkedFrom;
+  const listedFork = forkSource ? sessions.find((s) => s.id === forkSource) : undefined;
+  const [readFork, setReadFork] = useState<{ id: string; title: string } | null>(null);
+  useEffect(() => {
+    if (!forkSource || listedFork) return;
+    let live = true;
+    void client.sessions.get(forkSource).then(
+      (summary) => {
+        if (live) setReadFork({ id: summary.id, title: summary.title });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [forkSource, listedFork]);
+  const forkedFrom =
+    listedFork?.title ?? (readFork && readFork.id === forkSource ? readFork.title : undefined);
   const memKey = selSession ?? `new:${selAppId}`;
   const mem = memory[memKey] ?? {};
   const patchMem = (patch: SessionMemory) =>
@@ -762,16 +805,38 @@ export function Shell() {
       return;
     }
     if (mode !== 'panel') return;
+    openTab({ id: `view:${target.call}`, kind: 'view', title, view: target });
+  };
+  /** Opens a tab in the panel, or brings forward the one with its id. */
+  const openTab = (tab: PanelTab) => {
     const panel = mem.panel ?? PANEL_DEFAULT;
-    const id = `view:${target.call}`;
-    const held = panel.tabs.find((t) => t.id === id);
-    const tab: PanelTab = { id, kind: 'view', title, view: target };
-    patchPanel({
-      open: true,
-      active: id,
-      ...(held ? {} : { tabs: [...panel.tabs, tab] }),
+    const held = panel.tabs.some((t) => t.id === tab.id);
+    patchPanel({ open: true, active: tab.id, ...(held ? {} : { tabs: [...panel.tabs, tab] }) });
+  };
+  /** A web address a reply or a view links to: a browser tab in the panel
+   *  when the app shows the browser panel, else the system's browser. */
+  const openLink = (url: string) => {
+    if (!/^https?:\/\//i.test(url)) return;
+    if (selApp?.manifest.contributes?.corePanels?.includes('browser')) {
+      openTab({ id: newTabId(), kind: 'browser', title: new URL(url).host, url });
+    } else void window.hearthscale.openExternal(url);
+  };
+  /** What a turn changed, in the panel's Diff of the repository that
+   *  holds the files. */
+  const showChanges = async (paths: string[]) => {
+    const [first] = await reposOf(paths, selAppId ?? '');
+    if (!first) return;
+    const [root, inside] = first;
+    openTab({
+      id: newTabId(),
+      kind: 'diff',
+      title: 'Diff',
+      source: { root, scope: 'working', paths: inside },
     });
   };
+  const scheme = useScheme();
+  const chatLive = useRef({ app: selAppId, apps, models, scheme, openLink, showChanges });
+  chatLive.current = { app: selAppId, apps, models, scheme, openLink, showChanges };
   const openViewRef = useRef(openView);
   openViewRef.current = openView;
   const openViewStable = useCallback(
@@ -858,6 +923,7 @@ export function Shell() {
             shown
             appearance={guestAppearance}
             onOpenView={openViewStable}
+            onOpenLink={(url) => chatLive.current.openLink(url)}
           />
         ) : null,
     }),
@@ -1017,14 +1083,6 @@ export function Shell() {
   };
 
   const appName = shellApps.find((p) => p.id === selAppId)?.name ?? selAppId;
-  /** A child opens in the chat like any session; it is not in the
-   *  sidebar, so the session list learns of it here. */
-  const openChild = async (id: string) => {
-    const summary = await client.sessions.get(id).catch(() => null);
-    if (!summary) return;
-    setSessions((rows) => (rows.some((r) => r.id === id) ? rows : [summary, ...rows]));
-    setSelSession(id);
-  };
   const showChat =
     selApp !== null &&
     selApp.state === 'enabled' &&
@@ -1075,11 +1133,27 @@ export function Shell() {
       .catch(() => {});
   };
 
+  /** Opens a conversation. One the session list does not hold yet, such
+   *  as a helper, a fork or one another app started, is read and added
+   *  first; the window switches to its app. */
   const openSession = (id: string) => {
-    const s = sessions.find((x) => x.id === id);
-    setSelSession(id);
-    setUnread((set) => dropFrom(set, id));
-    if (s) setSelAppId(s.app);
+    const known = sessions.find((x) => x.id === id);
+    const show = (summary: Session) => {
+      setSelSession(id);
+      setUnread((set) => dropFrom(set, id));
+      setSelAppId(summary.app);
+    };
+    if (known) {
+      show(known);
+      return;
+    }
+    void client.sessions
+      .get(id)
+      .then((summary) => {
+        setSessions((rows) => (rows.some((r) => r.id === id) ? rows : [summary, ...rows]));
+        show(summary);
+      })
+      .catch(() => {});
   };
   openSessionRef.current = openSession;
 
@@ -1324,7 +1398,7 @@ export function Shell() {
         client.views.call(instance, name, input, activation),
       asset: (instance, id) => client.views.asset(instance, id),
       message: (text) => patchMemRef.current({ draft: text }),
-      openLink: (url) => void window.hearthscale.openExternal(url),
+      openLink: (url) => chatLive.current.openLink(url),
       open: openViewStable,
       appearance: guestAppearance,
     }),
@@ -1333,6 +1407,38 @@ export function Shell() {
   viewsRef.current = views;
   const source = useMemo<ChatSource>(
     () => ({
+      capabilities: () => client.capabilities.list(chatLive.current.app ?? ''),
+      children: (session) => client.sessions.list({ spawnedBy: session }),
+      openLink: (url) => chatLive.current.openLink(url),
+      appIcon: async (app) => {
+        const record = chatLive.current.apps.find((a) => a.id === app);
+        const icon = record?.manifest.icon;
+        if (!record || !icon) return null;
+        return appPicture(app, record.manifest.version, perScheme(icon)[chatLive.current.scheme]);
+      },
+      fileIcon: (path) => window.hearthscale.files.icon(path),
+      modelLabel: (card) =>
+        chatLive.current.models?.cards.find((c) => c.id === card)?.label ?? null,
+      fork: async (session, entry) => (await client.sessions.fork(session, entry)).id,
+      saveAsset: (asset, name) => void window.hearthscale.files.save(asset, name),
+      openAsset: (asset, name) => void window.hearthscale.files.open(asset, name),
+      canOpen: (mediaType) => openingExtension(mediaType) !== null,
+      showChanges: (paths) => void chatLive.current.showChanges(paths),
+      changeCounts: async (paths) => {
+        const app = chatLive.current.app ?? '';
+        const counts: Record<string, { added: number; removed: number }> = {};
+        for (const [root, inside] of await reposOf(paths, app)) {
+          const parsed = parsePatch(
+            (await client.vcs.diff({ root, scope: 'working', paths: inside }, app)).patch,
+          );
+          if (parsed.kind !== 'files') continue;
+          for (const changed of parsed.files) {
+            const path = paths.find((p) => slashed(p) === slashed(`${root}/${changed.path}`));
+            if (path) counts[path] = { added: changed.additions, removed: changed.deletions };
+          }
+        }
+        return counts;
+      },
       views: { kind: 'frame', source: views },
       entries: (id, path) => client.sessions.entries(id, path === 'leaf' ? { path: 'leaf' } : {}),
       events: subscribeTurn,
@@ -1349,7 +1455,6 @@ export function Shell() {
       leaf: (id, to, expectedLeaf) => client.sessions.leaf(id, { to, expectedLeaf }),
       assetUrl: (asset) => `hs-asset://${asset}/`,
       describe: (session, asset) => client.assets.describe(asset, session),
-      pin: (session, entry, pinned) => client.sessions.pin(session, entry, pinned),
     }),
     [subscribeTurn, views],
   );
@@ -1690,7 +1795,7 @@ export function Shell() {
                                       ]
                                     : [],
                                 )}
-                                onOpen={(id) => void openChild(id)}
+                                onOpen={openSession}
                               />
                             }
                             chips={(selSession ? (suggestions[selSession] ?? []) : []).map((s) => (
@@ -1716,6 +1821,10 @@ export function Shell() {
                             onRemoveAttachment={removeAttachment}
                             greeting={greeting}
                             {...(waiting && { waiting })}
+                            stopped={daemon?.kind === 'stopped'}
+                            {...(forkedFrom && { forkedFrom })}
+                            onOpenSession={openSession}
+                            records={chatRecords}
                             {...(selApp?.manifest.agent &&
                               levels && {
                                 composerLeading: (
@@ -1762,6 +1871,7 @@ export function Shell() {
                                   appearance={guestAppearance}
                                   onSession={(session) => realmSession(id, session)}
                                   onOpenView={openViewStable}
+                                  onOpenLink={(url) => chatLive.current.openLink(url)}
                                 />
                               );
                             })}

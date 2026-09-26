@@ -13,7 +13,14 @@ import {
 } from '@hearthscale/ui';
 import type { CatalogModel } from '@hearthscale/contract';
 import { post } from '../daemon.ts';
-import { countdown, renderLabel, tokens, type DaemonSettings, type RenderRow } from '../types.ts';
+import {
+  countdown,
+  RENDER_KIND_LABELS,
+  renderLabel,
+  tokens,
+  type DaemonSettings,
+  type RenderRow,
+} from '../types.ts';
 
 export function LoadedPage({
   models,
@@ -132,6 +139,7 @@ export function LoadedPage({
                   mark={model ? <ModelAvatar identity={model.identity} size={24} /> : null}
                   facts={
                     <>
+                      <span>{RENDER_KIND_LABELS[render.kind]}</span>
                       {model && <span>{model.name}</span>}
                       <span>{renderLabel(render)}</span>
                     </>

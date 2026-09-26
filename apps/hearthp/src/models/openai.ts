@@ -170,7 +170,12 @@ export async function* streamChat(
         if (f.function?.name) call.name += f.function.name;
         if (f.function?.arguments) call.arguments += f.function.arguments;
       }
-      const reasoning = choice?.delta?.reasoning_content ?? choice?.delta?.reasoning;
+      // A think tag a server's parser leaves in the reasoning stream is
+      // markup, not reasoning.
+      const reasoning = (choice?.delta?.reasoning_content ?? choice?.delta?.reasoning)?.replace(
+        /<\/?think>/g,
+        '',
+      );
       if (reasoning) yield { text: reasoning, reasoning: true };
       if (choice?.delta?.content) yield { text: choice.delta.content };
       if (choice?.finish_reason) stop = finishReason(choice.finish_reason);

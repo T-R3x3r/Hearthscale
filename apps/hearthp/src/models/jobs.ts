@@ -1,13 +1,14 @@
 /**
  * Jobs: one request of a non-chat kind on a card, from submission to a
- * result of assets. An image runs as a Server render job, followed until
- * it ends and cancelled on the host when the caller cancels; music,
- * speech, transcription and embedding run over the synchronous routes,
- * and a synchronous route is a job that completes in one step. Every
- * move of a job is a `job.progress` frame; the result assets belong to
- * the session the job ran for, or else to the app.
+ * result of assets. A picture, music, speech and a transcription run as
+ * Server render jobs, followed until they end, with the share done on the
+ * way, and cancelled on the host when the caller cancels; an embedding
+ * runs over its synchronous route, a job that completes in one step.
+ * Every move of a job is a `job.progress` frame; the result assets belong
+ * to the session the job ran for, or else to the app.
  */
 import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import type {
   AssetOwner,
   Job,
@@ -16,7 +17,9 @@ import type {
   JobKind,
   ModelCard,
   PlatformEvent,
-  RenderJob,
+  RenderKind,
+  RenderRequest,
+  RenderState,
 } from '@hearthscale/contract';
 import type { AssetStore } from '../session/assets.ts';
 import { ModelError, refusalOf, send, type Endpoint } from './openai.ts';
@@ -24,6 +27,14 @@ import type { ModelRegistry } from './registry.ts';
 
 /** How often a render job is asked where it stands. */
 const RENDER_POLL_MS = 1_000;
+
+/** What each kind of render answers, and the name its asset keeps. */
+const OUTPUTS: Record<RenderKind, { mediaType: string; name: string }> = {
+  image: { mediaType: 'image/png', name: 'image.png' },
+  music: { mediaType: 'audio/wav', name: 'music.wav' },
+  speech: { mediaType: 'audio/wav', name: 'speech.wav' },
+  transcription: { mediaType: 'text/plain', name: 'transcript.txt' },
+};
 
 /** How many ended jobs stay readable. */
 const KEPT_JOBS = 200;
@@ -64,7 +75,7 @@ export class Jobs {
     kind: JobKind,
     input: JobInput,
     card: ModelCard,
-    owner: { app: string; session?: string },
+    owner: { app: string; session?: string; callId?: string },
   ): Job {
     const id = randomBytes(8).toString('hex');
     const job: Job = {
@@ -72,6 +83,7 @@ export class Jobs {
       kind,
       app: owner.app,
       ...(owner.session && { session: owner.session }),
+      ...(owner.callId && { callId: owner.callId }),
       card: card.id,
       status: 'queued',
       submittedAt: new Date().toISOString(),
@@ -139,35 +151,26 @@ export class Jobs {
       if (!endpoint) throw new Error(`no provider "${card.provider}" answers on this computer`);
       held.job.status = 'running';
       this.moved(held);
-      let outputs: { bytes: Uint8Array; mediaType: string; name: string }[];
-      switch (held.job.kind) {
-        case 'image':
-          outputs = await this.render(held, endpoint, model, input as JobInputs['image'], signal);
-          break;
-        case 'music':
-        case 'speech':
-          outputs = [await audio(endpoint, model, held.job.kind, input, signal)];
-          break;
-        case 'transcription':
-          outputs = [
-            await this.transcribe(endpoint, model, input as JobInputs['transcription'], signal),
-          ];
-          break;
-        case 'embedding':
-          outputs = [await embed(endpoint, model, input as JobInputs['embedding'], signal)];
-          break;
-      }
-      const result: string[] = [];
-      for (const output of outputs) {
-        const asset = await this.options.assets.publish(
-          output.bytes,
-          output.mediaType,
-          owner,
-          output.name,
-        );
-        result.push(asset.id);
-      }
-      this.end(held, { status: 'completed', result });
+      const kind = held.job.kind;
+      const output =
+        kind === 'embedding'
+          ? await embed(endpoint, model, input as JobInputs['embedding'], signal)
+          : {
+              ...OUTPUTS[kind],
+              bytes: await this.render(
+                held,
+                endpoint,
+                await this.request(kind, model, input),
+                signal,
+              ),
+            };
+      const asset = await this.options.assets.publish(
+        output.bytes,
+        output.mediaType,
+        owner,
+        output.name,
+      );
+      this.end(held, { status: 'completed', result: [asset.id] });
     } catch (e) {
       if (signal.aborted) {
         this.end(held, { status: 'cancelled' });
@@ -177,23 +180,48 @@ export class Jobs {
     }
   }
 
-  /** One picture: the Server answers a job at once and renders it from
-   *  its queue; the job is followed until it ends. */
+  /** A render request of a kind; a transcription carries the bytes of
+   *  its WAV asset. */
+  private async request(kind: RenderKind, model: string, input: JobInput): Promise<RenderRequest> {
+    switch (kind) {
+      case 'image': {
+        const { prompt, size } = input as JobInputs['image'];
+        return { kind, model, input: { prompt, ...(size && { size }) } };
+      }
+      case 'music': {
+        const { prompt, seconds, lyrics } = input as JobInputs['music'];
+        return { kind, model, input: { prompt, seconds, ...(lyrics && { lyrics }) } };
+      }
+      case 'speech': {
+        const { text, voice } = input as JobInputs['speech'];
+        return { kind, model, input: { text, ...(voice && { voice }) } };
+      }
+      case 'transcription': {
+        const { audio, language } = input as JobInputs['transcription'];
+        const { assets } = this.options;
+        if (!assets.get(audio)) throw new Error(`no asset ${audio}`);
+        const bytes = await readFile(assets.path(audio));
+        return {
+          kind,
+          model,
+          input: { audio: bytes.toString('base64'), ...(language && { language }) },
+        };
+      }
+    }
+  }
+
+  /** One media job: the Server answers a job at once and runs it from its
+   *  queue; the job is followed until it ends and its output read once. */
   private async render(
     held: Held,
     endpoint: Endpoint,
-    model: string,
-    input: JobInputs['image'],
+    request: RenderRequest,
     signal: AbortSignal,
-  ): Promise<{ bytes: Uint8Array; mediaType: string; name: string }[]> {
-    const submitted = await send(endpoint, '/v1/images/generations', {
+  ): Promise<Uint8Array> {
+    const submitted = await send(endpoint, '/control/renders', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model,
-        prompt: input.prompt,
-        ...(input.size && { size: input.size }),
-      }),
+      body: JSON.stringify(request),
       signal,
     });
     if (!submitted.ok) throw await refusalOf(submitted, endpoint.provider);
@@ -206,25 +234,23 @@ export class Jobs {
       for (;;) {
         const res = await send(endpoint, `/control/renders/${jobId}`, { signal });
         if (!res.ok) throw await refusalOf(res, endpoint.provider);
-        const state = (await res.json()) as RenderJob;
+        const state = (await res.json()) as RenderState;
         if (state.state === 'done') {
-          return (state.data ?? []).map((image, i) => ({
-            bytes: Buffer.from(image.b64Json, 'base64'),
-            mediaType: 'image/png',
-            name: `image-${i + 1}.png`,
-          }));
+          const output = await send(endpoint, `/control/renders/${jobId}/output`, { signal });
+          if (!output.ok) throw await refusalOf(output, endpoint.provider);
+          return new Uint8Array(await output.arrayBuffer());
         }
         if (state.state === 'failed')
           throw new ModelError('engine_failed', state.error, endpoint.provider, false);
         if (state.state === 'cancelled') {
           throw new ModelError(
             'engine_failed',
-            'the render was cancelled on the host',
+            'the job was cancelled on the host',
             endpoint.provider,
             false,
           );
         }
-        if (state.state === 'running') {
+        if (state.state === 'running' && state.progress !== held.job.progress?.fraction) {
           held.job.progress = { fraction: state.progress };
           this.moved(held);
         }
@@ -245,70 +271,6 @@ export class Jobs {
       signal.removeEventListener('abort', cancel);
     }
   }
-
-  /** A WAV asset the caller holds, as the transcription route's file. */
-  private async transcribe(
-    endpoint: Endpoint,
-    model: string,
-    input: JobInputs['transcription'],
-    signal: AbortSignal,
-  ): Promise<{ bytes: Uint8Array; mediaType: string; name: string }> {
-    const { assets } = this.options;
-    const asset = assets.get(input.audio);
-    if (!asset) throw new Error(`no asset ${input.audio}`);
-    const { readFile } = await import('node:fs/promises');
-    const audioBytes = await readFile(assets.path(input.audio));
-    const form = new FormData();
-    form.set('model', model);
-    if (input.language) form.set('language', input.language);
-    form.set('file', new Blob([audioBytes], { type: 'audio/wav' }), 'input.wav');
-    const res = await send(endpoint, '/v1/audio/transcriptions', {
-      method: 'POST',
-      body: form,
-      signal,
-    });
-    if (!res.ok) throw await refusalOf(res, endpoint.provider);
-    const { text } = (await res.json()) as { text: string };
-    return { bytes: Buffer.from(text, 'utf8'), mediaType: 'text/plain', name: 'transcript.txt' };
-  }
-}
-
-/** Speech and music both answer WAV on the speech route; music carries
- *  its description and its length. */
-async function audio(
-  endpoint: Endpoint,
-  model: string,
-  kind: 'music' | 'speech',
-  input: JobInput,
-  signal: AbortSignal,
-): Promise<{ bytes: Uint8Array; mediaType: string; name: string }> {
-  const body =
-    kind === 'speech'
-      ? {
-          model,
-          input: (input as JobInputs['speech']).text,
-          ...((input as JobInputs['speech']).voice && {
-            voice: (input as JobInputs['speech']).voice,
-          }),
-        }
-      : {
-          model,
-          input: '',
-          instructions: (input as JobInputs['music']).prompt,
-          duration: (input as JobInputs['music']).seconds,
-        };
-  const res = await send(endpoint, '/v1/audio/speech', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!res.ok) throw await refusalOf(res, endpoint.provider);
-  return {
-    bytes: new Uint8Array(await res.arrayBuffer()),
-    mediaType: 'audio/wav',
-    name: `${kind}.wav`,
-  };
 }
 
 /** Embeddings answer as one JSON document of vectors, in the order of

@@ -252,6 +252,8 @@
     --r-mark: 10px;
     --r-card: 12px;
     --r-round: 50%;
+    --r-pill: 999px;
+    --r-icon: 22%;
     --r-xs: 3px;
     --r-scroll: 9px;
     --bw: 1px;
@@ -288,6 +290,9 @@
     --ring: inset 0 0 0 1px var(--cardb);
     --shadow-raise: none;
     --focus: 0 0 0 2px var(--btnhov);
+    /* What lies under a picture shown over the window: dark in every
+       scheme, so the picture reads as it is. */
+    --scrim: rgba(0, 0, 0, 0.78);
     /* Material: the frost each depth of surface stands on, and the grain the
        frame lays over its background. `--grain` carries that grain's opacity. */
     --blur-surface: blur(14px) saturate(1.35);
@@ -591,7 +596,6 @@
   .hs-shell .hs-hovbox:hover,
   .hs-shell .hs-hovbox-ink:hover,
   .hs-shell .hs-hovmut:hover,
-  .hs-shell .hs-work:hover,
   .hs-shell .hs-chip:hover,
   .hs-shell .hs-mitem:hover,
   .hs-shell .hs-sessrow:hover,
@@ -605,7 +609,6 @@
   .hs-shell .hs-hovbox:active :is(svg, .hs-mask),
   .hs-shell .hs-hovbox-ink:active :is(svg, .hs-mask),
   .hs-shell .hs-hovmut:active :is(svg, .hs-mask),
-  .hs-shell .hs-work:active :is(svg, .hs-mask),
   .hs-shell .hs-chip:active :is(svg, .hs-mask) {
     transform: var(--press);
     opacity: var(--press-fade);
@@ -798,25 +801,6 @@
   .hs-turn:hover .hs-abar {
     opacity: 1;
   }
-  /* The line's own ink, which every mark and every word inside it takes unless
-   * it names another; the hover rule reaches those by naming the elements. */
-  .hs-work {
-    gap: 6px;
-    min-height: 24px;
-    padding: 0 4px;
-    border-radius: var(--r-ctl);
-    color: var(--dim);
-    transition: background var(--dur-fast);
-  }
-  .hs-work:hover {
-    background: var(--hov);
-    box-shadow: var(--shadow-raise);
-  }
-  .hs-work:hover span,
-  .hs-work:hover svg {
-    color: var(--text);
-  }
-
   @keyframes hsPop {
     from {
       opacity: 0;
@@ -874,6 +858,38 @@
     mask-repeat: no-repeat;
     animation: hsSweep 2.2s linear infinite;
   }
+  /* A live label's shine: the words stay in their own ink and a band of
+   * bright ink crosses them, clipped to the letters. */
+  .hs-shine {
+    --shine-ink: var(--mut);
+    color: transparent;
+    background-image:
+      linear-gradient(90deg, transparent, var(--text), transparent),
+      linear-gradient(var(--shine-ink), var(--shine-ink));
+    background-size:
+      4.5rem 100%,
+      100% 100%;
+    background-repeat: no-repeat;
+    background-position:
+      -4.5rem 0,
+      0 0;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: hsShine 2.2s steps(30) infinite;
+  }
+  .hs-status.hs-shine {
+    --shine-ink: var(--status-ink);
+  }
+  .hs-shine[data-offscreen='true'] {
+    animation-play-state: paused;
+  }
+  @keyframes hsShine {
+    to {
+      background-position:
+        calc(100% + 4.5rem) 0,
+        0 0;
+    }
+  }
   /* The working arc of a session's status mark. */
   .hs-spin {
     transform-box: fill-box;
@@ -903,6 +919,7 @@
     }
     /* The looping marks have their own clocks, so they stop by name. */
     .hs-shell .hs-shimmer-hi,
+    .hs-shell .hs-shine,
     .hs-shell .hs-spin,
     .hs-shell .hs-flash {
       animation: none;
@@ -1252,7 +1269,7 @@
   }
 
   .hs-jump {
-    border-radius: var(--r-round);
+    border-radius: var(--r-pill);
     border: var(--bw) solid var(--tipline);
     opacity: 1;
     transition:

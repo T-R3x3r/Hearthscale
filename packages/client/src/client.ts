@@ -127,7 +127,6 @@ export interface Client {
     attachRoot(id: string, path: string, mode: SessionRoot['mode']): Promise<Session>;
     /** Folds the history now; the fold or its failure arrives as an entry. */
     compact(id: string, focus?: string): Promise<CompactResult>;
-    pin(id: string, entry: string, pinned: boolean): Promise<void>;
     /** A new session that starts with a copy of the path to `leaf`, or
      *  to the current leaf. */
     fork(id: string, leaf?: string): Promise<Session>;
@@ -311,6 +310,9 @@ export interface Client {
     /** Dev-links a built folder; the first link of a path raises a card. */
     dev(path: string): Promise<AppRecord>;
     environment(id: string): Promise<AppEnvironment>;
+    /** A file of the app's own package, such as a picture its manifest
+     *  names, with its type by its extension. */
+    file(id: string, name: string): Promise<{ bytes: Uint8Array; mediaType: string }>;
   };
   tokens: {
     /** A realm token for an app's guest, bound to this attachment. */
@@ -348,6 +350,38 @@ export interface Client {
    * The iterator ends only when the signal aborts.
    */
   events(after: number, signal: AbortSignal): AsyncIterable<PlatformEvent>;
+}
+
+/** Every byte of a streamed answer. */
+async function readAll(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  const reader = body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+  }
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out;
+}
+
+/** The type of a picture an app's package holds, by its extension. */
+function pictureType(name: string): string {
+  const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+  const types: Record<string, string> = {
+    svg: 'image/svg+xml',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    gif: 'image/gif',
+  };
+  return types[extension] ?? 'application/octet-stream';
 }
 
 /** A client over one transport. */
@@ -413,9 +447,6 @@ export function connect(
       harness: (id) => call('GET', `/sessions/${id}/harness`),
       attachRoot: (id, path, mode) => call('POST', `/sessions/${id}/roots`, { path, mode }),
       compact: (id, focus) => call('POST', `/sessions/${id}/compact`, focus ? { focus } : {}),
-      pin: async (id, entry, pinned) => {
-        await call('POST', `/sessions/${id}/pin`, { entry, pinned });
-      },
       fork: (id, leaf) => call('POST', `/sessions/${id}/fork`, leaf ? { leaf } : {}),
     },
     projects: {
@@ -542,23 +573,8 @@ export function connect(
         checkAnswer(answer, path);
         return answer.body as Asset;
       },
-      bytes: async (id, signal) => {
-        const body = await transport.stream('GET', `/assets/${id}`, undefined, signal);
-        const chunks: Uint8Array[] = [];
-        const reader = body.getReader();
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          chunks.push(value);
-        }
-        const out = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0));
-        let at = 0;
-        for (const chunk of chunks) {
-          out.set(chunk, at);
-          at += chunk.byteLength;
-        }
-        return out;
-      },
+      bytes: async (id, signal) =>
+        readAll(await transport.stream('GET', `/assets/${id}`, undefined, signal)),
       describe: async (id, session) => {
         await call('POST', `/assets/${id}/describe`, { session });
       },
@@ -654,6 +670,11 @@ export function connect(
       },
       dev: (path) => call('POST', '/apps/dev', { path }),
       environment: (id) => call('GET', `/apps/${id}/environment`),
+      file: async (id, name) => {
+        const path = `/apps/${id}/ui/${name.split('/').map(encodeURIComponent).join('/')}`;
+        const body = await transport.stream('GET', path, undefined, new AbortController().signal);
+        return { bytes: await readAll(body), mediaType: pictureType(name) };
+      },
     },
     views: {
       resource: async (app, view) => {

@@ -86,7 +86,7 @@ interface ProviderState {
   /** The row a Server names as its image describer, and the rows that
    *  read images and are on the machine. */
   visionModel: string | null;
-  visionRows: Set<string>;
+  visionRows: Map<string, string>;
   status: ProviderSummary['status'];
   message?: string;
   checkedAt: number;
@@ -126,6 +126,8 @@ export interface ModelChoice {
 export interface VisionTarget {
   card: string;
   model: string;
+  /** The name the model shows under. */
+  label: string;
   endpoint: Endpoint;
   hold: LoadHold;
 }
@@ -260,10 +262,12 @@ export class ModelRegistry {
   visionTarget(): VisionTarget | null {
     const state = this.states.get(LOCAL_ENGINE_ID);
     if (!state?.endpoint || state.status !== 'ready' || !state.visionModel) return null;
-    if (!state.visionRows.has(state.visionModel)) return null;
+    const label = state.visionRows.get(state.visionModel);
+    if (label === undefined) return null;
     return {
       card: `${LOCAL_ENGINE_ID}/${state.visionModel}`,
       model: state.visionModel,
+      label,
       endpoint: state.endpoint,
       hold: holdOf(state),
     };
@@ -655,7 +659,7 @@ export class ModelRegistry {
       endpoint: this.endpointFor(record),
       cards: [],
       visionModel: null,
-      visionRows: new Set(),
+      visionRows: new Map(),
       status: 'unreachable',
       checkedAt: 0,
       hasKey: false,

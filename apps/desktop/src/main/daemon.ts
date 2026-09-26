@@ -11,11 +11,12 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { basename, extname, join } from 'node:path';
+import { basename, join } from 'node:path';
 import { Entry } from '@napi-rs/keyring';
 import { ipcMain, type WebContents } from 'electron';
 import { PLATFORM_API, type DiscoveryFile } from '@hearthscale/contract';
 import { ClientError, connect, hello, register, type Client } from '@hearthscale/client';
+import { mediaTypeOf } from '../shared/file-types.ts';
 import { platformDataRoot } from './data-root.ts';
 
 /** How long a started child has to write its discovery file. */
@@ -68,40 +69,6 @@ async function readDiscovery(dataRoot: string): Promise<DiscoveryFile | null> {
     return parsed;
   } catch {
     return null;
-  }
-}
-
-/** The media type of a picked file, by its extension. */
-function mediaTypeOf(name: string): string {
-  switch (extname(name).toLowerCase()) {
-    case '.pdf':
-      return 'application/pdf';
-    case '.png':
-      return 'image/png';
-    case '.jpg':
-    case '.jpeg':
-      return 'image/jpeg';
-    case '.gif':
-      return 'image/gif';
-    case '.webp':
-      return 'image/webp';
-    case '.svg':
-      return 'image/svg+xml';
-    case '.md':
-    case '.markdown':
-      return 'text/markdown';
-    case '.txt':
-    case '.log':
-      return 'text/plain';
-    case '.csv':
-      return 'text/csv';
-    case '.json':
-      return 'application/json';
-    case '.html':
-    case '.htm':
-      return 'text/html';
-    default:
-      return 'application/octet-stream';
   }
 }
 

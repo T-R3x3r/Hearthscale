@@ -53,7 +53,7 @@ const [vectors] = done.result;
 | Kind            | Input                            | Result                     |
 | --------------- | -------------------------------- | -------------------------- |
 | `image`         | `{ prompt, size? }`              | One picture asset.         |
-| `music`         | `{ prompt, seconds }`            | One WAV asset.             |
+| `music`         | `{ prompt, seconds, lyrics? }`   | One WAV asset.             |
 | `speech`        | `{ text, voice? }`               | One WAV asset.             |
 | `transcription` | `{ audio, language? }`, an asset | One text asset.            |
 | `embedding`     | `{ texts }`                      | One JSON asset of vectors. |

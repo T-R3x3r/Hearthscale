@@ -1,16 +1,46 @@
-//! Media jobs run in queue order. Parallel mode preserves text residency;
-//! exclusive mode closes admission, waits for active text requests and unloads
-//! text models before generation. Every job exposes progress and cancellation.
+//! Media jobs run in queue order: images, music, speech and transcription.
+//! An image or a music job holds the device the text models share:
+//! parallel mode preserves text residency; exclusive mode closes admission,
+//! waits for active text requests and unloads text models before
+//! generation. Speech and transcription run on the CPU and leave admission
+//! open. Every job exposes progress and cancellation, and hands its output
+//! over once.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use anyhow::Context;
 use serde::Serialize;
 
 use crate::contract::ControlEvent;
+use crate::fail::fail;
 use crate::state::SharedState;
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Image,
+    Music,
+    Speech,
+    Transcription,
+}
+
+impl Kind {
+    /// The content type of the job's output.
+    pub fn media_type(self) -> &'static str {
+        match self {
+            Kind::Image => "image/png",
+            Kind::Music | Kind::Speech => "audio/wav",
+            Kind::Transcription => "text/plain; charset=utf-8",
+        }
+    }
+
+    fn holds_device(self) -> bool {
+        matches!(self, Kind::Image | Kind::Music)
+    }
+}
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
@@ -44,6 +74,7 @@ impl JobState {
 #[serde(rename_all = "camelCase")]
 pub struct RenderRow {
     pub job_id: String,
+    pub kind: Kind,
     pub model: String,
     pub prompt: String,
     #[serde(flatten)]
@@ -52,25 +83,54 @@ pub struct RenderRow {
 
 pub struct Job {
     /// Submission order, for the dashboard's list.
-    pub submitted: u64,
+    submitted: u64,
+    pub kind: Kind,
     pub model: String,
+    /// The prompt of an image or music job, the text of a speech job, and
+    /// the length of a transcription job's audio.
     pub prompt: String,
-    pub input: Input,
+    /// Taken by the worker when the job starts.
+    input: Option<Input>,
     pub state: JobState,
     pub output: Option<Vec<u8>>,
-    pub cancel: bool,
+    cancel: bool,
 }
 
-#[derive(Clone)]
+impl Job {
+    pub fn new(model: String, prompt: String, input: Input) -> Self {
+        Self {
+            submitted: 0,
+            kind: match input {
+                Input::Image(_) => Kind::Image,
+                Input::Music { .. } => Kind::Music,
+                Input::Speech { .. } => Kind::Speech,
+                Input::Transcription { .. } => Kind::Transcription,
+            },
+            model,
+            prompt,
+            input: Some(input),
+            state: JobState::Queued,
+            output: None,
+            cancel: false,
+        }
+    }
+}
+
 pub enum Input {
     Image(ImageInput),
     Music {
         lyrics: String,
         config: crate::music::MusicConfig,
     },
+    Speech {
+        config: crate::model_settings::AudioConfig,
+    },
+    Transcription {
+        wav: Vec<u8>,
+        config: crate::model_settings::AudioConfig,
+    },
 }
 
-#[derive(Clone)]
 pub struct ImageInput {
     pub negative: String,
     pub width: u32,
@@ -183,6 +243,7 @@ impl Renders {
                     j.submitted,
                     RenderRow {
                         job_id: id.clone(),
+                        kind: j.kind,
                         model: j.model.clone(),
                         prompt: j.prompt.clone(),
                         state: j.state.clone(),
@@ -203,6 +264,9 @@ impl Renders {
         }
         job.cancel = true;
         let running = matches!(job.state, JobState::Running { .. });
+        if !running {
+            job.input = None;
+        }
         drop(jobs);
         if !running {
             self.queue.lock().unwrap().retain(|q| q != id);
@@ -229,6 +293,50 @@ impl Renders {
         if let Some(job) = self.jobs.lock().unwrap().get_mut(id) {
             job.state = state;
         }
+    }
+}
+
+/// Cancels a job whose caller went away before it ended.
+struct Pending {
+    state: SharedState,
+    id: String,
+}
+
+impl Drop for Pending {
+    fn drop(&mut self) {
+        self.state.renders.cancel(&self.id);
+    }
+}
+
+/// Waits for a queued job to end and answers its output, for a route that
+/// answers the output in its own response. A caller that goes away
+/// cancels the job.
+pub async fn output(state: &SharedState, id: String) -> anyhow::Result<Vec<u8>> {
+    let pending = Pending {
+        state: state.clone(),
+        id,
+    };
+    loop {
+        {
+            let mut jobs = state.renders.jobs.lock().unwrap();
+            let job = jobs
+                .get_mut(&pending.id)
+                .context("the media job disappeared")?;
+            match &job.state {
+                JobState::Done => {
+                    return job
+                        .output
+                        .take()
+                        .context("the media job finished without output")
+                }
+                JobState::Failed { error } => return Err(fail("engine_failed", error.clone())),
+                JobState::Cancelled => {
+                    return Err(fail("cancelled", "the media job was cancelled"))
+                }
+                _ => {}
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
     }
 }
 
@@ -282,8 +390,15 @@ pub async fn worker(state: SharedState) {
             continue;
         }
 
-        let exclusive =
-            state.settings.read().unwrap().render_mode == crate::settings::RenderMode::Exclusive;
+        let holds_device = state
+            .renders
+            .jobs
+            .lock()
+            .unwrap()
+            .get(&id)
+            .is_some_and(|job| job.kind.holds_device());
+        let exclusive = holds_device
+            && state.settings.read().unwrap().render_mode == crate::settings::RenderMode::Exclusive;
         if exclusive {
             {
                 let _plan = state.residency.lock().await;
@@ -367,26 +482,41 @@ pub async fn worker(state: SharedState) {
 
 async fn run(state: &SharedState, id: &str) -> anyhow::Result<Vec<u8>> {
     let (model, prompt, input) = {
-        let jobs = state.renders.jobs.lock().unwrap();
+        let mut jobs = state.renders.jobs.lock().unwrap();
         let job = jobs
-            .get(id)
+            .get_mut(id)
             .ok_or_else(|| anyhow::anyhow!("job {id} is gone"))?;
-        (job.model.clone(), job.prompt.clone(), job.input.clone())
+        let input = job
+            .input
+            .take()
+            .ok_or_else(|| anyhow::anyhow!("job {id} has already run"))?;
+        (job.model.clone(), job.prompt.clone(), input)
     };
-    let input = match input {
+    match input {
+        Input::Image(input) => image(state, id, &model, prompt, input).await,
         Input::Music { lyrics, config } => {
-            return crate::music::generate(state, id, &model, prompt, lyrics, config).await
+            crate::music::generate(state, id, &model, prompt, lyrics, config).await
         }
-        Input::Image(input) => input,
-    };
+        Input::Speech { config } => crate::audio::speak(state, id, &model, prompt, config).await,
+        Input::Transcription { wav, config } => {
+            crate::audio::transcribe(state, id, &model, wav, config).await
+        }
+    }
+}
+
+async fn image(
+    state: &SharedState,
+    id: &str,
+    model: &str,
+    prompt: String,
+    input: ImageInput,
+) -> anyhow::Result<Vec<u8>> {
     let record = state
-        .model(&model)
-        .ok_or_else(|| crate::fail::fail("model_unknown", format!("no model named {model}")))?;
+        .model(model)
+        .ok_or_else(|| fail("model_unknown", format!("no model named {model}")))?;
     let weights = crate::library::weights_path(&record)
         .filter(|p| p.exists())
-        .ok_or_else(|| {
-            crate::fail::fail("model_unavailable", format!("{model} is not downloaded"))
-        })?;
+        .ok_or_else(|| fail("model_unavailable", format!("{model} is not downloaded")))?;
     let exe = state
         .engines
         .lock()

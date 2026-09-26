@@ -3,14 +3,14 @@
 
 use serde::{Deserialize, Serialize};
 
-pub const CONTRACT_VERSION: &str = "4.0.0";
+pub const CONTRACT_VERSION: &str = "5.0.0";
 
 /// Well-known loopback port for same-machine discovery. Never the directory
 /// service: local use must work with no account and no internet.
 pub const LOOPBACK_PORT: u16 = 7283;
 
 /// ALPN for the identical protocol served over iroh streams.
-pub const IROH_ALPN: &[u8] = b"hearthscale/contract/4";
+pub const IROH_ALPN: &[u8] = b"hearthscale/contract/5";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,6 +25,63 @@ pub struct AudioSpeechRequest {
     pub seed: Option<u32>,
     pub steps: Option<u32>,
     pub guidance_scale: Option<f64>,
+}
+
+/// `POST /control/renders`: one media job, answered with its id at once.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
+pub enum RenderRequest {
+    Image {
+        model: String,
+        input: ImageRender,
+    },
+    Music {
+        model: String,
+        input: MusicRender,
+    },
+    Speech {
+        model: String,
+        input: SpeechRender,
+    },
+    Transcription {
+        model: String,
+        input: TranscriptionRender,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImageRender {
+    pub prompt: String,
+    /// `WIDTHxHEIGHT`, such as `1024x1024`.
+    pub size: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MusicRender {
+    /// The musical description.
+    pub prompt: String,
+    /// The length's upper bound, from 1 to 300.
+    pub seconds: Option<f64>,
+    /// The words to sing, each section tag on its own line.
+    pub lyrics: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpeechRender {
+    pub text: String,
+    /// A speaker number as text, such as `"0"`.
+    pub voice: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TranscriptionRender {
+    /// A mono, 16-bit PCM WAV file's bytes in base64.
+    pub audio: String,
+    pub language: Option<String>,
 }
 
 #[derive(Deserialize)]

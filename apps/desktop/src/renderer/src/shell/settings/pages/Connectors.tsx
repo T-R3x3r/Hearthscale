@@ -47,6 +47,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const EMPTY = {
   kind: 'http' as 'http' | 'folder',
   id: '',
+  name: '',
   url: '',
   folder: null as string | null,
   secretName: '',
@@ -122,6 +123,7 @@ export function ConnectorsPage({
       if (draft.kind === 'http') {
         await client.connectors.add({
           id: draft.id.trim(),
+          name: draft.name.trim(),
           transport: { kind: 'http', url: draft.url.trim() },
           enabled: true,
         });
@@ -414,12 +416,20 @@ export function ConnectorsPage({
             onChange={(e) => setDraft({ ...draft, id: e.target.value })}
           />
           {draft.kind === 'http' ? (
-            <SettingsInput
-              style={{ flex: 1 }}
-              placeholder="https://mcp.example.com/mcp"
-              value={draft.url}
-              onChange={(e) => setDraft({ ...draft, url: e.target.value })}
-            />
+            <>
+              <SettingsInput
+                style={{ width: 160 }}
+                placeholder="name (e.g. Gmail)"
+                value={draft.name}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              />
+              <SettingsInput
+                style={{ flex: 1 }}
+                placeholder="https://mcp.example.com/mcp"
+                value={draft.url}
+                onChange={(e) => setDraft({ ...draft, url: e.target.value })}
+              />
+            </>
           ) : (
             <>
               <SettingsInput

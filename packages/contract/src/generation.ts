@@ -8,12 +8,6 @@
  * subset, not a transcription of the whole OpenAI surface.
  */
 
-export interface ImageGenerationRequest {
-  prompt: string;
-  /** The image model to render with; the host's selected one when absent. */
-  model?: string;
-}
-
 /** Speech or music request; the response body is WAV audio. */
 export interface AudioSpeechRequest {
   model: string;
@@ -29,9 +23,4 @@ export interface AudioSpeechRequest {
   seed?: number;
   steps?: number;
   guidance_scale?: number;
-}
-
-export interface ImageGenerationResponse {
-  created: number;
-  data: { b64Json: string }[];
 }

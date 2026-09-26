@@ -133,6 +133,16 @@ contextBridge.exposeInMainWorld('hearthscale', {
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
+  /** Files outside the platform: the system's icon for a file's name as a
+   *  picture address, and a file of a conversation saved where the person
+   *  picks or opened in the system's own app. */
+  files: {
+    icon: (name: string): Promise<string | null> => ipcRenderer.invoke('hs:file-icon', name),
+    save: (asset: string, name: string): Promise<boolean> =>
+      ipcRenderer.invoke('hs:asset:save', asset, name),
+    open: (asset: string, name: string): Promise<boolean> =>
+      ipcRenderer.invoke('hs:asset:open', asset, name),
+  },
   /** The realms the shell draws: the apps' names for their own facts, and
    *  the panels a realm asked the shell for. */
   realm: {

@@ -27,6 +27,11 @@ const INPUTS: Record<JobKind, Record<string, unknown>> = {
     properties: {
       prompt: { type: 'string', description: 'The style, mood and instruments' },
       seconds: { type: 'number', description: 'The length, from 1 to 300 (default 30)' },
+      lyrics: {
+        type: 'string',
+        description:
+          'The words to sing, each section tag such as [verse] or [chorus] on its own line; a model that needs lyrics says so',
+      },
     },
     required: ['prompt'],
   },
@@ -77,7 +82,8 @@ function inputOf(kind: JobKind, raw: Record<string, unknown>): JobInput {
       const seconds = Number(raw.seconds ?? 30);
       if (!Number.isFinite(seconds) || seconds < 1 || seconds > 300)
         throw new Error('"seconds" is a number from 1 to 300');
-      return { prompt: str('prompt'), seconds };
+      const lyrics = str('lyrics', false);
+      return { prompt: str('prompt'), seconds, ...(lyrics && { lyrics }) };
     }
     case 'speech': {
       const voice = str('voice', false);
@@ -133,6 +139,7 @@ export function generateTool(jobs: Jobs, models: ModelRegistry): CoreTool {
       const job = jobs.submit(kind as JobKind, input, card, {
         app: run.app,
         ...(run.context.session && { session: run.context.session }),
+        ...(run.context.call && { callId: run.context.call }),
       });
       const cancel = () => jobs.cancel(job.id);
       run.signal.addEventListener('abort', cancel, { once: true });

@@ -52,6 +52,8 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
       !ID.test(config.id)
     )
       throw new Refusal('invalid', 'config.id is a lower-case id');
+    if (typeof config.name !== 'string' || !config.name.trim())
+      throw new Refusal('invalid', 'config.name is the name people see');
     if (config.transport?.kind !== 'http' || typeof config.transport.url !== 'string')
       throw new Refusal(
         'invalid',
@@ -86,6 +88,7 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
     );
     const config: ConnectorConfig = {
       id: manifest.id,
+      name: manifest.name,
       transport: { kind: 'stdio', entry: manifest.entry },
       enabled: true,
       ...(manifest.endpoints && { endpoints: manifest.endpoints }),
