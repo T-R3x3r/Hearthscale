@@ -89,11 +89,12 @@ it is missing. Nothing here is scheduled.
 
 - **Offline discovery of nearby Servers.** The Rust sides register mDNS; the
   platform's iroh dialer does not, and no surface lists a nearby Server.
-- **Durable grants for sandbox path approvals; a per-session permission
-  level; a level shown per turn in the transcript.** "Always" on a card
-  mints a pinned grant; the rest is not written.
-- **A better browser-profile measurement than `httpOnly`.** It feeds the
-  `origin` right for any app's surface commands.
+- **A per-session permission level; a level shown per turn in the
+  transcript.** The level is the app's, for every conversation of it.
+- **One sandbox account per app on Windows.** Every fenced run shares the
+  one sandbox account, so the denies a command stamps for its own run also
+  bind another app's run for as long as the command lasts. App hosts stamp
+  none and are held to their folders by Node's permission model.
 - **Node under the Windows sandbox account.** A stdio connector runs on the
   platform's own Node inside the fence where the fence can run it; on this
   machine the sandbox account cannot execute Node from the install tree, so

@@ -769,14 +769,15 @@ export class ConnectorSupervisor {
             new AbortController().signal,
           )
           .catch(() => null);
-        if (verdict && reviewRuns(verdict)) await this.pinFor(id, app, waiting, { kind: 'core' });
-        else {
-          await this.options.log.write(
-            `connector:${id}`,
-            'warn',
-            `${app} keeps the tools it took: ${verdict ? `the review refused (${verdict.reason})` : 'no review was obtained'}`,
-          );
-        }
+        const taken = verdict !== null && reviewRuns(verdict);
+        await this.options.log.write(
+          `connector:${id}`,
+          taken ? 'info' : 'warn',
+          taken
+            ? `${app} takes the changed tools, as the review allowed (${verdict.reason})`
+            : `${app} keeps the tools it took: ${verdict ? `the review refused (${verdict.reason})` : 'no review was obtained'}`,
+        );
+        if (taken) await this.pinFor(id, app, waiting, { kind: 'core' });
         return;
       }
       const principal: PrincipalRef = { kind: 'app', id: app };

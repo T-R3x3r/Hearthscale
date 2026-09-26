@@ -353,7 +353,11 @@ export class Fence {
 
   /** Wraps a long-lived host for one app: it reads its program, its
    *  package and its read-only mounts, writes its own data folder and its
-   *  read-write mounts, and reaches no host. */
+   *  read-write mounts, and reaches no host. On Windows every fenced
+   *  process runs as the one sandbox account, so a deny stamped for a
+   *  host would bind every other run for as long as the host lives; the
+   *  host's writes are held to its own folders by Node's permission model
+   *  instead. */
   async wrapHost(
     command: string,
     opts: { app: string; read: string[]; write: string[]; hosts: string[] },
@@ -361,7 +365,8 @@ export class Fence {
     for (const dir of opts.read) this.grantRead(dir);
     for (const dir of opts.write) this.grantWrite(dir);
     await this.ensureSession(undefined, opts.hosts);
-    const override = this.policy([...opts.write, this.tempDir]);
+    const override =
+      process.platform === 'win32' ? undefined : this.posixPolicy([...opts.write, this.tempDir]);
     const { argv: wrapped, env } = await SandboxManager.wrapWithSandboxArgv(
       command,
       findBash(),
