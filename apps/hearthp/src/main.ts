@@ -109,8 +109,27 @@ async function serve(argv: string[]): Promise<void> {
 }
 
 const [, , command, ...rest] = process.argv;
+// A chat's text may hold the word "help", so only the switches count
+// among a command's words.
+const helpSwitches = new Set(['--help', '-h']);
 
 try {
+  if (
+    command === undefined ||
+    command === 'help' ||
+    helpSwitches.has(command) ||
+    rest.some((arg) => helpSwitches.has(arg))
+  ) {
+    console.log(USAGE);
+  } else {
+    await run(command, rest);
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+}
+
+async function run(command: string, rest: string[]): Promise<void> {
   switch (command) {
     case 'serve':
       await serve(rest);
@@ -168,9 +187,6 @@ try {
       break;
     default:
       console.log(USAGE);
-      process.exitCode = command ? 1 : 0;
+      process.exitCode = 1;
   }
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
 }

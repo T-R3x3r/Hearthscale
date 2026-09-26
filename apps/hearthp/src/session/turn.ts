@@ -1749,7 +1749,9 @@ export class TurnRunner {
           ...(error?.code === 'context_overflow' && { overflow: true as const }),
         };
       }
-      if (!text && !reasoning && toolCalls.length === 0) {
+      // Reasoning alone answers the person nothing; a reply cut at its
+      // limit is not tried again, because it would run to the limit again.
+      if (!text && toolCalls.length === 0 && stop !== 'length') {
         if (emptyRetries < MAX_RETRIES) {
           await this.backoff(emptyRetries++, signal);
           if (signal.aborted) return { text, reasoning, toolCalls: [], stop: 'cancelled' };

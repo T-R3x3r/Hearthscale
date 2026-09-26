@@ -102,6 +102,8 @@ export function Markdown({ children, links }: { children: string; links?: Markdo
         const file =
           links && !/^[a-z][a-z0-9+.-]*:/i.test(target) ? links.file(nameOf(target)) : null;
         const web = /^https?:\/\//i.test(target);
+        // A link to nothing the conversation holds is words, not a link.
+        if (!file && !web) return <>{words}</>;
         return (
           <a
             href={web ? target : undefined}
