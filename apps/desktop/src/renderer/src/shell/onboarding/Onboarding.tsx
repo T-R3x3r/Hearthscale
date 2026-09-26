@@ -12,7 +12,6 @@ import type {
   AccountState,
   AppRecord,
   CatalogModel,
-  MarketEntry,
   ModelCatalog,
   SandboxReport,
 } from '@hearthscale/contract';
@@ -24,7 +23,6 @@ import {
   LockClosedGlyph,
   Mark,
   MarketGlyph,
-  MarketMark,
   NetworkGlyph,
   PersonGlyph,
   PlugGlyph,
@@ -36,14 +34,13 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { useAppPicture } from '../appPicture.ts';
+import { engineWords, problemWords } from '../words.ts';
 import { PlatformEvents } from '../../events.ts';
 
 const gigabytes = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
 /** The states that mean the file is on this computer. */
 const HELD = new Set<CatalogModel['state']>(['present', 'loading', 'resident']);
-
-const words = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 function Prose({ children }: { children: ReactNode }) {
   return (
@@ -235,7 +232,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
     void client.models
       .device()
       .then(setLibrary)
-      .catch((e: unknown) => setProblem(words(e)));
+      .catch((e: unknown) => setProblem(engineWords(e)));
   }, []);
   useEffect(() => {
     if (wanted) readLibrary();
@@ -245,7 +242,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
 
   const download = (model: CatalogModel) => {
     setProblem(null);
-    void client.models.pull(cardOf(model)).catch((e: unknown) => setProblem(words(e)));
+    void client.models.pull(cardOf(model)).catch((e: unknown) => setProblem(engineWords(e)));
   };
 
   const cards: WalkthroughCard[] = intro.cards.map((card) => {
@@ -321,38 +318,6 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   const [at, setAt] = useState<number | null>(null);
   const [showModels, setShowModels] = useState(false);
   const pulling = usePulls();
-  /** The catalogue's entries marked for a first run, and which of them
-   *  this computer already holds. */
-  const [offered, setOffered] = useState<MarketEntry[]>([]);
-  const [held, setHeld] = useState<Set<string>>(new Set());
-  const [installing, setInstalling] = useState<Record<string, string>>({});
-  // The daemon fetches the catalogue only for what it installed, and a
-  // first run installed nothing: the offers come from a fetch of their
-  // own, and read what the fetch answered even when it failed.
-  const readOffers = useCallback(() => {
-    void client.market
-      .refresh()
-      .catch(() => undefined)
-      .then(() => client.market.list())
-      .then((listing) =>
-        setOffered(
-          listing.entries.filter((e) => e.kind !== 'theme' && e.recommendedAtFirstRun === true),
-        ),
-      )
-      .catch(() => {});
-    void Promise.all([client.apps.list(), client.connectors.list()])
-      .then(([apps, connectors]) =>
-        setHeld(new Set([...apps.map((a) => a.id), ...connectors.map((c) => c.config.id)])),
-      )
-      .catch(() => {});
-  }, []);
-  useEffect(readOffers, [readOffers]);
-  const installOffer = (id: string) => {
-    setInstalling((m) => ({ ...m, [id]: 'Installing…' }));
-    void client.market.install(id).catch((e: unknown) => {
-      setInstalling((m) => ({ ...m, [id]: words(e) }));
-    });
-  };
 
   const readSandbox = useCallback(() => {
     void client
@@ -366,7 +331,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       const outcome = await client.sandbox.setup();
       setSandboxNote(outcome.status);
     } catch (e) {
-      setSandboxNote(words(e));
+      setSandboxNote(problemWords(e));
     }
     setSandboxBusy(false);
     readSandbox();
@@ -382,7 +347,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     void client.models
       .device()
       .then(setLibrary)
-      .catch((e: unknown) => setLibraryProblem(words(e)));
+      .catch((e: unknown) => setLibraryProblem(engineWords(e)));
   }, []);
 
   useEffect(() => {
@@ -398,25 +363,8 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     () =>
       subscribe((event) => {
         if (event.type === 'model.residency' && event.state !== 'downloading') readLibrary();
-        if (
-          event.type === 'app.changed' ||
-          event.type === 'connector.changed' ||
-          event.type === 'market.changed'
-        ) {
-          readOffers();
-        }
-        if (event.type === 'market.install') {
-          setInstalling((m) => {
-            const next = { ...m };
-            if (event.phase === 'installed') delete next[event.id];
-            else if (event.phase === 'failed')
-              next[event.id] = event.error ?? 'The install failed.';
-            return next;
-          });
-          if (event.phase === 'installed') readOffers();
-        }
       }),
-    [subscribe, readLibrary, readOffers],
+    [subscribe, readLibrary],
   );
 
   const linked = account?.linked === true;
@@ -449,7 +397,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       setAccountProblem(null);
       void window.hearthscale.openExternal(started.linking);
     } catch (e) {
-      setAccountProblem(words(e));
+      setAccountProblem(problemWords(e));
     }
     readAccount();
   };
@@ -459,7 +407,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
   const download = (card: string) => {
     lastPull.current = card;
     setModelProblem(null);
-    void client.models.pull(card).catch((e: unknown) => setModelProblem(words(e)));
+    void client.models.pull(card).catch((e: unknown) => setModelProblem(engineWords(e)));
   };
 
   /** Each card, and whether the product already holds what it offers. An
@@ -697,26 +645,6 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
     rowLayout: 'open',
     scrollable: false,
     done: false,
-    ...(offered.length > 0 && {
-      body: (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0 0' }}>
-          {offered.map((entry) => (
-            <GlassRow
-              key={entry.id}
-              icon={<MarketMark entry={entry} size={20} />}
-              label={
-                held.has(entry.id) ? entry.name : (installing[entry.id] ?? `Install ${entry.name}`)
-              }
-              settled={held.has(entry.id)}
-              settledLabel="Installed"
-              onPress={
-                installing[entry.id] === undefined ? () => installOffer(entry.id) : undefined
-              }
-            />
-          ))}
-        </div>
-      ),
-    }),
     rows: [
       {
         icon: <MarketGlyph size={24} />,

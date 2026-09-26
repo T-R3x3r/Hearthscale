@@ -3,8 +3,8 @@
  * this device's own on loopback or a paired one over the iroh dialer's
  * proxy. Its catalogue is read once at connect and then kept current by
  * the engine's own event stream; each row of the catalogue becomes one
- * card per kind, and a `vision` row raises no card because it is the
- * core's image describer.
+ * card per kind with the publisher the Server resolved for it, and a
+ * `vision` row raises no card because it is the core's image describer.
  */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -110,6 +110,7 @@ export function cardsOf(
       tools: row.capabilities.tools,
       location,
       state: row.state === 'absent' ? 'absent' : present ? 'ready' : 'unavailable',
+      identity: row.identity,
     });
   }
   return { cards, visionModel: catalog.visionModel, visionRows };

@@ -4,6 +4,8 @@
  * settings page. Presentation lives in the design system stylesheet.
  */
 import {
+  createContext,
+  useContext,
   useLayoutEffect,
   useRef,
   useState,
@@ -294,6 +296,8 @@ export function ToggleRow({
   onFlip?: () => void;
   comingSoon?: boolean;
 }) {
+  const docs = useContext(SettingsDocs);
+  const open = id ? docs(id) : undefined;
   return (
     <div
       className="hs-setrow hs-toggle-row"
@@ -303,7 +307,7 @@ export function ToggleRow({
       <span className="hs-setting-label">
         <span className="hs-setting-label-line">
           <span className="hs-setting-title">{title}</span>
-          {help && <HelpTip text={help} />}
+          {help && <HelpTip text={help} {...(open && { onOpen: open })} />}
         </span>
         {sub && <span className="hs-setting-sub">{sub}</span>}
       </span>
@@ -316,6 +320,12 @@ export function ToggleRow({
     </div>
   );
 }
+
+/** Where a row's question mark leads: the documentation of the row, by
+ *  its `id`, when the page on screen documents it. @category Settings */
+export const SettingsDocs = createContext<(row: string) => (() => void) | undefined>(
+  () => undefined,
+);
 
 /** A labelled row with a value at its end. @category Settings */
 export function InfoRow({
@@ -338,12 +348,14 @@ export function InfoRow({
   helpOpen?: () => void;
   value: ReactNode;
 }) {
+  const docs = useContext(SettingsDocs);
+  const open = helpOpen ?? (id ? docs(id) : undefined);
   return (
     <div className="hs-setrow hs-info-row" data-row={id}>
       <span className="hs-setting-label">
         <span className="hs-setting-label-line">
           <span className="hs-setting-title">{title}</span>
-          {help && <HelpTip text={help} {...(helpOpen && { onOpen: helpOpen })} />}
+          {help && <HelpTip text={help} {...(open && { onOpen: open })} />}
         </span>
         {sub && <span className="hs-setting-sub">{sub}</span>}
       </span>

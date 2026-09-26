@@ -18,14 +18,10 @@ import type {
   ProviderSummary,
 } from '@hearthscale/contract';
 import {
-  BrandMark,
-  brandOfHost,
-  CloudGlyph,
   HelpTip,
   InfoRow,
-  LaptopGlyph,
-  NetworkGlyph,
   PersonGlyph,
+  ProviderMark,
   SettingsButton,
   SettingsCard,
   SettingsInput,
@@ -36,6 +32,7 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents } from '../../../events.ts';
+import { problemWords } from '../../words.ts';
 
 const STATUS_WORDS: Record<ProviderSummary['status'], string> = {
   ready: 'Ready',
@@ -70,31 +67,14 @@ const ROLES: { kind: ModelKind | 'utility'; title: string; help: string }[] = [
 const KEY_HELP =
   'The key goes to this computer’s keychain, never to a file, and is never read back out.';
 
-type ServerStatus = Awaited<ReturnType<typeof window.hearthscale.serverStatus>>;
-
 /** A provider's own words, marked as text someone else wrote. */
 const quoted = (message: string): string => `“${message}”`;
 
-/** A provider's name behind its mark: this device's Server and a paired
- *  one wear the place they run at, a runtime or a cloud endpoint the
- *  vendor its host names, or else a cloud. */
+/** A provider's name behind its mark. */
 function marked(p: ProviderSummary, label: string = p.label): ReactNode {
-  const brand = p.baseUrl ? brandOfHost(p.baseUrl) : null;
-  const mark =
-    p.kind === 'hearthd' ? (
-      p.remote ? (
-        <NetworkGlyph size={16} style={{ color: 'var(--mut)' }} />
-      ) : (
-        <LaptopGlyph size={16} style={{ color: 'var(--mut)' }} />
-      )
-    ) : brand ? (
-      <BrandMark brand={brand} size={16} />
-    ) : (
-      <CloudGlyph size={16} style={{ color: 'var(--mut)' }} />
-    );
   return (
     <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-      {mark}
+      <ProviderMark provider={p} />
       {label}
     </span>
   );
@@ -206,7 +186,7 @@ export function ProvidersPage() {
     setFailure(null);
     void run()
       .then(load)
-      .catch((e: unknown) => setFailure(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => setFailure(problemWords(e)));
   };
   const patch = (id: string, body: ProviderPatch) => act(() => client.providers.update(id, body));
 
@@ -218,24 +198,20 @@ export function ProvidersPage() {
 
   // Why the client is not supervising an engine, which the engine's own
   // record cannot say: the port is held by another program, or the
-  // restart cap stopped it.
-  const [server, setServer] = useState<ServerStatus | null>(null);
-  const readServer = () =>
-    void window.hearthscale
-      .serverStatus()
-      .then(setServer)
-      .catch(() => {});
+  // Server stopped and supervision gave up on it.
+  const [server, setServer] = useState<ServerAppState | null>(null);
   useEffect(() => {
-    readServer();
-    const timer = setInterval(readServer, 2000);
-    return () => clearInterval(timer);
+    const off = window.hearthscale.server.onState(setServer);
+    void window.hearthscale.server.state().then(setServer);
+    return off;
   }, []);
-  const stopped = server?.stopped;
-  const supervision = server?.conflict
-    ? server.conflict
-    : stopped
-      ? `Server stopped with exit code ${stopped.exitCode ?? 'none'}: ${stopped.lastLine}`
-      : null;
+  const stopped = server?.kind === 'stopped' ? server.exit : null;
+  const supervision =
+    server?.kind === 'conflict'
+      ? server.reason
+      : stopped
+        ? `Server stopped with exit code ${stopped.code ?? 'none'}: ${stopped.lastLine}`
+        : null;
   const deviceSub = supervision ?? (device?.message ? quoted(device.message) : null);
 
   // The account's computers, read while the control is open and never
@@ -429,10 +405,7 @@ export function ProvidersPage() {
         />
         {stopped && (
           <RowActions>
-            <SettingsButton
-              label="Retry"
-              onClick={() => void window.hearthscale.serverRetry().then(readServer)}
-            />
+            <SettingsButton label="Retry" onClick={() => void window.hearthscale.serverRetry()} />
           </RowActions>
         )}
         <InfoRow

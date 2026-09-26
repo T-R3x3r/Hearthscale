@@ -433,20 +433,169 @@
   min-width: 0;
 }
 
+/* The header's models: one trigger per kind the app runs. */
 .hs-model-picker {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hs-model-trigger {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--gap-inline);
+  min-width: 0;
   height: 26px;
   padding: 0 8px;
+  border: 0;
   border-radius: var(--r-ctl);
+  background: transparent;
+  font-family: var(--font-app);
+  font-size: var(--fs-body);
+  color: var(--mut);
+  cursor: pointer;
   user-select: none;
 }
 
-.hs-model-label {
-  font-size: var(--fs-body);
+.hs-model-trigger-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hs-model-trigger-chevron {
+  flex: none;
+  color: var(--dim);
+}
+
+.hs-provider-mark {
   color: var(--mut);
+}
+
+/* The picker: the providers on a rail, the models beside it. */
+.hs-picker {
+  display: flex;
+  height: min(346px, 60vh);
+  margin: -4px;
+}
+
+.hs-picker-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: none;
+  width: 44px;
+  padding: 4px;
+  background: var(--hov);
+}
+
+.hs-picker-rail-item {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+}
+
+.hs-picker-rail-item:hover,
+.hs-picker-rail-item[data-active='true'] {
+  background: var(--act);
+  color: var(--text);
+}
+
+.hs-picker-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.hs-picker-search {
+  padding: 8px 8px 4px;
+}
+
+.hs-picker-list {
+  flex: 1;
+  min-height: 0;
+  padding: 4px;
+  overflow: hidden auto;
+}
+
+.hs-picker-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.hs-picker-heading {
+  padding: 8px 8px 4px;
+  font-size: var(--fs-cap);
+  color: var(--dim);
+}
+
+.hs-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.hs-picker-row:hover,
+.hs-picker-row:focus-visible {
+  background: var(--hov);
+  outline: none;
+}
+
+.hs-picker-row[data-state='absent'],
+.hs-picker-row[data-state='unavailable'] {
+  color: var(--dim);
+  cursor: default;
+}
+
+.hs-picker-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.hs-picker-row-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-med);
+}
+
+.hs-picker-row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-cap);
+  color: var(--dim);
+}
+
+.hs-picker-empty {
+  display: block;
+  padding: 10px 8px;
+  font-size: var(--fs-body);
+  color: var(--dim);
 }
 
 .hs-crow {
@@ -3278,6 +3427,15 @@ span.hs-chip[data-tone]:hover {
   color: var(--mut);
   line-height: 1.55;
 }
+.hs-confirm-notes {
+  display: block;
+  max-height: 180px;
+  overflow-y: auto;
+  margin-top: 10px;
+  white-space: pre-line;
+  font-size: var(--fs-cap);
+  line-height: 1.5;
+}
 .hs-session-slot {
   height: var(--session-row-height);
   display: flex;
@@ -3612,15 +3770,47 @@ span.hs-chip[data-tone]:hover {
   flex: none;
 }
 
+.hs-sidebar-rowact[data-tight='true'] {
+  margin-left: -8px;
+}
+
+.hs-sidebar-plus {
+  display: grid;
+  place-items: center;
+  margin-right: -6px;
+}
+
 .hs-sidebar-name {
   flex: 1;
   min-width: 0;
   height: 28px;
   padding: 0 4px;
+  font-size: var(--fs-sm);
   color: var(--text);
   background: transparent;
   border: none;
   outline: none;
+}
+
+.hs-sidebar-name[data-bold='true'] {
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semi);
+}
+
+.hs-sidebar-spacer {
+  flex: none;
+}
+
+/* With no app installed, the list points to the Marketplace. */
+.hs-sidebar-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-stack);
+  padding: 8px 12px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--mut);
 }
 
 .hs-sidebar-rail {
@@ -3660,6 +3850,17 @@ span.hs-chip[data-tone]:hover {
   border-radius: var(--r-row);
   color: var(--text);
   flex: none;
+  cursor: pointer;
+}
+
+.hs-sidebar-rail-item[data-active='true'] {
+  cursor: default;
+}
+
+.hs-sidebar-rail-mark {
+  display: grid;
+  place-items: center;
+  transform: translateY(-1px);
 }
 
 .hs-sidebar-rail-market {
@@ -3683,6 +3884,35 @@ span.hs-chip[data-tone]:hover {
   user-select: none;
   min-width: 0;
   gap: 2px;
+}
+
+/* Project members and helpers stand in by one inset, a helper of a
+   member by two. */
+.hs-session-row[data-filed='true'],
+.hs-session-row[data-child='true'] {
+  margin-left: var(--sidebar-inset);
+}
+
+.hs-session-row[data-filed='true'][data-child='true'] {
+  margin-left: calc(2 * var(--sidebar-inset));
+}
+
+.hs-session-row[data-dragged='true'] {
+  opacity: 0.45;
+}
+
+/* A drag over a project or an app row outlines it. */
+.hs-project-row[data-over='true'],
+.hs-app-row[data-over='true'] {
+  box-shadow: inset 0 0 0 1px var(--mut);
+}
+
+.hs-helper-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-right: 8px;
+  color: var(--dim);
 }
 
 .hs-session-mark {
@@ -3933,6 +4163,29 @@ span.hs-chip[data-tone]:hover {
   width: 34px;
   height: 34px;
   cursor: pointer;
+}
+
+/* The profile mark drops by half a unit to share the settings mark's top
+   and bottom. */
+.hs-profile-glyph {
+  transform: translateY(0.5px);
+}
+
+/* A glyph in the brand's gold: its shape masks the accent's fill. */
+.hs-gold-glyph {
+  display: inline-block;
+  flex: none;
+  background: var(--accent-grad);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.hs-gold-glyph[data-variant='conic'] {
+  background: var(--accent-conic);
 }
 
 .hs-titlebar {
@@ -5180,6 +5433,10 @@ span.hs-chip[data-tone]:hover {
   color: var(--mut);
   background: var(--hov);
   font-size: 0.8em;
+}
+/* A publisher's picture is drawn for a white page, so it sits on one. */
+.hs-model-avatar:has(img) {
+  background: var(--avatar-plate);
 }
 .hs-model-avatar img {
   display: block;
@@ -7180,26 +7437,16 @@ a.hs-docs-card:hover {
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 2px 24px;
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.hs-market-asks > div {
-  display: flex;
-  gap: 12px;
+.hs-market-asks > * {
   padding: 7px 0;
   border-bottom: var(--bw) solid var(--tipline);
   font-size: var(--fs-md);
-  overflow-wrap: anywhere;
-}
-
-.hs-market-asks dt {
-  flex: none;
-  width: 96px;
-  color: var(--dim);
-}
-
-.hs-market-asks dd {
-  margin: 0;
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .hs-market-versions {
@@ -7361,9 +7608,19 @@ a.hs-docs-card:hover {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
+  max-height: min(480px, 60vh);
+  overflow-y: auto;
   margin-top: 4px;
   font-size: var(--fs-body);
   color: var(--mut);
+}
+
+/* A recommended entry on the install confirm: its switch, and under it
+   what it may do while the switch is on. */
+.hs-market-consent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .hs-market-recommend {

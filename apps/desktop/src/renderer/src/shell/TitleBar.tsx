@@ -15,19 +15,22 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  DownloadGlyph,
   GearGlyph,
+  GoldGlyph,
   HelpGlyph,
   Lockup,
-  ProgressGlyph,
+  PersonGlyph,
+  progressGlyph,
   RestartGlyph,
   ServerGlyph,
   Tip,
-  UpdateGlyph,
   WinCloseGlyph,
   WinMaxGlyph,
   WinMinGlyph,
   WinRestoreGlyph,
 } from '@hearthscale/ui';
+import { bindingOf, displayCombo, useKeybindingOverrides } from './keybindings.ts';
 import { useUpdates } from './updates.tsx';
 
 const drag = { WebkitAppRegion: 'drag' } as CSSProperties;
@@ -36,12 +39,18 @@ const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties;
 function UtilityButton({
   label,
   active,
+  pressed,
+  chip,
   onClick,
   children,
 }: {
   label: string;
   /** Lit while the surface the button opens is showing. */
   active?: boolean;
+  /** Held down while what it started runs. */
+  pressed?: boolean;
+  /** The key combination bound to what the button does. */
+  chip?: string | undefined;
   /** The event is what a menu measures its anchor from. */
   onClick?: (e: ReactMouseEvent<HTMLElement>) => void;
   children: ReactNode;
@@ -50,7 +59,9 @@ function UtilityButton({
     <span
       onClick={onClick}
       className="hs-utilbtn hs-tipwrap hs-utility-button"
-      style={{ color: active ? 'var(--text)' : undefined, ...noDrag }}
+      data-active={active ? 'true' : undefined}
+      data-pressed={pressed ? 'true' : undefined}
+      style={noDrag}
     >
       {children}
       {/* Centered under the icon, below the bar and over the inner
@@ -58,6 +69,7 @@ function UtilityButton({
       <Tip
         style={{ top: 36, left: '50%', transform: 'translateX(-50%)', zIndex: 30 }}
         title={label}
+        {...(chip && { chip })}
       />
     </span>
   );
@@ -124,35 +136,41 @@ function CaptionSymbols() {
 /**
  * The update mark, and the whole announcement: no pill, no toast, no
  * banner. It is chrome only while there is something to press — an offer,
- * a download in flight, or an install waiting on a restart — and the
- * accent is what makes it read as one.
+ * a download in flight, an install waiting on a restart, or the install
+ * itself — and the gold is what makes it read as one.
  */
 function UpdateMark({ updates }: { updates: ReturnType<typeof useUpdates> }) {
   const state = updates.state;
   if (!state) return null;
-  const accent = { color: 'var(--accent)' };
   if (state.status === 'available') {
     return (
       <UtilityButton label={`Update ${state.availableVersion}`} onClick={updates.download}>
-        <UpdateGlyph size={17} style={accent} />
+        <GoldGlyph glyph={DownloadGlyph} size={17} />
       </UtilityButton>
     );
   }
   if (state.status === 'downloading') {
     const percent = state.percent ?? 0;
+    const eighth = Math.min(8, Math.max(1, Math.ceil(percent / 12.5)));
     return (
-      <UtilityButton label={`Downloading ${Math.round(percent)}%`}>
-        <ProgressGlyph eighth={Math.max(1, Math.ceil(percent / 12.5))} size={17} style={accent} />
+      <UtilityButton label={`Downloading ${Math.round(percent)} %`}>
+        <GoldGlyph glyph={progressGlyph(eighth)} size={17} />
       </UtilityButton>
     );
   }
-  if (state.status === 'downloaded') {
+  if (state.status === 'downloaded' || state.status === 'installing') {
+    const installing = state.status === 'installing';
     return (
       <UtilityButton
-        label={`Restart to install ${state.downloadedVersion}`}
-        onClick={updates.askRestart}
+        label={
+          installing
+            ? `Installing ${state.downloadedVersion}`
+            : `Restart to install ${state.downloadedVersion}`
+        }
+        pressed={installing}
+        {...(!installing && { onClick: updates.askRestart })}
       >
-        <RestartGlyph size={17} style={accent} />
+        <GoldGlyph glyph={RestartGlyph} variant="conic" size={17} />
       </UtilityButton>
     );
   }
@@ -161,16 +179,20 @@ function UpdateMark({ updates }: { updates: ReturnType<typeof useUpdates> }) {
 
 export function TitleBar({
   onHelp,
+  onProfile,
   settingsOpen,
   onSettings,
 }: {
   onHelp: () => void;
+  /** The account page, or the link that starts one. */
+  onProfile: () => void;
   settingsOpen: boolean;
   onSettings: () => void;
 }) {
   const isMac = window.hearthscale.platformName === 'darwin';
   const isWindows = window.hearthscale.platformName === 'win32';
   const updates = useUpdates();
+  const settingsCombo = bindingOf('settings.open', useKeybindingOverrides());
   return (
     <div
       className="hs-titlebar"
@@ -203,7 +225,15 @@ export function TitleBar({
       <UtilityButton label="Help" onClick={onHelp}>
         <HelpGlyph size={20} />
       </UtilityButton>
-      <UtilityButton label="Settings" active={settingsOpen} onClick={onSettings}>
+      <UtilityButton label="Profile" onClick={onProfile}>
+        <PersonGlyph size={19} className="hs-profile-glyph" />
+      </UtilityButton>
+      <UtilityButton
+        label="Settings"
+        active={settingsOpen}
+        chip={settingsCombo ? displayCombo(settingsCombo) : undefined}
+        onClick={onSettings}
+      >
         <GearGlyph size={18} />
       </UtilityButton>
       {isMac ? <span style={{ width: 10 }} /> : <span className="hs-titlebar-divider" />}

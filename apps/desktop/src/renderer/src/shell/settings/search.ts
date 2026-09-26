@@ -5,7 +5,8 @@
  */
 import { useMemo } from 'react';
 import { CORE_PAGES, appPage } from './corePages.tsx';
-import { COMMANDS, displayCombo } from '../keybindings.ts';
+import { COMMANDS } from '../../../../shared/commands.ts';
+import { displayCombo } from '../keybindings.ts';
 
 export interface SettingsHit {
   /** The `data-row` of the row the hit lands on; `page` for the page itself. */

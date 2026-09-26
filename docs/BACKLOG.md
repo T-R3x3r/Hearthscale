@@ -20,9 +20,8 @@ it is missing. Nothing here is scheduled.
   in its releases (only an xcframework), so `engine-set.json` has no
   `darwin-arm64` whisper.cpp row; a Mac has speech but no transcription.
 - **The GitHub connector.** The OAuth device authorization grant is written;
-  the seed catalogue's GitHub row still carries a placeholder client id and
-  needs a registered GitHub App with the device flow and the repository,
-  issue and pull-request permissions.
+  a GitHub row in the catalogue needs a registered GitHub App with the
+  device flow and the repository, issue and pull-request permissions.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
   which has no Vulkan device and no AppArmor: the Vulkan engine verdict, the
   AppArmor unprivileged-userns trap on Ubuntu 24.04, the Linux hardware
@@ -153,8 +152,15 @@ it is missing. Nothing here is scheduled.
   pull-request surface of any kind.**
 - **A product tour; importing data from another AI app; restoring a
   profile from another machine.**
-- **Release notes rendered in the app; a second release channel; staged
-  rollouts; an in-app updater for the Server.**
+- **A second release channel; staged rollouts; an in-app updater for the
+  Server.**
+- **Differential updates from the mock feed.** `tools/release/mock-update-server.mjs`
+  answers only a single `bytes=a-b` range. electron-updater's generic
+  provider asks for all the changed blocks in one multi-range request and
+  needs a `multipart/byteranges` answer, so the mock sends the whole
+  package with status 200, the updater refuses it as not multipart and
+  then downloads the whole package again: two full packages after both
+  blockmaps.
 - **Adding a Server by its endpoint id.** Settings → Providers → Add a
   computer lists only the computers on the signed-in account and has no
   field for an endpoint id, yet the Server window's endpoint id help ("What

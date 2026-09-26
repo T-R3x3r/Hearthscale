@@ -22,7 +22,6 @@ import {
   PlusGlyph,
   TerminalGlyph,
 } from '../shell-icons.js';
-import { UiIcon } from '../ui-icons.js';
 import { BrowserTab } from './BrowserTab.js';
 import { DiffTab } from './DiffTab.js';
 import { FilesTab } from './FilesTab.js';
@@ -195,8 +194,10 @@ export function Panel({
       <BranchGlyph size={13} />
     ) : tab.kind === 'terminal' ? (
       <TerminalGlyph size={13} />
-    ) : tab.kind === 'app' || tab.kind === 'view' ? (
-      <UiIcon name="app" size={13} />
+    ) : tab.kind === 'app' && tab.app ? (
+      source.appMark(tab.app.app, 13)
+    ) : tab.kind === 'view' && tab.view ? (
+      source.appMark(tab.view.app, 13)
     ) : tab.path ? (
       <DocGlyph size={13} />
     ) : (
@@ -285,7 +286,7 @@ export function Panel({
                   }
                 >
                   <span className="hs-panel-muted-icon" style={{ display: 'flex' }}>
-                    <UiIcon name="app" size={16} />
+                    {source.appMark(panel.app, 16)}
                   </span>
                   <span>{panel.title}</span>
                   <span className="hs-flex-spacer" />

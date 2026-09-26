@@ -12,15 +12,28 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { Entry } from '@napi-rs/keyring';
 import { ipcMain, type WebContents } from 'electron';
-import { PLATFORM_API, type DiscoveryFile } from '@hearthscale/contract';
+import {
+  PLATFORM_API,
+  SHUTDOWN_MS,
+  type AttachedHello,
+  type DiscoveryFile,
+} from '@hearthscale/contract';
 import { ClientError, connect, hello, register, type Client } from '@hearthscale/client';
 import { mediaTypeOf } from '../shared/file-types.ts';
 import { platformDataRoot } from './data-root.ts';
+import { LEADS_GROUP, killTree } from './kill-tree.ts';
 
 /** How long a started child has to write its discovery file. */
 const START_MS = 30_000;
+
+/** How long one call of this process's own may wait for an answer. */
+const CALL_MS = 2000;
+
+/** How often the quit reads the count of turns still draining. */
+const DRAIN_POLL_MS = 500;
 
 export type DaemonState =
   | { kind: 'starting' }
@@ -128,7 +141,7 @@ export class Daemon {
     if (discovery) {
       const url = `http://127.0.0.1:${discovery.port}`;
       try {
-        const answer = await hello(url);
+        const answer = await hello(url, AbortSignal.timeout(CALL_MS));
         if (answer.instanceId === discovery.instanceId && answer.api === PLATFORM_API) {
           this.options.log(`attached to the daemon on ${url}`);
           await this.becomeRunning(url, answer.instanceId, false);
@@ -153,6 +166,7 @@ export class Daemon {
         },
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
+        detached: LEADS_GROUP,
       },
     );
     this.child = child;
@@ -187,7 +201,7 @@ export class Daemon {
       if (discovery && discovery.pid === child.pid) {
         const url = `http://127.0.0.1:${discovery.port}`;
         try {
-          const answer = await hello(url);
+          const answer = await hello(url, AbortSignal.timeout(CALL_MS));
           if (answer.instanceId === discovery.instanceId) {
             this.options.log(`started the daemon on ${url}`);
             await this.becomeRunning(url, answer.instanceId, true);
@@ -201,7 +215,7 @@ export class Daemon {
         child.kill();
         throw new Error('The platform did not start within 30 seconds.');
       }
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await sleep(200);
     }
   }
 
@@ -231,19 +245,14 @@ export class Daemon {
     return this.state;
   }
 
-  private readonly stateListeners = new Set<(state: DaemonState) => void>();
-
-  /** Hears every state change in this process. */
-  onStateChanged(fn: (state: DaemonState) => void): void {
-    this.stateListeners.add(fn);
-  }
-
+  /** Records a state and tells every window, except during the quit, when
+   *  a window shows the quit and nothing else. */
   private setState(state: DaemonState): void {
     this.state = state;
+    if (this.quitting) return;
     for (const held of this.windows.values()) {
       if (!held.contents.isDestroyed()) held.contents.send('hs:daemon:changed', state);
     }
-    for (const fn of this.stateListeners) fn(state);
   }
 
   private async registerWindow(url: string): Promise<WindowAttachment> {
@@ -257,21 +266,14 @@ export class Daemon {
   }
 
   /** Adds a window: it gets an attachment now, and again after every
-   *  restart, for as long as it lives. */
+   *  restart, for as long as it lives. The quit detaches it. */
   async addWindow(contents: WebContents): Promise<void> {
     const held: HeldWindow = { contents, attachment: null, registering: null };
     this.windows.set(contents.id, held);
     if (this.state.kind === 'running') {
       held.attachment = await this.registerWindow(this.state.url).catch(() => null);
     }
-    contents.once('destroyed', () => {
-      this.windows.delete(contents.id);
-      if (held.attachment && this.state.kind === 'running') {
-        void connect({ url: this.state.url, token: held.attachment.token })
-          .detach(held.attachment.surfaceId)
-          .catch(() => {});
-      }
-    });
+    contents.once('destroyed', () => this.windows.delete(contents.id));
   }
 
   /** A client on one window's attachment, for an act the window's person
@@ -315,16 +317,6 @@ export class Daemon {
       });
     }
     return guest.minting;
-  }
-
-  /** A client on any window's attachment, for what this process does on
-   *  its own: the updater's drain count and the quit. */
-  anyClient(): Client | null {
-    if (this.state.kind !== 'running') return null;
-    for (const held of this.windows.values()) {
-      if (held.attachment) return connect({ url: this.state.url, token: held.attachment.token });
-    }
-    return null;
   }
 
   /** One call on a window's attachment. An `unauthorized` answer means the
@@ -543,48 +535,92 @@ export class Daemon {
     return { id, ...(mediaType && { mediaType }) };
   }
 
-  /** Whether another surface holds an attachment, read from the daemon. */
-  private async othersAttached(): Promise<boolean> {
-    const client = this.anyClient();
-    if (!client) return false;
-    const ours = new Set(
-      [...this.windows.values()].flatMap((h) => (h.attachment ? [h.attachment.surfaceId] : [])),
-    );
-    const answer = await client.hello().catch(() => null);
-    return answer ? answer.attachments.some((a) => !ours.has(a.id)) : false;
+  /** One call of this process's own on the first window's attachment,
+   *  bounded; null when no window holds one or no answer came in time. */
+  private async call(method: string, path: string): Promise<Response | null> {
+    const held = [...this.windows.values()].find((h) => h.attachment);
+    if (!held) return null;
+    return this.authorized(
+      held.contents,
+      method,
+      path,
+      undefined,
+      AbortSignal.timeout(CALL_MS),
+    ).catch(() => null);
   }
 
-  /** The quit: a daemon this process started and nobody else holds is
-   *  asked to drain and stop; every other daemon keeps serving. */
-  async stop(): Promise<void> {
+  /** `GET /hello` on a window's attachment, or null with no answer. */
+  private async attachedHello(): Promise<Partial<AttachedHello> | null> {
+    const answer = await this.call('GET', '/hello');
+    if (!answer?.ok) return null;
+    return (await answer.json().catch(() => null)) as Partial<AttachedHello> | null;
+  }
+
+  /** The turns running now, or null when the daemon does not say. */
+  async running(): Promise<number | null> {
+    const answer = await this.attachedHello();
+    return Array.isArray(answer?.running) ? answer.running.length : null;
+  }
+
+  /**
+   * The quit. A daemon this process started drains and stops, whoever else
+   * holds it: `POST /shutdown`, then the count of turns still running,
+   * read every half second and handed to `onDraining`, until its process
+   * exits. When the daemon does not take the request, or `SHUTDOWN_MS`
+   * passes first, its process tree is killed. A daemon another process
+   * started keeps serving, and this process's attachments detach from it.
+   */
+  async stop(onDraining: (running: number) => void): Promise<void> {
     this.quitting = true;
-    for (const id of [...this.streams.keys()]) this.streams.get(id)?.abort();
+    for (const controller of this.streams.values()) controller.abort();
     const child = this.child;
-    if (
-      this.state.kind === 'running' &&
-      this.state.owned &&
-      child &&
-      !(await this.othersAttached())
-    ) {
-      const client = this.anyClient();
-      const exited = new Promise<void>((resolve) => {
-        const deadline = setTimeout(resolve, 40_000);
+    if (child) {
+      const exited = new Promise<boolean>((resolve) => {
+        const deadline = setTimeout(() => resolve(false), SHUTDOWN_MS);
         child.once('exit', () => {
           clearTimeout(deadline);
-          resolve();
+          resolve(true);
         });
       });
-      await client?.shutdown().catch(() => {});
-      await exited;
-      if (child.exitCode === null) child.kill();
+      const asked = this.state.kind === 'running' && (await this.call('POST', '/shutdown'))?.ok;
+      if (!asked) {
+        this.options.log('the platform did not take the shutdown; killing it');
+        await killTree(child);
+        return;
+      }
+      let ended = false;
+      void (async () => {
+        while (!ended) {
+          const answer = await this.attachedHello();
+          if (ended) return;
+          // A `/hello` without `running` answers an attachment the daemon
+          // has ended, which it does once the drain is over.
+          if (answer) onDraining(answer.running?.length ?? 0);
+          await sleep(DRAIN_POLL_MS);
+        }
+      })();
+      const clean = await exited;
+      ended = true;
+      if (!clean) {
+        this.options.log(`the platform did not stop within ${SHUTDOWN_MS / 1000} s; killing it`);
+        await killTree(child);
+      }
       return;
     }
-    if (this.state.kind !== 'running') return;
-    for (const held of this.windows.values()) {
-      if (!held.attachment) continue;
-      await connect({ url: this.state.url, token: held.attachment.token })
-        .detach(held.attachment.surfaceId)
-        .catch(() => {});
-    }
+    const state = this.state;
+    if (state.kind !== 'running') return;
+    await Promise.all(
+      [...this.windows.values()].flatMap(({ attachment }) =>
+        attachment
+          ? [
+              fetch(`${state.url}/surfaces/${attachment.surfaceId}`, {
+                method: 'DELETE',
+                headers: { authorization: `Bearer ${attachment.token}` },
+                signal: AbortSignal.timeout(CALL_MS),
+              }).catch(() => null),
+            ]
+          : [],
+      ),
+    );
   }
 }

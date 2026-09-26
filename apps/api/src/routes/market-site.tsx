@@ -10,8 +10,7 @@ import {
   entryAt,
   entryHref,
   entryInformation,
-  factLabel,
-  factValue,
+  factLines,
   filtersAt,
   kindLabel,
   recommendsOf,
@@ -355,11 +354,12 @@ function entryMarkdown(
     out.push('## About', '', text.replace(/^#\s[^\n]*\n+/, '').trim(), '');
   }
   if ('facts' in entry) {
+    const lines = factLines(entry);
     out.push('## Access and requirements', '');
     out.push(
-      ...(entry.facts.length === 0
+      ...(lines.length === 0
         ? ['This package uses only its own folder.']
-        : entry.facts.map((f) => `- ${factLabel(f)}: ${factValue(f)}`)),
+        : lines.map((line) => `- ${line}`)),
       '',
     );
   }

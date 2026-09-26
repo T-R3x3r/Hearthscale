@@ -110,7 +110,10 @@ function useMasked(
 export function remixGlyph(store: IconStore, role: string, name: string, defaultSize = 16) {
   const d = REMIX[name];
   if (!d) throw new Error(`remix-paths.ts holds no "${name}"`);
-  return function Glyph({ size = defaultSize, style, className }: GlyphProps) {
+  const image = `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="${d}"/></svg>`,
+  )}`;
+  function Glyph({ size = defaultSize, style, className }: GlyphProps) {
     const alt = useMasked(store, role, size, style, className);
     if (alt) return alt;
     return (
@@ -124,8 +127,15 @@ export function remixGlyph(store: IconStore, role: string, name: string, default
         <path d={d} fill="currentColor" />
       </svg>
     );
-  };
+  }
+  /** The picture a mask of the glyph reads: the drop-in set's, else the
+   *  Remix path. */
+  Glyph.useImage = (): string => store.use()?.[role] ?? image;
+  return Glyph;
 }
+
+/** A glyph of either vocabulary, as `GoldGlyph` draws it. */
+export type RemixGlyph = ReturnType<typeof remixGlyph>;
 
 const remix = (role: string, name: string, defaultSize?: number) =>
   remixGlyph(shell, role, name, defaultSize);
@@ -194,6 +204,8 @@ export const PanelClosedGlyph = glyph(
 export const PanelOpenGlyph = glyph('panel-open', 'M3 3.5h14v13H3v-13Zm1.7 1.7v9.6h7.1V5.2H4.7Z');
 /** Community marketplace. @category Icons */
 export const MarketGlyph = remix('market', 'apps-fill');
+/** Every one of a kind, such as every provider on the model picker's rail. @category Icons */
+export const AppsGlyph = remix('apps', 'apps-2-line');
 /** File-tree folder. @category Icons */
 export const FolderGlyph = remix('folder', 'folder-line');
 /** A machine's graphics device. @category Icons */
@@ -225,7 +237,6 @@ export const ScanGlyph = remix('scan', 'verified-badge-line');
 /** Composer send. @category Icons */
 export const SendGlyph = remix('send', 'arrow-up-line');
 /** Regenerate a turn. @category Icons */
-export const RetryGlyph = remix('retry', 'restart-line');
 /** Edit a message. @category Icons */
 export const EditGlyph = remix('edit', 'edit-fill');
 /** Composer attach. @category Icons */
@@ -302,9 +313,7 @@ export const LevelBypassGlyph = remix('level-bypass', 'error-warning-fill');
 export const IntegrationsGlyph = remix('integrations', 'puzzle-fill');
 /** Skills settings. @category Icons */
 export const SkillsGlyph = remix('skills', 'receipt-fill');
-/** An update ready to download. @category Icons */
-export const UpdateGlyph = remix('update', 'download-2-fill');
-/** Take a catalogue entry onto this machine. @category Icons */
+/** Take a catalogue entry onto this machine, or an update. @category Icons */
 export const DownloadGlyph = remix('download', 'download-2-line');
 /** Remix `heart-line`. */
 export const HeartGlyph = remix('heart', 'heart-line');
@@ -324,6 +333,9 @@ export const TranslateGlyph = remix('translate', 'translate-2');
 export const LinkGlyph = remix('link', 'link');
 /** An email address, or a message sent to one. @category Icons */
 export const MailGlyph = remix('mail', 'mail-line');
+/** A restart: an update installed, a reply regenerated, a step tried
+ *  again. @category Icons */
+export const RestartGlyph = remix('restart', 'restart-line');
 const PROGRESS = [
   remix('progress-1', 'progress-1-fill'),
   remix('progress-2', 'progress-2-fill'),
@@ -334,19 +346,11 @@ const PROGRESS = [
   remix('progress-7', 'progress-7-fill'),
   remix('progress-8', 'progress-8-fill'),
 ];
-/** A download under way, as a ring filled in eighths, 1 to 8. @category Icons */
-export function ProgressGlyph({ eighth, size, style, className }: GlyphProps & { eighth: number }) {
-  const Glyph = PROGRESS[Math.min(8, Math.max(1, Math.round(eighth))) - 1]!;
-  return (
-    <Glyph
-      {...(className && { className })}
-      {...(size !== undefined && { size })}
-      {...(style && { style })}
-    />
-  );
+/** A download under way, as a ring filled in eighths: the frame for
+ *  `eighth`, 1 to 8. @category Icons */
+export function progressGlyph(eighth: number): RemixGlyph {
+  return PROGRESS[Math.min(8, Math.max(1, Math.round(eighth))) - 1]!;
 }
-/** Restart to install a downloaded update. @category Icons */
-export const RestartGlyph = remix('restart', 'refresh-fill');
 /** Hearthscale Server's window. @category Icons */
 export const ServerGlyph = remix('server', 'cpu-line');
 export const PowerGlyph = remix('power', 'shut-down-line');

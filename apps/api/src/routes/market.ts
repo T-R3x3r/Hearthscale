@@ -253,8 +253,8 @@ marketRouter.get('/market/:id/versions', async (req, res) => {
 
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
-/** Writes a connector row as the seed holds one, from the named fields of
- *  the body; the row's own `featured` flag stays. */
+/** Writes an http connector row from the named fields of the body; the
+ *  row's own `featured` flag stays. */
 marketRouter.put('/admin/market/connector', requireAdmin, async (req, res) => {
   const db = getDb()!;
   const given = req.body as MarketConnectorEntry;
@@ -291,7 +291,6 @@ marketRouter.put('/admin/market/connector', requireAdmin, async (req, res) => {
     publishedAt: given.publishedAt ?? now,
     updatedAt: now,
     ...(existing?.featured && { featured: true }),
-    ...(given.recommendedAtFirstRun && { recommendedAtFirstRun: true }),
   };
   await db
     .insert(marketEntry)
@@ -325,28 +324,6 @@ marketRouter.put('/admin/market/:id/featured', requireAdmin, async (req, res) =>
       ...(entry && { entry: featured ? { ...entry, featured: true } : omitFeatured(entry) }),
       updatedAt: new Date(),
     })
-    .where(eq(marketEntry.id, id));
-  return res.json({ ok: true });
-});
-
-/** Marks an entry as one the onboarding offers on a first run, or not. */
-marketRouter.put('/admin/market/:id/first-run', requireAdmin, async (req, res) => {
-  const db = getDb()!;
-  const id = String(req.params.id);
-  const on = (req.body as { on?: unknown })?.on;
-  if (typeof on !== 'boolean') {
-    return res.status(400).json({ ok: false, error: '"on" must be a boolean' });
-  }
-  const [row] = await db
-    .select({ entry: marketEntry.entry })
-    .from(marketEntry)
-    .where(eq(marketEntry.id, id))
-    .limit(1);
-  if (!row?.entry) return res.status(404).json({ ok: false, error: 'No such entry' });
-  const { recommendedAtFirstRun: _held, ...rest } = row.entry as Record<string, unknown>;
-  await db
-    .update(marketEntry)
-    .set({ entry: on ? { ...rest, recommendedAtFirstRun: true } : rest, updatedAt: new Date() })
     .where(eq(marketEntry.id, id));
   return res.json({ ok: true });
 });

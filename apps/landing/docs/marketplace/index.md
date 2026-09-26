@@ -22,7 +22,7 @@ Filter apps and plugins by category, or search names and descriptions. Sort by n
 
 A listing shows its publisher, version, screenshots and README. **Free**, **Optional payment** or **Paid** describes its payment requirements; check the README for details.
 
-For an app or plugin, read **Access and requirements** before installing. These permissions come from the manifest. Hearthscale checks that the downloaded package declares the same access.
+For an app or plugin, read **Access and requirements** before installing. It says what the package may do, such as "Reads files" or "Can browse as you", in the same words as the app's settings page. This access comes from the manifest, and Hearthscale checks that the downloaded package declares the same access.
 
 The listing also identifies its repository and licence. Apps, plugins and themes download from their publisher's GitHub releases.
 
@@ -30,15 +30,15 @@ The listing also identifies its repository and licence. Apps, plugins and themes
 
 Choose **Install** in Hearthscale. On the website, choose **Open in Hearthscale** first.
 
-Hearthscale downloads and checks the package before installing it. A Marketplace app is enabled as part of installation. Apps with a main view appear in the sidebar; plugins provide tools without adding a main view.
+For an app or plugin, Hearthscale asks first: the confirmation lists what the package may do, and choosing **Install** there installs and enables it. Hearthscale downloads and checks the package before installing it. Apps with a main view appear in the sidebar; plugins provide tools without adding a main view.
 
 A connector may need you to sign in before it can be used. For a theme, choose **Apply** to use the appearance settings it provides. Installed themes also appear in **Settings → Appearance**.
 
-A package that recommends other extensions asks before it installs: one switch per recommendation, on by default. An extension you already have is reused, and a recommended connector is attached to the new app.
+For a package that recommends other extensions, the same confirmation has one switch per recommendation, on by default, with what each one may do. An extension you already have is reused, and a recommended connector is attached to the new app.
 
-An agent may suggest a listed extension it could use: a chip appears in the conversation, never a card. Accepting it installs the extension and shows its enable card, so you see what it may do before it runs. On a first run, Hearthscale offers the extensions the catalogue marks for it.
+An agent may suggest a listed extension it could use: a chip appears in the conversation, never a card. Accepting it installs the extension and shows its enable card, so you see what it may do before it runs.
 
-An internet connection is required to install. You can browse the bundled catalogue on a first run without a connection.
+An internet connection is required to browse and to install. Offline, Marketplace shows the catalogue it last fetched, or asks you to connect if it has never fetched one.
 
 ## Get updates {#updates}
 

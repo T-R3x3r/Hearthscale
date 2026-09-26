@@ -4,20 +4,28 @@
  * renderer never imports `electron-updater`; it sees `UpdateState` and the
  * `hs:update:*` channels.
  *
- * Nothing downloads or installs on its own: `autoDownload` and
- * `autoInstallOnAppQuit` are off, and every action is a press. The one
- * automatic call is the check, and the toggle stops it.
+ * The check runs 15 s after start and every six hours, and the General
+ * toggle stops it. A version it finds downloads on a press, or on its own
+ * once no turn runs and the machine has been idle for ten minutes while
+ * the automatic check is on. A finished download installs at the person's
+ * quit, silently and without starting the app again, or at once through
+ * the restart sheet; one a past session left behind installs at the next
+ * start, before the window opens. `autoDownload` and `autoInstallOnAppQuit`
+ * stay off, so every download and install is one of these.
  */
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { app, ipcMain, type BrowserWindow } from 'electron';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { app, ipcMain, powerMonitor, type BrowserWindow } from 'electron';
+import type { UpdateInfo } from 'electron-updater';
 
 // `electron-updater` is CommonJS, stays outside the main bundle, and
 // publishes `autoUpdater` as a lazy `Object.defineProperty` getter that
 // Node's CommonJS export detection cannot see, so an ESM named import of
 // it fails to link.
-const { autoUpdater } = createRequire(import.meta.url)(
+const { autoUpdater, CancellationToken } = createRequire(import.meta.url)(
   'electron-updater',
 ) as typeof import('electron-updater');
 
@@ -41,8 +49,12 @@ export interface UpdateState {
   checkedAt: string | null;
   /** The human error text, or the reason updates are off. */
   message: string | null;
+  /** The release notes the feed carries for the version on offer, as the
+   *  updater reports them: the HTML of a GitHub release's body, or the
+   *  text of `latest.yml`'s field on a generic feed; null for none. */
+  notes: string | null;
   /** Turns still running while the install drains, or null when no drain
-   *  is in progress. Pushed as the drain proceeds. */
+   *  is in progress or its count is not known yet. Pushed as it falls. */
   draining: number | null;
   /** Whether the automatic check runs, as `<shared>/updates.json` holds
    *  it. The General page's toggle draws from here. */
@@ -62,6 +74,17 @@ const NO_UPDATER_REASON = 'This copy cannot update itself. Run the file as it wa
 const CHECK_DELAY_MS = 15_000;
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 
+/** How long the machine has been idle, in seconds, before a found version
+ *  downloads on its own. */
+const IDLE_S = 600;
+
+/** How often the idle download looks at the machine. */
+const IDLE_POLL_MS = 60_000;
+
+/** How long the start waits for the check and for the cache's answer
+ *  before it opens the window as usual. */
+const START_CHECK_MS = 10_000;
+
 /** Where `tools/release/mock-update-server.mjs` serves a release tree, so
  *  the whole flow can be driven without cutting a public release. */
 const MOCK_FEED_URL = 'http://127.0.0.1:7284';
@@ -75,6 +98,7 @@ function initial(currentVersion: string, packaged: boolean, auto: boolean): Upda
     percent: null,
     checkedAt: null,
     message: packaged ? null : DISABLED_REASON,
+    notes: null,
     draining: null,
     auto,
   };
@@ -99,10 +123,24 @@ function onCheckFailure(state: UpdateState, message: string): UpdateState {
     : { ...state, status: 'error', message };
 }
 
-function onUpdateAvailable(state: UpdateState, version: string): UpdateState {
+function onUpdateAvailable(state: UpdateState, version: string, notes: string | null): UpdateState {
   return version === state.downloadedVersion
-    ? { ...state, status: 'downloaded', availableVersion: version, percent: 100, message: null }
-    : { ...state, status: 'available', availableVersion: version, percent: null, message: null };
+    ? {
+        ...state,
+        status: 'downloaded',
+        availableVersion: version,
+        percent: 100,
+        message: null,
+        notes,
+      }
+    : {
+        ...state,
+        status: 'available',
+        availableVersion: version,
+        percent: null,
+        message: null,
+        notes,
+      };
 }
 
 function onNoUpdate(state: UpdateState): UpdateState {
@@ -119,7 +157,11 @@ function onDownloadProgress(state: UpdateState, percent: number): UpdateState {
   return { ...state, status: 'downloading', percent };
 }
 
-function onDownloadComplete(state: UpdateState, version: string): UpdateState {
+function onDownloadComplete(
+  state: UpdateState,
+  version: string,
+  notes: string | null,
+): UpdateState {
   return {
     ...state,
     status: 'downloaded',
@@ -127,6 +169,7 @@ function onDownloadComplete(state: UpdateState, version: string): UpdateState {
     availableVersion: version,
     percent: 100,
     message: null,
+    notes,
   };
 }
 
@@ -136,7 +179,7 @@ function onDownloadFailure(state: UpdateState, message: string): UpdateState {
     : { ...state, status: 'error', percent: null, message };
 }
 
-function onInstallStart(state: UpdateState, running: number): UpdateState {
+function onInstallStart(state: UpdateState, running: number | null): UpdateState {
   return { ...state, status: 'installing', draining: running };
 }
 
@@ -152,141 +195,276 @@ function reason(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** The notes a version carries. The list form answers `fullChangelog`,
+ *  which stays off, so a string is the only form the feed sends. */
+function notesOf(info: UpdateInfo): string | null {
+  return typeof info.releaseNotes === 'string' && info.releaseNotes ? info.releaseNotes : null;
+}
+
+/** The package a finished download left in the updater's cache, as the
+ *  `update-info.json` beside it records it: its file name, which carries
+ *  its version, and its sha512; null when no package is there. The cache
+ *  folder is the updater's to resolve, through a method its typings keep
+ *  private. */
+async function pending(): Promise<{ fileName: string; sha512: string } | null> {
+  const helper = await (
+    autoUpdater as unknown as {
+      getOrCreateDownloadHelper(): Promise<{ cacheDirForPendingUpdate: string }>;
+    }
+  ).getOrCreateDownloadHelper();
+  const folder = helper.cacheDirForPendingUpdate;
+  const info = (await readFile(join(folder, 'update-info.json'), 'utf8')
+    .then((text) => JSON.parse(text) as unknown)
+    .catch(() => null)) as { fileName?: unknown; sha512?: unknown } | null;
+  if (typeof info?.fileName !== 'string' || typeof info.sha512 !== 'string') return null;
+  if (!existsSync(join(folder, info.fileName))) return null;
+  return { fileName: info.fileName, sha512: info.sha512 };
+}
+
+/** Hands the machine to the installer of the finished download, silent,
+ *  starting the app again after it when `runAfter` says so. Answers
+ *  whether the installer took over, in which case the updater ends this
+ *  process; a refusal is reported as an `error` while the call runs. */
+function handOver(runAfter: boolean): boolean {
+  let refused = false;
+  const onError = () => {
+    refused = true;
+  };
+  autoUpdater.once('error', onError);
+  autoUpdater.quitAndInstall(true, runAfter);
+  autoUpdater.removeListener('error', onError);
+  return !refused;
+}
+
+/** Whether a version's package is the download the cache holds. */
+async function cached(info: UpdateInfo): Promise<boolean> {
+  const left = await pending();
+  return left !== null && info.files.some((file) => file.sha512 === left.sha512);
+}
+
 export interface UpdateHost {
   /** The window every transition is pushed to. */
   window: BrowserWindow;
-  /** Where machine-wide client preferences live, beside `appearance.json`. */
-  sharedDir: string;
-  /** The turns running now, which the install's first frame names. */
-  running(): Promise<number>;
-  /** The one shutdown path. `after` runs once the drain and the teardown
-   *  are done, and hands the machine to the installer. */
+  /** The turns running now, or null when the platform does not say. */
+  running(): Promise<number | null>;
+  /** The one shutdown path. `onDraining` hears the count of turns still
+   *  running as it falls; `after` runs once the drain and the teardown are
+   *  done, and ends the process: through the installer, or on its own. */
   shutdown(options: { onDraining: (running: number) => void; after: () => void }): Promise<void>;
 }
 
-/** Wires the update state, its IPC and its poller. */
-export async function startUpdates(host: UpdateHost): Promise<void> {
-  const file = join(host.sharedDir, 'updates.json');
-  const stored = await readFile(file, 'utf8')
-    .then((text) => JSON.parse(text) as { auto?: boolean })
-    .catch(() => ({}) as { auto?: boolean });
+export class Updates {
+  private state: UpdateState;
+  private host: UpdateHost | null = null;
+  /** The three actions never interleave: an action that arrives while one
+   *  runs is ignored, and the renderer derives the single available
+   *  action from the status, so it never sends another. */
+  private busy: 'check' | 'download' | 'install' | null = null;
+  private first: NodeJS.Timeout | null = null;
+  private every: NodeJS.Timeout | null = null;
+  private idle: NodeJS.Timeout | null = null;
 
-  let state = initial(app.getVersion(), app.isPackaged, stored.auto !== false);
-  const push = (next: UpdateState): void => {
-    state = next;
-    if (!host.window.isDestroyed()) host.window.webContents.send('hs:update:changed', state);
-  };
+  private constructor(
+    private readonly file: string,
+    auto: boolean,
+  ) {
+    this.state = initial(app.getVersion(), app.isPackaged, auto);
+  }
 
-  // The three actions can never interleave: an action that arrives while
-  // one is running is ignored, and the renderer derives the single
-  // available action from the status, so it never sends another.
-  let busy: 'check' | 'download' | 'install' | null = null;
-
-  let first: NodeJS.Timeout | null = null;
-  let every: NodeJS.Timeout | null = null;
-  const stopPoll = (): void => {
-    if (first) clearTimeout(first);
-    if (every) clearInterval(every);
-    first = null;
-    every = null;
-  };
-  const startPoll = (): void => {
-    stopPoll();
-    if (state.status === 'disabled' || !state.auto) return;
-    first = setTimeout(() => {
-      void check();
-      every = setInterval(() => void check(), CHECK_EVERY_MS);
-    }, CHECK_DELAY_MS);
-  };
-
-  const check = async (): Promise<UpdateState> => {
-    if (state.status === 'disabled' || busy) return state;
-    busy = 'check';
-    push(onCheckStart(state, new Date().toISOString()));
-    try {
-      if (!(await autoUpdater.checkForUpdates())) push(onCheckFailure(state, NO_UPDATER_REASON));
-    } catch (e) {
-      push(onCheckFailure(state, reason(e)));
-    } finally {
-      busy = null;
+  /** Reads the stored preference and sets the updater up. */
+  static async load(sharedDir: string): Promise<Updates> {
+    const file = join(sharedDir, 'updates.json');
+    const stored = await readFile(file, 'utf8')
+      .then((text) => JSON.parse(text) as { auto?: boolean })
+      .catch(() => ({}) as { auto?: boolean });
+    const updates = new Updates(file, stored.auto !== false);
+    if (updates.state.status === 'disabled') return updates;
+    autoUpdater.logger = {
+      info: (message?: unknown) => console.log(`update: ${String(message)}`),
+      warn: (message?: unknown) => console.log(`update: ${String(message)}`),
+      error: (message?: unknown) => console.log(`update: ${String(message)}`),
+    };
+    autoUpdater.autoDownload = false;
+    autoUpdater.autoInstallOnAppQuit = false;
+    if (process.env.HEARTHSCALE_MOCK_UPDATES === '1') {
+      autoUpdater.setFeedURL({ provider: 'generic', url: MOCK_FEED_URL });
     }
-    return state;
-  };
+    // Emitting `error` with no listener would end the process; the failures
+    // themselves are reduced where the action was started, which is the
+    // only place that knows which state to fall back to.
+    autoUpdater.on('error', () => {});
+    return updates;
+  }
 
-  const download = async (): Promise<UpdateState> => {
-    if (state.status !== 'available' || busy) return state;
-    busy = 'download';
-    push(onDownloadStart(state));
+  /**
+   * A download a past session left behind: a logoff, a crash or a power
+   * cut ended it before the quit that installs. The check runs at once;
+   * when it finds the very package the cache holds, the download answers
+   * from the cache and the installer runs, starting the app again once it
+   * is done. Answers whether the install started, in which case nothing
+   * else may start. Offline, or with a newer version on the feed, the
+   * start goes on and the usual flow takes over. The package of the
+   * version running now is the one that installed it, and asks for no
+   * check.
+   */
+  async installLeftBehind(): Promise<boolean> {
+    if (this.state.status === 'disabled') return false;
+    const left = await pending();
+    if (!left || left.fileName.split('-').includes(app.getVersion())) return false;
+    const found = await Promise.race([
+      autoUpdater.checkForUpdates().catch(() => null),
+      sleep(START_CHECK_MS).then(() => null),
+    ]);
+    if (!found?.isUpdateAvailable || !(await cached(found.updateInfo))) return false;
+    const token = new CancellationToken();
+    const deadline = setTimeout(() => token.cancel(), START_CHECK_MS);
+    const answered = await autoUpdater.downloadUpdate(token).then(
+      () => true,
+      () => false,
+    );
+    clearTimeout(deadline);
+    if (!answered) return false;
+    console.log(`update: installing ${found.updateInfo.version}, left by an earlier session`);
+    return handOver(true);
+  }
+
+  /** Wires the IPC, the updater's events and the polls to the window. */
+  attach(host: UpdateHost): void {
+    this.host = host;
+    ipcMain.handle('hs:update:state', () => this.state);
+    ipcMain.handle('hs:update:check', () => this.check());
+    ipcMain.handle('hs:update:download', () => this.download());
+    ipcMain.handle('hs:update:install', () => this.install());
+    ipcMain.handle('hs:update:auto', (_event, on: boolean) => this.setAuto(Boolean(on)));
+    if (this.state.status === 'disabled') return;
+
+    autoUpdater.on('update-available', (info) =>
+      this.push(onUpdateAvailable(this.state, info.version, notesOf(info))),
+    );
+    autoUpdater.on('update-not-available', () => this.push(onNoUpdate(this.state)));
+    autoUpdater.on('update-downloaded', (event) =>
+      this.push(onDownloadComplete(this.state, event.version, notesOf(event))),
+    );
+    // A progress bar must not be a message storm: the renderer hears each
+    // tenth of the download and the end of it, and nothing between.
+    let tenth = -1;
+    autoUpdater.on('download-progress', (info) => {
+      const step = Math.floor(info.percent / 10);
+      if (step === tenth && info.percent < 100) return;
+      tenth = step;
+      this.push(onDownloadProgress(this.state, Math.round(info.percent)));
+    });
+
+    this.startPoll();
+    this.idle = setInterval(() => void this.downloadWhenIdle(), IDLE_POLL_MS);
+  }
+
+  /** The quit's first step: nothing checks or downloads on its own again. */
+  stop(): void {
+    this.stopPoll();
+    if (this.idle) clearInterval(this.idle);
+    this.idle = null;
+  }
+
+  /** The quit's last step: a finished download installs silently, and the
+   *  app does not start again. Answers whether the installer took over,
+   *  in which case the updater ends the process. */
+  installAtQuit(): boolean {
+    return this.state.downloadedVersion !== null && handOver(false);
+  }
+
+  private push(next: UpdateState): void {
+    this.state = next;
+    const window = this.host?.window;
+    if (window && !window.isDestroyed()) window.webContents.send('hs:update:changed', next);
+  }
+
+  private stopPoll(): void {
+    if (this.first) clearTimeout(this.first);
+    if (this.every) clearInterval(this.every);
+    this.first = null;
+    this.every = null;
+  }
+
+  private startPoll(): void {
+    this.stopPoll();
+    if (this.state.status === 'disabled' || !this.state.auto) return;
+    this.first = setTimeout(() => {
+      void this.check();
+      this.every = setInterval(() => void this.check(), CHECK_EVERY_MS);
+    }, CHECK_DELAY_MS);
+  }
+
+  /** Checks the feed; a version whose package the cache already holds is
+   *  taken from the cache at once, with nothing to download. */
+  private async check(): Promise<UpdateState> {
+    if (this.state.status === 'disabled' || this.busy) return this.state;
+    this.busy = 'check';
+    this.push(onCheckStart(this.state, new Date().toISOString()));
+    let found: UpdateInfo | null = null;
+    try {
+      const result = await autoUpdater.checkForUpdates();
+      if (!result) this.push(onCheckFailure(this.state, NO_UPDATER_REASON));
+      else if (result.isUpdateAvailable) found = result.updateInfo;
+    } catch (e) {
+      this.push(onCheckFailure(this.state, reason(e)));
+    } finally {
+      this.busy = null;
+    }
+    if (found && this.state.status === 'available' && (await cached(found))) {
+      return this.download();
+    }
+    return this.state;
+  }
+
+  private async download(): Promise<UpdateState> {
+    if (this.state.status !== 'available' || this.busy) return this.state;
+    this.busy = 'download';
+    this.push(onDownloadStart(this.state));
     try {
       await autoUpdater.downloadUpdate();
     } catch (e) {
-      push(onDownloadFailure(state, reason(e)));
+      this.push(onDownloadFailure(this.state, reason(e)));
     } finally {
-      busy = null;
+      this.busy = null;
     }
-    return state;
-  };
-
-  const install = async (): Promise<UpdateState> => {
-    if (state.status !== 'downloaded' || busy) return state;
-    busy = 'install';
-    push(onInstallStart(state, await host.running()));
-    try {
-      await host.shutdown({
-        onDraining: (running) => push(onDrainProgress(state, running)),
-        // The installer replaces the tree this process runs from, so it
-        // starts only once every part of the process is down.
-        after: () => autoUpdater.quitAndInstall(true, true),
-      });
-    } catch (e) {
-      busy = null;
-      push(onInstallFailure(state, reason(e)));
-    }
-    return state;
-  };
-
-  const setAuto = async (on: boolean): Promise<UpdateState> => {
-    push({ ...state, auto: on });
-    await writeFile(file, `${JSON.stringify({ auto: on }, null, 2)}\n`);
-    startPoll();
-    return state;
-  };
-
-  ipcMain.handle('hs:update:state', () => state);
-  ipcMain.handle('hs:update:check', () => check());
-  ipcMain.handle('hs:update:download', () => download());
-  ipcMain.handle('hs:update:install', () => install());
-  ipcMain.handle('hs:update:auto', (_event, on: boolean) => setAuto(Boolean(on)));
-
-  if (state.status === 'disabled') return;
-
-  autoUpdater.logger = {
-    info: (message?: unknown) => console.log(`update: ${String(message)}`),
-    warn: (message?: unknown) => console.log(`update: ${String(message)}`),
-    error: (message?: unknown) => console.log(`update: ${String(message)}`),
-  };
-  autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = false;
-  if (process.env.HEARTHSCALE_MOCK_UPDATES === '1') {
-    autoUpdater.setFeedURL({ provider: 'generic', url: MOCK_FEED_URL });
+    return this.state;
   }
 
-  // Emitting `error` with no listener would end the process; the failures
-  // themselves are reduced where the action was started, which is the only
-  // place that knows which state to fall back to.
-  autoUpdater.on('error', () => {});
-  autoUpdater.on('update-available', (info) => push(onUpdateAvailable(state, info.version)));
-  autoUpdater.on('update-not-available', () => push(onNoUpdate(state)));
-  autoUpdater.on('update-downloaded', (event) => push(onDownloadComplete(state, event.version)));
-  // A progress bar must not be a message storm: the renderer hears each
-  // tenth of the download and the end of it, and nothing between.
-  let tenth = -1;
-  autoUpdater.on('download-progress', (info) => {
-    const step = Math.floor(info.percent / 10);
-    if (step === tenth && info.percent < 100) return;
-    tenth = step;
-    push(onDownloadProgress(state, Math.round(info.percent)));
-  });
+  /** The background download: a found version downloads once no turn
+   *  runs and the machine has been idle long enough. */
+  private async downloadWhenIdle(): Promise<void> {
+    if (this.state.status !== 'available' || !this.state.auto || this.busy) return;
+    if (powerMonitor.getSystemIdleTime() < IDLE_S) return;
+    if ((await this.host?.running()) !== 0) return;
+    await this.download();
+  }
 
-  startPoll();
+  private async install(): Promise<UpdateState> {
+    const host = this.host;
+    if (!host || this.state.status !== 'downloaded' || this.busy) return this.state;
+    this.busy = 'install';
+    this.push(onInstallStart(this.state, await host.running()));
+    try {
+      await host.shutdown({
+        onDraining: (running) => this.push(onDrainProgress(this.state, running)),
+        // The installer replaces the tree this process runs from, so it
+        // starts only once every part of the process is down.
+        after: () => {
+          if (!handOver(true)) app.exit(0);
+        },
+      });
+    } catch (e) {
+      this.busy = null;
+      this.push(onInstallFailure(this.state, reason(e)));
+    }
+    return this.state;
+  }
+
+  private async setAuto(on: boolean): Promise<UpdateState> {
+    this.push({ ...this.state, auto: on });
+    await writeFile(this.file, `${JSON.stringify({ auto: on }, null, 2)}\n`);
+    this.startPoll();
+    return this.state;
+  }
 }

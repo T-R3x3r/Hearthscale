@@ -3,15 +3,22 @@
  * root and its format, the lock, the local log, the keychain and the
  * bootstrap token, the stores, the fence probe, the recovery of open
  * turns, the model registry, the app catalogue, the listener, the
- * discovery file, and last the turns the log held open. Close: nothing
- * new starts, running turns drain under a bound, then everything is torn
- * down in a fixed order and the discovery file and the lock go. A boot
- * that fails tears down what already started.
+ * discovery file, and last the turns the log held open. Close, inside the
+ * bound `SHUTDOWN_MS` sets: nothing new starts, running turns drain, then
+ * everything is torn down in a fixed order and the discovery file and the
+ * lock go; each step is bounded and logged, and runs whatever the step
+ * before it did. A boot that fails tears down what already started.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { IROH_ALPN, MANIFEST_API, PLATFORM_API, type ReviewRecord } from '@hearthscale/contract';
+import {
+  IROH_ALPN,
+  MANIFEST_API,
+  PLATFORM_API,
+  SHUTDOWN_MS,
+  type ReviewRecord,
+} from '@hearthscale/contract';
 import { AppCatalogue } from '../apps/catalogue.ts';
 import { channelHandlers } from '../apps/channel.ts';
 import { HostSupervisor } from '../apps/hosts.ts';
@@ -57,7 +64,6 @@ import {
   hostScriptPath,
   connectorHostPath,
   mcpAppsSdkPath,
-  seedRegistryPath,
   inferenceDataRoot,
   irohWorkerPath,
   protectedDataRootEntries,
@@ -65,8 +71,21 @@ import {
 } from './paths.ts';
 import { appsSecrets, checkKeychain, platformSecrets, platformService } from './secrets.ts';
 
-/** How long the close waits for running turns. */
-const DRAIN_MS = 30_000;
+/** The share of the close bound the steps after the drain keep. */
+const TEARDOWN_MS = 5_000;
+
+/** The part of the close bound left for the process to end once every
+ *  step has run. */
+const EXIT_MS = 1_000;
+
+/** How long one teardown step may take before the next one runs. */
+const STEP_MS = 2_000;
+
+/** One step of a teardown: what it closes, and how. */
+interface Stop {
+  name: string;
+  stop(): Promise<void> | void;
+}
 
 export interface DaemonOptions {
   dataRoot: string;
@@ -92,9 +111,35 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
   const lock = acquireDataRootLock(join(dataRoot, 'hearthp.lock'), await describeHolder(dataRoot));
   const log = new LocalLog(join(dataRoot, 'logs'));
   const instanceId = randomUUID();
-  const started: (() => Promise<void> | void)[] = [];
-  const teardown = async () => {
-    for (const step of started.reverse()) await step();
+  /** Runs one step under its bound and logs how it ended. A step that
+   *  fails or overruns never stops the caller from running the next. */
+  const step = async ({ name, stop }: Stop, bound: number): Promise<void> => {
+    let timer: NodeJS.Timeout | undefined;
+    const outcome = await Promise.race([
+      Promise.resolve()
+        .then(stop)
+        .then(
+          () => ({ closed: true as const }),
+          (error: unknown) => ({ failed: error instanceof Error ? error.message : String(error) }),
+        ),
+      new Promise<{ overran: true }>((resolve) => {
+        timer = setTimeout(() => resolve({ overran: true }), bound);
+      }),
+    ]);
+    clearTimeout(timer);
+    if ('closed' in outcome) await log.write('boot', 'info', `closed ${name}`);
+    else if ('failed' in outcome) await log.write('boot', 'error', `${name}: ${outcome.failed}`);
+    else await log.write('boot', 'warn', `${name} did not close within ${bound} ms`);
+  };
+  /** The time a step may take: its own bound, cut to what is left before
+   *  the deadline. */
+  const boundBy = (deadline: number): number =>
+    Math.min(STEP_MS, Math.max(0, deadline - Date.now()));
+  /** What boot started, each with the step that closes it again. */
+  const started: Stop[] = [];
+  /** Closes what boot started, the last first, each step bounded. */
+  const teardown = async (deadline: number): Promise<void> => {
+    for (const entry of [...started].reverse()) await step(entry, boundBy(deadline));
   };
   try {
     const secrets = platformSecrets(dataRoot);
@@ -111,7 +156,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       await authority.append({ kind: 'core' }, { type: 'token.minted', kind: 'bootstrap' });
     }
     const terminals = new Terminals();
-    started.push(() => terminals.closeAll());
     const attachments = new Attachments(
       (attachment, reason) => {
         terminals.closeFor(attachment.id);
@@ -142,12 +186,12 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       join(dataRoot, 'index.db'),
       join(dataRoot, 'seq'),
     );
-    started.push(() => store.close());
+    started.push({ name: 'the session store', stop: () => store.close() });
     await store.init();
     const budgets = new Budgets(store);
     store.reservedOf = (id) => budgets.reservedOf(id);
     const assets = new AssetStore(dataRoot);
-    started.push(() => assets.close());
+    started.push({ name: 'the asset store', stop: () => assets.close() });
     await assets.init();
     const recovered = await recoverOpenTurns(store);
     for (const id of recovered.interrupted) {
@@ -156,7 +200,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     // A transcript nobody reads leaves memory; one with a running turn stays.
     const eviction = setInterval(() => store.evictIdle(new Set(turns.running())), 30_000);
     eviction.unref();
-    started.push(() => clearInterval(eviction));
+    started.push({ name: 'the transcript eviction', stop: () => clearInterval(eviction) });
 
     let port = 0;
     const fence = new Fence({
@@ -168,7 +212,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       daemonPort: () => port,
       log,
     });
-    started.push(() => fence.close());
+    started.push({ name: 'the fence', stop: () => fence.close() });
     const provider = new ProcessProvider({ fence, hostPath: hostScriptPath(), log });
     const relay = new Relay(log);
 
@@ -199,7 +243,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       },
       emit: (event) => bus.emit(event),
     });
-    started.push(() => models.close());
+    started.push({ name: 'the model registry', stop: () => models.close() });
     await models.init();
     const jobs = new Jobs({ models, assets, emit: (event) => bus.emit(event) });
     const account = new AccountClient({ secrets, irohSecret, authority, log });
@@ -247,7 +291,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       log,
       handlers: (running) => channel(running),
     });
-    started.push(() => hosts.stopAll('shutdown'));
+    started.push({ name: 'the app hosts', stop: () => hosts.stopAll('shutdown') });
     await apps.init();
     const readers = new Readers({
       catalogue: apps,
@@ -286,10 +330,9 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       emit: (event) => bus.emit(event),
       registryChanged: (config) => market.connectorChanged(config),
     });
-    started.push(() => connectors.closeAll());
+    started.push({ name: 'the connectors', stop: () => connectors.closeAll() });
     const market: Market = new Market({
       dataRoot,
-      seedFile: seedRegistryPath(),
       api: MANIFEST_API,
       devLinked: (id) => apps.isDev(id),
       installedVersion: (id) => apps.record(id)?.manifest.version ?? null,
@@ -302,7 +345,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       log: (message) => void log.write('market', 'info', message),
       emit: (event) => bus.emit(event),
     });
-    started.push(() => market.close());
+    started.push({ name: 'the market', stop: () => market.close() });
     await market.init();
     const capabilities = new Capabilities({
       catalogue: apps,
@@ -389,8 +432,9 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
         .map((r) => r.id)
         .join(',');
     let enabled = enabledSet();
-    started.push(
-      bus.subscribe((event) => {
+    started.push({
+      name: 'the event handlers',
+      stop: bus.subscribe((event) => {
         if (event.type === 'grant.changed') void hosts.mountsChanged();
         if (event.type === 'app.changed') {
           void hosts.ensureServices();
@@ -417,24 +461,37 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
           }
         }
       }),
-    );
+    });
 
     let closing: Promise<void> | null = null;
     const runClose = async (): Promise<void> => {
+      const deadline = Date.now() + SHUTDOWN_MS - EXIT_MS;
       await log.write('boot', 'info', 'closing');
       // Phase 1: nothing new starts. Phase 2: the running turns finish
-      // under the bound. Phase 3: what the bound cut is aborted and awaited
-      // until it has stopped writing, then the teardown in reverse order
-      // of start.
+      // under the drain's share of the bound. Phase 3: what the drain cut
+      // is aborted and awaited, with the rest of the bound, until it has
+      // stopped writing; the person's shells end before the process does;
+      // then the teardown runs in reverse order of start. Every step runs,
+      // whatever the one before it did.
       turns.stopAccepting();
-      const stillRunning = await turns.drain(DRAIN_MS);
+      const stillRunning = await turns.drain(SHUTDOWN_MS - TEARDOWN_MS);
       if (stillRunning > 0)
         await log.write('boot', 'warn', `${stillRunning} turns were cut by the drain`);
-      await turns.closeAll();
-      attachments.endAll('restart');
-      await removeDiscovery(dataRoot);
-      await teardown();
-      lock.release();
+      await step(
+        { name: 'the running turns', stop: () => turns.closeAll() },
+        Math.max(0, deadline - Date.now()),
+      );
+      await step({ name: 'the terminals', stop: () => terminals.closeAll() }, boundBy(deadline));
+      await step(
+        { name: 'the attachments', stop: () => attachments.endAll('restart') },
+        boundBy(deadline),
+      );
+      await step(
+        { name: 'the discovery file', stop: () => removeDiscovery(dataRoot) },
+        boundBy(deadline),
+      );
+      await teardown(deadline);
+      await step({ name: 'the data root lock', stop: () => lock.release() }, boundBy(deadline));
     };
     const close = () => (closing ??= runClose());
 
@@ -478,7 +535,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       denyRead,
       shutdown: () => void close().then(() => process.exit(0)),
     });
-    started.push(() => server.close());
+    started.push({ name: 'the listener', stop: () => server.close() });
     port = server.port;
     // The probe needs the listener, because a fenced run must fail to
     // reach the daemon's port.
@@ -502,7 +559,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     await connectors.init();
     return { dataRoot, port: server.port, instanceId, close };
   } catch (error) {
-    await teardown();
+    await teardown(Date.now() + SHUTDOWN_MS - EXIT_MS);
     lock.release();
     throw error;
   }

@@ -3,7 +3,7 @@ import type { AppEnvironment, AppRecord } from '@hearthscale/contract';
 import { Button, InfoRow, SettingsSection, ToggleRow } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents } from '../../../events.ts';
-import { useUpdates } from '../../updates.tsx';
+import { drainWords, useUpdates } from '../../updates.tsx';
 
 /** The apps whose backend runs from boot with no window, and their hosts. */
 function useServices(): { app: AppRecord; environment: AppEnvironment | null }[] {
@@ -87,7 +87,6 @@ export function GeneralPage() {
   };
   const updates = useUpdates();
   const state = updates.state;
-  const draining = state?.draining ?? 0;
   // The version row's second line is always data: what the last check
   // found, or when it ran.
   const trouble =
@@ -161,11 +160,7 @@ export function GeneralPage() {
             />
           )}
           {state.status === 'installing' && (
-            <InfoRow
-              id="installing"
-              title={`Finishing ${draining} turn${draining === 1 ? '' : 's'}…`}
-              value={null}
-            />
+            <InfoRow id="installing" title={drainWords(state.draining)} value={null} />
           )}
           <ToggleRow
             id="updates"

@@ -82,6 +82,14 @@
     #4279bd 72%,
     #386194 100%
   );
+  --accent-conic: conic-gradient(
+    from 30deg,
+    #125eba,
+    #0f74f0,
+    #4893ef,
+    #92bbec,
+    #d6e2ef
+  );
   --accent-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),
     0 2px 8px rgba(31, 111, 209, 0.35);

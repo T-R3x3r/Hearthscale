@@ -1,10 +1,13 @@
 /**
- * The Server app, which holds `hearthd`. At boot the client probes the
- * engine's loopback port: an engine that answers is attached to and owned
- * by nobody, a port that answers as anything else is a named error and
- * never a launch, and a silent port gets the installed Server executable
- * started hidden and supervised here. The client never spawns `hearthd`
- * itself.
+ * The Server app, which holds `hearthd`, supervised as one state that
+ * every listener hears on each change. The client probes the engine's
+ * loopback port from its first moment and keeps probing: an engine that
+ * answers is attached to, owned by nobody, and watched, and when it goes
+ * silent with "Start Server automatically" on the client starts its own;
+ * a port that answers as anything else is a conflict, probed again on the
+ * back-off schedule; a silent port gets the installed Server executable
+ * started hidden, owned through its stdin pipe and supervised here. The
+ * client never spawns `hearthd` itself.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -12,36 +15,63 @@ import { join } from 'node:path';
 import { LOOPBACK_PORT } from '@hearthscale/contract';
 import { inferenceDataRoot } from './data-root.ts';
 import { readInferenceToken } from './inference-token.ts';
+import { LEADS_GROUP, killTree } from './kill-tree.ts';
 
 const ENGINE_URL = `http://127.0.0.1:${LOOPBACK_PORT}`;
 
-/** How long the boot probe waits for the port to answer. */
+/** How long one probe waits for the port to answer. */
 const PROBE_MS = 2000;
 
+/** How often the port is probed while an engine is on its way. */
+const STARTING_MS = 1000;
+
+/** How often the port is probed otherwise. */
+const WATCH_MS = 5000;
+
 /** The wait before each restart; its length is the cap on how many
- *  restarts one window allows. */
+ *  restarts one window allows. A conflict is probed again after the same
+ *  waits, then after the last one for as long as it lasts. */
 const BACKOFF_MS = [1000, 2000, 4000, 8000, 16000];
 
 /** The window the restart cap counts over. */
 const CAP_WINDOW_MS = 600_000;
 
-/** How long the owned child has to shut down before it is killed. */
+/** How long a Server that handed its start to another running Server
+ *  gives that one's engine to answer before launching again. */
+const HANDOFF_MS = 60_000;
+
+/** How long the owned Server has to stop once its pipe closes. */
 const QUIT_MS = 5000;
 
 const PORT_CONFLICT = `port ${LOOPBACK_PORT} is held by another program`;
 
-/** What supervision has to say on the Providers page's This device row,
- *  beside what the engine itself reports. */
-export interface ServerAppStatus {
-  /** The port answers as a program that is not `hearthd`. */
-  conflict: string | null;
-  /** The restart cap stopped supervision, and what the child last did. */
-  stopped: { exitCode: number | null; lastLine: string } | null;
+/** How the owned Server last ended, which a stopped state names. */
+interface ServerExit {
+  code: number | null;
+  lastLine: string;
 }
+
+/**
+ * The Server app as supervision sees it. `starting`: no engine answers
+ * yet, and one is on its way. `running`: the engine of the Server this
+ * client started answers. `attached`: an engine another program started
+ * answers. `conflict`: the port answers as another program. `stopped`: no
+ * engine runs and none is on its way; `exit` says how the owned Server
+ * ended when supervision gave up on it, and is null when the person keeps
+ * the engine from starting on its own.
+ */
+export type ServerAppState =
+  | { kind: 'starting' }
+  | { kind: 'running' }
+  | { kind: 'attached' }
+  | { kind: 'conflict'; reason: string }
+  | { kind: 'stopped'; exit: ServerExit | null };
+
+type Probe = 'hearthd' | 'other' | 'silent';
 
 /** Whether the engine's port answers as `hearthd`, as something else, or
  *  not at all. */
-async function probe(): Promise<'hearthd' | 'other' | 'silent'> {
+async function probe(): Promise<Probe> {
   // The daemon mints the install's token on its first start, so a machine
   // that has none has never run one, and whatever holds the port is
   // another program.
@@ -63,7 +93,7 @@ async function probe(): Promise<'hearthd' | 'other' | 'silent'> {
   return typeof health?.version === 'string' ? 'hearthd' : 'other';
 }
 
-/** The last line `hearthd` wrote, which a stopped row names. */
+/** The last line `hearthd` wrote, which a stopped state names. */
 async function lastLogLine(): Promise<string> {
   const log = await readFile(join(inferenceDataRoot(), 'logs', 'hearthd.log'), 'utf8').catch(
     () => '',
@@ -73,12 +103,26 @@ async function lastLogLine(): Promise<string> {
 }
 
 export class ServerApp {
+  private state: ServerAppState = { kind: 'starting' };
+  private readonly listeners = new Set<(state: ServerAppState) => void>();
   private child: ChildProcess | null = null;
+  /** Whether the owned Server's engine was asked to start and has not
+   *  answered since. */
+  private wanted = false;
   /** When each restart of this window happened. */
   private restarts: number[] = [];
-  private conflict: string | null = null;
-  private stopped: ServerAppStatus['stopped'] = null;
-  private backoff: NodeJS.Timeout | null = null;
+  /** No relaunch happens before this moment: the back-off after a crash. */
+  private relaunchAt = 0;
+  /** How the owned Server ended when supervision gave up on it. */
+  private exit: ServerExit | null = null;
+  /** The probes of the conflict so far, which pick the next wait. */
+  private conflicts = 0;
+  /** Whether a probe has answered yet. */
+  private seen = false;
+  private timer: NodeJS.Timeout | null = null;
+  private probing = false;
+  /** A probe was asked for while one was in flight. */
+  private again = false;
   private quitting = false;
   private automatic = true;
 
@@ -87,6 +131,7 @@ export class ServerApp {
     private readonly preferencesFile: string,
   ) {}
 
+  /** Reads the startup preference and sends the first probe. */
   async initialize(): Promise<void> {
     try {
       const value: unknown = JSON.parse(await readFile(this.preferencesFile, 'utf8'));
@@ -101,7 +146,16 @@ export class ServerApp {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
-    await this.start();
+    this.poke();
+  }
+
+  current(): ServerAppState {
+    return this.state;
+  }
+
+  /** Hears every change of the state. */
+  onChange(fn: (state: ServerAppState) => void): void {
+    this.listeners.add(fn);
   }
 
   getAutomatic(): boolean {
@@ -112,89 +166,44 @@ export class ServerApp {
     if (typeof on !== 'boolean') throw new Error('Automatic startup must be a boolean.');
     await writeFile(this.preferencesFile, `${JSON.stringify({ automatic: on }, null, 2)}\n`);
     this.automatic = on;
-    if (!on && this.backoff) {
-      clearTimeout(this.backoff);
-      this.backoff = null;
-    }
     if (this.child?.stdin?.writable) {
+      // The owned Server starts its engine when told to start on its own.
       this.child.stdin.write(`${JSON.stringify({ automatic: on })}\n`);
+      if (on) this.wanted = true;
     } else if (on) {
-      await this.retry();
+      this.clearStop();
     }
+    this.poke();
     return on;
   }
 
-  /** The boot probe, and the hidden launch a silent port calls for. */
-  async start(show = false): Promise<void> {
+  /** Clears the restart counter and the stop, then starts the engine:
+   *  the owned Server's, or a Server launched for it. */
+  retry(): void {
     if (this.quitting) return;
-    if (this.child) {
-      if (show) this.showWindow();
-      return;
-    }
-    const answer = await probe();
-    if (this.quitting) return;
-    if (this.child) {
-      if (show) this.showWindow();
-      return;
-    }
-    if (answer === 'hearthd') {
-      this.conflict = null;
-      this.stopped = null;
-      console.log(`server app: an engine answers on ${LOOPBACK_PORT}; attaching`);
-      if (show) this.showWindow();
-      return;
-    }
-    if (answer === 'other') {
-      this.conflict = PORT_CONFLICT;
-      console.log(`server app: ${PORT_CONFLICT}`);
-      return;
-    }
-    this.launch(show);
-  }
-
-  status(): ServerAppStatus {
-    return { conflict: this.conflict, stopped: this.stopped };
-  }
-
-  /** Clears the restart counter and probes again. */
-  async retry(): Promise<void> {
-    if (this.backoff) clearTimeout(this.backoff);
-    this.backoff = null;
-    this.restarts = [];
-    this.stopped = null;
-    this.conflict = null;
-    if (this.child) {
-      this.sendStart();
-      return;
-    }
-    await this.start();
-    this.sendStart();
-  }
-
-  private sendStart(): void {
+    this.clearStop();
+    if (!this.child) this.launch(false);
     this.child?.stdin?.write(`${JSON.stringify({ start: true })}\n`);
+    this.wanted = true;
+    this.set({ kind: 'starting' });
+    this.poke();
   }
 
-  /** Brings the Server window up. The running copy's single-instance
-   *  plugin takes the argument, so nothing starts a second one. */
+  /** Brings the Server window up: the running Server's, whoever started
+   *  it, or a Server launched to show it. */
   show(): void {
-    void this.start(true);
+    if (this.quitting) return;
+    if (this.child || this.state.kind === 'attached') this.showWindow();
+    else if (this.state.kind !== 'conflict') this.launch(true);
   }
 
-  private showWindow(): void {
-    const child = spawn(this.exePath, ['--show', ...(!this.automatic ? ['--start-stopped'] : [])], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    child.on('error', (e) => console.log(`server app: --show failed: ${e.message}`));
-    child.unref();
-  }
-
-  /** Closing the ownership pipe asks the Server to stop its engines and exit. */
+  /** The quit. The Server this client started is asked to stop by closing
+   *  its ownership pipe; once `QUIT_MS` has passed its process tree is
+   *  killed. A Server another program started keeps running. */
   async stop(): Promise<void> {
     this.quitting = true;
-    if (this.backoff) clearTimeout(this.backoff);
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
     const child = this.child;
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
     const exited = await new Promise<boolean>((resolve) => {
@@ -209,15 +218,107 @@ export class ServerApp {
       child.once('exit', onExit);
       child.stdin!.end();
     });
-    if (!exited) child.kill();
+    if (!exited) await killTree(child);
     console.log(
-      exited ? 'server app: the engine stopped' : 'server app: the engine was killed after 5s',
+      exited
+        ? 'server app: the engine stopped'
+        : `server app: the engine was killed after ${QUIT_MS / 1000} s`,
     );
   }
 
+  private clearStop(): void {
+    this.restarts = [];
+    this.relaunchAt = 0;
+    this.exit = null;
+    this.conflicts = 0;
+  }
+
+  private set(state: ServerAppState): void {
+    if (JSON.stringify(state) === JSON.stringify(this.state)) return;
+    this.state = state;
+    console.log(`server app: ${state.kind}`);
+    for (const fn of this.listeners) fn(state);
+  }
+
+  /** Probes now: at once, or right after the probe in flight. */
+  private poke(): void {
+    if (this.quitting) return;
+    if (this.probing) {
+      this.again = true;
+      return;
+    }
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    void this.tick();
+  }
+
+  private async tick(): Promise<void> {
+    this.probing = true;
+    const answer = await probe();
+    this.probing = false;
+    if (this.quitting) return;
+    this.observe(answer);
+    if (this.again) {
+      this.again = false;
+      this.poke();
+      return;
+    }
+    const wait =
+      this.state.kind === 'starting'
+        ? STARTING_MS
+        : this.state.kind === 'conflict'
+          ? BACKOFF_MS[Math.min(this.conflicts++, BACKOFF_MS.length - 1)]!
+          : WATCH_MS;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      void this.tick();
+    }, wait);
+  }
+
+  /** Moves the state by what the port answered, and launches the Server
+   *  when a silent port calls for one. */
+  private observe(answer: Probe): void {
+    const first = !this.seen;
+    this.seen = true;
+    if (answer === 'hearthd') {
+      this.conflicts = 0;
+      if (this.child) this.wanted = false;
+      this.set(this.child ? { kind: 'running' } : { kind: 'attached' });
+      return;
+    }
+    if (answer === 'other') {
+      this.set({ kind: 'conflict', reason: PORT_CONFLICT });
+      return;
+    }
+    this.conflicts = 0;
+    if (this.child) {
+      this.set(
+        this.automatic || this.wanted ? { kind: 'starting' } : { kind: 'stopped', exit: null },
+      );
+    } else if (this.exit) {
+      this.set({ kind: 'stopped', exit: this.exit });
+    } else if (!this.automatic && !first) {
+      this.set({ kind: 'stopped', exit: null });
+    } else if (Date.now() < this.relaunchAt) {
+      this.set({ kind: 'starting' });
+    } else {
+      this.launch(false);
+    }
+  }
+
+  private showWindow(): void {
+    const child = spawn(this.exePath, ['--show', ...(!this.automatic ? ['--start-stopped'] : [])], {
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.on('error', (e) => console.log(`server app: --show failed: ${e.message}`));
+    child.unref();
+  }
+
   private launch(show: boolean): void {
-    this.conflict = null;
-    this.stopped = null;
+    this.exit = null;
+    this.wanted = this.automatic;
     const args = [
       '--no-tray',
       ...(this.automatic ? ['--automatic'] : ['--start-stopped']),
@@ -226,6 +327,7 @@ export class ServerApp {
     const child = spawn(this.exePath, args, {
       stdio: ['pipe', 'ignore', 'ignore'],
       windowsHide: true,
+      detached: LEADS_GROUP,
     });
     child.stdin.on('error', (e) => console.log(`server app: ownership pipe failed: ${e.message}`));
     this.child = child;
@@ -233,38 +335,48 @@ export class ServerApp {
     const end = (exitCode: number | null, reason: string | null) => {
       if (ended) return;
       ended = true;
-      this.child = null;
-      void this.restartOrStop(exitCode, reason);
+      if (this.child === child) this.child = null;
+      void this.ended(exitCode, reason);
     };
     child.on('error', (e) => end(null, `the Server app could not be launched: ${e.message}`));
     child.on('exit', (code) => end(code, null));
     console.log(`server app: launched ${this.exePath} ${args.join(' ')}`);
+    this.set(this.wanted ? { kind: 'starting' } : { kind: 'stopped', exit: null });
   }
 
-  private async restartOrStop(exitCode: number | null, reason: string | null): Promise<void> {
+  /** The owned Server ended: after a handoff the other Server's engine is
+   *  waited for, a crash restarts after its back-off, and past the cap, or
+   *  with automatic start off, supervision stops and names how it ended. */
+  private async ended(code: number | null, reason: string | null): Promise<void> {
     if (this.quitting) return;
     // A single-instance handoff exits successfully; the independent shell
-    // it reached is not an owned process to restart.
-    if (exitCode === 0) return;
+    // it reached is not an owned process to restart, and with automatic
+    // start on it was told to start its engine.
+    if (code === 0) {
+      this.relaunchAt = Date.now() + HANDOFF_MS;
+      this.poke();
+      return;
+    }
+    const lastLine = reason ?? (await lastLogLine());
+    if (this.quitting) return;
     if (!this.automatic) {
-      this.stopped = { exitCode, lastLine: reason ?? (await lastLogLine()) };
+      this.exit = { code, lastLine };
+      this.poke();
       return;
     }
     const now = Date.now();
     this.restarts = this.restarts.filter((at) => now - at < CAP_WINDOW_MS);
     const wait = BACKOFF_MS[this.restarts.length];
     if (wait === undefined) {
-      this.stopped = { exitCode, lastLine: reason ?? (await lastLogLine()) };
+      this.exit = { code, lastLine };
       console.log(
-        `server app: ${BACKOFF_MS.length} restarts inside ten minutes; not restarting (exit ${exitCode})`,
+        `server app: ${BACKOFF_MS.length} restarts inside ten minutes; not restarting (exit ${code})`,
       );
-      return;
+    } else {
+      this.restarts.push(now);
+      this.relaunchAt = now + wait;
+      console.log(`server app: exited with ${code}; restarting in ${wait / 1000} s`);
     }
-    this.restarts.push(now);
-    console.log(`server app: exited with ${exitCode}; restarting in ${wait / 1000}s`);
-    this.backoff = setTimeout(() => {
-      this.backoff = null;
-      void this.start();
-    }, wait);
+    this.poke();
   }
 }

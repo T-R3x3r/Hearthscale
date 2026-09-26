@@ -23,7 +23,7 @@ import {
   EditGlyph,
   ExternalGlyph,
   ForkGlyph,
-  RetryGlyph,
+  RestartGlyph,
 } from '../shell-icons.js';
 import { Markdown, type MarkdownLinks } from './markdown.js';
 import { useAssetUrl } from './Media.js';
@@ -447,7 +447,7 @@ export const UserRow = memo(function UserRow(props: UserRowProps) {
         )}
         {!props.locked && props.editing === null && (
           <Action label="Regenerate" onClick={props.onRegenerate}>
-            <RetryGlyph size={13} />
+            <RestartGlyph size={13} />
           </Action>
         )}
         {props.entry && <Moment at={props.at} />}

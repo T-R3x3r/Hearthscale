@@ -172,6 +172,15 @@ function accentGradient(seed: Hsl, muted: boolean): string {
   )`;
 }
 
+/** The accent's stops run around a ring, darkest first. */
+function accentConic(seed: Hsl): string {
+  const stops = [...accentStops(seed)].reverse().map((c) => hex(c));
+  return `conic-gradient(
+    from 30deg,
+    ${stops.join(',\n    ')}
+  )`;
+}
+
 function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
   const step = LADDER[scheme];
   const at = (token: string): Hsl => ({
@@ -222,6 +231,7 @@ function sheet(seed: Hsl, scheme: 'light' | 'dark', name: string): string {
     `--accent: ${hex(accent)};`,
     `--accent-grad: ${accentGradient(seed, false)};`,
     `--accent-grad-off: ${accentGradient(seed, true)};`,
+    `--accent-conic: ${accentConic(seed)};`,
     `--accent-shadow:\n    inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.6),\n    0 2px 8px ${rgba(accent, 0.35)};`,
     `--accent-ink: ${hex(accentInk)};`,
     `--accent-glow: 0 12px 32px ${rgba(accent, 0.3)};`,

@@ -216,9 +216,8 @@ jobs:
                        $modules/node-pty \
                        $hearthp/hearthp.mjs $hearthp/host/app-host.cjs \
                        $hearthp/host/connector-host.cjs $hearthp/host/iroh-endpoint.cjs \
-                       $hearthp/data/registry.json $hearthp/ui/ui.css \
-                       $hearthp/ui/realm/chat.js $hearthp/ui/view-host/host.html \
-                       $hearthp/ui/mcp-apps.js \
+                       $hearthp/ui/ui.css $hearthp/ui/realm/chat.js \
+                       $hearthp/ui/view-host/host.html $hearthp/ui/mcp-apps.js \
                        "${own[@]}"; do
             [ -e "$res/$entry" ] || { echo "::error::$res/$entry is missing"; exit 1; }
           done

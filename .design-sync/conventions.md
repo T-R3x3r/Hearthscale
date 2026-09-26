@@ -63,6 +63,7 @@ layout and glue, use inline styles that read the tokens:
 | Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                |
 | Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                       |
 | Chips        | `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` — the composer's chips, one soft tint per kind, mixed from the status hues                                |
+| Plates       | `--avatar-plate` (under a model publisher's picture, which is drawn for a white page)                                                                                                         |
 | Scrims       | `--scrim` (dark in every scheme, under a picture shown over the window), `--scrim-soft` (the window thinned, under a floating request or files dragged over the chat)                         |
 | Bubbles      | `--bubu` / `--bubut` (the user bubble and its text), `--buba` / `--bubat` (the assistant's)                                                                                                   |
 | Popups       | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline`                                                                                                                                                  |

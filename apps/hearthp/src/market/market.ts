@@ -1,16 +1,15 @@
 /**
- * The catalogue: the seed the build ships, the conditional GET that
- * replaces it wholesale, and `<data>/market.json`, which holds the copy
- * in force. A machine with no network browses the seed, and the periodic
- * fetch runs only while something here came from the catalogue. An
- * install enables what it installed: the store page showed every consent
- * fact before the press, and the installer refuses an entry whose facts
- * disagree with the manifest. A package's `recommends` are installed
- * beside it when the person ticked them on the install confirm, and a
- * connector already installed is reused and attached. A fetched
- * catalogue that lists another version of something installed from it
- * installs that version the same way. A theme is the client's to
- * install and is refused here.
+ * The catalogue: the conditional GET that replaces it wholesale, and
+ * `<data>/market.json`, which holds the copy in force. A machine that has
+ * never fetched it holds no entries, and the periodic fetch runs only
+ * while something here came from the catalogue. An install enables what
+ * it installed: the store asked the person with every consent fact before
+ * the call, and the installer refuses an entry whose facts disagree with
+ * the manifest. A package's `recommends` are installed beside it when the
+ * person ticked them on the install confirm, and a connector already
+ * installed is reused and attached. A fetched catalogue that lists
+ * another version of something installed from it installs that version
+ * the same way. A theme is the client's to install and is refused here.
  */
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -53,7 +52,7 @@ const SWAP_RETRY_MS = 500;
 
 interface MarketCache {
   entries: MarketEntry[];
-  /** The `ETag` the entries came with; null while the seed stands. */
+  /** The `ETag` the entries came with; null before the first fetch. */
   etag: string | null;
   fetchedAt: string | null;
   /** The ids this machine took from the catalogue. */
@@ -62,8 +61,6 @@ interface MarketCache {
 
 export interface MarketOptions {
   dataRoot: string;
-  /** The shipped seed catalogue. */
-  seedFile: string;
   /** The manifest major this host runs. */
   api: number;
   /** Whether `hearthscale dev` holds the id: a linked folder is the
@@ -95,16 +92,11 @@ export class Market {
     this.file = join(options.dataRoot, 'market.json');
   }
 
-  /** Loads the cache, or the seed when there is none, then, only while
-   *  this machine took something from the catalogue, fetches once and
-   *  every six hours after. The start never waits on the registry. */
+  /** Loads the cache, then, only while this machine took something from
+   *  the catalogue, fetches once and every six hours after. The start
+   *  never waits on the registry. */
   async init(): Promise<void> {
-    this.cache = (await this.read()) ?? {
-      entries: await this.seed(),
-      etag: null,
-      fetchedAt: null,
-      installed: [],
-    };
+    this.cache = (await this.read()) ?? { entries: [], etag: null, fetchedAt: null, installed: [] };
     if (this.cache.installed.length === 0) return;
     this.startRepeat();
     void this.refreshLogged();
@@ -524,7 +516,6 @@ export class Market {
     this.cache.fetchedAt = fetchedAt;
     await this.save();
     this.options.log(`the catalogue holds ${body.entries.length} entries`);
-    this.options.emit({ type: 'market.changed' });
     void this.applyUpdates();
     return { status: 200, fetchedAt };
   }
@@ -556,11 +547,6 @@ export class Market {
         `the catalogue could not be fetched: ${e instanceof Error ? e.message : e}${cause}`,
       );
     }
-  }
-
-  private async seed(): Promise<MarketEntry[]> {
-    const text = await readFile(this.options.seedFile, 'utf8');
-    return (JSON.parse(text) as { entries: MarketEntry[] }).entries;
   }
 
   private async read(): Promise<MarketCache | null> {

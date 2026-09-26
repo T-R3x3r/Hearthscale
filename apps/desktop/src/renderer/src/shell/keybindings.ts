@@ -1,83 +1,34 @@
 /**
- * The shell's commands and the one canonical form of a key combination,
- * shared by the dispatcher and the recorder so the two can never disagree.
- * A combination is the modifiers in the fixed order Control, Shift, Alt,
- * Meta, then the physical key from `KeyboardEvent.code`, joined by `+`.
- * Overrides live in `<shared>/keybindings.json`; a command absent from the
- * file uses its default, a null override is an unbound command.
+ * The shell's side of its key bindings: the overrides the person set, a
+ * keydown read as a combination, and a combination drawn for this
+ * platform. The commands and the canonical combination are the shared
+ * ones in `shared/commands.ts`. Overrides live in
+ * `<shared>/keybindings.json`.
  */
 import { useSyncExternalStore } from 'react';
+import {
+  COMMANDS,
+  bindingIn,
+  comboOf,
+  commandIn,
+  modifierNames,
+  type KeyPress,
+} from '../../../shared/commands.ts';
 
-export interface ShellCommand {
-  id: string;
-  title: string;
-  /** The combination the command ships with; null for one that starts unbound. */
-  default: string | null;
-}
-
-export const COMMANDS: ShellCommand[] = [
-  { id: 'sidebar.toggle', title: 'Toggle sidebar', default: 'Control+B' },
-  { id: 'panel.toggle', title: 'Toggle panel', default: 'Control+.' },
-  { id: 'tab.new', title: 'New browser tab', default: 'Control+T' },
-  { id: 'files.open', title: 'Open files panel', default: 'Control+P' },
-  { id: 'terminal.open', title: 'Open terminal', default: 'Control+`' },
-  { id: 'settings.open', title: 'Open settings', default: 'Control+,' },
-];
-
-const MODIFIER_CODES = new Set([
-  'ControlLeft',
-  'ControlRight',
-  'ShiftLeft',
-  'ShiftRight',
-  'AltLeft',
-  'AltRight',
-  'MetaLeft',
-  'MetaRight',
-]);
-
-const PUNCTUATION: Record<string, string> = {
-  Comma: ',',
-  Period: '.',
-  Slash: '/',
-  Backslash: '\\',
-  Semicolon: ';',
-  Quote: "'",
-  BracketLeft: '[',
-  BracketRight: ']',
-  Minus: '-',
-  Equal: '=',
-  Backquote: '`',
-};
-
-/** The physical key's name inside a combination: letters and digits bare,
- *  punctuation as the symbol on a US layout, everything else by its code. */
-function keyName(code: string): string {
-  if (code.startsWith('Key')) return code.slice(3);
-  if (code.startsWith('Digit')) return code.slice(5);
-  return PUNCTUATION[code] ?? code;
+/** A DOM keydown in the shared shape. */
+function pressOf(e: KeyboardEvent): KeyPress {
+  return { code: e.code, control: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey };
 }
 
 /** The canonical combination of a keydown, or null while only modifiers
  *  are down. Escape is never a combination. */
 export function comboFromEvent(e: KeyboardEvent): string | null {
-  if (MODIFIER_CODES.has(e.code) || !e.code || e.code === 'Escape') return null;
-  const parts: string[] = [];
-  if (e.ctrlKey) parts.push('Control');
-  if (e.shiftKey) parts.push('Shift');
-  if (e.altKey) parts.push('Alt');
-  if (e.metaKey) parts.push('Meta');
-  parts.push(keyName(e.code));
-  return parts.join('+');
+  return comboOf(pressOf(e));
 }
 
 /** The modifiers held during a keydown, for the recorder's live pill. */
 export function modifiersOf(e: KeyboardEvent): string[] {
-  const parts: string[] = [];
-  if (e.ctrlKey) parts.push('Control');
-  if (e.shiftKey) parts.push('Shift');
-  if (e.altKey) parts.push('Alt');
-  if (e.metaKey) parts.push('Meta');
-  return parts;
+  return modifierNames(pressOf(e));
 }
 
 const MAC = window.hearthscale.platformName === 'darwin';
@@ -113,13 +64,12 @@ export function bindingOf(
   id: string,
   from: Record<string, string | null> = overrides,
 ): string | null {
-  if (id in from) return from[id];
-  return COMMANDS.find((c) => c.id === id)?.default ?? null;
+  return bindingIn(from, id);
 }
 
 /** The command a combination fires, if any. */
 export function commandFor(combo: string): string | null {
-  return COMMANDS.find((c) => bindingOf(c.id) === combo)?.id ?? null;
+  return commandIn(overrides, combo);
 }
 
 function write(next: Record<string, string | null>): void {

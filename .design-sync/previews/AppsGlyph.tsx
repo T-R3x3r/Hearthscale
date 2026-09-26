@@ -1,6 +1,6 @@
-import { UpdateGlyph } from '@hearthscale/ui';
+import { AppsGlyph } from '@hearthscale/ui';
 
-// An update ready to download — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
+// Every one of a kind — a Remix Icon (https://remixicon.com/) in the shell's icon vocabulary.
 
 const stage: React.CSSProperties = {
   display: 'flex',
@@ -12,7 +12,12 @@ const stage: React.CSSProperties = {
   border: '1px solid var(--winb)',
   color: 'var(--text)',
 };
-const cell: React.CSSProperties = { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 };
+const cell: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: 8,
+};
 const caption: React.CSSProperties = {
   fontFamily: 'var(--font-mono)',
   fontSize: 9.5,
@@ -25,9 +30,9 @@ const caption: React.CSSProperties = {
 export function Sizes() {
   return (
     <div className="hs-shell" style={stage}>
-      {[16, 18, 20].map((size) => (
+      {[13, 16, 20].map((size) => (
         <div key={size} style={cell}>
-          <UpdateGlyph size={size} />
+          <AppsGlyph size={size} />
           <span style={caption}>{size}px</span>
         </div>
       ))}
@@ -40,15 +45,15 @@ export function Ink() {
   return (
     <div className="hs-shell" style={stage}>
       <div style={cell}>
-        <UpdateGlyph size={16} />
+        <AppsGlyph size={16} />
         <span style={caption}>text</span>
       </div>
       <div style={{ ...cell, color: 'var(--mut)' }}>
-        <UpdateGlyph size={16} />
+        <AppsGlyph size={16} />
         <span style={caption}>mut</span>
       </div>
       <div style={{ ...cell, color: 'var(--accent)' }}>
-        <UpdateGlyph size={16} />
+        <AppsGlyph size={16} />
         <span style={caption}>accent</span>
       </div>
     </div>
@@ -71,7 +76,7 @@ export function OnGlass() {
           cursor: 'pointer',
         }}
       >
-        <UpdateGlyph size={15} />
+        <AppsGlyph size={15} />
       </button>
     </div>
   );

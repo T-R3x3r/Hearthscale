@@ -4,7 +4,8 @@
  * draws a group's header, the rail draws a hairline. Wide 236px ↔ rail
  * 60px, the same two widths as the session sidebar it stands in for.
  */
-import { BackGlyph, NavHeader, NavRow, SettingsSearch, UiIcon } from '@hearthscale/ui';
+import type { ReactNode } from 'react';
+import { BackGlyph, NavHeader, NavRow, SettingsSearch } from '@hearthscale/ui';
 import { CORE_PAGES, appPage, navPage } from './corePages.tsx';
 
 export function SettingsNav(props: {
@@ -12,7 +13,7 @@ export function SettingsNav(props: {
   page: string;
   query: string;
   /** The installed apps, one page each under the Apps group. */
-  apps: { id: string; name: string; plugin: boolean }[];
+  apps: { id: string; name: string; mark: ReactNode }[];
   /** With a query, only the pages that hold a hit; null shows every page. */
   visiblePages: Set<string> | null;
   onPage: (page: string) => void;
@@ -25,7 +26,7 @@ export function SettingsNav(props: {
     ...props.apps.map((a) => ({
       id: appPage(a.id),
       name: a.name,
-      icon: <UiIcon name={a.plugin ? 'plugin' : 'app'} />,
+      icon: a.mark,
       group: 'Apps',
     })),
   ].filter((p) => show(p.id));

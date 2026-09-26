@@ -52,7 +52,7 @@ src/
                entry in <data>/connectors/<id>/ run by the connector host in
                its own environment; the pinned tools, the attachments per app,
                the bulk card over new tools, and the OAuth relay
-  market/      the catalogue this machine reads (the seed, the copy, the
+  market/      the catalogue this machine reads (the copy and the
                refresh), installs of packages and connectors with the
                recommended ids, and the updates of what it installed
   consent/     the ladder, the judge, the reviewer and the durable asks
@@ -78,9 +78,7 @@ machine runs Node in it. `host/connector-host.cjs` is the same host for a
 stdio connector: it runs the connector's entry on the standard streams and
 relays them over the app channel. `host/iroh-endpoint.cjs` is the iroh
 dialer's worker. `build.mjs` copies the three to `dist/host/` and the design
-system's build to `dist/ui/` beside the bundle. `data/registry.json` is the
-catalogue a first run browses before it has fetched one, written by
-`tools/seed-registry.mjs`.
+system's build to `dist/ui/` beside the bundle.
 
 In the workspace: `pnpm --filter hearthp cli <command>`, or
 `node apps/hearthp/bin/hearthscale.mjs <command>` from any directory; both run
@@ -153,3 +151,13 @@ the TypeScript source through tsx.
   `views/` or `assets/` is an update, which stops the host and ends the
   app's turns with `app_update`; a change under `prompt/` or `skills/` only
   moves the revision, which the next turn adopts.
+- On Windows node-pty ends a terminal by forking its
+  `conpty_console_list_agent.js` on `process.execPath`. Electron's
+  node-mode start wraps `child_process.fork` to add `ELECTRON_RUN_AS_NODE=1`,
+  so the helper runs as Node, never as an Electron app. Its "AttachConsole
+  failed" in the log is the helper finding the shell already gone, and is
+  harmless.
+- The close fits `SHUTDOWN_MS` from the contract, which the desktop also
+  waits before it kills the daemon's process tree: the drain takes all of
+  it but `TEARDOWN_MS`, and every later step is bounded and logged as
+  `closed <step>` or with what stopped it.

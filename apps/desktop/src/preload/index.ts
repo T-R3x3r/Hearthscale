@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
 import type { DaemonState, StreamOpened } from '../main/daemon.ts';
-import type { ServerAppStatus } from '../main/server-app.ts';
+import type { ServerAppState } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
 import { colourwayFolder, generateColourway } from '../shared/colourway.ts';
 import { listSets, readFontSet, readIconSet } from '../shared/interface.ts';
@@ -219,10 +219,19 @@ contextBridge.exposeInMainWorld('hearthscale', {
   ): Promise<{ result: unknown; url: string; title: string; wcId: number }> =>
     ipcRenderer.invoke('hs:hb:exec', sessionId, code),
   hbClose: (sessionId: string): Promise<void> => ipcRenderer.invoke('hs:hb:close', sessionId),
-  /** What supervision of the Server app has to say about this device's
-   *  engine. */
-  serverStatus: (): Promise<ServerAppStatus> => ipcRenderer.invoke('hs:server:status'),
-  /** Clears the restart counter and probes the engine's port again. */
+  /** The Server app as supervision sees it: the standing state, then
+   *  every change. Subscribing returns the way to stop listening. */
+  server: {
+    state: (): Promise<ServerAppState> => ipcRenderer.invoke('hs:server:state'),
+    onState: (fn: (state: ServerAppState) => void): (() => void) => {
+      const listener = (_event: unknown, state: ServerAppState) => fn(state);
+      ipcRenderer.on('hs:server:changed', listener);
+      return () => {
+        ipcRenderer.off('hs:server:changed', listener);
+      };
+    },
+  },
+  /** Clears the restart counter and the stop, and starts the engine. */
   serverRetry: (): Promise<void> => ipcRenderer.invoke('hs:server:retry'),
   /** Shows the Server window: the title bar's press. */
   showServer: (): void => ipcRenderer.send('hs:server:show'),
@@ -245,6 +254,26 @@ contextBridge.exposeInMainWorld('hearthscale', {
     ipcRenderer.on('hs:update:changed', listener);
     return () => {
       ipcRenderer.off('hs:update:changed', listener);
+    };
+  },
+  /** The quit, once it has begun: first with null, then with the count of
+   *  turns still finishing each time it is read. Returns the way to stop
+   *  listening. */
+  onQuit: (fn: (running: number | null) => void): (() => void) => {
+    const listener = (_event: unknown, running: number | null) => fn(running);
+    ipcRenderer.on('hs:quit', listener);
+    return () => {
+      ipcRenderer.off('hs:quit', listener);
+    };
+  },
+  /** A bound command whose keys were pressed while a guest page had the
+   *  focus: a browser tab, an app's page or a view. Returns the way to
+   *  stop listening. */
+  onCommand: (fn: (command: string) => void): (() => void) => {
+    const listener = (_event: unknown, command: string) => fn(command);
+    ipcRenderer.on('hs:command', listener);
+    return () => {
+      ipcRenderer.off('hs:command', listener);
     };
   },
   /** Which of the system's caption buttons the pointer is on, counting
@@ -339,8 +368,10 @@ contextBridge.exposeInMainWorld('hearthscale', {
   },
   /** The keybinding overrides as the file holds them at boot. */
   keybindings: readKeybindings(sharedDir),
-  /** Writes the whole override map; the renderer applies it in place. */
+  /** Writes the whole override map; the renderer applies it in place, and
+   *  the main process reads it again for the keys pressed in guest pages. */
   setKeybindings: (next: Record<string, string | null>): void => {
     writeFileSync(keybindingsFile(sharedDir), JSON.stringify(next, null, 2));
+    ipcRenderer.send('hs:keybindings');
   },
 });

@@ -43,8 +43,6 @@ await build({
 // `ui/` beside it.
 const dist = fileURLToPath(new URL('dist/', import.meta.url));
 mkdirSync(`${dist}host`, { recursive: true });
-mkdirSync(`${dist}data`, { recursive: true });
-cpSync(fileURLToPath(new URL('data/registry.json', import.meta.url)), `${dist}data/registry.json`);
 for (const name of ['app-host.cjs', 'connector-host.cjs', 'iroh-endpoint.cjs']) {
   cpSync(fileURLToPath(new URL(`host/${name}`, import.meta.url)), `${dist}host/${name}`);
 }

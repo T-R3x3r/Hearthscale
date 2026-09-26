@@ -84,6 +84,7 @@ export {
   PanelClosedGlyph,
   PanelOpenGlyph,
   MarketGlyph,
+  AppsGlyph,
   FolderGlyph,
   GraphicsGlyph,
   MemoryGlyph,
@@ -97,7 +98,6 @@ export {
   SearchGlyph,
   GoGlyph,
   SendGlyph,
-  RetryGlyph,
   EditGlyph,
   AttachPlusGlyph,
   LockClosedGlyph,
@@ -136,7 +136,6 @@ export {
   LevelBypassGlyph,
   IntegrationsGlyph,
   SkillsGlyph,
-  UpdateGlyph,
   DownloadGlyph,
   HeartGlyph,
   MicrophoneGlyph,
@@ -147,8 +146,8 @@ export {
   TranslateGlyph,
   LinkGlyph,
   MailGlyph,
-  ProgressGlyph,
   RestartGlyph,
+  progressGlyph,
   ServerGlyph,
   PowerGlyph,
   WinMinGlyph,
@@ -157,6 +156,7 @@ export {
   WinCloseGlyph,
   MaskedGlyph,
   type GlyphProps,
+  type RemixGlyph,
   setIconSet,
   type IconSvgs,
 } from './shell-icons.js';
@@ -171,6 +171,7 @@ export {
   HelpTip,
   SettingsSearch,
   SettingsSelect,
+  SettingsDocs,
   ToggleRow,
   InfoRow,
   FactRow,
@@ -199,6 +200,9 @@ export { Meter, type MeterProps } from './Meter.js';
 export { StatusWord, type StatusTone, type StatusWordProps } from './StatusWord.js';
 export { Chip, type ChipProps, type ChipTone } from './Chip.js';
 export { AppIcon, type AppIconProps } from './AppIcon.js';
+export { GoldGlyph, type GoldGlyphProps } from './GoldGlyph.js';
+export { ModelPicker, type ModelPickerKind, type ModelPickerProps } from './ModelPicker.js';
+export { ProviderMark } from './ProviderMark.js';
 export type { FileIconSource } from './panel/fileIcons.js';
 export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './view/ViewFrame.js';
 export { ViewSheet, type ViewSheetProps } from './view/ViewSheet.js';
@@ -239,6 +243,7 @@ export {
 } from './brand-marks.js';
 export { ChatIcon, CHAT_ICON_NAMES, setChatIconSet, type ChatIconName } from './chat-icons.js';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';
+export { ShellWait, type ShellWaitProps } from './ShellWait.js';
 export {
   Walkthrough,
   type WalkthroughProps,
@@ -283,7 +288,7 @@ export { useAdaptiveGlass } from './adaptive.js';
 export { SchemedImage } from './SchemedImage.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { KIND_SEGMENTS, browsePath, entryAt, entryHref, filtersAt } from './market/address.js';
-export { recommendsOf } from './market/facts.js';
+export { factLines, recommendsOf } from './market/facts.js';
 
 export { SignInMethod } from './SignInMethod.js';
 export { SidebarAction } from './SidebarAction.js';

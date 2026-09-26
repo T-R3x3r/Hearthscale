@@ -2,6 +2,8 @@
 
 /** The daemon as the main process reports it. */
 type DaemonState = import('../../main/daemon.ts').DaemonState;
+/** The Server app as the main process supervises it. */
+type ServerAppState = import('../../main/server-app.ts').ServerAppState;
 type StreamOpened = import('../../main/daemon.ts').StreamOpened;
 type ThemeInstall = import('../../main/theme-install.ts').ThemeInstall;
 
@@ -112,10 +114,10 @@ interface Window {
       code: string,
     ): Promise<{ result: unknown; url: string; title: string; wcId: number }>;
     hbClose(sessionId: string): Promise<void>;
-    serverStatus(): Promise<{
-      conflict: string | null;
-      stopped: { exitCode: number | null; lastLine: string } | null;
-    }>;
+    server: {
+      state(): Promise<ServerAppState>;
+      onState(fn: (state: ServerAppState) => void): () => void;
+    };
     serverRetry(): Promise<void>;
     showServer(): void;
     serverAutomatic(): Promise<boolean>;
@@ -126,6 +128,8 @@ interface Window {
     updateInstall(): Promise<UpdateState>;
     updateAuto(on: boolean): Promise<UpdateState>;
     onUpdateChanged(fn: (state: UpdateState) => void): () => void;
+    onQuit(fn: (running: number | null) => void): () => void;
+    onCommand(fn: (command: string) => void): () => void;
     onCaptionHover(fn: (index: number) => void): void;
     onMaximized(fn: (maximized: boolean) => void): void;
     onboardingSeen(): Record<string, number | boolean>;

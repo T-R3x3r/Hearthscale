@@ -19,7 +19,7 @@ import {
   FolderGlyph,
   GraphicsGlyph,
   MemoryGlyph,
-  RetryGlyph,
+  RestartGlyph,
   SettingsButton,
   UncheckedGlyph,
   Walkthrough,
@@ -341,7 +341,12 @@ function Stopped({
       </span>
       {retry && (
         <span>
-          <SettingsButton label="Retry" strong icon={<RetryGlyph size={14} />} onClick={onRetry} />
+          <SettingsButton
+            label="Retry"
+            strong
+            icon={<RestartGlyph size={14} />}
+            onClick={onRetry}
+          />
         </span>
       )}
     </div>

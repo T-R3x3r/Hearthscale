@@ -3,8 +3,8 @@
  * card, drawn in the window where the app's chat would be until the
  * person enables it.
  */
-import { isPlugin, type AppRecord, type Manifest } from '@hearthscale/contract';
-import { FactRow, SettingsButton, SettingsSection } from '@hearthscale/ui';
+import { isPlugin, type AppRecord } from '@hearthscale/contract';
+import { FactRow, SettingsButton, SettingsSection, factLines } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 
 const STATE: Record<AppRecord['state'], [string, string]> = {
@@ -52,79 +52,4 @@ export function EnableCard({ app, onEnabled }: { app: AppRecord; onEnabled: () =
       </div>
     </div>
   );
-}
-
-const USES_WORDS: Record<string, string> = {
-  sessions: 'Reads and continues its own conversations',
-  'sessions.spawn': 'Starts helper conversations in other apps',
-  'sessions.create': 'May start conversations in your other apps',
-  secrets: 'Keeps its own secrets in the system keychain',
-  notifications: 'Sends notifications',
-  readers: 'Reads file formats for other apps',
-  roots: 'Asks for folders to work in',
-  exec: 'Runs programs in its sandbox',
-  catalogue: 'Finds and uses other apps',
-  oauth: 'Signs in to its own online service',
-  surface: 'Drives a browser tab in this window',
-};
-
-const ROOT_WORDS: Record<string, string> = {
-  home: 'Reads your home folder',
-  workspace: 'Reads and writes its own workspace folder',
-  memory: 'Keeps notes between conversations',
-};
-
-const CORE_TOOL_WORDS: Record<string, string> = {
-  read: 'Reads files',
-  write: 'Writes files',
-  edit: 'Edits files',
-  find: 'Finds files by name',
-  grep: 'Searches inside files',
-  bash: 'Runs commands in its sandbox',
-  generate: 'Generates pictures and media',
-  delegate: 'Starts helper conversations',
-  tool_search: 'Finds tools of other apps and connectors',
-  tool_describe: 'Loads tools of other apps and connectors',
-  tool_call: 'Calls tools of other apps and connectors',
-};
-
-/** The consent facts in words: what the manifest declares, as the person
- *  reads it. */
-export function factLines(m: Manifest): string[] {
-  const lines: string[] = [];
-  if (m.environment) {
-    lines.push(`Runs code in a ${m.environment.kind} environment`);
-    for (const host of m.environment.network ?? []) lines.push(`Talks to the network: ${host}`);
-    if (m.environment.lifetime === 'service') lines.push('Keeps running in the background');
-  }
-  const agents = [m.agent, ...Object.values(m.agents ?? {})].filter((a) => a !== undefined);
-  for (const agent of agents) {
-    const noun = `${agent.model.kind === 'chat' ? 'a' : 'an'} ${agent.model.kind} model`;
-    lines.push(
-      `${agent.name} runs on ${noun}${agent.model.tools ? ' that takes tools' : ''}${agent.model.vision ? ', and sends it the images you attach' : ''}`,
-    );
-    for (const root of agent.roots ?? []) lines.push(ROOT_WORDS[root] ?? root);
-    for (const tool of agent.tools ?? [])
-      if (CORE_TOOL_WORDS[tool]) lines.push(CORE_TOOL_WORDS[tool]!);
-  }
-  for (const [kind, need] of Object.entries(m.models ?? {})) {
-    lines.push(`${need.required ? 'Needs' : 'Uses'} ${kind === 'chat' ? 'a' : 'an'} ${kind} model`);
-  }
-  for (const u of m.uses ?? []) if (USES_WORDS[u]) lines.push(USES_WORDS[u]!);
-  for (const t of m.tools ?? []) {
-    if (t.mutating || t.outbound) {
-      lines.push(
-        `Its tool "${t.title}" ${[t.mutating && 'changes things', t.outbound && 'sends data out'].filter(Boolean).join(' and ')}`,
-      );
-    }
-  }
-  for (const name of m.capabilities?.tools ?? [])
-    lines.push(`Offers its tool "${name}" to other apps`);
-  for (const view of m.capabilities?.views ?? [])
-    lines.push(`Shows its "${view.title}" view inside other apps`);
-  if (m.capabilities?.skills?.length) lines.push('Offers skills to other apps');
-  for (const id of m.recommends ?? []) lines.push(`Works with ${id}, offered when you install`);
-  for (const f of m.contributes?.formats ?? [])
-    lines.push(`Reads ${f.extensions.join(', ')} files`);
-  return [...new Set(lines)];
 }

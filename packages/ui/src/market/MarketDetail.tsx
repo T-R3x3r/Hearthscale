@@ -7,7 +7,7 @@ import { MarketRows, Link, kindLabel, type MarketLinking } from './MarketBrowse.
 import { MarketMark } from './MarketMark.js';
 import { MarketShots } from './MarketShots.js';
 import { useEdges } from './edges.js';
-import { absoluteReadme, factLabel, factValue, recommendsOf } from './facts.js';
+import { absoluteReadme, factLines, recommendsOf } from './facts.js';
 import { usePalette, type Palette } from './palette.js';
 
 /**
@@ -46,7 +46,7 @@ export function MarketDetail({
   onExternal?: ((href: string) => void) | undefined;
 } & MarketLinking) {
   const linking = (hrefOf ? { hrefOf } : { onOpen }) as MarketLinking;
-  const packaged = 'facts' in entry;
+  const asks = 'facts' in entry ? factLines(entry) : null;
   const dated = 'publishedAt' in entry;
   // The banner's colours are the picture's own; a picture without colour
   // gets a grey wash at its own lightness.
@@ -128,20 +128,17 @@ export function MarketDetail({
         </section>
       )}
 
-      {packaged && (
+      {asks && (
         <section className="hs-market-part">
           <h2>Access and requirements</h2>
-          {entry.facts.length === 0 ? (
+          {asks.length === 0 ? (
             <p className="hs-market-note">This package uses only its own folder.</p>
           ) : (
-            <dl className="hs-market-asks">
-              {entry.facts.map((fact) => (
-                <div key={fact}>
-                  <dt>{factLabel(fact)}</dt>
-                  <dd>{factValue(fact)}</dd>
-                </div>
+            <ul className="hs-market-asks">
+              {asks.map((line) => (
+                <li key={line}>{line}</li>
               ))}
-            </dl>
+            </ul>
           )}
         </section>
       )}

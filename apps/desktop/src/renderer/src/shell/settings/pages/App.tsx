@@ -28,10 +28,10 @@ import {
   ShellConfirm,
   Toggle,
   UiIcon,
+  factLines,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents } from '../../../events.ts';
-import { factLines } from '../../EnableCard.tsx';
 import { ToolRow } from '../Facts.tsx';
 
 const STATE: Record<AppRecord['state'], [string, string]> = {
@@ -58,12 +58,15 @@ export function AppPage({
   app,
   onChanged,
   onRemoved,
+  onIntroduction,
 }: {
   app: AppRecord;
   /** The catalogue changed: the page's record is read again by its owner. */
   onChanged: () => void;
   /** The app is gone; the page has nothing left to show. */
   onRemoved: () => void;
+  /** Shows the app's introduction again. */
+  onIntroduction: () => void;
 }) {
   const subscribe = useContext(PlatformEvents);
   const id = app.id;
@@ -236,6 +239,13 @@ export function AppPage({
             </span>
           }
         />
+        {manifest.onboarding && app.state === 'enabled' && (
+          <InfoRow
+            id="introduction"
+            title="Introduction"
+            value={<SettingsButton label="Show introduction" onClick={onIntroduction} />}
+          />
+        )}
       </SettingsCard>
 
       {manifest.environment && (

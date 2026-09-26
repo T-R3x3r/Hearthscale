@@ -1,19 +1,20 @@
 /**
  * The inner window in Marketplace mode. Opening it asks the daemon for a
- * fresh catalogue once, and a machine with no network browses the copy it
- * has. An install runs through the daemon, and its phases reach the page
- * through the event stream; a theme installs through the client. Escape
- * leaves the mode.
+ * fresh catalogue once; a machine with no network browses the copy it
+ * holds, and one that holds none is told to connect. An install runs
+ * through the daemon, and its phases reach the page through the event
+ * stream; a theme installs through the client. Escape leaves the mode.
  */
 import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type {
-  AppRecord,
-  ConnectorInfo,
-  EnvironmentKind,
-  MarketEntry,
-  MarketThemeEntry,
-  PlatformEvent,
+import {
+  MANIFEST_API,
+  type AppRecord,
+  type ConnectorInfo,
+  type MarketEntry,
+  type MarketPackageEntry,
+  type MarketThemeEntry,
+  type PlatformEvent,
 } from '@hearthscale/contract';
 import {
   Button,
@@ -31,9 +32,11 @@ import {
   SideNarrowGlyph,
   SideWideGlyph,
   Tip,
+  factLines,
   recommendsOf,
   type MarketFilters,
 } from '@hearthscale/ui';
+import { problemWords } from '../words.ts';
 import { applyAppearance, themePick, useAppearance } from '../../appearance.tsx';
 import { PlatformEvents, usePlatformEvent } from '../../events.ts';
 import { client } from '../../platform.ts';
@@ -50,15 +53,6 @@ const PHASE_WORDS: Record<Exclude<InstallPhase, 'failed'>, string> = {
   installed: 'Installed',
 };
 
-/** The line for a package whose facts name the environment it runs in. */
-const ENVIRONMENT_WORDS: Record<EnvironmentKind, string> = {
-  process: 'Runs in its own environment',
-  vm: 'Runs in its own virtual machine',
-};
-
-/** Shown when the catalogue was never fetched and the refresh failed. */
-const OFFLINE_LINE = 'The catalogue could not be reached; this computer shows the copy it has.';
-
 /** READMEs read this run, by address. */
 const readmes = new Map<string, Promise<string>>();
 const readReadme = (url: string) => {
@@ -72,8 +66,6 @@ const readReadme = (url: string) => {
   }
   return held;
 };
-
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function MarketView(props: {
   apps: AppRecord[];
@@ -100,9 +92,7 @@ export function MarketView(props: {
   }, []);
 
   const [entries, setEntries] = useState<MarketEntry[]>([]);
-  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
-  const [hostApi, setHostApi] = useState<number | null>(null);
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [filters, setFilters] = useState<MarketFilters>({
     kind: 'all',
@@ -112,10 +102,7 @@ export function MarketView(props: {
   const load = () =>
     void client.market
       .list()
-      .then((listing) => {
-        setEntries(listing.entries);
-        setFetchedAt(listing.fetchedAt);
-      })
+      .then((listing) => setEntries(listing.entries))
       .catch(() => {});
   const loadConnectors = () =>
     void client.connectors
@@ -123,10 +110,6 @@ export function MarketView(props: {
       .then(setConnectors)
       .catch(() => {});
   useEffect(() => {
-    void client
-      .hello()
-      .then((hello) => setHostApi(hello.api))
-      .catch(() => {});
     load();
     loadConnectors();
     void client.market.refresh().then(load, () => setRefreshFailed(true));
@@ -158,6 +141,7 @@ export function MarketView(props: {
 
   const open = entries.find((e) => e.id === props.openId) ?? null;
   const trail = open ? [open.name] : [];
+  const offline = refreshFailed && entries.length === 0;
 
   return (
     <>
@@ -194,10 +178,7 @@ export function MarketView(props: {
       </div>
       <div ref={scrollRef} className="hs-scroll hs-market-scroll">
         <div className="hs-market-content">
-          {fetchedAt === null && refreshFailed && (
-            <span className="hs-search-summary">{OFFLINE_LINE}</span>
-          )}
-          {props.openId && !open ? (
+          {props.openId && !open && !offline ? (
             entries.length > 0 && (
               <span className="hs-search-summary">The catalogue lists no {props.openId}.</span>
             )
@@ -206,7 +187,6 @@ export function MarketView(props: {
               entry={open}
               entries={entries}
               apps={props.apps}
-              hostApi={hostApi}
               installed={installed}
               onOpen={props.onOpen}
               onSettings={props.onSettings}
@@ -220,6 +200,7 @@ export function MarketView(props: {
               onOpen={props.onOpen}
               status={(e) => (installed(e) ? 'Installed' : null)}
               bar="host"
+              offline={offline}
             />
           )}
         </div>
@@ -233,7 +214,6 @@ function Entry({
   entry,
   entries,
   apps,
-  hostApi,
   installed,
   onOpen,
   onSettings,
@@ -242,7 +222,6 @@ function Entry({
   entry: MarketEntry;
   entries: MarketEntry[];
   apps: AppRecord[];
-  hostApi: number | null;
   installed: (entry: MarketEntry) => boolean;
   onOpen: (id: string | null) => void;
   onSettings: (page: string) => void;
@@ -271,7 +250,6 @@ function Entry({
             entry={entry}
             entries={entries}
             apps={apps}
-            hostApi={hostApi}
             installed={installed}
             onSettings={openSettings}
           />
@@ -305,20 +283,20 @@ function Installed({ onSettings }: { onSettings: () => void }) {
   );
 }
 
-/** The daemon's install control. The recommended entries the confirm
- *  leaves ticked install in the same call as the entry. */
+/** The daemon's install control. A package asks first: the confirm says
+ *  what the package and each entry it recommends may do, in the lines its
+ *  settings page says, with a switch per recommended entry, and the ones
+ *  left on install in the same call. A connector installs on the press. */
 function Install({
   entry,
   entries,
   apps,
-  hostApi,
   installed,
   onSettings,
 }: {
   entry: MarketEntry;
   entries: MarketEntry[];
   apps: AppRecord[];
-  hostApi: number | null;
   installed: (entry: MarketEntry) => boolean;
   onSettings: () => void;
 }) {
@@ -338,18 +316,13 @@ function Install({
     });
   }, [subscribe]);
 
-  const packaged = 'api' in entry ? entry : null;
+  const packaged = 'facts' in entry ? entry : null;
   const apiLine =
-    packaged && hostApi !== null && packaged.api !== hostApi
-      ? packaged.api > hostApi
+    packaged && packaged.api !== MANIFEST_API
+      ? packaged.api > MANIFEST_API
         ? 'Needs a newer Hearthscale'
         : 'Built for an older Hearthscale'
       : null;
-  const environment = packaged?.facts
-    .find((fact) => fact.startsWith('environment:'))
-    ?.slice('environment:'.length);
-  const environmentLine =
-    environment === 'process' || environment === 'vm' ? ENVIRONMENT_WORDS[environment] : null;
   const version = packaged
     ? (apps.find((a) => a.id === packaged.id)?.manifest.version ?? null)
     : null;
@@ -370,7 +343,7 @@ function Install({
         kept.map((k) => k.id),
       );
     } catch (e) {
-      setFailure(messageOf(e));
+      setFailure(problemWords(e));
     }
     setBusy(false);
   };
@@ -389,7 +362,7 @@ function Install({
           icon={<DownloadGlyph size={13} />}
           onClick={() => {
             if (busy) return;
-            if (recommended.length > 0) setAsking(true);
+            if (packaged) setAsking(true);
             else void install();
           }}
         >
@@ -399,9 +372,6 @@ function Install({
               ? `Update to ${updateTo}`
               : 'Install'}
         </Button>
-      )}
-      {environmentLine && (
-        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--dim)' }}>{environmentLine}</span>
       )}
       {failure && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{failure}</span>}
       {kept.map(
@@ -416,36 +386,51 @@ function Install({
           ),
       )}
       {asking &&
+        packaged &&
         createPortal(
           <ShellConfirm
-            title={`Install ${entry.name}`}
+            title={
+              updateTo !== null ? `Update ${entry.name} to ${updateTo}` : `Install ${entry.name}`
+            }
             body={
               <span className="hs-market-recommends">
-                <span>
-                  {entry.name} installs these{' '}
-                  {recommended.every((r) => r.kind === 'plugin') ? 'plugins' : 'extensions'}.
-                  Disable any you do not want to install. This may limit what {entry.name} can do.
-                </span>
+                <Access entry={packaged} />
+                {recommended.length > 0 && (
+                  <span>
+                    {entry.name} installs these{' '}
+                    {recommended.every((r) => r.kind === 'plugin') ? 'plugins' : 'extensions'}.
+                    Disable any you do not want to install. This may limit what {entry.name} can do.
+                  </span>
+                )}
                 {recommended.map((rec) => {
                   const off = cleared.includes(rec.id);
                   return (
-                    <span key={rec.id} className="hs-market-recommend" data-off={off || undefined}>
-                      <MarketMark entry={rec} size={22} />
-                      <span>{rec.name}</span>
-                      <Toggle
-                        checked={!off}
-                        onChange={(on) =>
-                          setCleared((ids) =>
-                            on ? ids.filter((i) => i !== rec.id) : [...ids, rec.id],
-                          )
-                        }
-                      />
+                    <span key={rec.id} className="hs-market-consent">
+                      <span className="hs-market-recommend" data-off={off || undefined}>
+                        <MarketMark entry={rec} size={22} />
+                        <span>{rec.name}</span>
+                        <Toggle
+                          checked={!off}
+                          onChange={(on) =>
+                            setCleared((ids) =>
+                              on ? ids.filter((i) => i !== rec.id) : [...ids, rec.id],
+                            )
+                          }
+                        />
+                      </span>
+                      {!off && 'facts' in rec && <Access entry={rec} />}
                     </span>
                   );
                 })}
               </span>
             }
-            action={kept.length > 0 ? `Install ${kept.length + 1}` : 'Install'}
+            action={
+              updateTo !== null
+                ? 'Update'
+                : kept.length > 0
+                  ? `Install ${kept.length + 1}`
+                  : 'Install'
+            }
             tone="primary"
             onConfirm={() => {
               setAsking(false);
@@ -456,6 +441,24 @@ function Install({
           document.querySelector('.hs-shell')!,
         )}
     </div>
+  );
+}
+
+/** What a package may do once it is installed and enabled, in the lines
+ *  its settings page says. */
+function Access({ entry }: { entry: MarketPackageEntry }) {
+  const lines = factLines(entry);
+  return lines.length === 0 ? (
+    <span>Once installed, {entry.name} is enabled. It uses only its own folder.</span>
+  ) : (
+    <>
+      <span>Once installed, {entry.name} is enabled and may do this:</span>
+      <span className="hs-market-asks">
+        {lines.map((line) => (
+          <span key={line}>{line}</span>
+        ))}
+      </span>
+    </>
   );
 }
 
@@ -479,7 +482,7 @@ function ThemeInstall({ entry, onSettings }: { entry: MarketThemeEntry; onSettin
         bytes: entry.bytes,
       });
     } catch (e) {
-      setFailure(messageOf(e));
+      setFailure(problemWords(e));
     }
     setBusy(false);
   };

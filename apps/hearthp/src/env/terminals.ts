@@ -95,7 +95,6 @@ export class Terminals {
       rows: spec.rows,
       cwd: spec.cwd,
       env,
-      encoding: 'utf8',
     });
     const session: Session = {
       id: spec.id,
@@ -174,8 +173,14 @@ export class Terminals {
     return true;
   }
 
-  closeAll(): void {
+  /** Ends every terminal and resolves once each running shell has exited,
+   *  so the process that holds the terminals outlives none of them. */
+  async closeAll(): Promise<void> {
+    const exits = [...this.sessions.values()]
+      .filter((session) => session.status === 'running')
+      .map((session) => new Promise<void>((resolve) => session.pty.onExit(() => resolve())));
     for (const id of [...this.sessions.keys()]) this.close(id);
+    await Promise.all(exits);
   }
 
   private accrue(session: Session, data: string): void {

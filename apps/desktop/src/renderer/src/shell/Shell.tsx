@@ -25,6 +25,7 @@ import {
   type EffectiveModel,
   type LevelState,
   type PermissionLevel,
+  type ModelKind,
   type ModelsAnswer,
   type ProjectRecord,
   type PlatformEvent,
@@ -40,15 +41,14 @@ import {
   Button,
   Card,
   Chat,
-  ChevronDownGlyph,
   DocGlyph,
   FolderGlyph,
+  GearGlyph,
   ForkGlyph,
-  LaptopGlyph,
   MDivider,
   MenuSurface,
   MItem,
-  MSection,
+  ModelPicker,
   newTabId,
   Panel,
   PANEL_DEFAULT,
@@ -74,6 +74,7 @@ import {
   type ChatDraft,
   type ChatSource,
   type MenuAnchor,
+  type ModelPickerKind,
   type PanelSource,
   type PanelState,
   type PanelTab,
@@ -90,6 +91,9 @@ import { openingExtension } from '../../../shared/file-types.ts';
 import { useAppearance, useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PlatformEvents } from '../events.ts';
+import { AppMark } from './AppMark.tsx';
+import { problemWords } from './words.ts';
+import { QuitSheet } from './QuitSheet.tsx';
 import { appPicture } from './appPicture.ts';
 import { attachHeld, pickFiles, takeFiles, takePaths } from './attach.ts';
 import { EnableCard } from './EnableCard.tsx';
@@ -195,6 +199,8 @@ interface SessionMemory {
 
 export function Shell() {
   const [apps, setApps] = useState<AppRecord[]>([]);
+  const appsRef = useRef(apps);
+  appsRef.current = apps;
   /** The walkthrough on screen, and nothing else while one is: the
    *  client's own first run until this install has finished it, then an
    *  app's introduction. */
@@ -257,6 +263,12 @@ export function Shell() {
     }
   });
   const [menuProject, setMenuProject] = useState<string | null>(null);
+  /** The app whose row menu is open, and the app whose selection the
+   *  Move to menu files. */
+  const [menuApp, setMenuApp] = useState<string | null>(null);
+  const [menuMoveApp, setMenuMoveApp] = useState<string | null>(null);
+  /** The app whose permissions are about to be revoked. */
+  const [revoking, setRevoking] = useState<string | null>(null);
   const [renamingProject, setRenamingProject] = useState<string | null>(null);
   /** The app a new project is being named for. */
   const [creatingProject, setCreatingProject] = useState<string | null>(null);
@@ -334,13 +346,15 @@ export function Shell() {
     return list;
   }, []);
   const refreshApps = useCallback(() => client.apps.list().then(setApps), []);
-  // The children of the selected conversation, for the requests they
-  // raise.
+  // The helpers of the open conversation's family, for the sidebar and
+  // for the requests they raise: the open conversation's own, or, when a
+  // helper is open, those of the conversation that started it.
+  const familyRef = useRef<string | null>(null);
   const refreshChildren = useCallback(async () => {
-    const open = selSessionRef.current;
-    if (!open) return;
-    const rows = await client.sessions.list({ spawnedBy: open });
-    if (selSessionRef.current === open) setChildren(rows);
+    const root = familyRef.current;
+    if (!root) return;
+    const rows = await client.sessions.list({ spawnedBy: root });
+    if (familyRef.current === root) setChildren(rows);
   }, []);
   const refreshLevels = useCallback(
     () =>
@@ -419,9 +433,10 @@ export function Shell() {
             void client.sessions
               .get(event.session)
               .then((summary) => {
-                // A child of the open conversation moves no sidebar row.
+                // A helper moves no row of the list; one of the open
+                // family moves its own row under its parent.
                 if (summary.spawnedBy) {
-                  if (summary.spawnedBy === selSessionRef.current) {
+                  if (summary.spawnedBy === familyRef.current) {
                     setChildren((rows) => [...rows.filter((r) => r.id !== summary.id), summary]);
                   }
                   return;
@@ -449,14 +464,17 @@ export function Shell() {
           case 'project.changed':
             void refreshProjects().catch(() => {});
             break;
-          case 'notify':
-            console.info(`notify from ${event.app}: "${event.title}"`);
+          case 'notify': {
+            // The title names the app it comes from.
+            const from =
+              appsRef.current.find((a) => a.id === event.app)?.manifest.name ?? event.app;
             window.hearthscale.notify({
-              title: event.title,
+              title: `${from}: ${event.title}`,
               body: event.body,
               ...(event.session && { session: event.session }),
             });
             break;
+          }
           case 'suggestion':
             setSuggestions((m) => {
               const held = m[event.session] ?? [];
@@ -571,11 +589,6 @@ export function Shell() {
   }, [asks, apps]);
 
   useEffect(() => {
-    setChildren([]);
-    void refreshChildren().catch(() => {});
-  }, [selSession, refreshChildren]);
-
-  useEffect(() => {
     localStorage.setItem('shell:collapsed', String(collapsed));
   }, [collapsed]);
   useEffect(() => {
@@ -608,7 +621,8 @@ export function Shell() {
       .map((a) => ({
         id: a.id,
         name: a.manifest.contributes?.main?.title ?? a.manifest.name,
-        logo: <UiIcon name="app" size={18} />,
+        logo: <AppMark app={a} size={18} />,
+        sessions: a.manifest.agent !== undefined,
         projects: a.manifest.agent?.projects === true,
         bypass: levels?.apps[a.id] === 'bypass',
       }));
@@ -630,6 +644,9 @@ export function Shell() {
       menuTimer.current = setTimeout(() => {
         setMenu(null);
         setMenuSession(null);
+        setMenuProject(null);
+        setMenuApp(null);
+        setMenuMoveApp(null);
       }, 140);
       return { ...m, closing: true };
     });
@@ -655,12 +672,31 @@ export function Shell() {
   const closeSettings = () => setSettings(null);
   // The documentation's chapters have no icons for a rail, so the mode
   // opens with the sidebar wide.
+  const collapsedBeforeDocs = useRef<boolean | null>(null);
   const openDocs = (target: DocsTarget) => {
+    if (!docs) collapsedBeforeDocs.current = collapsed;
     setDocs(target);
     setDocsQuery('');
     setCollapsed(false);
   };
-  const closeDocs = () => setDocs(null);
+  const closeDocs = () => {
+    setDocs(null);
+    if (collapsedBeforeDocs.current !== null) setCollapsed(collapsedBeforeDocs.current);
+    collapsedBeforeDocs.current = null;
+  };
+  /** The account page when this computer is linked; else the link in
+   *  flight, or a link started now. */
+  const openAccount = async () => {
+    try {
+      const state = await client.account.state();
+      const url = state.linked
+        ? `${state.origin}/account`
+        : (state.linking ?? (await client.account.link()).linking);
+      await window.hearthscale.openExternal(url);
+    } catch (e) {
+      window.hearthscale.notify({ title: 'Hearthscale account', body: problemWords(e) });
+    }
+  };
   // The Marketplace is a mode of the window like the documentation, with
   // the ordinary sidebar standing and nothing in it marked: what was open
   // stays remembered, and picking any app or session there ends the mode.
@@ -726,6 +762,12 @@ export function Shell() {
   const settingsPages = settingsHits ? new Set(settingsHits.map((h) => h.page)) : null;
 
   const session = sessions.find((s) => s.id === selSession) ?? null;
+  const family = session?.spawnedBy ?? selSession;
+  familyRef.current = family;
+  useEffect(() => {
+    setChildren([]);
+    void refreshChildren().catch(() => {});
+  }, [family, refreshChildren]);
   // The title of the conversation the open one was forked from: the
   // session list's, else read once.
   const forkSource = session?.forkedFrom;
@@ -955,6 +997,10 @@ export function Shell() {
       registerWebview,
       events: subscribeTurn,
       appPanels,
+      appMark: (app, size) => {
+        const record = appsRef.current.find((a) => a.id === app);
+        return record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />;
+      },
       renderView: (tab: PanelTab) =>
         tab.view && viewsRef.current ? (
           <ViewFrame target={tab.view} source={viewsRef.current} mode="panel" />
@@ -1064,21 +1110,27 @@ export function Shell() {
     [apps],
   );
 
+  const commandRef = useRef<(command: string) => boolean>(() => false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const combo = comboFromEvent(e);
       const command = combo ? commandFor(combo) : null;
-      if (!command) return;
-      if (command === 'settings.open') {
-        e.preventDefault();
-        openSettings();
-      } else if (command === 'sidebar.toggle') {
-        e.preventDefault();
-        setCollapsed((c) => !c);
-      }
+      if (command && commandRef.current(command)) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    const offGuests = window.hearthscale.onCommand((command) => commandRef.current(command));
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      offGuests();
+    };
+  }, []);
+
+  const [serverStarting, setServerStarting] = useState(false);
+  useEffect(() => {
+    const seen = (state: ServerAppState) => setServerStarting(state.kind === 'starting');
+    const off = window.hearthscale.server.onState(seen);
+    void window.hearthscale.server.state().then(seen);
+    return off;
   }, []);
 
   // Tooltips name the combination as bound, so a rebinding shows at once.
@@ -1096,15 +1148,7 @@ export function Shell() {
   }, [apps]);
   const openSessionRef = useRef<(id: string) => void>(() => {});
   useEffect(() => window.hearthscale.onOpenSession((id) => openSessionRef.current(id)), []);
-  // The picker offers the chat cards the owning app's agent can run on,
-  // grouped by provider.
   const agentNeed = selApp?.manifest.agent?.model;
-  const cards = useMemo(() => {
-    if (!agentNeed || !models) return [];
-    return models.cards.filter(
-      (c) => c.kind === agentNeed.kind && (!agentNeed.tools || c.tools === true),
-    );
-  }, [models, agentNeed]);
   // What the conversation runs on, as the daemon chose it: the session's
   // own answer; for a draft, the card picked for it, else the app's.
   const effective: EffectiveModel | undefined = session
@@ -1116,17 +1160,8 @@ export function Shell() {
         : undefined;
   const modelId = effective?.card ?? undefined;
   const modelRow = models?.cards.find((m) => m.id === modelId);
-  const modelLabel = modelRow
-    ? effective?.card && effective.source === 'automatic'
-      ? `Automatic (${modelRow.label})`
-      : modelRow.label
-    : 'No model';
   const load = modelId ? loads[modelId] : undefined;
   const waiting = modelRow && load !== undefined ? loadingWords(modelRow.label, load) : undefined;
-  const chooseModel = (id: string) => {
-    if (selSession) void client.sessions.patch(selSession, { model: id }).catch(() => {});
-    else patchMem({ model: id });
-  };
 
   const appName = shellApps.find((p) => p.id === selAppId)?.name ?? selAppId;
   const showChat =
@@ -1140,6 +1175,91 @@ export function Shell() {
     selApp.available &&
     selApp.manifest.contributes?.main?.kind === 'own';
   const showEnable = selApp !== null && !showChat && !showOwn;
+
+  // The models the app on screen runs, one entry per kind: its agent's,
+  // and each kind its manifest names. The agent's kind reads the session
+  // on screen, or the empty chat's own pick; every other kind, and an app
+  // with no session on screen, reads the app's own.
+  const pickerKinds = useMemo<ModelPickerKind[]>(() => {
+    if (!selApp || selApp.state !== 'enabled' || !models) return [];
+    const kinds = new Set<ModelKind>(Object.keys(selApp.manifest.models ?? {}) as ModelKind[]);
+    const agentKind = selApp.manifest.agent?.model.kind;
+    if (agentKind) kinds.add(agentKind);
+    const cardOf = (id: string | null | undefined) =>
+      id ? (models.cards.find((c) => c.id === id) ?? null) : null;
+    return [...kinds].map((kind) => {
+      const own = models.appEffective[selApp.id]?.[kind];
+      const chosen: EffectiveModel | undefined =
+        kind === agentKind && session ? session.effective : kind === agentKind ? effective : own;
+      const card = cardOf(chosen?.card);
+      return {
+        kind,
+        current: card
+          ? {
+              card,
+              automatic:
+                chosen?.card !== null &&
+                (chosen?.source === 'role' || chosen?.source === 'automatic'),
+            }
+          : {
+              card: null,
+              reason: chosen && chosen.card === null ? chosen.reason : 'No provider serves one',
+            },
+        automatic: cardOf(own?.automatic),
+        cards: (own?.candidates ?? []).flatMap((id) => cardOf(id) ?? []),
+      };
+    });
+  }, [selApp, models, session, effective]);
+  const pickModel = (kind: ModelKind, card: string | null) => {
+    const agentKind = selApp?.manifest.agent?.model.kind;
+    if (kind === agentKind && selSession) {
+      void client.sessions.patch(selSession, { model: card }).catch(() => {});
+    } else if (kind === agentKind && showChat) {
+      const key = memKey;
+      setMemory((m) => {
+        const { model: _drop, ...rest } = m[key] ?? {};
+        return { ...m, [key]: card ? { ...rest, model: card } : rest };
+      });
+    } else if (selAppId) {
+      void client.models
+        .setAppCard(selAppId, kind, card)
+        .then(() => refreshModels())
+        .catch(() => {});
+    }
+  };
+
+  // Every app with a window has the right panel.
+  const hasPanel = showChat || showOwn;
+  const togglePanel = () => patchPanel({ open: !panelState.open });
+  /** Runs a bound command; answers whether it applied. The panel's
+   *  commands apply to an app with a panel. */
+  const runCommand = (command: string): boolean => {
+    const core = (kind: 'browser' | 'files' | 'terminal', title: string) => {
+      if (!hasPanel) return false;
+      openTab({ id: newTabId(), kind, title });
+      return true;
+    };
+    switch (command) {
+      case 'settings.open':
+        openSettings();
+        return true;
+      case 'sidebar.toggle':
+        setCollapsed((c) => !c);
+        return true;
+      case 'panel.toggle':
+        if (!hasPanel) return false;
+        togglePanel();
+        return true;
+      case 'tab.new':
+        return core('browser', 'New tab');
+      case 'files.open':
+        return core('files', 'Files');
+      case 'terminal.open':
+        return core('terminal', 'Terminal');
+    }
+    return false;
+  };
+  commandRef.current = runCommand;
 
   /** The own apps whose page has been on screen: each keeps its guest,
    *  unseen, while another app is selected, until it stops being usable. */
@@ -1256,10 +1376,19 @@ export function Shell() {
 
   const selectedIds = () => sessions.filter((s) => selected.has(s.id)).map((s) => s.id);
 
-  // A drop is one PATCH per row. Between two rows the rank is spread
-  // evenly inside the gap; when the gap cannot hold distinct values the
-  // whole list is re-ranked with integer spacing.
+  // A drop is one PATCH per row, filing and rank together. On a project
+  // or the app row the rows go to the top of that list. Between two rows
+  // the rank is spread evenly inside the gap; when the gap cannot hold
+  // distinct values the whole list is re-ranked with integer spacing.
   const dropSessions = async (ids: string[], target: DropTarget) => {
+    if (target.kind !== 'between') {
+      const project = target.kind === 'project' ? target.id : null;
+      const top = Date.now();
+      for (const [k, id] of ids.entries())
+        await client.sessions.patch(id, { project, rank: top - k });
+      return;
+    }
+    const { project } = target;
     const rankOf = (id: string | null) =>
       id ? (sessions.find((s) => s.id === id)?.rank ?? null) : null;
     const above = rankOf(target.above);
@@ -1279,17 +1408,41 @@ export function Shell() {
         (below === null || r > below),
     );
     if (distinct) {
-      for (const [k, id] of ids.entries()) await client.sessions.patch(id, { rank: ranks[k]! });
+      for (const [k, id] of ids.entries())
+        await client.sessions.patch(id, { project, rank: ranks[k]! });
       return;
     }
     const app = sessions.find((s) => s.id === ids[0])?.app;
-    const list = sortSessions(sessions.filter((s) => s.app === app && !ids.includes(s.id))).map(
-      (s) => s.id,
-    );
+    const list = sortSessions(
+      sessions.filter(
+        (s) => s.app === app && (s.project ?? null) === project && !ids.includes(s.id),
+      ),
+    ).map((s) => s.id);
     const at = target.below ? list.indexOf(target.below) : list.length;
     const order = [...list.slice(0, at), ...ids, ...list.slice(at)];
     for (const [k, id] of order.entries())
-      await client.sessions.patch(id, { rank: (order.length - k) * 1000 });
+      await client.sessions.patch(id, { project, rank: (order.length - k) * 1000 });
+  };
+
+  /** Files the selected rows into a project, or out of every project. */
+  const moveSelection = (project: string | null) => {
+    const ids = selectedIds();
+    closeMenus();
+    selectOnly(selSession);
+    for (const id of ids) void client.sessions.patch(id, { project });
+  };
+
+  /** A project row opens the project and its empty chat, which names it;
+   *  pressed again while that chat shows, it closes. */
+  const clickProject = (id: string) => {
+    const project = projects.find((p) => p.id === id);
+    if (!project) return;
+    const onItsChat = selSession === null && pendingProject === id && selAppId === project.app;
+    if ((openProjects[id] ?? false) && onItsChat) {
+      setOpenProjects((m) => ({ ...m, [id]: false }));
+      return;
+    }
+    newSession(project.app, id);
   };
 
   const archiveSelection = () => {
@@ -1310,6 +1463,7 @@ export function Shell() {
   };
 
   const openApp = (appId: string) => {
+    closeMenus();
     setMarket(null);
     setSelAppId(appId);
     setPendingProject(null);
@@ -1639,6 +1793,7 @@ export function Shell() {
 
         <TitleBar
           onHelp={() => openDocs(market ? marketHelp() : helpTarget(settings?.page ?? null))}
+          onProfile={() => void openAccount()}
           settingsOpen={settings !== null}
           onSettings={() => {
             setDocs(null);
@@ -1669,7 +1824,7 @@ export function Shell() {
                 apps={apps.map((a) => ({
                   id: a.id,
                   name: a.manifest.name,
-                  plugin: !a.manifest.contributes?.main,
+                  mark: <AppMark app={a} size={16} />,
                 }))}
                 onPage={setSettingsPage}
                 onQuery={setSettingsQuery}
@@ -1681,6 +1836,7 @@ export function Shell() {
                 onMarketplace={() => openMarket()}
                 apps={shellApps}
                 sessions={sessions}
+                helpers={children}
                 selectedSession={market ? null : selSession}
                 selected={market ? new Set<string>() : selected}
                 onSessionClick={clickSession}
@@ -1688,6 +1844,10 @@ export function Shell() {
                 onDragging={setSdrag}
                 onDrop={(ids, target) => void dropSessions(ids, target)}
                 onReorderApps={setAppOrder}
+                onSelectionMove={(id, e) => {
+                  setMenuMoveApp(id);
+                  openMenu('move', e);
+                }}
                 onSelectionArchive={archiveSelection}
                 onSelectionDelete={() => setDeleting(selectedIds())}
                 running={running}
@@ -1702,10 +1862,14 @@ export function Shell() {
                 onPin={(id, pinned) => void client.sessions.patch(id, { pinned })}
                 selectedApp={market ? null : selAppId}
                 openLists={openLists}
+                menuApp={menuApp}
                 menuSession={menuSession}
                 onToggleList={(id) => setOpenLists((m) => ({ ...m, [id]: !(m[id] ?? false) }))}
                 onOpenApp={openApp}
-                onAppSettings={(id) => openSettings(appPage(id))}
+                onAppMenu={(id, e) => {
+                  setMenuApp(id);
+                  openMenu('app', e);
+                }}
                 onNewSession={newSession}
                 onNewChoice={(id, e) => {
                   setMenuNewApp(id);
@@ -1717,9 +1881,8 @@ export function Shell() {
                 }}
                 projects={projects}
                 openProjects={openProjects}
-                onToggleProject={(id) =>
-                  setOpenProjects((m) => ({ ...m, [id]: !(m[id] ?? false) }))
-                }
+                onProjectClick={clickProject}
+                onOpenProject={(id) => setOpenProjects((m) => ({ ...m, [id]: true }))}
                 menuProject={menuProject}
                 onProjectMenu={(id, e) => {
                   setMenuProject(id);
@@ -1817,6 +1980,11 @@ export function Shell() {
                     onPage={setSettingsPage}
                     onQuery={setSettingsQuery}
                     onClose={closeSettings}
+                    onDocs={openDocs}
+                    onIntroduction={(app) => {
+                      closeSettings();
+                      setWalk({ app });
+                    }}
                   />
                 ) : (
                   <>
@@ -1833,19 +2001,24 @@ export function Shell() {
                         />
                       </span>
 
-                      <span
-                        className={[showChat ? 'hs-tipwrap hs-hovbox' : undefined, 'hs-app-picker']
-                          .filter(Boolean)
-                          .join(' ')}
-                        onClick={selAppId && showChat ? () => newSession(selAppId) : undefined}
-                        style={{ cursor: showChat ? 'pointer' : undefined }}
-                      >
-                        <span className="hs-toolbar-mark">
-                          <UiIcon name="app" size={18} />
+                      {selApp && (
+                        <span
+                          className={[
+                            showChat ? 'hs-tipwrap hs-hovbox' : undefined,
+                            'hs-app-picker',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                          onClick={showChat ? () => newSession(selApp.id) : undefined}
+                          style={{ cursor: showChat ? 'pointer' : undefined }}
+                        >
+                          <span className="hs-toolbar-mark">
+                            <AppMark app={selApp} size={18} />
+                          </span>
+                          <span className="hs-toolbar-label">{appName}</span>
+                          {showChat && <Tip style={{ top: 34, left: 0 }} title="New session" />}
                         </span>
-                        <span className="hs-toolbar-label">{appName}</span>
-                        {showChat && <Tip style={{ top: 34, left: 0 }} title="New session" />}
-                      </span>
+                      )}
                       {selAppId && session && (
                         <>
                           <span className="hs-breadcrumb-separator">/</span>
@@ -1853,44 +2026,30 @@ export function Shell() {
                         </>
                       )}
 
-                      <span style={{ flex: 1 }} />
-                      {showChat && (
+                      <span className="hs-flex-spacer" />
+                      {pickerKinds.length > 0 && models && (
+                        <ModelPicker
+                          kinds={pickerKinds}
+                          providers={models.providers}
+                          {...(serverStarting && { waiting: 'Starting the Server…' })}
+                          onPick={pickModel}
+                        />
+                      )}
+                      {hasPanel && (
                         <span
                           className="hs-tipwrap hs-hovmut hs-toolbar-button"
-                          onClick={() => patchPanel({ open: !panelState.open })}
+                          onClick={togglePanel}
                         >
                           {panelState.open ? (
                             <PanelOpenGlyph size={16} />
                           ) : (
                             <PanelClosedGlyph size={16} />
                           )}
-                          <Tip style={{ top: 34, right: 0 }} title="Toggle the panel" />
-                        </span>
-                      )}
-                      {showChat && (
-                        <span
-                          className={`hs-tipwrap hs-hovbox hs-model-picker${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
-                          onClick={cards.length ? (e) => openMenu('model', e) : undefined}
-                          style={{ cursor: cards.length ? 'pointer' : 'default' }}
-                        >
-                          <LaptopGlyph size={16} style={{ color: 'var(--mut)' }} />
-                          <span className="hs-model-label">{modelLabel}</span>
-                          {cards.length > 0 && (
-                            <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />
-                          )}
-                          {menu?.key !== 'model' && (
-                            <Tip
-                              style={{ top: 32, right: 0 }}
-                              title={modelRow ? 'Runs on this computer' : 'No model'}
-                              sub={
-                                modelRow
-                                  ? modelRow.id
-                                  : effective?.card === null
-                                    ? effective.reason
-                                    : 'no provider on this computer serves one'
-                              }
-                            />
-                          )}
+                          <Tip
+                            style={{ top: 34, right: 0 }}
+                            title="Toggle panel"
+                            chip={keyChip('panel.toggle')}
+                          />
                         </span>
                       )}
                     </div>
@@ -1947,7 +2106,6 @@ export function Shell() {
                             <div className="hs-empty-view">
                               <UiIcon name="app" size={30} />
                               <span className="hs-empty-view-title">No apps yet</span>
-                              <span>Copy an app into the platform's apps folder to begin.</span>
                             </div>
                           )
                         )}
@@ -2140,6 +2298,68 @@ export function Shell() {
           </MenuSurface>
         )}
 
+        {menu?.key === 'app' && menuApp && (
+          <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
+            <MItem
+              icon={<GearGlyph size={14} />}
+              label="App settings"
+              onClick={() => {
+                const id = menuApp;
+                closeMenus();
+                openSettings(appPage(id));
+              }}
+            />
+            <MDivider />
+            <MItem
+              danger
+              icon={<TrashGlyph size={14} />}
+              label="Revoke permissions"
+              onClick={() => {
+                const id = menuApp;
+                closeMenus();
+                setRevoking(id);
+              }}
+            />
+          </MenuSurface>
+        )}
+
+        {menu?.key === 'move' && menuMoveApp && (
+          <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={180}>
+            {projects
+              .filter((p) => p.app === menuMoveApp)
+              .map((p) => (
+                <MItem
+                  key={p.id}
+                  icon={<ProjectGlyph open={false} empty={false} size={14} />}
+                  label={p.name}
+                  onClick={() => moveSelection(p.id)}
+                />
+              ))}
+            <MDivider />
+            <MItem
+              icon={<FolderGlyph size={14} />}
+              label="No project"
+              onClick={() => moveSelection(null)}
+            />
+          </MenuSurface>
+        )}
+
+        <QuitSheet />
+
+        {revoking && (
+          <ShellConfirm
+            title={`Revoke ${apps.find((a) => a.id === revoking)?.manifest.name ?? 'this app'}’s permissions?`}
+            body="Every folder, file and right you gave it is taken back. It asks again when it needs one."
+            action="Revoke permissions"
+            onConfirm={() => {
+              const id = revoking;
+              setRevoking(null);
+              void client.apps.revoke(id).catch(() => {});
+            }}
+            onCancel={() => setRevoking(null)}
+          />
+        )}
+
         {menu?.key === 'new' && menuNewApp && (
           <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
             <MItem
@@ -2224,37 +2444,6 @@ export function Shell() {
               />
             ) : null;
           })()}
-
-        {menu?.key === 'model' && models && (
-          <MenuSurface anchor={menu} align="right" onDismiss={closeMenus} minWidth={238}>
-            {models.providers.map((provider) => {
-              const rows = cards.filter((m) => m.provider === provider.id);
-              if (rows.length === 0) return null;
-              return (
-                <span key={provider.id} style={{ display: 'contents' }}>
-                  <MSection {...(provider.message && { note: provider.message })}>
-                    {provider.label.toUpperCase()}
-                  </MSection>
-                  {rows.map((m) => (
-                    <MItem
-                      key={m.id}
-                      icon={<LaptopGlyph size={14} />}
-                      label={m.label}
-                      sub={m.state === 'ready' ? undefined : m.state}
-                      disabled={provider.status !== 'ready' || m.state !== 'ready'}
-                      selected={m.id === modelId}
-                      checked={m.id === modelId}
-                      onClick={() => {
-                        chooseModel(m.id);
-                        closeMenus();
-                      }}
-                    />
-                  ))}
-                </span>
-              );
-            })}
-          </MenuSurface>
-        )}
 
         {walk && (
           <PlatformEvents.Provider value={subscribeTurn}>

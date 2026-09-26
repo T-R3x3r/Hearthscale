@@ -18,6 +18,9 @@ General's **Start Server automatically** defaults on and persists in
 and over the ownership pipe when it changes. Off leaves inference stopped after
 shutdown or desktop relaunch; the title bar still opens the dashboard with its
 Start Server action. Independent Server processes retain their own lifetime.
+`ServerApp` starts before the daemon and keeps probing the engine's port;
+its one state (`starting`, `running`, `attached`, `conflict`, `stopped`)
+reaches the renderer on every change.
 
 ## Layout
 
@@ -122,6 +125,13 @@ app is selected.
 - The owned Server's stdin must stay piped to the desktop. Closing that pipe
   on Quit, or losing it when the desktop crashes, stops the hidden Server.
   Ignoring stdin lets a hidden Server outlive its owner without a tray.
+- The quit in `src/main/index.ts` stops every timer, watcher and hook that
+  touches the window before its first wait, and every late event checks
+  `quitting`: a main-process throw on the destroyed window is the "A
+  JavaScript error occurred in the main process" dialog.
+- Keys pressed in a guest page never reach the shell's DOM; main reads them
+  with `before-input-event` against `src/shared/commands.ts` and the
+  bindings file, and sends the command on `hs:command`.
 
 ## Themes
 

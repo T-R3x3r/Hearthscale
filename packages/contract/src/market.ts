@@ -35,8 +35,8 @@ interface MarketArtifactBase {
   sha256: string;
   bytes: number;
   /** An `https:` address at the release tag, or a `data:image/svg+xml` or
-   *  `data:image/png` one on a seed row; a pair is the picture each colour
-   *  scheme wears. */
+   *  `data:image/png` one; a pair is the picture each colour scheme
+   *  wears. */
   icon: Schemed;
   /** `https:` addresses at the release tag, at most ten. */
   screenshots: string[];
@@ -69,8 +69,6 @@ export interface MarketPackageEntry extends MarketArtifactBase {
   facts: string[];
   /** What the package offers other apps, as the scan summarised it. */
   capabilities?: MarketCapabilities;
-  /** The onboarding offers this entry on a first run; set by an admin. */
-  recommendedAtFirstRun?: true;
 }
 
 /** The capabilities summary of a listing: enough for the catalogue to
@@ -104,7 +102,6 @@ export type MarketConnectorEntry = {
   publishedAt: string;
   updatedAt: string;
   featured?: true;
-  recommendedAtFirstRun?: true;
 } & (
   | {
       http: {

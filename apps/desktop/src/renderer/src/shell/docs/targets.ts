@@ -6,7 +6,7 @@
  * mistake.
  */
 import map from './map.json';
-import type { CorePageId } from '../settings/corePages.tsx';
+import { appOfPage, connectorOfPage, type CorePageId } from '../settings/corePages.tsx';
 
 /** A place in the documentation: a page by its slug, and a heading on it. */
 export interface DocsTarget {
@@ -35,6 +35,13 @@ export function docsTarget(page: string, row?: string): DocsTarget {
   return targetOf(PAGES, page, row);
 }
 
+/** The documentation of one row of a settings page, or null for a row
+ *  its page does not document. */
+export function rowDocs(page: string, row: string): DocsTarget | null {
+  const entry = PAGES[page];
+  return entry?.rows.includes(row) ? { slug: entry.path, hash: row } : null;
+}
+
 /** What the Help button opens over the Marketplace mode. */
 export function marketHelp(): DocsTarget {
   return targetOf(CONCEPTS, 'marketplace');
@@ -42,9 +49,12 @@ export function marketHelp(): DocsTarget {
 
 /**
  * What the Help button opens over what is on screen: the index with the
- * settings mode closed, a settings page's own documentation otherwise.
+ * settings mode closed, a settings page's own documentation otherwise; an
+ * app's page opens the apps page, a connector's the connectors page.
  */
 export function helpTarget(page: string | null): DocsTarget {
   if (page === null) return { slug: 'app', hash: null };
+  if (appOfPage(page) !== null) return targetOf(CONCEPTS, 'app');
+  if (connectorOfPage(page) !== null) return docsTarget('connectors');
   return docsTarget(page);
 }

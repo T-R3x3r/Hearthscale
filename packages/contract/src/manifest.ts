@@ -584,12 +584,23 @@ function agentFacts(prefix: string, block: AgentDefinition): string[] {
 }
 
 /**
- * The consent facts: the strings the store shows and the installer compares
- * byte for byte with the listing, `<kind>:<value>` with flags
- * comma-separated and present only when set, sorted. A subset change in
- * facts applies at once; an addition needs the person's review.
+ * The consent facts: the strings the store words for the person and the
+ * installer compares byte for byte with the listing, `<kind>:<value>` with
+ * flags comma-separated and present only when set, sorted. A subset change
+ * in facts applies at once; an addition needs the person's review.
  */
 export async function consentFacts(manifest: Manifest, files: PackageFiles): Promise<string[]> {
+  const facts = declaredFacts(manifest);
+  const skills = manifest.capabilities?.skills ?? [];
+  if (skills.length === 0) return facts;
+  const offered = `capability:skills:${await skillsHash(files, skills)}`;
+  return facts.map((fact) => (fact === 'capability:skills' ? offered : fact)).sort();
+}
+
+/** The consent facts the manifest states by itself, sorted. Offered
+ *  skills are the bare fact `capability:skills`, which `consentFacts`
+ *  names by the hash of the package's skill files. */
+export function declaredFacts(manifest: Manifest): string[] {
   const facts: string[] = [];
   if (manifest.environment) {
     facts.push(`environment:${manifest.environment.kind}`);
@@ -610,8 +621,7 @@ export async function consentFacts(manifest: Manifest, files: PackageFiles): Pro
   }
   for (const name of manifest.capabilities?.tools ?? []) facts.push(`capability:tool:${name}`);
   for (const view of manifest.capabilities?.views ?? []) facts.push(`capability:view:${view.id}`);
-  const skills = manifest.capabilities?.skills ?? [];
-  if (skills.length > 0) facts.push(`capability:skills:${await skillsHash(files, skills)}`);
+  if ((manifest.capabilities?.skills ?? []).length > 0) facts.push('capability:skills');
   for (const id of manifest.recommends ?? []) facts.push(`recommends:${id}`);
   for (const format of manifest.contributes?.formats ?? []) {
     for (const extension of format.extensions) facts.push(`format:${extension}`);

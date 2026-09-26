@@ -4,9 +4,9 @@
  */
 import { useEffect, useState } from 'react';
 import { InfoRow, SettingsButton, SettingsSearch, SettingsSection } from '@hearthscale/ui';
+import { COMMANDS } from '../../../../../shared/commands.ts';
 import {
   bindingOf,
-  COMMANDS,
   comboFromEvent,
   displayCombo,
   modifiersOf,

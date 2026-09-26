@@ -21,55 +21,68 @@ Model presentation uses `.hs-model-avatar` for publisher artwork,
 `.hs-model-capabilities-labeled` for icon-and-label capability chips. The compact
 capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 
-| Class                                                | Marks                                                                                                |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `hs-shell`                                           | the theme root carrying the token set                                                                |
-| `hs-shell-frame`                                     | the desktop window's frame; its `data-*` carry the frame's states                                    |
-| `hs-side`                                            | the sidebar column                                                                                   |
-| `hs-plugrow`                                         | one app row in the sidebar                                                                           |
-| `hs-projrow`                                         | a project row in the sidebar                                                                         |
-| `hs-sess`, `hs-sessrow`, `hs-stitle`                 | a session list, one session row, its title                                                           |
-| `hs-rowact`                                          | the actions that appear on a hovered row                                                             |
-| `hs-pinned`                                          | the pin mark on a pinned session row                                                                 |
-| `hs-spin`                                            | the turning arc of a session status mark                                                             |
-| `hs-utilbtn`                                         | a title-bar utility button (help, profile, settings)                                                 |
-| `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll`   | the right panel, a panel view, a panel tab, the tab strip                                            |
-| `hs-crow`                                            | the content row: the inner window beside the right panel                                             |
-| `hs-window-notice`, `hs-window-notice-text`          | a stopped platform's card over the inner window, and its sentence                                    |
-| `hs-level`, `hs-level-control`, `hs-level-chevron`   | the permission level control; `data-level` names the level in force, `data-open` marks its open menu |
-| `hs-app-bypass`                                      | the warning mark on the sidebar row of an app at Bypass all permissions                              |
-| `hs-chat-body`                                       | the transcript's box under whatever sits above it                                                    |
-| `hs-view-frame`, `hs-view-iframe`, `hs-view-failure` | a hosted view in a view row or in a panel; its sandboxed frame                                       |
-| `hs-view-slot`                                       | the box a realm's chat keeps for a view the shell draws over it                                      |
-| `hs-view-sheet`, `hs-view-sheet-bar`                 | a view over the inner window, and the bar naming it                                                  |
-| `hs-view-sheet-title`, `hs-view-sheet-body`          | the full-screen view's title and the box its frame fills                                             |
-| `hs-ask-float`                                       | a request floating over the inner window, over the soft scrim                                        |
-| `hs-realm-dock`, `hs-realm-mark`                     | where a request docks on an app page's composer; the page's level mark, under the level menu         |
-| `hs-realm-chat`                                      | the element an app's page mounted the standard chat into                                             |
-| `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`         | the panel browser's address field and its parts                                                      |
-| `hs-scroll`                                          | a scroll container with the shell's scrollbar                                                        |
-| `hs-menu`, `hs-mitem`                                | a floating menu surface and one item                                                                 |
-| `hs-waytile`, `hs-orb`                               | a colourway tile and one of its orbs; `data-sel` marks the pick                                      |
-| `hs-confirm`                                         | the backdrop of a confirmation dialog over the shell                                                 |
-| `hs-confirm-box`                                     | that dialog; `hs-confirm-title`, `hs-confirm-body` its two lines                                     |
-| `hs-confirm-cancel`, `hs-confirm-action`             | its two buttons: the way out, and the action it asks for                                             |
-| `hs-sheet-shell`                                     | a small text sheet over the shell                                                                    |
-| `hs-walk`                                            | the backdrop of a walkthrough over the shell                                                         |
-| `hs-walk-card`, `hs-walk-close`                      | its card; the close mark at the card's top right                                                     |
-| `hs-walk-image`                                      | the picture band across the top of a card                                                            |
-| `hs-walk-title`, `hs-walk-sub`                       | a card's title and the line under it                                                                 |
-| `hs-walk-rows`, `hs-walk-row`                        | a card's hairline-separated list, and one row of it                                                  |
-| `hs-walk-body`                                       | the bordered plate a card's live content sits in                                                     |
-| `hs-walk-foot`, `hs-walk-dots`, `hs-walk-dot`        | the foot, the page dots, one dot; `data-sel` marks the card shown                                    |
-| `hs-tip`, `hs-tipwrap`                               | a tooltip and the element that anchors one                                                           |
-| `hs-tog`                                             | a toggle switch                                                                                      |
-| `hs-in`, `hs-ta`, `hs-ph-icon`                       | a text input, a textarea, a placeholder with a leading icon                                          |
-| `hs-navhead`, `hs-setrow`, `hs-chip`                 | a settings nav section label, a settings row, a choice chip                                          |
-| `hs-sethead`                                         | a settings detail page's header: its mark, its name and its sub                                      |
-| `hs-grantrow`                                        | one grant in the permissions lists; its actions show on hover                                        |
-| `hs-range`, `hs-tile`                                | a settings slider; a scheme or colourway tile                                                        |
-| `hs-flash`                                           | the row a settings search hit landed on                                                              |
-| `hs-mask`                                            | a drop-in icon set's mark, drawn as a mask in the text colour                                        |
+| Class                                                                                      | Marks                                                                                                       |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `hs-shell`                                                                                 | the theme root carrying the token set                                                                       |
+| `hs-shell-frame`                                                                           | the desktop window's frame; its `data-*` carry the frame's states                                           |
+| `hs-side`                                                                                  | the sidebar column                                                                                          |
+| `hs-plugrow`                                                                               | one app row in the sidebar                                                                                  |
+| `hs-projrow`                                                                               | a project row in the sidebar                                                                                |
+| `hs-sess`, `hs-sessrow`, `hs-stitle`                                                       | a session list, one session row, its title                                                                  |
+| `hs-session-row`                                                                           | a session or helper row; `data-filed` in a project, `data-child` for a helper, `data-dragged` while carried |
+| `hs-helper-mark`                                                                           | the helper mark at the end of a helper row                                                                  |
+| `hs-project-row`, `hs-app-row`                                                             | a project row, an app row; `data-over` while a drag hovers it                                               |
+| `hs-sidebar-plus`, `hs-sidebar-spacer`                                                     | a row's new-session mark; the room the windowed list keeps for rows it does not draw                        |
+| `hs-sidebar-empty`                                                                         | the list with no app installed, pointing to the Marketplace                                                 |
+| `hs-sidebar-rail-mark`                                                                     | an app's mark on the collapsed rail                                                                         |
+| `hs-rowact`                                                                                | the actions that appear on a hovered row                                                                    |
+| `hs-pinned`                                                                                | the pin mark on a pinned session row                                                                        |
+| `hs-spin`                                                                                  | the turning arc of a session status mark                                                                    |
+| `hs-utilbtn`                                                                               | a title-bar utility button (update, Server, help, profile, settings); `data-active`, `data-pressed`         |
+| `hs-profile-glyph`                                                                         | the profile mark in the title bar                                                                           |
+| `hs-model-picker`, `hs-model-trigger`, `hs-model-trigger-name`, `hs-model-trigger-chevron` | the header's models, one trigger per kind, its name and chevron                                             |
+| `hs-picker`, `hs-picker-rail`, `hs-picker-rail-item`, `hs-picker-main`, `hs-picker-search` | the model picker, its provider rail, one provider (`data-active`), the list side, the search                |
+| `hs-picker-list`, `hs-picker-section`, `hs-picker-heading`, `hs-picker-empty`              | the models, one provider's section, its heading, "No model matches."                                        |
+| `hs-picker-row`, `hs-picker-row-text`, `hs-picker-row-name`, `hs-picker-row-sub`           | one model (`data-state` is `ready`, `absent` or `unavailable`), its name and where it runs                  |
+| `hs-provider-mark`                                                                         | a provider's place or cloud mark                                                                            |
+| `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll`                                         | the right panel, a panel view, a panel tab, the tab strip                                                   |
+| `hs-crow`                                                                                  | the content row: the inner window beside the right panel                                                    |
+| `hs-window-notice`, `hs-window-notice-text`                                                | a stopped platform's card over the inner window, and its sentence                                           |
+| `hs-level`, `hs-level-control`, `hs-level-chevron`                                         | the permission level control; `data-level` names the level in force, `data-open` marks its open menu        |
+| `hs-app-bypass`                                                                            | the warning mark on the sidebar row of an app at Bypass all permissions                                     |
+| `hs-chat-body`                                                                             | the transcript's box under whatever sits above it                                                           |
+| `hs-view-frame`, `hs-view-iframe`, `hs-view-failure`                                       | a hosted view in a view row or in a panel; its sandboxed frame                                              |
+| `hs-view-slot`                                                                             | the box a realm's chat keeps for a view the shell draws over it                                             |
+| `hs-view-sheet`, `hs-view-sheet-bar`                                                       | a view over the inner window, and the bar naming it                                                         |
+| `hs-view-sheet-title`, `hs-view-sheet-body`                                                | the full-screen view's title and the box its frame fills                                                    |
+| `hs-ask-float`                                                                             | a request floating over the inner window, over the soft scrim                                               |
+| `hs-realm-dock`, `hs-realm-mark`                                                           | where a request docks on an app page's composer; the page's level mark, under the level menu                |
+| `hs-realm-chat`                                                                            | the element an app's page mounted the standard chat into                                                    |
+| `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`                                               | the panel browser's address field and its parts                                                             |
+| `hs-scroll`                                                                                | a scroll container with the shell's scrollbar                                                               |
+| `hs-menu`, `hs-mitem`                                                                      | a floating menu surface and one item                                                                        |
+| `hs-waytile`, `hs-orb`                                                                     | a colourway tile and one of its orbs; `data-sel` marks the pick                                             |
+| `hs-confirm`                                                                               | the backdrop of a confirmation dialog, or of a wait with no control, over the shell                         |
+| `hs-confirm-box`                                                                           | that dialog; `hs-confirm-title`, `hs-confirm-body` its two lines                                            |
+| `hs-confirm-notes`                                                                         | the scrolling text under a dialog's body: a release's notes                                                 |
+| `hs-confirm-cancel`, `hs-confirm-action`                                                   | its two buttons: the way out, and the action it asks for                                                    |
+| `hs-sheet-shell`                                                                           | a small text sheet over the shell                                                                           |
+| `hs-walk`                                                                                  | the backdrop of a walkthrough over the shell                                                                |
+| `hs-walk-card`, `hs-walk-close`                                                            | its card; the close mark at the card's top right                                                            |
+| `hs-walk-image`                                                                            | the picture band across the top of a card                                                                   |
+| `hs-walk-title`, `hs-walk-sub`                                                             | a card's title and the line under it                                                                        |
+| `hs-walk-rows`, `hs-walk-row`                                                              | a card's hairline-separated list, and one row of it                                                         |
+| `hs-walk-body`                                                                             | the bordered plate a card's live content sits in                                                            |
+| `hs-walk-foot`, `hs-walk-dots`, `hs-walk-dot`                                              | the foot, the page dots, one dot; `data-sel` marks the card shown                                           |
+| `hs-tip`, `hs-tipwrap`                                                                     | a tooltip and the element that anchors one                                                                  |
+| `hs-tog`                                                                                   | a toggle switch                                                                                             |
+| `hs-in`, `hs-ta`, `hs-ph-icon`                                                             | a text input, a textarea, a placeholder with a leading icon                                                 |
+| `hs-navhead`, `hs-setrow`, `hs-chip`                                                       | a settings nav section label, a settings row, a choice chip                                                 |
+| `hs-sethead`                                                                               | a settings detail page's header: its mark, its name and its sub                                             |
+| `hs-grantrow`                                                                              | one grant in the permissions lists; its actions show on hover                                               |
+| `hs-range`, `hs-tile`                                                                      | a settings slider; a scheme or colourway tile                                                               |
+| `hs-flash`                                                                                 | the row a settings search hit landed on                                                                     |
+| `hs-mask`                                                                                  | a drop-in icon set's mark, drawn as a mask in the text colour                                               |
 
 ## Shell interaction states
 
@@ -154,7 +167,8 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-kbd`                                                                              | a key the person can press                                                                                 |
 | `hs-input`                                                                            | a one-line field with a box; `data-variant` is `text` or `number`                                          |
 | `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                             | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`                               |
-| `hs-app-icon`                                                                         | an app's own icon, or the app mark                                                                         |
+| `hs-app-icon`                                                                         | an app's own icon, or the mark of an app or a plugin                                                       |
+| `hs-gold-glyph`                                                                       | a glyph in the brand gold; `data-variant` is `fade` or `conic`                                             |
 | `hs-system-icon`                                                                      | the machine's own icon for a file                                                                          |
 | `hs-lightbox`, `hs-lightbox-bar`, `hs-lightbox-button`                                | pictures over the window, its bar, a control on it                                                         |
 | `hs-lightbox-step`, `hs-lightbox-body`, `hs-lightbox-stage`                           | the step to a picture beside (`data-side`), the body, the stage (`data-zoomed`)                            |
@@ -217,14 +231,16 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 The selectors in [`src/shell.css`](src/shell.css) are the full inventory of
 named shell presentation hooks. They follow these component families:
 
-| Surface             | Class families                                                                          |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| Frame and title bar | `hs-frame-*`, `hs-window*`, `hs-titlebar*`, `hs-toolbar*`                               |
-| Sidebar             | `hs-sidebar-*`, `hs-session-*`, `hs-project-*`, `hs-app-*`                              |
-| Chat and composer   | `hs-chat*`, `hs-composer-*`, `hs-user-*`, `hs-assistant-*`                              |
-| Panels              | `hs-panel-*`, `hs-browser-*`, `hs-file-*`, `hs-document-*`, `hs-terminal-*`             |
-| Settings            | `hs-settings-*`, `hs-setting-*`, `hs-appearance-*`, `hs-provider-*`, `hs-marketplace-*` |
-| Overlays            | `hs-menu-*`, `hs-confirm-*`, `hs-sheet-*`, `hs-tooltip-*`                               |
+| Surface             | Class families                                                              |
+| ------------------- | --------------------------------------------------------------------------- |
+| Frame and title bar | `hs-frame-*`, `hs-window*`, `hs-titlebar*`, `hs-toolbar*`                   |
+| Sidebar             | `hs-sidebar-*`, `hs-session-*`, `hs-project-*`, `hs-app-*`                  |
+| Chat and composer   | `hs-chat*`, `hs-composer-*`, `hs-user-*`, `hs-assistant-*`                  |
+| Panels              | `hs-panel-*`, `hs-browser-*`, `hs-file-*`, `hs-document-*`, `hs-terminal-*` |
+| Settings            | `hs-settings-*`, `hs-setting-*`, `hs-appearance-*`, `hs-provider-*`         |
+| Marketplace         | `hs-market-*`                                                               |
+| Models              | `hs-model-*`, `hs-picker-*`                                                 |
+| Overlays            | `hs-menu-*`, `hs-confirm-*`, `hs-sheet-*`, `hs-tooltip-*`                   |
 
 Selection uses `data-sel="true"`; settings buttons expose `data-strong` and
 `data-danger`, menu items expose `data-disabled`, selects expose `data-open`,
@@ -329,3 +345,4 @@ Removed or renamed classes, with what replaces them:
 | `hs-subagents`, `hs-subagent`, `hs-chat-chips`, `hs-suggestion`                           | `hs-drawer`                                                                        |
 | `hs-filechip`                                                                             | `hs-shelf-file`, `hs-shelf-chip`, `hs-inline-chip`                                 |
 | `hs-live`, `hs-shimmer`, `hs-shimmer-hi`                                                  | `hs-shine`                                                                         |
+| `hs-model-label`                                                                          | `hs-model-trigger-name`                                                            |

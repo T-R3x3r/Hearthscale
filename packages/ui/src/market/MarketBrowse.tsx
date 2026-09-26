@@ -322,12 +322,16 @@ export function MarketBrowse({
   status,
   bar,
   onStuck,
+  offline,
 }: {
   entries: MarketEntry[];
   filters: MarketFilters;
   onFilters: (filters: MarketFilters) => void;
   /** A word beside an entry: "Installed", or nothing. */
   status?: (entry: MarketEntry) => ReactNode;
+  /** Whether the host holds no copy of the catalogue and could not reach
+   *  it. */
+  offline?: boolean;
   /** Whether the screen draws the controls in its sticky bar, or the
    *  host draws them in a bar of its own. */
   bar: 'sticky' | 'host';
@@ -466,7 +470,11 @@ export function MarketBrowse({
       <div key={`${filters.kind}/${filters.category ?? ''}`} className="hs-market-shelf">
         {shown.length === 0 ? (
           <p className="hs-market-empty">
-            {entries.length === 0 ? 'The catalogue is empty.' : 'Nothing here yet.'}
+            {offline
+              ? 'Connect to the internet to browse the Marketplace.'
+              : entries.length === 0
+                ? 'The catalogue is empty.'
+                : 'Nothing here yet.'}
           </p>
         ) : front ? (
           <>

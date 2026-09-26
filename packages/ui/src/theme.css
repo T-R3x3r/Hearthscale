@@ -189,6 +189,10 @@
        while the drag runs. */
     --sidebar-hold-top: 0px;
     --sidebar-hold-bottom: 0px;
+    /* How far project members and helpers stand in from the list, and the
+       width a row's actions take at its right, where its title fades. */
+    --sidebar-inset: 14px;
+    --sidebar-rowact-w: 48px;
     --info: #58a6ff;
     --bad: #d5573f;
     --ok: #3fb950;
@@ -219,6 +223,9 @@
       #a97431 72%,
       #91601f 100%
     );
+    /* The accent run around a ring, for the gold mark of an update that
+       waits for a restart. */
+    --accent-conic: conic-gradient(from 30deg, #cf6404, #ef8409, #ffab38, #ffd77e, #fff3c4);
     --accent-ink: #241505;
     --accent-glow: 0 12px 32px rgba(240, 138, 18, 0.3);
     --accent-shadow:
@@ -301,6 +308,9 @@
     --scrim: rgba(0, 0, 0, 0.78);
     /* What lies under a request floating over the window or files dragged
        over the chat: the window itself, thinned. */
+    /* The plate under a model publisher's picture, which is drawn for a
+       white page. */
+    --avatar-plate: #fff;
     --scrim-soft: color-mix(in srgb, var(--win) 55%, transparent);
     /* The composer's chips, one soft tint per kind, mixed from the status
        hues so a colourway that recolours those recolours them. */
@@ -601,8 +611,16 @@
     color: var(--capt);
     transition: color var(--dur-fast);
   }
-  .hs-utilbtn:hover {
+  .hs-utilbtn:hover,
+  .hs-utilbtn[data-active='true'] {
     color: var(--text);
+  }
+  /* Held down while what it started runs. */
+  .hs-utilbtn[data-pressed='true'] {
+    cursor: default;
+  }
+  .hs-utilbtn[data-pressed='true'] :is(svg, .hs-mask, .hs-gold-glyph) {
+    opacity: 0.55;
   }
   /* A hover lifts the control, a press moves and fades the mark inside it
    * rather than the plate under it. A built-in mark is an inline `svg` and
@@ -621,7 +639,7 @@
     transform: var(--hov-lift);
   }
   .hs-shell .hs-glassbtn:active :is(svg, .hs-mask),
-  .hs-shell .hs-utilbtn:active :is(svg, .hs-mask),
+  .hs-shell .hs-utilbtn:active :is(svg, .hs-mask, .hs-gold-glyph),
   .hs-shell .hs-hovbox:active :is(svg, .hs-mask),
   .hs-shell .hs-hovbox-ink:active :is(svg, .hs-mask),
   .hs-shell .hs-hovmut:active :is(svg, .hs-mask),
@@ -750,10 +768,14 @@
   .hs-projrow:hover .hs-stitle {
     -webkit-mask-image: linear-gradient(
       90deg,
-      #000 calc(100% - 84px),
-      transparent calc(100% - 24px)
+      #000 calc(100% - var(--sidebar-rowact-w) - 24px),
+      transparent calc(100% - var(--sidebar-rowact-w))
     );
-    mask-image: linear-gradient(90deg, #000 calc(100% - 84px), transparent calc(100% - 24px));
+    mask-image: linear-gradient(
+      90deg,
+      #000 calc(100% - var(--sidebar-rowact-w) - 24px),
+      transparent calc(100% - var(--sidebar-rowact-w))
+    );
   }
   .hs-sess {
     display: grid;
@@ -935,6 +957,11 @@
   }
   .hs-tipwrap:hover > .hs-tip {
     opacity: 1;
+  }
+  /* A press closes the tip until the pointer leaves, and so does the
+     window losing the pointer to another one. */
+  .hs-tipwrap[data-tip-closed='true']:hover > .hs-tip {
+    opacity: 0;
   }
 
   .hs-ta {
@@ -1492,6 +1519,12 @@
     position: static;
   }
   .hs-confirm-body {
+    display: block;
+    visibility: visible;
+    opacity: 1;
+    position: static;
+  }
+  .hs-confirm-notes {
     display: block;
     visibility: visible;
     opacity: 1;

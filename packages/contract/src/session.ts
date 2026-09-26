@@ -7,10 +7,17 @@
  * This file is surface-facing protocol and stays free of Node imports:
  * browser renderers import it directly.
  */
+import type { ModelIdentity } from './control.ts';
 import type { AgentDefinition, ChatIconRole, Manifest, ModelKind } from './manifest.ts';
 
 /** The session API major. */
 export const PLATFORM_API = 2;
+
+/** The bound on a daemon's close, from `POST /shutdown` or a signal to the
+ *  end of its process: the running turns drain, then the teardown runs,
+ *  inside it. A client that asked for the close ends the daemon's process
+ *  tree once the bound has passed. */
+export const SHUTDOWN_MS = 30_000;
 
 /** The discovery file, `<data>/hearthp.json`, written last at boot and
  *  removed at close. No token is in it. A reader treats a dead pid as
@@ -614,6 +621,9 @@ export interface ModelCard {
   tools?: boolean;
   location: 'local' | 'lan' | 'cloud';
   state: 'ready' | 'absent' | 'unavailable';
+  /** The model's publisher as a Server resolves it; cards of other
+   *  providers have none. */
+  identity?: ModelIdentity;
 }
 
 /** The card each kind runs on, and the utility card the core's own work
@@ -629,6 +639,12 @@ export type ModelSource = 'session' | 'app' | 'role' | 'automatic';
 
 /** The card a request runs on, or the reason in words that none can. */
 export type EffectiveModel = { card: string; source: ModelSource } | { card: null; reason: string };
+
+/** One app's choice of a kind: the card a request runs on or the reason,
+ *  the card the rule picks while neither a session nor the app names one
+ *  (null when none fits), and the ids of every card of the kind that meets
+ *  the app's need, in any state, in catalogue order. */
+export type AppEffectiveModel = EffectiveModel & { candidates: string[]; automatic: string | null };
 
 /** One provider as `GET /providers` and `GET /models` list it: its
  *  status, and the fields a person may edit on it. A key is never among
@@ -688,9 +704,9 @@ export interface ModelsAnswer {
   apps: Record<string, AppCards>;
   /** The card each kind and the utility role run on outside any app. */
   effective: Record<ModelKind | 'utility', EffectiveModel>;
-  /** The card each enabled app runs each kind on, by app id; the kind of
+  /** The choice of each kind for each enabled app, by app id; the kind of
    *  an app's agent is chosen for the agent's need. */
-  appEffective: Record<string, Record<ModelKind, EffectiveModel>>;
+  appEffective: Record<string, Record<ModelKind, AppEffectiveModel>>;
 }
 
 /** The kinds a job runs on: every kind but chat. */

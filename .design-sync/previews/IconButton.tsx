@@ -1,4 +1,4 @@
-import { CopyGlyph, DotsGlyph, IconButton, PencilGlyph, RetryGlyph } from '@hearthscale/ui';
+import { CopyGlyph, DotsGlyph, IconButton, PencilGlyph, RestartGlyph } from '@hearthscale/ui';
 
 const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6 };
 
@@ -10,7 +10,7 @@ export function TranscriptActions() {
         <CopyGlyph size={15} />
       </IconButton>
       <IconButton aria-label="Regenerate">
-        <RetryGlyph size={15} />
+        <RestartGlyph size={15} />
       </IconButton>
       <IconButton aria-label="Edit prompt">
         <PencilGlyph size={15} />
@@ -39,7 +39,7 @@ export function Disabled() {
   return (
     <div className="hs-shell" style={row}>
       <IconButton aria-label="Regenerate" disabled>
-        <RetryGlyph size={15} />
+        <RestartGlyph size={15} />
       </IconButton>
     </div>
   );

@@ -159,8 +159,8 @@ packages/
   db/          The Drizzle/Postgres layer behind apps/api.
 tools/         Person-run scripts: release/ (the version stamp, the resources
                staging, the Windows package, the mock update server, a local
-               release rehearsal) and seed-registry.mjs (the offline
-               catalogue seed).
+               release rehearsal) and mock-engine.mjs (a stand-in
+               OpenAI-compatible endpoint for the compaction failure paths).
 docs/          BACKLOG.md, the one list of what is not built; rework/ and
                ISSUES.md until the rework has shipped.
 web/brand/     Brand assets and the scripts that regenerate them.

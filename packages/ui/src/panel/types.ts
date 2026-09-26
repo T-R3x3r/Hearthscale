@@ -143,6 +143,8 @@ export interface PanelSource {
   events(listener: (event: PlatformEvent) => void): () => void;
   /** The panels the apps of this window offer to the launcher. */
   appPanels: AppPanel[];
+  /** An app's own icon, for its panels in the launcher and their tabs. */
+  appMark(app: string, size: number): ReactNode;
   /** Draws an app tab: the host places the app's realm in it. */
   renderApp(tab: PanelTab): ReactNode;
   /** Draws a view tab: the host frames the view in the panel. */

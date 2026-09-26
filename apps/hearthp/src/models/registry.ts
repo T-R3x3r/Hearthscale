@@ -15,6 +15,7 @@ import { CONTRACT_VERSION, LOOPBACK_PORT, MODEL_KINDS } from '@hearthscale/contr
 import type {
   AgentDefinition,
   AppCards,
+  AppEffectiveModel,
   ChatMessage,
   CompletionDelta,
   CompletionRequest,
@@ -312,13 +313,11 @@ export class ModelRegistry {
     if (kind === 'utility') return this.utility(this.choose('chat', context));
     const { app, agent, session } = context;
     const need: AgentDefinition['model'] = agent?.model ?? { kind };
-    const meets = (card: ModelCard) =>
-      card.kind === need.kind && (!need.tools || card.tools === true);
     const chosen = (id: string, what: string, remedy: string, source: ModelChoice['source']) => {
       const card = this.usable(id);
       if (typeof card === 'string')
         return `${what}, ${id}, is not available: ${ended(card)} ${remedy}`;
-      if (!meets(card)) return `${what}, ${id}, is not ${requirementWords(need)}.`;
+      if (!meets(card, need)) return `${what}, ${id}, is not ${requirementWords(need)}.`;
       return { card, source };
     };
     if (session)
@@ -336,7 +335,7 @@ export class ModelRegistry {
     const role = this.file.roles[need.kind];
     if (role)
       return chosen(role, `The ${need.kind} model`, 'Pick another one in Settings.', 'role');
-    const offered = this.offered(need.kind).filter(meets);
+    const offered = this.offered(need.kind).filter((card) => meets(card, need));
     for (const name of need.recommend ?? []) {
       const found = offered.find((card) => card.id.slice(card.provider.length + 1) === name);
       if (found) return { card: found, source: 'automatic' };
@@ -357,6 +356,22 @@ export class ModelRegistry {
     return typeof choice === 'string'
       ? { card: null, reason: choice }
       : { card: choice.card.id, source: choice.source };
+  }
+
+  /** One app's choice of a kind as the wire states it: the choice of
+   *  `choose`, the card the same rule picks while neither a session nor
+   *  the app names one, and every card that meets the need, in any state,
+   *  in catalogue order. */
+  appEffective(app: string, kind: ModelKind, agent?: AgentDefinition): AppEffectiveModel {
+    const need: AgentDefinition['model'] = agent?.model ?? { kind };
+    const automatic = this.choose(kind, { ...(agent && { agent }) });
+    return {
+      ...this.effective(kind, { app, ...(agent && { agent }) }),
+      automatic: typeof automatic === 'string' ? null : automatic.card.id,
+      candidates: this.cards()
+        .filter((card) => meets(card, need))
+        .map((card) => card.id),
+    };
   }
 
   /** The utility role over the chat choice of the same context: the
@@ -955,6 +970,12 @@ function shape(body: ProviderPatch): string | null {
 /** A reason as the end of a sentence. */
 function ended(reason: string): string {
   return /[.!?]$/.test(reason) ? reason : `${reason}.`;
+}
+
+/** Whether a card meets a need: its kind, and tools where the need takes
+ *  them. */
+function meets(card: ModelCard, need: AgentDefinition['model']): boolean {
+  return card.kind === need.kind && (!need.tools || card.tools === true);
 }
 
 export function requirementWords(need: AgentDefinition['model']): string {

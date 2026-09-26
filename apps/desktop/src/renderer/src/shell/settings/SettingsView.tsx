@@ -6,9 +6,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
-import { GearGlyph, SideNarrowGlyph, SideWideGlyph, Tip } from '@hearthscale/ui';
+import { GearGlyph, SettingsDocs, SideNarrowGlyph, SideWideGlyph, Tip } from '@hearthscale/ui';
+import { rowDocs, type DocsTarget } from '../docs/targets.ts';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
-import { appOfPage, connectorOfPage, connectorPage, pageName } from './corePages.tsx';
+import { appOfPage, connectorOfPage, connectorPage, navPage, pageName } from './corePages.tsx';
 import type { SettingsHit } from './search.ts';
 import { AppPage } from './pages/App.tsx';
 import { AppearancePage } from './pages/Appearance.tsx';
@@ -37,6 +38,10 @@ export function SettingsView(props: {
   onPage: (page: string) => void;
   onQuery: (query: string) => void;
   onClose: () => void;
+  /** Opens the documentation at a row the page documents. */
+  onDocs: (target: DocsTarget) => void;
+  /** Shows an app's introduction again. */
+  onIntroduction: (app: string) => void;
 }) {
   const keyOverrides = useKeybindingOverrides();
   const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
@@ -93,6 +98,10 @@ export function SettingsView(props: {
   };
 
   const appNames = props.apps.map((a) => ({ id: a.id, name: a.manifest.name }));
+  const docsOf = (row: string) => {
+    const target = rowDocs(navPage(props.page), row);
+    return target ? () => props.onDocs(target) : undefined;
+  };
   const crumb = props.hits ? 'Search' : pageName(props.page, appNames);
   const pageApp = appOfPage(props.page);
   const appRecord = pageApp ? (props.apps.find((a) => a.id === pageApp) ?? null) : null;
@@ -150,6 +159,7 @@ export function SettingsView(props: {
       app={appRecord}
       onChanged={props.onAppsChanged}
       onRemoved={() => props.onPage('general')}
+      onIntroduction={() => props.onIntroduction(appRecord.id)}
     />
   ) : null;
 
@@ -176,7 +186,9 @@ export function SettingsView(props: {
         </span>
       </div>
       <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
-        <div className="hs-settings-content">{body}</div>
+        <div className="hs-settings-content">
+          <SettingsDocs.Provider value={docsOf}>{body}</SettingsDocs.Provider>
+        </div>
       </div>
     </>
   );

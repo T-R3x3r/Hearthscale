@@ -25,6 +25,7 @@ import {
   Toggle,
   UiIcon,
 } from '@hearthscale/ui';
+import { AppMark } from '../../AppMark.tsx';
 import { client } from '../../../platform.ts';
 import { PlatformEvents } from '../../../events.ts';
 
@@ -386,7 +387,7 @@ export function PermissionsPage() {
                     color: 'var(--text)',
                   }}
                 >
-                  <UiIcon name="app" size={16} />
+                  {app ? <AppMark app={app} size={16} /> : <UiIcon name="app" size={16} />}
                 </span>
                 <span
                   style={{

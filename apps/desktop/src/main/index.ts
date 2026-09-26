@@ -3,10 +3,11 @@
  * platform daemon and of the inference Server. The daemon is a process of
  * its own, attached through its discovery file or started as a child from
  * the resources tree; each window holds one attachment to it, whose token
- * and event stream stay in this process.
+ * and event stream stay in this process. The Server starts first, beside
+ * the daemon, and the process ends through one bounded quit.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { existsSync, readFileSync, watch, watchFile, type FSWatcher } from 'node:fs';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync, unwatchFile, watch, watchFile, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
 import {
   BrowserWindow,
@@ -23,7 +24,10 @@ import {
   session,
   shell,
   webContents,
+  type WebContents,
 } from 'electron';
+import { comboOf, commandIn } from '../shared/commands.ts';
+import { readKeybindings } from '../shared/keybindings.ts';
 import type { Notice } from '../shared/notice.ts';
 import { BUILT_IN, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
@@ -52,7 +56,8 @@ protocol.registerSchemesAsPrivileged([
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
-import { startUpdates } from './updates.ts';
+import { Updates } from './updates.ts';
+import { build } from '../../package.json';
 
 /** How long a sign-in's browser page may take to come back. */
 const OAUTH_WAIT_MS = 10 * 60_000;
@@ -73,6 +78,20 @@ const HEARTHP = app.isPackaged
   : join(RESOURCES, 'hearthp');
 /** The view host's pages, in the design system's build beside the daemon. */
 const VIEW_HOST = join(HEARTHP, 'ui', 'view-host');
+
+/** The engine is the Server app's to hold, on every machine. Tauri's
+ *  bundler names its output per platform: an executable on Windows and
+ *  Linux, and on macOS an application bundle whose executable inside keeps
+ *  the crate's name. */
+const SERVER_PROGRAM =
+  process.platform === 'win32'
+    ? 'Hearthscale Server.exe'
+    : process.platform === 'darwin'
+      ? join('Hearthscale Server.app', 'Contents', 'MacOS', 'hearthscale-server')
+      : 'hearthscale-server';
+
+/** What the tray says while the app closes. */
+const CLOSING = 'Closing Hearthscale…';
 
 /**
  * A shallow watch on one directory, or null when there is none to watch.
@@ -124,6 +143,25 @@ async function start(): Promise<void> {
   await mkdir(dataDir, { recursive: true });
   await mkdir(themesDir, { recursive: true });
 
+  // A download a past session left behind installs before anything else
+  // starts, and the installer starts the new version.
+  const updates = await Updates.load(sharedDir);
+  if (await updates.installLeftBehind()) return;
+
+  // The Server starts first, beside the daemon rather than after it: its
+  // engine takes the longer to answer, and the daemon's engine link dials
+  // again every 2 s, so the order does not matter to the daemon.
+  const serverApp = new ServerApp(
+    join(RESOURCES, 'inference', SERVER_PROGRAM),
+    join(sharedDir, 'server-startup.json'),
+  );
+  await serverApp.initialize();
+  ipcMain.handle('hs:server:state', () => serverApp.current());
+  ipcMain.handle('hs:server:retry', () => serverApp.retry());
+  ipcMain.on('hs:server:show', () => serverApp.show());
+  ipcMain.handle('hs:server:automatic', () => serverApp.getAutomatic());
+  ipcMain.handle('hs:server:set-automatic', (_event, on: boolean) => serverApp.setAutomatic(on));
+
   const daemon = new Daemon({
     entry: join(HEARTHP, 'hearthp.mjs'),
     dev: !app.isPackaged,
@@ -159,6 +197,7 @@ async function start(): Promise<void> {
       'Hearthscale',
       `The Hearthscale platform could not start.\n\n${e instanceof Error ? e.message : String(e)}`,
     );
+    await serverApp.stop();
     app.quit();
     return;
   }
@@ -166,27 +205,6 @@ async function start(): Promise<void> {
   // Electron ends a process whose last window closed unless something
   // listens; the tray's Quit is what stops this one.
   app.on('window-all-closed', () => {});
-
-  // The engine is the Server app's to hold, on every machine. Tauri's
-  // bundler names its output per platform: an executable on Windows and
-  // Linux, and on macOS an application bundle whose executable inside keeps
-  // the crate's name.
-  const serverProgram =
-    process.platform === 'win32'
-      ? 'Hearthscale Server.exe'
-      : process.platform === 'darwin'
-        ? join('Hearthscale Server.app', 'Contents', 'MacOS', 'hearthscale-server')
-        : 'hearthscale-server';
-  const serverApp = new ServerApp(
-    join(RESOURCES, 'inference', serverProgram),
-    join(sharedDir, 'server-startup.json'),
-  );
-  await serverApp.initialize();
-  ipcMain.handle('hs:server:status', () => serverApp.status());
-  ipcMain.handle('hs:server:retry', () => serverApp.retry());
-  ipcMain.on('hs:server:show', () => serverApp.show());
-  ipcMain.handle('hs:server:automatic', () => serverApp.getAutomatic());
-  ipcMain.handle('hs:server:set-automatic', (_event, on: boolean) => serverApp.setAutomatic(on));
 
   // The preload script re-reads appearance from these paths. They travel as
   // environment variables because Windows re-parses a child's command line,
@@ -257,6 +275,17 @@ async function start(): Promise<void> {
     if (!allowed) event.preventDefault();
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+
+  // Set once the quit begins; from then on nothing in this process starts
+  // work of its own or touches the window it is about to destroy.
+  let quitting = false;
+  /** What the quit stops at once, before it waits for anything. */
+  const halts: (() => void)[] = [];
+
+  serverApp.onChange((state) => {
+    if (!quitting && !win.isDestroyed()) win.webContents.send('hs:server:changed', state);
+  });
+
   await daemon.addWindow(win.webContents);
   const realms = new Realms(win, daemon);
   const viewHosts = new ViewHosts(win, daemon);
@@ -269,6 +298,39 @@ async function start(): Promise<void> {
       if (event.sender === win.webContents) realms.setCatalogue(entries);
     },
   );
+
+  // Keys pressed while a guest page has the focus fire the shell's
+  // bindings too: this process reads each guest's input before the page
+  // does and hands a bound combination to the shell as its command. The
+  // shell's own writes of the bindings file say so; a change made there by
+  // hand is read at the next launch.
+  let bindings = readKeybindings(sharedDir);
+  ipcMain.on('hs:keybindings', (event) => {
+    if (event.sender === win.webContents) bindings = readKeybindings(sharedDir);
+  });
+  const relayKeys = (contents: WebContents) => {
+    contents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown' || quitting) return;
+      const combo = comboOf({
+        code: input.code,
+        control: input.control,
+        shift: input.shift,
+        alt: input.alt,
+        meta: input.meta,
+      });
+      const command = combo ? commandIn(bindings, combo) : null;
+      if (!command) return;
+      event.preventDefault();
+      win.webContents.send('hs:command', command);
+    });
+  };
+
+  // The realm and view-host guests, each with the name its capture takes
+  // in the verification hook. The quit closes them first.
+  const pages = new Map<WebContents, string>();
+  halts.push(() => {
+    for (const page of pages.keys()) if (!page.isDestroyed()) page.close();
+  });
 
   // The shell's window admits three kinds of `<webview>` guest, each told
   // by the partition and address the shell gave it, and sets their
@@ -294,7 +356,7 @@ async function start(): Promise<void> {
         : partition === '' && (src === 'about:blank' || /^https?:\/\//i.test(src))
           ? 'browser'
           : null;
-    if (!kind || params.preload) {
+    if (!kind || params.preload || quitting) {
       event.preventDefault();
       return;
     }
@@ -314,13 +376,20 @@ async function start(): Promise<void> {
     }
   });
   win.webContents.on('did-attach-webview', (_event, contents) => {
+    relayKeys(contents);
     const realm = realmPartitions.get(contents.session);
-    if (realm) realms.attach(contents, realm);
-    else if (contents.session === viewHostSession) viewHosts.attach(contents);
+    if (realm) {
+      realms.attach(contents, realm);
+      pages.set(contents, `realm-${realm}`);
+    } else if (contents.session === viewHostSession) {
+      viewHosts.attach(contents);
+      pages.set(contents, `view-${contents.id}`);
+    }
+    contents.once('destroyed', () => pages.delete(contents));
   });
   // An OS notification an app asked for, prefixed with the app's name.
   ipcMain.on('hs:notify', (event, notice: Notice) => {
-    if (event.sender !== win.webContents || !Notification.isSupported()) return;
+    if (quitting || event.sender !== win.webContents || !Notification.isSupported()) return;
     const shown = win.isVisible() && !win.isMinimized();
     if (notice.whileHidden && shown) return;
     console.log(
@@ -333,6 +402,7 @@ async function start(): Promise<void> {
     const session = notice.session;
     if (typeof session === 'string' && /^[0-9a-f-]{36}$/i.test(session)) {
       notification.on('click', () => {
+        if (quitting) return;
         console.log(`notify: clicked, opening ${session}`);
         win.show();
         win.focus();
@@ -443,6 +513,9 @@ async function start(): Promise<void> {
     if (hidden && !hidden.isDestroyed()) hidden.destroy();
     headlessWindows.delete(sessionId);
   };
+  halts.push(() => {
+    for (const id of [...headlessWindows.keys()]) destroyHeadless(id);
+  });
   const touchHeadless = (sessionId: string) => {
     const timer = headlessTimers.get(sessionId);
     if (timer) clearTimeout(timer);
@@ -470,6 +543,7 @@ async function start(): Promise<void> {
     }
   };
   ipcMain.handle('hs:hb:navigate', async (_event, sessionId: string, url: string) => {
+    if (quitting) throw new Error('Hearthscale is closing');
     const id = String(sessionId);
     let hidden = liveHeadless(id);
     if (!hidden) {
@@ -551,7 +625,7 @@ async function start(): Promise<void> {
       setHovered(Math.min(CAPTION_BUTTONS - 1, Math.floor((x - captionArea) / button)));
     };
     const watchCursor = () => {
-      if (!captionArea) return;
+      if (!captionArea || quitting) return;
       approached = Date.now();
       if (!poll) poll = setInterval(read, 60);
       read();
@@ -563,6 +637,11 @@ async function start(): Promise<void> {
     win.hookWindowMessage(WM_NCMOUSEMOVE, watchCursor);
     win.on('blur', stop);
     win.on('close', stop);
+    halts.push(() => {
+      if (poll) clearInterval(poll);
+      poll = null;
+      win.unhookWindowMessage(WM_NCMOUSEMOVE);
+    });
 
     // Which of the two middle symbols the page draws. It asks on mount,
     // because a reload starts it over knowing nothing, and is told after.
@@ -607,7 +686,7 @@ async function start(): Promise<void> {
       win.webContents.send('hs:themes');
     }, 100);
   }
-  watchFolder(themesDir, themesChanged);
+  const themesWatcher = watchFolder(themesDir, themesChanged);
   watchWorn();
 
   // The settings surface says so the moment it writes; the watcher still
@@ -617,29 +696,16 @@ async function start(): Promise<void> {
     watchWorn();
   };
   ipcMain.on('hs:appearance', appearanceChanged);
-  watchFile(join(sharedDir, 'appearance.json'), { interval: 500 }, appearanceChanged);
-
-  // The one shutdown path, and the only one: a daemon this process started
-  // drains first, so a running turn finishes and persists, and the engine
-  // is asked to stop before anything is killed. The tray's Quit, a signal,
-  // the update's install and any other request to end this process all
-  // arrive here, and differ only in what `after` does once everything is
-  // down.
-  let quitting = false;
-  const shutdown = async (options: { after: () => void }): Promise<void> => {
-    if (quitting) return;
-    quitting = true;
-    try {
-      await daemon.stop();
-    } catch (e) {
-      console.error('shutdown: the platform did not close cleanly', e);
-    }
-    await serverApp.stop();
-    tray.destroy();
-    win.destroy();
-    options.after();
-  };
-  const quit = (): Promise<void> => shutdown({ after: () => app.exit(0) });
+  const appearanceFile = join(sharedDir, 'appearance.json');
+  watchFile(appearanceFile, { interval: 500 }, appearanceChanged);
+  halts.push(() => {
+    nativeTheme.off('updated', recolorFrame);
+    ipcMain.off('hs:appearance', appearanceChanged);
+    unwatchFile(appearanceFile, appearanceChanged);
+    themesWatcher?.close();
+    wornWatcher?.close();
+    clearTimeout(bounce);
+  });
 
   // Electron decodes an ICO on Windows alone; the other platforms read the
   // PNG and its 2x companion.
@@ -658,10 +724,65 @@ async function start(): Promise<void> {
           win.focus();
         },
       },
-      { label: 'Quit Hearthscale', click: () => void quit() },
+      { label: 'Quit Hearthscale', click: () => quit(true) },
     ]),
   );
+  halts.push(() => {
+    tray.setToolTip(CLOSING);
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: CLOSING, enabled: false }]));
+  });
+
+  /**
+   * The one shutdown path, and the only one: the tray's Quit, a signal,
+   * the end of the session and the update's Restart all arrive here, and
+   * differ only in what `after` does once everything is down. At once,
+   * before any wait, every source of work in this process stops. Then the
+   * daemon this process started drains, its count reported through
+   * `onDraining`, and is killed if it outlasts the shared bound; a daemon
+   * another process started keeps serving. Then the Server this process
+   * started stops, and one it attached to keeps running. Last the window
+   * goes and `after` ends the process: through the installer, or on its
+   * own.
+   */
+  const shutdown = async (options: {
+    onDraining: (running: number) => void;
+    after: () => void;
+  }): Promise<void> => {
+    if (quitting) return;
+    quitting = true;
+    for (const halt of halts) halt();
+    updates.stop();
+    await daemon
+      .stop(options.onDraining)
+      .catch((e: unknown) => console.error('shutdown: the platform did not close cleanly', e));
+    await serverApp
+      .stop()
+      .catch((e: unknown) => console.error('shutdown: the Server did not close cleanly', e));
+    tray.destroy();
+    win.destroy();
+    options.after();
+  };
+
+  /** The person's quit and the system's. The quit sheet shows at once and
+   *  counts the turns still finishing; a finished download installs as the
+   *  last step, except when the session ends, because Windows is ending it
+   *  and gives the installer no time. */
+  const quit = (install: boolean): void => {
+    if (quitting) return;
+    const tell = (running: number | null) => {
+      if (!win.isDestroyed()) win.webContents.send('hs:quit', running);
+    };
+    tell(null);
+    void shutdown({
+      onDraining: tell,
+      after: () => {
+        if (!(install && updates.installAtQuit())) app.exit(0);
+      },
+    });
+  };
+
   app.on('second-instance', (_event, argv) => {
+    if (quitting) return;
     win.show();
     win.focus();
     const url = linkIn(argv);
@@ -669,7 +790,7 @@ async function start(): Promise<void> {
   });
   app.on('open-url', (event, url) => {
     event.preventDefault();
-    openLink(url);
+    if (!quitting) openLink(url);
   });
   // A link that arrives before the shell listens waits for it.
   let pendingLink: string | null = null;
@@ -696,34 +817,29 @@ async function start(): Promise<void> {
     event.preventDefault();
     win.hide();
   });
+  // Windows sends no `before-quit` for a logoff or a shutdown.
+  win.on('session-end', () => quit(false));
   app.on('before-quit', (event) => {
     if (quitting) return;
     event.preventDefault();
-    void quit();
+    quit(true);
   });
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => void quit());
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => quit(true));
 
-  await startUpdates({
+  updates.attach({
     window: win,
-    sharedDir,
-    running: async () => {
-      const client = daemon.anyClient();
-      if (!client) return 0;
-      return (await client.hello()).running.length;
-    },
-    shutdown: (options) => shutdown({ after: options.after }),
+    running: () => daemon.running(),
+    shutdown,
   });
-
-  if (process.env.ELECTRON_RENDERER_URL) {
-    await win.loadURL(process.env.ELECTRON_RENDERER_URL);
-  } else {
-    await win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
-  }
 
   // Headless verification hook: capture the window to the given PNG every
-  // few seconds, so a build can be checked and driven without eyes on the
-  // screen. A packaged build never reads it.
+  // few seconds, and each realm and view host beside it as
+  // `<name>.realm-<app>.png` and `<name>.view-<id>.png`, which the window's
+  // own capture leaves blank; so a build can be checked and driven without
+  // eyes on the screen. A packaged build never reads it.
   if (!app.isPackaged && process.env.HEARTHSCALE_SHOT) {
+    const shot = process.env.HEARTHSCALE_SHOT;
+    const pageShot = (name: string) => `${shot.replace(/\.png$/i, '')}.${name}.png`;
     win.webContents.on('console-message', (event) => {
       console.log(`[renderer:${event.level}] ${event.message}`);
     });
@@ -731,14 +847,31 @@ async function start(): Promise<void> {
     // surface to capture; the frames it paints regardless keep the file
     // current.
     win.webContents.setBackgroundThrottling(false);
-    setInterval(async () => {
+    win.webContents.on('did-attach-webview', (_event, contents) => {
+      const name = pages.get(contents);
+      if (!name) return;
+      contents.setBackgroundThrottling(false);
+      contents.once('destroyed', () => void rm(pageShot(name), { force: true }));
+    });
+    const capture = async (target: BrowserWindow | WebContents, file: string) => {
       try {
-        const image = await win.capturePage();
-        await writeFile(process.env.HEARTHSCALE_SHOT!, image.toPNG());
+        const image = await target.capturePage();
+        await writeFile(file, image.toPNG());
       } catch {
         return;
       }
+    };
+    const shots = setInterval(() => {
+      void capture(win, shot);
+      for (const [contents, name] of pages) void capture(contents, pageShot(name));
     }, 2500);
+    halts.push(() => clearInterval(shots));
+  }
+
+  if (process.env.ELECTRON_RENDERER_URL) {
+    await win.loadURL(process.env.ELECTRON_RENDERER_URL);
+  } else {
+    await win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
   }
 
   // Second half of the verification hook: a watched script file whose
@@ -749,7 +882,7 @@ async function start(): Promise<void> {
   if (!app.isPackaged && process.env.HEARTHSCALE_DRIVE) {
     const drive = process.env.HEARTHSCALE_DRIVE;
     let last = '';
-    watchFile(drive, { interval: 300 }, async () => {
+    const run = async () => {
       const script = await readFile(drive, 'utf8').catch(() => '');
       if (!script || script === last) return;
       last = script;
@@ -758,7 +891,9 @@ async function start(): Promise<void> {
       } catch (e) {
         console.log(`[drive] ${e instanceof Error ? e.message : e}`);
       }
-    });
+    };
+    watchFile(drive, { interval: 300 }, run);
+    halts.push(() => unwatchFile(drive, run));
   }
 }
 
@@ -773,12 +908,7 @@ function linkIn(argv: string[]): string | null {
 // Windows shows a notification and routes its click by the app id a
 // Start menu shortcut registers: the installed client's is the id the
 // installer gives its shortcut, and a development build has none.
-if (process.platform === 'win32' && app.isPackaged) {
-  const manifest = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
-    build: { appId: string };
-  };
-  app.setAppUserModelId(manifest.build.appId);
-}
+if (process.platform === 'win32' && app.isPackaged) app.setAppUserModelId(build.appId);
 
 // One client per user: a second start hands off to the running one, which
 // brings its window forward.

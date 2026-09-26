@@ -42,8 +42,6 @@ export type PlatformEvent =
       phase: 'downloading' | 'verifying' | 'unpacking' | 'installed' | 'failed';
       error?: string;
     }
-  /** The catalogue was fetched anew; `GET /market` answers the new one. */
-  | { type: 'market.changed' }
   /** An agent proposed a Marketplace entry that is not installed: the
    *  shell draws a chip beside the turn, never a card. */
   | { type: 'suggestion'; session: string; turn: string; entry: string; name: string }

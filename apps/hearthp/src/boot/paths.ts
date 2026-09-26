@@ -31,16 +31,6 @@ export function connectorHostPath(): string {
   return join(dirname(hostScriptPath()), 'connector-host.cjs');
 }
 
-/** The seed catalogue this build ships: `data/registry.json` beside the
- *  bundle, `apps/hearthp/data/registry.json` in the workspace. */
-export function seedRegistryPath(): string {
-  return bundled
-    ? join(dirname(here), 'data', 'registry.json')
-    : join(dirname(here), '..', '..', 'data', 'registry.json');
-}
-
-/** The design system's build, served to realms: `ui/` beside the bundle,
- *  `packages/ui/dist` in the workspace. */
 /** The MCP Apps SDK's browser build, served to every view: copied
  *  beside the design system's build in a bundle, read from the package in
  *  the workspace. */
@@ -50,6 +40,8 @@ export function mcpAppsSdkPath(): string {
     : createRequire(import.meta.url).resolve('@modelcontextprotocol/ext-apps/app-with-deps');
 }
 
+/** The design system's build, served to realms: `ui/` beside the bundle,
+ *  `packages/ui/dist` in the workspace. */
 export function uiDistDir(): string {
   return bundled
     ? join(dirname(here), 'ui')

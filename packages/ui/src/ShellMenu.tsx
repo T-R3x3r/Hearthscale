@@ -71,6 +71,9 @@ export function MenuSurface({
   children: ReactNode;
 }) {
   const menu = useRef<HTMLDivElement>(null);
+  // Taken when the menu opens: the anchor may leave the page while the
+  // menu closes.
+  const [root] = useState(() => popupRoot(anchor.element));
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
   const focused = useRef(false);
   useLayoutEffect(() => {
@@ -218,7 +221,7 @@ export function MenuSurface({
         {children}
       </div>
     </div>,
-    popupRoot(anchor.element),
+    root,
   );
 }
 
@@ -356,8 +359,30 @@ export function Tip({
   sub?: string;
   chip?: string;
 }) {
+  const tip = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const wrap = tip.current?.parentElement;
+    if (!wrap) return;
+    const close = () => {
+      wrap.dataset.tipClosed = 'true';
+    };
+    const open = () => {
+      delete wrap.dataset.tipClosed;
+    };
+    const blur = () => {
+      if (wrap.matches(':hover')) close();
+    };
+    wrap.addEventListener('pointerdown', close);
+    wrap.addEventListener('mouseleave', open);
+    window.addEventListener('blur', blur);
+    return () => {
+      wrap.removeEventListener('pointerdown', close);
+      wrap.removeEventListener('mouseleave', open);
+      window.removeEventListener('blur', blur);
+    };
+  }, []);
   return (
-    <span className="hs-tip hs-tooltip" data-sub={Boolean(sub)} style={style}>
+    <span ref={tip} className="hs-tip hs-tooltip" data-sub={Boolean(sub)} style={style}>
       <span className="hs-tooltip-title">{title}</span>
       {sub && <span className="hs-tooltip-sub">{sub}</span>}
       {chip && <span className="hs-tooltip-chip">{chip}</span>}

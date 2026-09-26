@@ -778,8 +778,8 @@ async function proofOf(nonce: string, token: string): Promise<string> {
 }
 
 /** `GET /hello` before any token; a client whose api differs stops here. */
-export async function hello(url: string): Promise<Hello> {
-  const res = await fetch(`${url}/hello`);
+export async function hello(url: string, signal?: AbortSignal): Promise<Hello> {
+  const res = await fetch(`${url}/hello`, { ...(signal && { signal }) });
   if (!res.ok) throw new Error(`${url}/hello answered HTTP ${res.status}`);
   return (await res.json()) as Hello;
 }

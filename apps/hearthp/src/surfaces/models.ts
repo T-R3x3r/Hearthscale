@@ -10,8 +10,8 @@ import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import {
   MODEL_KINDS,
+  type AppEffectiveModel,
   type CompletionRequest,
-  type EffectiveModel,
   type JobInput,
   type JobKind,
   type ModelKind,
@@ -83,12 +83,9 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
       answer.appEffective[record.id] = Object.fromEntries(
         MODEL_KINDS.map((kind) => [
           kind,
-          models.effective(kind, {
-            app: record.id,
-            ...(agent?.model.kind === kind && { agent }),
-          }),
+          models.appEffective(record.id, kind, agent?.model.kind === kind ? agent : undefined),
         ]),
-      ) as Record<ModelKind, EffectiveModel>;
+      ) as Record<ModelKind, AppEffectiveModel>;
     }
     if (own) answer.apps = own in answer.apps ? { [own]: answer.apps[own]! } : {};
     return c.json(answer);
