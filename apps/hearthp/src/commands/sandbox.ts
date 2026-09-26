@@ -48,7 +48,7 @@ export async function sandbox(dataRoot: string, verb: string | undefined): Promi
       await fence.close();
     }
   }
-  console.log(`keychain try: ${report.tries.keychain} · port try: ${report.tries.port}`);
+  console.log(`keychain try: ${report.tries.keychain}, port try: ${report.tries.port}`);
   console.log(report.status);
   process.exitCode = report.enforced ? 0 : 1;
 }

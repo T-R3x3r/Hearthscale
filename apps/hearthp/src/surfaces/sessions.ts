@@ -11,6 +11,7 @@ import type {
   Budget,
   Entry,
   PrincipalRef,
+  Session,
   SessionEvent,
   SessionRoot,
   UserPart,
@@ -27,7 +28,7 @@ import { Refusal, ownApp, scoped, type Variables } from '../authority/principals
 import { STORAGE_FLOOR_BYTES, freeBytes } from '../boot/storage.ts';
 import type { ModelRegistry } from '../models/registry.ts';
 import type { EventBus } from '../session/bus.ts';
-import type { SessionStore } from '../session/store/store.ts';
+import type { SessionRecord, SessionStore } from '../session/store/store.ts';
 import type { TurnRunner } from '../session/turn.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -115,6 +116,24 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   app.use('*', scoped('surface', 'realm'));
 
   const emitEntry = (entry: Entry) => bus.emit({ type: 'entry', entry });
+  /** A session as the routes answer it: with its agent's name and the card
+   *  its next turn runs on. */
+  const present = (record: SessionRecord): Session => {
+    const agent = apps.agentOf(record.app, record.agent);
+    return {
+      ...record,
+      agentName: apps.agentName(record.app, record.agent),
+      effective:
+        typeof agent === 'string'
+          ? { card: null, reason: agent }
+          : models.effective('chat', {
+              app: record.app,
+              agent: agent.agent,
+              session: record.model ?? null,
+            }),
+    };
+  };
+  const presentId = (id: string): Session => present(store.summary(id)!);
   /** The session a route names, which a realm reaches only for its own app. */
   const own = (c: { get(key: 'caller'): Variables['caller'] }, id: string) => {
     const summary = store.summary(id);
@@ -127,11 +146,14 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       throw new Refusal('scope', 'this route is not open to the realm scope');
   };
 
+  /** Deletes a session and the helpers it started. */
   const removeSession = async (id: string): Promise<void> => {
-    await turns.stop(id);
-    await store.delete(id);
-    await options.assets.releaseAll({ kind: 'session', id });
-    bus.emit({ type: 'session.deleted', id });
+    for (const doomed of [id, ...store.helpers(id).map((s) => s.id)]) {
+      await turns.stop(doomed);
+      await store.delete(doomed);
+      await options.assets.releaseAll({ kind: 'session', id: doomed });
+      bus.emit({ type: 'session.deleted', id: doomed });
+    }
   };
 
   app.use('/:id', async (c, next) => {
@@ -160,8 +182,8 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       throw new Refusal('not-found', 'no such project in this app');
     if (body.agent !== undefined && (typeof body.agent !== 'string' || !body.agent))
       throw new Refusal('invalid', 'agent names one of the app’s agents');
-    const agentName = typeof body.agent === 'string' ? body.agent : 'agent';
-    const agent = apps.agentOf(body.app, agentName);
+    const agentKey = typeof body.agent === 'string' ? body.agent : 'agent';
+    const agent = apps.agentOf(body.app, agentKey);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     const by = c.get('caller').principal;
     const origin = c.get('caller').scope === 'realm' ? 'realm' : 'user';
@@ -171,7 +193,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const id = await store.create({
       app: body.app,
       appVersion: agent.version,
-      agent: agentName,
+      agent: agentKey,
       budget,
       ...(typeof body.project === 'string' && { project: body.project }),
       by,
@@ -191,7 +213,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       const parts = checkParts((body.message as { parts?: unknown })?.parts, id, options.assets);
       await turns.post(id, { parts, by, origin });
     }
-    return c.json(store.summary(id), 201);
+    return c.json(presentId(id), 201);
   });
 
   app.get('/', (c) => {
@@ -199,11 +221,13 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     const caller = c.get('caller');
     const appId = caller.scope === 'realm' ? caller.realm!.app : c.req.query('app');
     return c.json(
-      store.list({
-        ...(appId && { app: appId }),
-        archived: c.req.query('archived') === 'true',
-        ...(parent !== undefined && { spawnedBy: parent === '' ? null : parent }),
-      }),
+      store
+        .list({
+          ...(appId && { app: appId }),
+          archived: c.req.query('archived') === 'true',
+          ...(parent !== undefined && { spawnedBy: parent === '' ? null : parent }),
+        })
+        .map(present),
     );
   });
 
@@ -216,7 +240,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     return c.json({ deleted: doomed.length });
   });
 
-  app.get('/:id', (c) => c.json(own(c, c.req.param('id'))));
+  app.get('/:id', (c) => c.json(present(own(c, c.req.param('id')))));
 
   // The transcript, one JSON entry per line: a bounded response whatever
   // the session's size. `?path=leaf` narrows to the current branch and
@@ -294,7 +318,8 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
   });
 
   // A fold now, on the person's request, with an optional focus for the
-  // summariser; the fold or its failure arrives as an entry.
+  // summariser; the answer says whether it folded, and the fold or its
+  // failure arrives as an entry too.
   app.post('/:id/compact', async (c) => {
     const id = c.req.param('id');
     own(c, id);
@@ -302,11 +327,10 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     if (body.focus !== undefined && typeof body.focus !== 'string')
       throw new Refusal('invalid', 'focus is text');
     const focus = typeof body.focus === 'string' ? body.focus.slice(0, 500) : undefined;
-    const refusal = await turns.compact(id, focus, c.req.raw.signal);
-    if (refusal === 'turn-running') throw new Refusal('turn-running', 'a turn is running');
-    if (refusal) throw new Refusal('refused', refusal);
-    bus.emit({ type: 'session.changed', session: id });
-    return c.json({ compacted: true });
+    const result = await turns.compact(id, focus, c.req.raw.signal);
+    if (result === 'turn-running') throw new Refusal('turn-running', 'a turn is running');
+    if (result.folded) bus.emit({ type: 'session.changed', session: id });
+    return c.json(result);
   });
 
   // A pin is the person's act: a pinned message survives every fold.
@@ -362,7 +386,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
     }
     bus.emit({ type: 'session.changed', session: forked });
-    return c.json(store.summary(forked), 201);
+    return c.json(presentId(forked), 201);
   });
 
   app.post('/:id/roots', async (c) => {
@@ -394,7 +418,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     );
     await options.authority.append(by, { type: 'root.attached', session: id, path });
     bus.emit({ type: 'session.changed', session: id });
-    return c.json(store.summary(id));
+    return c.json(presentId(id));
   });
 
   app.post('/:id/leaf', async (c) => {
@@ -479,9 +503,29 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
           { by, origin: 'user' },
         ),
       );
+      // The helpers a session started follow it into the archive and out.
+      if (archived !== summary.archived) {
+        for (const helper of store.helpers(id)) {
+          if (helper.archived === archived) continue;
+          emitEntry(
+            await store.append(
+              helper.id,
+              {
+                type: 'session.filing',
+                project: helper.project ?? null,
+                pinned: helper.pinned,
+                archived,
+                rank: helper.rank,
+              },
+              { by, origin: 'user' },
+            ),
+          );
+          bus.emit({ type: 'session.changed', session: helper.id });
+        }
+      }
     }
     bus.emit({ type: 'session.changed', session: id });
-    return c.json(store.summary(id));
+    return c.json(presentId(id));
   });
 
   app.delete('/:id', async (c) => {

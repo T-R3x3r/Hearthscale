@@ -1,9 +1,34 @@
 /**
- * `hearthscale authority`: tails the authority log, one line per act with
- * the answering principal, and follows it until Ctrl-C.
+ * `hearthscale authority`: prints the authority log, one line per act with
+ * the answering principal, then follows the event stream, which keeps the
+ * attachment alive, until Ctrl-C.
  */
-import { principalWords, type AuthorityEntry } from '@hearthscale/contract';
+import { principalWords, type AskKind, type AuthorityEntry } from '@hearthscale/contract';
 import { withDaemon } from './daemon.ts';
+
+/** A card of each kind, in words. */
+function cardWords(kind: AskKind): string {
+  switch (kind) {
+    case 'tool':
+      return 'a tool card';
+    case 'root':
+      return 'a folder card';
+    case 'connector.tools':
+      return 'a connector tools card';
+    case 'connector.login':
+      return 'a connector sign-in card';
+    case 'sessions.spawn':
+      return 'a card to start a conversation';
+    case 'terminal':
+      return 'a terminal card';
+    case 'app.dev':
+      return 'a developer link card';
+    case 'sandbox.violation':
+      return 'a sandbox card';
+    default:
+      return `a card of ${kind.slice('app:'.length)}`;
+  }
+}
 
 function words(entry: AuthorityEntry): string {
   const by = principalWords(entry.by);
@@ -31,7 +56,7 @@ function words(entry: AuthorityEntry): string {
     case 'level.set':
       return `${entry.at} ${by} set the level ${entry.app ? `of ${entry.app} ` : ''}to ${entry.label}`;
     case 'ask.answered':
-      return `${entry.at} ${by} answered a ${entry.kind} card: ${entry.allow ? entry.option : 'no'}`;
+      return `${entry.at} ${by} answered ${cardWords(entry.kind)}: ${entry.allow ? entry.option : 'no'}`;
     case 'terminal.line':
       return `${entry.at} ${entry.app} typed into terminal ${entry.terminal}${entry.allowed ? '' : ' (refused)'}: ${entry.line}`;
     case 'root.attached':
@@ -73,12 +98,14 @@ export async function authority(dataRoot: string): Promise<void> {
       }
     };
     await print();
-    await new Promise<void>((resolve) => {
-      const timer = setInterval(() => void print(), 1000);
-      process.once('SIGINT', () => {
-        clearInterval(timer);
-        resolve();
-      });
-    });
+    const stop = new AbortController();
+    process.once('SIGINT', () => stop.abort());
+    try {
+      for await (const event of client.events((await client.hello()).seq, stop.signal)) {
+        if (event.type === 'authority.appended' || event.type === 'resync') await print();
+      }
+    } catch (e) {
+      if (!stop.signal.aborted) throw e;
+    }
   });
 }

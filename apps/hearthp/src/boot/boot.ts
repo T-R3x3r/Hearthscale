@@ -45,6 +45,7 @@ import { Surface } from '../surface/surface.ts';
 import { Market } from '../market/market.ts';
 import type { CallDeps } from '../capabilities/call.ts';
 import { SessionStore } from '../session/store/store.ts';
+import { Titles } from '../session/titles.ts';
 import { TurnRunner } from '../session/turn.ts';
 import { startServer } from '../surfaces/server.ts';
 import { denyReadRoots } from '../tools/deny-read.ts';
@@ -98,7 +99,10 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
   try {
     const secrets = platformSecrets(dataRoot);
     checkKeychain(secrets);
-    const authority = new AuthorityLog(join(dataRoot, 'authority.jsonl'));
+    const bus = new EventBus();
+    const authority = new AuthorityLog(join(dataRoot, 'authority.jsonl'), (event) =>
+      bus.emit(event),
+    );
     await authority.init();
     let bootstrapToken = secrets.get('bootstrap');
     if (!bootstrapToken) {
@@ -130,7 +134,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     const levels = new LevelStore(join(dataRoot, 'levels.json'));
     await levels.load();
 
-    const bus = new EventBus();
     for (const dir of ['sessions', 'prompt', 'workspace', 'app-data']) {
       await mkdir(join(dataRoot, dir), { recursive: true });
     }
@@ -351,6 +354,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       instanceId,
     });
     const surface = new Surface({ attachments, bus, store, log });
+    const titles = new Titles({ store, models, apps, bus, log });
     const channel = channelHandlers({
       surface,
       catalogue: apps,
@@ -386,6 +390,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
             hosts.event(running.app, 'session.deleted', { id: event.id });
         }
         if (event.type === 'entry' && event.entry.type === 'turn.finished') {
+          void titles.after(event.entry.session);
           const summary = store.summary(event.entry.session);
           if (summary?.startedBy?.kind === 'app') {
             hosts.event(summary.startedBy.id, 'session.finished', {

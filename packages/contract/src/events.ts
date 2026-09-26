@@ -27,6 +27,8 @@ export type PlatformEvent =
   /** A snapshot of a running tool call's output. */
   | { type: 'run.output'; session: string; callId: string; output: string }
   | { type: 'grant.changed' }
+  /** The authority log holds a new act, numbered `seq`. */
+  | { type: 'authority.appended'; seq: number }
   | { type: 'level.changed' }
   | { type: 'project.changed' }
   | { type: 'reader.changed' }
@@ -58,6 +60,9 @@ export type PlatformEvent =
       model: string;
       state: string;
       progress?: { receivedBytes: number; totalBytes: number };
+      /** How much of the load is done, 0 to 1, while `loading` and the
+       *  Server reports it. */
+      load?: number;
     }
   /** The stream is behind the writer or overflowed: the client re-reads
    *  state and opens the stream again from its last `seq`. */

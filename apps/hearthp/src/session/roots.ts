@@ -6,6 +6,7 @@
  * time, because a grant can arrive while a turn runs.
  */
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
@@ -106,6 +107,10 @@ export function resolveIn(
     return `"${handle}" is not a root this session reaches (the roots are: ${known})`;
   }
   const target = resolve(root.path, path || '.');
+  const [first, ...rest] = path.split(/[\\/]/);
+  if (first === handle && rest.length > 0 && !existsSync(target)) {
+    return `"${path}" starts with the root name; paths are relative to the root "${handle}": use "${rest.join('/')}"`;
+  }
   if (!isInside(target, root.path)) return `"${path}" leaves the root "${handle}"`;
   return { root, path: target };
 }
@@ -126,13 +131,20 @@ export function resolveForBody(
   return resolved;
 }
 
-/** The memory root's own words: what its files are and how to keep them. */
+/** The memory root's own words: whose notes they are and how they are
+ *  kept. */
 function memoryWords(root: SessionRoot): string {
-  const shape =
-    'index.md holds one line per fact, `- [Title](file.md) — hook`, at most 150 characters; each fact is one Markdown file with frontmatter (name, description, type, updated).';
   return root.mode === 'read-write'
-    ? `The memory root holds your notes from earlier sessions. ${shape} When you learn a durable fact worth keeping, write its file and add its line to index.md; read a topic file when its line matters.`
-    : `The memory root holds the person's notes, read only. ${shape} Read a topic file when its line matters.`;
+    ? "The memory root holds your notes from earlier sessions: keep or forget a note with the memory tool, and read a note's file when its index line matters."
+    : "The memory root holds the person's notes, read only: read a note's file when its index line matters.";
+}
+
+/** The refusal a file tool gives for a root it may not write, or null.
+ *  A memory root is written by the memory tool alone. */
+export function writeRefusal(root: SessionRoot): string | null {
+  if (root.kind === 'memory')
+    return 'notes are kept with the memory tool; the file tools only read them';
+  return root.mode === 'read-write' ? null : `the root "${root.handle}" is read only`;
 }
 
 /** The roots as the prompt lists them for the model. Skill roots are

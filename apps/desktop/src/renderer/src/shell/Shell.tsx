@@ -16,16 +16,18 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import type {
-  AppRecord,
-  Ask,
-  Asset,
-  HarnessView as HarnessData,
-  LevelState,
-  ModelsAnswer,
-  ProjectRecord,
-  PlatformEvent,
-  Session,
+import {
+  loadingWords,
+  type AppRecord,
+  type Ask,
+  type Asset,
+  type EffectiveModel,
+  type HarnessView as HarnessData,
+  type LevelState,
+  type ModelsAnswer,
+  type ProjectRecord,
+  type PlatformEvent,
+  type Session,
 } from '@hearthscale/contract';
 import { ClientError } from '@hearthscale/client';
 import {
@@ -173,6 +175,11 @@ export function Shell() {
   const walkApp = walk?.app ? (apps.find((a) => a.id === walk.app) ?? null) : null;
   const [sessions, setSessions] = useState<Session[]>([]);
   const [models, setModels] = useState<ModelsAnswer | null>(null);
+  // The cards the Server reports loading, with the share done where it
+  // says; a frame that only moves the share changes nothing else.
+  const [loads, setLoads] = useState<Record<string, number | null>>({});
+  const loadsRef = useRef(loads);
+  loadsRef.current = loads;
   const [levels, setLevels] = useState<LevelState | null>(null);
   const [asks, setAsks] = useState<Ask[]>([]);
   /** The children the selected conversation delegated to. */
@@ -254,6 +261,7 @@ export function Shell() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [anchor, setAnchor] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string[] | null>(null);
+  const [deletingProject, setDeletingProject] = useState<string | null>(null);
   const [vswitch, setVswitch] = useState(false);
 
   const menuTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -284,6 +292,14 @@ export function Shell() {
     return list;
   }, []);
   const refreshApps = useCallback(() => client.apps.list().then(setApps), []);
+  // The children of the selected conversation, for the strip and for the
+  // cards they raise.
+  const refreshChildren = useCallback(async () => {
+    const open = selSessionRef.current;
+    if (!open) return;
+    const rows = await client.sessions.list({ spawnedBy: open });
+    if (selSessionRef.current === open) setChildren(rows);
+  }, []);
   const refreshLevels = useCallback(
     () =>
       client.levels
@@ -401,11 +417,23 @@ export function Shell() {
           case 'ask.changed':
             void refreshAsks().catch(() => {});
             break;
-          case 'model.residency':
-            void refreshModels();
+          case 'model.residency': {
+            const loading = event.state === 'loading';
+            const moved = loading !== event.model in loadsRef.current;
+            setLoads((m) =>
+              loading
+                ? { ...m, [event.model]: event.load ?? m[event.model] ?? null }
+                : dropKey(m, event.model),
+            );
+            if (moved) {
+              void refreshModels();
+              void refreshSessions().catch(() => {});
+            }
             break;
+          }
           case 'provider.changed':
             void refreshModels();
+            void refreshSessions().catch(() => {});
             void refreshLevels();
             break;
           case 'level.changed':
@@ -414,10 +442,12 @@ export function Shell() {
           case 'resync':
             void refreshSessions().catch(() => {});
             void refreshApps().catch(() => {});
+            void refreshProjects().catch(() => {});
             void refreshModels();
             void refreshLevels();
             void refreshRunning();
             void refreshAsks().catch(() => {});
+            void refreshChildren().catch(() => {});
             break;
         }
       }
@@ -448,10 +478,19 @@ export function Shell() {
         void refreshAsks().catch(() => {});
       }
     });
-  }, [refreshSessions, refreshApps, refreshModels, refreshLevels, refreshRunning, refreshAsks]);
+  }, [
+    refreshSessions,
+    refreshApps,
+    refreshModels,
+    refreshLevels,
+    refreshRunning,
+    refreshAsks,
+    refreshChildren,
+    refreshProjects,
+  ]);
 
-  // Boot: sessions, the app catalogue and the models. Brief retries cover
-  // the daemon still binding.
+  // Boot: sessions, projects, the app catalogue and the models. Brief
+  // retries cover the daemon still binding.
   useEffect(() => {
     void (async () => {
       for (let attempt = 0; ; attempt++) {
@@ -462,6 +501,7 @@ export function Shell() {
           await refreshRunning();
           await refreshAsks();
           await refreshLevels();
+          await refreshProjects();
           setUnread((s) => new Set([...s].filter((id) => list.some((row) => row.id === id))));
           // The first app with a chat window opens, on its first session.
           const first = catalogue.find((a) => a.manifest.contributes?.main)?.id ?? null;
@@ -477,7 +517,7 @@ export function Shell() {
       }
       await refreshModels();
     })();
-  }, [refreshSessions, refreshModels, refreshRunning, refreshAsks]);
+  }, [refreshSessions, refreshModels, refreshRunning, refreshAsks, refreshLevels, refreshProjects]);
 
   // The context meter reads the platform's own estimate for the selected
   // session, again after each of its turns.
@@ -486,18 +526,10 @@ export function Shell() {
     if (selSession) void refreshMeter(selSession);
   }, [selSession, refreshMeter]);
 
-  // The children of the selected conversation, for the strip and for the
-  // cards they raise.
   useEffect(() => {
     setChildren([]);
-    if (!selSession) return;
-    void client.sessions
-      .list({ spawnedBy: selSession })
-      .then((rows) => {
-        if (selSessionRef.current === selSession) setChildren(rows);
-      })
-      .catch(() => {});
-  }, [selSession]);
+    void refreshChildren().catch(() => {});
+  }, [selSession, refreshChildren]);
 
   useEffect(() => {
     localStorage.setItem('shell:collapsed', String(collapsed));
@@ -911,11 +943,24 @@ export function Shell() {
       (c) => c.kind === agentNeed.kind && (!agentNeed.tools || c.tools === true),
     );
   }, [models, agentNeed]);
-  // What this session runs on: the card it was set to, else the role of
-  // the agent's kind, else the first the daemon would pick.
-  const modelId =
-    mem.model ?? session?.model ?? (agentNeed && models?.roles[agentNeed.kind]) ?? cards[0]?.id;
+  // What the conversation runs on, as the daemon chose it: the session's
+  // own answer; for a draft, the card picked for it, else the app's.
+  const effective: EffectiveModel | undefined = session
+    ? session.effective
+    : mem.model
+      ? { card: mem.model, source: 'session' }
+      : selAppId && agentNeed
+        ? models?.appEffective[selAppId]?.[agentNeed.kind]
+        : undefined;
+  const modelId = effective?.card ?? undefined;
   const modelRow = models?.cards.find((m) => m.id === modelId);
+  const modelLabel = modelRow
+    ? effective?.card && effective.source === 'automatic'
+      ? `Automatic (${modelRow.label})`
+      : modelRow.label
+    : 'No model';
+  const load = modelId ? loads[modelId] : undefined;
+  const waiting = modelRow && load !== undefined ? loadingWords(modelRow.label, load) : undefined;
   const chooseModel = (id: string) => {
     if (selSession) void client.sessions.patch(selSession, { model: id }).catch(() => {});
     else patchMem({ model: id });
@@ -1482,7 +1527,7 @@ export function Shell() {
                           style={{ cursor: cards.length ? 'pointer' : 'default' }}
                         >
                           <LaptopGlyph size={16} style={{ color: 'var(--mut)' }} />
-                          <span className="hs-model-label">{modelRow?.label ?? 'No model'}</span>
+                          <span className="hs-model-label">{modelLabel}</span>
                           {cards.length > 0 && (
                             <ChevronDownGlyph size={11} style={{ color: 'var(--dim)' }} />
                           )}
@@ -1491,7 +1536,11 @@ export function Shell() {
                               style={{ top: 32, right: 0 }}
                               title={modelRow ? 'Runs on this computer' : 'No model'}
                               sub={
-                                modelRow ? modelRow.id : 'no provider on this computer serves one'
+                                modelRow
+                                  ? modelRow.id
+                                  : effective?.card === null
+                                    ? effective.reason
+                                    : 'no provider on this computer serves one'
                               }
                             />
                           )}
@@ -1509,7 +1558,7 @@ export function Shell() {
                               const name = apps.find((a) => a.id === owner)?.manifest.name ?? owner;
                               const child = children.find((s) => s.id === ask.session);
                               const where = child
-                                ? `${child.title}, a helper of ${child.agent}`
+                                ? `${child.title}, a helper of ${child.agentName}`
                                 : sessions.find((s) => s.id === ask.session)?.title;
                               return (
                                 <div key={ask.id}>
@@ -1543,7 +1592,7 @@ export function Shell() {
                                         {
                                           id: c.id,
                                           title: c.title,
-                                          agent: c.agent,
+                                          agent: c.agentName,
                                           status: c.status,
                                         },
                                       ]
@@ -1574,6 +1623,7 @@ export function Shell() {
                             onAttach={() => void window.hearthscale.pickFiles().then(attachPaths)}
                             onRemoveAttachment={removeAttachment}
                             greeting={greeting}
+                            {...(waiting && { waiting })}
                             {...(selApp?.manifest.agent &&
                               levels && {
                                 composerLeading: (
@@ -1637,11 +1687,21 @@ export function Shell() {
             view={harness}
             onClose={() => setHarness(null)}
             {...(selSession && {
-              onSummarise: (focus: string) => {
-                const id = selSession;
-                setHarness(null);
-                void client.sessions.compact(id, focus || undefined).catch(() => {});
-              },
+              onSummarise: (focus: string) =>
+                client.sessions.compact(selSession, focus || undefined).then(
+                  (result) =>
+                    result.folded
+                      ? 'Compacted'
+                      : result.reason === 'nothing-to-fold'
+                        ? 'Nothing to compact yet'
+                        : result.reason,
+                  (e: unknown) =>
+                    e instanceof ClientError && e.code === 'turn-running'
+                      ? 'Wait for the reply to finish'
+                      : e instanceof Error
+                        ? e.message
+                        : String(e),
+                ),
             })}
           />
         )}
@@ -1663,6 +1723,20 @@ export function Shell() {
               void deleteSelection(ids);
             }}
             onCancel={() => setDeleting(null)}
+          />
+        )}
+
+        {deletingProject && (
+          <ShellConfirm
+            title={`Delete ${projects.find((p) => p.id === deletingProject)?.name ?? 'this project'}?`}
+            body="Its conversations stay and move to the list without a project. The project's folder stays on this computer."
+            action="Delete project"
+            onConfirm={() => {
+              const id = deletingProject;
+              setDeletingProject(null);
+              void client.projects.delete(id).catch(() => {});
+            }}
+            onCancel={() => setDeletingProject(null)}
           />
         )}
 
@@ -1813,7 +1887,7 @@ export function Shell() {
               onClick={() => {
                 const id = menuProject;
                 closeMenus();
-                void client.projects.delete(id).catch(() => {});
+                setDeletingProject(id);
               }}
             />
           </MenuSurface>

@@ -26,6 +26,7 @@ import type {
   Ask,
   CallContext,
   CapabilityEntry,
+  CompactResult,
   Content,
   Entry,
   HarnessView,
@@ -59,6 +60,7 @@ import {
 } from '../models/vision.ts';
 import { ToolFailure } from '../tools/bash.ts';
 import { coreTools } from '../tools/index.ts';
+import { memoryTool } from '../tools/memory.ts';
 import type { CoreTool, ToolRun } from '../tools/types.ts';
 import type { AssetStore } from './assets.ts';
 import { EventBus } from './bus.ts';
@@ -73,7 +75,7 @@ import type { Capabilities } from '../capabilities/index.ts';
 import { callRefusal, deferredTool, type CallDeps } from '../capabilities/call.ts';
 import { schemaProblem } from '../capabilities/schema.ts';
 import { shortId } from './store/ids.ts';
-import { pathKey, type Loaded, type SessionStore } from './store/store.ts';
+import { filedProject, pathKey, type Loaded, type SessionStore } from './store/store.ts';
 import { messagesOf, type ViewOptions } from './view.ts';
 
 /** How often and how much streamed text accrues before a durable
@@ -202,6 +204,9 @@ type RoundOutcome = {
 /** How many overflows one turn recovers from before it ends: a clearing,
  *  then a forced fold, then the retry itself. */
 const OVERFLOW_STEPS = 2;
+/** The tokens short of the window at which a `length` stop counts as a
+ *  full window. */
+const FULL_WINDOW_SLACK = 16;
 
 export class TurnRunner {
   private readonly active = new Map<string, ActiveTurn>();
@@ -446,10 +451,6 @@ export class TurnRunner {
         again === null ? !state.descriptions.has(p.asset) : p.asset === again,
       );
       if (wanted.length === 0) continue;
-      const contextText = entry.parts
-        .filter((p): p is Extract<UserPart, { kind: 'text' }> => p.kind === 'text')
-        .map((p) => p.text)
-        .join('\n');
       const maxTokens = Math.floor((usable * DESCRIPTION_SHARE) / images.length);
       for (const image of wanted) {
         if (signal.aborted) return;
@@ -478,7 +479,6 @@ export class TurnRunner {
             const described = await describeImage(
               target,
               { bytes, mediaType: image.mediaType },
-              contextText,
               maxTokens,
               signal,
             );
@@ -537,7 +537,7 @@ export class TurnRunner {
 
   /** The project a session is filed in, when it still exists. */
   private projectOf(state: Loaded): ProjectRecord | null {
-    const id = state.filing?.project ?? state.created.project ?? null;
+    const id = filedProject(state);
     return id ? this.options.projects.get(id) : null;
   }
 
@@ -619,11 +619,17 @@ export class TurnRunner {
     const listingKey = createHash('sha256').update(listing.text).digest('hex');
     const manifest = this.options.apps.manifest(state.created.app);
     const tools = [
+      ...(memoryRoot?.mode === 'read-write' ? [memoryTool] : []),
       ...coreTools(names, {
         fence: this.options.fence,
         jobs: this.options.jobs,
         models: this.options.models,
-        children: { store: this.options.store, apps: this.options.apps, turns: this },
+        children: {
+          store: this.options.store,
+          apps: this.options.apps,
+          turns: this,
+          agents: manifest?.agents ?? {},
+        },
         capabilities: this.options.capabilities,
       }),
       ...(manifest
@@ -857,9 +863,11 @@ export class TurnRunner {
         };
         let built = await view();
         if (built.history >= t.fold && !foldFailed) {
-          foldFailed = !(await this.compaction.fold(sessionId, state, card, t, signal, {
-            history: built.history,
-          }));
+          foldFailed = !(
+            await this.compaction.fold(sessionId, state, card, t, signal, {
+              history: built.history,
+            })
+          ).folded;
           built = await view();
         }
         if (await this.compaction.clearIfDue(sessionId, state, built.path, built.history, t)) {
@@ -913,7 +921,13 @@ export class TurnRunner {
         } finally {
           this.options.budgets.settle(reservation);
         }
-        if (outcome.overflow && overflows < OVERFLOW_STEPS) {
+        // A reply cut off because the window filled up is an overflow too.
+        const filled =
+          outcome.stop === 'length' &&
+          outcome.usage !== undefined &&
+          !outcome.usage.estimated &&
+          outcome.usage.input + outcome.usage.output >= card.contextTokens - FULL_WINDOW_SLACK;
+        if ((outcome.overflow || filled) && overflows < OVERFLOW_STEPS) {
           // The runtime's window is smaller than the estimate said: first
           // the clearing keeps only the newest round's output, then a
           // forced fold keeps only the newest round, then the retry.
@@ -1359,6 +1373,13 @@ export class TurnRunner {
       decidedBy: gate.decidedBy,
       level: ladder.levelFor(appId),
       cwd,
+      onUpdate: (output) =>
+        this.options.bus.emit({
+          type: 'run.output',
+          session: sessionId,
+          callId: call.callId,
+          output,
+        }),
       spill: async (bytes, name, mediaType) => {
         const asset = await this.options.assets.publish(
           bytes,
@@ -1487,32 +1508,33 @@ export class TurnRunner {
     }
   }
 
-  /** Folds the session now, on a person's request, with an optional
-   *  focus for the summariser. Answers the refusal in words, or null. */
+  /** Folds everything before the newest round now, on a person's
+   *  request, with an optional focus for the summariser; `turn-running`
+   *  while a turn runs. */
   async compact(
     sessionId: string,
     focus: string | undefined,
     signal: AbortSignal,
-  ): Promise<string | null> {
+  ): Promise<CompactResult | 'turn-running'> {
     const { store, apps, models } = this.options;
     const state = await store.open(sessionId);
-    if (!state) return `no session ${sessionId}`;
+    if (!state) return { folded: false, reason: `no session ${sessionId}` };
     if (this.active.has(sessionId)) return 'turn-running';
     const agent = apps.agentOf(state.created.app, state.created.agent);
-    if (typeof agent === 'string') return agent;
+    if (typeof agent === 'string') return { folded: false, reason: agent };
     const card = models.resolve(state.created.app, agent.agent, state.model);
-    if (typeof card === 'string') return card;
+    if (typeof card === 'string') return { folded: false, reason: card };
     const held = await this.hold(sessionId, state, agent, card);
     const t = thresholdsOf(card.contextTokens, prefixTokens(held));
     const path = await store.leafPath(sessionId);
     const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);
     const messages = messagesOf(projection.path, '', viewOptions(state, card, projection));
     const history = this.compaction.estimate(sessionId, state, projection, messages, t.prompt);
-    await this.compaction.fold(sessionId, state, card, t, signal, {
+    return this.compaction.fold(sessionId, state, card, t, signal, {
+      minimum: true,
       history,
       ...(focus && { focus }),
     });
-    return null;
   }
 
   /** One reviewer turn on the utility role. In a session its leaf path is

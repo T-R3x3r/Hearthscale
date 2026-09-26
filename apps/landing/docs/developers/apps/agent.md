@@ -60,15 +60,20 @@ The app's own tools are the names declared under `tools`. See [Build useful tool
 
 ## Named agents
 
-`agents` declares agents beside the default one, each with the same fields:
+`agents` declares agents beside the default one, each with the same fields and an optional `description`:
 
 ```json
 "agents": {
-  "reviewer": { "name": "Reviewer", "model": { "kind": "chat" }, "prompt": ["prompt/review.md"] }
+  "reviewer": {
+    "name": "Reviewer",
+    "description": "Reads a change and lists its mistakes.",
+    "model": { "kind": "chat" },
+    "prompt": ["prompt/review.md"]
+  }
 }
 ```
 
-The default agent's `delegate` tool can hand a task to a named agent, and another app that starts a conversation in this app can name one. Only the default agent files conversations into projects.
+The default agent's `delegate` tool can hand a task to a named agent: the model picks one by its key, and reads each agent's `name` and `description` to choose, so the description says what the agent is for. Another app that starts a conversation in this app can name one too. Only the default agent files conversations into projects.
 
 ## Conversations and projects
 

@@ -347,10 +347,10 @@ async fn local_models_load(
     Json(req): Json<LoadRequest>,
 ) -> Response {
     match state.ensure_loaded(&req.id, &req.config).await {
-        Ok(resolved) => {
+        Ok((resolved, lease)) => {
             let _plan = state.residency.lock().await;
             let pinned = state.set_pinned(&req.id, true);
-            state.release(&req.id);
+            drop(lease);
             match pinned {
                 Ok(()) => Json(resolved).into_response(),
                 Err(e) => refuse(e),

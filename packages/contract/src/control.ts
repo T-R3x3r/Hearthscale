@@ -123,6 +123,9 @@ export interface CatalogModel {
   reason?: string;
   /** While `downloading`. */
   progress?: DownloadProgressBytes;
+  /** How much of the load is done, 0 to 1, while `loading` and the runtime
+   *  reports it. */
+  load?: number;
   instance?: ModelInstance;
   curated: boolean;
   /** A Hub download outside the curated set that no plan names: nothing
@@ -181,6 +184,9 @@ export type ControlEvent =
       modelId: string;
       state: CatalogModelState;
       progress?: DownloadProgressBytes;
+      /** How much of the load is done, 0 to 1, on a `loading` frame whose
+       *  runtime reports it; sent again as it moves while the model loads. */
+      load?: number;
     }
   | ({ type: 'render/progress'; jobId: string } & RenderState)
   | { type: 'engine/state'; engines: EngineState[] }

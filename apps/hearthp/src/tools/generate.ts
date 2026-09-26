@@ -64,7 +64,7 @@ export function generateTool(jobs: Jobs, models: ModelRegistry): CoreTool {
           input: {
             type: 'object',
             description:
-              'image: { prompt, size? }; music: { prompt, seconds }; speech: { text, voice? }; transcription: { audio: asset id, language? }; embedding: { texts: string[] }.',
+              'image: { prompt, size? }; music: { prompt, seconds }; speech: { text, voice? }, where text is read aloud exactly as given, so it holds the very words to speak; transcription: { audio: asset id, language? }; embedding: { texts: string[] }.',
           },
         },
         required: ['kind', 'input'],
@@ -100,20 +100,19 @@ export function generateTool(jobs: Jobs, models: ModelRegistry): CoreTool {
       if (ended.status !== 'completed') {
         throw new Error(ended.error ?? `the ${kind} job was ${ended.status}`);
       }
-      const assets = ended.result ?? [];
+      const assets = (ended.result ?? []).map((id) => ({ id, ...jobs.assetOf(id) }));
+      const names = assets.map((a) => a.name ?? a.id);
+      const one = names.length === 1;
       return [
         ...text(
-          `Generated ${kind} with ${card.id}: ${assets.length} file${assets.length === 1 ? '' : 's'}, already shown to the person in the chat. Do not generate it again unless they ask for another.`,
+          `Made ${names.join(', ')} with ${card.label}. ${one ? 'It is' : 'They are'} shown to the person; refer to ${one ? 'it' : 'them'} by name, never as a link. Do not generate ${one ? 'it' : 'them'} again unless the person asks for another.`,
         ),
-        ...assets.map((id) => {
-          const asset = jobs.assetOf(id);
-          return {
-            kind: 'asset' as const,
-            asset: id,
-            mediaType: asset?.mediaType ?? 'application/octet-stream',
-            ...(asset?.name && { name: asset.name }),
-          };
-        }),
+        ...assets.map((asset) => ({
+          kind: 'asset' as const,
+          asset: asset.id,
+          mediaType: asset.mediaType ?? 'application/octet-stream',
+          ...(asset.name && { name: asset.name }),
+        })),
       ];
     },
   };

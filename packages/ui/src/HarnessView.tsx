@@ -11,8 +11,9 @@ import { SettingsButton } from './settings.js';
 export interface HarnessViewProps {
   view: HarnessData;
   onClose: () => void;
-  /** Folds the history now, with the focus the person typed. */
-  onSummarise?: (focus: string) => void;
+  /** Folds the history now, with the focus the person typed; answers
+   *  what happened, in words. */
+  onSummarise?: (focus: string) => Promise<string>;
 }
 
 const num = (n: number) => n.toLocaleString('en-GB');
@@ -21,6 +22,8 @@ const num = (n: number) => n.toLocaleString('en-GB');
 export function HarnessView({ view, onClose, onSummarise }: HarnessViewProps) {
   const [open, setOpen] = useState<string | null>(null);
   const [focus, setFocus] = useState('');
+  const [compacting, setCompacting] = useState(false);
+  const [answer, setAnswer] = useState<string | null>(null);
   const prefix = view.layers.reduce((sum, l) => sum + l.tokens, 0);
   const tools = view.tools.reduce((sum, t) => sum + t.tokens, 0);
   const row = (label: string, value: string) => (
@@ -71,9 +74,21 @@ export function HarnessView({ view, onClose, onSummarise }: HarnessViewProps) {
               value={focus}
               onChange={(e) => setFocus(e.target.value)}
             />
-            <SettingsButton label="Summarise now" onClick={() => onSummarise(focus.trim())} />
+            <SettingsButton
+              label={compacting ? 'Compacting…' : 'Compact'}
+              disabled={compacting}
+              onClick={() => {
+                setCompacting(true);
+                setAnswer(null);
+                void onSummarise(focus.trim()).then((words) => {
+                  setCompacting(false);
+                  setAnswer(words);
+                });
+              }}
+            />
           </div>
         )}
+        {answer && <span className="hs-sheet-hint">{answer}</span>}
         <div className="hs-harness-layers">
           {view.layers.map((layer) => (
             <div key={layer.name} className="hs-harness-layer">

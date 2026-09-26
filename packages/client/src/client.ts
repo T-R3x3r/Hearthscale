@@ -17,6 +17,7 @@ import type {
   AttachedHello,
   AuthorityEntry,
   Budget,
+  CompactResult,
   CapabilityEntry,
   ConnectorConfig,
   ConnectorInfo,
@@ -125,7 +126,7 @@ export interface Client {
     /** Attaches a folder the person picked to the session's roots. */
     attachRoot(id: string, path: string, mode: SessionRoot['mode']): Promise<Session>;
     /** Folds the history now; the fold or its failure arrives as an entry. */
-    compact(id: string, focus?: string): Promise<void>;
+    compact(id: string, focus?: string): Promise<CompactResult>;
     pin(id: string, entry: string, pinned: boolean): Promise<void>;
     /** A new session that starts with a copy of the path to `leaf`, or
      *  to the current leaf. */
@@ -410,9 +411,7 @@ export function connect(
           .deleted,
       harness: (id) => call('GET', `/sessions/${id}/harness`),
       attachRoot: (id, path, mode) => call('POST', `/sessions/${id}/roots`, { path, mode }),
-      compact: async (id, focus) => {
-        await call('POST', `/sessions/${id}/compact`, focus ? { focus } : {});
-      },
+      compact: (id, focus) => call('POST', `/sessions/${id}/compact`, focus ? { focus } : {}),
       pin: async (id, entry, pinned) => {
         await call('POST', `/sessions/${id}/pin`, { entry, pinned });
       },

@@ -49,11 +49,7 @@ export class Budgets {
 
   /** Every session under one, itself included. */
   private tree(sessionId: string): string[] {
-    const out = [sessionId];
-    for (let i = 0; i < out.length; i++) {
-      for (const child of this.store.list({ spawnedBy: out[i]! })) out.push(child.id);
-    }
-    return out;
+    return [sessionId, ...this.store.helpers(sessionId).map((s) => s.id)];
   }
 
   private ledger(sessionId: string): Ledger {

@@ -1,18 +1,20 @@
 /**
  * The project routes: the list per app, create, rename and instructions,
  * delete. A realm reads its own app's projects; only a surface changes
- * them.
+ * them. A deleted project's conversations stay, filed under no project.
  */
 import { Hono } from 'hono';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { Refusal, ownApp, scoped, type Variables } from '../authority/principals.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { EventBus } from '../session/bus.ts';
+import type { SessionStore } from '../session/store/store.ts';
 
 export interface ProjectRoutesOptions {
   projects: ProjectStore;
   apps: AppCatalogue;
   bus: EventBus;
+  store: SessionStore;
 }
 
 export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: Variables }> {
@@ -87,8 +89,32 @@ export function projectRoutes(options: ProjectRoutesOptions): Hono<{ Variables: 
 
   app.delete('/:id', async (c) => {
     surfaceOnly(c);
-    if (!(await projects.delete(c.req.param('id'))))
-      throw new Refusal('not-found', 'no such project');
+    const id = c.req.param('id');
+    const project = projects.get(id);
+    if (!project) throw new Refusal('not-found', 'no such project');
+    const by = c.get('caller').principal;
+    const members = [
+      ...options.store.list({ app: project.app }),
+      ...options.store.list({ app: project.app, archived: true }),
+    ].filter((s) => s.project === id);
+    for (const session of members) {
+      bus.emit({
+        type: 'entry',
+        entry: await options.store.append(
+          session.id,
+          {
+            type: 'session.filing',
+            project: null,
+            pinned: session.pinned,
+            archived: session.archived,
+            rank: session.rank,
+          },
+          { by, origin: 'user' },
+        ),
+      });
+      bus.emit({ type: 'session.changed', session: session.id });
+    }
+    await projects.delete(id);
     bus.emit({ type: 'project.changed' });
     return c.json({ deleted: true });
   });

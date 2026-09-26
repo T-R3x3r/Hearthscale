@@ -32,11 +32,113 @@ pub enum RouterStatus {
 #[derive(Clone)]
 pub struct RouterModel {
     pub status: RouterStatus,
-    /// 0..1 while loading, from the router's progress events.
-    pub progress: f64,
+    /// How much of the load under way is done, 0 to 1, once the router's
+    /// progress events have said.
+    pub load: Option<f64>,
     pub exit_code: Option<i64>,
     /// The context the child allocated, while loaded.
     pub n_ctx: Option<u32>,
+}
+
+/// The smallest move of a load's fraction that goes out as a frame.
+const LOAD_STEP: f64 = 0.01;
+
+/// What each model's child has printed, from the router's relay: the
+/// router names the port of every child it spawns in a line of its own,
+/// and relays each line a child prints behind that port.
+#[derive(Default)]
+struct Output {
+    /// The model each child's port serves.
+    ports: HashMap<u16, String>,
+    /// What the child of each model has printed since it was spawned.
+    printed: HashMap<String, Printed>,
+}
+
+#[derive(Default)]
+struct Printed {
+    /// The last line with any text, without its time and level columns.
+    last: String,
+    /// A line named a tensor type the build cannot read.
+    unknown_type: bool,
+}
+
+impl Output {
+    fn router_line(&mut self, line: &str) {
+        let Some((_, spawned)) = line.split_once("spawning server instance with name=") else {
+            return;
+        };
+        let Some((id, port)) = spawned.trim().rsplit_once(" on port ") else {
+            return;
+        };
+        let Ok(port) = port.parse() else {
+            return;
+        };
+        self.ports.insert(port, id.to_owned());
+        self.printed.insert(id.to_owned(), Printed::default());
+    }
+
+    fn child_line(&mut self, line: &str) {
+        let Some((port, text)) = line.strip_prefix('[').and_then(|l| l.split_once(']')) else {
+            return;
+        };
+        let Some(id) = port
+            .parse()
+            .ok()
+            .and_then(|port: u16| self.ports.get(&port))
+        else {
+            return;
+        };
+        let text = text.trim();
+        if text.is_empty() {
+            return;
+        }
+        let printed = self.printed.entry(id.clone()).or_default();
+        printed.unknown_type |= text.contains("invalid ggml type");
+        printed.last = words(text).to_owned();
+    }
+}
+
+/// Relays one of the router's streams to the Server log on a thread of its
+/// own, reading each line into the record of what the children printed.
+fn relay(
+    kind: &str,
+    stream: impl std::io::Read + Send + 'static,
+    output: &Arc<Mutex<Output>>,
+    read: fn(&mut Output, &str),
+) {
+    let label = kind.to_owned();
+    let output = output.clone();
+    std::thread::spawn(move || {
+        crate::diagnostics::relay(&label, stream, |line| {
+            read(&mut output.lock().unwrap(), line)
+        })
+    });
+}
+
+/// A child's log line without the time and level columns it opens with.
+fn words(text: &str) -> &str {
+    let mut columns = text.splitn(3, ' ');
+    match (columns.next(), columns.next(), columns.next()) {
+        (Some(time), Some(level), Some(rest))
+            if level.len() == 1 && time.bytes().all(|b| b.is_ascii_digit() || b == b'.') =>
+        {
+            rest.trim()
+        }
+        _ => text,
+    }
+}
+
+/// How much of a load is done, from one of the router's progress events:
+/// a load runs in stages, the weights and then a projector, and the event
+/// states how far the current stage is.
+fn load_fraction(progress: &serde_json::Value) -> Option<f64> {
+    let value = progress.get("value")?.as_f64()?.clamp(0.0, 1.0);
+    let stages = progress.get("stages")?.as_array()?;
+    let current = progress.get("current")?.as_str()?;
+    let index = stages
+        .iter()
+        .position(|stage| stage.as_str() == Some(current))?;
+    Some((index as f64 + value) / stages.len() as f64)
 }
 
 /// The catalogue state a router status stands for.
@@ -50,7 +152,9 @@ pub fn catalog_state(status: RouterStatus) -> CatalogModelState {
 }
 
 pub struct Router {
-    child: Child,
+    /// The family the router serves.
+    kind: String,
+    child: Mutex<Child>,
     pub port: u16,
     api_key: String,
     http: reqwest::Client,
@@ -59,8 +163,10 @@ pub struct Router {
     pub models: Arc<Mutex<HashMap<String, RouterModel>>>,
     /// Woken on every status change, so a load can wait without polling.
     pub changed: Arc<tokio::sync::Notify>,
-    /// Where residency frames go on every status change.
+    /// Where residency frames go on every status change, and as a load's
+    /// fraction moves.
     events: tokio::sync::broadcast::Sender<ControlEvent>,
+    output: Arc<Mutex<Output>>,
 }
 
 /// A family's preset: the host's fitting and cache settings in the `[*]`
@@ -179,34 +285,25 @@ impl Router {
             .context("spawning llama-server in router mode")?;
         // The router's own lines go to stderr; the lines of every model
         // child it runs are relayed on its stdout.
-        for stream in [
-            child
-                .stdout
-                .take()
-                .map(|s| Box::new(s) as Box<dyn std::io::Read + Send>),
-            child
-                .stderr
-                .take()
-                .map(|s| Box::new(s) as Box<dyn std::io::Read + Send>),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            let label = kind.to_owned();
-            std::thread::spawn(move || crate::diagnostics::relay(&label, stream, |_| {}));
-        }
+        let output = Arc::new(Mutex::new(Output::default()));
+        let stdout = child.stdout.take().expect("stdout is piped");
+        relay(kind, stdout, &output, Output::child_line);
+        let stderr = child.stderr.take().expect("stderr is piped");
+        relay(kind, stderr, &output, Output::router_line);
         crate::supervise::adopt(&child);
-        let mut router = Router {
-            child,
+        let router = Router {
+            kind: kind.to_owned(),
+            child: Mutex::new(child),
             port,
             api_key,
             http,
             models: Arc::new(Mutex::new(HashMap::new())),
             changed: Arc::new(tokio::sync::Notify::new()),
             events,
+            output,
         };
         for _ in 0..150 {
-            if let Some(status) = router.child.try_wait()? {
+            if let Some(status) = router.child.lock().unwrap().try_wait()? {
                 bail!("llama-server exited during startup: {status}");
             }
             if router.refresh().await.is_ok() {
@@ -289,10 +386,9 @@ impl Router {
                     row.id,
                     RouterModel {
                         status,
-                        progress: match status {
-                            RouterStatus::Loading => previous.map(|p| p.progress).unwrap_or(0.0),
-                            RouterStatus::Loaded => 1.0,
-                            _ => 0.0,
+                        load: match status {
+                            RouterStatus::Loading => previous.and_then(|p| p.load),
+                            _ => None,
                         },
                         exit_code: row.status.exit_code,
                         n_ctx: row.meta.and_then(|m| m.n_ctx),
@@ -306,6 +402,7 @@ impl Router {
                 model_id: id,
                 state: catalog_state(status),
                 progress: None,
+                load: None,
             });
         }
         self.changed.notify_waiters();
@@ -357,6 +454,30 @@ impl Router {
         }
     }
 
+    /// Why a model's load failed, in words for the person: a file holding a
+    /// tensor type the build cannot read asks for another build; any other
+    /// cause is the last line the model's child printed, or the code it
+    /// exited with where it printed nothing.
+    pub fn failure(&self, id: &str, exit_code: Option<i64>) -> String {
+        let output = self.output.lock().unwrap();
+        match output.printed.get(id) {
+            Some(printed) if printed.unknown_type => format!(
+                "This model needs a {} build that supports its format. \
+                 Select a build that does on the Runtime page.",
+                self.kind
+            ),
+            Some(printed) if !printed.last.is_empty() => {
+                format!("{id} failed to load: {}", printed.last)
+            }
+            _ => format!(
+                "{id} failed to load{}",
+                exit_code
+                    .map(|c| format!(" (exit code {c})"))
+                    .unwrap_or_default()
+            ),
+        }
+    }
+
     /// Whether a loaded model's slots decode speculatively: the engine
     /// drops a draft whose vocabulary does not fit and serves without it.
     pub async fn speculative(&self, id: &str) -> Result<bool> {
@@ -403,8 +524,10 @@ impl Router {
         bail!("{id} did not unload within 30 s")
     }
 
-    /// Follows `/models/sse`, keeping the status map and its progress
-    /// current between listings.
+    /// Follows `/models/sse`, keeping the status map and each load's
+    /// fraction current between listings. A frame goes out on every status
+    /// change, and while a model loads each time its fraction has moved by
+    /// `LOAD_STEP` from the one last sent.
     fn spawn_listener(&self) {
         let url = self.url("/models/sse");
         let bearer = self.bearer();
@@ -418,6 +541,7 @@ impl Router {
             };
             let mut stream = res.bytes_stream();
             let mut buffer = String::new();
+            let mut sent: HashMap<String, f64> = HashMap::new();
             while let Some(Ok(chunk)) = stream.next().await {
                 buffer.push_str(&String::from_utf8_lossy(&chunk));
                 while let Some(cut) = buffer.find("\n\n") {
@@ -437,35 +561,43 @@ impl Router {
                         let Some(status) = payload.get("status").and_then(|s| s.as_str()) else {
                             continue;
                         };
-                        let progress = payload
-                            .pointer("/progress/value")
-                            .and_then(|p| p.as_f64())
-                            .unwrap_or(0.0);
                         let mut map = models.lock().unwrap();
                         let entry = map.entry(id.to_string()).or_insert(RouterModel {
                             status: RouterStatus::Unloaded,
-                            progress: 0.0,
+                            load: None,
                             exit_code: None,
                             n_ctx: None,
                         });
                         let before = entry.status;
                         entry.exit_code = payload.get("exit_code").and_then(|c| c.as_i64());
                         entry.status = status_of(status, entry.exit_code);
-                        entry.progress = match entry.status {
-                            RouterStatus::Loaded => 1.0,
-                            RouterStatus::Loading => progress,
-                            _ => 0.0,
+                        entry.load = match entry.status {
+                            RouterStatus::Loading => payload
+                                .get("progress")
+                                .and_then(load_fraction)
+                                .or(entry.load),
+                            _ => None,
                         };
                         if entry.status != RouterStatus::Loaded {
                             entry.n_ctx = None;
                         }
                         let after = entry.status;
+                        let load = entry.load;
                         drop(map);
-                        if before != after {
+                        let moved = load.is_some_and(|now| {
+                            sent.get(id)
+                                .is_none_or(|then| (now - then).abs() >= LOAD_STEP)
+                        });
+                        if before != after || moved {
+                            match load {
+                                Some(fraction) => sent.insert(id.to_string(), fraction),
+                                None => sent.remove(id),
+                            };
                             let _ = events.send(ControlEvent::ModelResidency {
                                 model_id: id.to_string(),
                                 state: catalog_state(after),
                                 progress: None,
+                                load,
                             });
                         }
                         changed.notify_waiters();
@@ -476,14 +608,15 @@ impl Router {
     }
 
     /// The child's exit status once it has ended, or none while it runs.
-    pub fn exited(&mut self) -> Option<std::process::ExitStatus> {
-        self.child.try_wait().ok().flatten()
+    pub fn exited(&self) -> Option<std::process::ExitStatus> {
+        self.child.lock().unwrap().try_wait().ok().flatten()
     }
 
-    pub fn kill(&mut self) {
-        crate::supervise::kill(self.child.id());
-        let _ = self.child.wait();
-        crate::supervise::release(self.child.id());
+    pub fn kill(&self) {
+        let mut child = self.child.lock().unwrap();
+        crate::supervise::kill(child.id());
+        let _ = child.wait();
+        crate::supervise::release(child.id());
     }
 }
 

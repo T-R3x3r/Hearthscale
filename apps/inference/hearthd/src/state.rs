@@ -22,7 +22,7 @@ use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 use crate::load::{self, LoadConfig};
 use crate::model_settings::{self, ModelSettings, ModelSettingsDocument, PromptConfig};
-use crate::router::{Router, RouterStatus};
+use crate::router::{Router, RouterModel, RouterStatus};
 use crate::settings::Settings;
 
 /// What the daemon tracks about a model beyond its record and the
@@ -94,12 +94,17 @@ pub struct AppState {
     pub model_settings: std::sync::RwLock<HashMap<String, ModelSettings>>,
     /// One router child per server family, once its selected build could
     /// start it, by family.
-    pub routers: tokio::sync::Mutex<HashMap<String, Router>>,
+    pub routers: tokio::sync::Mutex<HashMap<String, Arc<Router>>>,
     /// Why a family's router is not running, while it is not, by family.
     pub router_errors: std::sync::Mutex<HashMap<String, String>>,
-    /// Serialises loads and unloads, so two cold loads never race the
-    /// resident count.
+    /// Serialises the residency decisions — what loads, what unloads, and
+    /// the count a request takes on a resident model. A load runs outside
+    /// it, so a request for a resident model never waits for one.
     pub residency: tokio::sync::Mutex<()>,
+    /// Serialises the loads themselves: each runtime fits a load to the
+    /// device memory the load before it left, and a second request for a
+    /// model waits for the load under way and finds the model resident.
+    loads: tokio::sync::Mutex<()>,
     pub events: Events,
     /// The install's bearer token, which every loopback caller presents.
     pub token: String,
@@ -226,6 +231,7 @@ impl AppState {
             routers: tokio::sync::Mutex::new(HashMap::new()),
             router_errors: std::sync::Mutex::new(HashMap::new()),
             residency: tokio::sync::Mutex::new(()),
+            loads: tokio::sync::Mutex::new(()),
             events: Events::default(),
             token,
             http: reqwest::Client::new(),
@@ -675,7 +681,7 @@ impl AppState {
         if self.stopping.load(Ordering::Acquire) {
             return Err(fail("no_capacity", "The inference server is shutting down"));
         }
-        if let Some(router) = routers.get_mut(kind) {
+        if let Some(router) = routers.get(kind) {
             match router.exited() {
                 None => return Ok(()),
                 Some(status) => {
@@ -714,7 +720,7 @@ impl AppState {
         .await;
         match started {
             Ok(router) => {
-                routers.insert(kind.to_owned(), router);
+                routers.insert(kind.to_owned(), Arc::new(router));
                 self.router_errors.lock().unwrap().remove(kind);
             }
             Err(e) => {
@@ -762,7 +768,7 @@ impl AppState {
     /// Stops a family's router; every resident model of the family goes
     /// with it.
     pub async fn router_stop(&self, kind: &str) {
-        if let Some(mut router) = self.routers.lock().await.remove(kind) {
+        if let Some(router) = self.routers.lock().await.remove(kind) {
             router.kill();
         }
         let family = self.family_ids(kind);
@@ -920,6 +926,7 @@ impl AppState {
             .map(|m| {
                 let rt = runtime.get(&m.id);
                 let routed = routers.get(&m.engine).and_then(|r| r.status(&m.id));
+                let load = routed.as_ref().and_then(|r| r.load);
                 let (state, reason, progress, instance) = if let Some((got, total)) =
                     rt.and_then(|r| r.downloading)
                 {
@@ -1043,6 +1050,7 @@ impl AppState {
                     },
                     location: "device".into(),
                     provider: "hearthd".into(),
+                    load: load.filter(|_| state == CatalogModelState::Loading),
                     state,
                     reason,
                     progress,
@@ -1069,7 +1077,7 @@ impl AppState {
     /// family's.
     fn resident_all(
         &self,
-        routers: &HashMap<String, Router>,
+        routers: &HashMap<String, Arc<Router>>,
     ) -> Vec<(String, String, u32, Option<Instant>, bool)> {
         routers
             .iter()
@@ -1099,15 +1107,22 @@ impl AppState {
     }
 
     /// Makes a text model resident with the settings the resolution order
-    /// gives it, counts one request on it and answers the resolved set,
-    /// whose context length is the one the engine allocated; the caller
-    /// releases when its stream ends. A model already resident under other
-    /// settings is reloaded under these. Evicts the least recently used
-    /// idle, unpinned model while the resident count is at the setting; on
-    /// a failed load unloads every idle model and tries once more, then
-    /// fails by name. A load that names a draft the engine did not take
-    /// is undone and refused rather than served without speculation.
-    pub async fn ensure_loaded(&self, id: &str, request: &LoadConfig) -> Result<LoadConfig> {
+    /// gives it and answers the resolved set, whose context length is the
+    /// one the engine allocated, with the lease that counts one request on
+    /// it. The count starts when the load is decided, so a load under way
+    /// is a running turn to every eviction, sweep, runtime change and
+    /// render. A model already resident under other settings is reloaded
+    /// under these. Evicts the least recently used idle, unpinned model
+    /// while the resident count is at the setting; on a failed load
+    /// unloads every idle model and tries once more, then fails with the
+    /// cause the runtime printed. A load that names a draft the engine did
+    /// not take is undone and refused rather than served without
+    /// speculation.
+    pub async fn ensure_loaded(
+        self: &Arc<Self>,
+        id: &str,
+        request: &LoadConfig,
+    ) -> Result<(LoadConfig, Lease)> {
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
@@ -1124,7 +1139,8 @@ impl AppState {
         if !library::present(&model) {
             return Err(fail("model_unavailable", format!("{id} is not downloaded")));
         }
-        let _plan = self.residency.lock().await;
+        let _load = self.loads.lock().await;
+        let plan = self.residency.lock().await;
         self.admit()?;
         let settings = self.resolved_settings(&model);
         let config = settings.load.with(request);
@@ -1158,10 +1174,19 @@ impl AppState {
             tracing::info!("{id} loads under settings the router has not read");
         }
         self.preset_apply(&kind, &preset).await?;
-        let routers = self.routers.lock().await;
-        let router = routers.get(&kind).expect("router started above");
-
-        if router.status(id).map(|m| m.status) != Some(RouterStatus::Loaded) {
+        let router = self
+            .routers
+            .lock()
+            .await
+            .get(&kind)
+            .cloned()
+            .expect("router started above");
+        if router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded) {
+            let lease = self.lease(id);
+            return Ok((self.resident_under(id, &router, config, prompt), lease));
+        }
+        {
+            let routers = self.routers.lock().await;
             let max_loaded = self.settings.read().unwrap().max_loaded as usize;
             loop {
                 let resident = self.resident_all(&routers);
@@ -1187,46 +1212,73 @@ impl AppState {
                     .await?;
                 self.touch(&victim, Runtime::unloaded);
             }
-            tracing::info!("loading {id}");
-            let mut outcome = router.load(id).await?;
-            if outcome.status == RouterStatus::Failed {
-                tracing::warn!("{id} failed to load; unloading idle models and trying once more");
-                for (other, active, _, pinned) in self.resident(router) {
-                    if active == 0 && !pinned {
-                        router.unload(&other).await?;
-                        self.touch(&other, Runtime::unloaded);
-                    }
-                }
-                outcome = router.load(id).await?;
-            }
-            if outcome.status == RouterStatus::Failed {
-                let reason = format!(
-                    "{id} failed to load{}",
-                    outcome
-                        .exit_code
-                        .map(|c| format!(" (exit code {c})"))
-                        .unwrap_or_default()
-                );
-                self.touch(id, |r| r.failed = Some(reason.clone()));
-                return Err(fail("engine_failed", reason));
-            }
-            if let Some(draft) = &config.draft_model {
-                if !router.speculative(id).await? {
-                    router.unload(id).await?;
-                    let reason = format!(
-                        "The runtime did not accept {draft} as a draft for {id}: \
-                         their vocabularies are not compatible"
-                    );
-                    self.touch(id, |r| r.failed = Some(reason.clone()));
-                    return Err(fail("invalid_config", reason));
-                }
-            }
-            self.touch(id, |r| r.loaded_at = Some(unix_now()));
         }
+        let lease = self.lease(id);
+        self.touch(id, |r| {
+            r.unloaded();
+            r.loaded_config = Some(config.clone());
+            r.loaded_prompt = Some(prompt.clone());
+        });
+        drop(plan);
+        let outcome = self.load_with_retry(&router, id).await?;
+        let _plan = self.residency.lock().await;
+        if outcome.status == RouterStatus::Failed {
+            let reason = router.failure(id, outcome.exit_code);
+            self.touch(id, |r| {
+                r.unloaded();
+                r.failed = Some(reason.clone());
+            });
+            return Err(fail("model_unavailable", reason));
+        }
+        if let Some(draft) = &config.draft_model {
+            if !router.speculative(id).await? {
+                router.unload(id).await?;
+                let reason = format!(
+                    "The runtime did not accept {draft} as a draft for {id}: \
+                     their vocabularies are not compatible"
+                );
+                self.touch(id, |r| {
+                    r.unloaded();
+                    r.failed = Some(reason.clone());
+                });
+                return Err(fail("invalid_config", reason));
+            }
+        }
+        Ok((self.resident_under(id, &router, config, prompt), lease))
+    }
+
+    /// Asks a router for a model with no residency lock held; a failed load
+    /// unloads every idle model on that router and is tried once more.
+    async fn load_with_retry(&self, router: &Router, id: &str) -> Result<RouterModel> {
+        tracing::info!("loading {id}");
+        let outcome = router.load(id).await?;
+        if outcome.status != RouterStatus::Failed {
+            return Ok(outcome);
+        }
+        tracing::warn!("{id} failed to load; unloading idle models and trying once more");
+        {
+            let _plan = self.residency.lock().await;
+            for (other, active, _, pinned) in self.resident(router) {
+                if active == 0 && !pinned {
+                    router.unload(&other).await?;
+                    self.touch(&other, Runtime::unloaded);
+                }
+            }
+        }
+        router.load(id).await
+    }
+
+    /// Records a model its router holds as resident under a config, and
+    /// answers the config with the context the engine allocated.
+    fn resident_under(
+        &self,
+        id: &str,
+        router: &Router,
+        config: LoadConfig,
+        prompt: PromptConfig,
+    ) -> LoadConfig {
         let context_length = router.status(id).and_then(|m| m.n_ctx);
         self.touch(id, |r| {
-            r.active += 1;
-            r.last_used = Some(Instant::now());
             r.failed = None;
             r.loaded_config = Some(config.clone());
             r.loaded_prompt = Some(prompt);
@@ -1235,10 +1287,10 @@ impl AppState {
                 r.loaded_at = Some(unix_now());
             }
         });
-        Ok(LoadConfig {
+        LoadConfig {
             context_length,
             ..config
-        })
+        }
     }
 
     /// Refuses a turn while a render holds the device or waits for the
@@ -1260,17 +1312,26 @@ impl AppState {
     }
 
     /// Counts one generation request on a text model and answers the lease
-    /// that counts it. A resident model serves under the settings it was
-    /// loaded with; changed settings wait for its next load. A model not
-    /// resident is loaded first, unless just-in-time loading is off.
+    /// that counts it. A model the plan holds resident is counted at once,
+    /// under a residency lock no load keeps, and serves under the settings
+    /// it was loaded with; changed settings wait for its next load. A model
+    /// not resident is loaded first, unless just-in-time loading is off.
     pub async fn serve(self: &Arc<Self>, id: &str) -> Result<Lease> {
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
-        let resident = {
+        {
             let _plan = self.residency.lock().await;
             self.admit()?;
-            let held = self
+            // The router reports a load done before the plan has checked
+            // it and recorded it resident.
+            let recorded = self
+                .runtime
+                .lock()
+                .unwrap()
+                .get(id)
+                .is_some_and(|r| r.loaded_at.is_some());
+            let loaded = self
                 .routers
                 .lock()
                 .await
@@ -1278,41 +1339,35 @@ impl AppState {
                 .is_some_and(|router| {
                     router.status(id).map(|m| m.status) == Some(RouterStatus::Loaded)
                 });
-            if held {
-                self.touch(id, |r| {
-                    r.active += 1;
-                    r.last_used = Some(Instant::now());
-                });
+            if recorded && loaded {
+                return Ok(self.lease(id));
             }
-            held
-        };
-        if !resident {
-            if !self.settings.read().unwrap().jit {
-                return Err(fail(
-                    "model_unavailable",
-                    format!("{id} is not loaded, and this host does not load on demand"),
-                ));
-            }
-            self.ensure_loaded(id, &LoadConfig::default()).await?;
         }
-        Ok(Lease {
-            state: self.clone(),
-            model: id.to_owned(),
-        })
+        if !self.settings.read().unwrap().jit {
+            return Err(fail(
+                "model_unavailable",
+                format!("{id} is not loaded, and this host does not load on demand"),
+            ));
+        }
+        let (_, lease) = self.ensure_loaded(id, &LoadConfig::default()).await?;
+        Ok(lease)
     }
 
-    /// Counts one request on a model the router does not hold — a speech
-    /// or transcription run — and answers the lease that balances it.
+    /// Counts one request on a model and answers the lease that balances
+    /// it.
     pub fn lease(self: &Arc<Self>, id: &str) -> Lease {
-        self.touch(id, |r| r.active += 1);
+        self.touch(id, |r| {
+            r.active += 1;
+            r.last_used = Some(Instant::now());
+        });
         Lease {
             state: self.clone(),
             model: id.to_owned(),
         }
     }
 
-    /// Balances the count `ensure_loaded` took.
-    pub fn release(&self, id: &str) {
+    /// Balances the count a lease took.
+    fn release(&self, id: &str) {
         self.touch(id, |r| {
             r.active = r.active.saturating_sub(1);
             r.last_used = Some(Instant::now());
@@ -1334,6 +1389,12 @@ impl AppState {
             ));
         }
         if let Some(router) = self.routers.lock().await.get(&model.engine) {
+            if router.status(id).map(|m| m.status) == Some(RouterStatus::Loading) {
+                return Err(fail(
+                    "no_capacity",
+                    format!("{id} is loading; it can be unloaded once it is loaded"),
+                ));
+            }
             router.unload(id).await?;
         }
         self.touch(id, |r| {
@@ -1624,6 +1685,7 @@ impl AppState {
                 received_bytes: 0,
                 total_bytes: total,
             }),
+            load: None,
         });
         Ok(Some(cancel))
     }
@@ -1747,6 +1809,7 @@ impl AppState {
             model_id: id,
             state,
             progress: None,
+            load: None,
         });
         self.events.control(ControlEvent::CatalogChanged);
     }
@@ -1847,6 +1910,7 @@ impl AppState {
                     received_bytes: received,
                     total_bytes: total,
                 }),
+                load: None,
             });
         }
     }
@@ -1985,6 +2049,7 @@ impl AppState {
             model_id: id.to_string(),
             state: CatalogModelState::Absent,
             progress: None,
+            load: None,
         });
         self.events.control(ControlEvent::CatalogChanged);
         Ok(())

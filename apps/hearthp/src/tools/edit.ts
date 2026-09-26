@@ -5,7 +5,7 @@
  * nearest to what was looked for.
  */
 import { readFile } from 'node:fs/promises';
-import { resolveForBody, resolveIn } from '../session/roots.ts';
+import { resolveForBody, resolveIn, writeRefusal } from '../session/roots.ts';
 import {
   applyEdits,
   detectLineEnding,
@@ -96,9 +96,8 @@ export const editTool: CoreTool = {
   target: (args, roots) => resolveIn(roots, stringArg(args, 'root'), stringArg(args, 'path')),
   async body(args, run) {
     const resolved = resolveForBody(run.roots, stringArg(args, 'root'), stringArg(args, 'path'));
-    if (resolved.root.mode !== 'read-write') {
-      throw new Error(`the root "${resolved.root.handle}" is read only`);
-    }
+    const refusal = writeRefusal(resolved.root);
+    if (refusal) throw new Error(refusal);
     const target = resolved.path;
     const edits = checkEdits(args.edits);
     const { bom, text: original } = stripBom(await readFile(target, 'utf8'));

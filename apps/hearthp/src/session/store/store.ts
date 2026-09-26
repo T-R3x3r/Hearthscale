@@ -36,6 +36,8 @@ export interface Loaded {
   bytes: number;
   leaf: string | null;
   title: string;
+  /** Whether a `session.title` entry named the session. */
+  titled: boolean;
   preview: string;
   model: string | null;
   filing: { project: string | null; pinned: boolean; archived: boolean; rank: number } | null;
@@ -188,6 +190,14 @@ export class SessionStore {
     return join(this.root, id);
   }
 
+  /** The title a session shows: its own, or while a fork has none, the
+   *  title of the session it was forked from. */
+  private titleOf(state: Loaded): string {
+    const source = state.created.forkedFrom?.session;
+    if (state.titled || !source) return state.title;
+    return this.index.get(source)?.title ?? state.title;
+  }
+
   private row(id: string, state: Loaded): SessionRow {
     const last = state.entries.at(-1);
     const created = state.created;
@@ -196,7 +206,7 @@ export class SessionStore {
       app: created.app,
       appVersion: created.appVersion,
       agent: created.agent,
-      title: state.title,
+      title: this.titleOf(state),
       preview: state.preview,
       model: state.model,
       createdAt: created.at,
@@ -209,7 +219,7 @@ export class SessionStore {
       spawnedBy: created.spawnedBy?.session ?? null,
       authoritySession: created.authoritySession,
       startedBy: created.startedBy ?? null,
-      project: state.filing?.project ?? created.project ?? null,
+      project: filedProject(state),
       pinned: state.filing?.pinned ?? false,
       archived: state.filing?.archived ?? false,
       rank: state.filing?.rank ?? Date.parse(created.at),
@@ -260,11 +270,11 @@ export class SessionStore {
     return id;
   }
 
-  list(options?: ListOptions): Session[] {
+  list(options?: ListOptions): SessionRecord[] {
     return this.index.list(options).map((row) => this.toSession(row));
   }
 
-  private toSession(row: SessionRow): Session {
+  private toSession(row: SessionRow): SessionRecord {
     return toSession(row, this.reservedOf(row.id), this.heldCalls.has(row.id));
   }
 
@@ -286,7 +296,20 @@ export class SessionStore {
     if (held.size === 0) this.heldCalls.delete(id);
   }
 
-  summary(id: string): Session | null {
+  /** The helpers a session started and theirs, archived or not. */
+  helpers(id: string): SessionRecord[] {
+    const out: SessionRecord[] = [];
+    for (let i = -1; i < out.length; i++) {
+      const parent = i === -1 ? id : out[i]!.id;
+      out.push(
+        ...this.list({ spawnedBy: parent }),
+        ...this.list({ spawnedBy: parent, archived: true }),
+      );
+    }
+    return out;
+  }
+
+  summary(id: string): SessionRecord | null {
     const row = this.index.get(id);
     return row ? this.toSession(row) : null;
   }
@@ -429,6 +452,7 @@ function buildState(entries: Entry[], bytes: number): Loaded {
     bytes,
     leaf: null,
     title: 'New session',
+    titled: false,
     preview: '',
     model: null,
     filing: null,
@@ -463,6 +487,7 @@ function applyEntry(state: Loaded, entry: Entry): void {
       break;
     case 'session.title':
       state.title = entry.title;
+      state.titled = true;
       break;
     case 'session.filing':
       state.filing = {
@@ -550,6 +575,12 @@ export function pathKey(path: string): string {
   return process.platform === 'win32' ? path.toLowerCase() : path;
 }
 
+/** The project a session is filed in: the newest filing's, where one
+ *  was written, else the one it was created in; null for none. */
+export function filedProject(state: Loaded): string | null {
+  return state.filing ? state.filing.project : (state.created.project ?? null);
+}
+
 export function pathTo(state: Loaded, leaf: string | null): Entry[] {
   if (!leaf) return [];
   const path: Entry[] = [];
@@ -565,7 +596,11 @@ export function pathTo(state: Loaded, leaf: string | null): Entry[] {
 
 /** `held` says a call of the open turn waits for a window to run its
  *  surface command. */
-function toSession(row: SessionRow, reserved: number, held: boolean): Session {
+/** A session as the log and the index know it; the routes add what the
+ *  installed app and the models say about it. */
+export type SessionRecord = Omit<Session, 'agentName' | 'effective'>;
+
+function toSession(row: SessionRow, reserved: number, held: boolean): SessionRecord {
   return {
     id: row.id,
     app: row.app,

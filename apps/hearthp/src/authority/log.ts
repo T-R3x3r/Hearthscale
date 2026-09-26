@@ -5,12 +5,20 @@
  * a write-only log answers nothing.
  */
 import { appendFile, readFile } from 'node:fs/promises';
-import type { AuthorityAct, AuthorityEntry, PrincipalRef } from '@hearthscale/contract';
+import type {
+  AuthorityAct,
+  AuthorityEntry,
+  PlatformEvent,
+  PrincipalRef,
+} from '@hearthscale/contract';
 
 export class AuthorityLog {
   private seq = 0;
 
-  constructor(private readonly file: string) {}
+  constructor(
+    private readonly file: string,
+    private readonly emit: (event: PlatformEvent) => void,
+  ) {}
 
   /** Reads the last sequence number so new lines continue it. */
   async init(): Promise<void> {
@@ -21,6 +29,7 @@ export class AuthorityLog {
   async append(by: PrincipalRef, act: AuthorityAct): Promise<AuthorityEntry> {
     const line: AuthorityEntry = { seq: ++this.seq, at: new Date().toISOString(), by, ...act };
     await appendFile(this.file, `${JSON.stringify(line)}\n`);
+    this.emit({ type: 'authority.appended', seq: line.seq });
     return line;
   }
 

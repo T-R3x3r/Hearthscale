@@ -8,7 +8,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
-import { resolveForBody, resolveIn } from '../session/roots.ts';
+import { resolveForBody, resolveIn, writeRefusal } from '../session/roots.ts';
 import { detectLineEnding, restoreLineEndings, stripBom } from './edit-match.ts';
 import { stringArg, text, type CoreTool } from './types.ts';
 
@@ -59,9 +59,8 @@ export const writeTool: CoreTool = {
   target: (args, roots) => resolveIn(roots, stringArg(args, 'root'), stringArg(args, 'path')),
   async body(args, run) {
     const resolved = resolveForBody(run.roots, stringArg(args, 'root'), stringArg(args, 'path'));
-    if (resolved.root.mode !== 'read-write') {
-      throw new Error(`the root "${resolved.root.handle}" is read only`);
-    }
+    const refusal = writeRefusal(resolved.root);
+    if (refusal) throw new Error(refusal);
     const target = resolved.path;
     const content = stringArg(args, 'content');
     const existing = await stat(target).catch(() => null);

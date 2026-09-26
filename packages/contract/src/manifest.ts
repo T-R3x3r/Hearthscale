@@ -216,6 +216,7 @@ const budgetSchema = z.strictObject({
 
 const agentSchema = z.strictObject({
   name: z.string().min(1),
+  description: z.string().min(1).max(300).optional(),
   model: modelSchema,
   prompt: z.array(packagePath).optional(),
   compaction: z.strictObject({ focus: z.string().min(1).max(2000) }).optional(),

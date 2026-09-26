@@ -407,7 +407,10 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       projects: options.projects,
     }),
   );
-  app.route('/projects', projectRoutes({ projects: options.projects, apps: options.apps, bus }));
+  app.route(
+    '/projects',
+    projectRoutes({ projects: options.projects, apps: options.apps, bus, store }),
+  );
   app.route('/memory', memoryRoutes({ memory: options.memory, authority: options.authority }));
   app.route('/skills', skillRoutes({ apps: options.apps, personDir: options.personSkillsDir }));
   app.route('/readers', readerRoutes(options.readers));
@@ -417,7 +420,10 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     capabilityRoutes({ capabilities: options.capabilities, calls: options.calls }),
   );
   app.route('/market', marketRoutes(options.market));
-  app.route('/models', modelRoutes({ models: options.models, jobs: options.jobs, store }));
+  app.route(
+    '/models',
+    modelRoutes({ models: options.models, jobs: options.jobs, store, apps: options.apps }),
+  );
   app.route('/account', accountRoutes(options.account));
   const appRouteOptions = {
     apps: options.apps,

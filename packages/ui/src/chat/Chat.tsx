@@ -86,6 +86,9 @@ export interface ChatProps {
   chips?: ReactNode;
   /** The opening screen's headline. */
   greeting: string;
+  /** What the running turn waits on before its first words, such as a
+   *  model loading into memory. */
+  waiting?: string;
 }
 
 /** The pitch one mark occupies on the rail at rest, the tightest it
@@ -109,6 +112,8 @@ export function Chat(props: ChatProps) {
   const [failure, setFailure] = useState<string | null>(null);
   const [openReasoning, setOpenReasoning] = useState<Record<string, boolean>>({});
   const [openTools, setOpenTools] = useState<Record<string, boolean>>({});
+  // What each running call has printed so far, by call id.
+  const [outputs, setOutputs] = useState<Record<string, string>>({});
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const composeRef = useRef<HTMLDivElement | null>(null);
   // The composer lies over the transcript's foot; a view a native host
@@ -169,6 +174,7 @@ export function Chat(props: ChatProps) {
   // The session switch is a clean cut: turn state belongs to the session.
   useEffect(() => {
     resetTurn();
+    setOutputs({});
     setFailure(null);
     setEditing(null);
     setConfirm(null);
@@ -179,6 +185,11 @@ export function Chat(props: ChatProps) {
     return source.events((event) => {
       if (event.type === 'resync') {
         void load(sessionRef.current).catch(() => {});
+        return;
+      }
+      if (event.type === 'run.output') {
+        if (event.session !== sessionRef.current) return;
+        setOutputs((m) => ({ ...m, [event.callId]: event.output }));
         return;
       }
       if (event.type === 'text.delta') {
@@ -454,6 +465,7 @@ export function Chat(props: ChatProps) {
                       assetUrl={source.assetUrl}
                       open={openTools[row.id] ?? false}
                       onToggle={() => setOpenTools((m) => ({ ...m, [row.id]: !m[row.id] }))}
+                      output={outputs[row.id]}
                       view={
                         row.result?.view && source.views && sessionId
                           ? { host: source.views, session: sessionId }
@@ -512,9 +524,12 @@ export function Chat(props: ChatProps) {
                       <Markdown>{streamText}</Markdown>
                     </div>
                   ) : (
-                    !streamReasoning && (
+                    !streamReasoning &&
+                    (props.waiting ? (
+                      <LiveStatus icon={<ChatIcon name="clock" />} label={props.waiting} />
+                    ) : (
                       <LiveStatus icon={<ChatIcon name="brain" />} label="Thinking" />
-                    )
+                    ))
                   )}
                 </div>
               )}
@@ -851,17 +866,23 @@ function callSummary(name: string, argumentsText: string): string {
 
 /** One tool call, folded to a line: the mark, the words, what it named
  *  and how it ended; open, the arguments and the result. */
+/** The newest lines of a running call's output the row shows. */
+const LIVE_LINES = 12;
+
 const ToolLine = memo(function ToolLine({
   row,
   assetUrl,
   open,
   onToggle,
+  output,
   view,
 }: {
   row: ToolRow;
   assetUrl: AssetUrl;
   open: boolean;
   onToggle: () => void;
+  /** What the call has printed so far, while it runs. */
+  output: string | undefined;
   /** The host of the result's view, when the row has one and the chat
    *  is a session. */
   view: { host: ViewHost; session: string } | null;
@@ -916,6 +937,11 @@ const ToolLine = memo(function ToolLine({
           {open ? <ChevronDownGlyph size={11} /> : <ChevronRightGlyph size={11} />}
         </span>
       </div>
+      {live && output && (
+        <div className="hs-tool-details">
+          <pre className="hs-tool-pre">{output.split('\n').slice(-LIVE_LINES).join('\n')}</pre>
+        </div>
+      )}
       {target && view?.host.kind === 'frame' && (
         <ViewFrame target={target} source={view.host.source} mode="inline" />
       )}

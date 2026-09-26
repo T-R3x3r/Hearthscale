@@ -182,6 +182,10 @@ pub struct CatalogModel {
     pub reason: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<DownloadProgressBytes>,
+    /// How much of the load is done, 0 to 1, while the state is `loading`
+    /// and the runtime reports it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub load: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub instance: Option<ModelInstance>,
     pub curated: bool,
@@ -212,6 +216,10 @@ pub enum ControlEvent {
         state: CatalogModelState,
         #[serde(skip_serializing_if = "Option::is_none")]
         progress: Option<DownloadProgressBytes>,
+        /// How much of the load is done, 0 to 1, on a `loading` frame whose
+        /// runtime reports it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        load: Option<f64>,
     },
     #[serde(rename = "render/progress", rename_all = "camelCase")]
     RenderProgress {

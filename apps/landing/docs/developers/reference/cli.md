@@ -5,22 +5,22 @@ description: Every command of the CLI, and what each one prints.
 
 `hearthscale` is the daemon and its command line in one program. `serve` runs the daemon; every other command is a client of the running daemon, except the ones marked **alone**, which read the data root themselves. Run it from your checkout, as [set up](/docs/developers/start/setup#add-the-hearthscale-command); the commands that build an app need the checkout.
 
-| Command                                                      | What it does                                                                                                   |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
-| `hearthscale serve [--data-root <dir>] [--port <n>] [--dev]` | Runs the daemon on a data root. `--dev` admits development links.                                              |
-| `hearthscale stop`                                           | Asks the daemon to close.                                                                                      |
-| `hearthscale doctor`                                         | The daemon and what it holds: attachments, the environment, every app, the providers, the engine.              |
-| `hearthscale authority`                                      | Follows the authority log, one line per act with the answering principal.                                      |
-| `hearthscale model role <kind> [card]`                       | Shows a role and the cards of that kind, or sets it.                                                           |
-| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer.                                              |
-| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window.                                                   |
-| `hearthscale chat <text>`                                    | One completion on the chat role, streamed to the terminal.                                                     |
-| `hearthscale dev [folder]`                                   | Links an app folder into the daemon and relinks it on every save.                                              |
-| `hearthscale logs [app]`                                     | Follows the daemon's log, or only one app's lines. **Alone.**                                                  |
-| `hearthscale pack [folder]`                                  | Writes the release zips of an app, a plugin, a connector, a theme, or of every package in a folder. **Alone.** |
-| `hearthscale publish [folder]`                               | Packs, tags the commit and creates the GitHub release. **Alone.**                                              |
-| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces; `setup` runs the one elevated Windows step. **Alone.**                        |
-| `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs it. **Alone.**                                             |
+| Command                                                      | What it does                                                                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `hearthscale serve [--data-root <dir>] [--port <n>] [--dev]` | Runs the daemon on a data root. `--dev` admits development links.                                                         |
+| `hearthscale stop`                                           | Asks the daemon to close.                                                                                                 |
+| `hearthscale doctor`                                         | The daemon and what it holds: attachments, the environment, every app, the providers, what each kind runs on, the engine. |
+| `hearthscale authority`                                      | Prints the authority log, one line per act with the answering principal, then follows it until Ctrl-C.                    |
+| `hearthscale model role <kind> [card]`                       | Shows what a kind runs on and the cards of that kind, or sets its role.                                                   |
+| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer.                                                         |
+| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window.                                                              |
+| `hearthscale chat <text>`                                    | One completion on the chat model this computer runs, streamed to the terminal.                                            |
+| `hearthscale dev [folder]`                                   | Links an app folder into the daemon and relinks it on every save.                                                         |
+| `hearthscale logs [app]`                                     | Follows the daemon's log, or only one app's lines. **Alone.**                                                             |
+| `hearthscale pack [folder]`                                  | Writes the release zips of an app, a plugin, a connector, a theme, or of every package in a folder. **Alone.**            |
+| `hearthscale publish [folder]`                               | Packs, tags the commit and creates the GitHub release. **Alone.**                                                         |
+| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces; `setup` runs the one elevated Windows step. **Alone.**                                   |
+| `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs it. **Alone.**                                                        |
 
 `folder` is the current folder when you leave it out. `HEARTHSCALE_DATA_ROOT` names the data root every command uses. A command that needs the daemon and finds none prints `no daemon is running on …`.
 
@@ -75,14 +75,31 @@ Lines look like `2026-09-25T01:38:08.244Z INFO  [app:hello-hearthscale] enabled`
 ## doctor
 
 ```text
-daemon http://127.0.0.1:63499 · api 2 · seq 3009 · 0 running
-fence enforced · keychain blocked · port blocked · …
-attachment 439347e4-… · commands true
-environment process · files true · network true · children true · listen false
-hello-hearthscale@0.1.0 · enabled · available
-provider hearthd · hearthd · ready · 20 cards
-roles utility=hearthd/hearthscale/qwen3-0.6b
-engine hearthd 0.1.0 · llama.cpp prism-b10709 running · log …
+daemon http://127.0.0.1:64455: api 2, seq 8010, 0 running
+fence: enforced, keychain blocked, port blocked, …
+attachment 389c5252-…: commands true
+environment process: files true, network true, children true, listen false
+hello-hearthscale@0.1.0: enabled, available
+provider hearthd: hearthd, ready, 20 cards
+chat: automatic (Qwen3 4B)
+embedding: automatic (nomic embed text v1.5)
+…
+utility: automatic (Qwen3 4B)
+engine hearthd 0.1.0: llama.cpp b11076 running, …; log …
 ```
 
-An app that is not available shows the reason at the end of its line.
+An app that is not available shows the reason at the end of its line. A kind the daemon picks a model for on its own reads `automatic` with the model's name; a kind you set a role for names its model; a kind nothing can run gives the reason.
+
+## model role
+
+```text
+chat: automatic (Qwen3 4B)
+  Qwen3 4B (hearthd/hearthscale/qwen3-4b): ready, 16384 tokens, tools
+  Qwen3 0.6B (hearthd/hearthscale/qwen3-0.6b): ready, 8192 tokens, tools
+```
+
+Each card shows its name, its id, and what it can do. Give a card's id to set the role; `utility` is the model the daemon's own work runs on, and it reads `automatic` with the chat model's name while you set none.
+
+## chat
+
+While the Server loads the model, `chat` prints `Loading Qwen3 4B into memory, 40 %` on one line, then the answer as it streams.

@@ -79,6 +79,12 @@ export interface CallContext {
  *  holds. */
 export type PermissionLevel = 'manual' | 'auto' | 'skip' | 'bypass';
 
+/** A model loading into memory, in the chat's and the CLI's words, with
+ *  the share done where the Server reports it. */
+export function loadingWords(label: string, load: number | null): string {
+  return `Loading ${label} into memory${load === null ? '' : `, ${Math.round(load * 100)} %`}`;
+}
+
 /** The warning a person reads before an app goes to Bypass all
  *  permissions, in the window's dialog and in the CLI. */
 export function bypassWarning(app: string): { title: string; body: string } {
@@ -607,6 +613,13 @@ export type Roles = Partial<Record<ModelKind | 'utility', string>>;
 /** The card one app runs each kind on, where a person chose one for it. */
 export type AppCards = Partial<Record<ModelKind, string>>;
 
+/** Where a chosen card comes from: the session's own model, the card the
+ *  person gave the app, the role of its kind, or the daemon's rule. */
+export type ModelSource = 'session' | 'app' | 'role' | 'automatic';
+
+/** The card a request runs on, or the reason in words that none can. */
+export type EffectiveModel = { card: string; source: ModelSource } | { card: null; reason: string };
+
 /** One provider as `GET /providers` and `GET /models` list it: its
  *  status, and the fields a person may edit on it. A key is never among
  *  them; `hasKey` says whether the keychain holds one. */
@@ -663,6 +676,11 @@ export interface ModelsAnswer {
   roles: Roles;
   /** The cards apps were given by hand, by app id. */
   apps: Record<string, AppCards>;
+  /** The card each kind and the utility role run on outside any app. */
+  effective: Record<ModelKind | 'utility', EffectiveModel>;
+  /** The card each enabled app runs each kind on, by app id; the kind of
+   *  an app's agent is chosen for the agent's need. */
+  appEffective: Record<string, Record<ModelKind, EffectiveModel>>;
 }
 
 /** The kinds a job runs on: every kind but chat. */
@@ -912,12 +930,16 @@ export interface Session {
   app: string;
   appVersion: string;
   agent: string;
+  /** The agent's display name: its own name, else the app's. */
+  agentName: string;
   project?: string;
   startedBy?: PrincipalRef;
   title: string;
   preview: string;
   /** The card the next turn uses, when a person chose one. */
   model?: string;
+  /** The card the next turn runs on, by the daemon's rule. */
+  effective: EffectiveModel;
   createdAt: string;
   updatedAt: string;
   status: SessionStatus;
@@ -1143,6 +1165,10 @@ export type Entry = EntryBase &
   );
 
 /** The prompt as the next turn will send it, for the harness view. */
+/** What a fold did: it folded, or why not: `nothing-to-fold` while the
+ *  newest round holds the whole history, else the failure in words. */
+export type CompactResult = { folded: true } | { folded: false; reason: string };
+
 export interface HarnessView {
   model: string;
   contextTokens: number;

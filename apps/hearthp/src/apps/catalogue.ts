@@ -202,6 +202,15 @@ export class AppCatalogue {
     return { agent, version: held.manifest.version, revision: revisionOf(held) };
   }
 
+  /** The name an agent shows: its own, else the app's; the id of an app
+   *  that is gone. */
+  agentName(id: string, key: string): string {
+    const manifest = this.held.get(id)?.manifest;
+    if (!manifest) return id;
+    const agent = key === 'agent' ? manifest.agent : manifest.agents?.[key];
+    return agent?.name ?? manifest.name;
+  }
+
   /** Whether an id is a dev-link. */
   isDev(id: string): boolean {
     return (this.held.get(id)?.dev ?? null) !== null;

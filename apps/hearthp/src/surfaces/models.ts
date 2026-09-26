@@ -11,16 +11,19 @@ import { streamSSE } from 'hono/streaming';
 import {
   MODEL_KINDS,
   type CompletionRequest,
+  type EffectiveModel,
   type JobInput,
   type JobKind,
   type ModelKind,
+  type ModelsAnswer,
   type NewProvider,
   type ProviderPatch,
 } from '@hearthscale/contract';
 import { Refusal, ownApp, scoped, type Caller, type Variables } from '../authority/principals.ts';
 import type { Jobs } from '../models/jobs.ts';
 import { send } from '../models/openai.ts';
-import type { ModelRegistry } from '../models/registry.ts';
+import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
+import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { SessionStore } from '../session/store/store.ts';
 
 const ROLE_KINDS = new Set<string>([...MODEL_KINDS, 'utility']);
@@ -31,6 +34,7 @@ export interface ModelRoutesOptions {
   models: ModelRegistry;
   jobs: Jobs;
   store: SessionStore;
+  apps: AppCatalogue;
 }
 
 /** The completion body a caller sent, checked. */
@@ -71,11 +75,22 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
 
   app.get('/', scoped('surface', 'realm'), (c) => {
     const caller = c.get('caller');
-    const answer = models.models();
-    if (caller.scope === 'realm') {
-      const own = caller.realm!.app;
-      answer.apps = own in answer.apps ? { [own]: answer.apps[own]! } : {};
+    const answer: ModelsAnswer = { ...models.models(), appEffective: {} };
+    const own = caller.scope === 'realm' ? caller.realm!.app : null;
+    for (const record of options.apps.records()) {
+      if (record.state !== 'enabled' || (own && record.id !== own)) continue;
+      const agent = record.manifest.agent;
+      answer.appEffective[record.id] = Object.fromEntries(
+        MODEL_KINDS.map((kind) => [
+          kind,
+          models.effective(kind, {
+            app: record.id,
+            ...(agent?.model.kind === kind && { agent }),
+          }),
+        ]),
+      ) as Record<ModelKind, EffectiveModel>;
     }
+    if (own) answer.apps = own in answer.apps ? { [own]: answer.apps[own]! } : {};
     return c.json(answer);
   });
 
@@ -138,14 +153,9 @@ export function modelRoutes(options: ModelRoutesOptions): Hono<{ Variables: Vari
       card = models.chatCardFor(forApp);
       if (typeof card === 'string') throw new Refusal('unavailable', card);
     } else {
-      const role = models.models().roles.chat;
-      if (!role)
-        throw new Refusal(
-          'unavailable',
-          'no chat role is set; run `hearthscale model role chat <card>`',
-        );
-      card = models.usableChat(role);
-      if (typeof card === 'string') throw new Refusal('unavailable', `${role} cannot run: ${card}`);
+      const choice = models.choose('chat');
+      if (typeof choice === 'string') throw new Refusal('unavailable', choice);
+      card = choice.card as ResolvedCard;
     }
     const chosen = card;
     const controller = new AbortController();

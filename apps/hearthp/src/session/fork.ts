@@ -1,8 +1,9 @@
 /**
  * A fork: a new session of the same app, agent, project and budget that
  * starts with a copy of one path of the source, root to the chosen
- * entry, with fresh entry ids. It carries the title, the chosen card,
- * the descriptions of the pictures on the path, the fold and clearing
+ * entry, with fresh entry ids. It shows the source's title until its own
+ * first exchange names it, and carries the chosen card, the descriptions
+ * of the pictures on the path, the fold and clearing
  * watermark when they point into the path, the pins on the path, and a
  * reference to every asset the copied entries name. The source is never
  * touched.
@@ -60,7 +61,6 @@ export async function forkSession(
     by,
     origin,
   });
-  await store.append(forked, { type: 'session.title', title: state.title }, { by, origin });
   if (state.model) {
     await store.append(forked, { type: 'session.settings', model: state.model }, { by, origin });
   }

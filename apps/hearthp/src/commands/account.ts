@@ -17,7 +17,7 @@ export async function account(dataRoot: string, verb: string | undefined): Promi
       const directory = await client.account.directory();
       console.log(`account ${directory.account.name}`);
       for (const device of directory.devices) {
-        console.log(`  ${device.name} · ${device.kind} · ${device.endpointId}`);
+        console.log(`  ${device.name}: ${device.kind}, endpoint ${device.endpointId}`);
       }
       return;
     }

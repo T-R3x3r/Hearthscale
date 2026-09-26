@@ -612,14 +612,17 @@ export function channelHandlers(deps: ChannelDeps) {
         return deps.jobs.cancel(job.id)!;
       },
 
+      // A turn's call reports through the turn; a session's call no turn
+      // follows reports to the session here.
       'tool.progress': async (p, call) => {
-        if (call?.onOutput) call.onOutput(str(p.output, 'output'));
-        if (call?.context.session && call.context.call) {
+        const output = str(p.output, 'output');
+        if (call?.onOutput) call.onOutput(output);
+        else if (call?.context.session && call.context.call) {
           deps.bus.emit({
             type: 'run.output',
             session: call.context.session,
             callId: call.context.call,
-            output: str(p.output, 'output'),
+            output,
           });
         }
         return null;

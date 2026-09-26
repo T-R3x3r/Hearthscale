@@ -208,7 +208,7 @@ async fn named_or_picked(
 pub const HEADINGS: [&str; 4] = ["MODEL", "ROLE", "SIZE", "STATE"];
 
 /// A model's row: its id, role, size, and how its state reads, with what
-/// a download has fetched so far.
+/// a download has fetched or a load has read so far.
 pub fn cells(model: &CatalogModel) -> Vec<Vec<Span>> {
     let mut state = vec![match model.state {
         State::Absent => span("not installed", Tone::Dim),
@@ -219,7 +219,10 @@ pub fn cells(model: &CatalogModel) -> Vec<Vec<Span>> {
             out::progress("downloading", received, total)
         }
         State::Present => span("installed", Tone::Plain),
-        State::Loading => span("loading", Tone::Warn),
+        State::Loading => match model.load {
+            Some(load) => out::progress("loading", (load * 100.0).round() as u64, 100),
+            None => span("loading", Tone::Warn),
+        },
         State::Resident => span("loaded", Tone::Good),
         State::Failed => span("failed", Tone::Bad),
         State::Unavailable => span("unavailable", Tone::Dim),

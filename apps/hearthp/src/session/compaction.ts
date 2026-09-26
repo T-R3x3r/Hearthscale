@@ -11,7 +11,7 @@
  * the log is never rewritten, and every projection is reproducible from
  * the entries alone.
  */
-import type { ChatMessage, Entry, Sampling, Usage } from '@hearthscale/contract';
+import type { ChatMessage, CompactResult, Entry, Sampling, Usage } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import { ModelError } from '../models/openai.ts';
 import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
@@ -33,6 +33,9 @@ const USER_SHARE = 0.1;
 const PIN_SHARE = 0.1;
 const TAIL_MIN_TOKENS = 2_000;
 const TAIL_SHARE = 0.2;
+/** The tail never takes more of the usable window than this, so a small
+ *  window still leaves room for the fold's summary. */
+const TAIL_CEILING_SHARE = 0.4;
 
 /** The summary's size: a share of what it folds, capped by the window,
  *  never under the floor. */
@@ -85,6 +88,14 @@ export function thresholdsOf(window: number, prompt: number): Thresholds {
     tier1: Math.floor(usable * TIER1_SHARE),
     fold: Math.floor(usable * FOLD_SHARE),
   };
+}
+
+/** The tokens the verbatim tail may hold in a usable window. */
+function tailBudget(usable: number): number {
+  return Math.min(
+    Math.max(TAIL_MIN_TOKENS, Math.floor(usable * TAIL_SHARE)),
+    Math.floor(usable * TAIL_CEILING_SHARE),
+  );
 }
 
 /** What a fold leaves in the view: where the tail starts, what stays
@@ -311,7 +322,7 @@ export class Compaction {
   /** When the newest round alone is over the tail budget, its results
    *  are clipped at head and tail instead of a fold giving up. */
   private clipTail(path: Entry[], usable: number): Entry[] {
-    const budget = Math.max(TAIL_MIN_TOKENS, Math.floor(usable * TAIL_SHARE));
+    const budget = tailBudget(usable);
     const start = path.map((e) => e.type).lastIndexOf('user.message');
     if (start === -1) return path;
     const round = path.slice(start);
@@ -428,8 +439,8 @@ export class Compaction {
 
   /**
    * Tier 2: folds the span before the tail into the summary. `minimum`
-   * keeps only the newest round as the tail. Answers whether a fold was
-   * appended; a failed fold appends `compaction.failed` and answers false.
+   * keeps only the newest round as the tail. A failed fold appends
+   * `compaction.failed` and answers its reason.
    */
   async fold(
     sessionId: string,
@@ -438,7 +449,7 @@ export class Compaction {
     t: Thresholds,
     signal: AbortSignal,
     options: { minimum?: boolean; focus?: string; history: number },
-  ): Promise<boolean> {
+  ): Promise<CompactResult> {
     const { store, models, log } = this.options;
     const projection = this.project(
       state.fold,
@@ -455,11 +466,12 @@ export class Compaction {
     // tail budget holds, starting on a user or agent entry.
     // A history the tail holds whole has nothing to fold: not a failure,
     // only nothing to do until more of it arrives.
+    const nothing: CompactResult = { folded: false, reason: 'nothing-to-fold' };
     const newestUser = view.map((e) => e.type).lastIndexOf('user.message');
-    if (newestUser <= 0) return false;
+    if (newestUser <= 0) return nothing;
     let tailStart = newestUser;
     if (!options.minimum) {
-      const budget = Math.max(TAIL_MIN_TOKENS, Math.floor(t.usable * TAIL_SHARE));
+      const budget = tailBudget(t.usable);
       let sum = view.slice(newestUser).reduce((s, e) => s + cost(e), 0);
       let i = newestUser;
       while (i > 0 && sum + cost(view[i - 1]!) <= budget) {
@@ -475,7 +487,7 @@ export class Compaction {
       tailStart = i;
     }
     const span = view.slice(0, tailStart);
-    if (span.length === 0) return false;
+    if (span.length === 0) return nothing;
 
     // Kept verbatim: the session's first message, the pins, then later
     // user messages newest first under their budget.
@@ -525,10 +537,8 @@ export class Compaction {
     // A utility model the person set summarises alone; none set, the
     // session's own card does.
     const utility = models.utility({ card, source: 'session' });
-    if (typeof utility === 'string') {
-      await this.fail(sessionId, models.models().roles.utility!, utility);
-      return false;
-    }
+    if (typeof utility === 'string')
+      return this.fail(sessionId, models.models().roles.utility!, utility);
     const summariser = utility.card as ResolvedCard;
     for (let attempt = 0; ; attempt++) {
       const transcript = folded
@@ -564,15 +574,14 @@ export class Compaction {
           if (!delta.reasoning) text += delta.text;
         }
       } catch (e) {
-        if (signal.aborted) return false;
+        if (signal.aborted) return { folded: false, reason: 'the fold was stopped' };
         if (e instanceof ModelError && e.code === 'context_overflow' && folded.length > 1) {
           // The summariser's own window overflowed: the oldest folded
           // entries are dropped and it runs again.
           folded = folded.slice(Math.ceil(folded.length / 2));
           continue;
         }
-        await this.fail(sessionId, summariser.id, e instanceof Error ? e.message : String(e));
-        return false;
+        return this.fail(sessionId, summariser.id, e instanceof Error ? e.message : String(e));
       }
       const sections = parseSections(text.replace(/<think>[\s\S]*?<\/think>/g, ''));
       const present = SECTIONS.filter((s) => sections[s] !== undefined);
@@ -582,12 +591,11 @@ export class Compaction {
           'warn',
           `${sessionId}: the summariser answered: ${text.slice(0, 600).replace(/\n/g, ' ')}`,
         );
-        await this.fail(
+        return this.fail(
           sessionId,
           summariser.id,
           text.trim() ? 'the summary lacks its sections' : 'the summariser answered nothing',
         );
-        return false;
       }
       const written: Record<string, string> = {};
       for (const s of SECTIONS) if (sections[s]) written[s] = sections[s]!;
@@ -630,11 +638,11 @@ export class Compaction {
         'info',
         `${sessionId}: folded ${folded.length} entries, ${tokensBefore} → ${tokensAfter} tokens on ${summariser.id}`,
       );
-      return true;
+      return { folded: true };
     }
   }
 
-  private async fail(sessionId: string, model: string, reason: string): Promise<void> {
+  private async fail(sessionId: string, model: string, reason: string): Promise<CompactResult> {
     this.options.emitEntry(
       await this.options.store.append(
         sessionId,
@@ -643,6 +651,7 @@ export class Compaction {
       ),
     );
     await this.options.log.write('compaction', 'warn', `${sessionId}: fold failed: ${reason}`);
+    return { folded: false, reason };
   }
 
   /** One entry as the summariser reads it. */

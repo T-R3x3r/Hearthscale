@@ -4,7 +4,7 @@ import { LiveStatus } from '../LiveStatus.js';
 export interface SubagentChip {
   id: string;
   title: string;
-  /** The agent's name in the manifest. */
+  /** The agent's display name. */
   agent: string;
   status: 'running' | 'requires_action';
 }

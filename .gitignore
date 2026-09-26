@@ -32,8 +32,7 @@ target/
 
 # Model weights & inference binaries (never commit these)
 *.gguf
-models/
-!apps/landing/docs/server/models/
+/models/
 sidecar-bin/
 
 # design-sync: staged scripts and machine-local state. The inputs under
