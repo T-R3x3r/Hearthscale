@@ -698,11 +698,16 @@
   border: 0;
 }
 
-/* An app's own panel: a slot the size of the panel's view. */
+/* An app's own panel: a slot the size of the panel's view. The layer of
+   the apps' realms is out of the layout while no app tab is on screen. */
 .hs-panel-app {
   position: relative;
   flex: 1;
   min-height: 0;
+}
+
+.hs-panel-app[data-shown='false'] {
+  display: none;
 }
 
 /* The plate an app's settings page carries beside its name. */
@@ -3205,6 +3210,25 @@ span.hs-chip[data-tone]:hover {
   overflow: hidden;
 }
 
+/* The mark on a tab an agent drives; the padding widens where its tip
+   answers the pointer without growing the dot. */
+.hs-tab-dot {
+  box-sizing: content-box;
+  width: 6px;
+  height: 6px;
+  padding: 4px;
+  margin: -4px;
+  border-radius: var(--r-round);
+  background: var(--info);
+  background-clip: content-box;
+  flex: none;
+}
+
+.hs-panel-favicon {
+  flex: none;
+  border-radius: var(--r-xs);
+}
+
 .hs-tab-close {
   display: grid;
   place-items: center;
@@ -3385,6 +3409,7 @@ span.hs-chip[data-tone]:hover {
 
 .hs-file-source {
   flex: 1;
+  min-height: 0;
   margin: 0;
   padding: 12px 14px;
   overflow: auto;
@@ -4286,11 +4311,13 @@ span.hs-chip[data-tone]:hover {
   font-weight: var(--fw-semi);
 }
 
+/* A panel's menus open over pages, which no backdrop blur reaches, so
+   their surface is the shell menu's nearly solid one. */
 .hs-panel-menu {
   min-width: 224px;
   display: flex;
   flex-direction: column;
-  background: var(--tipbg);
+  background: color-mix(in srgb, var(--win) 75%, var(--tipbg));
   backdrop-filter: var(--blur-surface);
 }
 .hs-panel-field {
@@ -4621,9 +4648,32 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-panel-view-slot {
+  display: flex;
   flex: 1;
   min-height: 0;
   flex-direction: column;
+}
+
+.hs-panel-view-slot[data-shown='false'] {
+  display: none;
+}
+
+.hs-panel-start-heading {
+  width: 100%;
+  max-width: 400px;
+  box-sizing: border-box;
+  padding: 10px 14px 2px;
+  font-size: var(--fs-cap);
+  color: var(--dim);
+}
+
+.hs-panel-unavailable {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  font-size: var(--fs-lead);
+  color: var(--dim);
 }
 
 .hs-panel-small-button {
@@ -4864,7 +4914,15 @@ span.hs-chip[data-tone]:hover {
   flex: 1;
   min-width: 0;
   display: flex;
+  flex-direction: column;
   border-right: var(--bw) solid var(--tipline);
+}
+
+.hs-file-partial {
+  padding: 8px 14px;
+  border-bottom: var(--bw) solid var(--tipline);
+  font-size: var(--fs-sm);
+  color: var(--mut);
 }
 
 .hs-file-preview-message {
@@ -4892,6 +4950,51 @@ span.hs-chip[data-tone]:hover {
 .hs-file-entry-name {
   white-space: nowrap;
   overflow: hidden;
+}
+
+/* A file's kind until its system icon arrives, one status hue per kind. */
+.hs-file-kind {
+  display: flex;
+  flex: none;
+  color: var(--dim);
+}
+
+.hs-file-kind:is([data-kind='pdf'], [data-kind='video']) {
+  color: var(--bad);
+}
+
+.hs-file-kind:is([data-kind='document'], [data-kind='code'], [data-kind='audio']) {
+  color: var(--info);
+}
+
+.hs-file-kind:is([data-kind='sheet'], [data-kind='markdown']) {
+  color: var(--ok);
+}
+
+.hs-file-kind:is([data-kind='slides'], [data-kind='picture'], [data-kind='archive']) {
+  color: var(--warn);
+}
+
+.hs-file-kind[data-kind='text'] {
+  color: var(--mut);
+}
+
+.hs-file-guest {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: #fff;
+}
+
+.hs-document-view {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 18px;
+  font-size: var(--chat-size);
+  line-height: var(--chat-lh);
+  color: var(--text);
 }
 
 .hs-terminal-grid {

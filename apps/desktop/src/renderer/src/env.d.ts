@@ -76,6 +76,9 @@ interface Window {
     openExternal(url: string): Promise<void>;
     files: {
       icon(name: string): Promise<string | null>;
+      folderIcon(path: string): Promise<string | null>;
+      defaultApp(path: string): Promise<string | null>;
+      preview(app: string, path: string): Promise<string | null>;
       stat(path: string): Promise<{ size: number; dir: boolean } | null>;
       pathOf(file: File): string | null;
       save(asset: string, name: string): Promise<boolean>;
@@ -130,6 +133,7 @@ interface Window {
     onUpdateChanged(fn: (state: UpdateState) => void): () => void;
     onQuit(fn: (running: number | null) => void): () => void;
     onCommand(fn: (command: string) => void): () => void;
+    onPanelStep(fn: (step: 'back' | 'forward') => void): () => void;
     onCaptionHover(fn: (index: number) => void): void;
     onMaximized(fn: (maximized: boolean) => void): void;
     onboardingSeen(): Record<string, number | boolean>;

@@ -133,7 +133,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
 ) {
   const host = useRef<HTMLDivElement | null>(null);
   const grid = useRef<Grid | null>(null);
-  const fit = useRef<FitAddon | null>(null);
+  const refit = useRef<() => void>(() => {});
   const data = useRef(onData);
   const resized = useRef(onResize);
   const linked = useRef(onLink);
@@ -172,21 +172,24 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     term.loadAddon(new WebLinksAddon((_event, uri) => linked.current(uri)));
     term.attachCustomKeyEventHandler(manners(term));
     term.open(element);
-    addon.fit();
     grid.current = term;
-    fit.current = addon;
     term.onData((text) => data.current(text));
-    term.onResize(({ cols, rows }) => resized.current(cols, rows));
+    // Every fit of a grid on screen reports its size, the first included,
+    // so the shell behind it is told the size it is drawn at.
+    refit.current = () => {
+      if (element.clientWidth === 0 || element.clientHeight === 0) return;
+      addon.fit();
+      resized.current(term.cols, term.rows);
+    };
+    refit.current();
     // The panel is resized by a drag, by the window and by the tab strip;
     // the grid follows the box it was given rather than any one of them.
-    const observer = new ResizeObserver(() => {
-      if (element.clientWidth > 0 && element.clientHeight > 0) addon.fit();
-    });
+    const observer = new ResizeObserver(() => refit.current());
     observer.observe(element);
     return () => {
       observer.disconnect();
       grid.current = null;
-      fit.current = null;
+      refit.current = () => {};
       term.dispose();
     };
   }, []);
@@ -197,7 +200,7 @@ export const Terminal = forwardRef<TerminalHandle, TerminalProps>(function Termi
     if (!element || !term) return;
     term.options.theme = paletteOf(element);
     term.options.fontSize = fontSize(element);
-    fit.current?.fit();
+    refit.current();
   }, [paint]);
 
   return <div ref={host} className="hs-terminal" style={{ width: '100%', height: '100%' }} />;

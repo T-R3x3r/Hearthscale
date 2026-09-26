@@ -20,6 +20,7 @@ import {
   TuneGlyph,
 } from '../shell-icons.js';
 import { MDivider, MItem, Tip } from '../ShellMenu.js';
+import { usePanelHistory } from './history.js';
 import { StripButton } from './Panel.js';
 import type { DrivableWebview, PanelSource, PanelTab } from './types.js';
 
@@ -36,7 +37,11 @@ interface WebviewElement extends DrivableWebview {
   print(): void;
 }
 
-const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+/** The zoom ladder a browser offers, so the steps land on round numbers
+ *  rather than on powers of the zoom level. */
+const ZOOM_STEPS = [
+  0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5,
+];
 
 /** The address as a page is known by: the host alone, which is what a
  *  person reads an address bar for. */
@@ -83,6 +88,16 @@ export function BrowserTab({
   const [finding, setFinding] = useState(false);
   const [findText, setFindText] = useState('');
   const [found, setFound] = useState({ active: 0, total: 0 });
+  const newTabKeys = source.shortcut('tab.new');
+
+  usePanelHistory({
+    back: () => {
+      if (canBack) webviewRef.current?.goBack();
+    },
+    forward: () => {
+      if (canForward) webviewRef.current?.goForward();
+    },
+  });
 
   useEffect(() => {
     const el = webviewRef.current;
@@ -172,7 +187,7 @@ export function BrowserTab({
       ? raw
       : raw.includes('.') && !raw.includes(' ')
         ? `https://${raw}`
-        : `https://duckduckgo.com/?q=${encodeURIComponent(raw)}`;
+        : `https://www.google.com/search?q=${encodeURIComponent(raw)}`;
     if (webviewRef.current) {
       void webviewRef.current.loadURL(url).catch(() => {});
     } else {
@@ -308,6 +323,7 @@ export function BrowserTab({
                 />
                 <MItem
                   label="New tab"
+                  {...(newTabKeys && { chip: newTabKeys })}
                   onClick={() => {
                     setMenu(false);
                     onNewTab();

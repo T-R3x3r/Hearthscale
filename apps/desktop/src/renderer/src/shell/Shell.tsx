@@ -37,6 +37,7 @@ import {
   anchorFrom,
   ArchiveGlyph,
   AskPanel,
+  AttachPlusGlyph,
   askTitle,
   Button,
   Card,
@@ -45,6 +46,7 @@ import {
   FolderGlyph,
   GearGlyph,
   ForkGlyph,
+  instanceTab,
   MDivider,
   MenuSurface,
   MItem,
@@ -76,6 +78,7 @@ import {
   type MenuAnchor,
   type ModelPickerKind,
   type PanelSource,
+  type PanelChange,
   type PanelState,
   type PanelTab,
   type ShelfItem,
@@ -91,7 +94,8 @@ import { openingExtension } from '../../../shared/file-types.ts';
 import { useAppearance, useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PlatformEvents } from '../events.ts';
-import { AppMark } from './AppMark.tsx';
+import { PREVIEW_PARTITION } from '../../../shared/preview.ts';
+import { AppMark, PanelMark } from './AppMark.tsx';
 import { problemWords } from './words.ts';
 import { QuitSheet } from './QuitSheet.tsx';
 import { appPicture } from './appPicture.ts';
@@ -99,7 +103,14 @@ import { attachHeld, pickFiles, takeFiles, takePaths } from './attach.ts';
 import { EnableCard } from './EnableCard.tsx';
 import { AppOnboarding, ClientOnboarding } from './onboarding/Onboarding.tsx';
 import { RealmSlot } from './RealmSlot.tsx';
-import { chatRecords, dropRecord, readComposer, realmRecords, writeComposer } from './records.ts';
+import {
+  chatRecords,
+  dropRecord,
+  readShellRecord,
+  realmRecords,
+  writeComposer,
+  writePanel,
+} from './records.ts';
 import { registerWebview, useSurfaceExecutor } from './surfaceExecutor.ts';
 import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
@@ -113,6 +124,7 @@ import {
   comboFromEvent,
   commandFor,
   displayCombo,
+  TERMINAL_KEYS,
   useKeybindingOverrides,
 } from './keybindings.ts';
 import { appPage, navPage } from './settings/corePages.tsx';
@@ -146,6 +158,21 @@ function sortSessions(list: Session[]): Session[] {
 /** A path with forward slashes and in one case, for comparing paths. */
 const slashed = (path: string) => path.replace(/\\/g, '/').toLowerCase();
 
+/** The repositories of the folders granted to any app that an app may
+ *  read, each at its own top level. */
+async function readRepos(app: string): Promise<VcsRepo[]> {
+  const subjects = new Set<string>();
+  for (const grant of await client.grants.list()) {
+    if (grant.right === 'fs.read' || grant.right === 'fs.write') subjects.add(grant.subject);
+  }
+  const found = new Map<string, VcsRepo>();
+  for (const subject of subjects) {
+    const head = await client.vcs.repo(subject, app).catch(() => null);
+    if (head) found.set(head.root, head);
+  }
+  return [...found.values()];
+}
+
 /** The repositories an app may read that hold some of the files, each
  *  with those files as `git` names them inside it. */
 async function reposOf(paths: string[], app: string): Promise<Map<string, string[]>> {
@@ -176,7 +203,7 @@ function dropKey<T>(map: Record<string, T>, key: string): Record<string, T> {
 }
 
 /** How long the composer rests before its record is written. */
-const COMPOSER_RECORD_DELAY_MS = 400;
+const RECORD_DELAY_MS = 400;
 
 /** The press guard's clock: when each request was first drawn, where. */
 const shownAt = new Map<string, number>();
@@ -282,6 +309,8 @@ export function Shell() {
   const [selSession, setSelSession] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuAnchor | null>(null);
   const [menuSession, setMenuSession] = useState<string | null>(null);
+  /** The file a Files tab row's menu is open on. */
+  const [menuFile, setMenuFile] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [appOrder, setAppOrder] = useState<string[]>(() => {
     try {
@@ -324,6 +353,8 @@ export function Shell() {
   const [manifest, setManifest] = useState<DocsManifest | 'failed' | null>(null);
   const lastSettingsPage = useRef('general');
   const [sdrag, setSdrag] = useState(false);
+  /** The panel's edge is being dragged. */
+  const [rdrag, setRdrag] = useState(false);
   /** The selected sidebar rows and the row a Shift range starts from. */
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [anchor, setAnchor] = useState<string | null>(null);
@@ -647,6 +678,7 @@ export function Shell() {
         setMenuProject(null);
         setMenuApp(null);
         setMenuMoveApp(null);
+        setMenuFile(null);
       }, 140);
       return { ...m, closing: true };
     });
@@ -789,12 +821,25 @@ export function Shell() {
   const forkedFrom =
     listedFork?.title ?? (readFork && readFork.id === forkSource ? readFork.title : undefined);
   const memKey = selSession ?? `new:${selAppId}`;
-  // A conversation's composer opens from the window's record the first
-  // time it shows.
+  // A conversation's composer and panel open from the window's record
+  // the first time it shows.
   if (memory[memKey]?.shelf === undefined) {
-    const stored = readComposer(memKey);
+    const stored = readShellRecord(memKey);
     setMemory((m) => ({ ...m, [memKey]: { ...stored, ...m[memKey] } }));
   }
+  // Each conversation's panel is written to the record once it rests,
+  // whoever changed it: the person, an app's page or an agent.
+  const writtenPanels = useRef(new Map<string, PanelState>());
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      for (const [key, held] of Object.entries(memory)) {
+        if (!held.panel || writtenPanels.current.get(key) === held.panel) continue;
+        writtenPanels.current.set(key, held.panel);
+        writePanel(key, held.panel);
+      }
+    }, RECORD_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [memory]);
   const mem = memory[memKey] ?? {};
   const patchMem = (patch: SessionMemory) =>
     setMemory((m) => ({ ...m, [memKey]: { ...(m[memKey] ?? {}), ...patch } }));
@@ -808,7 +853,7 @@ export function Shell() {
         composerTimers.current.delete(key);
         const held = memoryRef.current[key];
         if (held) writeComposer(key, { draft: held.draft ?? null, shelf: held.shelf ?? [] });
-      }, COMPOSER_RECORD_DELAY_MS),
+      }, RECORD_DELAY_MS),
     );
   };
   const setDraft = (draft: ChatDraft) => {
@@ -831,14 +876,28 @@ export function Shell() {
       const fresh = items.filter((i) => !known.has(shelfKey(i)));
       return fresh.length ? [...held, ...fresh] : held;
     });
+  /** Hands a file the panel names to the next message. */
+  const attachFromPanel = (path: string) =>
+    void takePaths(selSession, [path]).then(({ items }) => addToShelf(items));
   const { prefs } = useAppearance();
   const guestAppearance = useGuestAppearance();
   /** The daemon's address while it runs: realm pages load from it. */
   const daemonUrl = daemon?.kind === 'running' ? daemon.url : null;
 
   const panelState = mem.panel ?? PANEL_DEFAULT;
-  const patchPanel = (patch: Partial<PanelState>) =>
-    patchMem({ panel: { ...panelState, ...patch } });
+  const memKeyRef = useRef(memKey);
+  memKeyRef.current = memKey;
+  /** Changes the panel of the conversation on screen, reading the panel
+   *  as it stands when the change applies, so changes made in one moment
+   *  all hold. */
+  const patchPanel = useCallback((change: PanelChange) => {
+    const key = memKeyRef.current;
+    setMemory((m) => {
+      const held = m[key]?.panel ?? PANEL_DEFAULT;
+      const patch = typeof change === 'function' ? change(held) : change;
+      return { ...m, [key]: { ...(m[key] ?? {}), panel: { ...held, ...patch } } };
+    });
+  }, []);
   const draftRef = useRef(setDraft);
   draftRef.current = setDraft;
   /** The view source, for the panel's tabs, once it is built below. */
@@ -860,11 +919,12 @@ export function Shell() {
     openTab({ id: `view:${target.call}`, kind: 'view', title, view: target });
   };
   /** Opens a tab in the panel, or brings forward the one with its id. */
-  const openTab = (tab: PanelTab) => {
-    const panel = mem.panel ?? PANEL_DEFAULT;
-    const held = panel.tabs.some((t) => t.id === tab.id);
-    patchPanel({ open: true, active: tab.id, ...(held ? {} : { tabs: [...panel.tabs, tab] }) });
-  };
+  const openTab = (tab: PanelTab) =>
+    patchPanel((panel) => ({
+      open: true,
+      active: tab.id,
+      ...(!panel.tabs.some((t) => t.id === tab.id) && { tabs: [...panel.tabs, tab] }),
+    }));
   /** A web address a reply or a view links to: a browser tab in the panel
    *  when the app shows the browser panel, else the system's browser. */
   const openLink = (url: string) => {
@@ -912,21 +972,41 @@ export function Shell() {
     [],
   );
   const closeSheet = useCallback(() => setSheetView(null), []);
-  // The panels the enabled apps of this window declare, for the launcher.
+  // The panels of this window for the launcher: the app's own, then
+  // those of the enabled plugins attached to it.
   const appPanels = useMemo<AppPanel[]>(
     () =>
       apps
-        .filter((a) => a.state === 'enabled' && a.available)
+        .filter(
+          (a) =>
+            a.state === 'enabled' &&
+            a.available &&
+            (a.id === selAppId || (selAppId !== null && a.attachedTo.includes(selAppId))),
+        )
+        .sort((a, b) => Number(a.id !== selAppId) - Number(b.id !== selAppId))
         .flatMap((a) =>
           (a.manifest.contributes?.panels ?? []).map((p) => ({
             app: a.id,
             id: p.id,
             title: p.title,
             instances: p.instances ?? 'one',
+            plugin: a.id !== selAppId,
           })),
         ),
-    [apps],
+    [apps, selAppId],
   );
+  const corePanels = useMemo(
+    () => apps.find((a) => a.id === selAppId)?.manifest.contributes?.corePanels ?? [],
+    [apps, selAppId],
+  );
+  const showsDiff = corePanels.includes('diff');
+  // Tooltips and menus name the combination as bound, so a rebinding
+  // shows at once.
+  const keyOverrides = useKeybindingOverrides();
+  const keyChip = (command: string) => {
+    const combo = bindingOf(command, keyOverrides);
+    return combo ? displayCombo(combo) : undefined;
+  };
 
   // A realm guest keeps its chat's records in this window and shows its
   // app's level, which only the window's menu changes.
@@ -948,28 +1028,39 @@ export function Shell() {
     };
   };
 
+  // The repositories of the granted folders, per app: reading them runs
+  // `git` once per folder, so the window keeps each list until a grant
+  // changes or the Diff tab's Refresh asks.
+  const repoLists = useRef(new Map<string, Promise<VcsRepo[]>>());
+  useEffect(() => {
+    const off = subscribeTurn((event) => {
+      if (event.type === 'grant.changed') repoLists.current.clear();
+    });
+    return () => {
+      off();
+    };
+  }, [subscribeTurn]);
+
   // The panel reads files, repositories and terminals through the client,
   // for the app whose window this is.
   const panelSource = useMemo<PanelSource>(
     () => ({
       home: window.hearthscale.home,
+      corePanels,
       paint: `${prefs.scheme}/${prefs.light ?? ''}/${prefs.dark ?? ''}`,
       fsList: (path) => client.fs.list(path, selAppId ?? ''),
       fsRead: (path) =>
         client.fs.read(path, selAppId ?? '').catch((e: unknown) => {
           throw e instanceof ClientError ? { code: e.code, message: e.message } : e;
         }),
-      repos: async () => {
-        const subjects = new Set<string>();
-        for (const grant of await client.grants.list()) {
-          if (grant.right === 'fs.read' || grant.right === 'fs.write') subjects.add(grant.subject);
-        }
-        const found = new Map<string, { root: string; branch: string }>();
-        for (const subject of subjects) {
-          const head = await client.vcs.repo(subject, selAppId ?? '').catch(() => null);
-          if (head) found.set(head.root, head);
-        }
-        return [...found.values()];
+      repos: (again) => {
+        const app = selAppId ?? '';
+        const held = repoLists.current.get(app);
+        if (held && !again) return held;
+        const list = readRepos(app);
+        list.catch(() => repoLists.current.delete(app));
+        repoLists.current.set(app, list);
+        return list;
       },
       refs: (root) => client.vcs.refs(root, selAppId ?? ''),
       diff: (query) => client.vcs.diff(query, selAppId ?? ''),
@@ -992,31 +1083,47 @@ export function Shell() {
       terminalWrite: (id, data) => client.terminals.write(id, data),
       terminalResize: (id, cols, rows) => client.terminals.resize(id, cols, rows),
       terminalClose: (id) => client.terminals.close(id),
+      terminalKeys: TERMINAL_KEYS,
+      fileIcon: (path, isDir) =>
+        isDir ? window.hearthscale.files.folderIcon(path) : window.hearthscale.files.icon(path),
+      previewPartition: PREVIEW_PARTITION,
+      previewAddress: (path) => window.hearthscale.files.preview(selAppId ?? '', path),
+      defaultApp: (path) => window.hearthscale.files.defaultApp(path),
       openPath: (path) => void window.hearthscale.openPath(path),
       openExternal: (url) => void window.hearthscale.openExternal(url),
       registerWebview,
+      shortcut: keyChip,
+      onStep: (listener) => window.hearthscale.onPanelStep(listener),
       events: subscribeTurn,
       appPanels,
       appMark: (app, size) => {
         const record = appsRef.current.find((a) => a.id === app);
         return record ? <AppMark app={record} size={size} /> : <UiIcon name="app" size={size} />;
       },
+      panelMark: ({ app, id }, size) => {
+        const record = appsRef.current.find((a) => a.id === app);
+        return record ? (
+          <PanelMark app={record} panel={id} size={size} />
+        ) : (
+          <UiIcon name="app" size={size} />
+        );
+      },
       renderView: (tab: PanelTab) =>
         tab.view && viewsRef.current ? (
           <ViewFrame target={tab.view} source={viewsRef.current} mode="panel" />
         ) : null,
-      renderApp: (tab: PanelTab) =>
-        tab.app && daemonUrl ? (
+      renderApp: (target, shown) =>
+        daemonUrl ? (
           <RealmSlot
             key={daemonUrl}
             url={daemonUrl}
-            app={tab.app.app}
-            slot={{ kind: 'panel', id: tab.app.panel, ...(tab.app.key && { key: tab.app.key }) }}
-            shown
+            app={target.app}
+            slot={{ kind: 'panel', id: target.panel, ...(target.key && { key: target.key }) }}
+            shown={shown}
             appearance={guestAppearance}
             onOpenView={openViewStable}
             onOpenLink={(url) => chatLive.current.openLink(url)}
-            {...realmHost(tab.app.app)}
+            {...realmHost(target.app)}
           />
         ) : null,
     }),
@@ -1028,18 +1135,19 @@ export function Shell() {
       prefs.dark,
       subscribeTurn,
       appPanels,
+      corePanels,
+      keyOverrides,
       daemonUrl,
       guestAppearance,
       openViewStable,
     ],
   );
 
-  // A realm opens and closes tabs of its own panels in this window; a
-  // many-instance panel opens once per key.
+  // A realm opens and closes tabs of its own panels in this window: a
+  // one-instance panel opens once, and a many-instance panel once per key
+  // or anew when the opening names no key.
   const patchPanelRef = useRef(patchPanel);
   patchPanelRef.current = patchPanel;
-  const panelStateRef = useRef(panelState);
-  panelStateRef.current = panelState;
   // The window executes the daemon's surface commands for any app,
   // against the panel of the session each command names.
   useSurfaceExecutor({
@@ -1055,59 +1163,58 @@ export function Shell() {
   useEffect(
     () =>
       window.hearthscale.realm.onPanel((request) => {
-        const state = panelStateRef.current;
-        const found = state.tabs.find(
-          (t) =>
-            t.kind === 'app' &&
-            t.app?.app === request.app &&
-            t.app.panel === request.id &&
-            (t.app.key ?? '') === (request.key ?? ''),
-        );
-        if (request.action === 'close') {
-          if (!found) return;
-          const tabs = state.tabs.filter((t) => t.id !== found.id);
-          patchPanelRef.current({
-            tabs,
-            active: state.active === found.id ? (tabs.at(-1)?.id ?? null) : state.active,
-          });
-          return;
-        }
-        const declared = apps
-          .find((a) => a.id === request.app)
-          ?.manifest.contributes?.panels?.find((p) => p.id === request.id);
-        if (!declared) return;
-        if (found) {
-          patchPanelRef.current({
+        // Only a panel this window offers opens in it.
+        const declared = appPanels.find((p) => p.app === request.app && p.id === request.id);
+        if (request.action !== 'close' && !declared) return;
+        patchPanelRef.current((state): Partial<PanelState> => {
+          if (request.action === 'close') {
+            const found = state.tabs.find(
+              (t) =>
+                t.kind === 'app' &&
+                t.app?.app === request.app &&
+                t.app.panel === request.id &&
+                (t.app.key ?? '') === (request.key ?? ''),
+            );
+            if (!found) return {};
+            const tabs = state.tabs.filter((t) => t.id !== found.id);
+            return {
+              tabs,
+              active: state.active === found.id ? (tabs.at(-1)?.id ?? null) : state.active,
+            };
+          }
+          const found = instanceTab(state.tabs, declared!, request.key);
+          if (found) {
+            return {
+              open: true,
+              active: found.id,
+              ...(request.title && {
+                tabs: state.tabs.map((t) =>
+                  t.id === found.id ? { ...t, title: request.title! } : t,
+                ),
+              }),
+            };
+          }
+          const id = newTabId();
+          return {
             open: true,
-            active: found.id,
-            ...(request.title && {
-              tabs: state.tabs.map((t) =>
-                t.id === found.id ? { ...t, title: request.title! } : t,
-              ),
-            }),
-          });
-          return;
-        }
-        const id = crypto.randomUUID().slice(0, 8);
-        patchPanelRef.current({
-          open: true,
-          active: id,
-          tabs: [
-            ...state.tabs,
-            {
-              id,
-              kind: 'app',
-              title: request.title ?? declared.title,
-              app: {
-                app: request.app,
-                panel: request.id,
-                ...(request.key && { key: request.key }),
+            active: id,
+            tabs: [
+              ...state.tabs,
+              {
+                id,
+                kind: 'app',
+                title: request.title ?? declared!.title,
+                app: {
+                  app: request.app,
+                  panel: request.id,
+                  ...(request.key && { key: request.key }),
+                },
               },
-            },
-          ],
+            ],
+          };
         });
       }),
-    [apps],
+    [appPanels],
   );
 
   const commandRef = useRef<(command: string) => boolean>(() => false);
@@ -1132,13 +1239,6 @@ export function Shell() {
     void window.hearthscale.server.state().then(seen);
     return off;
   }, []);
-
-  // Tooltips name the combination as bound, so a rebinding shows at once.
-  const keyOverrides = useKeybindingOverrides();
-  const keyChip = (command: string) => {
-    const combo = bindingOf(command, keyOverrides);
-    return combo ? displayCombo(combo) : undefined;
-  };
 
   const selApp = apps.find((a) => a.id === selAppId) ?? null;
   useEffect(() => {
@@ -1228,14 +1328,17 @@ export function Shell() {
     }
   };
 
-  // Every app with a window has the right panel.
-  const hasPanel = showChat || showOwn;
-  const togglePanel = () => patchPanel({ open: !panelState.open });
-  /** Runs a bound command; answers whether it applied. The panel's
-   *  commands apply to an app with a panel. */
+  // An app's window has the right panel when the app offers a panel, or
+  // while a view of its conversation is open there.
+  const hasPanel =
+    (showChat || showOwn) &&
+    (corePanels.length > 0 || appPanels.length > 0 || panelState.tabs.length > 0);
+  const togglePanel = () => patchPanel((panel) => ({ open: !panel.open }));
+  /** Runs a bound command; answers whether it applied. A core panel's
+   *  command applies to an app that declares that panel. */
   const runCommand = (command: string): boolean => {
     const core = (kind: 'browser' | 'files' | 'terminal', title: string) => {
-      if (!hasPanel) return false;
+      if (!hasPanel || !corePanels.includes(kind)) return false;
       openTab({ id: newTabId(), kind, title });
       return true;
     };
@@ -1508,7 +1611,7 @@ export function Shell() {
     const key = `new:${app}`;
     setMemory((m) => ({
       ...m,
-      [key]: { ...readComposer(key), ...m[key], draft: textDraft(text) },
+      [key]: { ...readShellRecord(key), ...m[key], draft: textDraft(text) },
     }));
     keepComposer(key);
   };
@@ -1573,10 +1676,15 @@ export function Shell() {
     const chosen = memory[unsaved]?.model;
     if (chosen) await client.sessions.patch(s.id, { model: chosen }).catch(() => {});
     await refreshSessions();
-    // The draft and the shelf ride the message that creates the session,
-    // so the unsaved screen's record goes and nothing moves across.
+    // The draft and the shelf ride the message that creates the session;
+    // the panel moves to the session, and the unsaved screen's record goes.
+    const panel = memoryRef.current[unsaved]?.panel;
     dropRecord(unsaved);
-    setMemory((m) => ({ ...dropKey(m, unsaved), [s.id]: { draft: null, shelf: [] } }));
+    writtenPanels.current.delete(unsaved);
+    setMemory((m) => ({
+      ...dropKey(m, unsaved),
+      [s.id]: { draft: null, shelf: [], ...(panel && { panel }) },
+    }));
     setSelSession(s.id);
     return s.id;
   };
@@ -1630,7 +1738,9 @@ export function Shell() {
       saveAsset: (asset, name) => void window.hearthscale.files.save(asset, name),
       openAsset: (asset, name) => void window.hearthscale.files.open(asset, name),
       canOpen: (mediaType) => openingExtension(mediaType) !== null,
-      showChanges: (paths) => void chatLive.current.showChanges(paths),
+      ...(showsDiff && {
+        showChanges: (paths: string[]) => void chatLive.current.showChanges(paths),
+      }),
       changeCounts: async (paths) => {
         const app = chatLive.current.app ?? '';
         const counts: Record<string, { added: number; removed: number }> = {};
@@ -1698,7 +1808,7 @@ export function Shell() {
       setConnector: (id, on) => client.connectors.setDisabled(id, chatLive.current.app ?? '', !on),
       manageConnectors: () => chatLive.current.openSettings('connectors'),
     }),
-    [subscribeTurn, views],
+    [subscribeTurn, views, showsDiff],
   );
   const greeting = useMemo(
     () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)]!,
@@ -1783,6 +1893,7 @@ export function Shell() {
         className="hs-shell-frame"
         data-collapsed={collapsed ? 'true' : 'false'}
         data-sdrag={sdrag ? 'true' : 'false'}
+        data-rdrag={rdrag ? 'true' : 'false'}
         data-vswitch={vswitch ? 'true' : 'false'}
         onClick={closeMenus}
       >
@@ -2140,16 +2251,17 @@ export function Shell() {
                               );
                             })}
                       </div>
-                      {(showChat || showOwn) && (
+                      {hasPanel && (
                         <Panel
                           state={panelState}
                           onChange={patchPanel}
+                          onResizing={setRdrag}
                           source={panelSource}
-                          onAttach={(path) =>
-                            void takePaths(selSession, [path]).then(({ items }) =>
-                              addToShelf(items),
-                            )
-                          }
+                          onAttach={attachFromPanel}
+                          onFileMenu={(path, e) => {
+                            setMenuFile(path);
+                            openMenu('file', e);
+                          }}
                           onQuote={(shell, text) =>
                             addToShelf([
                               { kind: 'selection', id: crypto.randomUUID(), shell, text },
@@ -2206,6 +2318,20 @@ export function Shell() {
             }}
             onCancel={() => setDeletingProject(null)}
           />
+        )}
+
+        {menu?.key === 'file' && menuFile && (
+          <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={170}>
+            <MItem
+              icon={<AttachPlusGlyph size={14} />}
+              label="Add to chat"
+              onClick={() => {
+                const path = menuFile;
+                closeMenus();
+                attachFromPanel(path);
+              }}
+            />
+          </MenuSurface>
         )}
 
         {menu?.key === 'session' && menuSession && (

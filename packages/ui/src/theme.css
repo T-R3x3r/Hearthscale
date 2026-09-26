@@ -980,6 +980,13 @@
   .hs-shell-frame[data-sdrag='true'] :is(webview, iframe) {
     pointer-events: none;
   }
+  /* The panel edge's drag holds its cursor over the whole frame and
+     selects no text on the way. */
+  .hs-shell-frame[data-rdrag='true'],
+  .hs-shell-frame[data-rdrag='true'] * {
+    cursor: ew-resize;
+    user-select: none;
+  }
   /* The insertion line a sidebar drag shows between two rows. */
   .hs-sessrow[data-ins]::before {
     content: '';

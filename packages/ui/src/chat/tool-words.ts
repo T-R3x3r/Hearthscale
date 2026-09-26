@@ -390,6 +390,20 @@ export function groupMark(entries: WorkEntry[], ctx: WordContext): WorkMark {
   return same ? first : { role: 'hammer' };
 }
 
+/** A size at the largest unit that still leaves a number worth reading:
+ *  "512 bytes", "3.2 MB", "14 GB". */
+export function sizeWords(bytes: number): string {
+  if (bytes < 1024) return `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`;
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let n = bytes / 1024;
+  let unit = 0;
+  while (n >= 1024 && unit < units.length - 1) {
+    n /= 1024;
+    unit += 1;
+  }
+  return `${n.toFixed(n < 10 ? 1 : 0)} ${units[unit]}`;
+}
+
 /** A duration in the transcript's compact form: "120ms", "4.2s", "22s",
  *  "1h 2m 3s". */
 export function formatDuration(ms: number): string {

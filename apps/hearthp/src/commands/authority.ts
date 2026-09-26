@@ -69,6 +69,10 @@ function words(entry: AuthorityEntry): string {
       return `${entry.at} ${by} installed the connector ${entry.connector}`;
     case 'connector.removed':
       return `${entry.at} ${by} removed the connector ${entry.connector}`;
+    case 'plugin.attached':
+      return `${entry.at} ${by} attached the plugin ${entry.plugin} to ${entry.app}`;
+    case 'plugin.detached':
+      return `${entry.at} ${by} detached the plugin ${entry.plugin} from ${entry.app}`;
     case 'connector.attached':
       return `${entry.at} ${by} attached ${entry.connector} to ${entry.app}`;
     case 'connector.detached':

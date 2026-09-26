@@ -1317,7 +1317,9 @@ export class TurnRunner {
       const entry = this.options.capabilities.resolve(appId, call.name) ?? call.deferred;
       const described = this.options.capabilities.describedPin(sessionId, call.name);
       const problem = entry.parameters ? schemaProblem(entry.parameters, call.args) : null;
-      const unavailable = callRefusal(entry, appId, [{ kind: 'app', id: appId }]);
+      const unavailable = callRefusal(entry, this.options.apps.manifest(appId)?.name ?? appId, [
+        { kind: 'app', id: appId },
+      ]);
       const changed = entry.pin !== undefined && described !== null && described !== entry.pin;
       // A call checked against the current schema counts as a describe,
       // and a refused one carries the whole schema for the next attempt.

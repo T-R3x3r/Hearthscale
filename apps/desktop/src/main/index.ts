@@ -31,6 +31,7 @@ import { readKeybindings } from '../shared/keybindings.ts';
 import type { Notice } from '../shared/notice.ts';
 import { BUILT_IN, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
+import { PREVIEW_PARTITION } from '../shared/preview.ts';
 import { readTheme } from '../shared/theme.ts';
 import { VIEW_HOST_PARTITION, VIEW_HOST_URL } from '../shared/view-host.ts';
 import { Daemon } from './daemon.ts';
@@ -52,11 +53,18 @@ protocol.registerSchemesAsPrivileged([
   // The view-host page drawn over a realm: another origin of its own,
   // distinct from the proxy's.
   { scheme: 'hs-view-host', privileges: { standard: true, secure: true } },
+  // The Files tab's preview of one file, handled on the preview's
+  // partition alone.
+  {
+    scheme: 'hs-file',
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+  },
 ]);
 import { loadPlatform } from './platform/platform.ts';
 import { ServerApp } from './server-app.ts';
 import { installTheme, type ThemeInstall } from './theme-install.ts';
 import { Updates } from './updates.ts';
+import { registerPreviews } from './previews.ts';
 import { build } from '../../package.json';
 
 /** How long a sign-in's browser page may take to come back. */
@@ -332,13 +340,14 @@ async function start(): Promise<void> {
     for (const page of pages.keys()) if (!page.isDestroyed()) page.close();
   });
 
-  // The shell's window admits three kinds of `<webview>` guest, each told
+  // The shell's window admits four kinds of `<webview>` guest, each told
   // by the partition and address the shell gave it, and sets their
   // preferences itself: an app's page on the app's partition with the
   // realm preload, a view host on its own partition with the view-host
-  // preload, and a browser tab on the default session with no preload.
-  // Every other request is refused; no guest may ask for a preload or
-  // hold guests of its own.
+  // preload, a browser tab on the default session with no preload, and
+  // the Files tab's preview of a file it names. Every other request
+  // is refused; no guest may ask for a preload or hold guests of its own.
+  const previews = registerPreviews(win, daemon);
   const realmPartitions = new Map<Electron.Session, string>();
   win.webContents.on('will-attach-webview', (event, preferences, params) => {
     const partition = params.partition ?? '';
@@ -353,9 +362,13 @@ async function start(): Promise<void> {
         ? src === VIEW_HOST_URL
           ? 'view-host'
           : null
-        : partition === '' && (src === 'about:blank' || /^https?:\/\//i.test(src))
-          ? 'browser'
-          : null;
+        : partition === PREVIEW_PARTITION
+          ? previews.admit(src)
+            ? 'preview'
+            : null
+          : partition === '' && (src === 'about:blank' || /^https?:\/\//i.test(src))
+            ? 'browser'
+            : null;
     if (!kind || params.preload || quitting) {
       event.preventDefault();
       return;
@@ -377,6 +390,22 @@ async function start(): Promise<void> {
   });
   win.webContents.on('did-attach-webview', (_event, contents) => {
     relayKeys(contents);
+    // A page takes the pointer's own events, so a side button pressed over
+    // a guest reaches neither the document nor the window; the guest names
+    // it before any of its frames sees it, the PDF viewer's included, and
+    // the panel moves the tab under it.
+    contents.on('before-mouse-event', (_event, mouse) => {
+      if (mouse.type !== 'mouseDown' || quitting) return;
+      // The side buttons arrive as `back` and `forward`, which Electron's
+      // types leave out.
+      const { button } = mouse as { button?: string };
+      if (button === 'back' || button === 'forward') win.webContents.send('hs:panel-step', button);
+    });
+    if (contents.session === previews.session) {
+      previews.attach(contents);
+      contents.on('will-navigate', (event) => event.preventDefault());
+      contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    }
     const realm = realmPartitions.get(contents.session);
     if (realm) {
       realms.attach(contents, realm);

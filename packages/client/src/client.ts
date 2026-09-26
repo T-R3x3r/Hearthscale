@@ -248,7 +248,7 @@ export interface Client {
   };
   fs: {
     /** A folder's listing, for the window of an app. */
-    list(path: string | undefined, app: string): Promise<FsListing>;
+    list(path: string, app: string): Promise<FsListing>;
     /** The head of a file, for the window of an app. */
     read(path: string, app: string): Promise<FsRead>;
     /** Paths inside the target's primary root, best match first. */
@@ -317,6 +317,9 @@ export interface Client {
     get(id: string): Promise<AppRecord>;
     enable(id: string): Promise<AppRecord>;
     disable(id: string): Promise<AppRecord>;
+    /** Attaches a plugin to an app with an agent, or detaches it: its
+     *  tools and its panels follow. */
+    attach(plugin: string, app: string, attached: boolean): Promise<AppRecord>;
     /** Drops every grant of the app; it stays enabled. */
     revoke(id: string): Promise<void>;
     remove(id: string): Promise<void>;
@@ -685,6 +688,7 @@ export function connect(
       get: (id) => call('GET', `/apps/${id}`),
       enable: (id) => call('POST', `/apps/${id}/enable`),
       disable: (id) => call('POST', `/apps/${id}/disable`),
+      attach: (plugin, app, attached) => call('PATCH', `/apps/${plugin}/attach`, { app, attached }),
       revoke: async (id) => {
         await call('POST', `/apps/${id}/revoke`);
       },

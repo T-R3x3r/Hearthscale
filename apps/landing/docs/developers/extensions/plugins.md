@@ -1,6 +1,6 @@
 ---
 title: Build a plugin
-description: Offer tools, views and skills that other apps' agents find and call.
+description: Offer tools, views, skills and panels to other apps.
 ---
 
 A plugin uses the same folder and backend as an app. What makes it a plugin is its manifest: it has no `contributes.main`, so no window of its own, and it offers what it has under `capabilities`. The app whose agent calls it supplies the conversation and the model.
@@ -41,7 +41,7 @@ Keep `backend.js` as it was. The offered tool reaches other apps as `greeting-to
 
 ## Link it
 
-In the plugin folder, run `hearthscale dev .` and answer the card. The plugin is enabled at once. It does not appear in the sidebar: find it under **Settings → Apps**, where its page lists what it offers.
+In the plugin folder, run `hearthscale dev .` and answer the card. The plugin is enabled at once. It does not appear in the sidebar: find it under **Settings → Plugins**, where its page lists what it offers and the apps it is attached to.
 
 :::figure{caption="A plugin's settings page: what it offers to other apps."}
 ![Settings, Apps, Greeting tools: enabled, offering the tool greet to other apps.](/docs/images/dev-plugin-connector.jpg)
@@ -49,7 +49,7 @@ In the plugin folder, run `hearthscale dev .` and answer the card. The plugin is
 
 ## Call it from an app
 
-Any app whose agent names `tool_search`, `tool_describe` and `tool_call` reaches the plugin. In an Ash conversation, ask:
+An enabled plugin is attached to every app with an agent, and an app with an agent that is enabled later is attached to every enabled plugin. The person switches one attachment off under **Plugins** on the app's settings page. An attached app whose agent names `tool_search`, `tool_describe` and `tool_call` reaches the plugin; a call from an app it is not attached to is refused, in words the agent can pass on. In an Ash conversation, ask:
 
 > Use tool_search to find a tool that composes a greeting, load it with tool_describe, then call it through tool_call to greet Morgan.
 
@@ -58,6 +58,10 @@ Ash searches the bus, loads the tool's schema, and calls `greeting-tools_greet`.
 :::figure{caption="Ash calling a plugin's offered tool."}
 ![An Ash conversation: tool_search, tool_describe, two searches of the workspace and greeting-tools_greet, then the reply Hello, Morgan!](/docs/images/dev-attach-connector.jpg)
 :::
+
+## Offer a panel
+
+A plugin with a page (`ui.js`) may declare panels under `contributes.panels`. They show in the panel launcher of each app the plugin is attached to, under **From other apps**, with the panel's `icon` or the plugin's. The same switch that holds the tools back takes the panels out of that app's launcher.
 
 ## Lifecycle and consent
 

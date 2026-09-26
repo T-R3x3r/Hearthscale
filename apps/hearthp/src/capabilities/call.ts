@@ -80,7 +80,11 @@ export async function callCapability(
 ): Promise<{ content: Content[]; refusal?: string }> {
   const entry = deps.capabilities.resolve(call.caller, call.name);
   if (!entry) return { content: [], refusal: `there is no tool named "${call.name}"` };
-  const refused = callRefusal(entry, call.caller, call.chain);
+  const refused = callRefusal(
+    entry,
+    deps.catalogue.manifest(call.caller)?.name ?? call.caller,
+    call.chain,
+  );
   if (refused) return { content: [], refusal: refused };
   const problem = entry.parameters ? schemaProblem(entry.parameters, call.input) : null;
   if (problem) return { content: [], refusal: problem };
@@ -185,7 +189,7 @@ async function consent(
 /** The refusal a call earns before it runs, or null. */
 export function callRefusal(
   entry: CapabilityEntry,
-  caller: string,
+  callerName: string,
   chain: PrincipalRef[],
 ): string | null {
   if (chain.length > MAX_DEPTH)
@@ -195,11 +199,13 @@ export function callRefusal(
   if (entry.state === 'unenabled')
     return `refused: ${entry.sourceName} is installed and not enabled`;
   if (entry.state === 'pending')
-    return `refused: ${entry.name} changed, and ${caller} has not taken it as it is now`;
+    return `refused: ${entry.name} changed, and ${callerName} has not taken it as it is now`;
   if (entry.state === 'unavailable')
     return `refused: ${entry.name} is unavailable${entry.reason ? `: ${entry.reason}` : ''}`;
   if (!entry.attached)
-    return `refused: the connector ${entry.source} is not attached to ${caller}; the person attaches it in Settings`;
+    return entry.id.startsWith('connector:')
+      ? `refused: the connector ${entry.sourceName} is not attached to ${callerName}; the person attaches it in Settings`
+      : `refused: ${entry.sourceName} is not attached to ${callerName}; the person attaches it on ${callerName}'s settings page`;
   return null;
 }
 

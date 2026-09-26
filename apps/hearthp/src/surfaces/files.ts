@@ -1,13 +1,12 @@
 /**
- * The panel's file browser: a listing, the head of one file, and the
- * search behind the composer's mention menu. The panel reads with the
+ * The panel's file browser: a listing, the head of one file, one file's
+ * bytes for a preview, and the search behind the composer's mention menu. The panel reads with the
  * person's own authority, so no read raises a card; a path in the
  * deny-read set is refused in words, unless the window's app is at Bypass
  * all permissions.
  */
 import { execFile } from 'node:child_process';
-import { open, readdir } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { open, readdir, stat } from 'node:fs/promises';
 import { parse, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { Hono } from 'hono';
@@ -21,6 +20,7 @@ import { projectRoot, type Roots } from '../session/roots.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import { isInsideAny } from '../tools/paths.ts';
 import { rankMatches, walkRoot } from '../tools/walk.ts';
+import { mediaTypeOf, rangedBody } from './media.ts';
 import { targetOf } from './target.ts';
 
 const execFileAsync = promisify(execFile);
@@ -89,11 +89,13 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
   app.use('*', scoped('surface'));
 
   app.get('/list', async (c) => {
+    const raw = c.req.query('path');
+    const appId = c.req.query('app');
+    if (!raw) throw new Refusal('invalid', 'path is required');
+    if (!appId) throw new Refusal('invalid', 'app is required');
     // Resolved, because a client that walks up from `C:\Users` arrives at
     // `C:`, which names the drive's working directory, not its root.
-    const path = resolve(c.req.query('path') || parse(homedir()).root);
-    const appId = c.req.query('app');
-    if (!appId) throw new Refusal('invalid', 'app is required');
+    const path = resolve(raw);
     if (isInsideAny(path, denyRead) && levels.levelFor(appId) !== 'bypass') {
       throw new Refusal('refused', DENY_READ_WORDS);
     }
@@ -118,6 +120,23 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
         .sort(byName),
     };
     return c.json(listing);
+  });
+
+  // A file whole, for the panel's preview, under the same deny list as
+  // a read.
+  app.get('/raw', async (c) => {
+    const raw = c.req.query('path');
+    const appId = c.req.query('app');
+    if (!raw) throw new Refusal('invalid', 'path is required');
+    if (!appId) throw new Refusal('invalid', 'app is required');
+    const path = resolve(raw);
+    if (isInsideAny(path, denyRead) && levels.levelFor(appId) !== 'bypass') {
+      throw new Refusal('refused', DENY_READ_WORDS);
+    }
+    const info = await stat(path).catch(() => null);
+    if (!info?.isFile()) throw new Refusal('invalid', `${path} is not a file`);
+    c.header('content-type', mediaTypeOf(path));
+    return rangedBody(c, path, info.size);
   });
 
   app.get('/read', async (c) => {

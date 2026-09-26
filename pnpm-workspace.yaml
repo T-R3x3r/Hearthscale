@@ -36,5 +36,8 @@ allowBuilds:
   node-pty: true
   # Only its wasm grammar is used; the native binding is never built.
   tree-sitter-bash: false
+  # koffi's install script places the N-API prebuild for the platform, which
+  # the client's main process loads to ask Windows for a file type's app.
+  koffi: true
 minimumReleaseAgeExclude:
   - undici@8.11.2

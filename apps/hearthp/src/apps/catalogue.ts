@@ -17,6 +17,7 @@ import { join, relative, resolve } from 'node:path';
 import {
   MANIFEST_API,
   consentFacts,
+  isPlugin,
   parseManifest,
   type AgentDefinition,
   type AppLeftover,
@@ -37,7 +38,13 @@ import type { LocalLog } from '../boot/log.ts';
 /** `<data>/apps.json`: the consent state per app, and the dev-links. */
 type PersistedState = Record<
   string,
-  { enabled: boolean; facts: string[]; dev?: { path: string; changes: number } }
+  {
+    enabled: boolean;
+    facts: string[];
+    dev?: { path: string; changes: number };
+    /** For a plugin, the apps the person detached it from. */
+    detachedFrom?: string[];
+  }
 >;
 
 /** Three crashes inside this window quarantine an app. */
@@ -144,7 +151,43 @@ export class AppCatalogue {
       revision: revisionOf(held),
       dev: held.dev !== null,
       ...(held.dev && { devPath: held.dev.path }),
+      attachedTo: isPlugin(held.manifest)
+        ? [...this.held]
+            .filter(([app, h]) => h.enabled && h.manifest.agent && this.attached(id, app))
+            .map(([app]) => app)
+        : [],
     };
+  }
+
+  /** Whether a plugin is attached to an app: every plugin is, to every
+   *  app with an agent, until the person detaches it. */
+  attached(plugin: string, app: string): boolean {
+    return !(this.state[plugin]?.detachedFrom ?? []).includes(app);
+  }
+
+  /** Attaches a plugin to an app with an agent, or detaches it. */
+  async setAttached(
+    plugin: string,
+    app: string,
+    attached: boolean,
+    by: PrincipalRef,
+  ): Promise<AppRecord> {
+    const held = this.held.get(plugin);
+    if (!held || !isPlugin(held.manifest)) throw new Error(`no plugin "${plugin}"`);
+    if (!this.held.get(app)?.manifest.agent) throw new Error(`no app with an agent "${app}"`);
+    const entry = this.state[plugin];
+    if (!entry) throw new Error(`${held.manifest.name} is not enabled`);
+    const rest = (entry.detachedFrom ?? []).filter((a) => a !== app);
+    entry.detachedFrom = attached ? rest : [...rest, app];
+    await this.persist();
+    await this.options.authority.append(by, {
+      type: attached ? 'plugin.attached' : 'plugin.detached',
+      plugin,
+      app,
+    });
+    this.emitChanged(plugin);
+    this.emitChanged(app);
+    return this.record(plugin)!;
   }
 
   /** Why this machine cannot run an app as its manifest needs, or null. */
@@ -244,7 +287,15 @@ export class AppCatalogue {
     held.review = null;
     held.quarantined = null;
     held.crashes = [];
-    this.state[id] = { ...this.state[id], enabled: true, facts };
+    // An enabled plugin is attached to every app with an agent, and an
+    // enabled app with an agent to every plugin.
+    const { detachedFrom: _dropped, ...kept } = this.state[id] ?? {};
+    this.state[id] = { ...kept, enabled: true, facts };
+    if (held.manifest.agent) {
+      for (const entry of Object.values(this.state)) {
+        if (entry.detachedFrom) entry.detachedFrom = entry.detachedFrom.filter((a) => a !== id);
+      }
+    }
     await this.persist();
     await this.options.authority.append(by, { type: 'app.enabled', app: id });
     if (held.manifest.uses?.includes('sessions.create')) {

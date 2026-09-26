@@ -121,6 +121,19 @@ export function appRoutes(options: AppRoutesOptions): Hono<{ Variables: Variable
     return c.json(await apps.disable(id, c.get('caller').principal));
   });
 
+  app.patch('/:id/attach', scoped('surface'), async (c) => {
+    const id = c.req.param('id');
+    recordOr404(id);
+    const body = (await c.req.json().catch(() => ({}))) as { app?: unknown; attached?: unknown };
+    if (typeof body.app !== 'string' || typeof body.attached !== 'boolean')
+      throw new Refusal('invalid', 'app is an app id and attached is true or false');
+    try {
+      return c.json(await apps.setAttached(id, body.app, body.attached, c.get('caller').principal));
+    } catch (e) {
+      throw new Refusal('refused', words(e));
+    }
+  });
+
   app.post('/:id/revoke', scoped('surface'), async (c) => {
     const id = c.req.param('id');
     recordOr404(id);

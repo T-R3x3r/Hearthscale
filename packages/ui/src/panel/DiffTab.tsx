@@ -4,7 +4,7 @@
  * may use. The picker offers the granted folders `git` answers for and
  * nothing else.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { VcsRefs, VcsRepo } from '@hearthscale/contract';
 import { DiffView, parsePatch } from '../Diff.js';
 import { commentOn, type ReviewComment } from './review.js';
@@ -80,11 +80,15 @@ export function DiffTab({
   const [refs, setRefs] = useState<VcsRefs | null>(null);
   const [menu, setMenu] = useState<'repo' | 'scope' | null>(null);
   const [asked, setAsked] = useState(0);
+  /** The next read asks the host for the repositories anew. */
+  const refreshing = useRef(false);
   const diff = tab.source;
 
   useEffect(() => {
     let live = true;
-    void source.repos().then(
+    const again = refreshing.current;
+    refreshing.current = false;
+    void source.repos(again).then(
       (list) => {
         if (!live) return;
         setRepos(list);
@@ -101,7 +105,7 @@ export function DiffTab({
   useEffect(
     () =>
       source.events((event) => {
-        if (event.type === 'grant.changed' || event.type === 'ask.changed') setAsked((n) => n + 1);
+        if (event.type === 'grant.changed') setAsked((n) => n + 1);
       }),
     [source],
   );
@@ -238,7 +242,12 @@ export function DiffTab({
             </span>
           )}
           <span className="hs-flex-spacer" />
-          <StripButton onClick={() => setAsked((n) => n + 1)}>
+          <StripButton
+            onClick={() => {
+              refreshing.current = true;
+              setAsked((n) => n + 1);
+            }}
+          >
             <ReloadGlyph size={13} />
           </StripButton>
         </div>

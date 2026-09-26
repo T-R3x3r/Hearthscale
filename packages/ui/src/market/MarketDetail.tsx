@@ -1,5 +1,6 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react';
 import { CATEGORIES, PAYMENT_LABELS, type MarketEntry } from '@hearthscale/contract';
+import { sizeWords } from '../chat/tool-words.js';
 import { DocsMarkdown } from '../docs/DocsMarkdown.js';
 import { HelpTip } from '../settings.js';
 import { ChevronDownGlyph, ScanGlyph, VerifiedGlyph } from '../shell-icons.js';
@@ -349,7 +350,7 @@ function strip(entry: MarketEntry): StripFact[] {
     if ('artifact' in entry) {
       facts.push(
         { label: 'Version', value: entry.artifact.version },
-        { label: 'Size', value: measure(entry.artifact.bytes) },
+        { label: 'Size', value: sizeWords(entry.artifact.bytes) },
         { label: 'Licence', value: entry.artifact.license },
       );
     } else facts.push({ label: 'Transport', value: 'http' });
@@ -358,7 +359,7 @@ function strip(entry: MarketEntry): StripFact[] {
   facts.push(
     { label: 'Version', value: entry.version },
     { label: 'Price', value: PAYMENT_LABELS[entry.payment] },
-    { label: 'Size', value: measure(entry.bytes) },
+    { label: 'Size', value: sizeWords(entry.bytes) },
     { label: 'Licence', value: entry.license },
   );
   if ('categories' in entry && entry.categories[0]) {
@@ -428,7 +429,7 @@ export function information(entry: MarketEntry): { label: string; value: string;
     { label: 'Version', value: entry.version },
     { label: 'Price', value: PAYMENT_LABELS[entry.payment] },
     { label: 'Licence', value: entry.license },
-    { label: 'Size', value: measure(entry.bytes) },
+    { label: 'Size', value: sizeWords(entry.bytes) },
     ...('categories' in entry && entry.categories.length > 0
       ? [{ label: 'Categories', value: entry.categories.map((c) => CATEGORIES[c]).join(', ') }]
       : []),
@@ -436,14 +437,6 @@ export function information(entry: MarketEntry): { label: string; value: string;
     { label: 'First published', value: entry.source.firstPublished.slice(0, 10) },
     { label: 'Updated', value: entry.updatedAt.slice(0, 10) },
   ];
-}
-
-/** Bytes at the precision a person reads: whole units below a megabyte,
- *  one decimal above. */
-function measure(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /** The axes a theme supplies, in words. */

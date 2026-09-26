@@ -13,11 +13,12 @@
  * tool is `app:<id>/<name>` and a connector's `connector:<id>/<tool>`.
  */
 import { createHash } from 'node:crypto';
-import type {
-  CapabilityEntry,
-  MarketEntry,
-  ToolDeclaration,
-  ToolDefinition,
+import {
+  isPlugin,
+  type CapabilityEntry,
+  type MarketEntry,
+  type ToolDeclaration,
+  type ToolDefinition,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
@@ -188,7 +189,7 @@ export class Capabilities {
           outbound: tool.outbound,
           state: enabled ? (record.available ? 'available' : 'unavailable') : 'unenabled',
           ...(!record.available && record.reason && { reason: record.reason }),
-          attached: true,
+          attached: !isPlugin(manifest) || catalogue.attached(record.id, caller),
         });
       }
       for (const view of manifest.capabilities?.views ?? []) {
@@ -271,18 +272,23 @@ export class Capabilities {
     };
   }
 
+  /** An app's name, for the words a model reads. */
+  private nameOf(app: string): string {
+    return this.options.catalogue.manifest(app)?.name ?? app;
+  }
+
   /** The status words a line carries beyond its description. */
-  private status(entry: CapabilityEntry): string {
+  private status(entry: CapabilityEntry, callerName: string): string {
     if (entry.state === 'listed') return ' (not installed: suggested)';
     if (entry.state === 'unenabled') return ' (not enabled)';
     if (entry.state === 'pending') return ' (waiting for the person to accept it)';
     if (entry.state === 'unavailable') return ' (unavailable)';
-    if (!entry.attached) return ' (not attached to this app)';
+    if (!entry.attached) return ` (not attached to ${callerName})`;
     return '';
   }
 
-  private line(entry: CapabilityEntry): string {
-    return `${signatureOf(entry)}: ${firstSentence(entry.description)}${this.status(entry)}`;
+  private line(entry: CapabilityEntry, callerName: string): string {
+    return `${signatureOf(entry)}: ${firstSentence(entry.description)}${this.status(entry, callerName)}`;
   }
 
   /** The sources of the catalogue, for a search that matched nothing. */
@@ -315,9 +321,10 @@ export class Capabilities {
       if (best?.state === 'listed') packages.set(best.source, best.sourceName);
     }
     if (hits.size === 0) return { text: this.sources(entries), suggest: [] };
+    const callerName = this.nameOf(caller);
     const lines = [...hits.values()]
       .slice(0, cap)
-      .map((e) => this.line(e))
+      .map((e) => this.line(e, callerName))
       .join('\n');
     if (packages.size === 0) return { text: lines, suggest: [] };
     const names = [...packages.values()].join(', ');
@@ -332,6 +339,7 @@ export class Capabilities {
    *  session; a listing or an unenabled app answers its summary. */
   describe(caller: string, session: string, names: string[]): string {
     const entries = this.entries(caller);
+    const callerName = this.nameOf(caller);
     const held = this.described.get(session) ?? new Map<string, string>();
     this.described.set(session, held);
     const out: string[] = [];
@@ -346,7 +354,7 @@ export class Capabilities {
         continue;
       }
       if (!entry.parameters || !entry.pin) {
-        out.push(`${name}${this.status(entry)}: ${entry.description}`);
+        out.push(`${name}${this.status(entry, callerName)}: ${entry.description}`);
         continue;
       }
       held.set(name, entry.pin);
@@ -358,7 +366,9 @@ export class Capabilities {
             parameters: entry.parameters,
             mutating: entry.mutating,
             outbound: entry.outbound,
-            ...(this.status(entry) && { status: this.status(entry).trim().slice(1, -1) }),
+            ...(this.status(entry, callerName) && {
+              status: this.status(entry, callerName).trim().slice(1, -1),
+            }),
           },
           null,
           1,
@@ -424,6 +434,7 @@ export class Capabilities {
   listing(caller: string, window: number): { text: string; count: number } {
     const entries = this.entries(caller).filter((e) => e.kind === 'tool');
     if (entries.length === 0) return { text: '', count: 0 };
+    const callerName = this.nameOf(caller);
     const budget = Math.min(Math.floor(window * LISTING_SHARE), LISTING_MAX_TOKENS);
     const schemaBudget = Math.min(Math.floor(window * LISTING_SHARE), SCHEMAS_MAX_TOKENS);
     const callable = entries.filter(isCallable);
@@ -437,7 +448,10 @@ export class Capabilities {
         `Tools you call with tool_call; no describe is needed. ${example}`,
         ...schemas,
         ...(others.length > 0
-          ? ['Other tools, not ready to call:', ...others.map((e) => `- ${this.line(e)}`)]
+          ? [
+              'Other tools, not ready to call:',
+              ...others.map((e) => `- ${this.line(e, callerName)}`),
+            ]
           : []),
       ].join('\n');
       return { text, count: entries.length };
@@ -447,10 +461,10 @@ export class Capabilities {
     for (const e of entries) bySource.set(e.source, [...(bySource.get(e.source) ?? []), e]);
     const full = [...bySource].map(([source, rows]) => [
       `${source}:`,
-      ...rows.map((e) => `- ${this.line(e)}`),
+      ...rows.map((e) => `- ${this.line(e, callerName)}`),
     ]);
     const names = [...bySource].map(([source, rows]) => [
-      `${source}: ${rows.map((e) => e.name + (this.status(e) ? '*' : '')).join(', ')}`,
+      `${source}: ${rows.map((e) => e.name + (this.status(e, callerName) ? '*' : '')).join(', ')}`,
     ]);
     const counts = [...bySource].map(([source, rows]) => [
       `${source} (${rows.length} tools): ${firstSentence(this.purposeOf(source, rows))}`,

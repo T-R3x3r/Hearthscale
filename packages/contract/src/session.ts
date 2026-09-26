@@ -119,7 +119,6 @@ export const RIGHTS = [
   'sessions.spawn',
   'sessions.create',
   'terminal',
-  'panel.place',
   'reader',
 ] as const;
 
@@ -400,6 +399,8 @@ export type AuthorityAct =
   | { type: 'memory.userWide'; app: string; on: boolean }
   | { type: 'connector.installed'; connector: string }
   | { type: 'connector.removed'; connector: string }
+  | { type: 'plugin.attached'; plugin: string; app: string }
+  | { type: 'plugin.detached'; plugin: string; app: string }
   | { type: 'connector.attached'; connector: string; app: string }
   | { type: 'connector.detached'; connector: string; app: string }
   | { type: 'connector.tools'; connector: string; app: string; accepted: string[] }
@@ -438,6 +439,10 @@ export interface AppRecord {
   /** Whether the folder is a developer's dev-link, and where it is. */
   dev: boolean;
   devPath?: string;
+  /** For a plugin, the enabled apps with an agent it is attached to: their
+   *  agents get its tools and their windows its panels. Empty for an app
+   *  with a window of its own. */
+  attachedTo: string[];
 }
 
 /** An id the machine still holds state for with no folder to run. */

@@ -214,10 +214,13 @@ export type { ViewPlacement } from './view/ViewSlot.js';
 export { Panel, type PanelProps } from './panel/Panel.js';
 export {
   PANEL_DEFAULT,
+  instanceTab,
   newTabId,
   type AppPanel,
+  type CorePanel,
   type DiffSource,
   type DrivableWebview,
+  type PanelChange,
   type PanelKind,
   type PanelRefusal,
   type PanelSource,

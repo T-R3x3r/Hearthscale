@@ -31,7 +31,7 @@ Check the actual path, command or destination. Descriptive text supplied by an a
 
 Find the app's grants on the Permissions page. Remove a grant when that app no longer needs it. Use **Grant access** to select a file or folder and choose which apps may read or write it.
 
-Connector access, browser-profile access, terminal access and panel placement are separate permissions. Sharing one resource does not imply sharing the others.
+Connector access, browser-profile access and terminal access are separate permissions. Sharing one resource does not imply sharing the others.
 
 ## Check the sandbox {#sandbox}
 

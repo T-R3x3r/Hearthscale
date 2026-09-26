@@ -1,12 +1,13 @@
 /**
  * What the window keeps of each conversation across restarts, one record
  * per conversation in `localStorage`, for the hundred used last: the
- * draft and the shelf of its composer, the groups the person opened and
- * where they read. A new conversation's screen keeps its record under
- * `new:<app>` until the first message. A realm chat's records are kept
- * apart under `realm:`. A record goes when its conversation is deleted.
+ * draft and the shelf of its composer, its right panel, the groups the
+ * person opened and where they read. A new conversation's screen keeps
+ * its record under `new:<app>` until the first message. A realm chat's
+ * records are kept apart under `realm:`. A record goes when its
+ * conversation is deleted.
  */
-import type { ChatDraft, ChatRecord, ChatRecords, ShelfItem } from '@hearthscale/ui';
+import type { ChatDraft, ChatRecord, ChatRecords, PanelState, ShelfItem } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 
 const PREFIX = 'shell:mem:';
@@ -19,6 +20,7 @@ export interface ComposerRecord {
 }
 
 interface Stored extends Partial<ChatRecord>, Partial<ComposerRecord> {
+  panel?: PanelState;
   /** When the record was written, which decides the ones let go. */
   at: number;
 }
@@ -46,7 +48,10 @@ function trim(): void {
   for (const { key } of held.slice(0, held.length - KEPT)) localStorage.removeItem(PREFIX + key);
 }
 
-function write(key: string, patch: Partial<ChatRecord & ComposerRecord>): void {
+function write(
+  key: string,
+  patch: Partial<ChatRecord & ComposerRecord> & { panel?: PanelState },
+): void {
   localStorage.setItem(PREFIX + key, JSON.stringify({ ...read(key), ...patch, at: Date.now() }));
   trim();
 }
@@ -61,9 +66,18 @@ export const chatRecords: ChatRecords = {
   write: (session, record) => write(session, record),
 };
 
-export function readComposer(key: string): ComposerRecord {
+/** A conversation's composer and, once it was opened, its panel. */
+export function readShellRecord(key: string): ComposerRecord & { panel?: PanelState } {
   const stored = read(key);
-  return { draft: stored?.draft ?? null, shelf: stored?.shelf ?? [] };
+  return {
+    draft: stored?.draft ?? null,
+    shelf: stored?.shelf ?? [],
+    ...(stored?.panel && { panel: stored.panel }),
+  };
+}
+
+export function writePanel(key: string, panel: PanelState): void {
+  write(key, { panel });
 }
 
 /** Keeps a composer's draft and shelf; a held file that does not last a

@@ -42,6 +42,14 @@ export function displayCombo(combo: string): string {
   return MAC ? parts.join('') : parts.join('+');
 }
 
+/** The keys that copy from a terminal grid and paste into it on this
+ *  platform, as the person reads them: the grid copies on `Ctrl+Shift+C`
+ *  and `Cmd+C`, and a paste is the platform's own. */
+export const TERMINAL_KEYS = {
+  copy: displayCombo(MAC ? 'Meta+C' : 'Control+Shift+C'),
+  paste: displayCombo(MAC ? 'Meta+V' : 'Control+V'),
+};
+
 let overrides: Record<string, string | null> = window.hearthscale.keybindings;
 const listeners = new Set<() => void>();
 

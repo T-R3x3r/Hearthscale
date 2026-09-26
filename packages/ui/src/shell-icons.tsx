@@ -218,6 +218,28 @@ export const CheckedGlyph = remix('checked', 'checkbox-circle-fill');
 export const UncheckedGlyph = remix('unchecked', 'checkbox-blank-circle-line');
 /** File-tree document. @category Icons */
 export const DocGlyph = remix('doc', 'file-fill');
+/** A PDF, until its system icon is known. @category Icons */
+export const FilePdfGlyph = remix('file-pdf', 'file-pdf-2-fill');
+/** A word-processor document, until its system icon is known. @category Icons */
+export const FileDocumentGlyph = remix('file-document', 'file-word-fill');
+/** A spreadsheet, until its system icon is known. @category Icons */
+export const FileSheetGlyph = remix('file-sheet', 'file-excel-fill');
+/** A presentation, until its system icon is known. @category Icons */
+export const FileSlidesGlyph = remix('file-slides', 'file-ppt-fill');
+/** A picture file, until its system icon is known. @category Icons */
+export const FilePictureGlyph = remix('file-picture', 'file-image-fill');
+/** A sound file, until its system icon is known. @category Icons */
+export const FileAudioGlyph = remix('file-audio', 'file-music-fill');
+/** A video file, until its system icon is known. @category Icons */
+export const FileVideoGlyph = remix('file-video', 'file-video-fill');
+/** An archive, until its system icon is known. @category Icons */
+export const FileArchiveGlyph = remix('file-archive', 'file-zip-fill');
+/** A source or data file, until its system icon is known. @category Icons */
+export const FileCodeGlyph = remix('file-code', 'file-code-fill');
+/** A Markdown file, until its system icon is known. @category Icons */
+export const FileMarkdownGlyph = remix('file-markdown', 'markdown-fill');
+/** A plain text file, until its system icon is known. @category Icons */
+export const FileTextGlyph = remix('file-text', 'file-text-fill');
 /** Browser back. @category Icons */
 export const BackGlyph = remix('back', 'arrow-left-line');
 /** Browser forward. @category Icons */

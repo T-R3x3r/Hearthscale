@@ -11,6 +11,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { Hono } from 'hono';
 import type { AppCatalogue } from '../apps/catalogue.ts';
+import { mediaTypeOf } from './media.ts';
 
 export interface RealmRoutesOptions {
   apps: AppCatalogue;
@@ -21,26 +22,6 @@ export interface RealmRoutesOptions {
 }
 
 const APP_ID = /^[a-z0-9][a-z0-9-]*$/;
-
-const TYPES: Record<string, string> = {
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.woff2': 'font/woff2',
-  '.json': 'application/json',
-};
-
-function typeOf(name: string): string {
-  const dot = name.lastIndexOf('.');
-  return (
-    (dot === -1 ? undefined : TYPES[name.slice(dot).toLowerCase()]) ?? 'application/octet-stream'
-  );
-}
 
 /** A file under a folder, resolved and confined; null for one outside. */
 export async function fileUnder(root: string, name: string): Promise<Buffer | null> {
@@ -156,7 +137,7 @@ export function realmRoutes(options: RealmRoutesOptions): Hono {
     if (!bytes) return c.json({ error: 'not-found', message: 'no such file' }, 404);
     const etag = `"${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}"`;
     if (c.req.header('if-none-match') === etag) return c.body(null, 304);
-    return c.body(new Uint8Array(bytes), 200, { 'content-type': typeOf(name), etag });
+    return c.body(new Uint8Array(bytes), 200, { 'content-type': mediaTypeOf(name), etag });
   });
 
   // The design system's build, into every realm and view, the chat a
@@ -178,7 +159,7 @@ export function realmRoutes(options: RealmRoutesOptions): Hono {
     const etag = `"${createHash('sha256').update(bytes).digest('hex').slice(0, 32)}"`;
     if (c.req.header('if-none-match') === etag) return c.body(null, 304);
     return c.body(new Uint8Array(bytes), 200, {
-      'content-type': typeOf(name),
+      'content-type': mediaTypeOf(name),
       'cache-control': 'no-cache',
       etag,
     });

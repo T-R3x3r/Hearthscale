@@ -1,21 +1,28 @@
 /**
  * The Files view: a folder's tree on the right, a preview on the left,
- * read through the platform's own routes. A read the platform refused
- * names the card that lets a retry through.
+ * read through the platform's own routes. A new tab starts in the home
+ * folder, and the pointer's back and forward walk the folders the tab came
+ * through. A folder opens with its rows' system icons in hand. A read the
+ * platform refused says why, and a card's answer lets a retry through.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { SettingsSearch } from '../settings.js';
 import {
-  AttachPlusGlyph,
-  DocGlyph,
-  FolderGlyph,
-  GoGlyph,
-  LockClosedGlyph,
-  TreeChevronGlyph,
-} from '../shell-icons.js';
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from 'react';
+import type { FsListing } from '@hearthscale/contract';
+import { SettingsSearch } from '../settings.js';
+import { AttachPlusGlyph, FolderGlyph, GoGlyph, TreeChevronGlyph } from '../shell-icons.js';
 import { Tip } from '../ShellMenu.js';
+import { FileKindGlyph, SystemIcon, primeIcons } from './fileIcons.js';
+import { PreviewBody, readPreview, useOpenWords, type Preview } from './FilePreview.js';
+import { usePanelHistory } from './history.js';
 import { StripButton } from './Panel.js';
-import type { PanelRefusal, PanelSource, PanelTab } from './types.js';
+import type { PanelSource, PanelTab } from './types.js';
 
 /** Joins a segment onto a path without doubling the separator at a drive
  *  root, where the path already ends in one. */
@@ -41,25 +48,16 @@ function crumbs(path: string, root: string): { label: string; path: string }[] {
   return out;
 }
 
-/** A size at the largest unit that still leaves a number worth reading. */
-function fileSize(bytes: number): string {
-  const units = ['bytes', 'KB', 'MB', 'GB', 'TB'];
-  let n = bytes;
-  let unit = 0;
-  while (n >= 1024 && unit < units.length - 1) {
-    n /= 1024;
-    unit += 1;
-  }
-  return `${unit === 0 ? n : n.toFixed(n < 10 ? 1 : 0)} ${units[unit]}`;
-}
-
+/** The rows a folder mounts before its first measure, which are also the
+ *  folders whose icons a listing asks for before it paints. */
+const FIRST_ROWS = 60;
 const ROW_MARGIN = 12;
 
 /** The span of rows worth mounting, with a margin either side so a scroll
  *  lands on rows that already exist. Changing `at` returns to the top. */
 function useRowWindow(at: string) {
   const box = useRef<HTMLDivElement>(null);
-  const [span, setSpan] = useState({ from: 0, to: 60 });
+  const [span, setSpan] = useState({ from: 0, to: FIRST_ROWS });
   const metric = useRef<HTMLDivElement>(null);
   const [rowHeight, setRowHeight] = useState(0);
 
@@ -90,35 +88,44 @@ function useRowWindow(at: string) {
   return [box, span, metric, rowHeight] as const;
 }
 
-function TreeRow({ icon, name, onClick }: { icon: ReactNode; name: string; onClick: () => void }) {
+function TreeRow({
+  icon,
+  name,
+  onClick,
+  onMenu,
+}: {
+  icon: ReactNode;
+  name: string;
+  onClick: () => void;
+  onMenu?: (e: ReactMouseEvent<HTMLElement>) => void;
+}) {
   return (
-    <div className="hs-hovbox-ink hs-file-row" onClick={onClick}>
+    <div className="hs-hovbox-ink hs-file-row" onClick={onClick} onContextMenu={onMenu}>
       {icon}
       <span className="hs-file-entry-name">{name}</span>
     </div>
   );
 }
 
-/** A file the platform would not read, and the way to open it. */
-function RefusedRead({ path, reason }: { path: string; reason: string }) {
-  return (
-    <div className="hs-document-refusal">
-      <div className="hs-document-refusal-content">
-        <LockClosedGlyph className="hs-panel-muted-icon" size={20} />
-        <span className="hs-document-refusal-title">{baseName(path)}</span>
-        <span className="hs-panel-refusal-text">{reason}</span>
-      </div>
-    </div>
+/** A files tab's mark: the system icon of its open file, else of the
+ *  folder it lists. */
+export function FilesTabIcon({ tab, source }: { tab: PanelTab; source: PanelSource }) {
+  return tab.path ? (
+    <SystemIcon
+      path={tab.path}
+      size={13}
+      source={source.fileIcon}
+      fallback={<FileKindGlyph path={tab.path} size={13} />}
+    />
+  ) : (
+    <SystemIcon
+      path={tab.folder ?? source.home}
+      isDir
+      size={13}
+      source={source.fileIcon}
+      fallback={<FolderGlyph size={13} />}
+    />
   );
-}
-
-interface Preview {
-  path: string;
-  text?: string;
-  binary?: boolean;
-  /** The read was refused; a card is open and approving it lets a retry read. */
-  denied?: string;
-  size: number;
 }
 
 export function FilesTab({
@@ -126,57 +133,73 @@ export function FilesTab({
   source,
   onPatch,
   onAttach,
+  onFileMenu,
 }: {
   tab: PanelTab;
   source: PanelSource;
   onPatch: (patch: Partial<PanelTab>) => void;
   onAttach: (path: string) => void;
+  onFileMenu: (path: string, e: ReactMouseEvent<HTMLElement>) => void;
 }) {
-  const [listing, setListing] = useState<Awaited<ReturnType<PanelSource['fsList']>> | null>(null);
+  const [listing, setListing] = useState<FsListing | null>(null);
   const [typing, setTyping] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [preview, setPreview] = useState<Preview | null>(null);
+  const openWords = useOpenWords(source, preview?.path ?? null);
   // Only the newest request of each kind may say what the panel shows.
   const listingAsk = useRef(0);
   const previewAsk = useRef(0);
+  // The folders walked through, and where in them the tree stands. A
+  // folder opened any way but a step drops the folders ahead, as a
+  // browser drops the pages it had gone forward to.
+  const walked = useRef<string[]>([]);
+  const stood = useRef(-1);
 
-  const load = async (path?: string) => {
+  const load = async (path: string, remember = true) => {
     const mine = ++listingAsk.current;
-    let next;
+    let next: FsListing;
     try {
       next = await source.fsList(path);
     } catch {
       return;
     }
+    await primeIcons(source.fileIcon, [
+      ...next.dirs.slice(0, FIRST_ROWS).map((name) => ({
+        path: joinPath(next.path, name),
+        isDir: true,
+      })),
+      ...next.files.map((name) => ({ path: joinPath(next.path, name), isDir: false })),
+    ]);
     if (mine !== listingAsk.current) return;
+    if (remember && walked.current[stood.current] !== next.path) {
+      walked.current = [...walked.current.slice(0, stood.current + 1), next.path];
+      stood.current = walked.current.length - 1;
+    }
     setFilter('');
     setListing(next);
+    if (next.path !== tab.folder) onPatch({ folder: next.path });
   };
+
+  const walk = (by: number) => {
+    const to = stood.current + by;
+    const path = walked.current[to];
+    if (path === undefined) return;
+    stood.current = to;
+    void load(path, false);
+  };
+
+  usePanelHistory({ back: () => walk(-1), forward: () => walk(1) });
 
   const show = async (path: string) => {
     const mine = ++previewAsk.current;
     onPatch({ title: baseName(path), path });
-    try {
-      const read = await source.fsRead(path);
-      if (mine !== previewAsk.current) return;
-      setPreview({
-        path,
-        size: read.size,
-        binary: read.binary,
-        ...(read.text !== undefined && { text: read.text }),
-      });
-    } catch (e) {
-      if (mine !== previewAsk.current) return;
-      const refusal = e as PanelRefusal;
-      setPreview({ path, size: 0, denied: refusal.message ?? String(e) });
-    }
+    const next = await readPreview(source, path);
+    if (mine === previewAsk.current) setPreview(next);
   };
 
   useEffect(() => {
-    if (tab.path) {
-      void load(joinPath(tab.path, '..'));
-      void show(tab.path);
-    } else void load();
+    void load(tab.folder ?? (tab.path ? joinPath(tab.path, '..') : source.home));
+    if (tab.path) void show(tab.path);
   }, []);
 
   // A card the refusal raised is answered outside this panel; its answer
@@ -184,11 +207,14 @@ export function FilesTab({
   useEffect(
     () =>
       source.events((event) => {
-        if ((event.type === 'grant.changed' || event.type === 'ask.changed') && preview?.denied) {
+        if (
+          (event.type === 'grant.changed' || event.type === 'ask.changed') &&
+          preview?.show === 'refused'
+        ) {
           void show(preview.path);
         }
       }),
-    [source, preview?.denied, preview?.path],
+    [source, preview],
   );
 
   const trail = listing ? crumbs(listing.path, listing.root) : [];
@@ -216,7 +242,8 @@ export function FilesTab({
             onBlur={() => setTyping(null)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
-                void load(typing.trim());
+                const typed = typing.trim();
+                if (typed) void load(typed);
                 setTyping(null);
               } else if (e.key === 'Escape') setTyping(null);
             }}
@@ -243,7 +270,7 @@ export function FilesTab({
             <span className="hs-file-path-tail" />
           </div>
         )}
-        {preview && !preview.denied && (
+        {preview && preview.show !== 'refused' && (
           <StripButton onClick={() => onAttach(preview.path)}>
             <AttachPlusGlyph size={14} />
             <Tip style={{ top: 32, right: 0 }} title="Add to chat" />
@@ -252,33 +279,14 @@ export function FilesTab({
         {preview && (
           <StripButton onClick={() => source.openPath(preview.path)}>
             <GoGlyph size={13} />
-            <Tip style={{ top: 32, right: 0 }} title="Open with the system app" />
+            <Tip style={{ top: 32, right: 0 }} title={openWords} />
           </StripButton>
         )}
       </div>
       <div className="hs-rview hs-file-view">
         <div className="hs-file-preview">
           {preview ? (
-            preview.denied ? (
-              <RefusedRead path={preview.path} reason={preview.denied} />
-            ) : preview.binary ? (
-              <div className="hs-file-preview-message">
-                <div className="hs-file-preview-content">
-                  <span className="hs-panel-empty-sub">
-                    {baseName(preview.path)}, {fileSize(preview.size)}
-                  </span>
-                  <button
-                    className="hs-glassbtn hs-preview-open"
-                    onClick={() => source.openPath(preview.path)}
-                  >
-                    <DocGlyph size={13} />
-                    Open with the system app
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <pre className="hs-scroll hs-file-source">{preview.text}</pre>
-            )
+            <PreviewBody preview={preview} source={source} openWords={openWords} />
           ) : (
             <div className="hs-file-preview-message">
               <div className="hs-panel-empty-content">
@@ -297,30 +305,44 @@ export function FilesTab({
             <div ref={rowMetric} className="hs-file-row hs-file-row-metric" aria-hidden="true" />
             {parent && (
               <TreeRow
-                icon={<TreeChevronGlyph className="hs-file-parent-icon" size={11} />}
+                icon={<TreeChevronGlyph className="hs-file-parent-icon" size={16} />}
                 name={parent.label}
                 onClick={() => void load(parent.path)}
               />
             )}
             <div className="hs-file-list-spacer" style={{ height: span.from * rowHeight }} />
-            {entries.slice(span.from, span.to).map((entry) => (
-              <TreeRow
-                key={entry.name}
-                icon={
-                  entry.dir ? (
-                    <FolderGlyph className="hs-panel-dim-icon" size={13} />
-                  ) : (
-                    <DocGlyph size={13} style={{ color: 'var(--mut)' }} />
-                  )
-                }
-                name={entry.name}
-                onClick={() => {
-                  const path = joinPath(listing!.path, entry.name);
-                  if (entry.dir) void load(path);
-                  else void show(path);
-                }}
-              />
-            ))}
+            {listing &&
+              entries.slice(span.from, span.to).map((entry) => {
+                const path = joinPath(listing.path, entry.name);
+                return (
+                  <TreeRow
+                    key={entry.name}
+                    icon={
+                      <SystemIcon
+                        path={path}
+                        isDir={entry.dir}
+                        size={16}
+                        source={source.fileIcon}
+                        fallback={
+                          entry.dir ? (
+                            <FolderGlyph className="hs-panel-dim-icon" size={16} />
+                          ) : (
+                            <FileKindGlyph path={path} size={16} />
+                          )
+                        }
+                      />
+                    }
+                    name={entry.name}
+                    onClick={() => void (entry.dir ? load(path) : show(path))}
+                    {...(!entry.dir && {
+                      onMenu: (e: ReactMouseEvent<HTMLElement>) => {
+                        e.preventDefault();
+                        onFileMenu(path, e);
+                      },
+                    })}
+                  />
+                );
+              })}
             <div
               className="hs-file-list-spacer"
               style={{ height: Math.max(0, entries.length - span.to) * rowHeight }}

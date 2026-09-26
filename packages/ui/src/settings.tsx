@@ -6,7 +6,6 @@
 import {
   createContext,
   useContext,
-  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -14,10 +13,8 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { createPortal } from 'react-dom';
-import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import { ChevronDownGlyph, ChevronRightGlyph, HelpGlyph, SearchGlyph } from './shell-icons.js';
-import { anchorFrom, MenuSurface, MItem, popupRoot, Tip, type MenuAnchor } from './ShellMenu.js';
+import { anchorFrom, FloatingTip, MenuSurface, MItem, type MenuAnchor } from './ShellMenu.js';
 import { Toggle } from './Toggle.js';
 
 /** A settings navigation group label. @category Settings */
@@ -177,44 +174,6 @@ export function HelpTip({ text, onOpen }: { text: string; onOpen?: () => void })
     <span ref={mark as RefObject<HTMLSpanElement>} className="hs-help-mark" {...hover}>
       {inner}
     </span>
-  );
-}
-
-/** The explanation, floated over the shell from the mark: under it and
- *  from its left edge where there is room, or beside it on its right,
- *  else on the other side, and never cut by the box the mark sits in. */
-function FloatingTip({
-  anchor,
-  text,
-  placement = 'bottom-start',
-}: {
-  anchor: HTMLElement;
-  text: string;
-  placement?: 'bottom-start' | 'right';
-}) {
-  const floating = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
-  useLayoutEffect(() => {
-    let live = true;
-    const update = () => {
-      void computePosition(anchor, floating.current!, {
-        placement,
-        middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
-      }).then(({ x, y }) => {
-        if (live) setPos({ left: x, top: y, visibility: 'visible' });
-      });
-    };
-    const cleanup = autoUpdate(anchor, floating.current!, update);
-    return () => {
-      live = false;
-      cleanup();
-    };
-  }, [anchor, placement]);
-  return createPortal(
-    <div ref={floating} className="hs-menu-position hs-floating-tip" style={pos}>
-      <Tip title={text} />
-    </div>,
-    popupRoot(anchor),
   );
 }
 

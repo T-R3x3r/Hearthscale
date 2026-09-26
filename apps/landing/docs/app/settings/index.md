@@ -17,7 +17,7 @@ Open Settings from the title bar or press **Ctrl+,**. Use the search field to fi
 
 ## App settings
 
-Select an app under **Apps**, or a plugin under **Plugins**, to manage that extension. Its page can include its model, connectors, permissions, panel placements and archived conversations.
+Select an app under **Apps**, or a plugin under **Plugins**, to manage that extension. Its page can include its model, connectors, plugins, permissions and archived conversations.
 
 ## Check for an update
 

@@ -133,11 +133,20 @@ contextBridge.exposeInMainWorld('hearthscale', {
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
-  /** Files outside the platform: the system's icon for a file's name as a
-   *  picture address, and a file of a conversation saved where the person
-   *  picks or opened in the system's own app. */
+  /** Files outside the platform: the system's icon for a file's name or a
+   *  folder as a picture address, the app the system opens a file with, and
+   *  a file of a conversation saved where the person picks or opened in the
+   *  system's own app. */
   files: {
     icon: (name: string): Promise<string | null> => ipcRenderer.invoke('hs:file-icon', name),
+    folderIcon: (path: string): Promise<string | null> =>
+      ipcRenderer.invoke('hs:folder-icon', path),
+    defaultApp: (path: string): Promise<string | null> =>
+      ipcRenderer.invoke('hs:default-app', path),
+    /** The address the Files tab's preview loads for one file of this
+     *  window's app; every other file stays out of reach of the preview. */
+    preview: (app: string, path: string): Promise<string | null> =>
+      ipcRenderer.invoke('hs:preview', app, path),
     stat: (path: string): Promise<{ size: number; dir: boolean } | null> =>
       ipcRenderer.invoke('hs:file-stat', path),
     /** A dropped or pasted file's path on this computer; empty for one that
@@ -274,6 +283,15 @@ contextBridge.exposeInMainWorld('hearthscale', {
     ipcRenderer.on('hs:command', listener);
     return () => {
       ipcRenderer.off('hs:command', listener);
+    };
+  },
+  /** A side button pressed over a guest page: back or forward. Returns
+   *  the way to stop listening. */
+  onPanelStep: (fn: (step: 'back' | 'forward') => void): (() => void) => {
+    const listener = (_event: unknown, step: 'back' | 'forward') => fn(step);
+    ipcRenderer.on('hs:panel-step', listener);
+    return () => {
+      ipcRenderer.off('hs:panel-step', listener);
     };
   },
   /** Which of the system's caption buttons the pointer is on, counting

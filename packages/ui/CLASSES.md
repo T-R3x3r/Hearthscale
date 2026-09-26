@@ -169,7 +169,8 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                             | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`                               |
 | `hs-app-icon`                                                                         | an app's own icon, or the mark of an app or a plugin                                                       |
 | `hs-gold-glyph`                                                                       | a glyph in the brand gold; `data-variant` is `fade` or `conic`                                             |
-| `hs-system-icon`                                                                      | the machine's own icon for a file                                                                          |
+| `hs-system-icon`                                                                      | the machine's own icon for a file or a folder                                                              |
+| `hs-file-kind`                                                                        | a file's kind as a coloured mark until its system icon arrives; `data-kind` names the kind                 |
 | `hs-lightbox`, `hs-lightbox-bar`, `hs-lightbox-button`                                | pictures over the window, its bar, a control on it                                                         |
 | `hs-lightbox-step`, `hs-lightbox-body`, `hs-lightbox-stage`                           | the step to a picture beside (`data-side`), the body, the stage (`data-zoomed`)                            |
 | `hs-lightbox-broken`, `hs-lightbox-caption`, `hs-lightbox-note`, `hs-lightbox-reread` | a picture that did not load, the caption, the note under it, "Read the picture again"                      |
@@ -273,6 +274,11 @@ The file tree measures `hs-file-row` too, including live density edits. Glyphs
 accept `className` for role-specific styling in both the SVG and masked-icon
 paths; `hs-glyph` and `hs-mask` identify those two renderers.
 
+The Files tab's preview: `hs-file-guest` is the guest Chromium draws a PDF,
+a picture, a sound, a video or a page in; `hs-document-view` holds Markdown,
+a CSV, a diagram or a chart drawn from the file's text, a CSV as a Markdown
+table; `hs-file-partial` says that only the head of a long file shows.
+
 Model browsing uses `hs-model-browser*`, `hs-model-header*`, `hs-model-tile`,
 `hs-model-stat`, `hs-model-stats`, `hs-model-capabilities`, `hs-model-capability`
 and `hs-model-card`. Selected rows use `aria-pressed="true"`.
@@ -327,7 +333,17 @@ wide and wraps beneath the title and repository subtitle in narrower panes.
 - `.hs-realm-guest` — the realm page's guest inside the slot.
 - `.hs-realm-views`, `.hs-realm-view` — the layer over the page that holds the
   views of its chat, and one view's guest cut to the part on screen.
-- `.hs-panel-app` — an app's own panel inside the right panel; holds a realm slot.
+- `.hs-panel-app` — an app's own panel inside the right panel: a view tab's frame, or
+  the layer that holds one realm slot per app for all of that app's panel tabs;
+  `data-shown` is `false` on the layer while no app tab is on screen.
+- `.hs-panel-view-slot` — one tab's body in the right panel; `data-shown` is `false`
+  while another tab is on screen.
+- `.hs-panel-start-heading` — the launcher's heading over the panels of the plugins
+  attached to the window's app ("From other apps").
+- `.hs-panel-unavailable` — the sentence a tab shows when its app's panel is no longer
+  offered in the window.
+- `.hs-tab-dot` — the mark on a panel tab an agent drives.
+- `.hs-panel-favicon` — a browser tab's page icon in the tab strip.
 - `.hs-settings-plate` — the 52px plate beside an app's name on its settings page.
 - `.hs-connector-unattached` — the words on a connector's row while no app has it attached.
 - `.hs-skill-text` — a skill's own text on its settings page.

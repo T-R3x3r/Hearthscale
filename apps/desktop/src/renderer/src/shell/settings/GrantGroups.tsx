@@ -141,8 +141,6 @@ export function grantWords(
         machine: false,
         right: 'May start conversations there',
       };
-    case 'panel.place':
-      return { subject: grant.subject, machine: true, right: 'May show its panel there' };
     case 'reader':
       return {
         subject: `${grant.subject} files`,

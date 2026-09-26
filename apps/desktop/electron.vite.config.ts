@@ -24,8 +24,8 @@ function inlinePerPreload(): Plugin {
 
 /**
  * Main and preload bundle the workspace packages (they ship TypeScript
- * source, which plain Node cannot load). Electron and the native keychain
- * stay external: the keychain carries a binary the bundler cannot inline.
+ * source, which plain Node cannot load). Electron, the native keychain and
+ * koffi stay external: the last two carry binaries the bundler cannot inline.
  * The preloads are CommonJS: the realm's and the view host's run under
  * the Chromium sandbox, which loads no ES module preload.
  *
@@ -36,7 +36,7 @@ export default defineConfig({
   main: {
     build: {
       rollupOptions: {
-        external: ['@napi-rs/keyring'],
+        external: ['@napi-rs/keyring', 'koffi'],
       },
     },
   },

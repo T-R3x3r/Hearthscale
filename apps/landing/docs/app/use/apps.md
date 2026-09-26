@@ -5,7 +5,7 @@ description: Choose the tools, permissions and panels each app can use.
 
 An app is a workspace for a particular kind of work. It can provide an assistant, a main view, panels, tools or a combination of these. Ash is an app; an app from the Marketplace may draw a page of its own instead of a conversation.
 
-A plugin offers tools, views or skills that other apps' assistants find and use. It has no conversation list or main view of its own, and it shows under **Apps** in Settings.
+A plugin offers tools, views, skills or panels to other apps. It has no conversation list or main view of its own, and it shows under **Plugins** in Settings.
 
 ## Enable an app {#enable}
 
@@ -21,9 +21,11 @@ If the app needs a model, Hearthscale checks its model requirements. Connect a s
 
 ## Configure it
 
-The app's settings are where you manage its model choice, permission level, connectors and panel placements. The sections available depend on what the app provides.
+The app's settings are where you manage its model choice, permission level, connectors and plugins. The sections available depend on what the app provides.
 
 Attach only the connectors relevant to that app's work. You can switch an attached connector off in a conversation without removing it from the computer.
+
+A plugin is attached to every app with an assistant when you enable it. To keep a plugin away from one app, switch it off under **Plugins** on that app's settings page: its tools leave that app's assistant and its panels leave that app's panel launcher.
 
 ## Disable an app
 

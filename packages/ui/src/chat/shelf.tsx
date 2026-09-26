@@ -18,7 +18,7 @@ import {
 } from '../shell-icons.js';
 import { useAssetUrl } from './Media.js';
 import { useChat } from './source.js';
-import { baseName } from './tool-words.js';
+import { baseName, sizeWords } from './tool-words.js';
 
 /** A file of the next message that is part of the conversation. */
 export type AttachedPart = Extract<UserPart, { kind: 'asset' | 'file' }>;
@@ -69,13 +69,6 @@ export function selectionBlock(item: Extract<ShelfItem, { kind: 'selection' }>):
 }
 
 const lines = (text: string) => text.split('\n').length;
-
-const sizeWords = (bytes: number) =>
-  bytes < 1024
-    ? `${bytes} B`
-    : bytes < 1024 * 1024
-      ? `${Math.round(bytes / 1024)} KB`
-      : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 const isPicture = (item: ShelfItem) =>
   (item.kind === 'part' &&
@@ -154,7 +147,14 @@ export function Shelf({
   const chips = items.filter(
     (i) => i.kind === 'folder' || i.kind === 'comment' || i.kind === 'selection',
   );
-  if (!items.length && !folders.length && !refused.length) return null;
+  // A file granted for an attachment on the shelf shows as that card alone.
+  const reach = folders.filter(
+    (root) =>
+      !files.some(
+        (f) => f.kind === 'part' && f.part.kind === 'file' && f.part.root === root.handle,
+      ),
+  );
+  if (!items.length && !reach.length && !refused.length) return null;
   return (
     <div className="hs-composer-shelf">
       {pictures.length > 0 && (
@@ -183,9 +183,9 @@ export function Shelf({
           </div>
         );
       })}
-      {(chips.length > 0 || folders.length > 0) && (
+      {(chips.length > 0 || reach.length > 0) && (
         <div className="hs-shelf-chips">
-          {folders.map((root) => (
+          {reach.map((root) => (
             <span key={root.handle} className="hs-shelf-chip" data-kind="folder" title={root.path}>
               {root.kind === 'folder' ? <FolderGlyph size={12} /> : <DocGlyph size={12} />}
               {baseName(root.path)}

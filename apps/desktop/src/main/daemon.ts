@@ -455,6 +455,19 @@ export class Daemon {
     });
   }
 
+  /** One file's bytes for the panel's preview, read with the window's
+   *  attachment for the window's app. */
+  async fileResponse(path: string, app: string, range: string | null): Promise<Response> {
+    const held = [...this.windows.values()].find((h) => h.attachment);
+    if (this.state.kind !== 'running' || !held?.attachment) {
+      return new Response(null, { status: 503 });
+    }
+    const query = new URLSearchParams({ path, app });
+    return fetch(`${this.state.url}/fs/raw?${query}`, {
+      headers: { authorization: `Bearer ${held.attachment.token}`, ...(range && { range }) },
+    });
+  }
+
   private async request(sender: WebContents, method: string, path: string, body?: unknown) {
     let res: Response;
     try {

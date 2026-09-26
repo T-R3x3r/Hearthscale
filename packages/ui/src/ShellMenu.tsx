@@ -389,3 +389,41 @@ export function Tip({
     </span>
   );
 }
+
+/** A tip floated over the shell from its mark: under it and from its left
+ *  edge where there is room, or beside it on its right, else on the other
+ *  side, and never cut by the box the mark sits in. @category Overlays */
+export function FloatingTip({
+  anchor,
+  text,
+  placement = 'bottom-start',
+}: {
+  anchor: HTMLElement;
+  text: string;
+  placement?: 'bottom-start' | 'right';
+}) {
+  const floating = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
+  useLayoutEffect(() => {
+    let live = true;
+    const update = () => {
+      void computePosition(anchor, floating.current!, {
+        placement,
+        middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
+      }).then(({ x, y }) => {
+        if (live) setPos({ left: x, top: y, visibility: 'visible' });
+      });
+    };
+    const cleanup = autoUpdate(anchor, floating.current!, update);
+    return () => {
+      live = false;
+      cleanup();
+    };
+  }, [anchor, placement]);
+  return createPortal(
+    <div ref={floating} className="hs-menu-position hs-floating-tip" style={pos}>
+      <Tip title={text} />
+    </div>,
+    popupRoot(anchor),
+  );
+}

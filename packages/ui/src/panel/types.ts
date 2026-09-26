@@ -21,6 +21,9 @@ import type { ViewTarget } from '../view/ViewFrame.js';
  *  view a tool result renders through, placed in the sidebar. */
 export type PanelKind = 'browser' | 'files' | 'diff' | 'terminal' | 'app' | 'view';
 
+/** The panels the platform draws itself, which an app declares to have. */
+export type CorePanel = 'browser' | 'files' | 'diff' | 'terminal';
+
 /** What a browser tab's element offers the host: the page an agent's
  *  commands run against. */
 export interface DrivableWebview extends HTMLElement {
@@ -39,6 +42,8 @@ export interface AppPanel {
   title: string;
   /** A many-instance panel opens once per key. */
   instances: 'one' | 'many';
+  /** Offered by a plugin attached to the window's app, not by the app. */
+  plugin: boolean;
 }
 
 /** What a diff tab reads: a repository the person granted, one of the
@@ -64,6 +69,9 @@ export interface PanelTab {
   driven?: boolean;
   /** The file a files tab has open, which is what names it. */
   path?: string;
+  /** The folder a files tab lists, where it opens again; its face marks
+   *  the tab while no file is open. */
+  folder?: string;
   /** The repository and the scope a diff tab reads its patch from. */
   source?: DiffSource;
   /** The folder a terminal tab's shell started in, written on the first
@@ -85,6 +93,10 @@ export interface PanelState {
   active: string | null;
 }
 
+/** A change to the panel: the fields to set, or a function of the panel
+ *  as it stands when the change applies, which answers them. */
+export type PanelChange = Partial<PanelState> | ((state: PanelState) => Partial<PanelState>);
+
 export const PANEL_DEFAULT: PanelState = {
   open: false,
   w: 60,
@@ -94,6 +106,25 @@ export const PANEL_DEFAULT: PanelState = {
 };
 
 export const newTabId = () => crypto.randomUUID().slice(0, 8);
+
+/** The open tab an app panel's opening focuses: the one tab of a
+ *  one-instance panel, or the tab of a many-instance panel with the same
+ *  key. Undefined when the opening makes a new tab, as a many-instance
+ *  panel opened with no key always does. */
+export function instanceTab(
+  tabs: PanelTab[],
+  panel: Pick<AppPanel, 'app' | 'id' | 'instances'>,
+  key: string | undefined,
+): PanelTab | undefined {
+  if (panel.instances === 'many' && key === undefined) return undefined;
+  return tabs.find(
+    (t) =>
+      t.kind === 'app' &&
+      t.app?.app === panel.app &&
+      t.app.panel === panel.id &&
+      (panel.instances === 'one' || t.app.key === key),
+  );
+}
 
 /** A refusal the platform answered, as the source raises it. */
 export interface PanelRefusal {
@@ -106,15 +137,19 @@ export interface PanelRefusal {
 export interface PanelSource {
   /** The person's home folder, where a tab with no folder starts. */
   home: string;
+  /** The core panels the window's app declares, in the launcher's order. */
+  corePanels: CorePanel[];
   /** A key that changes when the theme's tokens do; the terminal reads
    *  its palette again on it. */
   paint: string;
-  fsList(path?: string): Promise<FsListing>;
+  fsList(path: string): Promise<FsListing>;
   /** Throws a `PanelRefusal` when the platform refused; a card is then
    *  open and a retry after `grant.changed` or `ask.changed` succeeds. */
   fsRead(path: string): Promise<FsRead>;
-  /** The granted folders `git` answers for, each at its own top level. */
-  repos(): Promise<VcsRepo[]>;
+  /** The granted folders `git` answers for, each at its own top level:
+   *  one list the host keeps, read again after a grant changes or when
+   *  `again` is set. */
+  repos(again: boolean): Promise<VcsRepo[]>;
   refs(root: string): Promise<VcsRefs>;
   diff(query: VcsDiffQuery): Promise<VcsDiff>;
   terminalOpen(body: {
@@ -133,20 +168,43 @@ export interface PanelSource {
   terminalWrite(id: string, data: string): Promise<void>;
   terminalResize(id: string, cols: number, rows: number): Promise<void>;
   terminalClose(id: string): Promise<void>;
+  /** The keys that copy from a terminal and paste into it on this
+   *  platform, as the person reads them. */
+  terminalKeys: { copy: string; paste: string };
+  /** The system's icon of a file or a folder as a picture address; null
+   *  when the system draws none. */
+  fileIcon(path: string, isDir: boolean): Promise<string | null>;
+  /** The partition a file preview's guest runs on. */
+  previewPartition: string;
+  /** The address a preview guest loads for one file; every other file
+   *  stays out of the preview's reach. Null when the host cannot show it. */
+  previewAddress(path: string): Promise<string | null>;
+  /** The name of the app the system opens a file with; null for none. */
+  defaultApp(path: string): Promise<string | null>;
   /** Opens a path with the OS. */
   openPath(path: string): void;
   openExternal(url: string): void;
   /** A browser tab's element came up or went, under the tab's id; the
    *  host's executor runs an agent's commands against it. */
   registerWebview(tab: string, element: DrivableWebview | null): void;
+  /** The key combination a command is bound to, as the person reads it;
+   *  undefined when nothing is bound. */
+  shortcut(command: string): string | undefined;
+  /** A back or forward press the host saw over a guest page, which the
+   *  page itself swallowed. Returns the way to stop listening. */
+  onStep(listener: (step: 'back' | 'forward') => void): () => void;
   /** Every event the host receives, for the retries a card's answer allows. */
   events(listener: (event: PlatformEvent) => void): () => void;
   /** The panels the apps of this window offer to the launcher. */
   appPanels: AppPanel[];
-  /** An app's own icon, for its panels in the launcher and their tabs. */
+  /** An app's own icon, for its views' tabs. */
   appMark(app: string, size: number): ReactNode;
-  /** Draws an app tab: the host places the app's realm in it. */
-  renderApp(tab: PanelTab): ReactNode;
+  /** A panel's own icon, else its app's, for the launcher and the tab. */
+  panelMark(panel: { app: string; id: string }, size: number): ReactNode;
+  /** Draws an app's realm, which serves every tab of the app's panels:
+   *  the panel keeps one per app in one place and hands it the panel and
+   *  key of the tab to draw, and whether that tab is on screen. */
+  renderApp(target: NonNullable<PanelTab['app']>, shown: boolean): ReactNode;
   /** Draws a view tab: the host frames the view in the panel. */
   renderView(tab: PanelTab): ReactNode;
 }

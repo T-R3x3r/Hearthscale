@@ -243,7 +243,7 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): void {
           ],
         });
       }
-      if (op === 'show' && !binding.headless) {
+      if ((op === 'show' || op === 'open' || op === 'navigate') && !binding.headless) {
         b().patchPanel(sessionId, { open: true, active: binding.tabId });
       }
 
