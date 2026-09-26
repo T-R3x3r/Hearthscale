@@ -46,6 +46,9 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-subagents`, `hs-subagent`                        | the strip of delegated children under the toolbar, one chip each                                     |
 | `hs-chat-chips`, `hs-suggestion`                     | the chips over the composer; an agent's proposal of a store entry                                    |
 | `hs-view-frame`, `hs-view-iframe`, `hs-view-failure` | a hosted view under a tool row or in a panel; its sandboxed frame                                    |
+| `hs-view-slot`                                       | the box a realm's chat keeps for a view the shell draws over it                                      |
+| `hs-view-sheet`, `hs-view-sheet-bar`                 | a view over the inner window, and the bar naming it                                                  |
+| `hs-view-sheet-title`, `hs-view-sheet-body`          | the full-screen view's title and the box its frame fills                                             |
 | `hs-realm-chat`                                      | the element an app's page mounted the standard chat into                                             |
 | `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`         | the panel browser's address field and its parts                                                      |
 | `hs-scroll`                                          | a scroll container with the shell's scrollbar                                                        |
@@ -232,7 +235,11 @@ wide and wraps beneath the title and repository subtitle in narrower panes.
   `badge` or the noninteractive `icon` at the right of a menu row.
 - `.hs-model-execution` — elapsed time and determinate/indeterminate progress.
 - `.hs-server-log` — selectable bounded technical event viewer.
-- `.hs-realm-slot` — the box an app's realm is placed over; fills its slot.
+- `.hs-realm-slot` — where an app's realm draws; fills its slot. `data-shown`
+  is `false` while a kept page is out of sight.
+- `.hs-realm-guest` — the realm page's guest inside the slot.
+- `.hs-realm-views`, `.hs-realm-view` — the layer over the page that holds the
+  views of its chat, and one view's guest cut to the part on screen.
 - `.hs-panel-app` — an app's own panel inside the right panel; holds a realm slot.
 - `.hs-settings-plate` — the 52px plate beside an app's name on its settings page.
 

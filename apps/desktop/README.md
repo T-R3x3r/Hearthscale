@@ -62,17 +62,29 @@ installer to `%LOCALAPPDATA%\hearthscale-package`.
 ## Realms
 
 An app whose `contributes.main.kind` is `own`, and an app's own panel, draw
-in a realm: a shell-owned `WebContentsView` on the app's storage partition
-(`src/main/realms.ts`), under the Chromium sandbox, loading the daemon's
-`/realm/<id>` document with `src/preload/realm.ts` as its only bridge. The
-shell renderer draws an empty `RealmSlot` where the realm belongs and tells
-main its bounds and whether a card covers it; main places the view, clips
-it to the slot, and hides it under a card, which is also what takes its
-input away. A guest's calls go through the same IPC channels as the
-window's, attributed by its `webContents`; main holds a realm token minted
-for it on the window's attachment (`POST /tokens`) and the guest never sees
-it. The realm's appearance is the shell's, resolved in main and sent as
-sheets and values.
+in a realm: a `<webview>` guest the shell renderer draws in its layout
+(`src/renderer/src/shell/RealmSlot.tsx`), on the app's storage partition
+`persist:app-<id>`, under the Chromium sandbox, loading the daemon's
+`/realm/<id>` document with `src/preload/realm.ts` as its only bridge. It
+takes part in the page's stacking and clipping, so menus, tooltips and
+cards draw over it. Main's `will-attach-webview` sets every guest's
+preferences itself and admits three kinds, told by partition and address:
+a realm, a view host (partition `hs-view-host`, the view-host preload) and
+a browser tab (the default session, no preload); it refuses every other
+request. `did-attach-webview` registers a realm guest with the daemon
+(`src/main/realms.ts`): its calls go through the same IPC channels as the
+window's, attributed by its `webContents`, on a realm token minted for it
+on the window's attachment (`POST /tokens`) that the guest never sees.
+
+The renderer and the page talk directly (`webview.send`,
+`ipcRenderer.sendToHost`): the shell sends the appearance it wears, the
+slot to draw with the selected session, and what hosted views ask of the
+page's chat; the page sends the session its chat shows and the boxes it
+keeps for views. The shell draws each view over its box in a view-host
+guest, cut to the slot, and binds it to its view through main
+(`src/main/view-hosts.ts`), which checks every call of the host page
+against that view. A main-slot realm stays mounted, unseen, while another
+app is selected.
 
 ## Rules
 
@@ -103,9 +115,10 @@ sheets and values.
 - The preloads are CommonJS (`out/preload/*.cjs`): the realm's runs under
   the Chromium sandbox, which loads no ES module preload, and both are built
   by one config.
-- A realm slot that unmounts and mounts again inside one frame drops and
-  places its view again; a token minted for the dropped guest is left to
-  the attachment it was minted on, which ends it.
+- A `<webview>` loads again when React moves it to another parent; each
+  realm and view-host guest keeps one place in the tree. A token minted for
+  a guest that went is left to the attachment it was minted on, which ends
+  it.
 - The owned Server's stdin must stay piped to the desktop. Closing that pipe
   on Quit, or losing it when the desktop crashes, stops the hidden Server.
   Ignoring stdin lets a hidden Server outlive its owner without a tray.

@@ -1,51 +1,44 @@
 /**
  * The view host's one bridge, served to the design system's view-host
- * page over a realm under the Chromium sandbox: the view it frames and
- * where it sits, the platform's view routes on the window's attachment
- * through the main process, the realm's composer for the text a view
- * drafts, and the part of the box that is on screen.
+ * page in a `<webview>` guest over a realm, under the Chromium sandbox:
+ * the view it was bound to, the platform's view routes on the window's
+ * attachment through the main process, and the shell that draws the
+ * guest, which sends the appearance and hears the height the view takes,
+ * the text it drafts and the placements it asks for.
  */
 import { contextBridge, ipcRenderer } from 'electron';
 import type { Content, RealmAppearance } from '@hearthscale/contract';
 import type { ViewMode, ViewTarget } from '@hearthscale/ui';
 import { wearAppearance } from './appearance.ts';
 
-/** The part of the box on screen, in the page's pixels. */
-interface ViewClip {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
-const info = ipcRenderer.sendSync('hs:view:info') as {
+interface Setup {
   target: ViewTarget;
   mode: ViewMode;
-  theme: 'light' | 'dark';
   origin: string;
   proxyUrl: string;
-  appearance: RealmAppearance;
-  clip: ViewClip;
-} | null;
-if (!info) throw new Error('this document is not a view host');
-wearAppearance(info.appearance, '#root');
+}
 
-let clip = info.clip;
-const clipHooks = new Set<(clip: ViewClip) => void>();
-ipcRenderer.on('hs:view:clip', (_event, next: ViewClip) => {
-  clip = next;
-  for (const fn of clipHooks) fn(next);
+const setup = new Promise<Setup>((resolve) => {
+  ipcRenderer.once('hs:view:setup', (_event, bound: Setup) => resolve(bound));
+});
+
+let appearance: RealmAppearance | null = null;
+const appearanceHooks = new Set<(appearance: RealmAppearance) => void>();
+wearAppearance('hs:view:appearance', '#root', (next) => {
+  appearance = next;
+  for (const fn of appearanceHooks) fn(next);
 });
 
 contextBridge.exposeInMainWorld('hearthscale', {
-  target: info.target,
-  mode: info.mode,
-  theme: info.theme,
-  origin: info.origin,
-  proxyUrl: info.proxyUrl,
+  setup: (): Promise<Setup> => setup,
+  onAppearance: (fn: (appearance: RealmAppearance) => void): (() => void) => {
+    appearanceHooks.add(fn);
+    if (appearance) fn(appearance);
+    return () => appearanceHooks.delete(fn);
+  },
   resource: (app: string, view: string): Promise<string> =>
     ipcRenderer.invoke('hs:view:resource', app, view),
-  instance: (target: ViewTarget): Promise<{ instance: string; sizes: ViewMode[] }> =>
+  instance: (target: ViewTarget): Promise<{ instance: string; sizes: ViewMode[]; title: string }> =>
     ipcRenderer.invoke('hs:view:instance', target),
   call: (
     instance: string,
@@ -56,14 +49,11 @@ contextBridge.exposeInMainWorld('hearthscale', {
     ipcRenderer.invoke('hs:view:call', instance, name, input, activation),
   asset: (instance: string, id: string): Promise<{ mediaType: string; blob: string }> =>
     ipcRenderer.invoke('hs:view:asset', instance, id),
-  message: (text: string): Promise<void> => ipcRenderer.invoke('hs:view:message', text),
   openLink: (url: string): Promise<void> => ipcRenderer.invoke('hs:view:open-link', url),
-  displayMode: (mode: ViewMode): Promise<ViewMode> =>
-    ipcRenderer.invoke('hs:view:display-mode', mode),
-  size: (height: number): void => ipcRenderer.send('hs:view:size', height),
-  onClip: (fn: (clip: ViewClip) => void): (() => void) => {
-    clipHooks.add(fn);
-    fn(clip);
-    return () => clipHooks.delete(fn);
-  },
+  message: (text: string): void => ipcRenderer.sendToHost('hs:view:message', text),
+  open: (mode: ViewMode): void => ipcRenderer.sendToHost('hs:view:open', mode),
+  size: (height: number): void => ipcRenderer.sendToHost('hs:view:size', height),
 });
+
+// The shell answers with the appearance and binds the guest to its view.
+ipcRenderer.sendToHost('hs:view:hello');

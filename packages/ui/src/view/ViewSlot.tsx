@@ -1,16 +1,16 @@
 /**
  * The box a chat keeps for a view when the chat's own document cannot
  * frame it: a transcript inside an app's realm, where the trusted host is
- * a native view the shell owns and lays over the box. The box reports
- * where it lies whenever that changes and takes the height the hosted
- * view asks for, so the transcript flows around it like a framed view.
+ * a guest the shell draws over the box. The box reports where it lies
+ * whenever that changes and takes the height the hosted view asks for, so
+ * the transcript flows around it like a framed view.
  * @category Chat
  */
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import type { ViewMode, ViewTarget } from './ViewFrame.js';
+import type { ViewTarget } from './ViewFrame.js';
 
 /** The rectangles a chat lays over its transcript, such as its composer:
- *  a native host drawn over a box must not paint over them. */
+ *  a host drawn over a box must not paint over them. */
 export const ViewCovers = createContext<() => DOMRect[]>(() => []);
 
 /** A rectangle in the page's own pixels. */
@@ -29,11 +29,11 @@ export interface ViewPlacement {
   visible: ViewBounds | null;
 }
 
-/** The native host of the views a chat places: it lays one view over each
- *  box and tells the box the height that view asks for. */
+/** The host of the views a chat places: it draws one view over each box
+ *  and tells the box the height that view asks for. */
 export interface ViewSlotHost {
   /** The box for one result lies here; null while it is off the page. */
-  place(target: ViewTarget, mode: ViewMode, placement: ViewPlacement | null): void;
+  place(target: ViewTarget, placement: ViewPlacement | null): void;
   /** The box is gone; the view over it goes with it. */
   drop(target: ViewTarget): void;
   /** The height a hosted view asks for, by the call whose result it renders. */
@@ -92,38 +92,38 @@ export function ViewSlot({ target, host }: { target: ViewTarget; host: ViewSlotH
     [host, target.call],
   );
 
+  // The box moves when it or anything around it changes size, when the
+  // window resizes and when anything scrolls; each move is reported once.
   useEffect(() => {
     const box = ref.current;
     if (!box) return;
+    let last = '';
     const place = () => {
       const rect = box.getBoundingClientRect();
       const shown = rect.width > 0 && rect.height > 0 && box.offsetParent !== null;
-      host.place(
-        latest.current.target,
-        'inline',
-        shown
-          ? {
-              bounds: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
-              visible: visiblePart(box, rect, latest.current.covers()),
-            }
-          : null,
-      );
+      const placement = shown
+        ? {
+            bounds: { x: rect.left, y: rect.top, width: rect.width, height: rect.height },
+            visible: visiblePart(box, rect, latest.current.covers()),
+          }
+        : null;
+      const said = JSON.stringify(placement);
+      if (said === last) return;
+      last = said;
+      host.place(latest.current.target, placement);
     };
     place();
     const sizes = new ResizeObserver(place);
-    sizes.observe(box);
-    sizes.observe(document.documentElement);
+    for (let node: HTMLElement | null = box; node; node = node.parentElement) sizes.observe(node);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
-    const timer = setInterval(place, 500);
     return () => {
       sizes.disconnect();
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
-      clearInterval(timer);
       host.drop(latest.current.target);
     };
   }, [host, target.session, target.call]);
 
-  return <div ref={ref} className="hs-view-frame" data-mode="inline" style={{ height }} />;
+  return <div ref={ref} className="hs-view-slot" style={{ height }} />;
 }

@@ -324,10 +324,9 @@ export class Daemon {
     guest.token = await this.mintRealm(guest);
   }
 
-  dropGuest(contents: WebContents): void {
-    this.guests.delete(contents.id);
-  }
-
+  /** Mints a guest's token once, however many of its calls wait for it.
+   *  A window whose attachment the daemon no longer holds registers again
+   *  first. */
   private mintRealm(guest: HeldGuest): Promise<string> {
     if (!guest.minting) {
       guest.minting = (async () => {
@@ -335,8 +334,13 @@ export class Daemon {
         if (this.state.kind !== 'running' || !owner?.attachment) {
           throw new Error('the window holds no attachment to mint a realm token on');
         }
-        const client = connect({ url: this.state.url, token: owner.attachment.token });
-        const token = await client.tokens.realm(guest.app, String(guest.contents.id));
+        const url = this.state.url;
+        const mint = (attachment: string) =>
+          connect({ url, token: attachment }).tokens.realm(guest.app, String(guest.contents.id));
+        const token = await mint(owner.attachment.token).catch(async (e: unknown) => {
+          if (!(e instanceof ClientError) || e.status !== 401) throw e;
+          return mint((await this.reregister(owner, url)).token);
+        });
         guest.token = token;
         return token;
       })().finally(() => {
@@ -369,7 +373,13 @@ export class Daemon {
   ): Promise<Response> {
     const held = this.windows.get(sender.id);
     const guest = this.guests.get(sender.id);
-    const token = held?.attachment?.token ?? guest?.token ?? null;
+    // A guest with no token yet has one minted, or waits for the minting
+    // already under way.
+    const token = held
+      ? (held.attachment?.token ?? null)
+      : guest
+        ? (guest.token ?? (await this.mintRealm(guest).catch(() => null)))
+        : null;
     if (this.state.kind !== 'running' || token === null) {
       throw new ClientError(
         'unavailable',

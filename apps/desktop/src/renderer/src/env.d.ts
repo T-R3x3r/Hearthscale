@@ -19,8 +19,9 @@ type ThemeData = import('../../shared/theme.ts').ThemeData;
 type IconSetData = import('../../shared/interface.ts').IconSetData;
 type FontSetData = import('../../shared/interface.ts').FontSetData;
 
-/** A tool result a hosted view renders. */
+/** A tool result a hosted view renders, and where a view sits. */
 type ViewTarget = import('@hearthscale/ui').ViewTarget;
+type ViewMode = import('@hearthscale/ui').ViewMode;
 
 /** Exposed by the preload script; the renderer's only Electron-provided
  *  facts. Everything else arrives over the session API through the
@@ -73,15 +74,6 @@ interface Window {
     openExternal(url: string): Promise<void>;
     home: string;
     realm: {
-      place(placement: {
-        key: string;
-        app: string;
-        slot: { kind: 'main' | 'panel'; id?: string; key?: string };
-        bounds: { x: number; y: number; width: number; height: number } | null;
-        visible: boolean;
-      }): void;
-      drop(key: string): void;
-      dropApp(id: string): void;
       catalogue(entries: { id: string; name: string; version: string }[]): void;
       onPanel(
         fn: (request: {
@@ -94,7 +86,7 @@ interface Window {
       ): () => void;
     };
     views: {
-      onOpenPanel(fn: (target: ViewTarget) => void): () => void;
+      bind(guest: number, target: ViewTarget, mode: ViewMode): void;
     };
     notify(notice: Notice): void;
     onOpenSession(fn: (session: string) => void): () => void;

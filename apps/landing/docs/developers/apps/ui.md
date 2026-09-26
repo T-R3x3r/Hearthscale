@@ -3,7 +3,7 @@ title: Build a page
 description: Draw the app's own main view and panels in its realm, with the standard chat inside them.
 ---
 
-Use the `chat` main view when the app is mainly a conversation: Hearthscale draws it. Give the app a page of its own for an `own` main view or a panel. The page runs in the app's realm: a window Hearthscale owns, loading your `ui.js` with the design system's stylesheet and a client as its only bridge.
+Use the `chat` main view when the app is mainly a conversation: Hearthscale draws it. Give the app a page of its own for an `own` main view or a panel. The page runs in the app's realm: a frame inside the Hearthscale window, with storage of its own, loading your `ui.js` with the design system's stylesheet and a client as its only bridge. Hearthscale's menus, tooltips and approval cards draw over it.
 
 ## Declare what the page draws
 
@@ -31,7 +31,9 @@ export default function activate(client) {
 }
 ```
 
-The renderer receives the element to draw into and the slot, `{ kind: 'main' | 'panel', id?, key? }`, and returns a function that undoes it. Stop listeners and unmount React there, so reopening a panel does not multiply subscriptions. `client.slot(listener)` hears the slot as it stands and each time the shell restates it.
+The renderer receives the element to draw into and the slot, `{ kind: 'main' | 'panel', id?, key?, session? }`, and returns a function that undoes it. Stop listeners and unmount React there, so reopening a panel does not multiply subscriptions. `client.slot(listener)` hears the slot as it stands and each time the shell restates it; on the main view, `session` is the conversation of your app the person picked in the sidebar, or `null` for none.
+
+The main view stays loaded while the person looks at another app, and shows again as they left it.
 
 A panel with `instances: "many"` opens one tab per key:
 
@@ -61,9 +63,13 @@ export default function activate(client) {
 
 `client.chat(element, options)` fills the element with the chat and answers `{ open(session), dispose() }`: open a conversation by id, or `null` for the opening screen. The chat runs this app's conversations, on its agent, with its views rendered inline; the approval cards stay the shell's, drawn above the realm. `client.composer.draft(listener)` hears text a hosted view drafts into the composer.
 
+The chat and the sidebar show the same conversation. A conversation the person picks in the sidebar opens in every chat your page has mounted, and the conversation your chat opens, by `open` or by its first message, is selected in the sidebar and named in the window's header. `onSession` hears each change either way. A conversation of another app is never selected from your page.
+
+The chat stays usable down to 360 pixels wide. When the panel beside it narrows your page, switch your own layout with a width media query in `ui.css`, for example by moving a side column under the chat.
+
 ## Draw with the design system
 
-The realm already carries Hearthscale's stylesheet, theme and colourway, so light and dark mode, fonts and sizes reach your page. Use the `hs-*` classes of `@hearthscale/ui` rather than styling controls yourself; the class names are listed in `packages/ui/CLASSES.md` of your checkout. A page written in React imports the package's components and bundles them with `hearthscale dev`.
+The realm already carries Hearthscale's stylesheet, theme and colourway, so light and dark mode, fonts and sizes reach your page, and follow each change the person makes. Use the `hs-*` classes of `@hearthscale/ui` rather than styling controls yourself; the class names are listed in `packages/ui/CLASSES.md` of your checkout. A page written in React imports the package's components and bundles them with `hearthscale dev`.
 
 For a TypeScript page, save `ui.tsx` beside `app.json` and add the packages beside it:
 

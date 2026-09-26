@@ -7,7 +7,11 @@
  * under the themes folder arrives from the main process and is re-read the
  * same way; a folder that has gone clears the preference that named it.
  */
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
+import type { RealmAppearance } from '@hearthscale/contract';
+import { useScheme } from '@hearthscale/ui';
+import { fontFaces } from '../../shared/font-faces.ts';
+import { GLASS } from '../../shared/palette.ts';
 
 type Prefs = Window['hearthscale']['appearance'];
 type Worn = ReturnType<Window['hearthscale']['theme']>;
@@ -34,6 +38,27 @@ function subscribe(listener: () => void): () => void {
 
 export function useAppearance(): LiveAppearance {
   return useSyncExternalStore(subscribe, () => current);
+}
+
+/** What the shell's guest pages and views wear: the live appearance, for
+ *  the scheme in effect. */
+export function useGuestAppearance(): RealmAppearance {
+  const { prefs, theme, light, dark, font } = useAppearance();
+  const scheme = useScheme();
+  return useMemo(
+    () => ({
+      scheme,
+      theme: theme?.css ?? '',
+      colourway: (scheme === 'light' ? light : dark) ?? '',
+      fontFaces: font ? fontFaces(font) : '',
+      fontApp: font?.app ?? null,
+      fontMono: font?.mono ?? null,
+      glass: (prefs.glass - GLASS.default) / (GLASS.max - GLASS.default),
+      chatSize: prefs.chatSize,
+      zoom: prefs.uiSize / 100,
+    }),
+    [scheme, theme, light, dark, font, prefs.glass, prefs.chatSize, prefs.uiSize],
+  );
 }
 
 /** Applies a draft appearance in place and without writing anything, so a

@@ -1,8 +1,10 @@
 /**
  * The realm bridge: what an app's `ui.js` receives, served by the shell's
- * preload for the realm. Every method is a JSON message to the desktop's
- * main process, attributed by the guest's `webContents` id and forwarded
- * to the daemon with the realm token, which never enters the document.
+ * preload for the realm. A platform call is a JSON message to the
+ * desktop's main process, attributed by the guest's `webContents` id and
+ * forwarded to the daemon with the realm token, which never enters the
+ * document; the slot, the appearance and the session on screen pass
+ * between the page and the shell that draws it.
  */
 import type {
   CompletionDelta,
@@ -23,6 +25,9 @@ export interface RealmSlot {
   id?: string;
   /** The instance a many-instance panel was opened with. */
   key?: string;
+  /** On the main slot: the app's session the shell has selected, or null
+   *  for none. */
+  session?: string | null;
 }
 
 /** Draws into the slot's element and answers how to undo it. The

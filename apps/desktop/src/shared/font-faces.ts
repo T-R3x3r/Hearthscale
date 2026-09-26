@@ -1,7 +1,7 @@
 import type { FontSetData } from './interface.ts';
 
 /** The `@font-face` rules a font set's files need, for the shell's own
- *  document. */
+ *  document and every page it dresses. */
 export function fontFaces(font: FontSetData): string {
   return font.faces
     .map(

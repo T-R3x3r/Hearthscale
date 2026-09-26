@@ -320,13 +320,14 @@ export interface Client {
     /** The view's document, for the host that frames it. */
     resource(app: string, view: string): Promise<string>;
     /** Registers a view this window hosts for one tool result of one
-     *  session; the answer is the instance the window names it by. */
+     *  session; the answer is the instance the window names it by, the
+     *  placements the view declares and its title. */
     instance(body: {
       app: string;
       view: string;
       session: string;
       call: string;
-    }): Promise<{ instance: string; sizes: ViewSize[] }>;
+    }): Promise<{ instance: string; sizes: ViewSize[]; title: string }>;
     /** One of the view's app's offered tools, for a hosted instance;
      *  `activation` is set when a click inside the view started it, with
      *  the label of the control the view reported. */

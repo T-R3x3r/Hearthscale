@@ -28,14 +28,17 @@ A tool result that names a view renders through the MCP Apps SDK
 (`@modelcontextprotocol/ext-apps`, pinned). `ViewFrame` is the trusted
 host: a sandboxed proxy iframe (`src/view/sandbox.html`, served by the
 desktop on an origin of its own) around the view's document, with the
-host's answers coming from a `ViewSource`. A chat whose own document
-cannot frame a view, one inside a realm, draws a `ViewSlot` instead: a box
-that reports where it lies and what part of it is on screen, so a native
-host outside the document lays the view over it; `ViewCovers` names what
-the chat lays over its transcript, which such a host must not paint over.
-`src/view/host.tsx` is that native host's page, bundled to
-`dist/view-host/host.js` beside `host.html` and the proxy, loaded by the
-desktop over a realm.
+host's answers coming from a `ViewSource`. The view's document wears the
+host's appearance from its first paint (the daemon leaves a marker in its
+head that `ViewFrame` fills) and follows it through the host context. A
+chat whose own document cannot frame a view, one inside a realm, draws a
+`ViewSlot` instead: a box that reports where it lies and what part of it is
+on screen, so a host outside the document draws the view over it;
+`ViewCovers` names what the chat lays over its transcript, which such a
+host must not paint over. `src/view/host.tsx` is that host's page, bundled
+to `dist/view-host/host.js` beside `host.html` and the proxy, loaded by the
+desktop in a guest over a realm. `ViewSheet` shows a view over the inner
+window.
 
 ## Sign-in surfaces
 

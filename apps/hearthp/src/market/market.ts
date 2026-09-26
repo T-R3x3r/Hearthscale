@@ -85,6 +85,8 @@ export class Market {
   private readonly file: string;
   private cache: MarketCache = { entries: [], etag: null, fetchedAt: null, installed: [] };
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** The last write of the cache, finished or not. */
+  private saving: Promise<void> = Promise.resolve();
   /** The ids being installed right now; a second call for one of them is
    *  refused rather than raced. */
   private readonly installing = new Set<string>();
@@ -567,8 +569,14 @@ export class Market {
     }
   }
 
-  private async save(): Promise<void> {
-    await atomicWrite(this.file, JSON.stringify(this.cache, null, 2));
+  /** Each write of the cache waits for the one before it: two renames onto
+   *  one file at once fail on Windows. */
+  private save(): Promise<void> {
+    const written = this.saving.then(() =>
+      atomicWrite(this.file, JSON.stringify(this.cache, null, 2)),
+    );
+    this.saving = written.catch(() => undefined);
+    return written;
   }
 }
 

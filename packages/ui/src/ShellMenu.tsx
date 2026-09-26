@@ -81,6 +81,8 @@ export function MenuSurface({
     (selected ?? choices?.[0])?.focus();
     focused.current = true;
   }, [keyboard, pos.visibility]);
+  // A press outside closes the menu; so does the focus leaving the
+  // document, as a press into an embedded page does.
   useEffect(() => {
     if (!keyboard) return;
     const outside = (event: PointerEvent) => {
@@ -92,7 +94,11 @@ export function MenuSurface({
         onDismiss();
     };
     document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
+    window.addEventListener('blur', onDismiss);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      window.removeEventListener('blur', onDismiss);
+    };
   }, [keyboard, anchor.element, onDismiss]);
   // A long list opens on the row that is selected, once the menu has its
   // place and so its height. The list alone scrolls; the page under the

@@ -35,9 +35,28 @@ export interface ViewRoutesOptions {
 
 const APP_ID = /^[a-z0-9][a-z0-9-]*$/;
 
+/** Where the host writes its look into a view's document before the first
+ *  paint; the script after it follows the host's changes of scheme and
+ *  look. */
+const APPEARANCE = `<!--hearthscale:appearance-->
+<script>addEventListener('message', (event) => {
+  const message = event.data;
+  if (event.source !== parent || !message || message.method !== 'ui/notifications/host-context-changed') return;
+  const context = message.params || {};
+  const root = document.documentElement;
+  if (context.theme === 'light' || context.theme === 'dark') {
+    root.dataset.theme = context.theme;
+    root.style.colorScheme = context.theme;
+  }
+  const look = context['hearthscale/appearance'];
+  const sheet = document.getElementById('hs-appearance');
+  if (typeof look === 'string' && sheet) sheet.textContent = look;
+});</script>`;
+
 /** The document a view's entry runs in: the design system's sheet and
- *  the SDK from this daemon, the entry inlined, and a policy that reaches
- *  this daemon for resources and nothing for connections. */
+ *  the SDK from this daemon, the host's look, the entry inlined, and a
+ *  policy that reaches this daemon for resources and nothing for
+ *  connections. */
 function resourceDocument(origin: string, title: string, entry: string): string {
   const importMap = JSON.stringify({
     imports: { '@modelcontextprotocol/ext-apps': `${origin}/ui/mcp-apps.js` },
@@ -56,6 +75,7 @@ function resourceDocument(origin: string, title: string, entry: string): string 
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <title>${title}</title>
 <link rel="stylesheet" href="${origin}/ui/ui.css">
+${APPEARANCE}
 <style>html,body{margin:0;background:transparent}</style>
 <script type="importmap">${importMap}</script>
 </head><body>
@@ -90,7 +110,8 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
   });
 
   /** A window hosts one view for one tool result: the instance the host
-   *  names on the view's behalf, and the placements the view declares. */
+   *  names on the view's behalf, the placements the view declares, and
+   *  its title. */
   app.post('/views/instances', scoped('surface'), async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       app?: unknown;
@@ -128,7 +149,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
       kind: 'view',
       app: body.app,
     });
-    return c.json({ instance: minted.instance, sizes: view.sizes }, 201);
+    return c.json({ instance: minted.instance, sizes: view.sizes, title: view.title }, 201);
   });
 
   /** The instance a window names, or a refusal for one it does not host. */

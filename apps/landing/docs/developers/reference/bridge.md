@@ -28,7 +28,7 @@ export default function activate(client: RealmClient) {
 | `client.chat(element, options?)`           | Mounts the standard chat into an element; answers `{ open(session), dispose() }`. Options: `session`, `greeting`, `onSession`. |
 | `client.composer.draft(listener)`          | Hears text a hosted view drafts into the chat's composer.                                                                      |
 
-A renderer is `(element, slot) => cleanup`. `slot` is `{ kind: 'main' | 'panel', id?, key? }`. The cleanup runs before the realm draws another surface.
+A renderer is `(element, slot) => cleanup`. `slot` is `{ kind: 'main' | 'panel', id?, key?, session? }`; on the main view, `session` is the app's conversation selected in the sidebar, or `null`, and it opens in every mounted chat. The cleanup runs before the realm draws another surface.
 
 ## Backend and data
 

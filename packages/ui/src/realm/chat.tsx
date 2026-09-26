@@ -2,8 +2,9 @@
  * The standard chat inside an app's realm: the transcript and composer of
  * this package, bundled on their own and served by the daemon to a realm
  * document, mounted into an element the app's page owns. The realm's
- * bridge feeds it, the shell lays the views its results carry over the
- * boxes it keeps for them, and the shell draws the cards above the realm.
+ * bridge feeds it and tells the shell the session it shows; the shell
+ * draws the views its results carry over the boxes it keeps for them, and
+ * the cards above the realm.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -17,6 +18,8 @@ export interface RealmChatHost {
   create(): Promise<string>;
   /** Text a hosted view drafts into the composer. */
   draft(fn: (text: string) => void): () => void;
+  /** The session the chat shows, each time that changes. */
+  opened(session: string | null): void;
 }
 
 const GREETING = 'What shall we do?';
@@ -62,8 +65,10 @@ export function mount(
   element.classList.add('hs-realm-chat');
   let session = options.session ?? null;
   const onSession = (next: string | null) => {
+    if (next === session) return;
     session = next;
     options.onSession?.(next);
+    host.opened(next);
     draw();
   };
   const draw = () =>
@@ -76,6 +81,7 @@ export function mount(
       />,
     );
   draw();
+  host.opened(session);
   return {
     open(next) {
       onSession(next);

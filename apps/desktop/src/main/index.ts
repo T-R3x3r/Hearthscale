@@ -24,13 +24,11 @@ import {
   shell,
   webContents,
 } from 'electron';
-import type { RealmAppearance } from '@hearthscale/contract';
-import { fontFaces } from '../shared/font-faces.ts';
 import type { Notice } from '../shared/notice.ts';
-import { BUILT_IN, GLASS, themeColor } from '../shared/palette.ts';
+import { BUILT_IN, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import { readTheme } from '../shared/theme.ts';
-import { readWornAppearance } from '../shared/worn-appearance.ts';
+import { VIEW_HOST_PARTITION, VIEW_HOST_URL } from '../shared/view-host.ts';
 import { Daemon } from './daemon.ts';
 import { Realms } from './realms.ts';
 import { ViewHosts } from './view-hosts.ts';
@@ -46,7 +44,7 @@ protocol.registerSchemesAsPrivileged([
   // The view host's sandbox proxy: a document on an origin of its own,
   // distinct from the shell's and from every realm's.
   { scheme: 'hs-view', privileges: { standard: true, secure: true } },
-  // The view-host page laid over a realm: another origin of its own,
+  // The view-host page drawn over a realm: another origin of its own,
   // distinct from the proxy's.
   { scheme: 'hs-view-host', privileges: { standard: true, secure: true } },
 ]);
@@ -133,15 +131,20 @@ async function start(): Promise<void> {
   protocol.handle('hs-asset', (request) =>
     daemon.assetResponse(new URL(request.url).hostname, request.headers.get('range')),
   );
-  protocol.handle('hs-view', async (request) => {
+  // The sandbox proxy serves the shell's own view frames and the view
+  // hosts; the view-host page is served on the view hosts' partition only.
+  const proxyDocument = async (request: Request) => {
     const name = new URL(request.url).pathname.replace(/^\/+/, '');
     if (name !== 'sandbox.html') return new Response('not here', { status: 404 });
     const html = await readFile(join(VIEW_HOST, 'sandbox.html'), 'utf8');
     return new Response(html, {
       headers: { 'content-type': 'text/html', 'cache-control': 'no-store' },
     });
-  });
-  protocol.handle('hs-view-host', async (request) => {
+  };
+  protocol.handle('hs-view', proxyDocument);
+  const viewHostSession = session.fromPartition(VIEW_HOST_PARTITION);
+  viewHostSession.protocol.handle('hs-view', proxyDocument);
+  viewHostSession.protocol.handle('hs-view-host', async (request) => {
     const name = new URL(request.url).pathname.replace(/^\/+/, '');
     const type = name === 'host.html' ? 'text/html' : name === 'host.js' ? 'text/javascript' : null;
     if (!type) return new Response('not here', { status: 404 });
@@ -218,37 +221,6 @@ async function start(): Promise<void> {
   // theme has to agree with the colourway or a plate lands invisible.
   nativeTheme.themeSource = source;
 
-  // What a realm wears: the shell's own appearance, resolved for the
-  // scheme in effect, as sheets and values the realm's preload applies.
-  const iconsDir = join(sharedDir, 'icons');
-  const fontsDir = join(sharedDir, 'fonts');
-  const realmAppearance = (): RealmAppearance => {
-    const prefs = readAppearance(sharedDir);
-    const scheme: 'light' | 'dark' =
-      prefs.scheme === 'system'
-        ? nativeTheme.shouldUseDarkColors
-          ? 'dark'
-          : 'light'
-        : prefs.scheme;
-    const worn = readWornAppearance(
-      prefs,
-      [themesDir, bundledThemes],
-      [iconsDir],
-      [fontsDir, join(RESOURCES, 'fonts')],
-    );
-    return {
-      scheme,
-      theme: worn.theme?.css ?? '',
-      colourway: worn[scheme] ?? '',
-      fontFaces: worn.font ? fontFaces(worn.font) : '',
-      fontApp: worn.font?.app ?? null,
-      fontMono: worn.font?.mono ?? null,
-      glass: (prefs.glass - GLASS.default) / (GLASS.max - GLASS.default),
-      chatSize: prefs.chatSize,
-      zoom: prefs.uiSize / 100,
-    };
-  };
-
   const win = new BrowserWindow({
     width: 1360,
     height: 860,
@@ -266,7 +238,8 @@ async function start(): Promise<void> {
       : { titleBarOverlay: captionOverlay(symbol) }),
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
-      // The right panel's browser tabs render through <webview>.
+      // App pages, the views over them and the right panel's browser tabs
+      // are <webview> guests, each admitted below.
       webviewTag: true,
       // The shell's preload reads theme folders and the keybindings file
       // with Node's own modules, which the sandbox has none of; context
@@ -284,25 +257,64 @@ async function start(): Promise<void> {
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await daemon.addWindow(win.webContents);
-  const realms = new Realms(win, daemon, {
-    appearance: realmAppearance,
-    placed: (key) => viewHosts.realmPlaced(key),
-    dropped: (key) => viewHosts.dropRealm(key),
-  });
-  const viewHosts = new ViewHosts(win, daemon, realms, { appearance: realmAppearance });
+  const realms = new Realms(win, daemon);
+  const viewHosts = new ViewHosts(win, daemon);
   // The renderer reads the catalogue; the realms need the names for their
-  // own facts. A daemon that stopped takes every realm with it.
+  // own facts.
   ipcMain.on(
     'hs:realm:catalogue',
     (event, entries: { id: string; name: string; version: string }[]) => {
       if (event.sender === win.webContents) realms.setCatalogue(entries);
     },
   );
-  ipcMain.on('hs:realm:drop-app', (event, id: string) => {
-    if (event.sender === win.webContents && typeof id === 'string') realms.dropApp(id);
+
+  // The shell's window admits three kinds of `<webview>` guest, each told
+  // by the partition and address the shell gave it, and sets their
+  // preferences itself: an app's page on the app's partition with the
+  // realm preload, a view host on its own partition with the view-host
+  // preload, and a browser tab on the default session with no preload.
+  // Every other request is refused; no guest may ask for a preload or
+  // hold guests of its own.
+  const realmPartitions = new Map<Electron.Session, string>();
+  win.webContents.on('will-attach-webview', (event, preferences, params) => {
+    const partition = params.partition ?? '';
+    const src = params.src ?? '';
+    const state = daemon.current();
+    const realm = /^persist:app-([a-z0-9][a-z0-9-]*)$/.exec(partition)?.[1];
+    const kind = realm
+      ? state.kind === 'running' && src === `${state.url}/realm/${realm}`
+        ? 'realm'
+        : null
+      : partition === VIEW_HOST_PARTITION
+        ? src === VIEW_HOST_URL
+          ? 'view-host'
+          : null
+        : partition === '' && (src === 'about:blank' || /^https?:\/\//i.test(src))
+          ? 'browser'
+          : null;
+    if (!kind || params.preload) {
+      event.preventDefault();
+      return;
+    }
+    preferences.sandbox = true;
+    preferences.contextIsolation = true;
+    preferences.nodeIntegration = false;
+    preferences.nodeIntegrationInSubFrames = false;
+    preferences.webviewTag = false;
+    delete preferences.preload;
+    if (kind === 'realm') {
+      preferences.preload = join(import.meta.dirname, '../preload/realm.cjs');
+      realmPartitions.set(session.fromPartition(partition), realm!);
+    } else if (kind === 'view-host') {
+      preferences.preload = join(import.meta.dirname, '../preload/view-host.cjs');
+    } else {
+      preferences.plugins = true;
+    }
   });
-  daemon.onStateChanged((state) => {
-    if (state.kind !== 'running') realms.dropAll();
+  win.webContents.on('did-attach-webview', (_event, contents) => {
+    const realm = realmPartitions.get(contents.session);
+    if (realm) realms.attach(contents, realm);
+    else if (contents.session === viewHostSession) viewHosts.attach(contents);
   });
   // An OS notification an app asked for, prefixed with the app's name.
   ipcMain.on('hs:notify', (event, notice: Notice) => {
@@ -562,8 +574,6 @@ async function start(): Promise<void> {
     win.setBackgroundColor(next.bg);
     // Where the system draws the symbols, they follow the colourway too.
     if (process.platform === 'linux') win.setTitleBarOverlay(captionOverlay(next.symbol));
-    realms.applyAppearance();
-    viewHosts.applyAppearance();
   };
   nativeTheme.on('updated', recolorFrame);
 

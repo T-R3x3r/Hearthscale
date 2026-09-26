@@ -463,12 +463,43 @@
   min-width: 0;
 }
 
-/* Where an app's realm draws: the box the shell-owned view over it is
-   placed and clipped to. It fills its slot; the view paints, the box does
-   not. */
+/* Where an app's realm draws: its page fills the slot, and the views the
+   shell hosts over the page's chat lie on a layer above it, cut to the
+   slot. A realm kept for a later return stays laid out and unseen. */
 .hs-realm-slot {
   position: absolute;
   inset: 0;
+}
+
+.hs-realm-slot[data-shown='false'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.hs-realm-guest {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.hs-realm-views {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hs-realm-view {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.hs-realm-view > webview {
+  position: absolute;
+  border: 0;
 }
 
 /* An app's own panel: a slot the size of the panel's view. */
@@ -1908,13 +1939,24 @@
   padding: 6px 14px 2px;
 }
 
+/* A framed view takes exactly the height it asks for: its edge is a ring
+   drawn over it, never a border that a fractional scale could round into
+   its box. */
 .hs-view-frame {
   position: relative;
   margin: 6px 14px 8px 40px;
   border-radius: var(--r-ctl);
-  border: var(--bw) solid var(--cardb);
   background: var(--win);
   overflow: hidden;
+}
+
+.hs-view-frame[data-mode='inline']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--bw) solid var(--cardb);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .hs-view-frame[data-mode='panel'],
@@ -1922,7 +1964,6 @@
   position: absolute;
   inset: 0;
   margin: 0;
-  border: 0;
   border-radius: 0;
 }
 
@@ -1932,6 +1973,44 @@
   height: 100%;
   border: 0;
   background: transparent;
+}
+
+/* The box a realm's chat keeps for a view the shell draws over it: the
+   frame's place in the transcript, painted by the host above. */
+.hs-view-slot {
+  margin: 6px 14px 8px 40px;
+}
+
+/* A view over the inner window, its toolbar included: a bar naming it
+   above the frame. The platform notice stays above it. */
+.hs-view-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--win);
+}
+
+.hs-view-sheet-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  padding: var(--pad-row-y) var(--pad-row-x);
+  border-bottom: var(--bw) solid var(--line);
+}
+
+.hs-view-sheet-title {
+  flex: 1;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semi);
+  color: var(--text);
+}
+
+.hs-view-sheet-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
 }
 
 .hs-view-failure {

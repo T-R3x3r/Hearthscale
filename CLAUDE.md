@@ -132,7 +132,7 @@ in an open area, surface it for a human decision instead of guessing.
 apps/
   desktop/     The Electron client. It attaches to a running platform through
                the discovery file, otherwise starts it in-process. One realm
-               (WebContentsView) per app draws that app's UI.
+               (a `<webview>` guest) per app draws that app's UI.
   hearthp/     The `hearthp` daemon and the `hearthscale` CLI, one bundle
                with one entry: `serve` runs the daemon, and every other
                command is a client of it except `sandbox`, `fsck`, `logs`,

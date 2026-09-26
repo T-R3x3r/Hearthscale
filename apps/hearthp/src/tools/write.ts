@@ -6,17 +6,21 @@
  * renders it.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { resolveForBody, resolveIn, writeRefusal } from '../session/roots.ts';
 import { detectLineEnding, restoreLineEndings, stripBom } from './edit-match.ts';
 import { stringArg, text, type CoreTool } from './types.ts';
 
-/** Writes a sibling temp file, then renames it over the target. */
+/** Writes a sibling temp file, then renames it over the target; a rename
+ *  that fails leaves no temp file behind. */
 export async function atomicWrite(target: string, data: string | Buffer): Promise<void> {
   const temp = join(dirname(target), `.${basename(target)}.${randomBytes(4).toString('hex')}.tmp`);
   await writeFile(temp, data);
-  await rename(temp, target);
+  await rename(temp, target).catch(async (e: unknown) => {
+    await rm(temp, { force: true });
+    throw e;
+  });
 }
 
 /** The media type of a picture, by its extension; null for anything else. */

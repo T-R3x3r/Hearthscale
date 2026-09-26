@@ -194,12 +194,8 @@ export {
 export { SubagentStrip, type SubagentChip } from './chat/SubagentStrip.js';
 export { SuggestionChip } from './chat/SuggestionChip.js';
 export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './view/ViewFrame.js';
-export {
-  ViewSlot,
-  type ViewBounds,
-  type ViewPlacement,
-  type ViewSlotHost,
-} from './view/ViewSlot.js';
+export { ViewSheet, type ViewSheetProps } from './view/ViewSheet.js';
+export type { ViewPlacement } from './view/ViewSlot.js';
 export { Composer, type ComposerAttachment, type ComposerProps } from './chat/Composer.js';
 export { Panel, type PanelProps } from './panel/Panel.js';
 export {

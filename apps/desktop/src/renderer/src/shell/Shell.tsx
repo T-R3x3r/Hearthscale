@@ -73,13 +73,14 @@ import {
   type PanelSource,
   type PanelState,
   type PanelTab,
+  type ViewMode,
   type ViewSource,
   type ViewTarget,
   UiIcon,
-  useScheme,
   ViewFrame,
+  ViewSheet,
 } from '@hearthscale/ui';
-import { useAppearance } from '../appearance.tsx';
+import { useAppearance, useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PlatformEvents } from '../events.ts';
 import { EnableCard } from './EnableCard.tsx';
@@ -396,7 +397,6 @@ export function Shell() {
             setMemory((m) => dropKey(m, event.id));
             break;
           case 'app.changed':
-            if (event.state !== 'enabled') window.hearthscale.realm.dropApp(event.id);
             void refreshApps().catch(() => {});
             break;
           case 'project.changed':
@@ -711,7 +711,9 @@ export function Shell() {
   const patchMem = (patch: SessionMemory) =>
     setMemory((m) => ({ ...m, [memKey]: { ...(m[memKey] ?? {}), ...patch } }));
   const { prefs } = useAppearance();
-  const scheme = useScheme();
+  const guestAppearance = useGuestAppearance();
+  /** The daemon's address while it runs: realm pages load from it. */
+  const daemonUrl = daemon?.kind === 'running' ? daemon.url : null;
 
   // An attachment is uploaded as soon as it is picked, into the session
   // the composer belongs to; a new chat creates its session for it.
@@ -746,20 +748,37 @@ export function Shell() {
   patchMemRef.current = patchMem;
   /** The view source, for the panel's tabs, once it is built below. */
   const viewsRef = useRef<ViewSource | null>(null);
-  /** Opens a view in the panel, one tab per hosted result. */
-  const openViewTab = (target: ViewTarget) => {
+  /** The view over the inner window, with its title. */
+  const [sheetView, setSheetView] = useState<{ target: ViewTarget; title: string } | null>(null);
+  /** Opens a copy of a view in the panel, one tab per hosted result, or
+   *  over the inner window; it is titled as its manifest declares it. */
+  const openView = (target: ViewTarget, mode: ViewMode) => {
+    const title = apps
+      .find((a) => a.id === target.app)
+      ?.manifest.capabilities?.views?.find((v) => v.id === target.view)?.title;
+    if (!title) return;
+    if (mode === 'fullscreen') {
+      setSheetView({ target, title });
+      return;
+    }
+    if (mode !== 'panel') return;
     const panel = mem.panel ?? PANEL_DEFAULT;
     const id = `view:${target.call}`;
     const held = panel.tabs.find((t) => t.id === id);
-    const tab: PanelTab = { id, kind: 'view', title: target.view, view: target };
+    const tab: PanelTab = { id, kind: 'view', title, view: target };
     patchPanel({
       open: true,
       active: id,
       ...(held ? {} : { tabs: [...panel.tabs, tab] }),
     });
   };
-  const openViewTabRef = useRef(openViewTab);
-  openViewTabRef.current = openViewTab;
+  const openViewRef = useRef(openView);
+  openViewRef.current = openView;
+  const openViewStable = useCallback(
+    (target: ViewTarget, mode: ViewMode) => openViewRef.current(target, mode),
+    [],
+  );
+  const closeSheet = useCallback(() => setSheetView(null), []);
   // The panels the enabled apps of this window declare, for the launcher.
   const appPanels = useMemo<AppPanel[]>(
     () =>
@@ -830,16 +849,29 @@ export function Shell() {
           <ViewFrame target={tab.view} source={viewsRef.current} mode="panel" />
         ) : null,
       renderApp: (tab: PanelTab) =>
-        tab.app ? (
+        tab.app && daemonUrl ? (
           <RealmSlot
-            realmKey={`panel:${tab.id}`}
+            key={daemonUrl}
+            url={daemonUrl}
             app={tab.app.app}
             slot={{ kind: 'panel', id: tab.app.panel, ...(tab.app.key && { key: tab.app.key }) }}
-            covered={asks.length > 0}
+            shown
+            appearance={guestAppearance}
+            onOpenView={openViewStable}
           />
         ) : null,
     }),
-    [selAppId, prefs.scheme, prefs.light, prefs.dark, subscribeTurn, appPanels, asks.length],
+    [
+      selAppId,
+      prefs.scheme,
+      prefs.light,
+      prefs.dark,
+      subscribeTurn,
+      appPanels,
+      daemonUrl,
+      guestAppearance,
+      openViewStable,
+    ],
   );
 
   // A realm opens and closes tabs of its own panels in this window; a
@@ -952,12 +984,6 @@ export function Shell() {
   }, [apps]);
   const openSessionRef = useRef<(id: string) => void>(() => {});
   useEffect(() => window.hearthscale.onOpenSession((id) => openSessionRef.current(id)), []);
-  // A view hosted over a realm asked for the sidebar: the shell's panel
-  // shows it, as it does for a view of its own chat.
-  useEffect(
-    () => window.hearthscale.views.onOpenPanel((target) => openViewTabRef.current(target)),
-    [],
-  );
   // The picker offers the chat cards the owning app's agent can run on,
   // grouped by provider.
   const agentNeed = selApp?.manifest.agent?.model;
@@ -1010,6 +1036,44 @@ export function Shell() {
     selApp.available &&
     selApp.manifest.contributes?.main?.kind === 'own';
   const showEnable = selApp !== null && !showChat && !showOwn;
+
+  /** The own apps whose page has been on screen: each keeps its guest,
+   *  unseen, while another app is selected, until it stops being usable. */
+  const [keptRealms, setKeptRealms] = useState<string[]>([]);
+  if (showOwn && selAppId && !keptRealms.includes(selAppId)) {
+    setKeptRealms([...keptRealms, selAppId]);
+  }
+  const ownApps = new Set(
+    apps
+      .filter(
+        (a) => a.state === 'enabled' && a.available && a.manifest.contributes?.main?.kind === 'own',
+      )
+      .map((a) => a.id),
+  );
+  /** The session an own app's page shows: the shell selects it while the
+   *  app is on screen, and refuses a session of another app. */
+  const realmSession = (app: string, id: string | null) => {
+    if (selAppId !== app) return;
+    if (id === null) {
+      setSelSession(null);
+      return;
+    }
+    const known = sessions.find((s) => s.id === id);
+    if (known) {
+      if (known.app === app) setSelSession(id);
+      return;
+    }
+    void client.sessions
+      .get(id)
+      .then((summary) => {
+        if (summary.app !== app || summary.spawnedBy) return;
+        setSessions((rows) =>
+          rows.some((r) => r.id === id) ? rows : sortSessions([summary, ...rows]),
+        );
+        setSelSession(id);
+      })
+      .catch(() => {});
+  };
 
   const openSession = (id: string) => {
     const s = sessions.find((x) => x.id === id);
@@ -1238,8 +1302,8 @@ export function Shell() {
 
   // A result's view is hosted on this window's attachment: the document
   // from the daemon, an instance per hosted result, its app's tools on a
-  // click inside, a draft in the composer, and a place in the panel when
-  // it asks for one.
+  // click inside, a draft in the composer, and a copy in the panel or
+  // over the inner window when it asks for one.
   const views = useMemo<ViewSource>(
     () => ({
       proxyUrl: 'hs-view://host/sandbox.html',
@@ -1261,14 +1325,10 @@ export function Shell() {
       asset: (instance, id) => client.views.asset(instance, id),
       message: (text) => patchMemRef.current({ draft: text }),
       openLink: (url) => void window.hearthscale.openExternal(url),
-      displayMode: (target, mode) => {
-        if (mode !== 'panel') return 'inline';
-        openViewTabRef.current(target);
-        return 'panel';
-      },
-      theme: scheme,
+      open: openViewStable,
+      appearance: guestAppearance,
     }),
-    [scheme],
+    [guestAppearance, openViewStable],
   );
   viewsRef.current = views;
   const source = useMemo<ChatSource>(
@@ -1442,6 +1502,14 @@ export function Shell() {
                       </Button>
                     </Card>
                   </div>
+                )}
+                {sheetView && (
+                  <ViewSheet
+                    target={sheetView.target}
+                    source={views}
+                    title={sheetView.title}
+                    onClose={closeSheet}
+                  />
                 )}
                 {docs ? (
                   <DocsView
@@ -1668,22 +1736,35 @@ export function Shell() {
                                 ),
                               })}
                           />
-                        ) : showOwn && selApp ? (
-                          <RealmSlot
-                            realmKey={`main:${selApp.id}`}
-                            app={selApp.id}
-                            slot={{ kind: 'main' }}
-                            covered={asks.length > 0}
-                          />
                         ) : showEnable && selApp ? (
                           <EnableCard app={selApp} onEnabled={() => void refreshApps()} />
                         ) : (
-                          <div className="hs-empty-view">
-                            <UiIcon name="app" size={30} />
-                            <span className="hs-empty-view-title">No apps yet</span>
-                            <span>Copy an app into the platform's apps folder to begin.</span>
-                          </div>
+                          !showOwn && (
+                            <div className="hs-empty-view">
+                              <UiIcon name="app" size={30} />
+                              <span className="hs-empty-view-title">No apps yet</span>
+                              <span>Copy an app into the platform's apps folder to begin.</span>
+                            </div>
+                          )
                         )}
+                        {daemonUrl &&
+                          keptRealms
+                            .filter((id) => ownApps.has(id))
+                            .map((id) => {
+                              const onScreen = showOwn && selAppId === id;
+                              return (
+                                <RealmSlot
+                                  key={`${daemonUrl}:${id}`}
+                                  url={daemonUrl}
+                                  app={id}
+                                  slot={{ kind: 'main', ...(onScreen && { session: selSession }) }}
+                                  shown={onScreen}
+                                  appearance={guestAppearance}
+                                  onSession={(session) => realmSession(id, session)}
+                                  onOpenView={openViewStable}
+                                />
+                              );
+                            })}
                       </div>
                       {(showChat || showOwn) && (
                         <Panel

@@ -56,14 +56,18 @@ export async function fileUnder(root: string, name: string): Promise<Buffer | nu
 }
 
 /** The script the realm document runs: it registers the page's
- *  renderers, draws the slot the shell names, and loads the app's page. */
+ *  renderers, draws the slot the shell names, opens the session the shell
+ *  has selected in the page's chats, and loads the app's page. A chat
+ *  mounted while the shell names a session opens on it. */
 function bootScript(id: string): string {
   return `
   const root = document.getElementById('root');
   let dispose = null;
   let drawn = null;
+  let named = null;
   const renderers = { view: null, panels: new Map() };
   const listeners = new Set();
+  const chats = new Set();
   const bridge = window.hearthscale;
   const client = {
     app: bridge.app,
@@ -74,11 +78,13 @@ function bootScript(id: string): string {
       let chat = null;
       let gone = false;
       const mounted = import('/ui/realm/chat.js').then((m) => {
-        if (!gone) chat = m.mount(element, bridge.chat, options || {});
+        if (gone) return;
+        chat = m.mount(element, bridge.chat, named ? { ...options, session: named } : options || {});
+        chats.add(chat);
       });
       return {
         open(session) { void mounted.then(() => chat?.open(session)); },
-        dispose() { gone = true; void mounted.then(() => chat?.dispose()); },
+        dispose() { gone = true; void mounted.then(() => { chats.delete(chat); chat?.dispose(); }); },
       };
     },
     composer: bridge.composer,
@@ -98,12 +104,16 @@ function bootScript(id: string): string {
   bridge.onSlot((slot) => {
     const same = drawn && drawn.kind === slot.kind && drawn.id === slot.id && drawn.key === slot.key;
     drawn = slot;
-    root.dataset.slot = slot.kind;
+    document.documentElement.dataset.slot = slot.kind;
     if (!same) {
       if (dispose) { try { dispose(); } catch {} dispose = null; }
       root.replaceChildren();
       const renderer = slot.kind === 'main' ? renderers.view : renderers.panels.get(slot.id);
       if (renderer) dispose = renderer(root, slot) ?? null;
+    }
+    if (slot.session !== undefined && slot.session !== named) {
+      named = slot.session;
+      for (const chat of chats) chat.open(named);
     }
     for (const fn of listeners) fn(slot);
   });
@@ -192,7 +202,7 @@ export function realmRoutes(options: RealmRoutesOptions): Hono {
 <title>${manifest.name}</title>
 <link rel="stylesheet" href="/ui/ui.css">
 ${styles}
-<style>@layer hs.base { html,body{margin:0;height:100%;background:transparent}.hs-realm{height:100%;background:var(--win)}.hs-realm[data-slot='panel']{background:transparent} }</style>
+<style>@layer hs.base { html,body,#root{margin:0;height:100%;background:transparent}.hs-realm{background:var(--win)}.hs-realm[data-slot='panel']{background:transparent} }</style>
 </head><body><div id="root"></div>
 <script type="module">${boot}</script></body></html>`;
     return c.html(html);

@@ -149,6 +149,10 @@ export function Panel({ state, onChange, source, onAttach, onQuote }: PanelProps
     const cont = panelRef.current?.parentElement;
     if (!cont) return;
     const rect = cont.getBoundingClientRect();
+    // The frame knows a drag is on: the panel follows the pointer without
+    // easing, and no guest page takes the pointer on its way.
+    const frame = cont.closest<HTMLElement>('.hs-shell-frame');
+    if (frame) frame.dataset.rdrag = 'true';
     document.body.style.userSelect = 'none';
     document.body.style.cursor = 'ew-resize';
     const move = (ev: MouseEvent) => {
@@ -156,6 +160,7 @@ export function Panel({ state, onChange, source, onAttach, onQuote }: PanelProps
       onChange({ w: Math.round(pct * 10) / 10, full: false });
     };
     const up = () => {
+      if (frame) delete frame.dataset.rdrag;
       document.body.style.userSelect = '';
       document.body.style.cursor = '';
       document.removeEventListener('mousemove', move);

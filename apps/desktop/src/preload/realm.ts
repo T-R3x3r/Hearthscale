@@ -1,10 +1,12 @@
 /**
- * The realm's one bridge, served to an app's page under the Chromium
- * sandbox: the client of the session API over the main process, which
- * holds the realm token and attributes every call by this guest's
- * `webContents`; the shell's picker, navigation and panels; the slot the
- * shell asks the page to draw; and the appearance the shell wears. The
- * page's own module gets the client the realm document builds from this.
+ * The realm's one bridge, served to an app's page in a `<webview>` guest
+ * under the Chromium sandbox: the client of the session API over the main
+ * process, which holds the realm token and attributes every call by this
+ * guest's `webContents`; the shell's picker, navigation and panels. The
+ * shell that draws the guest sends the slot to draw, the appearance to
+ * wear and what hosted views ask of the chat, and hears the page's
+ * session and the boxes its chat keeps for views. The page's own module
+ * gets the client the realm document builds from this.
  */
 import { contextBridge, ipcRenderer, webFrame } from 'electron';
 import type {
@@ -15,12 +17,11 @@ import type {
   JobKind,
   Mount,
   PlatformEvent,
-  RealmAppearance,
   RealmSlot,
   SessionEvent,
   UserPart,
 } from '@hearthscale/contract';
-import type { ViewBounds, ViewMode, ViewPlacement, ViewTarget } from '@hearthscale/ui';
+import type { ViewPlacement, ViewTarget } from '@hearthscale/ui';
 import { ClientError, connect, type ErrorCode, type Transport } from '@hearthscale/client';
 import type { StreamOpened } from '../main/daemon.ts';
 import { wearAppearance } from './appearance.ts';
@@ -30,12 +31,11 @@ type StreamFrame = { chunk: Uint8Array } | { end: true } | { error: string };
 
 const info = ipcRenderer.sendSync('hs:realm:info') as {
   app: { id: string; name: string; version: string };
-  appearance: RealmAppearance;
 } | null;
 if (!info) throw new Error('this document is not a realm');
 const appId = info.app.id;
 
-wearAppearance(info.appearance, '.hs-realm');
+wearAppearance('hs:realm:appearance', '.hs-realm');
 
 // ---- The client over the main process -----------------------------------
 
@@ -171,29 +171,18 @@ const assetUrl = async (id: string): Promise<string> => {
   return URL.createObjectURL(new Blob([bytes as BlobPart], { type: mediaType }));
 };
 
-/** The boxes the chat keeps for views, in the window's device-independent
- *  pixels, so the shell lays its hosts over them. */
+/** The boxes the chat keeps for views, in the page's pixels at its zoom,
+ *  so the shell draws its hosts over them. */
 const viewHost = {
-  place: (target: ViewTarget, mode: ViewMode, placement: ViewPlacement | null): void => {
-    const zoom = webFrame.getZoomFactor();
-    const scaled = (b: ViewBounds): ViewBounds => ({
-      x: b.x * zoom,
-      y: b.y * zoom,
-      width: b.width * zoom,
-      height: b.height * zoom,
-    });
-    ipcRenderer.send('hs:realm:view-place', {
+  place: (target: ViewTarget, placement: ViewPlacement | null): void => {
+    ipcRenderer.sendToHost('hs:realm:view-place', {
       target,
-      mode,
-      zoom,
-      placement: placement && {
-        bounds: scaled(placement.bounds),
-        visible: placement.visible && scaled(placement.visible),
-      },
+      zoom: webFrame.getZoomFactor(),
+      placement,
     });
   },
   drop: (target: ViewTarget): void => {
-    ipcRenderer.send('hs:realm:view-drop', { session: target.session, call: target.call });
+    ipcRenderer.sendToHost('hs:realm:view-drop', { session: target.session, call: target.call });
   },
   onSize: (fn: (call: string, height: number) => void): (() => void) => {
     sizeHooks.add(fn);
@@ -224,6 +213,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
     },
     create: async (): Promise<string> => (await client.sessions.create({ app: appId })).id,
     draft,
+    opened: (session: string | null): void => {
+      ipcRenderer.sendToHost('hs:realm:session', session);
+    },
   },
   composer: { draft },
 
@@ -384,7 +376,11 @@ contextBridge.exposeInMainWorld('hearthscale', {
     ipcRenderer.on('hs:realm:slot', (_event, slot: RealmSlot) => fn(slot));
   },
 
-  ready: (): void => ipcRenderer.send('hs:realm:ready'),
+  ready: (): void => ipcRenderer.sendToHost('hs:realm:ready'),
 });
+
+// The shell answers with the appearance to wear before the page's module
+// has drawn anything.
+ipcRenderer.sendToHost('hs:realm:hello');
 
 export type { PlatformEvent };

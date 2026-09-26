@@ -133,12 +133,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),
   /** Hands an http(s) page to the machine's default browser. */
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('hs:open-external', url),
-  /** The realms the shell draws: where each one's slot lies, and what a
-   *  realm asked the shell for. */
+  /** The realms the shell draws: the apps' names for their own facts, and
+   *  the panels a realm asked the shell for. */
   realm: {
-    place: (placement: unknown): void => ipcRenderer.send('hs:realm:place', placement),
-    drop: (key: string): void => ipcRenderer.send('hs:realm:drop', key),
-    dropApp: (id: string): void => ipcRenderer.send('hs:realm:drop-app', id),
     catalogue: (entries: { id: string; name: string; version: string }[]): void =>
       ipcRenderer.send('hs:realm:catalogue', entries),
     onPanel: (
@@ -157,15 +154,11 @@ contextBridge.exposeInMainWorld('hearthscale', {
       };
     },
   },
-  /** The views the shell hosts over realms: what one asked the shell for. */
+  /** The views the shell hosts over realms: binds a view-host guest, by
+   *  its webContents id, to the one view it frames. */
   views: {
-    onOpenPanel: (fn: (target: unknown) => void): (() => void) => {
-      const listener = (_event: unknown, target: unknown) => fn(target);
-      ipcRenderer.on('hs:view-open-panel', listener);
-      return () => {
-        ipcRenderer.off('hs:view-open-panel', listener);
-      };
-    },
+    bind: (guest: number, target: unknown, mode: string): void =>
+      ipcRenderer.send('hs:view:bind', guest, target, mode),
   },
   /** An OS notification, in the person's own notification centre; a
    *  click opens its session. With `whileHidden`, it shows only while no

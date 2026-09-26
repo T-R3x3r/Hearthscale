@@ -1,19 +1,23 @@
 /**
- * The appearance a shell-owned page wears, applied on load and each time
- * the shell restates it: the scheme on the document and the page's root,
- * the worn theme and colourway as their layers, the font set's faces, the
- * glass, the chat size and the zoom.
+ * The appearance a guest page of the shell wears, as the shell sends it on
+ * the given channel: the scheme on the document and the page's root, the
+ * worn theme and colourway as their layers, the font set's faces, the
+ * glass, the chat size and the zoom. `heard` learns of each one.
  */
 import { ipcRenderer, webFrame } from 'electron';
 import type { RealmAppearance } from '@hearthscale/contract';
 
-export function wearAppearance(initial: RealmAppearance, rootSelector: string): void {
-  let appearance = initial;
+export function wearAppearance(
+  channel: string,
+  rootSelector: string,
+  heard?: (appearance: RealmAppearance) => void,
+): void {
+  let appearance: RealmAppearance | null = null;
   let sheet: HTMLStyleElement | null = null;
   let preferences: CSSStyleDeclaration | null = null;
   const apply = () => {
     const root = document.querySelector<HTMLElement>(rootSelector);
-    if (!root) return;
+    if (!appearance || !root) return;
     document.documentElement.dataset.theme = appearance.scheme;
     document.documentElement.style.colorScheme = appearance.scheme;
     root.dataset.theme = appearance.scheme;
@@ -37,8 +41,9 @@ export function wearAppearance(initial: RealmAppearance, rootSelector: string): 
     webFrame.setZoomFactor(appearance.zoom);
   };
   document.addEventListener('DOMContentLoaded', apply, { once: true });
-  ipcRenderer.on('hs:realm:appearance', (_event, next: RealmAppearance) => {
+  ipcRenderer.on(channel, (_event, next: RealmAppearance) => {
     appearance = next;
     apply();
+    heard?.(next);
   });
 }

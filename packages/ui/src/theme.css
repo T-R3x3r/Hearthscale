@@ -979,9 +979,10 @@
     transition: none;
   }
   /* A shell drag — a sidebar row or the panel edge — keeps the pointer
-     out of the panel's guest, which would otherwise swallow it. */
-  .hs-shell-frame[data-rdrag='true'] webview,
-  .hs-shell-frame[data-sdrag='true'] webview {
+     out of every guest page and framed view, which would otherwise
+     swallow it. */
+  .hs-shell-frame[data-rdrag='true'] :is(webview, iframe),
+  .hs-shell-frame[data-sdrag='true'] :is(webview, iframe) {
     pointer-events: none;
   }
   /* The insertion line a sidebar drag shows between two rows. */
