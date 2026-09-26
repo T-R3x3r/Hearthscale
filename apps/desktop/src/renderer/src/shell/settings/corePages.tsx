@@ -1,5 +1,6 @@
 /**
- * The fixed settings pages, in nav order, and the name of any page id.
+ * The fixed settings pages, in nav order, the pages under them (an app's,
+ * a connector's, a skill's), and the trail of names any page id shows.
  * `group` holds the words of the nav header a run of equal values draws.
  */
 import type { ReactNode } from 'react';
@@ -50,15 +51,58 @@ export function connectorOfPage(page: string): string | null {
   return page.startsWith('connector:') ? page.slice(10) : null;
 }
 
-/** The nav row a page sits under: a connector's own page under Connectors. */
-export function navPage(page: string): string {
-  return connectorOfPage(page) !== null ? 'connectors' : page;
+/** The page id of one skill's own page, under Skills; `owner` is an
+ *  app id or `user`. */
+export const skillPage = (owner: string, name: string) => `skill:${owner}/${name}`;
+
+export function skillOfPage(page: string): { owner: string; name: string } | null {
+  if (!page.startsWith('skill:')) return null;
+  const rest = page.slice(6);
+  const cut = rest.indexOf('/');
+  return cut === -1 ? null : { owner: rest.slice(0, cut), name: rest.slice(cut + 1) };
 }
 
-export function pageName(page: string, apps: { id: string; name: string }[]): string {
-  const app = appOfPage(page);
-  if (app !== null) return apps.find((a) => a.id === app)?.name ?? app;
-  const connector = connectorOfPage(page);
-  if (connector !== null) return connector;
-  return CORE_PAGES.find((p) => p.id === page)?.name ?? '';
+/** The nav row a page sits under: a connector's own page under
+ *  Connectors, a skill's under Skills. */
+export function navPage(page: string): string {
+  if (connectorOfPage(page) !== null) return 'connectors';
+  if (skillOfPage(page) !== null) return 'skills';
+  return page;
 }
+
+/** The names the trail shows for pages with a name of their own. */
+export interface PageNames {
+  apps: { id: string; name: string }[];
+  connectors: { id: string; name: string }[];
+  skills: { owner: string; name: string; title: string }[];
+}
+
+/** The trail after "Settings": each name with the page it opens, the
+ *  last one the page on screen. */
+export function crumbsOf(page: string, names: PageNames): { name: string; page: string }[] {
+  const core = (id: string) => ({
+    name: CORE_PAGES.find((p) => p.id === id)?.name ?? '',
+    page: id,
+  });
+  const app = appOfPage(page);
+  if (app !== null) return [{ name: names.apps.find((a) => a.id === app)?.name ?? app, page }];
+  const connector = connectorOfPage(page);
+  if (connector !== null) {
+    const name = names.connectors.find((c) => c.id === connector)?.name ?? connector;
+    return [core('connectors'), { name, page }];
+  }
+  const skill = skillOfPage(page);
+  if (skill !== null) {
+    const title =
+      names.skills.find((s) => s.owner === skill.owner && s.name === skill.name)?.title ??
+      skill.name;
+    return [core('skills'), { name: title, page }];
+  }
+  return [core(page)];
+}
+
+/** A page's whole name, as a search result names where it lands. */
+export const pageName = (page: string, names: PageNames): string =>
+  crumbsOf(page, names)
+    .map((c) => c.name)
+    .join(' / ');

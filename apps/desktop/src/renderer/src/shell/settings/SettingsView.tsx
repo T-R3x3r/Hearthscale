@@ -1,15 +1,26 @@
 /**
  * The inner window in settings mode: a breadcrumb in the header slot the
- * chat header uses, then one centred column holding the page, or, while
- * the search field has text, the result list. Escape clears the search
- * first and leaves the mode second.
+ * chat header uses, whose parents open their pages, then one centred
+ * column holding the page, or, while the search field has text, the
+ * result list. Escape clears the search first and leaves the mode second.
  */
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
 import { GearGlyph, SettingsDocs, SideNarrowGlyph, SideWideGlyph, Tip } from '@hearthscale/ui';
 import { rowDocs, type DocsTarget } from '../docs/targets.ts';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
-import { appOfPage, connectorOfPage, connectorPage, navPage, pageName } from './corePages.tsx';
+import { client } from '../../platform.ts';
+import {
+  appOfPage,
+  connectorOfPage,
+  connectorPage,
+  crumbsOf,
+  navPage,
+  pageName,
+  skillOfPage,
+  skillPage,
+  type PageNames,
+} from './corePages.tsx';
 import type { SettingsHit } from './search.ts';
 import { AppPage } from './pages/App.tsx';
 import { AppearancePage } from './pages/Appearance.tsx';
@@ -40,8 +51,9 @@ export function SettingsView(props: {
   onClose: () => void;
   /** Opens the documentation at a row the page documents. */
   onDocs: (target: DocsTarget) => void;
-  /** Shows an app's introduction again. */
-  onIntroduction: (app: string) => void;
+  /** Shows an app's introduction again, or with null the client's own
+   *  onboarding. */
+  onIntroduction: (app: string | null) => void;
 }) {
   const keyOverrides = useKeybindingOverrides();
   const sidebarCombo = bindingOf('sidebar.toggle', keyOverrides);
@@ -97,12 +109,42 @@ export function SettingsView(props: {
     if (hit.id !== 'page') setFlash(hit.id);
   };
 
-  const appNames = props.apps.map((a) => ({ id: a.id, name: a.manifest.name }));
+  // The names of connectors and skills, read again on every page change,
+  // so a page opened after an install or a rename names it.
+  const [known, setKnown] = useState<Omit<PageNames, 'apps'>>({ connectors: [], skills: [] });
+  useEffect(() => {
+    void client.connectors
+      .list()
+      .then((list) =>
+        setKnown((k) => ({
+          ...k,
+          connectors: list.map((c) => ({ id: c.config.id, name: c.config.name })),
+        })),
+      )
+      .catch(() => {});
+    void client.skills
+      .list()
+      .then((index) =>
+        setKnown((k) => ({
+          ...k,
+          skills: index.skills.map((s) => ({
+            owner: s.app ?? 'user',
+            name: s.name,
+            title: s.title,
+          })),
+        })),
+      )
+      .catch(() => {});
+  }, [props.page]);
+  const names: PageNames = {
+    apps: props.apps.map((a) => ({ id: a.id, name: a.manifest.name })),
+    ...known,
+  };
   const docsOf = (row: string) => {
     const target = rowDocs(navPage(props.page), row);
     return target ? () => props.onDocs(target) : undefined;
   };
-  const crumb = props.hits ? 'Search' : pageName(props.page, appNames);
+  const crumbs = props.hits ? [{ name: 'Search', page: props.page }] : crumbsOf(props.page, names);
   const pageApp = appOfPage(props.page);
   const appRecord = pageApp ? (props.apps.find((a) => a.id === pageApp) ?? null) : null;
   const body = props.hits ? (
@@ -120,7 +162,7 @@ export function SettingsView(props: {
           onClick={() => goto(hit)}
         >
           <span className="hs-search-result-title">
-            <span className="hs-search-result-category">{pageName(hit.page, appNames)}</span>
+            <span className="hs-search-result-category">{pageName(hit.page, names)}</span>
             {hit.id !== 'page' && (
               <>
                 <span className="hs-search-result-separator">›</span>
@@ -133,7 +175,7 @@ export function SettingsView(props: {
       ))}
     </>
   ) : props.page === 'general' ? (
-    <GeneralPage />
+    <GeneralPage onShowOnboarding={() => props.onIntroduction(null)} />
   ) : props.page === 'appearance' ? (
     <AppearancePage />
   ) : props.page === 'keys' ? (
@@ -141,25 +183,32 @@ export function SettingsView(props: {
   ) : props.page === 'providers' ? (
     <ProvidersPage />
   ) : props.page === 'permissions' ? (
-    <PermissionsPage />
+    <PermissionsPage reveal={flash} />
   ) : props.page === 'connectors' || connectorOfPage(props.page) !== null ? (
     <ConnectorsPage
       apps={props.apps}
       openId={connectorOfPage(props.page)}
       onOpen={(id) => props.onPage(id ? connectorPage(id) : 'connectors')}
-      onMarket={props.onMarket}
     />
   ) : props.page === 'memory' ? (
     <MemoryPage apps={props.apps} />
-  ) : props.page === 'skills' ? (
-    <SkillsPage />
+  ) : props.page === 'skills' || skillOfPage(props.page) !== null ? (
+    <SkillsPage
+      apps={props.apps}
+      open={skillOfPage(props.page)}
+      onOpen={(owner, name) => props.onPage(skillPage(owner, name))}
+    />
   ) : appRecord ? (
     <AppPage
       key={appRecord.id}
       app={appRecord}
       onChanged={props.onAppsChanged}
-      onRemoved={() => props.onPage('general')}
+      onRemoved={() => {
+        props.onPage('permissions');
+        setFlash('left-behind');
+      }}
       onIntroduction={() => props.onIntroduction(appRecord.id)}
+      onMarket={props.onMarket}
     />
   ) : null;
 
@@ -180,10 +229,22 @@ export function SettingsView(props: {
           </span>
           <span className="hs-toolbar-label">Settings</span>
         </span>
-        <span className="hs-breadcrumb-separator">/</span>
-        <span className="hs-settings-crumb" style={{ color: 'var(--text)' }}>
-          {crumb}
-        </span>
+        {crumbs.map((crumb, i) => (
+          <Fragment key={`${i}|${crumb.page}`}>
+            <span className="hs-breadcrumb-separator">/</span>
+            {i < crumbs.length - 1 ? (
+              <button
+                type="button"
+                className="hs-settings-crumb-link"
+                onClick={() => props.onPage(crumb.page)}
+              >
+                {crumb.name}
+              </button>
+            ) : (
+              <span className="hs-settings-crumb">{crumb.name}</span>
+            )}
+          </Fragment>
+        ))}
       </div>
       <div ref={scrollRef} className="hs-scroll hs-settings-scroll">
         <div className="hs-settings-content">

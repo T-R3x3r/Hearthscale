@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { Button } from './Button.js';
 import { Toggle } from './Toggle.js';
 
-/** A modal selection list with one explicit submit action. @category Overlays */
+/** A modal selection list with one explicit submit action. `children`
+ *  are the controls that apply to every pick, drawn above the list.
+ *  @category Overlays */
 export function SelectionDialog({
   title,
   description,
@@ -17,7 +20,7 @@ export function SelectionDialog({
   children,
 }: {
   title: string;
-  description: string;
+  description: ReactNode;
   options: { id: string; name: string; icon: ReactNode }[];
   selected: string[];
   onChange: (ids: string[]) => void;
@@ -58,8 +61,8 @@ export function SelectionDialog({
         <p id={descriptionId} className="hs-selection-description">
           {description}
         </p>
+        {children}
         <div className="hs-scroll hs-selection-list">
-          {children}
           {options.map((option) => (
             <div key={option.id} className="hs-selection-option">
               <span className="hs-selection-icon">{option.icon}</span>
@@ -84,22 +87,12 @@ export function SelectionDialog({
           </p>
         )}
         <div className="hs-confirm-footer">
-          <button
-            type="button"
-            className="hs-glassbtn hs-settings-button hs-inktext"
-            disabled={busy}
-            onClick={onCancel}
-          >
+          <Button disabled={busy} onClick={onCancel}>
             Cancel
-          </button>
-          <button
-            type="button"
-            className="hs-glassbtn hs-settings-button hs-inktext"
-            disabled={busy || selected.length === 0}
-            onClick={onSubmit}
-          >
+          </Button>
+          <Button variant="primary" disabled={busy || selected.length === 0} onClick={onSubmit}>
             {busy ? 'Saving…' : action}
-          </button>
+          </Button>
         </div>
       </div>
     </dialog>

@@ -1,9 +1,20 @@
 /**
- * The shell's shortcuts, each rebindable in place: click the chip, press a
+ * The shell's shortcuts, each rebindable in place: click the key, press a
  * combination, done. A clash blocks the save and offers one remedy inline.
  */
-import { useEffect, useState } from 'react';
-import { InfoRow, SettingsButton, SettingsSearch, SettingsSection } from '@hearthscale/ui';
+import { Fragment, useEffect, useState } from 'react';
+import {
+  Button,
+  CloseGlyph,
+  IconButton,
+  InfoRow,
+  Kbd,
+  ListRow,
+  SettingsCard,
+  SettingsSearch,
+  SettingsSection,
+  Tip,
+} from '@hearthscale/ui';
 import { COMMANDS } from '../../../../../shared/commands.ts';
 import {
   bindingOf,
@@ -73,135 +84,110 @@ export function KeybindingsPage() {
         action={
           <>
             <SettingsSearch value={filter} placeholder="Filter shortcuts" onChange={setFilter} />
-            {changed && <SettingsButton label="Reset all to defaults" onClick={resetAllBindings} />}
+            {changed && <Button onClick={resetAllBindings}>Reset all to defaults</Button>}
           </>
         }
       >
         Keybindings
       </SettingsSection>
-      {rows.map((c) => {
-        const combo = bindingOf(c.id, overrides);
-        const isRecording = recording === c.id;
-        const differs = c.id in overrides;
-        const rowClash = clash?.id === c.id ? clash : null;
-        return (
-          <div
-            key={c.id}
-            className="hs-setrow"
-            data-row={`k-${c.id}`}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 18px' }}>
-              <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
-                {c.title}
-              </span>
-              {differs && !isRecording && (
-                <span
-                  className="hs-hovink hs-inkmut"
-                  onClick={() => {
-                    resetBinding(c.id);
-                    setClash(null);
-                  }}
-                  style={{ fontSize: 'var(--fs-sm)', cursor: 'pointer' }}
-                >
-                  Reset
-                </span>
-              )}
-              {isRecording ? (
-                <span className="hs-key-record">
-                  {held.length ? `${displayCombo(held.join('+'))}…` : 'Press keys…'}
-                </span>
-              ) : (
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span
-                    className="hs-key-binding"
-                    onClick={() => {
-                      setClash(null);
-                      setRecording(c.id);
-                    }}
-                    title="Click to change"
-                    style={{
-                      background: combo ? 'var(--hov)' : undefined,
-                      border: combo
-                        ? 'var(--bw) solid transparent'
-                        : 'var(--bw) dashed var(--cardb)',
-                      color: combo ? 'var(--mut)' : 'var(--dim)',
-                    }}
-                  >
-                    {combo ? displayCombo(combo) : 'Not set'}
+      <SettingsCard>
+        {rows.map((c) => {
+          const combo = bindingOf(c.id, overrides);
+          const isRecording = recording === c.id;
+          const rowClash = clash?.id === c.id ? clash : null;
+          return (
+            <Fragment key={c.id}>
+              <InfoRow
+                id={`k-${c.id}`}
+                title={c.title}
+                value={
+                  <span className="hs-key-control">
+                    {c.id in overrides && !isRecording && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          resetBinding(c.id);
+                          setClash(null);
+                        }}
+                      >
+                        Reset
+                      </Button>
+                    )}
+                    {isRecording ? (
+                      <span className="hs-key-record">
+                        {held.length ? <Kbd>{displayCombo(held.join('+'))}</Kbd> : 'Press keys…'}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="hs-key-binding hs-tipwrap"
+                        data-set={combo ? 'true' : 'false'}
+                        onClick={() => {
+                          setClash(null);
+                          setRecording(c.id);
+                        }}
+                      >
+                        {combo ? <Kbd>{displayCombo(combo)}</Kbd> : 'Not set'}
+                        <Tip style={{ top: 28, right: 0 }} title="Press to change" />
+                      </button>
+                    )}
+                    {combo && !isRecording && (
+                      <span className="hs-key-remove hs-tipwrap">
+                        <IconButton
+                          size="sm"
+                          aria-label="Remove the shortcut"
+                          onClick={() => {
+                            setBinding(c.id, null);
+                            setClash(null);
+                          }}
+                        >
+                          <CloseGlyph size={12} />
+                        </IconButton>
+                        <Tip style={{ top: 26, right: 0 }} title="Remove the shortcut" />
+                      </span>
+                    )}
                   </span>
-                  {combo && (
-                    <span
-                      className="hs-hovink hs-inkdim"
-                      title="Unbind"
-                      onClick={() => {
-                        setBinding(c.id, null);
-                        setClash(null);
-                      }}
-                      style={{
-                        display: 'grid',
-                        placeItems: 'center',
-                        width: 18,
-                        height: 18,
-                        fontSize: 'var(--fs-sm)',
-                        cursor: 'pointer',
-                        userSelect: 'none',
-                      }}
-                    >
-                      ×
+                }
+              />
+              {rowClash && (
+                <ListRow
+                  title={
+                    <span className="hs-key-clash">
+                      {displayCombo(rowClash.combo)} is already used by{' '}
+                      {COMMANDS.find((x) => x.id === rowClash.other)?.title ?? rowClash.other}.
                     </span>
-                  )}
-                </span>
+                  }
+                  actions={
+                    <>
+                      <Button
+                        onClick={() => {
+                          setBinding(rowClash.other, null);
+                          setBinding(rowClash.id, rowClash.combo);
+                          setClash(null);
+                        }}
+                      >
+                        Use here instead
+                      </Button>
+                      <Button variant="ghost" onClick={() => setClash(null)}>
+                        Keep
+                      </Button>
+                    </>
+                  }
+                />
               )}
-            </div>
-            {rowClash && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10,
-                  padding: '0 18px 10px',
-                  fontSize: 'var(--fs-sm)',
-                  color: 'var(--warn)',
-                }}
-              >
-                <span>
-                  {displayCombo(rowClash.combo)} is already used by{' '}
-                  {COMMANDS.find((x) => x.id === rowClash.other)?.title ?? rowClash.other}.
-                </span>
-                <span
-                  className="hs-hovink hs-inktext"
-                  onClick={() => {
-                    setBinding(rowClash.other, null);
-                    setBinding(rowClash.id, rowClash.combo);
-                    setClash(null);
-                  }}
-                  style={{ cursor: 'pointer', textDecoration: 'underline' }}
-                >
-                  Use here instead
-                </span>
-                <span
-                  className="hs-hovink hs-inkmut"
-                  onClick={() => setClash(null)}
-                  style={{ cursor: 'pointer' }}
-                >
-                  Keep
-                </span>
-              </div>
-            )}
-          </div>
-        );
-      })}
+            </Fragment>
+          );
+        })}
+      </SettingsCard>
       <SettingsSection>Composer</SettingsSection>
-      <InfoRow title="Send message" value="Enter" />
-      <InfoRow title="New line" value="Shift+Enter" />
-      <span className="hs-setrow hs-settings-note">
-        Stored in keybindings.json in the shared folder. A change made there by hand applies at the
-        next launch.
-      </span>
+      <SettingsCard>
+        <InfoRow title="Send message" value={<Kbd>{displayCombo('Enter')}</Kbd>} />
+        <InfoRow title="New line" value={<Kbd>{displayCombo('Shift+Enter')}</Kbd>} />
+        <span className="hs-setrow hs-settings-note">
+          Stored in keybindings.json in the shared folder. A change made there by hand applies at
+          the next launch.
+        </span>
+      </SettingsCard>
     </>
   );
 }

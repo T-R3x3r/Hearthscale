@@ -50,6 +50,7 @@ import type {
   ProjectRecord,
   MemoryState,
   ReaderClaim,
+  SkillDetail,
   SkillIndex,
   SkillRow,
   Right,
@@ -160,6 +161,10 @@ export interface Client {
     list(): Promise<SkillIndex>;
     /** Exactly the skills the target's agent carries. */
     of(target: ComposerTarget): Promise<SkillRow[]>;
+    /** One skill with its whole text; `owner` is an app id or `user`. */
+    get(owner: string, name: string): Promise<SkillDetail>;
+    /** Switches one skill on or off. */
+    setEnabled(owner: string, name: string, enabled: boolean): Promise<void>;
   };
   readers: {
     list(): Promise<ReaderClaim[]>;
@@ -170,7 +175,8 @@ export interface Client {
     list(): Promise<ConnectorInfo[]>;
     /** An http connector by configuration; the secrets ride once. */
     add(config: ConnectorConfig, secrets?: Record<string, string>): Promise<ConnectorInfo>;
-    /** A stdio connector from a folder that holds a `connector.json`. */
+    /** A stdio connector from a folder that holds a `connector.json`; the
+     *  secrets ride once, keyed by the variable names its `env` declares. */
     addFolder(path: string, secrets?: Record<string, string>): Promise<ConnectorInfo>;
     remove(id: string): Promise<void>;
     attach(id: string, app: string): Promise<void>;
@@ -491,6 +497,13 @@ export function connect(
     skills: {
       list: () => call('GET', '/skills'),
       of: (target) => call('GET', `/skills${query(target)}`),
+      get: (owner, name) =>
+        call('GET', `/skills/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`),
+      setEnabled: async (owner, name, enabled) => {
+        await call('PATCH', `/skills/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
+          enabled,
+        });
+      },
     },
     readers: {
       list: () => call('GET', '/readers'),

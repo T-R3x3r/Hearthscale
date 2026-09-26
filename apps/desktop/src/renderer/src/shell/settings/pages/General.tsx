@@ -59,8 +59,9 @@ function ReleaseLink({ version }: { version: string }) {
   );
 }
 
-/** Startup preferences and the desktop client's update controls. */
-export function GeneralPage() {
+/** Startup preferences, the client's onboarding, and the desktop client's
+ *  update controls. */
+export function GeneralPage({ onShowOnboarding }: { onShowOnboarding: () => void }) {
   const services = useServices();
   const [automatic, setAutomatic] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
@@ -110,6 +111,12 @@ export function GeneralPage() {
           {serverError}
         </p>
       )}
+      <InfoRow
+        id="onboarding"
+        title="Show onboarding"
+        sub="The first-run steps again. Each one reads what this computer already has."
+        value={<Button onClick={onShowOnboarding}>Show</Button>}
+      />
       <SettingsSection>Updates</SettingsSection>
       {state && (
         <>
@@ -183,7 +190,7 @@ export function GeneralPage() {
           sub="Runs from boot with no window and no call."
           value={
             environment?.host
-              ? `Running (pid ${environment.host.pid}) since ${new Date(environment.host.since).toLocaleTimeString()}`
+              ? `Running since ${new Date(environment.host.since).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
               : 'Not running'
           }
         />

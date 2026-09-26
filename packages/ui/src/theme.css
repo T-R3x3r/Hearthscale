@@ -634,8 +634,7 @@
   .hs-shell .hs-mitem:hover,
   .hs-shell .hs-sessrow:hover,
   .hs-shell .hs-projrow:hover,
-  .hs-shell .hs-plugrow:hover,
-  .hs-shell .hs-grantrow:hover {
+  .hs-shell .hs-plugrow:hover {
     transform: var(--hov-lift);
   }
   .hs-shell .hs-glassbtn:active :is(svg, .hs-mask),
@@ -727,11 +726,6 @@
     padding: 0 10px;
     border-radius: var(--r-row);
   }
-  .hs-grantrow {
-    gap: 10px;
-    height: 30px;
-    padding: 0 18px;
-  }
   .hs-chip {
     padding: 7px 14px;
     border-radius: var(--r-row);
@@ -739,7 +733,6 @@
   .hs-plugrow .hs-rowact,
   .hs-sessrow .hs-rowact,
   .hs-projrow .hs-rowact,
-  .hs-grantrow .hs-rowact,
   .hs-info-row .hs-rowact {
     opacity: 0;
     transition: opacity var(--dur-fast);
@@ -747,9 +740,7 @@
   .hs-plugrow:hover .hs-rowact,
   .hs-sessrow:hover .hs-rowact,
   .hs-projrow:hover .hs-rowact,
-  .hs-grantrow:hover .hs-rowact,
   .hs-info-row:hover .hs-rowact,
-  .hs-grantrow:focus-within .hs-rowact,
   .hs-rowact[data-open='true'] {
     opacity: 1;
   }
@@ -1214,7 +1205,6 @@
   .hs-shell .hs-sessrow:focus-visible,
   .hs-shell .hs-projrow:focus-visible,
   .hs-shell .hs-plugrow:focus-visible,
-  .hs-shell .hs-grantrow:focus-visible,
   .hs-shell .hs-chip:focus-visible,
   .hs-shell .hs-range:focus-visible {
     outline: none;

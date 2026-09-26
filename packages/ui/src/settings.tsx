@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
-import { HelpGlyph, ChevronDownGlyph, SearchGlyph } from './shell-icons.js';
+import { ChevronDownGlyph, ChevronRightGlyph, HelpGlyph, SearchGlyph } from './shell-icons.js';
 import { anchorFrom, MenuSurface, MItem, popupRoot, Tip, type MenuAnchor } from './ShellMenu.js';
 import { Toggle } from './Toggle.js';
 
@@ -50,6 +50,45 @@ export function NavRow({
       <span className="hs-nav-icon">{icon}</span>
       {name}
     </div>
+  );
+}
+
+/** One press of the collapsed settings nav: a mark alone, whose name
+ *  floats beside it on hover, over the rail that clips anything wider
+ *  than itself. `back` is the glass press that leaves the settings.
+ *  @category Settings */
+export function NavRailItem({
+  icon,
+  name,
+  selected = false,
+  back = false,
+  onClick,
+}: {
+  icon: ReactNode;
+  name: string;
+  selected?: boolean;
+  back?: boolean;
+  onClick: () => void;
+}) {
+  const mark = useRef<HTMLButtonElement>(null);
+  const [shown, setShown] = useState(false);
+  const look = back
+    ? 'hs-glassbtn hs-hovink hs-inktext hs-nav-rail-back'
+    : `${selected ? 'hs-boxact' : 'hs-hovbox'} hs-nav-rail-item`;
+  return (
+    <button
+      ref={mark}
+      type="button"
+      aria-label={name}
+      className={`hs-nav-rail-press ${look}`}
+      data-sel={selected ? 'true' : 'false'}
+      onClick={onClick}
+      onMouseEnter={() => setShown(true)}
+      onMouseLeave={() => setShown(false)}
+    >
+      {icon}
+      {shown && mark.current && <FloatingTip anchor={mark.current} text={name} placement="right" />}
+    </button>
   );
 }
 
@@ -142,16 +181,24 @@ export function HelpTip({ text, onOpen }: { text: string; onOpen?: () => void })
 }
 
 /** The explanation, floated over the shell from the mark: under it and
- *  from its left edge where there is room, else above or from its right
- *  edge, and never cut by the box the mark sits in. */
-function FloatingTip({ anchor, text }: { anchor: HTMLElement; text: string }) {
+ *  from its left edge where there is room, or beside it on its right,
+ *  else on the other side, and never cut by the box the mark sits in. */
+function FloatingTip({
+  anchor,
+  text,
+  placement = 'bottom-start',
+}: {
+  anchor: HTMLElement;
+  text: string;
+  placement?: 'bottom-start' | 'right';
+}) {
   const floating = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' });
   useLayoutEffect(() => {
     let live = true;
     const update = () => {
       void computePosition(anchor, floating.current!, {
-        placement: 'bottom-start',
+        placement,
         middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
       }).then(({ x, y }) => {
         if (live) setPos({ left: x, top: y, visibility: 'visible' });
@@ -162,7 +209,7 @@ function FloatingTip({ anchor, text }: { anchor: HTMLElement; text: string }) {
       live = false;
       cleanup();
     };
-  }, [anchor]);
+  }, [anchor, placement]);
   return createPortal(
     <div ref={floating} className="hs-menu-position hs-floating-tip" style={pos}>
       <Tip title={text} />
@@ -360,6 +407,69 @@ export function InfoRow({
         {sub && <span className="hs-setting-sub">{sub}</span>}
       </span>
       <span className="hs-setting-value">{value}</span>
+    </div>
+  );
+}
+
+/** A row that opens a page of its own: a mark, a title with a line under
+ *  it, a value, and a chevron. The whole row is the press. @category Settings */
+export function LinkRow({
+  id,
+  mark,
+  title,
+  sub,
+  value,
+  onOpen,
+}: {
+  id?: string;
+  /** The subject's own mark, such as a connector's icon. */
+  mark?: ReactNode;
+  title: ReactNode;
+  sub?: ReactNode;
+  /** A short state at the row's end, such as "Connected". */
+  value?: ReactNode;
+  onOpen: () => void;
+}) {
+  return (
+    <button type="button" className="hs-setrow hs-link-row" data-row={id} onClick={onOpen}>
+      {mark && <span className="hs-row-mark">{mark}</span>}
+      <span className="hs-setting-label">
+        <span className="hs-setting-title">{title}</span>
+        {sub && <span className="hs-setting-sub">{sub}</span>}
+      </span>
+      {value !== undefined && <span className="hs-setting-value">{value}</span>}
+      <ChevronRightGlyph size={13} className="hs-link-row-chevron" />
+    </button>
+  );
+}
+
+/** A row of a list the page manages: a mark, a title with a line under
+ *  it, and the actions on the row, such as Edit and Delete. @category Settings */
+export function ListRow({
+  id,
+  role,
+  mark,
+  title,
+  sub,
+  actions,
+}: {
+  id?: string;
+  /** A class naming what the row is, such as `hs-grantrow`, which the
+   *  theme's guard keeps visible. */
+  role?: string;
+  mark?: ReactNode;
+  title: ReactNode;
+  sub?: ReactNode;
+  actions?: ReactNode;
+}) {
+  return (
+    <div className={`hs-setrow hs-list-row${role ? ` ${role}` : ''}`} data-row={id}>
+      {mark && <span className="hs-row-mark">{mark}</span>}
+      <span className="hs-setting-label">
+        <span className="hs-setting-title">{title}</span>
+        {sub && <span className="hs-setting-sub">{sub}</span>}
+      </span>
+      {actions && <span className="hs-list-row-actions">{actions}</span>}
     </div>
   );
 }

@@ -6,7 +6,7 @@
  * mistake.
  */
 import map from './map.json';
-import { appOfPage, connectorOfPage, type CorePageId } from '../settings/corePages.tsx';
+import { appOfPage, navPage, type CorePageId } from '../settings/corePages.tsx';
 
 /** A place in the documentation: a page by its slug, and a heading on it. */
 export interface DocsTarget {
@@ -50,11 +50,11 @@ export function marketHelp(): DocsTarget {
 /**
  * What the Help button opens over what is on screen: the index with the
  * settings mode closed, a settings page's own documentation otherwise; an
- * app's page opens the apps page, a connector's the connectors page.
+ * app's page opens the apps page, a connector's or a skill's the page of
+ * its list.
  */
 export function helpTarget(page: string | null): DocsTarget {
   if (page === null) return { slug: 'app', hash: null };
   if (appOfPage(page) !== null) return targetOf(CONCEPTS, 'app');
-  if (connectorOfPage(page) !== null) return docsTarget('connectors');
-  return docsTarget(page);
+  return docsTarget(navPage(page));
 }

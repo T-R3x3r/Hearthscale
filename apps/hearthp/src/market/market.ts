@@ -19,6 +19,8 @@ import { unzipSync } from 'fflate';
 import {
   archiveFilter,
   consentFacts,
+  assetAllowed,
+  isLoopbackUrl,
   isPlugin,
   parseConnectorManifest,
   parseManifest,
@@ -32,17 +34,14 @@ import {
   type PrincipalRef,
 } from '@hearthscale/contract';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
-import { isLoopbackUrl, safeFetch } from '../connectors/oauth.ts';
+import { safeFetch } from '../connectors/oauth.ts';
 import { atomicWrite } from '../tools/write.ts';
 
 /** The published catalogue this build reads; `HEARTHSCALE_MARKET_URL`
  *  points a scratch daemon at another. */
 const REGISTRY_URL = process.env.HEARTHSCALE_MARKET_URL ?? 'https://hearthscale.com/api/market';
-/** A catalogue served from this machine may list artifacts served from
- *  this machine; the published catalogue lists https artifacts only. */
+/** A catalogue served from this machine, whose artifacts may be too. */
 const LOCAL_REGISTRY = isLoopbackUrl(REGISTRY_URL);
-const artifactAllowed = (url: string) =>
-  url.startsWith('https:') || (LOCAL_REGISTRY && isLoopbackUrl(url));
 /** How long a fetched catalogue stands before it reads as stale, and how
  *  often the repeat fetches. */
 const REFRESH_MS = 6 * 60 * 60 * 1000;
@@ -334,7 +333,7 @@ export class Market {
     check: (unpacked: string) => Promise<void>,
     stopFirst: () => Promise<void>,
   ): Promise<void> {
-    if (!artifactAllowed(artifact.url)) {
+    if (!assetAllowed(REGISTRY_URL, artifact.url)) {
       throw new Error(`market.artifact: ${artifact.url} is not an https URL`);
     }
     const staging = join(this.options.dataRoot, 'market-staging');

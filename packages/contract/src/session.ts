@@ -494,6 +494,8 @@ export interface ConnectorInfo {
   /** Set while the catalogue entry this connector was installed from
    *  differs from the configuration on disk; the page offers a re-install. */
   registryChanged?: boolean;
+  /** The icon its `connector.json` declares, as a data URL per scheme. */
+  icon?: { light: string; dark: string };
 }
 
 // ---------- The capability catalogue ----------
@@ -571,11 +573,22 @@ export interface MemoryState {
 /** One skill folder the index carries. */
 export interface SkillRow {
   name: string;
+  /** The name in words: "summarise-notes" is "Summarise notes". */
+  title: string;
   description: string;
   /** The folder that holds SKILL.md. */
   path: string;
   source: 'user' | 'app';
   app?: string;
+  /** False once the person switched the skill off: no agent carries it
+   *  and no composer offers it. */
+  enabled: boolean;
+}
+
+/** One skill with the whole text of its `SKILL.md`. */
+export interface SkillDetail {
+  skill: SkillRow;
+  text: string;
 }
 
 /** One name declared twice: which owner's copy the index carries. An

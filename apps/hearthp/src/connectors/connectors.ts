@@ -32,6 +32,7 @@ import {
   ToolListChangedNotificationSchema,
   type JSONRPCMessage,
 } from '@modelcontextprotocol/sdk/types.js';
+import { parseConnectorManifest, perScheme } from '@hearthscale/contract';
 import type {
   ConnectorBinding,
   ConnectorConfig,
@@ -51,7 +52,7 @@ import type { LocalLog } from '../boot/log.ts';
 import type { Asks } from '../consent/asks.ts';
 import { reviewRuns } from '../consent/ladder.ts';
 import type { Environment, EnvironmentProvider } from '../env/provider.ts';
-import { atomicWrite } from '../tools/write.ts';
+import { atomicWrite, imageMediaType } from '../tools/write.ts';
 import { insufficientScope, OAuthRelay, tokenAccount } from './oauth.ts';
 
 const BACKOFF_MIN_MS = 1_000;
@@ -164,6 +165,8 @@ interface Runtime {
   /** Increases on every (re)connect so a stale attempt cannot write. */
   epoch: number;
   everConnected: boolean;
+  /** The icon its `connector.json` declares, as data URLs. */
+  icon?: { light: string; dark: string };
 }
 
 export interface ConnectorSupervisorOptions {
@@ -270,7 +273,17 @@ export class ConnectorSupervisor {
       if (typeof stored.name !== 'string' || !stored.name) {
         throw new Error(`${this.registryFile}: the connector ${id} has no name`);
       }
-      this.runtimes.set(id, this.freshRuntime({ ...stored, id }));
+      const r = this.freshRuntime({ ...stored, id });
+      this.runtimes.set(id, r);
+      const icon = await this.iconOf(r.config).catch((e: unknown) => {
+        void this.options.log.write(
+          `connector:${id}`,
+          'error',
+          `the icon could not be read: ${e instanceof Error ? e.message : String(e)}`,
+        );
+        return undefined;
+      });
+      if (icon) r.icon = icon;
     }
     // Connections happen after the boot returns; a slow or broken server
     // must not hold the listener.
@@ -294,6 +307,27 @@ export class ConnectorSupervisor {
     } catch (e) {
       throw new Error(`${file} does not parse (${e instanceof Error ? e.message : String(e)})`);
     }
+  }
+
+  /** The icon a stdio connector's `connector.json` declares, read out
+   *  of its folder; none for an http connector or a manifest without one. */
+  private async iconOf(
+    config: ConnectorConfig,
+  ): Promise<{ light: string; dark: string } | undefined> {
+    if (config.transport.kind !== 'stdio') return undefined;
+    const folder = this.folderOf(config.id);
+    const manifest = parseConnectorManifest(
+      JSON.parse(await readFile(join(folder, 'connector.json'), 'utf8')),
+    );
+    if (!manifest.icon) return undefined;
+    const dataUrl = async (name: string) => {
+      const type = imageMediaType(name);
+      if (!type) throw new Error(`the icon ${name} is not a picture`);
+      const bytes = await readFile(join(folder, name));
+      return `data:${type};base64,${bytes.toString('base64')}`;
+    };
+    const { light, dark } = perScheme(manifest.icon);
+    return { light: await dataUrl(light), dark: await dataUrl(dark) };
   }
 
   private freshRuntime(config: ConnectorConfig): Runtime {
@@ -349,6 +383,7 @@ export class ConnectorSupervisor {
       tools,
       bindings: this.bindingsOf(r.config.id),
       ...(this.options.registryChanged(r.config) && { registryChanged: true }),
+      ...(r.icon && { icon: r.icon }),
     };
   }
 
@@ -360,6 +395,7 @@ export class ConnectorSupervisor {
     by: PrincipalRef,
     secretValues?: Record<string, string>,
   ): Promise<void> {
+    const icon = await this.iconOf(config);
     if (config.transport.kind === 'http') {
       const authorization = Object.keys(config.transport.headers ?? {}).find(
         (name) => name.toLowerCase() === 'authorization',
@@ -397,6 +433,9 @@ export class ConnectorSupervisor {
     }
     await this.saveRegistry();
     await mkdir(this.folderOf(config.id), { recursive: true });
+    const r = this.runtimes.get(config.id)!;
+    if (icon) r.icon = icon;
+    else delete r.icon;
     if (config.enabled) void this.connect(config.id);
     else this.setState(config.id, 'disabled');
   }

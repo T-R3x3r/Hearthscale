@@ -151,6 +151,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     const open = trigger !== null && dismissed.current !== trigger.from && !p.answering;
     useEffect(() => {
       if (!open || !trigger) {
+        // The next opening reads the skills again, so a skill switched on
+        // or off since shows; keystrokes within one opening filter one read.
+        skills.current = null;
         setRows([]);
         setStatus(null);
         return;

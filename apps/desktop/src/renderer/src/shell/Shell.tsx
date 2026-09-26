@@ -115,7 +115,7 @@ import {
   displayCombo,
   useKeybindingOverrides,
 } from './keybindings.ts';
-import { appPage } from './settings/corePages.tsx';
+import { appPage, navPage } from './settings/corePages.tsx';
 import { SettingsNav } from './settings/SettingsNav.tsx';
 import { SettingsView } from './settings/SettingsView.tsx';
 import { searchSettings, useSettingsIndex } from './settings/search.ts';
@@ -755,11 +755,11 @@ export function Shell() {
       apps.map((a) => ({ id: a.id, name: a.manifest.name, description: a.manifest.description })),
     [apps],
   );
-  const settingsIndex = useSettingsIndex(settings !== null, appsForIndex);
+  const settingsIndex = useSettingsIndex(settings !== null, appsForIndex, subscribeTurn);
   const settingsHits = settings?.query.trim()
     ? searchSettings(settingsIndex, settings.query)
     : null;
-  const settingsPages = settingsHits ? new Set(settingsHits.map((h) => h.page)) : null;
+  const settingsPages = settingsHits ? new Set(settingsHits.map((h) => navPage(h.page))) : null;
 
   const session = sessions.find((s) => s.id === selSession) ?? null;
   const family = session?.spawnedBy ?? selSession;
@@ -1821,11 +1821,7 @@ export function Shell() {
                 page={settings.page}
                 query={settings.query}
                 visiblePages={settingsPages}
-                apps={apps.map((a) => ({
-                  id: a.id,
-                  name: a.manifest.name,
-                  mark: <AppMark app={a} size={16} />,
-                }))}
+                apps={apps}
                 onPage={setSettingsPage}
                 onQuery={setSettingsQuery}
                 onBack={closeSettings}

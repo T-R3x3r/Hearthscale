@@ -15,7 +15,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { Agent } from 'undici';
-import type { ConnectorConfig, PrincipalRef } from '@hearthscale/contract';
+import { isLoopbackUrl, type ConnectorConfig, type PrincipalRef } from '@hearthscale/contract';
 import type { KeychainStore } from '../boot/secrets.ts';
 import type { LocalLog } from '../boot/log.ts';
 import type { Asks } from '../consent/asks.ts';
@@ -644,14 +644,6 @@ function pinnedDispatcher(address: string): Agent {
 
 function isLoopbackHost(host: string): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1';
-}
-
-export function isLoopbackUrl(url: string): boolean {
-  try {
-    return isLoopbackHost(new URL(url).hostname);
-  } catch {
-    return false;
-  }
 }
 
 /** The address a host is dialled at: a loopback name where that is

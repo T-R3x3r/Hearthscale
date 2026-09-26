@@ -66,6 +66,7 @@ import { readerRoutes } from './readers.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Memory } from '../session/memory.ts';
 import type { Readers } from '../readers/readers.ts';
+import type { SkillSwitches } from '../session/skills.ts';
 import { connectorRoutes } from './connectors.ts';
 import type { ConnectorSupervisor } from '../connectors/connectors.ts';
 import { capabilityRoutes } from './capabilities.ts';
@@ -121,6 +122,7 @@ export interface ServerOptions {
   sdkPath: string;
   /** `<data>/skills`, the person's own skills. */
   personSkillsDir: string;
+  skillSwitches: SkillSwitches;
   /** Drains and exits; called by `POST /shutdown`. */
   shutdown(): void;
 }
@@ -420,6 +422,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       projects: options.projects,
       turns: options.turns,
       personDir: options.personSkillsDir,
+      switches: options.skillSwitches,
     }),
   );
   app.route('/readers', readerRoutes(options.readers));

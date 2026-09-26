@@ -76,8 +76,7 @@ const DESIGN_SYSTEM_FILES = [
   'packages/ui/src/settings.tsx',
   'packages/ui/src/ShellConfirm.tsx',
   'packages/ui/src/ThemeRoot.tsx',
-  'apps/desktop/src/renderer/src/shell/settings/pages/General.tsx',
-  'apps/desktop/src/renderer/src/shell/settings/pages/Appearance.tsx',
+  'apps/desktop/src/renderer/src/shell/settings/**/*.{ts,tsx}',
 ];
 
 export default tseslint.config(

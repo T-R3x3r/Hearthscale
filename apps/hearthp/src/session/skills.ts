@@ -6,11 +6,14 @@
  * root of its own, so `references/` and `scripts/` beside it resolve.
  * Unknown frontmatter keys are accepted and ignored, and a UTF-8 BOM is
  * stripped before a hand-authored file is parsed. An app's own skill
- * wins a name over the person's, and every collision is reported.
+ * wins a name over the person's, and every collision is reported. A
+ * skill the person switched off, `<data>/skills.json`, is carried by no
+ * agent; Settings still lists it.
  */
 import { createHash } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import type { SessionRoot, SkillCollision, SkillRow } from '@hearthscale/contract';
 import { tokensOf } from './estimate.ts';
 
@@ -21,6 +24,51 @@ export type SkillOrigin = { source: 'user' } | { source: 'app'; app: string };
 const INDEX_FLOOR_TOKENS = 150;
 
 const owner = (entry: SkillRow): string => entry.app ?? 'user';
+
+/** A skill's name in words: "summarise-notes" is "Summarise notes". */
+function titleOf(name: string): string {
+  const words = name.replace(/[-_]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The skills the person switched off, by `<owner>/<name>`. A file that
+ *  does not parse stops the boot with its path. */
+export class SkillSwitches {
+  private off = new Set<string>();
+
+  constructor(private readonly file: string) {}
+
+  async load(): Promise<void> {
+    if (!existsSync(this.file)) return;
+    let parsed: { off?: unknown };
+    try {
+      parsed = JSON.parse(await readFile(this.file, 'utf8')) as { off?: unknown };
+    } catch (e) {
+      throw new Error(`${this.file} does not parse: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (!Array.isArray(parsed.off) || parsed.off.some((key) => typeof key !== 'string'))
+      throw new Error(`${this.file}: "off" is a list of "<owner>/<name>"`);
+    this.off = new Set(parsed.off as string[]);
+  }
+
+  /** The row as the person set it. */
+  mark(row: SkillRow): SkillRow {
+    return { ...row, enabled: !this.off.has(`${owner(row)}/${row.name}`) };
+  }
+
+  async set(ownerId: string, name: string, enabled: boolean): Promise<void> {
+    const key = `${ownerId}/${name}`;
+    if (enabled) this.off.delete(key);
+    else this.off.add(key);
+    const temp = join(dirname(this.file), `.${Date.now()}.skills.tmp`);
+    await writeFile(
+      temp,
+      `${JSON.stringify({ off: [...this.off].sort() }, null, 2)}
+`,
+    );
+    await rename(temp, this.file);
+  }
+}
 
 /** The `key: value` pairs of a leading `---` block. */
 function frontmatter(text: string): Map<string, string> {
@@ -51,11 +99,14 @@ export async function scanSkills(dir: string, origin: SkillOrigin): Promise<Skil
     try {
       const raw = await readFile(join(path, 'SKILL.md'), 'utf8');
       const meta = frontmatter(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw);
+      const name = meta.get('name') ?? folder.name;
       out.push({
-        name: meta.get('name') ?? folder.name,
+        name,
+        title: titleOf(name),
         description: meta.get('description') ?? '',
         path,
         ...origin,
+        enabled: true,
       });
     } catch {
       continue;

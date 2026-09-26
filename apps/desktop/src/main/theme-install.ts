@@ -10,7 +10,12 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { unzipSync } from 'fflate';
-import { archiveFilter, checkThemeFiles, parseThemeManifest } from '@hearthscale/contract';
+import {
+  archiveFilter,
+  assetAllowed,
+  checkThemeFiles,
+  parseThemeManifest,
+} from '@hearthscale/contract';
 
 /** What the store hands over: the catalogue's theme entry, in the fields
  *  the install reads. */
@@ -24,7 +29,9 @@ export interface ThemeInstall {
 
 /** The asset, read no further than the catalogue's byte count. */
 async function download(entry: ThemeInstall): Promise<Uint8Array> {
-  if (!entry.url.startsWith('https:')) throw new Error(`${entry.url} is not an https address`);
+  // The catalogue the daemon reads; unset, the published one.
+  if (!assetAllowed(process.env.HEARTHSCALE_MARKET_URL ?? '', entry.url))
+    throw new Error(`${entry.url} is not an https address`);
   const response = await fetch(entry.url);
   if (!response.ok || !response.body) throw new Error(`the download answered ${response.status}`);
   const parts: Uint8Array[] = [];

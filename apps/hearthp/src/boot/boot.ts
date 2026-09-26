@@ -24,6 +24,7 @@ import { channelHandlers } from '../apps/channel.ts';
 import { HostSupervisor } from '../apps/hosts.ts';
 import { GrantStore } from '../authority/grants.ts';
 import { LevelStore } from '../authority/levels.ts';
+import { SkillSwitches } from '../session/skills.ts';
 import { AuthorityLog } from '../authority/log.ts';
 import { Attachments } from '../authority/tokens.ts';
 import { Asks } from '../consent/asks.ts';
@@ -177,6 +178,8 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     await grants.load();
     const levels = new LevelStore(join(dataRoot, 'levels.json'));
     await levels.load();
+    const skillSwitches = new SkillSwitches(join(dataRoot, 'skills.json'));
+    await skillSwitches.load();
 
     for (const dir of ['sessions', 'prompt', 'workspace', 'app-data']) {
       await mkdir(join(dataRoot, dir), { recursive: true });
@@ -390,6 +393,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       denyRead,
       personPromptDir: join(dataRoot, 'prompt'),
       personSkillsDir: join(dataRoot, 'skills'),
+      skillSwitches,
       projects,
       memory,
       readers,
@@ -526,6 +530,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       memory,
       readers,
       personSkillsDir: join(dataRoot, 'skills'),
+      skillSwitches,
       connectors,
       capabilities,
       calls,

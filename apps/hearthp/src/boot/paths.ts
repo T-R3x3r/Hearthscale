@@ -79,6 +79,7 @@ export function protectedDataRootEntries(dataRoot: string): string[] {
     'apps.json',
     'grants.json',
     'levels.json',
+    'skills.json',
     'providers.json',
     'index.db',
     'index.db-wal',

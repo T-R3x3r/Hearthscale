@@ -72,7 +72,8 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
 
   /** A stdio connector from a folder on this machine that holds a
    *  `connector.json`: copied into the connectors folder and run from
-   *  there. */
+   *  there. Its secrets ride once, keyed by the variable names the
+   *  `connector.json` declares in `env`. */
   app.post('/folder', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as {
       path?: unknown;
@@ -86,6 +87,19 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
     const manifest = await failing(async () =>
       parseConnectorManifest(JSON.parse(await readFile(join(source, 'connector.json'), 'utf8'))),
     );
+    const env = manifest.env ?? [];
+    const secrets: Record<string, string> = {};
+    for (const [name, value] of Object.entries(body.secrets ?? {})) {
+      if (!env.includes(name))
+        throw new Refusal(
+          'invalid',
+          env.length
+            ? `${manifest.name} asks for no secret named ${name}; it asks for ${env.join(', ')}`
+            : `${manifest.name} asks for no secret`,
+        );
+      if (typeof value !== 'string') throw new Refusal('invalid', `the secret ${name} is text`);
+      secrets[`connector:${manifest.id}/${name}`] = value;
+    }
     const config: ConnectorConfig = {
       id: manifest.id,
       name: manifest.name,
@@ -100,7 +114,7 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
     };
     const target = connectors.folderOf(manifest.id);
     if (resolve(target) !== source) await cp(source, target, { recursive: true });
-    await failing(() => connectors.upsert(config, c.get('caller').principal, body.secrets));
+    await failing(() => connectors.upsert(config, c.get('caller').principal, secrets));
     return c.json(
       connectors.list().find((x) => x.config.id === manifest.id),
       201,

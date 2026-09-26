@@ -18,15 +18,14 @@ import type {
   ProviderSummary,
 } from '@hearthscale/contract';
 import {
-  HelpTip,
+  Button,
   InfoRow,
   PersonGlyph,
   ProviderMark,
-  SettingsButton,
   SettingsCard,
-  SettingsInput,
   SettingsSection,
   SettingsSelect,
+  TextInput,
   ToggleRow,
   TrashGlyph,
 } from '@hearthscale/ui';
@@ -73,7 +72,7 @@ const quoted = (message: string): string => `“${message}”`;
 /** A provider's name behind its mark. */
 function marked(p: ProviderSummary, label: string = p.label): ReactNode {
   return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+    <span className="hs-provider-title">
       <ProviderMark provider={p} />
       {label}
     </span>
@@ -111,38 +110,30 @@ function FieldRow({
     if (draft !== text) onCommit(draft);
   };
   return (
-    <div
-      className="hs-setrow"
-      data-row={id}
-      style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '9px 18px' }}
-    >
-      <span style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 6 }}>
-        <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>{title}</span>
-        {help && <HelpTip text={help} />}
-      </span>
-      <SettingsInput
-        className="hs-provider-field"
-        style={{ width: 280 }}
-        {...(password && { type: 'password' })}
-        placeholder={placeholder}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
-        }}
-      />
-    </div>
+    <InfoRow
+      id={id}
+      title={title}
+      {...(help && { help })}
+      value={
+        <TextInput
+          variant={password ? 'password' : 'text'}
+          aria-label={title}
+          placeholder={placeholder}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit();
+          }}
+        />
+      }
+    />
   );
 }
 
 /** The buttons under one record's fields: the foot of the record's card. */
 function RowActions({ children }: { children: ReactNode }) {
-  return (
-    <div className="hs-setrow" style={{ display: 'flex', gap: 8, padding: '10px 18px' }}>
-      {children}
-    </div>
-  );
+  return <div className="hs-setrow hs-settings-actions">{children}</div>;
 }
 
 const EMPTY_DRAFT: NewProvider = {
@@ -278,7 +269,7 @@ export function ProvidersPage() {
   };
 
   const checkButton = (p: ProviderSummary) => (
-    <SettingsButton label="Check again" onClick={() => act(() => client.providers.check(p.id))} />
+    <Button onClick={() => act(() => client.providers.check(p.id))}>Check again</Button>
   );
   const keyRow = (p: ProviderSummary) => (
     <FieldRow
@@ -308,41 +299,34 @@ export function ProvidersPage() {
         id="add"
         title="Add provider"
         value={
-          <SettingsButton
-            label={adding ? 'Cancel' : 'Add provider'}
-            onClick={() => setAdding(!adding)}
-          />
+          <Button onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add provider'}</Button>
         }
       />
       {adding && (
         <div className="hs-provider-box" data-row="add-form">
-          <div style={{ display: 'flex', gap: 8 }}>
-            <SettingsInput
-              className="hs-provider-field"
+          <div className="hs-provider-line">
+            <TextInput
               style={{ width: 160 }}
               placeholder="label (e.g. OpenRouter)"
               value={draft.label}
               onChange={(e) => setDraft({ ...draft, label: e.target.value })}
             />
-            <SettingsInput
-              className="hs-provider-field"
+            <TextInput
               style={{ flex: 1 }}
               placeholder="https://openrouter.ai/api/v1"
               value={draft.baseUrl ?? ''}
               onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
             />
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <SettingsInput
-              className="hs-provider-field"
-              type="password"
+          <div className="hs-provider-line">
+            <TextInput
+              variant="password"
               style={{ flex: 1 }}
               placeholder="key — goes to the OS keychain, never a file"
               value={draft.key ?? ''}
               onChange={(e) => setDraft({ ...draft, key: e.target.value })}
             />
-            <SettingsInput
-              className="hs-provider-field"
+            <TextInput
               style={{ width: 160 }}
               placeholder="context window"
               value={draft.contextTokens ?? ''}
@@ -368,9 +352,8 @@ export function ProvidersPage() {
             on={draft.vision ?? false}
             onFlip={() => setDraft({ ...draft, vision: !draft.vision })}
           />
-          <SettingsButton
-            strong
-            label="Add"
+          <Button
+            variant="primary"
             onClick={() => {
               if (!draft.label.trim() || !draft.baseUrl?.trim()) return;
               act(() =>
@@ -380,7 +363,9 @@ export function ProvidersPage() {
                 }),
               );
             }}
-          />
+          >
+            Add
+          </Button>
         </div>
       )}
     </>
@@ -405,7 +390,7 @@ export function ProvidersPage() {
         />
         {stopped && (
           <RowActions>
-            <SettingsButton label="Retry" onClick={() => void window.hearthscale.serverRetry()} />
+            <Button onClick={() => void window.hearthscale.serverRetry()}>Retry</Button>
           </RowActions>
         )}
         <InfoRow
@@ -413,29 +398,29 @@ export function ProvidersPage() {
           title="Add a computer"
           sub="A Server on your account serves its models to this computer once it approves it."
           value={
-            <SettingsButton
-              label={offering ? 'Cancel' : 'Add a computer'}
-              onClick={() => setOffering(!offering)}
-            />
+            <Button onClick={() => setOffering(!offering)}>
+              {offering ? 'Cancel' : 'Add a computer'}
+            </Button>
           }
         />
         {offering && (
           <div className="hs-provider-box" data-row="add-computer-form">
             {listing === null && <span className="hs-settings-note">Reading your computers…</span>}
             {listing === 'unlinked' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
+              <div className="hs-provider-offer">
+                <span className="hs-provider-offer-name">
                   {linking
                     ? 'Waiting for the approval in your browser…'
                     : 'Sign in to list the computers on your account.'}
                 </span>
-                <SettingsButton
+                <Button
                   icon={<PersonGlyph size={13} />}
-                  label={linking ? 'Open the approval page' : 'Sign in'}
                   onClick={() =>
                     linking ? void window.hearthscale.openExternal(linking) : signIn()
                   }
-                />
+                >
+                  {linking ? 'Open the approval page' : 'Sign in'}
+                </Button>
               </div>
             )}
             {listing === 'unavailable' && (
@@ -449,15 +434,12 @@ export function ProvidersPage() {
             {offered.map((d) => (
               <div
                 key={d.endpointId}
+                className="hs-provider-offer"
                 data-row={`computer-${d.endpointId.slice(0, 8)}`}
-                style={{ display: 'flex', alignItems: 'center', gap: 14 }}
               >
-                <span style={{ flex: 1, fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
-                  {d.name}
-                </span>
-                <SettingsButton
-                  strong
-                  label="Add"
+                <span className="hs-provider-offer-name">{d.name}</span>
+                <Button
+                  variant="primary"
                   onClick={() =>
                     act(() =>
                       client.providers
@@ -469,7 +451,9 @@ export function ProvidersPage() {
                         .then(() => setOffering(false)),
                     )
                   }
-                />
+                >
+                  Add
+                </Button>
               </div>
             ))}
           </div>
@@ -493,12 +477,13 @@ export function ProvidersPage() {
                 />
                 <RowActions>
                   {checkButton(p)}
-                  <SettingsButton
-                    danger
+                  <Button
+                    variant="danger"
                     icon={<TrashGlyph size={13} />}
-                    label="Detach"
                     onClick={() => act(() => client.providers.remove(p.id))}
-                  />
+                  >
+                    Detach
+                  </Button>
                 </RowActions>
               </div>
             ))}
@@ -574,12 +559,13 @@ export function ProvidersPage() {
                 />
                 <RowActions>
                   {checkButton(p)}
-                  <SettingsButton
-                    danger
+                  <Button
+                    variant="danger"
                     icon={<TrashGlyph size={13} />}
-                    label="Remove"
                     onClick={() => act(() => client.providers.remove(p.id))}
-                  />
+                  >
+                    Remove
+                  </Button>
                 </RowActions>
               </div>
             ))}

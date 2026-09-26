@@ -215,6 +215,53 @@
   flex: none;
 }
 
+/* A row that opens its own page: the whole row is the press. */
+.hs-link-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.hs-link-row:hover {
+  background: var(--hov);
+}
+.hs-link-row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.hs-link-row-chevron {
+  flex: none;
+  color: var(--dim);
+}
+
+.hs-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
+}
+.hs-list-row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  flex: none;
+}
+
+/* A row's own mark before its label, the height of its two lines. */
+.hs-row-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--mut);
+}
+
 .hs-chip {
   font-size: var(--fs-body);
   cursor: pointer;
@@ -859,10 +906,32 @@
 .hs-settings-crumb {
   font-size: var(--fs-lead);
   font-weight: var(--fw-strong);
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+
+/* A parent in the trail: a press that opens its page. */
+.hs-settings-crumb-link {
+  flex: none;
+  height: 30px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--mut);
+  font: inherit;
+  font-size: var(--fs-lead);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hs-settings-crumb-link:hover {
+  background: var(--hov);
+  color: var(--text);
 }
 
 .hs-settings-scroll {
@@ -3562,12 +3631,6 @@ span.hs-chip[data-tone]:hover {
   margin-top: 2px;
 }
 
-.hs-sheet-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
 /* A framed view takes exactly the height it asks for: its edge is a ring
    drawn over it, never a border that a fractional scale could round into
    its box. */
@@ -4340,10 +4403,16 @@ span.hs-chip[data-tone]:hover {
   gap: 22px;
 }
 
-.hs-colourway-name {
+.hs-colourway-name,
+.hs-colourway-tile > .hs-label {
   font-size: var(--fs-body);
   color: var(--mut);
   text-align: center;
+}
+.hs-colourway-tile > .hs-label {
+  margin-top: -6px;
+  font-size: var(--fs-sm);
+  color: var(--dim);
 }
 
 .hs-colour-slider {
@@ -4491,27 +4560,6 @@ span.hs-chip[data-tone]:hover {
   color: var(--text);
 }
 
-.hs-key-record {
-  padding: 3px 9px;
-  border-radius: var(--r-ctl);
-  background: var(--barbg);
-  outline: 1px solid var(--mut);
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono);
-  color: var(--text);
-  min-width: 92px;
-  text-align: center;
-}
-
-.hs-key-binding {
-  padding: 3px 9px;
-  border-radius: var(--r-ctl);
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono);
-  cursor: pointer;
-  user-select: none;
-}
-
 .hs-provider-box {
   padding: 13px 18px;
   border-top: var(--bw) solid var(--line);
@@ -4539,16 +4587,6 @@ span.hs-chip[data-tone]:hover {
   color: var(--text);
   font-weight: var(--fw-strong);
 }
-.hs-provider-field {
-  padding: 6px 10px;
-  border-radius: var(--r-row);
-  border: var(--bw) solid var(--cardb);
-  background: var(--hov);
-  color: var(--text);
-  font-size: var(--fs-body);
-  outline: none;
-}
-
 .hs-panel-spacer {
   flex: none;
 }
@@ -5665,6 +5703,40 @@ span.hs-chip[data-tone]:hover {
 }
 .hs-provider-box .hs-toggle-row {
   padding-inline: 0;
+}
+
+/* The access list: one card per app, its head a press that folds it. */
+.hs-grant-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+}
+.hs-grant-group-head {
+  width: 100%;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.hs-grant-group-head:hover {
+  background: var(--hov);
+}
+.hs-grant-group-name {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-strong);
+  color: var(--text);
+}
+.hs-grant-group-summary {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--mut);
+}
+.hs-grant-group-chevron {
+  flex: none;
+  color: var(--dim);
 }
 
 .hs-selection-dialog {
@@ -7641,7 +7713,6 @@ a.hs-docs-card:hover {
 
 /* stylelint-enable */
 
-/* stylelint-disable -- the sign-in method, R8 */
 .hs-shell .hs-signin-method {
   display: inline-flex;
   position: relative;
@@ -7657,7 +7728,7 @@ a.hs-docs-card:hover {
   box-shadow: inset 0 1px 0 var(--glossline);
   color: var(--text);
   font-family: inherit;
-  font-size: 15px;
+  font-size: var(--fs-lead);
   font-weight: var(--fw-med);
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease);
@@ -7683,20 +7754,13 @@ a.hs-docs-card:hover {
       rgba(255, 255, 255, 0) 52%
     ),
     var(--accent-grad);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    0 4px 12px rgba(240, 138, 18, 0.3);
-  font-size: 11px;
+  box-shadow: var(--accent-shadow);
+  font-size: var(--fs-cap);
   font-weight: var(--fw-semi);
   line-height: 1.2;
   color: var(--accent-ink);
   white-space: nowrap;
 }
-
-/* stylelint-enable */
 
 .hs-select,
 .hs-settings-button {
@@ -8326,4 +8390,205 @@ a.hs-docs-card:hover {
   color: var(--mut);
   font-size: var(--fs-md);
   padding: 8px 0;
+}
+
+/* Settings: the App page, the navigation and General. */
+
+/* A press of the collapsed settings nav: a mark alone, its name in a tip
+   that floats over the shell. */
+.hs-nav-rail-press {
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.hs-nav-rail-press[data-sel='true'] {
+  cursor: default;
+}
+.hs-nav-column > .hs-settings-search {
+  flex: none;
+  margin: 0 4px 8px 0;
+}
+
+/* A fact whose value is a list: one line per item. */
+.hs-fact-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The facts an update added, listed under the question they raise. */
+.hs-app-review {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  list-style: disc;
+  color: var(--text);
+}
+
+/* An archived conversation's date and its number of entries. */
+.hs-archive-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-stack);
+}
+
+/* Settings: the Permissions page. */
+
+/* One choice of a few, all in sight: the chosen option wears the plate of
+   a pressed chip. The control is as tall as a button. */
+.hs-segmented {
+  display: flex;
+  gap: var(--gap-label);
+  padding: var(--gap-label);
+  border: var(--bw) solid var(--cardb);
+  border-radius: var(--r-ctl);
+}
+.hs-segmented-option {
+  flex: 1;
+  min-width: 0;
+  height: calc(var(--h-ctl) - 2 * var(--gap-label) - 2 * var(--bw));
+  padding: var(--pad-ctl);
+  border: var(--bw) solid transparent;
+  border-radius: calc(var(--r-ctl) - var(--gap-label));
+  background: transparent;
+  color: var(--mut);
+  font: inherit;
+  font-size: var(--fs-body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast),
+    color var(--dur-fast);
+}
+.hs-segmented-option:hover:not(:disabled) {
+  color: var(--text);
+}
+.hs-segmented-option[aria-checked='true'] {
+  background: var(--hov);
+  border-color: var(--tipline);
+  box-shadow: inset 0 1px 0 var(--glossline);
+  color: var(--text);
+  font-weight: var(--fw-semi);
+}
+.hs-segmented-option:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.hs-segmented-option:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* The warning mark on the head of an app at Bypass all permissions. */
+.hs-grant-group-bypass {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--bad);
+}
+.hs-grant-group-bypass > .hs-tip {
+  top: calc(100% + 6px);
+  left: 0;
+}
+
+/* Settings: Connectors, Skills, Memory, Keybindings, Providers, Appearance. */
+
+/* A field as a row's value: one width on every settings page. */
+.hs-info-row > .hs-setting-value > .hs-input {
+  width: 280px;
+}
+
+/* The words on a connector's row while no app has it attached. */
+.hs-connector-unattached {
+  color: var(--warn);
+}
+
+/* A skill's own text, at the page's reading size. */
+.hs-skill-text {
+  user-select: text;
+}
+.hs-skill-text > .hs-md {
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  color: var(--text);
+}
+
+/* A shortcut's controls: the reset, the key or the recorder, and the
+   remove mark. A key not set is a dashed box. */
+.hs-key-control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+}
+.hs-key-binding {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  color: var(--dim);
+  font: inherit;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.hs-key-binding[data-set='false'] {
+  padding: 0 9px;
+  border: var(--bw) dashed var(--cardb);
+}
+.hs-key-binding:hover,
+.hs-key-binding:hover > .hs-kbd {
+  color: var(--text);
+}
+.hs-key-binding:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.hs-key-record {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 92px;
+  min-height: 22px;
+  padding: 0 9px;
+  border-radius: var(--r-ctl);
+  background: var(--barbg);
+  outline: var(--bw) solid var(--mut);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.hs-key-remove {
+  position: relative;
+  display: inline-flex;
+}
+.hs-key-clash {
+  color: var(--warn);
+}
+
+/* A provider's name behind its mark, a line of the add form, its button
+   at the width of its words, and a computer on the account the page
+   offers to add. */
+.hs-provider-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.hs-provider-line {
+  display: flex;
+  gap: 8px;
+}
+.hs-provider-box > .hs-button {
+  align-self: flex-start;
+}
+.hs-provider-offer {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.hs-provider-offer-name {
+  flex: 1;
+  font-size: var(--fs-md);
+  color: var(--text);
 }

@@ -27,6 +27,7 @@ export { Label, Mono, PageTitle, type PageTitleProps } from './Typography.js';
 export { TextField, type TextFieldProps } from './TextField.js';
 export { CodeInput, type CodeInputProps } from './CodeInput.js';
 export { Toggle, type ToggleProps } from './Toggle.js';
+export { SegmentedControl, type SegmentedControlProps } from './SegmentedControl.js';
 
 export { Terminal, type TerminalHandle, type TerminalProps } from './Terminal.js';
 
@@ -164,6 +165,7 @@ export {
 export {
   NavHeader,
   NavRow,
+  NavRailItem,
   SettingsTitle,
   SettingsCard,
   SettingsHeader,
@@ -174,6 +176,8 @@ export {
   SettingsDocs,
   ToggleRow,
   InfoRow,
+  LinkRow,
+  ListRow,
   FactRow,
   ModeChip,
   SettingsButton,
@@ -203,7 +207,7 @@ export { AppIcon, type AppIconProps } from './AppIcon.js';
 export { GoldGlyph, type GoldGlyphProps } from './GoldGlyph.js';
 export { ModelPicker, type ModelPickerKind, type ModelPickerProps } from './ModelPicker.js';
 export { ProviderMark } from './ProviderMark.js';
-export type { FileIconSource } from './panel/fileIcons.js';
+export { SystemIcon, type FileIconSource } from './panel/fileIcons.js';
 export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './view/ViewFrame.js';
 export { ViewSheet, type ViewSheetProps } from './view/ViewSheet.js';
 export type { ViewPlacement } from './view/ViewSlot.js';

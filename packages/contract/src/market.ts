@@ -17,6 +17,23 @@ import {
 
 // ---------- The catalogue ----------
 
+/** Whether an address names this machine. */
+export function isLoopbackUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1';
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a catalogue may list an asset at an address: the published
+ *  catalogue lists https assets only, and a catalogue served from this
+ *  machine may also list assets served from this machine. */
+export function assetAllowed(catalogueUrl: string, assetUrl: string): boolean {
+  return assetUrl.startsWith('https:') || (isLoopbackUrl(catalogueUrl) && isLoopbackUrl(assetUrl));
+}
+
 /** What every listed artifact carries: one release on the publisher's
  *  own repository, and the pictures and text that live beside it at the
  *  release tag. */

@@ -1,10 +1,15 @@
 /**
- * The settings search index: one hit per page and per named row, the fixed
- * rows written here and the rest generated from the themes already on the
- * machine. A hit names the row it lands on through `data-row`.
+ * The settings search index: one hit per page and per named row. The
+ * fixed rows are written here; the rest come from the themes on the
+ * machine and from the connectors, grants and skills the platform holds,
+ * read while Settings is open. A hit names the row it lands on through
+ * `data-row`.
  */
-import { useMemo } from 'react';
-import { CORE_PAGES, appPage } from './corePages.tsx';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ConnectorInfo, Grant, PlatformEvent, SkillRow } from '@hearthscale/contract';
+import { client } from '../../platform.ts';
+import { CORE_PAGES, appPage, connectorPage, skillPage } from './corePages.tsx';
+import { grantRowId, grantWords, type GrantNames } from './GrantGroups.tsx';
 import { COMMANDS } from '../../../../shared/commands.ts';
 import { displayCombo } from '../keybindings.ts';
 
@@ -24,6 +29,13 @@ const FIXED: SettingsHit[] = [
     title: 'Start Server automatically',
     sub: 'Start the local Server with Hearthscale and restart it after shutdown',
     keywords: 'inference local models start stop shutdown restart automatic',
+  },
+  {
+    id: 'onboarding',
+    page: 'general',
+    title: 'Show onboarding',
+    sub: 'The first-run steps again',
+    keywords: 'introduction walkthrough welcome first run setup',
   },
   {
     id: 'launch',
@@ -160,7 +172,7 @@ const FIXED: SettingsHit[] = [
     id: 'sandbox',
     page: 'permissions',
     title: 'The fence',
-    sub: 'What holds a shell command: the probe’s two tries and the setup step',
+    sub: 'What holds a shell command: its three tries and the setup step',
     keywords: 'sandbox fence shell command security',
   },
   {
@@ -168,14 +180,28 @@ const FIXED: SettingsHit[] = [
     page: 'permissions',
     title: 'Permission level',
     sub: 'Supervised, Auto or Full access, for every app or one',
-    keywords: 'permission level supervised auto full access ask card',
+    keywords: 'permission level supervised auto full access bypass ask card',
   },
   {
     id: 'access',
     page: 'permissions',
     title: 'Access',
-    sub: 'The folders each app may read or change, and the grant control',
-    keywords: 'grants folders files read write revoke access',
+    sub: 'What each app may reach: folders and files, websites, connectors, terminals',
+    keywords: 'grants folders files websites connectors terminals read write revoke access',
+  },
+  {
+    id: 'grant',
+    page: 'permissions',
+    title: 'Grant access',
+    sub: 'Choose a file or a folder and the apps that may open it',
+    keywords: 'grant access file folder read write apps',
+  },
+  {
+    id: 'readers',
+    page: 'permissions',
+    title: 'File readers',
+    sub: 'The file formats apps read, and which of them read for every app',
+    keywords: 'reader readers file format extension convert',
   },
   ...COMMANDS.map((c) => ({
     id: `k-${c.id}`,
@@ -189,17 +215,83 @@ const FIXED: SettingsHit[] = [
 export function useSettingsIndex(
   open: boolean,
   apps: { id: string; name: string; description: string }[],
+  /** The platform's events; a change to what the index names reads it again. */
+  subscribe: (fn: (event: PlatformEvent) => void) => () => void,
 ): SettingsHit[] {
+  const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
+  const [grants, setGrants] = useState<Grant[]>([]);
+  const [skills, setSkills] = useState<SkillRow[]>([]);
+  const load = useCallback(() => {
+    void client.connectors
+      .list()
+      .then(setConnectors)
+      .catch(() => {});
+    void client.grants
+      .list()
+      .then(setGrants)
+      .catch(() => {});
+    void client.skills
+      .list()
+      .then((index) => setSkills(index.skills))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    load();
+    return subscribe((event) => {
+      if (
+        event.type === 'grant.changed' ||
+        event.type === 'connector.changed' ||
+        event.type === 'app.changed'
+      ) {
+        load();
+      }
+    });
+  }, [open, apps, load, subscribe]);
+
   return useMemo(() => {
     // A theme folder is found once for every kind its files make it, and a
     // folder whose sheets failed the lint is found as none of them.
     const themes = open
       ? window.hearthscale.listThemes().filter((t) => t.problems.length === 0)
       : [];
+    const names: GrantNames = {
+      app: (id) => apps.find((a) => a.id === id)?.name ?? id,
+      connector: (id) => connectors.find((c) => c.config.id === id)?.config.name ?? id,
+    };
     return [
       ...CORE_PAGES.map((p) => ({ id: 'page', page: p.id, title: p.name })),
       ...apps.map((a) => ({ id: 'page', page: appPage(a.id), title: a.name, sub: a.description })),
       ...FIXED,
+      ...connectors.map((c) => ({
+        id: 'page',
+        page: connectorPage(c.config.id),
+        title: c.config.name,
+        sub: c.bindings.length
+          ? `Attached to ${c.bindings.map((b) => names.app(b.app)).join(', ')}`
+          : 'Not attached to any app',
+        keywords: 'connector mcp tools',
+      })),
+      ...skills.map((s) => ({
+        id: 'page',
+        page: skillPage(s.app ?? 'user', s.name),
+        title: s.title,
+        sub: s.description,
+        keywords: `skill ${s.name} ${s.app ? names.app(s.app) : 'your skills'}`,
+      })),
+      ...grants
+        .filter((g) => g.right !== 'reader')
+        .map((g) => {
+          const words = grantWords(g, names);
+          const holder = g.principal.kind === 'app' ? names.app(g.principal.id) : g.principal.kind;
+          return {
+            id: grantRowId(g),
+            page: 'permissions',
+            title: words.subject,
+            sub: `${holder}: ${words.right}`,
+            keywords: `grant access ${g.subject}`,
+          };
+        }),
       ...themes.flatMap((t) =>
         (
           [
@@ -213,7 +305,7 @@ export function useSettingsIndex(
           .map(([, id, sub]) => ({ id, page: 'appearance', title: t.name, sub })),
       ),
     ];
-  }, [open, apps]);
+  }, [open, apps, connectors, grants, skills]);
 }
 
 export function searchSettings(index: SettingsHit[], query: string): SettingsHit[] {

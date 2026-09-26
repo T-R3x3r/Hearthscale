@@ -79,7 +79,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-in`, `hs-ta`, `hs-ph-icon`                                                             | a text input, a textarea, a placeholder with a leading icon                                                 |
 | `hs-navhead`, `hs-setrow`, `hs-chip`                                                       | a settings nav section label, a settings row, a choice chip                                                 |
 | `hs-sethead`                                                                               | a settings detail page's header: its mark, its name and its sub                                             |
-| `hs-grantrow`                                                                              | one grant in the permissions lists; its actions show on hover                                               |
+| `hs-grantrow`                                                                              | one grant in the access list, a `hs-list-row` with its Revoke; an approval surface                          |
 | `hs-range`, `hs-tile`                                                                      | a settings slider; a scheme or colourway tile                                                               |
 | `hs-flash`                                                                                 | the row a settings search hit landed on                                                                     |
 | `hs-mask`                                                                                  | a drop-in icon set's mark, drawn as a mask in the text colour                                               |
@@ -165,7 +165,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-status`                                                                           | a state in words at the end of a row; `data-tone` is `ok`, `bad`, `warn`, `info` or `dim`                  |
 | `hs-meter`, `hs-meter-track`, `hs-meter-fill`                                         | how much of something is done or used; `data-variant` is `bar` or `ring`, `data-tone` `bad` near its limit |
 | `hs-kbd`                                                                              | a key the person can press                                                                                 |
-| `hs-input`                                                                            | a one-line field with a box; `data-variant` is `text` or `number`                                          |
+| `hs-input`                                                                            | a one-line field with a box; `data-variant` is `text`, `number` or `password`                              |
 | `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                             | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`                               |
 | `hs-app-icon`                                                                         | an app's own icon, or the mark of an app or a plugin                                                       |
 | `hs-gold-glyph`                                                                       | a glyph in the brand gold; `data-variant` is `fade` or `conic`                                             |
@@ -200,20 +200,31 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 `hs-mono`, `hs-notice`, `hs-page-title`, `hs-pulse`,
 `hs-terminal`, `hs-text-field`, `hs-gold-action-button`.
 
-| Class                                                                | Marks                                                                                                                                     |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `hs-button`                                                          | a text button; `data-variant` is `primary`, `secondary`, `ghost` or `danger`, `data-size` is `sm`, `md` or `lg`, `data-full` stretches it |
-| `hs-icon-button`                                                     | a mark-only button; `data-size` is `sm`, `md` or `lg`                                                                                     |
-| `hs-card`                                                            | a grouped surface; `data-variant` is `solid`, `glass` or `gate` (opaque), `data-tone` `warn` or `info` for one that asks                  |
-| `hs-label`                                                           | a caption in the interface font                                                                                                           |
-| `hs-mono`                                                            | machine text inside a sentence or a row                                                                                                   |
-| `hs-page-title`, `hs-page-lead`                                      | a page's heading (`data-hero` centres and enlarges it) and the line under it                                                              |
-| `hs-fact-row`, `hs-fact-label`, `hs-fact-value`                      | a row of an information table, its label and its wrapping value                                                                           |
-| `hs-link`                                                            | a link that runs a handler instead of carrying an address                                                                                 |
-| `hs-code-head`, `hs-code-language`, `hs-code-reason`                 | a code block's header bar, its language and the reason the code is shown as text                                                          |
-| `hs-code-copy`, `hs-code-pre`                                        | a code block's copy control and its text                                                                                                  |
-| `hs-modal-head`, `hs-modal-title`                                    | a dialog's header and its title                                                                                                           |
-| `hs-field-label`, `hs-field-input`, `hs-field-note`, `hs-field-hint` | a text field's label, input, the note beside the label, the line under the input                                                          |
+| Class                                                                                                               | Marks                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `hs-button`                                                                                                         | a text button; `data-variant` is `primary`, `secondary`, `ghost` or `danger`, `data-size` is `sm`, `md` or `lg`, `data-full` stretches it |
+| `hs-icon-button`                                                                                                    | a mark-only button; `data-size` is `sm`, `md` or `lg`                                                                                     |
+| `hs-card`                                                                                                           | a grouped surface; `data-variant` is `solid`, `glass` or `gate` (opaque), `data-tone` `warn` or `info` for one that asks                  |
+| `hs-label`                                                                                                          | a caption in the interface font                                                                                                           |
+| `hs-mono`                                                                                                           | machine text inside a sentence or a row                                                                                                   |
+| `hs-page-title`, `hs-page-lead`                                                                                     | a page's heading (`data-hero` centres and enlarges it) and the line under it                                                              |
+| `hs-fact-row`, `hs-fact-label`, `hs-fact-value`                                                                     | a row of an information table, its label and its wrapping value                                                                           |
+| `hs-link-row`, `hs-link-row-chevron`                                                                                | a row that opens its own page, and its chevron                                                                                            |
+| `hs-list-row`, `hs-list-row-actions`                                                                                | a row of a managed list, and the actions at its end                                                                                       |
+| `hs-grant-groups`, `hs-grant-group-head`, `hs-grant-group-name`, `hs-grant-group-summary`, `hs-grant-group-chevron` | the access list, one card per app: its folding head, the app's name, the summary of what it holds, the chevron                            |
+| `hs-grant-group-bypass`                                                                                             | the warning mark on the head of an app at Bypass all permissions                                                                          |
+| `hs-segmented`, `hs-segmented-option`                                                                               | a choice of a few options, all in sight, and one option; `aria-checked` marks the chosen one                                              |
+| `hs-settings-crumb-link`                                                                                            | a parent in the settings trail, a press that opens its page                                                                               |
+| `hs-row-mark`                                                                                                       | the mark before a row's label                                                                                                             |
+| `hs-nav-rail-press`                                                                                                 | a press of the collapsed settings nav, a mark whose name floats beside it; `data-sel` on the page on screen                               |
+| `hs-fact-lines`                                                                                                     | a fact whose value is a list, one line per item                                                                                           |
+| `hs-app-review`                                                                                                     | the facts an update added, listed on an app's settings page                                                                               |
+| `hs-archive-facts`                                                                                                  | an archived conversation's date and its number of entries                                                                                 |
+| `hs-link`                                                                                                           | a link that runs a handler instead of carrying an address                                                                                 |
+| `hs-code-head`, `hs-code-language`, `hs-code-reason`                                                                | a code block's header bar, its language and the reason the code is shown as text                                                          |
+| `hs-code-copy`, `hs-code-pre`                                                                                       | a code block's copy control and its text                                                                                                  |
+| `hs-modal-head`, `hs-modal-title`                                                                                   | a dialog's header and its title                                                                                                           |
+| `hs-field-label`, `hs-field-input`, `hs-field-note`, `hs-field-hint`                                                | a text field's label, input, the note beside the label, the line under the input                                                          |
 
 ## Rules
 
@@ -318,6 +329,15 @@ wide and wraps beneath the title and repository subtitle in narrower panes.
   views of its chat, and one view's guest cut to the part on screen.
 - `.hs-panel-app` — an app's own panel inside the right panel; holds a realm slot.
 - `.hs-settings-plate` — the 52px plate beside an app's name on its settings page.
+- `.hs-connector-unattached` — the words on a connector's row while no app has it attached.
+- `.hs-skill-text` — a skill's own text on its settings page.
+- `.hs-key-control` — a shortcut's controls on the Keybindings page: `.hs-key-binding`,
+  the press that holds its key and starts the recorder (`data-set` is `false` for a
+  shortcut not set), `.hs-key-record`, the recorder, and `.hs-key-remove`, the remove
+  mark; `.hs-key-clash` is the line that names a key another shortcut holds.
+- `.hs-provider-title` — a provider's name behind its mark; `.hs-provider-line`, a line of
+  the add form; `.hs-provider-offer` and `.hs-provider-offer-name`, a computer on the
+  account the Providers page offers to add, and its name.
 
 ## Breaks
 
@@ -346,3 +366,4 @@ Removed or renamed classes, with what replaces them:
 | `hs-filechip`                                                                             | `hs-shelf-file`, `hs-shelf-chip`, `hs-inline-chip`                                 |
 | `hs-live`, `hs-shimmer`, `hs-shimmer-hi`                                                  | `hs-shine`                                                                         |
 | `hs-model-label`                                                                          | `hs-model-trigger-name`                                                            |
+| `hs-provider-field`                                                                       | `hs-input`                                                                         |

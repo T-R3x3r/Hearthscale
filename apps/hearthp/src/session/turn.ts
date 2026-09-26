@@ -69,7 +69,7 @@ import { Compaction, thresholdsOf, type Projection } from './compaction.ts';
 import { buildPrefix, dateFact, turnBlock, type Prefix } from './prompt.ts';
 import { projectRoot, rootWords, type Roots } from './roots.ts';
 import type { Memory } from './memory.ts';
-import { mergeSkills, scanSkills, skillRoots, skillsIndex } from './skills.ts';
+import { mergeSkills, scanSkills, skillRoots, skillsIndex, type SkillSwitches } from './skills.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Readers } from '../readers/readers.ts';
 import type { Capabilities } from '../capabilities/index.ts';
@@ -144,6 +144,7 @@ export interface TurnOptions {
   personPromptDir: string;
   /** `<data>/skills`, the person's own skills. */
   personSkillsDir: string;
+  skillSwitches: SkillSwitches;
   projects: ProjectStore;
   memory: Memory;
   readers: Readers;
@@ -576,11 +577,13 @@ export class TurnRunner {
    *  person's own where the name is still free. */
   async skillsOf(app: string, agent: AgentDefinition): Promise<SkillRow[]> {
     const dir = this.options.apps.dir(app);
+    const on = (rows: SkillRow[]) =>
+      rows.map((row) => this.options.skillSwitches.mark(row)).filter((row) => row.enabled);
     const lists: SkillRow[][] = [];
     for (const folder of agent.skills ?? []) {
-      if (dir) lists.push(await scanSkills(join(dir, folder), { source: 'app', app }));
+      if (dir) lists.push(on(await scanSkills(join(dir, folder), { source: 'app', app })));
     }
-    lists.push(await scanSkills(this.options.personSkillsDir, { source: 'user' }));
+    lists.push(on(await scanSkills(this.options.personSkillsDir, { source: 'user' })));
     return mergeSkills(lists).skills;
   }
 

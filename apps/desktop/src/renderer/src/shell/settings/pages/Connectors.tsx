@@ -1,5 +1,5 @@
 /**
- * The connectors: one row per server with its state, its accepted tools
+ * The connectors: one row per server with its mark, its name, its tools
  * and the apps it is attached to; one connector's own page with its
  * facts, its tool switches, its attachments and its actions; and the
  * install of a server by address or from a folder. Which page shows is
@@ -8,33 +8,43 @@
 import { useCallback, useContext, useEffect, useState } from 'react';
 import type { AppRecord, ConnectorInfo, ConnectorState } from '@hearthscale/contract';
 import {
-  ChevronRightGlyph,
+  Button,
   FactRow,
-  SettingsButton,
+  InfoRow,
+  LinkRow,
+  Mono,
   SettingsCard,
   SettingsHeader,
-  SettingsInput,
   SettingsSection,
   SettingsSelect,
+  ShellConfirm,
+  StatusWord,
+  TextInput,
   ToggleRow,
   TrashGlyph,
-  UiIcon,
+  type StatusTone,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents } from '../../../events.ts';
+import { ConnectorMark } from '../ConnectorMark.tsx';
 
-const STATE_INK: Record<ConnectorState, string> = {
-  connected: 'var(--ok)',
-  connecting: 'var(--mut)',
-  disabled: 'var(--mut)',
-  needs_auth: 'var(--warn)',
-  needs_client_registration: 'var(--warn)',
-  failed: 'var(--bad)',
-  unavailable: 'var(--bad)',
+const STATE: Record<ConnectorState, [string, StatusTone]> = {
+  connected: ['Connected', 'ok'],
+  connecting: ['Connecting', 'dim'],
+  disabled: ['Disconnected', 'dim'],
+  needs_auth: ['Not signed in', 'warn'],
+  needs_client_registration: ['Cannot sign in', 'warn'],
+  failed: ['Failed', 'bad'],
+  unavailable: ['Not available', 'bad'],
 };
 
 function StateWord({ state }: { state: ConnectorState }) {
-  return <span style={{ color: STATE_INK[state] }}>{state.replace(/_/g, ' ')}</span>;
+  const [words, tone] = STATE[state];
+  return (
+    <StatusWord tone={tone} live={state === 'connecting'}>
+      {words}
+    </StatusWord>
+  );
 }
 
 /** The names of the apps a connector is attached to. */
@@ -44,9 +54,18 @@ function usedBy(c: ConnectorInfo, apps: AppRecord[]): string[] {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+/** The id a connector installed by address is kept under: its name in
+ *  lower-case letters, digits and dashes. */
+const idOf = (name: string) =>
+  name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
 const EMPTY = {
   kind: 'http' as 'http' | 'folder',
-  id: '',
   name: '',
   url: '',
   folder: null as string | null,
@@ -58,14 +77,11 @@ export function ConnectorsPage({
   apps,
   openId,
   onOpen,
-  onMarket,
 }: {
   apps: AppRecord[];
   /** The connector whose own page shows; null for the list. */
   openId: string | null;
   onOpen: (id: string | null) => void;
-  /** Opens the Marketplace on the entry a connector was installed from. */
-  onMarket: (id: string) => void;
 }) {
   const subscribe = useContext(PlatformEvents);
   const [connectors, setConnectors] = useState<ConnectorInfo[] | null>(null);
@@ -73,6 +89,7 @@ export function ConnectorsPage({
   const [notice, setNotice] = useState<string | null>(null);
   const [device, setDevice] = useState<{ userCode: string; verificationUri: string } | null>(null);
   const [draft, setDraft] = useState(EMPTY);
+  const [removing, setRemoving] = useState(false);
 
   const load = useCallback(() => {
     void client.connectors
@@ -121,22 +138,26 @@ export function ConnectorsPage({
   const install = () =>
     act('install', async () => {
       if (draft.kind === 'http') {
-        await client.connectors.add({
-          id: draft.id.trim(),
-          name: draft.name.trim(),
+        const name = draft.name.trim();
+        const id = idOf(name);
+        if (!id) throw new Error('Give the connector a name with a letter or a digit in it.');
+        if (connectors?.some((x) => x.config.id === id))
+          throw new Error(`A connector named ${name} is installed already.`);
+        const info = await client.connectors.add({
+          id,
+          name,
           transport: { kind: 'http', url: draft.url.trim() },
           enabled: true,
         });
         setDraft(EMPTY);
+        onOpen(info.config.id);
         return;
       }
-      if (!draft.folder) throw new Error('choose the folder that holds connector.json');
-      const name = draft.secretName.trim();
-      if (name && !draft.id.trim())
-        throw new Error('a secret needs the id the folder’s connector.json declares');
+      if (!draft.folder) throw new Error('Choose the folder that holds connector.json.');
+      const secret = draft.secretName.trim();
       const info = await client.connectors.addFolder(
         draft.folder,
-        name ? { [`connector:${draft.id.trim()}/${name}`]: draft.secretValue } : undefined,
+        secret ? { [secret]: draft.secretValue } : undefined,
       );
       setDraft(EMPTY);
       onOpen(info.config.id);
@@ -159,51 +180,65 @@ export function ConnectorsPage({
         <SettingsHeader
           plate={
             <span className="hs-settings-plate">
-              <UiIcon name="connectors" size={34} />
+              <ConnectorMark connector={c} size={34} />
             </span>
           }
-          name={id}
+          name={c.config.name}
           sub={<StateWord state={c.state} />}
         />
         {noticeLine}
         {c.error && <span className="hs-setrow hs-settings-note hs-inkbad">{c.error}</span>}
         {c.registryChanged && (
           <SettingsCard>
-            <div className="hs-setrow hs-settings-note" style={{ color: 'var(--warn)' }}>
-              The catalogue’s entry for this connector changed; re-install to take it.
-            </div>
-            <div className="hs-setrow hs-settings-actions">
-              <SettingsButton strong label="Re-install" onClick={() => onMarket(id)} />
-            </div>
+            <InfoRow
+              id="reinstall"
+              title="The Marketplace changed this connector"
+              sub="Install it again to take the change."
+              value={
+                <Button
+                  variant="primary"
+                  disabled={busy !== null}
+                  onClick={() => void act('reinstall', () => client.market.install(id))}
+                >
+                  {label('reinstall', 'Re-install')}
+                </Button>
+              }
+            />
           </SettingsCard>
         )}
         {device && (
           <SettingsCard>
-            <div className="hs-setrow hs-settings-note">
-              Open {device.verificationUri} and enter the code <strong>{device.userCode}</strong>.
-            </div>
-            <div className="hs-setrow hs-settings-actions">
-              <SettingsButton
-                strong
-                label="Open the page"
-                onClick={() => void window.hearthscale.openExternal(device.verificationUri)}
-              />
-            </div>
+            <InfoRow
+              title={
+                <>
+                  Enter the code <Mono>{device.userCode}</Mono> on the sign-in page
+                </>
+              }
+              sub={device.verificationUri}
+              value={
+                <Button
+                  variant="primary"
+                  onClick={() => void window.hearthscale.openExternal(device.verificationUri)}
+                >
+                  Open the page
+                </Button>
+              }
+            />
           </SettingsCard>
         )}
 
         <SettingsSection first>Information</SettingsSection>
         <SettingsCard>
-          <FactRow
-            label="Transport"
-            value={
-              transport.kind === 'stdio'
-                ? `Runs ${transport.entry} in its own environment`
-                : transport.url
-            }
-          />
-          {transport.kind === 'stdio' && (
-            <FactRow label="Endpoints" value={c.config.endpoints?.join(', ') || 'none'} />
+          {transport.kind === 'stdio' ? (
+            <>
+              <FactRow label="Runs" value="On this computer, in an environment of its own" />
+              <FactRow
+                label="Can reach"
+                value={c.config.endpoints?.join(', ') || 'Nothing outside this computer'}
+              />
+            </>
+          ) : (
+            <FactRow label="Address" value={<Mono>{transport.url}</Mono>} />
           )}
           <FactRow label="Tools" value={`${accepted.length} accepted`} />
           <FactRow
@@ -264,60 +299,73 @@ export function ConnectorsPage({
 
         <div className="hs-settings-management">
           {(c.state === 'disabled' || c.state === 'failed' || c.state === 'unavailable') && (
-            <SettingsButton
-              strong
-              label={label('reconnect', c.state === 'disabled' ? 'Connect' : 'Reconnect')}
+            <Button
+              variant="primary"
               disabled={busy !== null}
               onClick={() => void act('reconnect', () => client.connectors.reconnect(id))}
-            />
+            >
+              {label('reconnect', c.state === 'disabled' ? 'Connect' : 'Reconnect')}
+            </Button>
           )}
           {pending.length > 0 && (
-            <SettingsButton
-              label={label('review', 'Review new tools')}
+            <Button
               disabled={busy !== null}
               onClick={() => void act('review', () => client.connectors.review(id))}
-            />
+            >
+              {label('review', 'Review new tools')}
+            </Button>
           )}
           {transport.kind === 'http' &&
             (c.state === 'needs_auth' || c.state === 'needs_client_registration') && (
-              <SettingsButton
-                strong
-                label={label('login', 'Sign in')}
-                disabled={busy !== null}
-                onClick={() => void signIn(id)}
-              />
+              <Button variant="primary" disabled={busy !== null} onClick={() => void signIn(id)}>
+                {label('login', 'Sign in')}
+              </Button>
             )}
           {transport.kind === 'http' && c.state === 'connected' && (
-            <SettingsButton
-              label={label('logout', 'Log out')}
+            <Button
               disabled={busy !== null}
               onClick={() => void act('logout', () => client.connectors.logout(id))}
-            />
+            >
+              {label('logout', 'Log out')}
+            </Button>
           )}
           {c.state !== 'disabled' && (
-            <SettingsButton
-              label={label('disconnect', 'Disconnect')}
+            <Button
               disabled={busy !== null}
               onClick={() => void act('disconnect', () => client.connectors.disconnect(id))}
-            />
+            >
+              {label('disconnect', 'Disconnect')}
+            </Button>
           )}
-          <SettingsButton
-            danger
+          <Button
+            variant="danger"
             icon={<TrashGlyph size={13} />}
-            label={label('remove', 'Remove')}
             disabled={busy !== null}
-            onClick={() =>
+            onClick={() => setRemoving(true)}
+          >
+            {label('remove', 'Remove')}
+          </Button>
+        </div>
+        {removing && (
+          <ShellConfirm
+            title={`Remove ${c.config.name}?`}
+            body="Its tools leave every app it is attached to, and the secrets it keeps in this computer's keychain are deleted."
+            action="Remove"
+            onConfirm={() => {
+              setRemoving(false);
               void act('remove', async () => {
                 await client.connectors.remove(id);
                 onOpen(null);
-              })
-            }
+              });
+            }}
+            onCancel={() => setRemoving(false)}
           />
-        </div>
+        )}
       </>
     );
   }
 
+  const ready = draft.kind === 'http' ? draft.name.trim() && draft.url.trim() : draft.folder;
   return (
     <>
       <SettingsSection first>Connectors</SettingsSection>
@@ -330,131 +378,126 @@ export function ConnectorsPage({
           const used = usedBy(c, apps);
           const accepted = c.tools.filter((t) => t.pinned).length;
           return (
-            <div
+            <LinkRow
               key={c.config.id}
-              className="hs-hovbox hs-setrow"
-              data-row={`c-${c.config.id}`}
-              onClick={() => onOpen(c.config.id)}
-              style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
-            >
-              <UiIcon name="connectors" size={18} />
-              <span
-                style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}
-              >
-                <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>
-                  {c.config.id}
-                </span>
-                <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-                  {plural(accepted, 'tool')} ·{' '}
+              id={`c-${c.config.id}`}
+              mark={<ConnectorMark connector={c} size={28} />}
+              title={c.config.name}
+              sub={
+                <>
+                  {plural(accepted, 'tool')},{' '}
                   {used.length ? (
                     `used by ${used.join(', ')}`
                   ) : (
-                    <span style={{ color: 'var(--warn)' }}>Not attached to any app</span>
+                    <span className="hs-connector-unattached">not attached to any app</span>
                   )}
-                </span>
-              </span>
-              <span style={{ fontSize: 'var(--fs-sm)' }}>
-                <StateWord state={c.state} />
-              </span>
-              <ChevronRightGlyph size={12} style={{ color: 'var(--dim)' }} />
-            </div>
+                </>
+              }
+              value={<StateWord state={c.state} />}
+              onOpen={() => onOpen(c.config.id)}
+            />
           );
         })}
       </SettingsCard>
 
       <SettingsSection>Install a connector</SettingsSection>
-      <div
-        data-row="install"
-        style={{
-          padding: '12px 18px',
-          borderRadius: 'var(--r-mark)',
-          border: 'var(--bw) dashed var(--cardb)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 8,
-        }}
-      >
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <SettingsSelect
-            label="Kind of connector"
-            value={draft.kind}
-            options={[
-              { value: 'http', label: 'Server address (http)' },
-              { value: 'folder', label: 'Folder on this computer (stdio)' },
-            ]}
-            onPick={(kind) => setDraft({ ...EMPTY, kind })}
-            minWidth={220}
-          />
-          {draft.kind === 'folder' && (
-            <>
-              <SettingsButton
-                label="Choose folder"
-                onClick={() =>
-                  void window.hearthscale
-                    .pickFolder()
-                    .then((folder) => folder && setDraft((d) => ({ ...d, folder })))
-                }
-              />
-              <span
-                style={{
-                  flex: 1,
-                  fontSize: 'var(--fs-sm)',
-                  color: 'var(--mut)',
-                  overflowWrap: 'anywhere',
-                }}
-              >
-                {draft.folder ?? 'A folder that holds connector.json'}
-              </span>
-            </>
-          )}
-        </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <SettingsInput
-            style={{ width: 160 }}
-            placeholder={draft.kind === 'http' ? 'id (e.g. gmail)' : 'id, with a secret'}
-            value={draft.id}
-            onChange={(e) => setDraft({ ...draft, id: e.target.value })}
-          />
-          {draft.kind === 'http' ? (
-            <>
-              <SettingsInput
-                style={{ width: 160 }}
-                placeholder="name (e.g. Gmail)"
-                value={draft.name}
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-              <SettingsInput
-                style={{ flex: 1 }}
-                placeholder="https://mcp.example.com/mcp"
-                value={draft.url}
-                onChange={(e) => setDraft({ ...draft, url: e.target.value })}
-              />
-            </>
-          ) : (
-            <>
-              <SettingsInput
-                style={{ width: 160 }}
-                placeholder="secret name (optional)"
-                value={draft.secretName}
-                onChange={(e) => setDraft({ ...draft, secretName: e.target.value })}
-              />
-              <SettingsInput
-                type="password"
-                style={{ flex: 1 }}
-                placeholder="secret value — goes to the OS keychain, never a file"
-                value={draft.secretValue}
-                onChange={(e) => setDraft({ ...draft, secretValue: e.target.value })}
-              />
-            </>
-          )}
-          <SettingsButton
-            strong
-            label={label('install', 'Install')}
-            disabled={busy !== null}
+      <SettingsCard>
+        <InfoRow
+          id="install"
+          title="Connect to"
+          value={
+            <SettingsSelect
+              label="Connect to"
+              value={draft.kind}
+              options={[
+                { value: 'http', label: 'A server address' },
+                { value: 'folder', label: 'A folder on this computer' },
+              ]}
+              onPick={(kind) => setDraft({ ...EMPTY, kind })}
+              minWidth={220}
+            />
+          }
+        />
+        {draft.kind === 'http' ? (
+          <>
+            <InfoRow
+              title="Name"
+              sub="What Hearthscale calls the connector."
+              value={
+                <TextInput
+                  aria-label="Name"
+                  placeholder="Gmail"
+                  value={draft.name}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              }
+            />
+            <InfoRow
+              title="Address"
+              sub="The server's address, as its publisher gives it."
+              value={
+                <TextInput
+                  aria-label="Address"
+                  placeholder="https://mcp.example.com/mcp"
+                  value={draft.url}
+                  onChange={(e) => setDraft({ ...draft, url: e.target.value })}
+                />
+              }
+            />
+          </>
+        ) : (
+          <>
+            <InfoRow
+              title="Folder"
+              sub={draft.folder ?? 'The folder that holds connector.json.'}
+              value={
+                <Button
+                  onClick={() =>
+                    void window.hearthscale
+                      .pickFolder()
+                      .then((folder) => folder && setDraft((d) => ({ ...d, folder })))
+                  }
+                >
+                  Choose folder
+                </Button>
+              }
+            />
+            <InfoRow
+              title="Secret name"
+              sub="Only when the connector's instructions name one."
+              value={
+                <TextInput
+                  aria-label="Secret name"
+                  placeholder="API_KEY"
+                  value={draft.secretName}
+                  onChange={(e) => setDraft({ ...draft, secretName: e.target.value })}
+                />
+              }
+            />
+            <InfoRow
+              title="Secret value"
+              sub="Kept in this computer's keychain, never in a file."
+              value={
+                <TextInput
+                  variant="password"
+                  aria-label="Secret value"
+                  value={draft.secretValue}
+                  onChange={(e) => setDraft({ ...draft, secretValue: e.target.value })}
+                />
+              }
+            />
+          </>
+        )}
+        <div className="hs-setrow hs-settings-actions">
+          <Button
+            variant="primary"
+            disabled={busy !== null || !ready}
             onClick={() => void install()}
-          />
+          >
+            {label('install', 'Install')}
+          </Button>
         </div>
-      </div>
+      </SettingsCard>
     </>
   );
 }

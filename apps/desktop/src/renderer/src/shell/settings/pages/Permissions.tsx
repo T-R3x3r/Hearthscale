@@ -1,302 +1,362 @@
 /**
- * The Permissions page: the fence and its setup step, the permission
- * level for every app and per app, and the folders each app may read or
- * change, with a grant control that starts from the OS folder picker.
- * Every fact comes from the platform; a change is one call on the client
- * and the page redraws from the event stream.
+ * The Permissions page: the fence with its three tries and its setup
+ * step, the level every app follows, what every app may reach with the
+ * controls that grant files and folders, the file readers across apps,
+ * and what removed apps left behind. Every fact comes from the platform;
+ * a change is one call on the client, and the page redraws from the event
+ * stream.
  */
 import { useCallback, useContext, useEffect, useState } from 'react';
 import type {
+  AppLeftover,
   AppRecord,
-  Grant,
   LevelState,
-  PermissionLevel,
-  Right,
+  ReaderClaim,
   SandboxReport,
 } from '@hearthscale/contract';
 import {
+  anchorFrom,
+  Button,
+  DocGlyph,
+  FactRow,
   FolderGlyph,
-  HelpTip,
-  PermissionLevelControl,
+  InfoRow,
+  ListRow,
+  MenuSurface,
+  MItem,
   PlusGlyph,
-  SettingsButton,
-  SettingsCard,
+  SegmentedControl,
+  SelectionDialog,
   SettingsSection,
-  Toggle,
+  ShellConfirm,
+  StatusWord,
+  ToggleRow,
+  TrashGlyph,
   UiIcon,
+  type MenuAnchor,
+  type StatusTone,
 } from '@hearthscale/ui';
-import { AppMark } from '../../AppMark.tsx';
 import { client } from '../../../platform.ts';
 import { PlatformEvents } from '../../../events.ts';
+import { AppMark } from '../../AppMark.tsx';
+import { GrantGroups, holdsFiles } from '../GrantGroups.tsx';
+import { LevelRow } from '../LevelRow.tsx';
 
-const LEVEL_HELP = 'How much runs without asking. This covers every app; an app can set its own.';
 const FENCE_HELP =
-  'What holds a shell command: a fenced command cannot read the keychain or reach the platform. The probe proves both once per start.';
+  'What holds a shell command: a fenced command cannot read the keychain or reach Hearthscale. The fence tries both once per start.';
 
-const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** The profile folder collapses to `~`; a long path keeps its root and
- *  its last two segments. */
-function shortPath(path: string): string {
-  const sep = path.includes('\\') ? '\\' : '/';
-  const parts = path.split(sep).filter(Boolean);
-  if (path.length <= 48 || parts.length <= 3) return path;
-  return `${parts[0]}${sep}…${sep}${parts.slice(-2).join(sep)}`;
-}
+/** The words of a list: "a, b and c". */
+const listWords = (parts: string[]) =>
+  parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 
-function LevelRow({
-  app,
-  levels,
-  onChange,
-  helpOpen,
-}: {
-  /** The app whose level this is, or none for the global level. */
-  app?: { id: string; name: string };
-  levels: LevelState;
-  onChange: (level: PermissionLevel | null) => void;
-  helpOpen?: () => void;
-}) {
-  const own = app ? (levels.apps[app.id] ?? null) : levels.global;
-  const inForce = own ?? levels.global;
-  const auto = levels.autoUnavailable ? { autoUnavailable: levels.autoUnavailable } : {};
-  return (
-    <div
-      className="hs-setrow"
-      data-row={app ? `level-${app.id}` : 'level'}
-      style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '13px 18px' }}
-    >
-      <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ fontSize: 'var(--fs-md)', color: 'var(--text)' }}>Permission level</span>
-          {helpOpen && <HelpTip text={LEVEL_HELP} onOpen={helpOpen} />}
-        </span>
-        {app && (
-          <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-            {own === null ? 'Follows the global level' : 'Set for this app'}
-          </span>
-        )}
-      </span>
-      {app ? (
-        <PermissionLevelControl
-          scope="app"
-          appName={app.name}
-          level={own}
-          inForce={inForce}
-          {...auto}
-          onChange={onChange}
-        />
-      ) : (
-        <PermissionLevelControl
-          scope="global"
-          level={own}
-          inForce={inForce}
-          {...auto}
-          onChange={onChange}
-        />
-      )}
-    </div>
-  );
-}
+type Try = { tone: StatusTone; words: string };
 
-function FenceCard({ report, onSetUp }: { report: SandboxReport; onSetUp: () => void }) {
+const BLOCK_TRY: Record<SandboxReport['tries']['keychain'], Try> = {
+  blocked: { tone: 'ok', words: 'Blocked' },
+  reachable: { tone: 'bad', words: 'Not blocked' },
+  untested: { tone: 'dim', words: 'Not tried' },
+};
+
+const RUN_TRY: Record<SandboxReport['tries']['node'], Try> = {
+  ran: { tone: 'ok', words: 'Works' },
+  failed: { tone: 'bad', words: 'Fails' },
+  untested: { tone: 'dim', words: 'Not tried' },
+};
+
+/** The fence's state in its words, the three tries as rows, and the one
+ *  elevated step on Windows while the fence is not enforced. */
+function Fence({ report, onSetUp }: { report: SandboxReport; onSetUp: () => void }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const run = async () => {
+  const setUp = async () => {
     setBusy(true);
     try {
       const outcome = await client.sandbox.setup();
-      setNote(outcome.status);
+      setNote(
+        outcome.cancelled
+          ? outcome.status
+          : `${outcome.status} A restart of Hearthscale applies it.`,
+      );
       onSetUp();
     } catch (e) {
-      setNote(e instanceof Error ? e.message : String(e));
+      setNote(message(e));
     } finally {
       setBusy(false);
     }
   };
-  const words = (t: SandboxReport['tries']['keychain']) =>
-    t === 'blocked' ? 'blocked' : t === 'reachable' ? 'reachable' : 'untested';
+  const fact = (label: string, t: Try) => (
+    <FactRow label={label} value={<StatusWord tone={t.tone}>{t.words}</StatusWord>} />
+  );
   return (
-    <div
-      className="hs-setrow"
-      data-row="sandbox"
-      style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '10px 18px 14px' }}
-    >
-      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <span style={{ fontSize: 'var(--fs-row)', color: 'var(--text)' }}>{report.status}</span>
-        <HelpTip text={FENCE_HELP} />
-      </span>
-      <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-        Keychain try: {words(report.tries.keychain)}. Platform port try: {words(report.tries.port)}.
-      </span>
-      {!report.enforced && window.hearthscale.platformName === 'win32' && (
-        <SettingsButton
-          strong
-          label={busy ? 'Waiting for the administrator prompt…' : 'Set up (administrator)'}
-          onClick={() => {
-            if (!busy) void run();
-          }}
-        />
-      )}
-      {note && (
-        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)' }}>
-          {note} A restart of Hearthscale applies it.
-        </span>
-      )}
-    </div>
+    <>
+      <InfoRow
+        id="sandbox"
+        title={report.status}
+        help={FENCE_HELP}
+        {...(note && { sub: note })}
+        value={
+          !report.enforced && window.hearthscale.platformName === 'win32' ? (
+            <Button variant="primary" disabled={busy} onClick={() => void setUp()}>
+              {busy ? 'Waiting for the administrator prompt…' : 'Set up (administrator)'}
+            </Button>
+          ) : null
+        }
+      />
+      {fact('Reads the keychain', BLOCK_TRY[report.tries.keychain])}
+      {fact('Reaches Hearthscale', BLOCK_TRY[report.tries.port])}
+      {fact('Starts an app', RUN_TRY[report.tries.node])}
+    </>
   );
 }
 
-/** Each right, in the page's words. */
-const RIGHT_WORDS: Record<Right, string> = {
-  'fs.read': 'read',
-  'fs.write': 'read & write',
-  'net.host': 'network',
-  connector: 'connector tool',
-  capability: 'app tool',
-  'sessions.spawn': 'subagents',
-  'sessions.create': 'start conversations',
-  terminal: 'terminal',
-  'panel.place': 'panel',
-  reader: 'reader',
-};
-
-function GrantRow({ grant, onRevoke }: { grant: Grant; onRevoke: () => void }) {
-  const chip = RIGHT_WORDS[grant.right];
-  return (
-    <div
-      className="hs-grantrow hs-setrow"
-      title={grant.label}
-      style={{ display: 'flex', alignItems: 'center' }}
-    >
-      <span
-        style={{
-          display: 'grid',
-          placeItems: 'center',
-          width: 16,
-          height: 16,
-          color: 'var(--mut)',
-          flex: 'none',
-        }}
-      >
-        <FolderGlyph size={14} />
-      </span>
-      <span
-        style={{
-          flex: 1,
-          minWidth: 0,
-          fontFamily: 'var(--font-mono)',
-          fontSize: 'var(--fs-body)',
-          color: 'var(--text)',
-          whiteSpace: 'nowrap',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-        }}
-      >
-        {shortPath(grant.subject)}
-      </span>
-      <span
-        style={{
-          padding: '1px 7px',
-          borderRadius: 'var(--r-ctl)',
-          background: 'var(--hov)',
-          fontSize: 'var(--fs-mono)',
-          color: 'var(--mut)',
-          flex: 'none',
-        }}
-      >
-        {chip}
-        {grant.session ? ', this session only' : ''}
-      </span>
-      <span style={{ fontSize: 'var(--fs-cap)', color: 'var(--dim)', flex: 'none', minWidth: 44 }}>
-        {shortDate(grant.createdAt)}
-      </span>
-      <span className="hs-rowact" style={{ display: 'flex', flex: 'none' }}>
-        <SettingsButton label="Revoke" onClick={onRevoke} />
-      </span>
-    </div>
-  );
-}
-
-/** A folder picked for one app, waiting for the mode and the press. */
-function GrantForm({ app, path, onDone }: { app: string; path: string; onDone: () => void }) {
-  const [write, setWrite] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+/** Files or a folder the person picked, and the apps that may open them,
+ *  read only or read and write. Each grant carries its label in words. */
+function GrantDialog({
+  paths,
+  apps,
+  preselected,
+  onClose,
+}: {
+  paths: string[];
+  apps: AppRecord[];
+  preselected: string[];
+  onClose: () => void;
+}) {
+  const [selected, setSelected] = useState(preselected);
+  const [mode, setMode] = useState<'read' | 'write'>('read');
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const options = apps
+    .filter((a) => holdsFiles(a) && (a.state === 'enabled' || preselected.includes(a.id)))
+    .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
   const grant = async () => {
     setBusy(true);
     setError(null);
-    try {
-      await client.grants.add({
-        principal: { kind: 'app', id: app },
-        right: write ? 'fs.write' : 'fs.read',
-        subject: path,
-      });
-      onDone();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-      setBusy(false);
+    const words = mode === 'write' ? 'Read and write' : 'Read only';
+    const failed: string[] = [];
+    const reasons: string[] = [];
+    for (const id of selected) {
+      try {
+        for (const path of paths) {
+          await client.grants.add({
+            principal: { kind: 'app', id },
+            right: mode === 'write' ? 'fs.write' : 'fs.read',
+            subject: path,
+            label: `${words}: ${path}`,
+          });
+        }
+      } catch (e) {
+        failed.push(id);
+        const name = apps.find((a) => a.id === id)?.manifest.name ?? id;
+        reasons.push(`${name} was not granted: ${message(e).replace(/\.$/, '')}.`);
+      }
+    }
+    setBusy(false);
+    if (failed.length === 0) onClose();
+    else {
+      setSelected(failed);
+      setError(reasons.join(' '));
     }
   };
   return (
-    <div
-      className="hs-setrow"
-      style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 18px' }}
+    <SelectionDialog
+      title="Grant access"
+      description={<span className="hs-mono">{paths.join('\n')}</span>}
+      options={options.map((a) => ({
+        id: a.id,
+        name: a.manifest.name,
+        icon: <AppMark app={a} size={20} />,
+      }))}
+      selected={selected}
+      onChange={setSelected}
+      action="Grant access"
+      onSubmit={() => void grant()}
+      onCancel={onClose}
+      busy={busy}
+      emptyMessage="No enabled app works with files."
+      error={error}
     >
-      <span
-        style={{
-          fontFamily: 'var(--font-mono)',
-          fontSize: 'var(--fs-body)',
-          color: 'var(--text)',
-          wordBreak: 'break-all',
-        }}
-      >
-        {path}
-      </span>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <span style={{ fontSize: 'var(--fs-body)', color: 'var(--mut)' }}>
-          {write ? 'Read and write' : 'Read only'}
-        </span>
-        <Toggle aria-label="Allow changes" checked={write} onChange={setWrite} disabled={busy} />
-        <span style={{ flex: 1 }} />
-        <SettingsButton label="Cancel" onClick={onDone} />
-        <SettingsButton
-          strong
-          label={busy ? 'Granting…' : 'Grant access'}
-          onClick={() => void grant()}
-        />
-      </div>
-      {error && (
-        <span role="alert" style={{ fontSize: 'var(--fs-body)', color: 'var(--warn)' }}>
-          {error}
-        </span>
-      )}
-    </div>
+      <SegmentedControl
+        label="Access"
+        value={mode}
+        options={[
+          { value: 'read', label: 'Read only' },
+          { value: 'write', label: 'Read and write' },
+        ]}
+        onChange={setMode}
+        disabled={busy}
+      />
+    </SelectionDialog>
   );
 }
 
-export function PermissionsPage() {
+/** Every file format an app reads for the read tool, across apps, with
+ *  the switch that lets its reader serve every app. */
+function Readers({ apps }: { apps: AppRecord[] }) {
+  const subscribe = useContext(PlatformEvents);
+  const [claims, setClaims] = useState<ReaderClaim[]>([]);
+  const refresh = useCallback(
+    () =>
+      void client.readers
+        .list()
+        .then(setClaims)
+        .catch(() => {}),
+    [],
+  );
+  useEffect(refresh, [refresh]);
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (
+          event.type === 'reader.changed' ||
+          event.type === 'grant.changed' ||
+          event.type === 'app.changed'
+        ) {
+          refresh();
+        }
+      }),
+    [subscribe, refresh],
+  );
+  const nameOf = (id: string) => apps.find((a) => a.id === id)?.manifest.name ?? id;
+  const sorted = [...claims].sort(
+    (a, b) => a.extension.localeCompare(b.extension) || nameOf(a.app).localeCompare(nameOf(b.app)),
+  );
+  return (
+    <>
+      <SettingsSection>
+        <span data-row="readers">File readers</span>
+      </SettingsSection>
+      {sorted.length === 0 && (
+        <InfoRow title="No installed app reads other file formats." value={null} />
+      )}
+      {sorted.map((claim) => {
+        const name = nameOf(claim.app);
+        return (
+          <ToggleRow
+            key={`${claim.app}/${claim.extension}`}
+            id={`reader:${claim.app}/${claim.extension}`}
+            title={`${name} reads ${claim.extension} files`}
+            sub={claim.promoted ? 'For every app' : 'For itself only'}
+            on={claim.promoted}
+            onFlip={() =>
+              void (
+                claim.promoted
+                  ? client.readers.demote(claim.app, claim.extension)
+                  : client.readers.promote(claim.app, claim.extension)
+              ).catch(() => {})
+            }
+          />
+        );
+      })}
+    </>
+  );
+}
+
+/** What an absent app still holds, in words. */
+function heldWords(row: AppLeftover): string[] {
+  return [
+    ...(row.appData ? ['its data folder'] : []),
+    ...(row.grants > 0 ? [`${row.grants} permission${row.grants === 1 ? '' : 's'}`] : []),
+    ...(row.level ? ['its own permission level'] : []),
+    ...(row.consent ? ['the record of what you approved'] : []),
+  ];
+}
+
+/** What removed apps left: nothing here goes until the person deletes it,
+ *  so an app whose folder only moved keeps its work. */
+function LeftBehind() {
+  const subscribe = useContext(PlatformEvents);
+  const [rows, setRows] = useState<AppLeftover[]>([]);
+  const [doomed, setDoomed] = useState<AppLeftover | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = useCallback(
+    () =>
+      void client.apps
+        .leftovers()
+        .then(setRows)
+        .catch(() => {}),
+    [],
+  );
+  useEffect(refresh, [refresh]);
+  useEffect(
+    () =>
+      subscribe((event) => {
+        if (event.type === 'app.changed' || event.type === 'grant.changed') refresh();
+      }),
+    [subscribe, refresh],
+  );
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <SettingsSection>
+        <span data-row="left-behind">Left behind</span>
+      </SettingsSection>
+      {rows.map((row) => (
+        <ListRow
+          key={row.id}
+          id={`leftover:${row.id}`}
+          mark={<UiIcon name="app" size={16} />}
+          title={<span className="hs-mono">{row.id}</span>}
+          sub={`No longer installed. It left ${listWords(heldWords(row))}.`}
+          actions={
+            <Button
+              size="sm"
+              variant="danger"
+              icon={<TrashGlyph size={13} />}
+              onClick={() => setDoomed(row)}
+            >
+              Delete
+            </Button>
+          }
+        />
+      ))}
+      {error && (
+        <p className="hs-settings-note hs-model-error" role="alert">
+          {error}
+        </p>
+      )}
+      {doomed && (
+        <ShellConfirm
+          title={`Delete what ${doomed.id} left behind?`}
+          body={`This deletes ${listWords(heldWords(doomed))}. It cannot be undone.`}
+          action="Delete"
+          onConfirm={() => {
+            const id = doomed.id;
+            setDoomed(null);
+            setError(null);
+            void client.apps
+              .removeLeftover(id)
+              .then(refresh)
+              .catch((e: unknown) => setError(message(e)));
+          }}
+          onCancel={() => setDoomed(null)}
+        />
+      )}
+    </>
+  );
+}
+
+/** The files or folder picked, and the apps the grant starts with. */
+interface Granting {
+  paths: string[];
+  apps: string[];
+}
+
+export function PermissionsPage({ reveal }: { reveal: string | null }) {
   const subscribe = useContext(PlatformEvents);
   const [levels, setLevels] = useState<LevelState | null>(null);
-  const [grants, setGrants] = useState<Grant[]>([]);
   const [apps, setApps] = useState<AppRecord[]>([]);
   const [report, setReport] = useState<SandboxReport | null>(null);
-  const [picked, setPicked] = useState<{ app: string; path: string } | null>(null);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [menu, setMenu] = useState<MenuAnchor | null>(null);
+  const [granting, setGranting] = useState<Granting | null>(null);
 
   const refreshLevels = useCallback(
     () =>
       void client.levels
         .get()
         .then(setLevels)
-        .catch(() => {}),
-    [],
-  );
-  const refreshGrants = useCallback(
-    () =>
-      void client.grants
-        .list()
-        .then(setGrants)
         .catch(() => {}),
     [],
   );
@@ -318,163 +378,88 @@ export function PermissionsPage() {
   );
   useEffect(() => {
     refreshLevels();
-    refreshGrants();
     refreshApps();
     refreshReport();
-  }, [refreshLevels, refreshGrants, refreshApps, refreshReport]);
+  }, [refreshLevels, refreshApps, refreshReport]);
   useEffect(
     () =>
       subscribe((event) => {
         if (event.type === 'level.changed') refreshLevels();
-        if (event.type === 'grant.changed') refreshGrants();
         if (event.type === 'app.changed') refreshApps();
       }),
-    [subscribe, refreshLevels, refreshGrants, refreshApps],
+    [subscribe, refreshLevels, refreshApps],
   );
 
-  const setLevel = (app: string | undefined, level: PermissionLevel | null) =>
-    void client.levels
-      .set(app, level)
-      .then(setLevels)
-      .catch(() => {});
-  const pick = async (app: string) => {
-    const path = await window.hearthscale.pickFolder();
-    if (path) setPicked({ app, path });
+  const pick = async (kind: 'files' | 'folder', preselected: string[]) => {
+    setMenu(null);
+    const paths =
+      kind === 'files'
+        ? await window.hearthscale.pickFiles()
+        : [await window.hearthscale.pickFolder()].filter((p): p is string => p !== null);
+    if (paths.length > 0) setGranting({ paths, apps: preselected });
   };
-
-  const holders = [
-    ...new Set([
-      ...apps.filter((a) => a.state === 'enabled' && a.manifest.agent).map((a) => a.id),
-      ...grants
-        .filter((g) => g.principal.kind === 'app')
-        .map((g) => (g.principal as { id: string }).id),
-    ]),
-  ].sort();
 
   return (
     <>
-      <span className="hs-settings-title">Permissions</span>
       <SettingsSection first>The fence</SettingsSection>
-      {report && <FenceCard report={report} onSetUp={refreshReport} />}
+      {report && <Fence report={report} onSetUp={refreshReport} />}
+      {levels && (
+        <LevelRow
+          levels={levels}
+          onChange={(level) =>
+            void client.levels
+              .set(undefined, level)
+              .then(setLevels)
+              .catch(() => {})
+          }
+        />
+      )}
 
-      {levels && <LevelRow levels={levels} onChange={(level) => setLevel(undefined, level)} />}
+      <GrantGroups
+        reveal={reveal}
+        onGrantFolder={(app) => void pick('folder', [app])}
+        action={
+          <>
+            <Button
+              data-row="grant"
+              icon={<PlusGlyph size={13} />}
+              aria-haspopup="menu"
+              aria-expanded={menu !== null}
+              onClick={(e) => {
+                const next = anchorFrom('grant', e);
+                setMenu((current) => (current ? null : next));
+              }}
+            >
+              Grant access
+            </Button>
+            {menu && (
+              <MenuSurface keyboard anchor={menu} onDismiss={() => setMenu(null)}>
+                <MItem
+                  icon={<DocGlyph size={14} />}
+                  label="File"
+                  onClick={() => void pick('files', [])}
+                />
+                <MItem
+                  icon={<FolderGlyph size={14} />}
+                  label="Folder"
+                  onClick={() => void pick('folder', [])}
+                />
+              </MenuSurface>
+            )}
+          </>
+        }
+      />
+      {granting && (
+        <GrantDialog
+          paths={granting.paths}
+          apps={apps}
+          preselected={granting.apps}
+          onClose={() => setGranting(null)}
+        />
+      )}
 
-      <SettingsSection>
-        <span data-row="access">Access</span>
-      </SettingsSection>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {holders.length === 0 && (
-          <span className="hs-setrow hs-settings-note">No app holds any access yet.</span>
-        )}
-        {holders.map((id) => {
-          const app = apps.find((a) => a.id === id);
-          const own = grants.filter((g) => g.principal.kind === 'app' && g.principal.id === id);
-          const folders = own.filter((g) => g.right === 'fs.read' || g.right === 'fs.write');
-          const other = own.filter((g) => g.right !== 'fs.read' && g.right !== 'fs.write');
-          const isOpen = open[id] ?? true;
-          return (
-            <SettingsCard key={id}>
-              <div
-                className="hs-hovbox hs-settings-card-header"
-                onClick={() => setOpen((m) => ({ ...m, [id]: !isOpen }))}
-              >
-                <span
-                  style={{
-                    display: 'grid',
-                    placeItems: 'center',
-                    width: 18,
-                    height: 18,
-                    color: 'var(--text)',
-                  }}
-                >
-                  {app ? <AppMark app={app} size={16} /> : <UiIcon name="app" size={16} />}
-                </span>
-                <span
-                  style={{
-                    fontSize: 'var(--fs-md)',
-                    fontWeight: 'var(--fw-strong)',
-                    color: 'var(--text)',
-                  }}
-                >
-                  {app?.manifest.name ?? id}
-                </span>
-                <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--mut)' }}>
-                  {folders.length
-                    ? `${folders.length} folder${folders.length === 1 ? '' : 's'}`
-                    : 'no folders granted'}
-                </span>
-                <span style={{ flex: 1 }} />
-              </div>
-              {isOpen && (
-                <>
-                  {levels && app?.manifest.agent && (
-                    <LevelRow
-                      app={{ id, name: app.manifest.name }}
-                      levels={levels}
-                      onChange={(level) => setLevel(id, level)}
-                    />
-                  )}
-                  <div className="hs-settings-group">
-                    <span className="hs-settings-group-title">Folders</span>
-                    {folders.length === 0 && (
-                      <span className="hs-settings-note">
-                        No folders granted; the app reaches its roots only.
-                      </span>
-                    )}
-                    {folders.map((g) => (
-                      <GrantRow
-                        key={`${g.right}|${g.subject}|${g.session ?? ''}`}
-                        grant={g}
-                        onRevoke={() =>
-                          void client.grants
-                            .revoke(g)
-                            .then(refreshGrants)
-                            .catch(() => {})
-                        }
-                      />
-                    ))}
-                    {picked?.app === id ? (
-                      <GrantForm
-                        app={id}
-                        path={picked.path}
-                        onDone={() => {
-                          setPicked(null);
-                          refreshGrants();
-                        }}
-                      />
-                    ) : (
-                      <div className="hs-setrow hs-settings-actions">
-                        <SettingsButton
-                          icon={<PlusGlyph size={13} />}
-                          label="Grant a folder"
-                          onClick={() => void pick(id)}
-                        />
-                      </div>
-                    )}
-                  </div>
-                  {other.length > 0 && (
-                    <div className="hs-settings-group">
-                      <span className="hs-settings-group-title">Other</span>
-                      {other.map((g) => (
-                        <GrantRow
-                          key={`${g.right}|${g.subject}|${g.session ?? ''}`}
-                          grant={g}
-                          onRevoke={() =>
-                            void client.grants
-                              .revoke(g)
-                              .then(refreshGrants)
-                              .catch(() => {})
-                          }
-                        />
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </SettingsCard>
-          );
-        })}
-      </div>
+      <Readers apps={apps} />
+      <LeftBehind />
     </>
   );
 }

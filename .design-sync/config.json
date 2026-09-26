@@ -69,6 +69,8 @@
     "IconButton": "src/Button.tsx",
     "ImageGlyph": "src/shell-icons.tsx",
     "InfoRow": "src/settings.tsx",
+    "LinkRow": "src/settings.tsx",
+    "ListRow": "src/settings.tsx",
     "IntegrationsGlyph": "src/shell-icons.tsx",
     "Kbd": "src/Kbd.tsx",
     "KebabGlyph": "src/shell-icons.tsx",
@@ -116,6 +118,7 @@
     "Mono": "src/Typography.tsx",
     "MoonGlyph": "src/shell-icons.tsx",
     "NavHeader": "src/settings.tsx",
+    "NavRailItem": "src/settings.tsx",
     "NavRow": "src/settings.tsx",
     "NetworkGlyph": "src/shell-icons.tsx",
     "Notice": "src/Notice.tsx",
@@ -135,6 +138,7 @@
     "ReloadGlyph": "src/shell-icons.tsx",
     "RestartGlyph": "src/shell-icons.tsx",
     "SearchGlyph": "src/shell-icons.tsx",
+    "SegmentedControl": "src/SegmentedControl.tsx",
     "SelectionDialog": "src/SelectionDialog.tsx",
     "SendGlyph": "src/shell-icons.tsx",
     "ServerGlyph": "src/shell-icons.tsx",
@@ -204,6 +208,15 @@
       "cardMode": "column"
     },
     "InfoRow": {
+      "cardMode": "column"
+    },
+    "LinkRow": {
+      "cardMode": "column"
+    },
+    "ListRow": {
+      "cardMode": "column"
+    },
+    "NavRailItem": {
       "cardMode": "column"
     },
     "SettingsHeader": {

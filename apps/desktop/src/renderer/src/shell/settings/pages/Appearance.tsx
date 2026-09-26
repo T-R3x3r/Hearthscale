@@ -23,6 +23,7 @@ import {
 } from '@hearthscale/ui';
 import { hex, parseHex, validColourwayName, type Hsl } from '../../../../../shared/colourway.ts';
 import { BUILT_IN, CHAT_SIZE, GLASS, UI_SIZE } from '../../../../../shared/palette.ts';
+import { client } from '../../../platform.ts';
 import {
   applyAppearance,
   previewAppearance,
@@ -239,6 +240,18 @@ export function AppearancePage() {
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [made, setMade] = useState(0);
   const mine = new Set(window.hearthscale.userThemes());
+  // A folder in the user's themes folder named by a theme the Marketplace
+  // lists is the one its install put there.
+  const [listed, setListed] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    void client.market
+      .list()
+      .then((listing) =>
+        setListed(new Set(listing.entries.filter((e) => e.kind === 'theme').map((e) => e.id))),
+      )
+      .catch(() => {});
+  }, []);
+  const fromMarket = (t: ThemeData) => mine.has(t.folder) && listed.has(t.folder);
   const themes = ((): ThemeData[] => {
     void made;
     return window.hearthscale.listThemes();
@@ -431,7 +444,13 @@ export function AppearancePage() {
               sub={
                 failed
                   ? undefined
-                  : [themeAxes(t), t.author && `by ${t.author}`].filter(Boolean).join(', ')
+                  : [
+                      themeAxes(t),
+                      t.author && `by ${t.author}`,
+                      fromMarket(t) && 'from the Marketplace',
+                    ]
+                      .filter(Boolean)
+                      .join(', ')
               }
               selected={prefs.theme === t.folder}
               onClick={failed ? undefined : () => pick(themePick(t))}
@@ -480,7 +499,12 @@ export function AppearancePage() {
           />
         </ColourwayTile>
         {colourways.map((c) => (
-          <ColourwayTile key={c.folder} label={c.name} corner={removeCorner(c)}>
+          <ColourwayTile
+            key={c.folder}
+            label={c.name}
+            {...(fromMarket(c) && { sub: 'From the Marketplace' })}
+            corner={removeCorner(c)}
+          >
             {c.problems.length > 0 ? (
               <span className="hs-theme-problem">{c.problems[0]}</span>
             ) : (
