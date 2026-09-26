@@ -29,8 +29,10 @@ import {
   reconnect,
   subscribe,
   onServerState,
+  onShowModel,
   serverStatus,
   setServerRunning,
+  takeShownModel,
   type ServerState,
 } from './daemon.ts';
 import { TitleBar } from './TitleBar.tsx';
@@ -101,6 +103,25 @@ export function App() {
     setPage('models');
     setSelectedModelId(id);
   };
+  // A launch that names a model opens the window at its settings: the
+  // launch that started this window, and every later one while it runs.
+  useEffect(() => {
+    let active = true;
+    let stop: (() => void) | undefined;
+    const take = () =>
+      void takeShownModel().then((id) => {
+        if (active && id) openModelSettings(id);
+      });
+    take();
+    void onShowModel(take).then((unlisten) => {
+      if (active) stop = unlisten;
+      else unlisten();
+    });
+    return () => {
+      active = false;
+      stop?.();
+    };
+  }, []);
   const [server, setServer] = useState<ServerState>({ phase: 'starting', error: null });
   const [controlError, setControlError] = useState<string | null>(null);
   const [changing, setChanging] = useState(false);

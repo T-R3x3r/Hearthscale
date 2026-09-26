@@ -153,6 +153,35 @@ export interface ModelCatalog {
   models: CatalogModel[];
 }
 
+/** The name each row of a Server's library shows under: a curated row's
+ *  own name; a hub download's repository name without a trailing segment
+ *  that names its file format, words split on dashes and underscores, with
+ *  its quantization beside it when the library holds the repository in
+ *  more than one file. */
+export function catalogLabels(models: CatalogModel[]): Map<string, string> {
+  const held = new Map<string, number>();
+  for (const row of models) {
+    if (!row.curated) held.set(row.name, (held.get(row.name) ?? 0) + 1);
+  }
+  const labels = new Map<string, string>();
+  for (const row of models) {
+    if (row.curated) {
+      labels.set(row.id, row.name);
+      continue;
+    }
+    const suffix = `-${row.format}`.toLowerCase();
+    const bare = row.name.toLowerCase().endsWith(suffix)
+      ? row.name.slice(0, -suffix.length)
+      : row.name;
+    const name = bare.replace(/[-_]+/g, ' ').trim();
+    labels.set(
+      row.id,
+      (held.get(row.name) ?? 0) > 1 && row.quantization ? `${name} ${row.quantization}` : name,
+    );
+  }
+  return labels;
+}
+
 export type InferenceErrorCode =
   | 'contract_version'
   | 'invalid_request'

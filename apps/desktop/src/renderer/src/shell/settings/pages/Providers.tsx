@@ -3,13 +3,16 @@
  * and the card each kind of work runs on. Read-write for what the person
  * brought, a cloud endpoint, a runtime they installed, a Server on their
  * account, and read-only about this device's own Server, whose models,
- * loads and quantisations belong to the Server's own window. Every fact
- * comes from the daemon; a change is one call on the client and the page
- * redraws on `provider.changed`.
+ * loads and quantisations belong to the Server's own window, which a
+ * model's row opens at that model. Every fact comes from the daemon; a
+ * change is one call on the client and the page redraws on
+ * `provider.changed`.
  */
 import { useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { catalogLabels } from '@hearthscale/contract';
 import type {
   AccountDirectory,
+  CatalogModel,
   ModelCard,
   ModelKind,
   ModelsAnswer,
@@ -18,8 +21,11 @@ import type {
   ProviderSummary,
 } from '@hearthscale/contract';
 import {
+  BrandMark,
   Button,
   InfoRow,
+  ListRow,
+  ModelAvatar,
   PersonGlyph,
   ProviderMark,
   SettingsCard,
@@ -28,6 +34,8 @@ import {
   TextInput,
   ToggleRow,
   TrashGlyph,
+  brandOfHost,
+  sizeWords,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents } from '../../../events.ts';
@@ -38,7 +46,28 @@ const STATUS_WORDS: Record<ProviderSummary['status'], string> = {
   unreachable: 'Not reachable',
   unauthenticated: 'Not signed in',
   error: 'Not usable',
+  stopped: 'Installed, not running',
 };
+
+/** What a model of this device's library is doing, in words. */
+function stateWords(row: CatalogModel): string {
+  switch (row.state) {
+    case 'resident':
+      return 'Loaded';
+    case 'loading':
+      return 'Loading';
+    case 'downloading':
+      return row.progress && row.progress.totalBytes > 0
+        ? `Downloading, ${Math.round((row.progress.receivedBytes / row.progress.totalBytes) * 100)} %`
+        : 'Downloading';
+    case 'failed':
+      return 'Failed';
+    case 'unavailable':
+      return 'Cannot run here';
+    default:
+      return 'On this computer';
+  }
+}
 
 /** The roles in the order the page lists them, with what each is for. */
 const ROLES: { kind: ModelKind | 'utility'; title: string; help: string }[] = [
@@ -63,8 +92,22 @@ const ROLES: { kind: ModelKind | 'utility'; title: string; help: string }[] = [
   { kind: 'embedding', title: 'Embedding model', help: 'What turns text into vectors for search.' },
 ];
 
-const KEY_HELP =
-  'The key goes to this computer’s keychain, never to a file, and is never read back out.';
+/** Services with an OpenAI-compatible interface, offered by name, each
+ *  with the address it publishes for that interface. */
+const SERVICES: { name: string; baseUrl: string }[] = [
+  { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1' },
+  { name: 'Anthropic', baseUrl: 'https://api.anthropic.com/v1' },
+  { name: 'Google Gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+  { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1' },
+  { name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1' },
+  { name: 'Mistral', baseUrl: 'https://api.mistral.ai/v1' },
+  { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' },
+  { name: 'xAI', baseUrl: 'https://api.x.ai/v1' },
+  { name: 'Hugging Face', baseUrl: 'https://router.huggingface.co/v1' },
+];
+const ANOTHER = 'another';
+
+const KEY_HELP = 'Kept in this computer’s keychain, never in a file, and never shown again.';
 
 /** A provider's own words, marked as text someone else wrote. */
 const quoted = (message: string): string => `“${message}”`;
@@ -81,8 +124,20 @@ function marked(p: ProviderSummary, label: string = p.label): ReactNode {
 
 /** What one row states: its status, and how many cards it serves. */
 function value(provider: ProviderSummary, cards: ModelCard[]): string {
+  if (provider.status === 'stopped') return STATUS_WORDS.stopped;
   const count = cards.filter((c) => c.provider === provider.id).length;
   return `${STATUS_WORDS[provider.status]}, ${count} model${count === 1 ? '' : 's'}`;
+}
+
+/** What a runtime's model is for and can do, in words. */
+function cardWords(card: ModelCard): string {
+  const facts = [
+    card.kind === 'chat' ? 'Chat' : card.kind === 'embedding' ? 'Search' : card.kind,
+    ...(card.contextTokens ? [`${card.contextTokens.toLocaleString()} tokens`] : []),
+    ...(card.tools ? ['tools'] : []),
+    ...(card.vision ? ['pictures'] : []),
+  ];
+  return facts.join(', ');
 }
 
 /** A row whose value is an editable field. The draft commits on Enter and
@@ -136,7 +191,11 @@ function RowActions({ children }: { children: ReactNode }) {
   return <div className="hs-setrow hs-settings-actions">{children}</div>;
 }
 
-const EMPTY_DRAFT: NewProvider = {
+/** The add form's fields: the service picked by name, and the record. */
+type Draft = NewProvider & { service: string };
+
+const EMPTY_DRAFT: Draft = {
+  service: '',
   kind: 'openai-compatible',
   label: '',
   baseUrl: '',
@@ -148,9 +207,10 @@ const EMPTY_DRAFT: NewProvider = {
 export function ProvidersPage() {
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [models, setModels] = useState<ModelsAnswer | null>(null);
+  const [library, setLibrary] = useState<CatalogModel[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState<NewProvider>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
 
   const load = useCallback(() => {
     void client.providers
@@ -161,13 +221,17 @@ export function ProvidersPage() {
       .list()
       .then(setModels)
       .catch(() => {});
+    void client.models
+      .device()
+      .then((catalog) => setLibrary(catalog.models))
+      .catch(() => setLibrary([]));
   }, []);
   useEffect(load, [load]);
   const subscribe = useContext(PlatformEvents);
   useEffect(
     () =>
       subscribe((event) => {
-        if (event.type === 'provider.changed') load();
+        if (event.type === 'provider.changed' || event.type === 'model.residency') load();
       }),
     [subscribe, load],
   );
@@ -182,6 +246,7 @@ export function ProvidersPage() {
   const patch = (id: string, body: ProviderPatch) => act(() => client.providers.update(id, body));
 
   const cards = models?.cards ?? [];
+  const labels = catalogLabels(library);
   const device = providers.find((p) => p.kind === 'hearthd' && !p.remote);
   const computers = providers.filter((p) => p.kind === 'hearthd' && p.remote);
   const runtimes = providers.filter((p) => p.kind === 'ollama' || p.kind === 'lmstudio');
@@ -204,6 +269,8 @@ export function ProvidersPage() {
         ? `Server stopped with exit code ${stopped.code ?? 'none'}: ${stopped.lastLine}`
         : null;
   const deviceSub = supervision ?? (device?.message ? quoted(device.message) : null);
+  // The Server's window belongs to the Server that runs on this computer.
+  const serverHere = server?.kind === 'running' || server?.kind === 'attached';
 
   // The account's computers, read while the control is open and never
   // cached. The list leaves out every computer a record already names,
@@ -267,6 +334,11 @@ export function ProvidersPage() {
       ...((windowless || card.state !== 'ready') && { disabled: true }),
     };
   };
+  /** The name of the card a kind runs on while no role names one. */
+  const automaticLabel = (kind: ModelKind | 'utility') => {
+    const effective = models?.effective[kind];
+    return effective?.card ? cards.find((c) => c.id === effective.card)?.label : undefined;
+  };
 
   const checkButton = (p: ProviderSummary) => (
     <Button onClick={() => act(() => client.providers.check(p.id))}>Check again</Button>
@@ -278,7 +350,7 @@ export function ProvidersPage() {
       help={KEY_HELP}
       text=""
       password
-      placeholder={p.hasKey ? 'Stored — type to replace, Enter to save' : 'Not set'}
+      placeholder={p.hasKey ? 'Stored, type a new one to replace it' : 'Not set'}
       onCommit={(text) => patch(p.id, { key: text })}
     />
   );
@@ -286,86 +358,150 @@ export function ProvidersPage() {
     <FieldRow
       id={`${p.id}-window`}
       title="Context window"
-      help="Used only for models this provider does not report a window for."
+      help="How many tokens its models read at once, for the models that do not say it themselves."
       text={p.contextTokens ? String(p.contextTokens) : ''}
       placeholder="Not set"
       onCommit={(text) => patch(p.id, { contextTokens: Number(text) })}
     />
   );
 
+  const pickService = (service: string) => {
+    const known = SERVICES.find((s) => s.name === service);
+    setDraft({
+      ...EMPTY_DRAFT,
+      service,
+      label: known?.name ?? '',
+      baseUrl: known?.baseUrl ?? '',
+    });
+  };
+  const { service, ...record } = draft;
   const addProvider = (
     <>
       <InfoRow
         id="add"
-        title="Add provider"
+        title="Add a service"
+        sub="A cloud service, or a server on your network, that answers like OpenAI's."
         value={
-          <Button onClick={() => setAdding(!adding)}>{adding ? 'Cancel' : 'Add provider'}</Button>
+          <Button
+            onClick={() => {
+              setAdding(!adding);
+              setDraft(EMPTY_DRAFT);
+            }}
+          >
+            {adding ? 'Cancel' : 'Add a service'}
+          </Button>
         }
       />
       {adding && (
-        <div className="hs-provider-box" data-row="add-form">
-          <div className="hs-provider-line">
-            <TextInput
-              style={{ width: 160 }}
-              placeholder="label (e.g. OpenRouter)"
-              value={draft.label}
-              onChange={(e) => setDraft({ ...draft, label: e.target.value })}
-            />
-            <TextInput
-              style={{ flex: 1 }}
-              placeholder="https://openrouter.ai/api/v1"
-              value={draft.baseUrl ?? ''}
-              onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
-            />
-          </div>
-          <div className="hs-provider-line">
-            <TextInput
-              variant="password"
-              style={{ flex: 1 }}
-              placeholder="key — goes to the OS keychain, never a file"
-              value={draft.key ?? ''}
-              onChange={(e) => setDraft({ ...draft, key: e.target.value })}
-            />
-            <TextInput
-              style={{ width: 160 }}
-              placeholder="context window"
-              value={draft.contextTokens ?? ''}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  ...(e.target.value
-                    ? { contextTokens: Number(e.target.value) }
-                    : { contextTokens: undefined }),
-                })
-              }
-            />
-          </div>
-          <ToggleRow
-            id="add-tools"
-            title="Takes tool definitions"
-            on={draft.tools ?? false}
-            onFlip={() => setDraft({ ...draft, tools: !draft.tools })}
+        <div data-row="add-form">
+          <InfoRow
+            title="Service"
+            value={
+              <SettingsSelect
+                label="Service"
+                value={service}
+                placeholder="Choose a service"
+                options={[
+                  ...SERVICES.map((s) => {
+                    const brand = brandOfHost(s.baseUrl);
+                    return {
+                      value: s.name,
+                      label: s.name,
+                      ...(brand && { trailing: <BrandMark brand={brand} size={14} /> }),
+                    };
+                  }),
+                  { value: ANOTHER, label: 'Another service' },
+                ]}
+                onPick={pickService}
+                minWidth={220}
+              />
+            }
           />
-          <ToggleRow
-            id="add-vision"
-            title="Takes images"
-            on={draft.vision ?? false}
-            onFlip={() => setDraft({ ...draft, vision: !draft.vision })}
-          />
-          <Button
-            variant="primary"
-            onClick={() => {
-              if (!draft.label.trim() || !draft.baseUrl?.trim()) return;
-              act(() =>
-                client.providers.create(draft).then(() => {
-                  setAdding(false);
-                  setDraft(EMPTY_DRAFT);
-                }),
-              );
-            }}
-          >
-            Add
-          </Button>
+          {service && (
+            <>
+              <InfoRow
+                title="Name"
+                sub="What Hearthscale calls it."
+                value={
+                  <TextInput
+                    aria-label="Name"
+                    placeholder="My service"
+                    value={draft.label}
+                    onChange={(e) => setDraft({ ...draft, label: e.target.value })}
+                  />
+                }
+              />
+              <InfoRow
+                title="Address"
+                sub="Where its OpenAI-compatible interface answers."
+                value={
+                  <TextInput
+                    aria-label="Address"
+                    placeholder="https://api.example.com/v1"
+                    value={draft.baseUrl ?? ''}
+                    onChange={(e) => setDraft({ ...draft, baseUrl: e.target.value })}
+                  />
+                }
+              />
+              <InfoRow
+                title="Key"
+                sub={KEY_HELP}
+                value={
+                  <TextInput
+                    variant="password"
+                    aria-label="Key"
+                    value={draft.key ?? ''}
+                    onChange={(e) => setDraft({ ...draft, key: e.target.value })}
+                  />
+                }
+              />
+              <InfoRow
+                title="Context window"
+                sub="How many tokens its models read at once. The service does not say it, and chat needs it."
+                value={
+                  <TextInput
+                    aria-label="Context window"
+                    placeholder="32768"
+                    value={draft.contextTokens ?? ''}
+                    onChange={(e) => {
+                      const { contextTokens: _drop, ...rest } = draft;
+                      setDraft(
+                        e.target.value ? { ...rest, contextTokens: Number(e.target.value) } : rest,
+                      );
+                    }}
+                  />
+                }
+              />
+              <ToggleRow
+                id="add-tools"
+                title="Its models can use tools"
+                on={draft.tools ?? false}
+                onFlip={() => setDraft({ ...draft, tools: !draft.tools })}
+              />
+              <ToggleRow
+                id="add-vision"
+                title="Its models can read pictures"
+                on={draft.vision ?? false}
+                onFlip={() => setDraft({ ...draft, vision: !draft.vision })}
+              />
+              <RowActions>
+                <Button
+                  variant="primary"
+                  disabled={!draft.label.trim() || !draft.baseUrl?.trim()}
+                  onClick={() =>
+                    act(() =>
+                      client.providers.create(record).then(() => {
+                        setAdding(false);
+                        setDraft(EMPTY_DRAFT);
+                      }),
+                    )
+                  }
+                >
+                  Add
+                </Button>
+              </RowActions>
+            </>
+          )}
         </div>
       )}
     </>
@@ -384,7 +520,7 @@ export function ProvidersPage() {
         <InfoRow
           id="device"
           title={device ? marked(device, 'This device') : 'This device'}
-          help="The models this computer runs itself, and what a turn uses when an app asks for a kind of model instead of naming one."
+          help="The models this computer runs itself, and what a turn uses when an app asks for a kind of model instead of naming one. Their settings are in the Server's own window."
           value={device ? value(device, cards) : 'Not reachable'}
           {...(deviceSub && { sub: deviceSub })}
         />
@@ -393,6 +529,26 @@ export function ProvidersPage() {
             <Button onClick={() => void window.hearthscale.serverRetry()}>Retry</Button>
           </RowActions>
         )}
+        {library
+          .filter((row) => row.state !== 'absent')
+          .map((row) => (
+            <ListRow
+              key={row.id}
+              id={`device-${row.id}`}
+              mark={<ModelAvatar identity={row.identity} size={18} />}
+              title={labels.get(row.id) ?? row.name}
+              sub={[sizeWords(row.sizeBytes), row.quantization, stateWords(row)]
+                .filter(Boolean)
+                .join(', ')}
+              {...(serverHere && {
+                actions: (
+                  <Button onClick={() => window.hearthscale.showServer(row.id)}>
+                    Settings in the Server
+                  </Button>
+                ),
+              })}
+            />
+          ))}
         <InfoRow
           id="add-computer"
           title="Add a computer"
@@ -493,9 +649,9 @@ export function ProvidersPage() {
 
       {runtimes.length > 0 && (
         <>
-          <SettingsSection>Runtimes on this device or network</SettingsSection>
+          <SettingsSection>Runtimes on this computer</SettingsSection>
           <SettingsCard>
-            <div className="hs-settings-note">
+            <div className="hs-setrow hs-settings-note">
               Hearthscale lists and uses another runtime’s models. It never installs, starts, stops
               or loads anything inside it.
             </div>
@@ -505,13 +661,30 @@ export function ProvidersPage() {
                   id={p.id}
                   title={marked(p)}
                   value={value(p, cards)}
-                  {...(p.message && { sub: quoted(p.message) })}
+                  // A stopped runtime's sentence is Hearthscale's own; any
+                  // other message is the runtime's words.
+                  {...(p.message && {
+                    sub: p.status === 'stopped' ? p.message : quoted(p.message),
+                  })}
                 />
+                {p.status === 'ready' &&
+                  cards
+                    .filter((c) => c.provider === p.id)
+                    .map((card) => (
+                      <ListRow
+                        key={card.id}
+                        id={`card-${card.id}`}
+                        mark={<ProviderMark provider={p} size={14} />}
+                        title={card.label}
+                        sub={cardWords(card)}
+                      />
+                    ))}
                 <FieldRow
                   id={`${p.id}-url`}
-                  title="Base URL"
+                  title="Address"
+                  help="Where its server answers, as its own settings say. Change it only when Hearthscale looks in the wrong place."
                   text={p.baseUrl ?? ''}
-                  placeholder="http://127.0.0.1:11434"
+                  placeholder="http://127.0.0.1:1234"
                   onCommit={(text) => patch(p.id, { baseUrl: text })}
                 />
                 {keyRow(p)}
@@ -538,7 +711,7 @@ export function ProvidersPage() {
                 />
                 <FieldRow
                   id={`${p.id}-url`}
-                  title="Base URL"
+                  title="Address"
                   text={p.baseUrl ?? ''}
                   placeholder="https://api.example.com/v1"
                   onCommit={(text) => patch(p.id, { baseUrl: text })}
@@ -547,13 +720,13 @@ export function ProvidersPage() {
                 {windowRow(p)}
                 <ToggleRow
                   id={`${p.id}-tools`}
-                  title="Takes tool definitions"
+                  title="Its models can use tools"
                   on={p.tools ?? false}
                   onFlip={() => patch(p.id, { tools: !p.tools })}
                 />
                 <ToggleRow
                   id={`${p.id}-vision`}
-                  title="Takes images"
+                  title="Its models can read pictures"
                   on={p.vision ?? false}
                   onFlip={() => patch(p.id, { vision: !p.vision })}
                 />
@@ -576,37 +749,57 @@ export function ProvidersPage() {
 
       {runtimes.length === 0 && cloud.length === 0 && (
         <>
-          <SettingsSection>Providers</SettingsSection>
+          <SettingsSection>Services</SettingsSection>
           <SettingsCard>{addProvider}</SettingsCard>
         </>
       )}
 
       <SettingsSection>Defaults</SettingsSection>
-      <div data-row="roles">
-        {ROLES.map((role) => {
-          const wanted: ModelKind = role.kind === 'utility' ? 'chat' : role.kind;
-          const options = cards.filter((c) => c.kind === wanted).map(cardOption);
-          return (
-            <InfoRow
-              key={role.kind}
-              id={`role-${role.kind}`}
-              title={role.title}
-              help={role.help}
-              value={
-                <SettingsSelect
-                  value={models?.roles[role.kind] ?? ''}
-                  options={[
-                    { value: '', label: role.kind === 'utility' ? 'None' : 'Automatic' },
-                    ...options,
-                  ]}
-                  onPick={(card) => act(() => client.models.setRole(role.kind, card || null))}
-                  minWidth={240}
-                />
-              }
-            />
-          );
-        })}
-      </div>
+      <SettingsCard>
+        <div data-row="roles">
+          {ROLES.map((role) => {
+            const wanted: ModelKind = role.kind === 'utility' ? 'chat' : role.kind;
+            const options = cards.filter((c) => c.kind === wanted).map(cardOption);
+            // A role may name a model its provider no longer lists: it shows
+            // under the provider's own name for it, and cannot be picked.
+            const set = models?.roles[role.kind];
+            if (set && !options.some((o) => o.value === set)) {
+              const provider = providers.find((p) => set.startsWith(`${p.id}/`));
+              options.unshift({
+                value: set,
+                label: provider ? set.slice(provider.id.length + 1) : set,
+                sub: provider?.message ?? 'Not available',
+                disabled: true,
+              });
+            }
+            const automatic = automaticLabel(role.kind);
+            const unset =
+              role.kind === 'utility'
+                ? automatic
+                  ? `The chat model (${automatic})`
+                  : 'The chat model'
+                : automatic
+                  ? `Automatic (${automatic})`
+                  : 'Automatic';
+            return (
+              <InfoRow
+                key={role.kind}
+                id={`role-${role.kind}`}
+                title={role.title}
+                help={role.help}
+                value={
+                  <SettingsSelect
+                    value={models?.roles[role.kind] ?? ''}
+                    options={[{ value: '', label: unset }, ...options]}
+                    onPick={(card) => act(() => client.models.setRole(role.kind, card || null))}
+                    minWidth={240}
+                  />
+                }
+              />
+            );
+          })}
+        </div>
+      </SettingsCard>
     </>
   );
 }

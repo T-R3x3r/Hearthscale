@@ -198,6 +198,7 @@ export { shelfKey, type AttachedPart, type ShelfItem } from './chat/shelf.js';
 export { survives, type ReviewComment } from './panel/review.js';
 export { textDraft } from './chat/editor.js';
 export { Kbd } from './Kbd.js';
+export { sizeWords } from './chat/tool-words.js';
 export { TextInput, type TextInputProps } from './TextInput.js';
 export { Lightbox, type LightboxItem, type LightboxProps } from './Lightbox.js';
 export { Meter, type MeterProps } from './Meter.js';

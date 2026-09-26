@@ -1,7 +1,7 @@
 /**
  * A provider's mark: this device's Server and a paired one wear the place
- * they run at, a runtime or a cloud endpoint the vendor its host names,
- * or else a cloud.
+ * they run at, a runtime its own brand, a cloud endpoint the vendor its
+ * host names, or else a cloud.
  * @category Models
  */
 import type { ProviderSummary } from '@hearthscale/contract';
@@ -21,6 +21,9 @@ export function ProviderMark({
     ) : (
       <LaptopGlyph size={size} className="hs-provider-mark" />
     );
+  }
+  if (provider.kind === 'ollama' || provider.kind === 'lmstudio') {
+    return <BrandMark brand={provider.kind} size={size} />;
   }
   const brand = provider.baseUrl ? brandOfHost(provider.baseUrl) : null;
   return brand ? (

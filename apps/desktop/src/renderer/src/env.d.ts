@@ -122,7 +122,7 @@ interface Window {
       onState(fn: (state: ServerAppState) => void): () => void;
     };
     serverRetry(): Promise<void>;
-    showServer(): void;
+    showServer(model?: string): void;
     serverAutomatic(): Promise<boolean>;
     setServerAutomatic(on: boolean): Promise<boolean>;
     updateState(): Promise<UpdateState>;

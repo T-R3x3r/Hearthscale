@@ -166,7 +166,10 @@ async function start(): Promise<void> {
   await serverApp.initialize();
   ipcMain.handle('hs:server:state', () => serverApp.current());
   ipcMain.handle('hs:server:retry', () => serverApp.retry());
-  ipcMain.on('hs:server:show', () => serverApp.show());
+  ipcMain.on('hs:server:show', (event, model: unknown) => {
+    if (event.sender !== win.webContents) return;
+    serverApp.show(typeof model === 'string' ? model : undefined);
+  });
   ipcMain.handle('hs:server:automatic', () => serverApp.getAutomatic());
   ipcMain.handle('hs:server:set-automatic', (_event, on: boolean) => serverApp.setAutomatic(on));
 

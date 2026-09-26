@@ -34,7 +34,7 @@ import type {
 } from '@hearthscale/contract';
 import type { KeychainStore } from '../boot/secrets.ts';
 import { DialFailed, type EngineDial } from '../identity/iroh.ts';
-import { RUNTIMES, answers, cardsFrom, place } from './adapters.ts';
+import { RUNTIMES, answers, cardsFrom, place, type Runtime } from './adapters.ts';
 import { EngineLink, cardsOf, endpointIdOf, readInferenceToken } from './hearthd.ts';
 import {
   ModelError,
@@ -180,21 +180,25 @@ export class ModelRegistry {
     }
   }
 
-  /** The runtimes a person installed themselves, on the ports they serve
-   *  on. One that answers is a record at once; one that refuses the
-   *  connection leaves nothing behind. Run at boot and on every read of
-   *  the providers, so a runtime started after the daemon appears. */
+  /** The runtimes a person installed themselves, where their own settings
+   *  say they serve, all at once. One whose server answers is a record
+   *  serving its models; one that is installed and silent is a record
+   *  that says so, whose models stay listed and cannot run; one that is
+   *  neither leaves nothing behind. Run at boot and on every read of the providers, so a runtime
+   *  started or stopped after the daemon shows at once. */
   async discover(): Promise<void> {
-    for (const runtime of RUNTIMES) {
-      const known = this.states.get(runtime.id);
-      if (known) {
-        const before = answerOf(known);
-        await this.probe(known);
-        if (answerOf(known) !== before) this.changed(runtime.id);
-        continue;
-      }
-      const baseUrl = this.file.overrides[runtime.id]?.baseUrl ?? runtime.baseUrl();
-      if (!(await answers(`${baseUrl}${runtime.probe}`))) continue;
+    await Promise.all(RUNTIMES.map((runtime) => this.find(runtime)));
+  }
+
+  private async find(runtime: Runtime): Promise<void> {
+    const [baseUrl, installed] = await Promise.all([
+      this.file.overrides[runtime.id]?.baseUrl ?? runtime.baseUrl(),
+      runtime.installed(),
+    ]);
+    let state = this.states.get(runtime.id);
+    const before = state ? answerOf(state) : null;
+    if (!state) {
+      if (!installed && !(await answers(`${baseUrl}${runtime.probe}`))) return;
       this.add({
         id: runtime.id,
         kind: runtime.kind,
@@ -202,11 +206,24 @@ export class ModelRegistry {
         label: runtime.label,
         baseUrl,
       });
-      const state = this.states.get(runtime.id)!;
+      state = this.states.get(runtime.id)!;
       state.hasKey = this.options.secrets.get(keyAccount(runtime.id)) !== null;
-      await this.probe(state);
-      this.changed(runtime.id);
+    } else if (state.record.baseUrl !== baseUrl) {
+      state.record.baseUrl = baseUrl;
+      state.endpoint = this.endpointFor(state.record);
     }
+    await this.probe(state);
+    if (state.status === 'unreachable') {
+      if (!installed) {
+        this.states.delete(runtime.id);
+        this.changed(runtime.id);
+        return;
+      }
+      state.status = 'stopped';
+      state.message = runtime.stopped;
+      state.cards = state.cards.map((card) => ({ ...card, state: 'unavailable' }));
+    }
+    if (answerOf(state) !== before) this.changed(runtime.id);
   }
 
   /** Every provider as a surface reads it. */
@@ -280,7 +297,14 @@ export class ModelRegistry {
   usable(id: string): ModelCard | string {
     const state = [...this.states.values()].find((s) => s.cards.some((m) => m.id === id));
     const card = state?.cards.find((m) => m.id === id);
-    if (!state || !card) return 'no provider on this computer serves it';
+    if (!state || !card) {
+      // A runtime found stopped since the daemon started lists no cards,
+      // and says why.
+      const provider = this.states.get(providerOf(id));
+      return provider?.status === 'stopped' && provider.message
+        ? provider.message
+        : 'no provider on this computer serves it';
+    }
     if (state.status !== 'ready') return state.message ?? `${state.record.label} is not reachable`;
     if (card.state === 'absent') return 'the engine that serves it has not downloaded it';
     if (card.state === 'unavailable') return 'the engine that serves it cannot run it';
@@ -315,9 +339,10 @@ export class ModelRegistry {
     const need: AgentDefinition['model'] = agent?.model ?? { kind };
     const chosen = (id: string, what: string, remedy: string, source: ModelChoice['source']) => {
       const card = this.usable(id);
+      const name = this.card(id)?.label ?? id;
       if (typeof card === 'string')
-        return `${what}, ${id}, is not available: ${ended(card)} ${remedy}`;
-      if (!meets(card, need)) return `${what}, ${id}, is not ${requirementWords(need)}.`;
+        return `${what}, ${name}, is not available: ${ended(card)} ${remedy}`;
+      if (!meets(card, need)) return `${what}, ${name}, is not ${requirementWords(need)}.`;
       return { card, source };
     };
     if (session)
@@ -381,7 +406,7 @@ export class ModelRegistry {
     if (!set) return typeof chat === 'string' ? chat : { card: chat.card, source: 'automatic' };
     const card = this.usableChat(set);
     return typeof card === 'string'
-      ? `The utility model, ${set}, is not available: ${ended(card)} Pick another one in Settings, Providers.`
+      ? `The utility model, ${this.card(set)?.label ?? set}, is not available: ${ended(card)} Pick another one in Settings, Providers.`
       : { card, source: 'role' };
   }
 

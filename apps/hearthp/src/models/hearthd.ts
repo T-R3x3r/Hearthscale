@@ -9,6 +9,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Entry } from '@napi-rs/keyring';
+import { catalogLabels } from '@hearthscale/contract';
 import type {
   CatalogModel,
   ControlEvent,
@@ -54,15 +55,6 @@ function cardKind(role: CatalogModel['role']): ModelKind | null {
   }
 }
 
-/** A hub download's name as a person reads it: the repository name
- *  without a trailing segment that names the file format, words split on
- *  dashes and underscores. */
-function hubName(name: string, format: string): string {
-  const suffix = `-${format}`.toLowerCase();
-  const bare = name.toLowerCase().endsWith(suffix) ? name.slice(0, -suffix.length) : name;
-  return bare.replace(/[-_]+/g, ' ').trim();
-}
-
 /** What one Server catalogue says: the cards, the row the engine names as
  *  its image describer, and the rows that read images and are on the
  *  machine, with the names they show under. */
@@ -79,19 +71,8 @@ export function cardsOf(
 ): TakenCatalog {
   const cards: ModelCard[] = [];
   const visionRows = new Map<string, string>();
-  // A repository downloaded in more than one file is told apart by the
-  // quantization in its label.
-  const named = new Map<string, number>();
-  for (const row of catalog.models) {
-    if (!row.curated) named.set(row.name, (named.get(row.name) ?? 0) + 1);
-  }
-  const labelOf = (row: CatalogModel): string => {
-    if (row.curated) return row.name;
-    const name = hubName(row.name, row.format);
-    return (named.get(row.name) ?? 0) > 1 && row.quantization
-      ? `${name} ${row.quantization}`
-      : name;
-  };
+  const labels = catalogLabels(catalog.models);
+  const labelOf = (row: CatalogModel): string => labels.get(row.id) ?? row.name;
   for (const row of catalog.models) {
     const present = row.state !== 'absent' && row.state !== 'unavailable' && row.state !== 'failed';
     if (row.capabilities.vision && present) visionRows.set(row.id, labelOf(row));

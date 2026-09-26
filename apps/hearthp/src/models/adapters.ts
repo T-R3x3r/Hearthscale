@@ -1,12 +1,17 @@
 /**
  * The runtimes a person brings and the endpoints they key: what each
  * publishes about its models becomes cards, and nothing is invented for
- * it. Ollama and LM Studio are found on the ports they serve on with a
- * short deadline and no scan; any HTTP answer means the software is
- * there, a refused connection means it is not. An OpenAI-compatible
+ * it. Ollama and LM Studio are found where their own settings say they
+ * serve, with a short deadline and no scan: any HTTP answer means the
+ * server runs, a refused connection means it does not, and their install
+ * says whether they are on this computer at all. An OpenAI-compatible
  * endpoint lists ids and nothing else, so its window and capabilities are
  * what the person entered on the record.
  */
+import { constants } from 'node:fs';
+import { access, readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import type { ModelCard, ProviderKind } from '@hearthscale/contract';
 import { ModelError, send, type Endpoint } from './openai.ts';
 
@@ -37,28 +42,87 @@ export interface RecordFacts {
 }
 
 /** Where this machine's Ollama listens: the variable Ollama itself binds
- *  by, where the person set one. */
-function ollamaHost(): string {
+ *  by, where the person set one, else Ollama's own port. */
+async function ollamaHost(): Promise<string> {
   const stated = process.env.OLLAMA_HOST?.trim();
   if (!stated) return 'http://127.0.0.1:11434';
   return /^https?:\/\//.test(stated) ? stated.replace(/\/$/, '') : `http://${stated}`;
 }
 
-/** The runtimes found on their known ports at every discovery. */
-export const RUNTIMES: {
+const exists = (path: string, mode?: number): Promise<boolean> =>
+  access(path, mode).then(
+    () => true,
+    () => false,
+  );
+
+/** Ollama's install: its own folder on Windows, its program on the `PATH`
+ *  elsewhere. */
+async function ollamaInstalled(): Promise<boolean> {
+  if (process.platform === 'win32') {
+    const local = process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local');
+    return exists(join(local, 'Programs', 'Ollama', 'ollama.exe'));
+  }
+  const folders = (process.env.PATH ?? '').split(delimiter).filter(Boolean);
+  const found = await Promise.all(
+    folders.map((folder) => exists(join(folder, 'ollama'), constants.X_OK)),
+  );
+  return found.includes(true);
+}
+
+/** LM Studio's home: the folder its pointer file names, else its default. */
+async function lmStudioHome(): Promise<string> {
+  const pointer = await readFile(join(homedir(), '.lmstudio-home-pointer'), 'utf8').catch(() => '');
+  return pointer.trim() || join(homedir(), '.lmstudio');
+}
+
+/** Where LM Studio's server listens, as its own server settings say. A
+ *  server bound to every interface is reached on loopback; LM Studio
+ *  serves on 1234 until its settings name another port. */
+async function lmStudioHost(): Promise<string> {
+  const file = join(await lmStudioHome(), '.internal', 'http-server-config.json');
+  const config = (await readFile(file, 'utf8')
+    .then((text) => JSON.parse(text) as unknown)
+    .catch(() => null)) as { networkInterface?: unknown; port?: unknown } | null;
+  const stated = typeof config?.networkInterface === 'string' ? config.networkInterface : '';
+  const host = !stated || stated === '0.0.0.0' || stated === '::' ? '127.0.0.1' : stated;
+  const port = typeof config?.port === 'number' ? config.port : 1234;
+  return `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
+}
+
+/** A runtime a person installs themselves and Hearthscale never starts. */
+export interface Runtime {
   id: string;
   kind: ProviderKind;
   label: string;
-  baseUrl: () => string;
+  /** Where its server listens, from the runtime's own settings. */
+  baseUrl(): Promise<string>;
   probe: string;
-}[] = [
-  { id: 'ollama', kind: 'ollama', label: 'Ollama', baseUrl: ollamaHost, probe: '/api/version' },
+  /** Whether it is on this computer, running or not. */
+  installed(): Promise<boolean>;
+  /** What its row says while it is installed and its server does not run. */
+  stopped: string;
+}
+
+/** The runtimes looked for at every discovery. */
+export const RUNTIMES: Runtime[] = [
+  {
+    id: 'ollama',
+    kind: 'ollama',
+    label: 'Ollama',
+    baseUrl: ollamaHost,
+    probe: '/api/version',
+    installed: ollamaInstalled,
+    stopped: 'Ollama is installed, and it is not running. Open Ollama to use its models here.',
+  },
   {
     id: 'lmstudio',
     kind: 'lmstudio',
     label: 'LM Studio',
-    baseUrl: () => 'http://127.0.0.1:1234',
+    baseUrl: lmStudioHost,
     probe: '/api/v1/models',
+    installed: async () => exists(await lmStudioHome()),
+    stopped:
+      "LM Studio is installed. Its server is not running: start it in LM Studio's Developer tab.",
   },
 ];
 

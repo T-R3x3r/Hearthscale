@@ -182,7 +182,7 @@ export class ServerApp {
   retry(): void {
     if (this.quitting) return;
     this.clearStop();
-    if (!this.child) this.launch(false);
+    if (!this.child) this.launch();
     this.child?.stdin?.write(`${JSON.stringify({ start: true })}\n`);
     this.wanted = true;
     this.set({ kind: 'starting' });
@@ -190,11 +190,13 @@ export class ServerApp {
   }
 
   /** Brings the Server window up: the running Server's, whoever started
-   *  it, or a Server launched to show it. */
-  show(): void {
+   *  it, or a Server launched to show it; at one model's settings when a
+   *  model of its library is named. */
+  show(model?: string): void {
     if (this.quitting) return;
-    if (this.child || this.state.kind === 'attached') this.showWindow();
-    else if (this.state.kind !== 'conflict') this.launch(true);
+    const shown = ['--show', ...(model ? ['--model', model] : [])];
+    if (this.child || this.state.kind === 'attached') this.showWindow(shown);
+    else if (this.state.kind !== 'conflict') this.launch(shown);
   }
 
   /** The quit. The Server this client started is asked to stop by closing
@@ -302,12 +304,12 @@ export class ServerApp {
     } else if (Date.now() < this.relaunchAt) {
       this.set({ kind: 'starting' });
     } else {
-      this.launch(false);
+      this.launch();
     }
   }
 
-  private showWindow(): void {
-    const child = spawn(this.exePath, ['--show', ...(!this.automatic ? ['--start-stopped'] : [])], {
+  private showWindow(shown: string[]): void {
+    const child = spawn(this.exePath, [...shown, ...(!this.automatic ? ['--start-stopped'] : [])], {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
@@ -316,13 +318,13 @@ export class ServerApp {
     child.unref();
   }
 
-  private launch(show: boolean): void {
+  private launch(shown: string[] = []): void {
     this.exit = null;
     this.wanted = this.automatic;
     const args = [
       '--no-tray',
       ...(this.automatic ? ['--automatic'] : ['--start-stopped']),
-      ...(show ? ['--show'] : []),
+      ...shown,
     ];
     const child = spawn(this.exePath, args, {
       stdio: ['pipe', 'ignore', 'ignore'],

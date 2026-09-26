@@ -11,7 +11,7 @@ use hearthd::contract::{CatalogModelState, ModelCatalog};
 use hearthd::events::LocalEvent;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 mod lifecycle;
 
@@ -31,6 +31,22 @@ const QUIT_LABEL: &str = "Quit Hearthscale Server";
 #[tauri::command]
 fn inference_token() -> Result<String, String> {
     hearthd::token::token().map_err(|e| e.to_string())
+}
+
+/// The model whose settings the window was last asked to show, until the
+/// dashboard takes it.
+struct ShownModel(Mutex<Option<String>>);
+
+/// The model named after `--model` among a launch's arguments.
+fn model_arg(args: &[String]) -> Option<String> {
+    let at = args.iter().position(|a| a == "--model")?;
+    args.get(at + 1).cloned()
+}
+
+/// Hands the dashboard the model a launch asked it to show, once.
+#[tauri::command]
+fn take_shown_model(shown: tauri::State<ShownModel>) -> Option<String> {
+    shown.0.lock().unwrap().take()
 }
 
 #[tauri::command]
@@ -57,14 +73,21 @@ fn main() {
         return;
     }
 
-    let no_tray = std::env::args().any(|a| a == "--no-tray");
-    let show = std::env::args().any(|a| a == "--show");
-    let start_stopped = std::env::args().any(|a| a == "--start-stopped");
-    let automatic = std::env::args().any(|a| a == "--automatic");
+    let args: Vec<String> = std::env::args().collect();
+    let no_tray = args.iter().any(|a| a == "--no-tray");
+    let show = args.iter().any(|a| a == "--show");
+    let shown = if show { model_arg(&args) } else { None };
+    let start_stopped = args.iter().any(|a| a == "--start-stopped");
+    let automatic = args.iter().any(|a| a == "--automatic");
 
     tauri::Builder::default()
+        .manage(ShownModel(Mutex::new(shown)))
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if argv.iter().any(|a| a == "--show") {
+                if let Some(model) = model_arg(&argv) {
+                    *app.state::<ShownModel>().0.lock().unwrap() = Some(model);
+                    let _ = app.emit("show-model", ());
+                }
                 show_window(app);
             }
             if argv.iter().any(|a| a == "--automatic") {
@@ -75,6 +98,7 @@ fn main() {
         }))
         .invoke_handler(tauri::generate_handler![
             inference_token,
+            take_shown_model,
             pick_model_file,
             lifecycle::server_status,
             lifecycle::start_server,

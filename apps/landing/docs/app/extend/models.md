@@ -17,7 +17,7 @@ If the picker is empty, open **Settings → Providers**. Check the provider's st
 
 ## Models on this computer {#device}
 
-Hearthscale Server runs the local models. Open its dashboard from the Server control in Hearthscale's title bar to download and manage them.
+Hearthscale Server runs the local models. **Settings → Providers → This device** lists them with their size, quantization and state. Their settings belong to the Server: choose **Settings in the Server** on a model's row to open the Server's window at that model, or open the dashboard from the Server control in Hearthscale's title bar to download and manage models.
 
 Use **Explore** to find a model, **My models** to manage downloads, and **Loaded** to see what is in memory. Follow [Find and download models](/docs/server/models/explore) for the full walkthrough.
 
@@ -25,21 +25,16 @@ A local model needs enough memory for both its weights and its working context. 
 
 ## Connect a provider {#providers}
 
-Open **Settings → Providers → Add provider**. The choices include an OpenAI-compatible endpoint and supported runtimes or subscriptions.
-
 ::::tabs
-:::tab{title="OpenAI-compatible endpoint"}
-Enter a label, the provider's base URL and its key if required. Set **Takes tool definitions**, **Takes images** and the context window to match the model service you are connecting. Use the endpoint information supplied by that provider.
+:::tab{title="A cloud service"}
+Open **Settings → Providers** and choose **Add a service**. Pick the service by name, or **Another service** for any server that answers like OpenAI's; its address is filled in for a service you pick by name. Paste the key the service gave you: it goes to this computer's keychain, never to a file.
 
-Choose **Add**, then **Check again** if the status needs refreshing. Do not turn on capabilities just to make a model appear in the picker: the service must actually support them.
+Enter the context window, and say whether its models can use tools and read pictures, to match the models you use there. The service does not report these. Do not turn on capabilities just to make a model appear in the picker: the service must actually support them.
 :::
-:::tab{title="Another local runtime"}
-Use the Ollama or LM Studio provider for an existing installation. Start that runtime's server and check its **Base URL** in Providers. Models remain managed by that runtime.
+:::tab{title="Ollama or LM Studio"}
+Hearthscale finds Ollama and LM Studio when they are installed on this computer, and lists them under **Runtimes on this computer**. It reads LM Studio's port from LM Studio's own settings. It never starts them: while a runtime's server does not run, its row says **Installed, not running** and its models cannot be picked. Start the server in that app, and its models appear.
 
-If it is running on another computer, use a reachable address from that runtime's configuration. The loopback address of your current computer cannot reach a different machine.
-:::
-:::tab{title="Codex subscription"}
-The Codex provider uses an installed Codex binary and its sign-in state. Use **Choose binary** if Hearthscale cannot find it. Follow the provider's status message if it is not installed or not signed in.
+Models stay managed by that runtime. When a runtime does not report a model's context window, enter one on its row. If Hearthscale looks in the wrong place, correct the **Address** on the row.
 :::
 ::::
 

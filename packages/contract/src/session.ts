@@ -672,7 +672,9 @@ export interface ProviderSummary {
   kind: ProviderKind;
   label: string;
   location: ModelCard['location'];
-  status: 'ready' | 'unreachable' | 'unauthenticated' | 'error';
+  /** `stopped`: a runtime installed on this computer whose server does
+   *  not run, which serves no models until it does. */
+  status: 'ready' | 'unreachable' | 'unauthenticated' | 'error' | 'stopped';
   /** The upstream's own words, rendered as quoted untrusted text. */
   message?: string;
   checkedAt: number;

@@ -26,6 +26,16 @@ export function setServerRunning(running: boolean): Promise<void> {
   return invoke(running ? 'start_server' : 'shutdown_server');
 }
 
+/** The model a launch asked the window to show, once; null when none. */
+export function takeShownModel(): Promise<string | null> {
+  return invoke<string | null>('take_shown_model');
+}
+
+/** Calls back when a later launch asks the running window to show a model. */
+export function onShowModel(fn: () => void): Promise<() => void> {
+  return listen('show-model', () => fn());
+}
+
 let bearer = '';
 let handshake: Promise<void> | null = null;
 
