@@ -444,23 +444,6 @@ export function FactRow({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-/** A selectable chip; the selected one carries the accent ring. @category Settings */
-export function ModeChip({
-  label,
-  selected,
-  onClick,
-}: {
-  label: string;
-  selected: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <span className="hs-chip" onClick={onClick} data-sel={selected ? 'true' : 'false'}>
-      {label}
-    </span>
-  );
-}
-
 /** A glass action button on a settings page; `strong` is the primary. @category Settings */
 export function SettingsButton({
   label,

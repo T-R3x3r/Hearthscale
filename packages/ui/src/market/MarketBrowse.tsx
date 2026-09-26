@@ -8,7 +8,8 @@ import {
 } from 'react';
 import { CATEGORIES, CATEGORY_NAMES, type Category, type MarketEntry } from '@hearthscale/contract';
 import { ChevronDownGlyph } from '../shell-icons.js';
-import { ModeChip, SettingsSearch } from '../settings.js';
+import { Chip } from '../Chip.js';
+import { SettingsSearch } from '../settings.js';
 import { MenuSurface, MItem, anchorFrom, type MenuAnchor } from '../ShellMenu.js';
 import { MarketMark } from './MarketMark.js';
 import { datesOf } from './facts.js';
@@ -158,12 +159,13 @@ export function MarketControls({
     <>
       <div className="hs-market-kinds" role="tablist">
         {MARKET_KINDS.map((k) => (
-          <ModeChip
+          <Chip
             key={k.id}
-            label={k.label}
             selected={browsing && filters.kind === k.id}
             onClick={() => set({ kind: k.id, category: null })}
-          />
+          >
+            {k.label}
+          </Chip>
         ))}
       </div>
       <button

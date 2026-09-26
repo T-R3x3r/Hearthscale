@@ -11,6 +11,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import {
   MODEL_KINDS,
+  perScheme,
   type AskFacts,
   type AskKind,
   type AskOption,
@@ -779,6 +780,7 @@ export function channelHandlers(deps: ChannelDeps) {
             id: r.id,
             name: r.manifest.name,
             description: r.manifest.description,
+            icon: r.manifest.icon ? perScheme(r.manifest.icon) : null,
             agent: r.manifest.agent !== undefined,
             capabilities: r.manifest.capabilities?.tools ?? [],
           })),

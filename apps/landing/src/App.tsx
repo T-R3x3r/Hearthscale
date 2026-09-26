@@ -7,6 +7,7 @@ import {
   Button,
   CheckGlyph,
   ChevronDownGlyph,
+  Chip,
   DownloadGlyph,
   IconButton,
   CloseGlyph,
@@ -16,7 +17,6 @@ import {
   MailGlyph,
   Mark,
   MarketGlyph,
-  ModeChip,
   MoonGlyph,
   PersonGlyph,
   SunGlyph,
@@ -631,16 +631,12 @@ function Pricing() {
             delay="0.3s"
             control={
               <div className="site-billing" role="group" aria-label="Billing period">
-                <ModeChip
-                  label="Yearly"
-                  selected={billing === 'yearly'}
-                  onClick={() => setBilling('yearly')}
-                />
-                <ModeChip
-                  label="Monthly"
-                  selected={billing === 'monthly'}
-                  onClick={() => setBilling('monthly')}
-                />
+                <Chip selected={billing === 'yearly'} onClick={() => setBilling('yearly')}>
+                  Yearly
+                </Chip>
+                <Chip selected={billing === 'monthly'} onClick={() => setBilling('monthly')}>
+                  Monthly
+                </Chip>
               </div>
             }
           />

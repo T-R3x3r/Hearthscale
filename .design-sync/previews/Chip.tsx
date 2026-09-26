@@ -28,6 +28,26 @@ export function Files() {
   );
 }
 
+/** A row of choices, such as a list's filters, one of them chosen. */
+export function Choices() {
+  return (
+    <div className="hs-shell" style={stage}>
+      <Chip selected onClick={() => {}}>
+        All
+      </Chip>
+      <Chip selected={false} onClick={() => {}}>
+        Active
+      </Chip>
+      <Chip selected={false} onClick={() => {}}>
+        Paused
+      </Chip>
+      <Chip selected={false} onClick={() => {}}>
+        Completed
+      </Chip>
+    </div>
+  );
+}
+
 /** The five tones. */
 export function Tones() {
   return (

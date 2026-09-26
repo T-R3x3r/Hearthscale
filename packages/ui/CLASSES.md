@@ -160,20 +160,20 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-shine`                                                                                           | a live label's shine                                                                                                  |
 | `hs-unknown-part`                                                                                    | a transcript part no registered view claims                                                                           |
 
-| Primitive                                                                             | Marks                                                                                                      |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `hs-status`                                                                           | a state in words at the end of a row; `data-tone` is `ok`, `bad`, `warn`, `info` or `dim`                  |
-| `hs-meter`, `hs-meter-track`, `hs-meter-fill`                                         | how much of something is done or used; `data-variant` is `bar` or `ring`, `data-tone` `bad` near its limit |
-| `hs-kbd`                                                                              | a key the person can press                                                                                 |
-| `hs-input`                                                                            | a one-line field with a box; `data-variant` is `text`, `number` or `password`                              |
-| `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                             | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`                               |
-| `hs-app-icon`                                                                         | an app's own icon, or the mark of an app or a plugin                                                       |
-| `hs-gold-glyph`                                                                       | a glyph in the brand gold; `data-variant` is `fade` or `conic`                                             |
-| `hs-system-icon`                                                                      | the machine's own icon for a file or a folder                                                              |
-| `hs-file-kind`                                                                        | a file's kind as a coloured mark until its system icon arrives; `data-kind` names the kind                 |
-| `hs-lightbox`, `hs-lightbox-bar`, `hs-lightbox-button`                                | pictures over the window, its bar, a control on it                                                         |
-| `hs-lightbox-step`, `hs-lightbox-body`, `hs-lightbox-stage`                           | the step to a picture beside (`data-side`), the body, the stage (`data-zoomed`)                            |
-| `hs-lightbox-broken`, `hs-lightbox-caption`, `hs-lightbox-note`, `hs-lightbox-reread` | a picture that did not load, the caption, the note under it, "Read the picture again"                      |
+| Primitive                                                                             | Marks                                                                                                                      |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `hs-status`                                                                           | a state in words at the end of a row; `data-tone` is `ok`, `bad`, `warn`, `info` or `dim`                                  |
+| `hs-meter`, `hs-meter-track`, `hs-meter-fill`                                         | how much of something is done or used; `data-variant` is `bar` or `ring`, `data-tone` `bad` near its limit                 |
+| `hs-kbd`                                                                              | a key the person can press                                                                                                 |
+| `hs-input`                                                                            | a one-line field with a box; `data-variant` is `text`, `number` or `password`                                              |
+| `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                             | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`; a choice chip carries `data-sel` and no tone |
+| `hs-app-icon`                                                                         | an app's own icon, or the mark of an app or a plugin                                                                       |
+| `hs-gold-glyph`                                                                       | a glyph in the brand gold; `data-variant` is `fade` or `conic`                                                             |
+| `hs-system-icon`                                                                      | the machine's own icon for a file or a folder                                                                              |
+| `hs-file-kind`                                                                        | a file's kind as a coloured mark until its system icon arrives; `data-kind` names the kind                                 |
+| `hs-lightbox`, `hs-lightbox-bar`, `hs-lightbox-button`                                | pictures over the window, its bar, a control on it                                                                         |
+| `hs-lightbox-step`, `hs-lightbox-body`, `hs-lightbox-stage`                           | the step to a picture beside (`data-side`), the body, the stage (`data-zoomed`)                                            |
+| `hs-lightbox-broken`, `hs-lightbox-caption`, `hs-lightbox-note`, `hs-lightbox-reread` | a picture that did not load, the caption, the note under it, "Read the picture again"                                      |
 
 ## Documentation
 
@@ -351,9 +351,9 @@ wide and wraps beneath the title and repository subtitle in narrower panes.
   the press that holds its key and starts the recorder (`data-set` is `false` for a
   shortcut not set), `.hs-key-record`, the recorder, and `.hs-key-remove`, the remove
   mark; `.hs-key-clash` is the line that names a key another shortcut holds.
-- `.hs-provider-title` — a provider's name behind its mark; `.hs-provider-line`, a line of
-  the add form; `.hs-provider-offer` and `.hs-provider-offer-name`, a computer on the
-  account the Providers page offers to add, and its name.
+- `.hs-provider-title` — a provider's name behind its mark; `.hs-provider-offer` and
+  `.hs-provider-offer-name`, a computer on the account the Providers page offers to add,
+  and its name.
 
 ## Breaks
 

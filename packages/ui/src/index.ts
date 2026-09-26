@@ -78,6 +78,9 @@ export {
   LaptopGlyph,
   NetworkGlyph,
   ClockGlyph,
+  PlayGlyph,
+  PauseGlyph,
+  RunGlyph,
   CloudGlyph,
   CheckGlyph,
   SideWideGlyph,
@@ -179,7 +182,6 @@ export {
   LinkRow,
   ListRow,
   FactRow,
-  ModeChip,
   SettingsButton,
 } from './settings.js';
 

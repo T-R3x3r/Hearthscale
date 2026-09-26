@@ -174,6 +174,9 @@ export interface ChannelToCore {
       id: string;
       name: string;
       description: string;
+      /** The icon's file in the app's package per colour scheme, which a
+       *  page loads from `/apps/<id>/ui/<file>`; null when it has none. */
+      icon: { light: string; dark: string } | null;
       agent: boolean;
       capabilities: string[];
     }[];

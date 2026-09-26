@@ -181,7 +181,15 @@ export interface AppContext {
   apps: {
     /** The enabled apps. */
     list(): Promise<
-      { id: string; name: string; description: string; agent: boolean; capabilities: string[] }[]
+      {
+        id: string;
+        name: string;
+        description: string;
+        /** The icon's file per colour scheme, served at `/apps/<id>/ui/<file>`, or null. */
+        icon: { light: string; dark: string } | null;
+        agent: boolean;
+        capabilities: string[];
+      }[]
     >;
     /** Called when the set of enabled apps changed. */
     on(event: 'changed', fn: () => void): () => void;

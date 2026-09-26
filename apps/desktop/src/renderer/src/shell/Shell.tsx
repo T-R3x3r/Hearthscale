@@ -155,6 +155,12 @@ function sortSessions(list: Session[]): Session[] {
   return [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.rank - a.rank);
 }
 
+/** The identity of an app's realm guest: a new daemon or a new version of
+ *  the app loads the page afresh. */
+function realmKey(daemonUrl: string, app: string, apps: AppRecord[]): string {
+  return `${daemonUrl}:${app}@${apps.find((a) => a.id === app)?.manifest.version ?? ''}`;
+}
+
 /** A path with forward slashes and in one case, for comparing paths. */
 const slashed = (path: string) => path.replace(/\\/g, '/').toLowerCase();
 
@@ -1115,7 +1121,7 @@ export function Shell() {
       renderApp: (target, shown) =>
         daemonUrl ? (
           <RealmSlot
-            key={daemonUrl}
+            key={realmKey(daemonUrl, target.app, appsRef.current)}
             url={daemonUrl}
             app={target.app}
             slot={{ kind: 'panel', id: target.panel, ...(target.key && { key: target.key }) }}
@@ -2223,7 +2229,7 @@ export function Shell() {
                               const onScreen = showOwn && selAppId === id;
                               return (
                                 <RealmSlot
-                                  key={`${daemonUrl}:${id}`}
+                                  key={realmKey(daemonUrl, id, apps)}
                                   url={daemonUrl}
                                   app={id}
                                   slot={{ kind: 'main', ...(onScreen && { session: selSession }) }}

@@ -5804,10 +5804,6 @@ span.hs-chip[data-tone]:hover {
   cursor: pointer;
   user-select: none;
 }
-.hs-provider-box .hs-toggle-row {
-  padding-inline: 0;
-}
-
 /* The access list: one card per app, its head a press that folds it. */
 .hs-grant-groups {
   display: flex;
@@ -8677,13 +8673,6 @@ a.hs-docs-card:hover {
   display: flex;
   align-items: center;
   gap: 9px;
-}
-.hs-provider-line {
-  display: flex;
-  gap: 8px;
-}
-.hs-provider-box > .hs-button {
-  align-self: flex-start;
 }
 .hs-provider-offer {
   display: flex;

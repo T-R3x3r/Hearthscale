@@ -319,10 +319,12 @@ export const DoneGlyph = remix('done', 'check-line', 13);
 export const ChevronLeftGlyph = remix('chevron-left', 'arrow-left-s-line');
 /** Open outside Hearthscale, in the system's own app. @category Icons */
 export const ExternalGlyph = remix('external', 'external-link-line');
-/** Play a sound. @category Icons */
+/** Play a sound, or resume what was paused. @category Icons */
 export const PlayGlyph = remix('play', 'play-fill');
-/** Pause a sound. @category Icons */
+/** Pause a sound, or what runs on a timer. @category Icons */
 export const PauseGlyph = remix('pause', 'pause-fill');
+/** Run a timed task now, outside its time. @category Icons */
+export const RunGlyph = remix('run', 'flashlight-fill');
 /** The permission level Supervised. @category Icons */
 export const LevelManualGlyph = remix('level-manual', 'hand');
 /** The permission level Auto. @category Icons */
