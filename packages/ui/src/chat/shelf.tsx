@@ -75,7 +75,7 @@ const isPicture = (item: ShelfItem) =>
   (item.kind === 'part' &&
     item.part.kind === 'asset' &&
     item.part.mediaType.startsWith('image/')) ||
-  (item.kind === 'held' && item.picture !== undefined);
+  (item.kind === 'held' && item.mediaType?.startsWith('image/') === true);
 
 function Remove({ onRemove, name }: { onRemove: () => void; name: string }) {
   return (

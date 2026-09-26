@@ -21,6 +21,8 @@ export interface AttachHost {
   /** A picture or a sound with no path, uploaded from its bytes. */
   uploadBytes(session: string, file: File): Promise<Asset>;
   stat(path: string): Promise<{ size: number; dir: boolean } | null>;
+  /** A small picture of a picture file, for its tile. */
+  pictureOf(path: string): Promise<string | null>;
   pathOf(file: File): string | null;
   pickFiles(): Promise<string[]>;
   /** Whether a file chosen by its path is still held after a restart, by
@@ -87,12 +89,15 @@ export function attacher(host: AttachHost): Attacher {
     }
     const ref = host.lasting ? path : crypto.randomUUID();
     held.set(ref, { path });
+    const mediaType = mediaTypeOf(name);
+    const picture = mediaType.startsWith('image/') ? await host.pictureOf(path) : null;
     return {
       kind: 'held',
       ref,
       name,
-      mediaType: mediaTypeOf(name),
+      mediaType,
       size: stat.size,
+      ...(picture && { picture }),
       lasting: host.lasting,
     };
   };

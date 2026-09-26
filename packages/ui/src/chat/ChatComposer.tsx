@@ -157,7 +157,11 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
 
     // The menu's rows follow the trigger: commands then skills for `/`,
     // files and folders for `@`, searched a moment after the typing stops.
+    // The commands also follow the conversation, which can gain an answer
+    // or start a turn while the menu is open.
     const open = trigger !== null && dismissed.current !== trigger.from && !p.answering;
+    const hasSession = p.sessionId !== null;
+    const answered = p.lastAnswer !== null;
     useEffect(() => {
       if (!open || !trigger) {
         // The next opening reads the skills again, so a skill switched on
@@ -171,11 +175,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
       setActive(0);
       const range = { from: trigger.from, to: trigger.to };
       if (trigger.kind === 'skill') {
-        const state = {
-          session: p.sessionId !== null,
-          answered: p.lastAnswer !== null,
-          running: p.running,
-        };
+        const state = { session: hasSession, answered, running: p.running };
         const commandRows: MenuRow[] = rank(
           COMMANDS.filter(
             (c) =>
@@ -210,7 +210,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
             ).map((s) => ({
               key: `skill:${s.name}`,
               icon: <SkillGlyph size={14} />,
-              label: s.name,
+              label: s.title,
               sub: s.description,
               run: () => editor.current?.insertChip(range, { kind: 'skill', name: s.name }),
             }));
@@ -261,7 +261,16 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         live = false;
         clearTimeout(timer);
       };
-    }, [open, trigger?.kind, trigger?.query, trigger?.from, trigger?.to]);
+    }, [
+      open,
+      trigger?.kind,
+      trigger?.query,
+      trigger?.from,
+      trigger?.to,
+      hasSession,
+      answered,
+      p.running,
+    ]);
 
     const take = (files: File[]) => {
       if (!source.takeFiles || files.length === 0) return;

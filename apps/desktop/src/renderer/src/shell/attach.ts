@@ -12,6 +12,7 @@ export const { pickFiles, takeFiles, takePaths, attachHeld } = attacher({
   uploadBytes: async (session, file) =>
     client.assets.upload(session, file.name, file.type, new Uint8Array(await file.arrayBuffer())),
   stat: (path) => window.hearthscale.files.stat(path),
+  pictureOf: (path) => window.hearthscale.files.picture(path),
   pathOf: (file) => window.hearthscale.files.pathOf(file),
   pickFiles: () => window.hearthscale.pickFiles(),
   lasting: true,

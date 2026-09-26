@@ -90,7 +90,7 @@ import {
   ViewFrame,
   ViewSheet,
 } from '@hearthscale/ui';
-import { openingExtension } from '../../../shared/file-types.ts';
+import { mediaTypeOf, openingExtension } from '../../../shared/file-types.ts';
 import { useAppearance, useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PlatformEvents } from '../events.ts';
@@ -1744,6 +1744,12 @@ export function Shell() {
       saveAsset: (asset, name) => void window.hearthscale.files.save(asset, name),
       openAsset: (asset, name) => void window.hearthscale.files.open(asset, name),
       canOpen: (mediaType) => openingExtension(mediaType) !== null,
+      openFile: async (session, handle, path) => {
+        const root = (await client.sessions.get(session)).roots.find((r) => r.handle === handle);
+        if (!root) return;
+        void window.hearthscale.openPath(root.kind === 'file' ? root.path : `${root.path}/${path}`);
+      },
+      canOpenFile: (path) => openingExtension(mediaTypeOf(path)) !== null,
       ...(showsDiff && {
         showChanges: (paths: string[]) => void chatLive.current.showChanges(paths),
       }),

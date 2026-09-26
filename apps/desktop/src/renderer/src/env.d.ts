@@ -80,6 +80,7 @@ interface Window {
       defaultApp(path: string): Promise<string | null>;
       preview(app: string, path: string): Promise<string | null>;
       stat(path: string): Promise<{ size: number; dir: boolean } | null>;
+      picture(path: string): Promise<string | null>;
       pathOf(file: File): string | null;
       save(asset: string, name: string): Promise<boolean>;
       open(asset: string, name: string): Promise<boolean>;

@@ -1,18 +1,21 @@
 /**
  * The window's hands on files outside the platform: the system's icon for
- * a file's name or a folder, the app it opens a file with, and a file of a
- * conversation saved where the person picks or opened in the system's own
- * app.
+ * a file's name or a folder, the app it opens a file with, the files the
+ * person picks and a small picture of one, and a file of a conversation
+ * saved where the person picks or opened in the system's own app.
  */
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron';
-import { openingExtension } from '../shared/file-types.ts';
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { mediaTypeOf, openingExtension } from '../shared/file-types.ts';
 import type { Daemon } from './daemon.ts';
 import { defaultAppOf } from './default-app.ts';
 import { folderIconOf } from './folder-icon.ts';
 
 const ASSET_ID = /^[A-Za-z0-9_-]+$/;
+
+/** The height of a picture's tile preview, in pixels. */
+const PREVIEW_HEIGHT = 128;
 
 /** A name made safe to write: no folders, no characters a file system
  *  refuses. */
@@ -55,6 +58,29 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
     if (!inWindow || typeof path !== 'string') return null;
     const found = await stat(path).catch(() => null);
     return found ? { size: found.size, dir: found.isDirectory() } : null;
+  });
+
+  // The picker is the person's choice. A guest may ask for the small
+  // picture of a file only when its own picker returned it; the window
+  // may ask for any of the files it attaches.
+  const chosen = new WeakMap<Electron.WebContents, Set<string>>();
+  ipcMain.handle('hs:pick-files', async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    const picked = await dialog.showOpenDialog(owner ?? win, {
+      properties: ['openFile', 'multiSelections'],
+    });
+    if (picked.canceled) return [];
+    const held = chosen.get(event.sender) ?? new Set<string>();
+    for (const path of picked.filePaths) held.add(path);
+    chosen.set(event.sender, held);
+    return picked.filePaths;
+  });
+  ipcMain.handle('hs:file-picture', (event, path: unknown) => {
+    if (typeof path !== 'string' || !mediaTypeOf(path).startsWith('image/')) return null;
+    const own = event.sender === win.webContents;
+    if (!own && !chosen.get(event.sender)?.has(path)) return null;
+    const picture = nativeImage.createFromPath(path);
+    return picture.isEmpty() ? null : picture.resize({ height: PREVIEW_HEIGHT }).toDataURL();
   });
 
   // The save dialog is the person's consent; the bytes come from the

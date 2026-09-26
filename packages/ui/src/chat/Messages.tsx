@@ -328,7 +328,7 @@ export interface UserRowProps {
 }
 
 export const UserRow = memo(function UserRow(props: UserRowProps) {
-  const { source, described, showPictures } = useChat();
+  const { source, session, described, showPictures } = useChat();
   const [full, setFull] = useState(false);
   const parts = props.entry?.parts ?? props.parts ?? [];
   const tips = useFloatingTips();
@@ -338,6 +338,13 @@ export const UserRow = memo(function UserRow(props: UserRowProps) {
   );
   const files = parts.flatMap((p) =>
     p.kind === 'asset' && !p.mediaType.startsWith('image/') ? [p] : [],
+  );
+  // A file sent by its path that the text does not name inline.
+  const sent = parts.flatMap((p) =>
+    p.kind === 'file' &&
+    !props.text.includes(chipText({ kind: 'file', root: p.root, path: p.path, dir: false }))
+      ? [p]
+      : [],
   );
   const long = props.text.length > FOLD_CHARS || props.text.split('\n').length > FOLD_LINES;
   const openPictures = async (start: number) => {
@@ -409,6 +416,28 @@ export const UserRow = memo(function UserRow(props: UserRowProps) {
                 {source.saveAsset && (
                   <Action label="Save" onClick={() => source.saveAsset?.(f.asset, f.name)}>
                     <DownloadGlyph size={13} />
+                  </Action>
+                )}
+              </div>
+            );
+          })}
+          {sent.map((f) => {
+            const { hover, tip } = tips(`file:${f.root}:${f.path}`, f.path);
+            return (
+              <div key={`${f.root}:${f.path}`} className="hs-user-file">
+                <SystemIcon
+                  path={f.path}
+                  size={16}
+                  source={source.fileIcon}
+                  fallback={<DocGlyph size={14} />}
+                />
+                <span className="hs-user-file-name" {...hover}>
+                  {baseName(f.path)}
+                  {tip}
+                </span>
+                {session && source.canOpenFile?.(f.path) && (
+                  <Action label="Open" onClick={() => source.openFile?.(session, f.root, f.path)}>
+                    <ExternalGlyph size={13} />
                   </Action>
                 )}
               </div>

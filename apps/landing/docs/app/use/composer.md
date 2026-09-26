@@ -31,7 +31,7 @@ A command runs at once and sends nothing. A command that cannot run yet, such as
 After the commands, the menu lists the [skills](/docs/app/extend/skills) this app's agent can use. A skill you pick becomes a chip in your message, and the agent follows its instructions for that request.
 
 :::figure{caption="Type / to list the composer's commands, then the skills the agent can use."}
-![The / menu above the composer with /compact and /fork, followed by several skills with their descriptions.](/docs/images/composer-commands.jpg)
+![The / menu above the composer with /compact and /fork, followed by Ash's skill Summarise with its description.](/docs/images/composer-commands.jpg)
 :::
 
 ## Files and folders with @ {#mention}

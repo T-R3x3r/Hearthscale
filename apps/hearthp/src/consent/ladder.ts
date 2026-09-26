@@ -139,7 +139,13 @@ export class Ladder {
         reason: `${path} is inside the Hearthscale data root`,
       };
     }
-    if (path !== undefined && isInsideAny(path, this.options.denyRead)) {
+    // A skill root lies in its app's package, which the deny-read set
+    // holds; the conversation carries the skill to read it.
+    if (
+      path !== undefined &&
+      target?.root.kind !== 'skill' &&
+      isInsideAny(path, this.options.denyRead)
+    ) {
       return { run: false, decidedBy: 'floor', reason: denyReadRefusal(path) };
     }
 

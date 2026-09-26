@@ -224,6 +224,7 @@ const files = attacher({
   uploadBytes: async (session, file) =>
     client.assets.upload(session, file.name, file.type, new Uint8Array(await file.arrayBuffer())),
   stat: (path) => ipcRenderer.invoke('hs:file-stat', path),
+  pictureOf: (path) => ipcRenderer.invoke('hs:file-picture', path),
   pathOf: (file) => webUtils.getPathForFile(file) || null,
   pickFiles: () => ipcRenderer.invoke('hs:pick-files'),
   lasting: false,

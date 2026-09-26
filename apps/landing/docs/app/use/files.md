@@ -52,7 +52,7 @@ Click any picture in a conversation to see it over the window, as large as the w
 For a picture you sent, the lightbox also shows what the picture model read, and **Read the picture again** makes a new description.
 
 :::figure{caption="A picture in the lightbox, with its place in the set and the buttons to save, open and close it."}
-![A picture shown large over the Hearthscale window with the caption "chart.png (2 of 3)", arrows at both edges and Save, Open in the system app and Close at the top right.](/docs/images/lightbox.jpg)
+![A picture shown large over the Hearthscale window with the caption "chart.png (2 of 3)", what the picture model read in it and Read the picture again under it, arrows at both edges, and Save, Open in the system app and Close at the top right.](/docs/images/lightbox.jpg)
 :::
 
 ## See what an agent made {#output}

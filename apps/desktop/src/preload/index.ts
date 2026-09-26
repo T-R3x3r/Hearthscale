@@ -154,6 +154,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
       ipcRenderer.invoke('hs:preview', app, path),
     stat: (path: string): Promise<{ size: number; dir: boolean } | null> =>
       ipcRenderer.invoke('hs:file-stat', path),
+    /** A small picture of a picture file, for its tile on the shelf. */
+    picture: (path: string): Promise<string | null> => ipcRenderer.invoke('hs:file-picture', path),
     /** A dropped or pasted file's path on this computer; empty for one that
      *  came as bytes alone. */
     pathOf: (file: File): string | null => webUtils.getPathForFile(file) || null,

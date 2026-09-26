@@ -474,13 +474,6 @@ async function start(): Promise<void> {
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
   // Files the person picks to attach to a conversation.
-  ipcMain.handle('hs:pick-files', async (event) => {
-    const owner = BrowserWindow.fromWebContents(event.sender);
-    const picked = await dialog.showOpenDialog(owner ?? win, {
-      properties: ['openFile', 'multiSelections'],
-    });
-    return picked.canceled ? [] : picked.filePaths;
-  });
   ipcMain.handle('hs:theme-install', (_event, entry: ThemeInstall) =>
     installTheme(themesDir, entry),
   );

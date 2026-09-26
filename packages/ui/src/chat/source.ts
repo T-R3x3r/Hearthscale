@@ -65,6 +65,11 @@ export interface ChatSource {
   openAsset?(asset: string, name: string): void;
   /** Whether a file of this type may open in the system's own app. */
   canOpen?(mediaType: string): boolean;
+  /** Opens a file the person sent by its path, on a root of the
+   *  conversation, in the system's own app. */
+  openFile?(session: string, root: string, path: string): void;
+  /** Whether a file of this name may open in the system's own app. */
+  canOpenFile?(path: string): boolean;
   /** Shows what a turn changed, in the panel's Diff. */
   showChanges?(paths: string[]): void;
   /** How many lines each changed file gained and lost, for the files in a
