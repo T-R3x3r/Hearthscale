@@ -12,9 +12,10 @@ import { packFolder } from './pack.ts';
 
 const run = promisify(execFile);
 
-/** Runs a program in a folder and answers its trimmed output. */
+/** Runs a program in a folder and answers its trimmed output. The
+ *  arguments reach the program as they are, with no shell to split them. */
 async function runIn(cwd: string, command: string, ...args: string[]): Promise<string> {
-  const { stdout } = await run(command, args, { cwd, shell: process.platform === 'win32' });
+  const { stdout } = await run(command, args, { cwd });
   return stdout.trim();
 }
 
