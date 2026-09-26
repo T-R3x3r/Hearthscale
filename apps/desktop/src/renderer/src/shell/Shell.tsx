@@ -496,7 +496,9 @@ export function Shell() {
             dropRecord(event.id);
             break;
           case 'app.changed':
+            // An app's models are part of the models answer.
             void refreshApps().catch(() => {});
+            void refreshModels();
             break;
           case 'project.changed':
             void refreshProjects().catch(() => {});

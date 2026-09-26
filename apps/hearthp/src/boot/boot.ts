@@ -277,7 +277,14 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       onChanged: async (id, change) => {
         if (change === 'update' || change === 'review') await turns.endFor(id, 'app_update');
         if (change === 'disabled' || change === 'removed') await turns.endFor(id, 'app_disabled');
-        if (change === 'removed') await market.dropInstalled(id);
+        if (change === 'removed') {
+          await market.dropInstalled(id);
+          // The connectors it was given are access, which goes with it.
+          for (const { config } of connectors.list()) {
+            if (connectors.attached(id, config.id))
+              await connectors.setAttached(id, config.id, false, { kind: 'core' });
+          }
+        }
         await hosts.stop(id, change);
         // A removed or replaced folder is a new folder under the same path,
         // which the fence stamps afresh at the next start.

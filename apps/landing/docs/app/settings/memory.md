@@ -6,7 +6,7 @@ description: What an agent remembers between conversations, and how to read, edi
 An agent that keeps notes remembers what it learns in a project for the next conversation in that project. Open **Settings → Memory** to see every set of notes and its files.
 
 :::figure{caption="The Memory page: the switch for every agent, the apps that read your own notes, and the notes of one project."}
-![The Memory page with the switch Agents keep notes between conversations, the section Your user-wide notes with a switch for Ash, and the set "Ash, Garden planner" listing index.md and two notes with Edit, Undo last change and Delete.](/docs/images/memory-page.jpg)
+![The Memory page with the switch Agents keep notes between conversations, the section Your user-wide notes with a switch for Ash, and the set "Ash, Balcony garden" listing a note Ash saved and index.md, each with Edit and Delete.](/docs/images/memory-page.jpg)
 :::
 
 ## How an agent keeps notes

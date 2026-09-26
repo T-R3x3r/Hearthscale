@@ -225,9 +225,8 @@ export class AppCatalogue {
     return null;
   }
 
-  /** The default agent of a runnable app, or the reason it runs none. */
-  /** The agent block a session runs under: the default, or the one
-   *  `agents` names. */
+  /** The agent block a session runs under, the default or the one
+   *  `agents` names, or the reason the app runs none. */
   agentOf(
     id: string,
     name = 'agent',

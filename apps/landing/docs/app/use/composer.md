@@ -70,7 +70,7 @@ Click the ring to see the share used in words and to **Compact** now. The answer
 The ring appears once the conversation has its first message.
 
 :::figure{caption="The context ring's panel, with Compact and the details of what fills the window."}
-![The context ring's panel open above the composer, showing 38 % used, the Compact button and the open Details with the summary field, the token counts and the prompt's parts.](/docs/images/context-ring.jpg)
+![The context ring's panel open above the composer, showing 15 % used, the Compact button and the open Details with the summary field, the token counts and the prompt's parts.](/docs/images/context-ring.jpg)
 :::
 
 ## Helpers at work {#helpers}
@@ -98,7 +98,7 @@ A question from an app lists its choices instead, each with its number key, and 
 A request ignores clicks for a short moment after it appears or moves, so a click meant for something else never answers it. A request of a conversation you are not looking at shows in the middle of the window instead, and the sidebar marks that conversation as waiting for you.
 
 :::figure{caption="A request waits on the composer: the first answer, Not now, and the lasting answers under More."}
-![A request "Run a command?" on top of an Ash composer, showing the command, Ash's name on the right, the Enter and Esc keys, and the More, Not now and Allow once buttons.](/docs/images/composer-request.jpg)
+![A request "Open a file outside Ash’s reach?" on top of an Ash composer, showing the file, Ash’s name on the right, the Enter and Esc keys, and the More, Not now and Allow once buttons.](/docs/images/composer-request.jpg)
 :::
 
 ## Suggestions to install {#suggestions}

@@ -24,7 +24,7 @@ What your choice changes depends on the model:
 The picker lists only the models that meet the app's needs, such as tool support when the app uses tools. If it shows **No model**, open **Settings → Providers** and check the providers. While the local Server starts, the picker says "Starting the Server…".
 
 :::figure{caption="The model picker: providers on the rail, Automatic first, and where each model runs."}
-![The model picker open over an Ash conversation, with the provider rail on the left, the Automatic row and its model, and the models of this computer and of LM Studio, each with where it runs.](/docs/images/header-model-picker.jpg)
+![The model picker open over an Ash conversation, with the provider rail on the left, the Automatic row and its model, and the models of this computer, each with where it runs.](/docs/images/header-model-picker.jpg)
 :::
 
 ## Models on this computer {#device}

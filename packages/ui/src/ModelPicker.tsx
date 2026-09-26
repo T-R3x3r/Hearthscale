@@ -192,11 +192,14 @@ function Picker({
 
 function Trigger({
   entry,
+  provider,
   waiting,
   open,
   onPress,
 }: {
   entry: ModelPickerKind;
+  /** The provider of the model it shows. */
+  provider: ProviderSummary | undefined;
   waiting: string | undefined;
   open: boolean;
   onPress: (element: HTMLElement) => void;
@@ -220,7 +223,7 @@ function Trigger({
         <Tip
           style={{ top: 32, right: 0 }}
           title={`${KIND_WORDS[entry.kind]} model`}
-          sub={current.card ? current.card.id : current.reason}
+          sub={current.card ? whereWords(current.card, provider) : current.reason}
         />
       )}
     </button>
@@ -241,6 +244,7 @@ export function ModelPicker({ kinds, providers, waiting, onPick }: ModelPickerPr
         <Trigger
           key={k.kind}
           entry={k}
+          provider={providers.find((p) => p.id === k.current.card?.provider)}
           waiting={waiting}
           open={open?.kind === k.kind}
           onPress={(element) => press(k.kind, element)}

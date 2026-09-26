@@ -42,7 +42,7 @@ const MARKS: Record<PermissionLevel, ReactNode> = {
 };
 
 const ROWS: { level: Exclude<PermissionLevel, 'bypass'>; sub: string }[] = [
-  { level: 'manual', sub: 'Asks before commands and file changes.' },
+  { level: 'manual', sub: 'Asks before anything outside its folders and the sandbox.' },
   { level: 'auto', sub: 'Reviews commands and files outside the workspace, never asks.' },
   { level: 'skip', sub: 'Runs everything without asking, inside the sandbox.' },
 ];
