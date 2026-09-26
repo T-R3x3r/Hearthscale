@@ -100,8 +100,10 @@ it is missing. Nothing here is scheduled.
   in the Server without their own servers; today their models are used only
   through their servers, while those run.
 - **An answer left inside the reasoning.** Qwen3.5 35B A3B sometimes
-  ends a turn with its answer inside its thinking and no text after it,
-  so the transcript shows only "Thought" and no reply.
+  ends a reply with its answer inside its thinking and no text after it.
+  The turn tries such a reply again, and after four the person reads that
+  the model answered nothing; the answer written inside the thinking is
+  never used.
 
 ### Platform and apps
 
@@ -154,6 +156,8 @@ it is missing. Nothing here is scheduled.
 - **Voice dictation in the client**, over the transcription the Server
   already serves; hands-free conversation needs a turn detector on top.
 - **A thumbnail for an attachment on Linux.** The system draws none there.
+- **A removed app's name under "Left behind".** The row names the app by
+  its id, because the name leaves with the package.
 - **A virtual transcript.** Every row of a long conversation is mounted;
   the grouping of the work log keeps the count down.
 - **Media rows for video**, once a video model kind exists.

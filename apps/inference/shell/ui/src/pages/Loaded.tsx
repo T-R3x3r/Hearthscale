@@ -11,7 +11,7 @@ import {
   Toggle,
   Tip,
 } from '@hearthscale/ui';
-import type { CatalogModel } from '@hearthscale/contract';
+import { catalogLabels, type CatalogModel } from '@hearthscale/contract';
 import { post } from '../daemon.ts';
 import {
   countdown,
@@ -35,6 +35,8 @@ export function LoadedPage({
   onModelSettings: (id: string) => void;
   onChanged: () => void;
 }) {
+  const labels = catalogLabels(models);
+  const nameOf = (model: CatalogModel) => labels.get(model.id)!;
   const [refused, setRefused] = useState<{ id: string; message: string } | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const readAt = useRef(Date.now());
@@ -81,7 +83,7 @@ export function LoadedPage({
         {loaded.map((model) => (
           <ModelLibraryRow
             key={model.id}
-            name={model.name}
+            name={nameOf(model)}
             mark={<ModelAvatar identity={model.identity} size={24} />}
             facts={
               <>
@@ -98,7 +100,7 @@ export function LoadedPage({
               <>
                 <IconButton
                   className="hs-model-hover-action"
-                  aria-label={`Settings for ${model.name}`}
+                  aria-label={`Settings for ${nameOf(model)}`}
                   size="sm"
                   onClick={() => onModelSettings(model.id)}
                 >
@@ -106,7 +108,7 @@ export function LoadedPage({
                 </IconButton>
                 <span className="hs-tipwrap">
                   <Toggle
-                    aria-label={`Keep ${model.name} loaded`}
+                    aria-label={`Keep ${nameOf(model)} loaded`}
                     checked={model.instance?.pinned ?? false}
                     disabled={pending !== null || model.state === 'loading'}
                     onChange={(pinned) =>
@@ -140,7 +142,7 @@ export function LoadedPage({
                   facts={
                     <>
                       <span>{RENDER_KIND_LABELS[render.kind]}</span>
-                      {model && <span>{model.name}</span>}
+                      {model && <span>{nameOf(model)}</span>}
                       <span>{renderLabel(render)}</span>
                     </>
                   }

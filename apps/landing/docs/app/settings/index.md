@@ -38,10 +38,10 @@ A ready update installs in one of three ways:
 
 - **When you quit.** Choose **Quit Hearthscale** from its icon in the system tray or menu bar, and the update installs silently as Hearthscale closes. The next time you start Hearthscale, you have the new version. Closing the window does not quit; Hearthscale keeps running in the tray.
 - **At the next start.** If Hearthscale ended without a quit, for example when you signed out, it crashed or the power failed, the update installs when Hearthscale next starts, before its window opens.
-- **Now.** Click the restart mark or **Restart**. A sheet shows the release notes and says that running replies finish first, for up to 30 seconds, and that scheduled tasks do not run while Hearthscale restarts. Choose **Restart**: the sheet counts the replies still finishing, then Hearthscale closes, installs the update and starts again.
+- **Now.** Click the restart mark or **Restart**. A sheet says that running replies finish first, for up to 30 seconds, and that scheduled tasks do not run while Hearthscale restarts, with the release notes under it when the release has them. Choose **Restart**: the sheet counts the replies still finishing, then Hearthscale closes, installs the update and starts again.
 
-:::figure{caption="The restart sheet, with the release notes, before Hearthscale installs a downloaded update."}
-![The sheet "Hearthscale restarts to install 0.2.0." over the window, with its text about running replies, the release notes, and the Cancel and Restart buttons, and the gold restart mark in the title bar.](/docs/images/update-restart.jpg)
+:::figure{caption="The restart sheet before Hearthscale installs a downloaded update."}
+![The sheet "Hearthscale restarts to install 0.1.1." over the window, with its text about running replies and scheduled turns, the Cancel and Restart buttons, and the gold restart mark in the title bar.](/docs/images/update-restart.jpg)
 :::
 
 A copy of Hearthscale that was not installed, such as one built from its source, does not update and says so under the version.
