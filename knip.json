@@ -1,0 +1,77 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": ["tools/**/*.mjs", "web/brand/*.mjs"],
+      "project": ["tools/**/*.mjs", "web/brand/*.mjs"]
+    },
+    "apps/desktop": {
+      "entry": [
+        "src/preload/{index,realm,view-host}.ts",
+        "src/renderer/index.html",
+        "scripts/*.mjs"
+      ],
+      "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs"],
+      // The packaged client ships these for the daemon's bundle, which keeps
+      // them external and resolves them at run time from the client's
+      // node_modules; no client source imports them.
+      "ignoreDependencies": [
+        "@anthropic-ai/sandbox-runtime",
+        "@modelcontextprotocol/sdk",
+        "@number0/iroh",
+        "node-pty",
+        "tree-sitter-bash",
+        "web-tree-sitter"
+      ]
+    },
+    "apps/hearthp": {
+      "entry": ["bin/*.mjs", "host/*.cjs"],
+      "project": ["src/**/*.ts", "bin/*.mjs", "host/*.cjs"],
+      // Reached through a `createRequire` the analysis cannot follow: the
+      // MCP Apps browser build is resolved as a file, the iroh binding is
+      // loaded by the dialer's worker, and the bash grammar is a wasm file.
+      "ignoreDependencies": ["@modelcontextprotocol/ext-apps", "@number0/iroh", "tree-sitter-bash"]
+    },
+    "apps/api": {
+      "entry": ["scripts/*.mjs"],
+      "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs"]
+    },
+    "apps/landing": {
+      "entry": ["index.html", "src/entry-server.tsx", "src/xterm-stub.ts", "scripts/*.{mjs,ts}"],
+      "project": ["src/**/*.{ts,tsx}", "scripts/*.{mjs,ts}", "*.ts"]
+    },
+    "apps/inference/shell/ui": {
+      "entry": ["index.html"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "apps/installer/ui": {
+      "entry": ["index.html"],
+      "project": ["src/**/*.{ts,tsx}"]
+    },
+    "packages/ui": {
+      "entry": [
+        "src/{index,shaders,server,docs}.ts",
+        "src/realm/chat.tsx",
+        "src/view/host.tsx",
+        "scripts/*.mjs"
+      ],
+      "project": ["src/**/*.{ts,tsx,css}", "scripts/*.mjs"],
+      // Loaded through a `createRequire` the analysis cannot follow.
+      "ignoreDependencies": ["simple-icons"]
+    },
+    "packages/contract": {
+      "project": ["src/**/*.ts"]
+    },
+    "packages/client": {
+      "project": ["src/**/*.ts"]
+    },
+    "packages/app": {
+      "entry": ["scripts/*.ts"],
+      "project": ["src/**/*.ts", "scripts/*.ts"]
+    },
+    "packages/db": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts"]
+    }
+  }
+}

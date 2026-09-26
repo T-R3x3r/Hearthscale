@@ -238,7 +238,7 @@ export function AppPage({
     listing?.entries.find((e) => e.id === other)?.name ??
     other;
   const lines = [
-    ...factLines(unrecommended),
+    ...factLines(unrecommended, nameOf),
     ...recommends.map((other) => `Works with ${nameOf(other)}`),
   ];
   const delisted =
@@ -333,7 +333,7 @@ export function AppPage({
         <ModelSection app={app} models={models} kinds={kinds} onRead={readModels} />
       )}
 
-      <SettingsSection first={kinds.length === 0}>Information</SettingsSection>
+      <SettingsSection>Information</SettingsSection>
       <SettingsCard>
         <FactRow label="State" value={<StatusWord tone={stateTone}>{stateWords}</StatusWord>} />
         {app.reason && app.state !== 'quarantined' && (
@@ -706,7 +706,7 @@ function ModelSection({
 
   return (
     <>
-      <SettingsSection first>{kinds.length === 1 ? 'Model' : 'Models'}</SettingsSection>
+      <SettingsSection>{kinds.length === 1 ? 'Model' : 'Models'}</SettingsSection>
       <SettingsCard>
         {kinds.flatMap((kind) => {
           const choice = own[kind];

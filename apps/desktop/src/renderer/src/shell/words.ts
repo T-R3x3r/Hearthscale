@@ -10,7 +10,7 @@ const ENGINE_WAITING_WORDS = 'This computer’s engine has not answered yet.';
 
 /** Whether a failure says a host could not be reached. The platform's own
  *  fetch and the engine's client each have their words for it. */
-export function unreachable(message: string): boolean {
+function unreachable(message: string): boolean {
   return /did not resolve|fetch failed|error sending request|dns error|ENOTFOUND|ECONNREFUSED/i.test(
     message,
   );

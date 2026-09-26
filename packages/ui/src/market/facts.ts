@@ -22,7 +22,6 @@ const ENVIRONMENT_WORDS: Record<EnvironmentKind, string> = {
 
 const USES_WORDS: Record<Uses, string> = {
   sessions: 'Reads and continues its own conversations',
-  'sessions.spawn': 'Starts helper conversations in other apps',
   'sessions.create': 'May start conversations in your other apps',
   secrets: 'Keeps its own secrets in the system keychain',
   notifications: 'Sends notifications',
@@ -49,6 +48,7 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   bash: 'Runs commands in its sandbox',
   generate: 'Generates pictures and media',
   delegate: 'Starts helper conversations',
+  memory: 'Keeps notes between conversations',
   tool_search: 'Finds tools of other apps and connectors',
   tool_describe: 'Loads tools of other apps and connectors',
   tool_call: 'Calls tools of other apps and connectors',
@@ -67,9 +67,13 @@ interface Titles {
  * the enable card and the Marketplace say the same lines. A manifest adds
  * what the package draws itself, its own window and its panels, and the
  * titles of its tools, views and asks; a listing names the tools and
- * views it summarises.
+ * views it summarises. `nameOf` names a package the manifest recommends,
+ * by its id, as the caller knows it.
  */
-export function factLines(of: Manifest | MarketPackageEntry): string[] {
+export function factLines(
+  of: Manifest | MarketPackageEntry,
+  nameOf: (id: string) => string,
+): string[] {
   const lines = 'facts' in of ? [] : drawnLines(of);
   const facts = 'facts' in of ? of.facts : declaredFacts(of);
   const titles: Titles =
@@ -163,7 +167,9 @@ export function factLines(of: Manifest | MarketPackageEntry): string[] {
     lines.push('Offers skills to other apps');
   }
 
-  for (const id of values('recommends')) lines.push(`Works with ${id}, offered when you install`);
+  for (const id of values('recommends')) {
+    lines.push(`Works with ${nameOf(id)}, offered when you install`);
+  }
   const formats = values('format');
   if (formats.length > 0) lines.push(`Reads ${listed(formats)} files`);
   const asks = values('ask').map((kind) => titles.asks[kind] ?? kind);

@@ -3,7 +3,7 @@ title: Build a page
 description: Draw the app's own main view and panels in its realm, with the standard chat inside them.
 ---
 
-Use the `chat` main view when the app is mainly a conversation: Hearthscale draws it. Give the app a page of its own for an `own` main view or a panel. The page runs in the app's realm: a frame inside the Hearthscale window, with storage of its own, loading your `ui.js` with the design system's stylesheet and a client as its only bridge. Hearthscale's menus, tooltips and approval cards draw over it.
+Use the `chat` main view when the app is mainly a conversation: Hearthscale draws it. Give the app a page of its own for an `own` main view or a panel. The page runs in the app's realm: a `<webview>` guest inside the Hearthscale window, under the browser's sandbox, with storage of its own, loading your `ui.js` with the design system's stylesheet and a client as its only bridge. The guest takes part in the window's layout, so Hearthscale's menus, tooltips and approval cards draw over it.
 
 ## Declare what the page draws
 
@@ -14,7 +14,7 @@ Use the `chat` main view when the app is mainly a conversation: Hearthscale draw
 }
 ```
 
-`main.kind` is `chat` or `own`; with `own`, your page draws the main view. A panel opens beside a conversation in the sidebar's dock, from the launcher the person opens or from your page. `corePanels` names the built-in panels the app offers as well: `files`, `diff`, `terminal`, `browser`.
+`main.kind` is `chat` or `own`; with `own`, your page draws the main view. A panel opens as a tab of the right panel beside a conversation, from the launcher the person opens or from your page. A panel's `icon`, a picture from the package, shows beside its title in the launcher. `corePanels` names the built-in panels the app's window offers as well, `files`, `diff`, `terminal` and `browser`, and the window offers no built-in panel the app does not name.
 
 ## Register renderers at once
 
@@ -65,6 +65,8 @@ export default function activate(client) {
 
 The chat's draft, the files waiting to be sent and where the person was reading are kept by the shell for each conversation, not in your page's storage, so they come back when the page loads again.
 
+Files reach the chat only from the person: a file dropped or pasted into it, or one chosen in the picker its **+** opens. Your page's code cannot attach a file, and a path it names never reaches the platform.
+
 A page that draws a composer of its own tells the shell where it is with `client.asks.anchor(element)`. The cards of your app's conversation on screen then dock on that element the same way, and a press in the first half second after a card appears or moves is ignored. The call answers a function that stops following the element. Without an anchor, a card floats over the window. The standard chat anchors its composer by itself.
 
 The chat and the sidebar show the same conversation. A conversation the person picks in the sidebar opens in every chat your page has mounted, and the conversation your chat opens, by `open` or by its first message, is selected in the sidebar and named in the window's header. `onSession` hears each change either way. A conversation of another app is never selected from your page.
@@ -108,14 +110,18 @@ module.exports = {
 
 `client.events(name, listener)` hears what the backend sends with `ctx.events.emit({ name, data, durable: false })`, or every event with `'*'`. A durable event with a session is written into that conversation instead. Keep every value JSON.
 
+## Open a terminal
+
+`client.terminals.open({ id, cwd, cols, rows })` opens the person's own shell in a folder, outside every sandbox, and `write`, `resize`, `stream` and `close` drive it. Because the shell is the person's, both the open and what your page types into it follow the app's permission level. At **Full access** and **Bypass all permissions** the page opens the shell and types freely. At **Auto** the open goes to the review, and so does each line the page sends: the input is held until the line ends and reaches the shell only when the review allows it. At **Supervised** the open asks, and each line asks with the line as the command. Every line your page writes counts as the page's, including keys it passes on from a terminal it draws, and every one is written to the authority log. An app with no agent has no level: its page opens a shell only in a folder the person granted it.
+
 ## What a page may load
 
 The realm is locked down:
 
 - Scripts come only from your `ui.js`. There is no `eval` and no remote script.
 - The page connects to nothing but the daemon; a request to a service goes through the backend and its `environment.network`.
-- Images and fonts come from the app's files, `data:` or `blob:` addresses.
-- Hearthscale serves only `ui.js`, `ui.css`, `icon.svg`, `icon.png` and files under `assets/`. Bundle everything else into `ui.js`.
+- Images and fonts come from the daemon, `data:` or `blob:` addresses.
+- Hearthscale serves only `ui.js`, `ui.css`, `icon.svg`, `icon.png` and files under `assets/`, at `/apps/<id>/ui/<file>`. Bundle everything else into `ui.js`. Another app's icon loads from the same address, with the file name `ctx.apps.list()` answers.
 - Links open in the person's browser through `client.open({ url })`, from a click, and a conversation through `client.open({ session })`.
 
 See [the realm bridge](/docs/developers/reference/bridge) for everything the client offers.

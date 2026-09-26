@@ -31,7 +31,7 @@ import type { Described } from './store/store.ts';
 const PIXEL_TURNS = 2;
 
 /** A result's text as the model reads it. */
-export function contentText(content: Content[]): string {
+function contentText(content: Content[]): string {
   return content
     .map((part) => {
       switch (part.kind) {

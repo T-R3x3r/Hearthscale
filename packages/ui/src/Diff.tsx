@@ -374,7 +374,7 @@ export function DiffView({ patch, loadFile, onComment }: DiffViewProps) {
     >
       <div className="hs-diff-bar">
         {parsed.kind === 'raw' ? (
-          <span style={{ color: 'var(--bad)' }}>{parsed.reason}</span>
+          <span className="hs-diff-reason">{parsed.reason}</span>
         ) : (
           <>
             <span>
@@ -387,7 +387,7 @@ export function DiffView({ patch, loadFile, onComment }: DiffViewProps) {
             <span style={{ flex: 1 }} />
             {picked > 0 && onComment && (
               <>
-                <span style={{ color: 'var(--dim)' }}>
+                <span className="hs-diff-picked">
                   {picked} {picked === 1 ? 'line' : 'lines'}
                 </span>
                 <span className="hs-hovbox-ink hs-diff-act" onClick={comment}>
@@ -432,17 +432,15 @@ export function DiffView({ patch, loadFile, onComment }: DiffViewProps) {
                     }
                   >
                     {shut.has(file.path) ? (
-                      <ChevronRightGlyph size={14} style={{ color: 'var(--dim)' }} />
+                      <ChevronRightGlyph size={14} className="hs-diff-chevron" />
                     ) : (
-                      <ChevronDownGlyph size={14} style={{ color: 'var(--dim)' }} />
+                      <ChevronDownGlyph size={14} className="hs-diff-chevron" />
                     )}
                     <span className="hs-diff-path">
                       {file.oldPath ? `${file.oldPath} → ${file.path}` : file.path}
                     </span>
                     {STATUS[file.status] && (
-                      <span style={{ color: 'var(--dim)', flex: 'none' }}>
-                        {STATUS[file.status]}
-                      </span>
+                      <span className="hs-diff-status">{STATUS[file.status]}</span>
                     )}
                     <Counts additions={file.additions} deletions={file.deletions} />
                   </div>
@@ -523,9 +521,13 @@ const SIGN: Record<DiffLine['kind'], string> = { add: '+', del: '−', ctx: ' ' 
 
 function Counts({ additions, deletions }: { additions: number; deletions: number }) {
   return (
-    <span style={{ display: 'flex', gap: 6, flex: 'none' }}>
-      <span style={{ color: 'var(--ok)' }}>+{additions}</span>
-      <span style={{ color: 'var(--bad)' }}>−{deletions}</span>
+    <span className="hs-diff-counts">
+      <span className="hs-diff-count" data-kind="add">
+        +{additions}
+      </span>
+      <span className="hs-diff-count" data-kind="del">
+        −{deletions}
+      </span>
     </span>
   );
 }

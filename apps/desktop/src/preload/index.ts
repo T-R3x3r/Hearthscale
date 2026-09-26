@@ -44,6 +44,8 @@ function onboardingSeen(): Record<string, number | boolean> {
 }
 if (sharedDir) for (const dir of [iconsDir, fontsDir]) mkdirSync(dir, { recursive: true });
 const fontDirs = [fontsDir, process.env.HEARTHSCALE_BUNDLED_FONTS_DIR ?? ''];
+const docsOrigin = process.env.HEARTHSCALE_DOCS_ORIGIN;
+if (!docsOrigin) throw new Error('the main process names no documentation site');
 
 const worn = (prefs: Appearance) => readWornAppearance(prefs, themeDirs, [iconsDir], fontDirs);
 
@@ -92,8 +94,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
       body?: unknown,
     ): Promise<{ status: number; body: unknown; text: string }> =>
       ipcRenderer.invoke('hs:platform:request', method, path, body),
-    streamOpen: (method: string, path: string, body?: unknown): Promise<StreamOpened> =>
-      ipcRenderer.invoke('hs:platform:stream-open', method, path, body),
+    streamOpen: (id: string, method: string, path: string, body?: unknown): Promise<StreamOpened> =>
+      ipcRenderer.invoke('hs:platform:stream-open', id, method, path, body),
     upload: (
       path: string,
       bytes: Uint8Array,
@@ -128,6 +130,9 @@ contextBridge.exposeInMainWorld('hearthscale', {
   platformName: process.platform,
   /** The person's home folder, where a terminal with no folder starts. */
   home: homedir(),
+  /** The site Help reads the documentation from, as the main process
+   *  names it. */
+  docsOrigin,
   /** Opens a folder with the OS file manager. Resolves to an empty string
    *  on success, an error message otherwise. */
   openPath: (path: string): Promise<string> => ipcRenderer.invoke('hs:open-path', path),

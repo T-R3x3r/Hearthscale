@@ -1,40 +1,34 @@
 ---
 title: Work with code
-description: Attach a repository, ask for a focused change and review the diff.
+description: Give an agent a repository, ask for a focused change and review the diff.
 ---
 
-Use an app with file, diff and terminal panels to work on a local repository. The agent works in the folders you give it access to, using the model selected for that conversation.
+Use an app with the Files, Diff and Terminal panels, such as Ash, to work on a repository on your computer. The agent works in the folders you give it, with the model the conversation uses.
 
 ## Start with a repository
 
-1. Open a conversation and choose **+ → Attach external folder**.
-2. Select the repository folder and review the access request.
-3. Describe a concrete task, including how you want the change verified.
+1. Open a conversation and choose **+ → A folder → Read and write…** in the composer.
+2. Select the repository's folder.
+3. Describe a concrete task, including how you want the change checked.
 
 > Find where request timeouts are configured. Explain what happens when a request times out, then make the error message more useful. Show me the changed files.
 
+Filing the conversation in a [project](/docs/app/use/conversations#projects) gives the agent a folder of its own to work in, and **@** finds the files there.
+
 ## Review changes {#diff}
 
-Open the **Diff** panel. Choose the repository and whether to inspect working-tree changes, staged changes or a comparison with another branch.
+After a reply that changed files, **Show changes** under the list of changed files opens them in the [Diff panel](/docs/app/use/panels#diff). You can also open **Diff** from the panel's launcher and choose the repository and whether to see the working tree, the staged changes or a comparison with another branch.
 
-Expand a file to inspect its changes. Select lines and choose **Comment** to attach a review comment to your next message.
-
-The diff uses Git's view of the repository. A newly created, untracked file may not appear there; check the **Files** panel as well. Git must be installed and available on your computer's PATH.
+Select lines and choose **Comment** to send a review note about them with your next message.
 
 ## Use the terminal {#terminal}
 
-Open the **Terminal** panel from the panel launcher or press **Ctrl+backtick**. The first time an app opens a terminal in a folder, Hearthscale asks you to approve it.
+Open the [Terminal panel](/docs/app/use/panels#terminal) with **Ctrl+backtick** to run your own commands beside the conversation. It is your own shell and runs outside the agent's sandbox. When a command fails, select its output, right-click and choose **Send selection to the composer** to ask the agent about it.
 
-:::callout{type="info" title="The terminal is your own shell"}
-Commands you type in this panel run with your user permissions, outside the agent's sandbox. The terminal is separate from the agent's reviewed tool calls.
-:::
-
-On Windows, the terminal panel uses PowerShell; the agent's shell commands use Git Bash. On macOS and Linux, the panel uses your configured shell.
-
-Select output, open its context menu and choose **Send selection to the composer** when you want the agent to explain a failure. Closing the terminal tab ends that shell.
+The agent's own commands run in Bash: on Windows, the Bash that comes with Git for Windows, so Git must be installed there. The terminal panel runs PowerShell on Windows and your login shell on macOS and Linux.
 
 ## Keep the scope clear
 
-Ask for one change at a time when possible. Review the diff and command output before committing. Regenerating a reply does not undo work already written to disk.
+Ask for one change at a time when you can. Review the diff and the command output before you commit. Regenerating a reply does not undo work already written to disk.
 
-See [permissions](/docs/app/settings/permissions) for how file changes and commands are approved.
+See [permissions](/docs/app/settings/permissions) for how file changes and commands are handled at each level.

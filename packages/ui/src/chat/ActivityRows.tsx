@@ -56,7 +56,7 @@ function useAppIcon(app: string | null): string | null {
 }
 
 /** A row's mark: a role, or the icon of the app that owns the tool. */
-export function WorkMarkIcon({ mark }: { mark: WorkMark }) {
+function WorkMarkIcon({ mark }: { mark: WorkMark }) {
   const icon = useAppIcon('app' in mark ? mark.app : null);
   return (
     <span className="hs-work-mark">
@@ -280,7 +280,7 @@ export function LiveRow({ row }: { row: Extract<TimelineRow, { kind: 'work-live'
       >
         <WorkMarkIcon mark={mark} />
         <WorkLabel on={row.active}>
-          {entry.progress !== undefined ? progressLabel(entry, entry.progress) : label}
+          {entry.progress !== undefined ? progressLabel(entry, label, entry.progress) : label}
         </WorkLabel>
         {status && <StatusWord tone={status.tone}>{status.words}</StatusWord>}
         <span className="hs-work-chevron" data-open={row.expanded ? 'true' : 'false'}>
@@ -374,7 +374,7 @@ export function ActivityGroupRow({
   const live = running ? workLabel(running, running.status, words) : null;
   const label = live
     ? running!.progress !== undefined
-      ? progressLabel(running!, running!.progress)
+      ? progressLabel(running!, live.label, running!.progress)
       : live.label
     : row.active
       ? 'Thinking'

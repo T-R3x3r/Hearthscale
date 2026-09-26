@@ -28,7 +28,7 @@ export interface SkillRoutesOptions {
 }
 
 /** Every skills folder an app's manifest names, once each. */
-export function appSkillFolders(apps: AppCatalogue, id: string): string[] {
+function appSkillFolders(apps: AppCatalogue, id: string): string[] {
   const manifest = apps.manifest(id);
   const dir = apps.dir(id);
   if (!manifest || !dir) return [];

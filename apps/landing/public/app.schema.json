@@ -722,7 +722,6 @@
         "type": "string",
         "enum": [
           "sessions",
-          "sessions.spawn",
           "sessions.create",
           "secrets",
           "notifications",

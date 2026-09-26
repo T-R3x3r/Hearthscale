@@ -4,7 +4,7 @@
  * reader that lifts a literal colour out of a colourway stylesheet. Pure —
  * no filesystem — so the renderer imports it too.
  */
-export type Scheme = 'system' | 'light' | 'dark';
+type Scheme = 'system' | 'light' | 'dark';
 
 export interface Appearance {
   scheme: Scheme;

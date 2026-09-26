@@ -43,8 +43,7 @@ export type DaemonState =
 /** What opening a stream answers: the stream's id with the answer's
  *  media type, or the refusal. */
 export type StreamOpened =
-  | { id: string; mediaType?: string }
-  | { refused: { code: string; message: string; status: number } };
+  { mediaType?: string } | { refused: { code: string; message: string; status: number } };
 
 /** One window's attachment. */
 interface WindowAttachment {
@@ -91,8 +90,8 @@ export class Daemon {
   private quitting = false;
   private readonly windows = new Map<number, HeldWindow>();
   private readonly guests = new Map<number, HeldGuest>();
+  /** The open streams by the sending page and the id it gave. */
   private readonly streams = new Map<string, AbortController>();
-  private streamSeq = 0;
 
   constructor(
     private readonly options: {
@@ -110,10 +109,12 @@ export class Daemon {
     );
     ipcMain.handle(
       'hs:platform:stream-open',
-      (event, method: string, path: string, body?: unknown) =>
-        this.openStream(event.sender, method, path, body),
+      (event, id: string, method: string, path: string, body?: unknown) =>
+        this.openStream(event.sender, id, method, path, body),
     );
-    ipcMain.on('hs:platform:stream-abort', (_event, id: string) => this.streams.get(id)?.abort());
+    ipcMain.on('hs:platform:stream-abort', (event, id: string) =>
+      this.streams.get(`${event.sender.id}:${id}`)?.abort(),
+    );
     ipcMain.handle(
       'hs:platform:upload',
       (event, path: string, bytes: Uint8Array, mediaType: string) =>
@@ -181,11 +182,13 @@ export class Daemon {
     };
     child.stdout?.on('data', relay('stdout'));
     child.stderr?.on('data', relay('stderr'));
-    child.on('exit', (code) => {
+    child.on('exit', (code, signal) => {
       if (this.child !== child) return;
       this.child = null;
       if (this.quitting) return;
-      const reason = `The platform stopped with exit code ${code}${lastError ? `: ${lastError}` : '.'}`;
+      // Windows reports the exit status as an unsigned 32-bit value.
+      const how = code === null ? `on signal ${signal}` : `with exit code ${code | 0}`;
+      const reason = `The platform stopped ${how}${lastError ? `: ${lastError}` : '.'}`;
       this.options.log(reason);
       this.setState({ kind: 'stopped', reason });
     });
@@ -488,29 +491,32 @@ export class Daemon {
   }
 
   /** Opens one streamed answer for a window and relays its bytes as IPC
-   *  frames until it ends, fails or the window aborts it. A refusal is
-   *  answered, never thrown: a thrown IPC answer is logged as an error by
-   *  Electron, and a stopped daemon is refused on every reconnect. */
+   *  frames under the id the window gave, until it ends, fails or the
+   *  window aborts it. The window registers the id before it asks, so the
+   *  first frame cannot overtake the answer. A refusal is answered, never
+   *  thrown: a thrown IPC answer is logged as an error by Electron, and a
+   *  stopped daemon is refused on every reconnect. */
   private async openStream(
     sender: WebContents,
+    id: string,
     method: string,
     path: string,
     body?: unknown,
   ): Promise<StreamOpened> {
-    const id = `s${++this.streamSeq}`;
+    const key = `${sender.id}:${id}`;
     const controller = new AbortController();
-    this.streams.set(id, controller);
+    this.streams.set(key, controller);
     let res: Response;
     try {
       res = await this.authorized(sender, method, path, body, controller.signal);
     } catch (e) {
-      this.streams.delete(id);
+      this.streams.delete(key);
       if (e instanceof ClientError)
         return { refused: { code: e.code, message: e.message, status: e.status } };
       throw e;
     }
-    if (!res.ok || !res.body) {
-      this.streams.delete(id);
+    if (!res.ok) {
+      this.streams.delete(key);
       const text = await res.text().catch(() => '');
       let parsed: { error?: string; message?: string } = {};
       try {
@@ -530,9 +536,14 @@ export class Daemon {
       if (!sender.isDestroyed()) sender.send('hs:platform:stream', id, frame);
     };
     const mediaType = res.headers.get('content-type')?.split(';')[0]?.trim();
+    const answer = res.body;
     void (async () => {
-      const reader = res.body!.getReader();
       try {
+        if (!answer) {
+          send({ end: true });
+          return;
+        }
+        const reader = answer.getReader();
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -542,10 +553,10 @@ export class Daemon {
       } catch (e) {
         send({ error: e instanceof Error ? e.message : String(e) });
       } finally {
-        this.streams.delete(id);
+        this.streams.delete(key);
       }
     })();
-    return { id, ...(mediaType && { mediaType }) };
+    return { ...(mediaType && { mediaType }) };
   }
 
   /** One call of this process's own on the first window's attachment,

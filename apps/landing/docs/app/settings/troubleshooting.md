@@ -21,11 +21,11 @@ If it reports that port **7283** is held by another program, identify that progr
 
 Check these in order:
 
-1. The app or plugin is enabled.
+1. The app or plugin is enabled, and the plugin is attached to the app under **Plugins** on the app's settings page.
 2. The connector is connected and its tools are accepted.
 3. The connector is attached to the app.
-4. It is switched on in the conversation's **+ → Connectors** menu.
-5. The required permission has been granted.
+4. The connector is switched on for the app, in the composer's **+** menu or on the app's settings page.
+5. At **Supervised**, you allowed the call when it asked.
 
 An Auto review refusal includes a reason. Address that reason before changing permission levels.
 

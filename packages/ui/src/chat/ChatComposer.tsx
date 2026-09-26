@@ -36,7 +36,14 @@ import {
   PlugGlyph,
   SkillGlyph,
 } from '../shell-icons.js';
-import { MenuSurface, MItem, MSection, MSub, type MenuAnchor } from '../ShellMenu.js';
+import {
+  MenuSurface,
+  MItem,
+  MSection,
+  MSub,
+  useFloatingTips,
+  type MenuAnchor,
+} from '../ShellMenu.js';
 import { Toggle } from '../Toggle.js';
 import { COMMANDS, rank, type CommandContext } from './commands.js';
 import { Composer } from './Composer.js';
@@ -99,6 +106,8 @@ export interface ChatComposerHandle {
 export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
   function ChatComposer(p, ref) {
     const { source, openSession } = useChat();
+    const tips = useFloatingTips();
+    const attachTip = tips('attach', 'Attach');
     const editor = useRef<PromptEditorHandle | null>(null);
     const ring = useRef<ContextRingHandle | null>(null);
     const [empty, setEmpty] = useState(true);
@@ -440,10 +449,11 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                 type="button"
                 className="hs-composer-tool hs-hovbox"
                 aria-label="Attach"
-                title="Attach"
                 onClick={(e) => (attach ? setAttach(null) : openAttach(e.currentTarget))}
+                {...attachTip.hover}
               >
                 <AttachPlusGlyph size={16} />
+                {attachTip.tip}
               </button>
             )}
             {p.sessionId && source.harness && source.compact && (

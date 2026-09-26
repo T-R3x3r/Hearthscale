@@ -37,7 +37,7 @@ const RENDERERS = [
   'A fenced block tagged `mermaid` renders as a diagram and one tagged `vega-lite` as a chart.',
 ].join('\n');
 
-export interface PromptLayer {
+interface PromptLayer {
   name: string;
   text: string;
   /** The estimator’s count of `text`. */
@@ -81,7 +81,7 @@ function layer(name: string, text: string, ceiling?: number): PromptLayer {
 }
 
 /** A per-block nonce, unguessable by content that tries to close a fence. */
-export function nonce(): string {
+function nonce(): string {
   return randomBytes(6).toString('hex');
 }
 
@@ -126,7 +126,7 @@ function memoryUnder(text: string, ceiling: number): string {
 }
 
 /** What one definition costs the window, measured on its JSON. */
-export function definitionCost(definition: ToolDefinition): number {
+function definitionCost(definition: ToolDefinition): number {
   return tokensOf(JSON.stringify(definition));
 }
 

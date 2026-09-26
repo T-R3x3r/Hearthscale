@@ -1,30 +1,57 @@
 ---
 title: Settings
-description: Find the controls for models, apps, appearance and access.
+description: Find the controls for models, apps, appearance, access and updates.
 ---
 
-Open Settings from the title bar or press **Ctrl+,**. Use the search field to find a setting by name.
+Open Settings with the gear in the title bar, or press **Ctrl+,**. Use the search field to find a setting by name, and **Back** to return to where you were.
 
-| Page                                              | What you can change                                    |
-| ------------------------------------------------- | ------------------------------------------------------ |
-| General                                           | Updates and the first-run walkthrough.                 |
-| [Appearance](/docs/app/settings/appearance)       | Light or dark mode, themes, colours, fonts and sizing. |
-| [Keyboard shortcuts](/docs/app/settings/keyboard) | The keys that open panels, the sidebar and Settings.   |
-| [Providers](/docs/app/extend/models)              | Model sources and default models.                      |
-| [Connectors](/docs/app/extend/connectors)         | Installed tool servers and their accepted tools.       |
-| [Skills](/docs/app/extend/skills)                 | The instructions available from your folders and apps. |
-| [Permissions](/docs/app/settings/permissions)     | Permission levels, sandbox status and granted access.  |
+| Page                                          | What you can change                                                    |
+| --------------------------------------------- | ---------------------------------------------------------------------- |
+| General                                       | Starting the Server, the first-run steps, updates and background apps. |
+| [Appearance](/docs/app/settings/appearance)   | Light or dark mode, themes, colours, fonts and sizing.                 |
+| [Keybindings](/docs/app/settings/keyboard)    | The keys that open panels, the sidebar and Settings.                   |
+| [Providers](/docs/app/extend/models)          | Where models come from, and the default models.                        |
+| [Permissions](/docs/app/settings/permissions) | The fence, the permission level and the access each app has.           |
+| [Connectors](/docs/app/extend/connectors)     | Installed tool servers, their tools and the apps that use them.        |
+| [Memory](/docs/app/settings/memory)           | The notes agents keep between conversations.                           |
+| [Skills](/docs/app/extend/skills)             | The instructions available from your folders and apps.                 |
 
-## App settings
+## App and plugin pages
 
-Select an app under **Apps**, or a plugin under **Plugins**, to manage that extension. Its page can include its model, connectors, plugins, permissions and archived conversations.
+Select an app under **Apps**, or a plugin under **Plugins**, to manage it. Its page can hold its models, its permissions, its connectors, its plugins or the apps a plugin is attached to, its archived conversations, and the button that removes it. See [Apps and plugins](/docs/app/use/apps).
 
-## Check for an update
+## Start the Server with Hearthscale {#server-startup}
 
-Open **General → Updates → Check now**. Download an available update, then use **Restart** when you are ready. The version links to the release notes.
+**Start Server automatically** starts the local [Hearthscale Server](/docs/server) with Hearthscale and starts it again after it shuts down. Switch it off when you start the Server yourself.
+
+## Updates {#updates}
+
+Hearthscale looks for a new version 15 seconds after it starts and every six hours after that, while **Check for updates automatically** is on. **Check now** under **General → Updates** looks at once, and the line under the version says when it last looked. The version number opens its release notes.
+
+You never have to wait for an update, and nothing interrupts your work:
+
+1. **A new version is found.** A gold download mark appears in the title bar, and **General** says the version is available, with **Download**.
+2. **It downloads in the background.** While **Check for updates automatically** is on, Hearthscale downloads it once no reply is running and your computer has been idle for ten minutes. Click the mark or **Download** to get it at once. While it downloads, the mark fills up as a ring.
+3. **It is ready.** The mark turns into a restart arrow, "Restart to install" and the version, and **General** says the version is ready to install, with **Restart**.
+
+A ready update installs in one of three ways:
+
+- **When you quit.** Choose **Quit Hearthscale** from its icon in the system tray or menu bar, and the update installs silently as Hearthscale closes. The next time you start Hearthscale, you have the new version. Closing the window does not quit; Hearthscale keeps running in the tray.
+- **At the next start.** If Hearthscale ended without a quit, for example when you signed out, it crashed or the power failed, the update installs when Hearthscale next starts, before its window opens.
+- **Now.** Click the restart mark or **Restart**. A sheet shows the release notes and says that running replies finish first, for up to 30 seconds, and that scheduled tasks do not run while Hearthscale restarts. Choose **Restart**: the sheet counts the replies still finishing, then Hearthscale closes, installs the update and starts again.
+
+:::figure{caption="The restart sheet, with the release notes, before Hearthscale installs a downloaded update."}
+![The sheet "Hearthscale restarts to install 0.2.0." over the window, with its text about running replies, the release notes, and the Cancel and Restart buttons, and the gold restart mark in the title bar.](/docs/images/update-restart.jpg)
+:::
+
+A copy of Hearthscale that was not installed, such as one built from its source, does not update and says so under the version.
 
 ## Reopen setup
 
-Choose **General → Show onboarding** to revisit the setup walkthrough. It reads this computer's current state, so completed steps may look different from a fresh install.
+Choose **General → Show onboarding** to see the first-run steps again. They read this computer's current state, so steps you completed may look different from a fresh install.
 
-For a problem with a model or connection, start with [Troubleshooting](/docs/app/settings/troubleshooting).
+## Apps that run in the background
+
+**Services** lists the apps that run from the start, with no window, and whether each one is running now.
+
+For a problem with a model or a connection, start with [Troubleshooting](/docs/app/settings/troubleshooting).

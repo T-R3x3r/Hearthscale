@@ -136,7 +136,7 @@ function CompanionPicker({
           options={[
             ...options.map((option) => ({
               value: optionKey(option),
-              label: `${option.repo} · ${fileName(option.path)}`,
+              label: `${fileName(option.path)} from ${option.repo}`,
               ...fileEntry(option),
             })),
             { value: OTHER, label: 'Another repository…' },

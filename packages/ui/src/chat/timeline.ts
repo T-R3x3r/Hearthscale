@@ -15,10 +15,10 @@ type UserMessage = Extract<Entry, { type: 'user.message' }>;
 type AppEntry = Extract<Entry, { type: 'app.entry' }>;
 type Folded = Extract<Entry, { type: 'compaction.folded' }>;
 
-export type NoticeTone = 'bad' | 'warn';
+type NoticeTone = 'bad' | 'warn';
 
 /** One thing the person reads, in order, before any folding. */
-export type TimelineEntry =
+type TimelineEntry =
   | {
       kind: 'user';
       id: string;

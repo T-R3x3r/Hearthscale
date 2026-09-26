@@ -34,7 +34,9 @@ export function WithQuery() {
 export function Narrow() {
   return (
     <div className="hs-shell" style={stage}>
-      <SettingsSearch value="" placeholder="Search" onChange={() => {}} style={{ width: 160 }} />
+      <div style={{ width: 160 }}>
+        <SettingsSearch value="" placeholder="Search" onChange={() => {}} />
+      </div>
     </div>
   );
 }

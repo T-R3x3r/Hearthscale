@@ -7,7 +7,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { DiscoveryFile } from '@hearthscale/contract';
 
-export const discoveryPath = (dataRoot: string): string => join(dataRoot, 'hearthp.json');
+const discoveryPath = (dataRoot: string): string => join(dataRoot, 'hearthp.json');
 
 /** Reads the discovery file; a file whose pid is dead is treated as
  *  absent. The caller still compares `instanceId` and `api` against

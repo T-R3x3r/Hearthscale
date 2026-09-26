@@ -149,7 +149,7 @@ export function RuntimePage({
                 ? installing
                   ? 'Installing'
                   : current.unused
-                    ? `Unused · ${gb(current.installedBytes)} on disk`
+                    ? `Unused, ${gb(current.installedBytes)} on disk`
                     : selected && current.installed && current.status.state === 'compatible'
                       ? 'Active'
                       : current.installed
@@ -204,7 +204,6 @@ export function RuntimePage({
                       label: buildLabel(engine),
                       disabled: engine.status.state === 'incompatiblePlatform' && !engine.installed,
                       sub: [
-                        isFork(engine) ? `from ${engine.repo}` : null,
                         engine.status.state === 'incompatiblePlatform'
                           ? (engine.status.reason ?? 'Not compatible with this computer')
                           : key(engine) === engines.selected[kind] && engine.installed
@@ -214,9 +213,10 @@ export function RuntimePage({
                               : engine.engine === 'diffusers'
                                 ? 'Download Python & CUDA packages'
                                 : `Download ${gb(engine.fetchBytes)}`,
+                        isFork(engine) ? `from ${engine.repo}` : null,
                       ]
                         .filter(Boolean)
-                        .join(' · '),
+                        .join(', '),
                     }))}
                     onPick={(value) => setPicks((previous) => ({ ...previous, [kind]: value }))}
                   />

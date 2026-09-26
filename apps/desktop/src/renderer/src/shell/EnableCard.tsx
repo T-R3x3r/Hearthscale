@@ -7,18 +7,27 @@ import { isPlugin, type AppRecord } from '@hearthscale/contract';
 import { FactRow, SettingsButton, SettingsSection, factLines } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 
-const STATE: Record<AppRecord['state'], [string, string]> = {
-  enabled: ['Enabled', 'var(--ok)'],
-  found: ['Not enabled', 'var(--mut)'],
-  'needs-review': ['Needs review', 'var(--warn)'],
-  disabled: ['Switched off', 'var(--mut)'],
-  quarantined: ['Quarantined', 'var(--bad)'],
-  error: ['Not usable', 'var(--bad)'],
+const STATE: Record<AppRecord['state'], [string, 'ok' | 'mut' | 'warn' | 'bad']> = {
+  enabled: ['Enabled', 'ok'],
+  found: ['Not enabled', 'mut'],
+  'needs-review': ['Needs review', 'warn'],
+  disabled: ['Switched off', 'mut'],
+  quarantined: ['Quarantined', 'bad'],
+  error: ['Not usable', 'bad'],
 };
 
-export function EnableCard({ app, onEnabled }: { app: AppRecord; onEnabled: () => void }) {
-  const [stateLabel, stateColor] = STATE[app.state];
-  const lines = factLines(app.manifest);
+export function EnableCard({
+  app,
+  apps,
+  onEnabled,
+}: {
+  app: AppRecord;
+  /** The installed apps, which name the packages this one recommends. */
+  apps: AppRecord[];
+  onEnabled: () => void;
+}) {
+  const [stateLabel, stateTone] = STATE[app.state];
+  const lines = factLines(app.manifest, (id) => apps.find((a) => a.id === id)?.manifest.name ?? id);
   return (
     <div className="hs-scroll hs-settings-scroll">
       <div className="hs-settings-content">
@@ -27,12 +36,19 @@ export function EnableCard({ app, onEnabled }: { app: AppRecord; onEnabled: () =
         <FactRow label="Description" value={app.manifest.description} />
         <FactRow label="Kind" value={isPlugin(app.manifest) ? 'Plugin' : 'App'} />
         <FactRow label="Version" value={app.manifest.version} />
-        <FactRow label="State" value={<span style={{ color: stateColor }}>{stateLabel}</span>} />
+        <FactRow
+          label="State"
+          value={
+            <span className="hs-app-state" data-tone={stateTone}>
+              {stateLabel}
+            </span>
+          }
+        />
         {app.reason && <FactRow label="Reason" value={app.reason} />}
         <FactRow
           label={app.state === 'enabled' ? 'Agreed to' : 'Would allow'}
           value={
-            <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span className="hs-fact-lines">
               {lines.length === 0 && <span>Nothing beyond talking with you.</span>}
               {lines.map((line) => (
                 <span key={line}>{line}</span>

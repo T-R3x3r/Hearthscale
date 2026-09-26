@@ -65,7 +65,7 @@ const CLEAR_CHARS = 1_000;
 const MEDIA = /^(image|audio|video)\//;
 
 /** A result's text as the transcript shows it. */
-export function resultText(content: Content[]): string {
+function resultText(content: Content[]): string {
   return content
     .map((part) => {
       switch (part.kind) {

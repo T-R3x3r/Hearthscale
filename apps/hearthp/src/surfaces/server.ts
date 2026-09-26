@@ -273,9 +273,10 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   });
 
   // The stream: replay from the index after `after`, then follow the bus.
-  // Transient frames drop first when the queue fills; a durable frame
-  // never silently does, so an overflow tells the client to resync. A
-  // realm's stream carries its own app's events and nothing else.
+  // A text delta joins the queued delta of the same part, so a burst of
+  // tokens takes one frame; no frame is ever dropped silently, so an
+  // overflow tells the client to resync. A realm's stream carries its own
+  // app's events and nothing else.
   app.get('/events', scoped('surface', 'realm'), (c) => {
     const afterRaw = c.req.query('after');
     const after = afterRaw === undefined ? null : Number(afterRaw);
@@ -322,17 +323,22 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       let overflowed = false;
       const enqueue = (event: PlatformEvent) => {
         if (closed || overflowed || !visible(event)) return;
+        const last = queue.at(-1);
+        if (
+          event.type === 'text.delta' &&
+          last?.type === 'text.delta' &&
+          last.partId === event.partId &&
+          last.reasoning === event.reasoning
+        ) {
+          queue[queue.length - 1] = { ...last, delta: last.delta + event.delta };
+          return;
+        }
         if (queue.length >= STREAM_QUEUE_MAX) {
-          for (let i = queue.length - 1; i >= 0; i--) {
-            if (queue[i]!.type === 'text.delta') queue.splice(i, 1);
-          }
-          if (queue.length >= STREAM_QUEUE_MAX) {
-            overflowed = true;
-            queue.length = 0;
-            queue.push({ type: 'resync' });
-            wake?.();
-            return;
-          }
+          overflowed = true;
+          queue.length = 0;
+          queue.push({ type: 'resync' });
+          wake?.();
+          return;
         }
         queue.push(event);
         wake?.();

@@ -2213,7 +2213,11 @@ export function Shell() {
                               })}
                           />
                         ) : showEnable && selApp ? (
-                          <EnableCard app={selApp} onEnabled={() => void refreshApps()} />
+                          <EnableCard
+                            app={selApp}
+                            apps={apps}
+                            onEnabled={() => void refreshApps()}
+                          />
                         ) : (
                           !showOwn && (
                             <div className="hs-empty-view">

@@ -25,7 +25,7 @@ import { Sequence } from './seq.ts';
 type Created = Extract<Entry, { type: 'session.created' }>;
 type Definition = Extract<Entry, { type: 'session.definition' }>;
 export type Described = Extract<Entry, { type: 'asset.described' }>;
-export type Folded = Extract<Entry, { type: 'compaction.folded' }>;
+type Folded = Extract<Entry, { type: 'compaction.folded' }>;
 export type Cleared = Extract<Entry, { type: 'compaction.cleared' }>;
 
 /** One session as the store holds it in memory. */
@@ -69,7 +69,7 @@ interface Marks {
 }
 
 /** How long a transcript stays resident after its last read or append. */
-export const SESSION_IDLE_MS = 120_000;
+const SESSION_IDLE_MS = 120_000;
 
 type Envelope = 'seq' | 'id' | 'at' | 'session' | 'by' | 'origin';
 

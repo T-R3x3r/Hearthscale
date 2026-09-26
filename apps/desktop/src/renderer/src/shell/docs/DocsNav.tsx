@@ -11,6 +11,7 @@ import {
   MenuSurface,
   MItem,
   NavHeader,
+  NavRailItem,
   SettingsSearch,
   anchorFrom,
   type MenuAnchor,
@@ -31,13 +32,7 @@ export function DocsNav(props: {
     return (
       <div className="hs-nav-rail">
         <div className="hs-scroll hs-nav-rail-scroll" />
-        <span
-          title="Back"
-          className="hs-glassbtn hs-hovink hs-inktext hs-nav-rail-back"
-          onClick={props.onBack}
-        >
-          <BackGlyph size={16} />
-        </span>
+        <NavRailItem back icon={<BackGlyph size={16} />} name="Back" onClick={props.onBack} />
       </div>
     );
   }
@@ -69,12 +64,7 @@ export function DocsNav(props: {
 
   return (
     <div className="hs-nav-column">
-      <SettingsSearch
-        value={props.query}
-        placeholder="Search the docs"
-        onChange={props.onQuery}
-        style={{ margin: '0 4px 8px 0', flex: 'none' }}
-      />
+      <SettingsSearch value={props.query} placeholder="Search the docs" onChange={props.onQuery} />
       {props.manifest && root && (
         <RootPicker
           roots={props.manifest.roots}
@@ -196,26 +186,11 @@ function RootPicker({
   return (
     <>
       <div
-        className="hs-url"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 7,
-          height: 30,
-          margin: '0 4px 8px 0',
-          padding: '0 10px',
-          border: 'var(--bw) solid var(--tipline)',
-          boxSizing: 'border-box',
-          fontSize: 'var(--fs-sm)',
-          color: 'var(--text)',
-          cursor: 'pointer',
-        }}
+        className="hs-url hs-docs-root"
         onClick={(event) => setMenu(anchorFrom('docs-root', event))}
       >
         <DocsIcon name={current.icon} size={14} />
-        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {current.title}
-        </span>
+        <span className="hs-docs-root-title">{current.title}</span>
         <DocsIcon name="expand-up-down-line" size={13} />
       </div>
       {menu && (
@@ -224,7 +199,7 @@ function RootPicker({
             <MItem
               key={root.slug}
               icon={
-                <span style={{ display: 'inline-flex', color: 'var(--text)' }}>
+                <span className="hs-docs-root-mark">
                   <DocsIcon name={root.icon} size={14} />
                 </span>
               }
@@ -329,27 +304,14 @@ function Folder({
         <span style={{ flex: 1, minWidth: 0 }}>{node.title}</span>
         <span
           data-chevron=""
-          style={{
-            display: 'inline-flex',
-            color: 'var(--dim)',
-            transform: open ? undefined : 'rotate(-90deg)',
-            transition: 'transform var(--dur-fast) var(--ease)',
-          }}
+          className="hs-docs-folder-chevron"
+          data-open={open ? 'true' : 'false'}
         >
           <ChevronDownGlyph size={14} />
         </span>
       </div>
       {open && (
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
-            margin: '2px 0 4px 12px',
-            paddingLeft: 8,
-            borderLeft: 'var(--bw) solid var(--tipline)',
-          }}
-        >
+        <div className="hs-docs-folder-pages">
           <Tree nodes={node.children} slug={slug} onPage={onPage} onLink={onLink} />
         </div>
       )}

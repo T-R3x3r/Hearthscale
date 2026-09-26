@@ -10,7 +10,7 @@ export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
 export const CONTACT_NAME = 'X / Twitter';
 
-export interface LegalSection {
+interface LegalSection {
   heading: string;
   body: (string | string[])[];
 }

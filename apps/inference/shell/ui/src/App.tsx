@@ -322,68 +322,17 @@ export function App() {
   };
 
   return (
-    <div
-      style={{
-        position: 'relative',
-        height: '100vh',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-      }}
-    >
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          background: 'var(--fadeL)',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          background: 'var(--glass)',
-          backdropFilter: 'var(--blur-sheet)',
-          WebkitBackdropFilter: 'var(--blur-sheet)',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          background: 'var(--gloss)',
-          boxShadow: 'inset 0 1px 0 var(--glossline)',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          zIndex: 90,
-          opacity: 'var(--grain)' as unknown as number,
-          backgroundImage: 'var(--grain-image)',
-          backgroundSize: '140px 140px',
-        }}
-      />
+    <div className="hs-shell-frame">
+      <div className="hs-frame-tint" />
+      <div className="hs-frame-glass" />
+      <div className="hs-frame-gloss" />
+      <div className="hs-frame-grain" />
 
       <TitleBar />
 
-      <div style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex' }}>
-        <div
-          className="hs-side"
-          style={{
-            width: 200,
-            flex: 'none',
-            display: 'flex',
-            flexDirection: 'column',
-            padding: '6px 0 12px 10px',
-          }}
-        >
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <div className="hs-frame-body">
+        <div className="hs-side hs-server-nav" style={{ width: 200 }}>
+          <div className="hs-server-nav-pages">
             {GROUPS.map((g, i) => (
               <Fragment key={g.name}>
                 <NavHeader first={i === 0}>{g.name}</NavHeader>
@@ -399,7 +348,7 @@ export function App() {
               </Fragment>
             ))}
           </div>
-          <div style={{ flex: 'none', paddingRight: 10 }}>
+          <div className="hs-server-nav-footer">
             <SidebarAction
               icon={<PowerGlyph size={18} />}
               disabled={changing || (stopped && !canStart)}
@@ -421,20 +370,8 @@ export function App() {
           </div>
         </div>
 
-        <div style={{ position: 'relative', flex: 1, minWidth: 0, padding: '0 6px 6px 4px' }}>
-          <div
-            style={{
-              position: 'relative',
-              height: '100%',
-              borderRadius: 'var(--r-card)',
-              background: 'color-mix(in srgb, var(--win) calc(var(--wino) * 100%), transparent)',
-              border: 'var(--bw) solid var(--winb)',
-              boxShadow: 'var(--wshadow)',
-              overflow: 'hidden',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
-          >
+        <div className="hs-window-wrap">
+          <div className="hs-window">
             {!(page === 'explore' && host && settings && !stopped) && (
               <SettingsBreadcrumbs
                 icon={<ServerGlyph size={17} />}
@@ -491,5 +428,5 @@ export function App() {
 }
 
 function Waiting({ text }: { text: string }) {
-  return <span style={{ fontSize: 'var(--fs-md)', color: 'var(--mut)' }}>{text}</span>;
+  return <span className="hs-server-waiting">{text}</span>;
 }

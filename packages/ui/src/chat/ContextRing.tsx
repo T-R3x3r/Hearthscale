@@ -11,7 +11,7 @@ import type { HarnessView } from '@hearthscale/contract';
 import { Button } from '../Button.js';
 import { Meter } from '../Meter.js';
 import { ChevronRightGlyph } from '../shell-icons.js';
-import { MenuSurface, type MenuAnchor } from '../ShellMenu.js';
+import { MenuSurface, useFloatingTips, type MenuAnchor } from '../ShellMenu.js';
 import { TextInput } from '../TextInput.js';
 
 export interface ContextRingHandle {
@@ -47,6 +47,7 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
   const [answer, setAnswer] = useState<string | null>(null);
   const [layer, setLayer] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement | null>(null);
+  const tips = useFloatingTips();
 
   const read = useCallback(() => {
     void harness(session).then(setView, () => setView(null));
@@ -86,6 +87,7 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
   const share = view && view.contextTokens > 0 ? Math.min(1, used / view.contextTokens) : 0;
   const percent = Math.round(share * 100);
   const full = share > 0.9;
+  const ringTip = tips('ring', anchor ? undefined : 'Context');
   return (
     <>
       <button
@@ -93,11 +95,11 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
         type="button"
         className="hs-ring hs-hovbox"
         aria-label={view ? `Context, ${percent} % used` : 'Context'}
-        title="Context"
         onClick={(e) => {
           if (!anchor) read();
           setAnchor(anchor ? null : { key: 'ring', element: e.currentTarget, closing: false });
         }}
+        {...ringTip.hover}
       >
         <Meter
           variant="ring"
@@ -105,6 +107,7 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
           label="Context"
           {...(full && { tone: 'bad' as const })}
         />
+        {ringTip.tip}
       </button>
       {anchor && (
         <MenuSurface

@@ -6,7 +6,6 @@
  */
 import { useState } from 'react';
 import {
-  HelpTip,
   InfoRow,
   Modal,
   Mono,
@@ -55,11 +54,9 @@ export function SurfacesPage({
                 <Mono>{shortKey(s.id)}</Mono>
               )
             }
-            sub={[
-              s.connected ? 'connected' : 'granted, not connected',
-              ...(s.since ? [`since ${new Date(s.since * 1000).toLocaleTimeString()}`] : []),
-              holding(s),
-            ].join(' · ')}
+            sub={`${s.connected ? 'Connected' : 'Granted but not connected'}${
+              s.since ? ` since ${new Date(s.since * 1000).toLocaleTimeString()}` : ''
+            }, ${holding(s)}`}
             value={
               s.kind === 'peer' ? (
                 <SettingsButton
@@ -85,14 +82,9 @@ export function SurfacesPage({
       <SettingsCard>
         <InfoRow
           id="endpoint-id"
-          title={
-            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              Endpoint id
-              <span onClick={() => setHelp(true)} style={{ cursor: 'pointer' }}>
-                <HelpTip text="This device's address and key in one. Open it for what a device can do with it." />
-              </span>
-            </span>
-          }
+          title="Endpoint id"
+          help="This device's address and key in one. Open it for what a device can do with it."
+          helpOpen={() => setHelp(true)}
           sub={host.endpointId}
           value={
             <SettingsButton
@@ -108,26 +100,16 @@ export function SurfacesPage({
       </SettingsCard>
       {help && (
         <Modal title="What this device serves" onClose={() => setHelp(false)} width={500}>
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 18,
-              padding: '18px 20px 22px',
-              fontSize: 'var(--fs-md)',
-              lineHeight: 1.65,
-              color: 'var(--mut)',
-            }}
-          >
-            <p style={{ margin: 0 }}>
+          <div className="hs-server-help">
+            <p>
               Your models run on this computer and serve other apps. Nothing leaves your devices.
             </p>
-            <p style={{ margin: 0 }}>
+            <p>
               The endpoint id is this device's address and key in one. Enter it in a Hearthscale app
               on another device to use these models over an encrypted connection. A new device is
               approved here, on this computer, and revoked here too.
             </p>
-            <p style={{ margin: 0 }}>
+            <p>
               A Hearthscale account lists your devices so they can find each other. Everything here
               works without one.
             </p>

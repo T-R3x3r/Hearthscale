@@ -219,18 +219,18 @@ async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
         .count();
     println!();
     println!(
-        "{} Serving on http://127.0.0.1:{LOOPBACK_PORT} · {} · {}",
+        "{} Serving {} on http://127.0.0.1:{LOOPBACK_PORT}, {}",
         out::good("✓"),
+        out::count(models, "model"),
         if fetching {
             "the runtimes this computer needs are downloading".to_owned()
         } else {
             format!("{} running", out::count(running, "runtime"))
-        },
-        out::count(models, "model")
+        }
     );
     println!(
         "{}",
-        out::dim("hearthd in another terminal opens the dashboard · Ctrl-C stops it")
+        out::dim("hearthd in another terminal opens the dashboard, and Ctrl-C stops it")
     );
     println!();
     tokio::select! {
@@ -339,7 +339,7 @@ fn summary(
         (
             "Machine",
             cell(format!(
-                "{} tier · {} memory",
+                "{} tier, {} memory",
                 host.tier,
                 mib(host.memory_mib)
             )),
@@ -385,12 +385,12 @@ fn summary(
         .collect();
     lines.push((
         "Models",
-        cell(format!("{installed} installed · {} loaded", loaded.len())),
+        cell(format!("{installed} installed, {} loaded", loaded.len())),
     ));
     for (model, instance) in loaded {
         let idle = match instance.idle_seconds {
-            Some(seconds) => format!(" · idle {}", out::seconds(seconds)),
-            None => " · working".to_owned(),
+            Some(seconds) => format!(", idle {}", out::seconds(seconds)),
+            None => ", working".to_owned(),
         };
         lines.push((
             "",

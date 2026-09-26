@@ -36,29 +36,34 @@ installer.
 | Component                                                                                   | Licence               |
 | ------------------------------------------------------------------------------------------- | --------------------- |
 | @anthropic-ai/sandbox-runtime                                                               | Apache-2.0            |
-| @assistant-ui/react                                                                         | MIT                   |
 | @floating-ui/dom                                                                            | MIT                   |
-| @modelcontextprotocol/sdk                                                                   | MIT                   |
+| @modelcontextprotocol/sdk, @modelcontextprotocol/ext-apps                                   | MIT                   |
 | @napi-rs/keyring                                                                            | MIT                   |
 | @number0/iroh                                                                               | MIT OR Apache-2.0     |
 | @paper-design/shaders-react                                                                 | Apache-2.0            |
 | @tauri-apps/api                                                                             | Apache-2.0 OR MIT     |
+| @tiptap/core, @tiptap/pm, @tiptap/react, @tiptap/starter-kit                                | MIT                   |
 | @xterm/xterm, @xterm/addon-fit, @xterm/addon-web-links                                      | MIT                   |
-| Croner                                                                                      | MIT                   |
 | DOMPurify                                                                                   | MPL-2.0 OR Apache-2.0 |
 | electron-updater                                                                            | MIT                   |
 | esbuild                                                                                     | MIT                   |
 | fflate                                                                                      | MIT                   |
 | Hono and @hono/node-server                                                                  | MIT                   |
 | input-otp                                                                                   | MIT                   |
+| koffi                                                                                       | MIT                   |
 | Mermaid                                                                                     | MIT                   |
 | node-pty                                                                                    | MIT                   |
+| ProseMirror (through @tiptap/pm)                                                            | MIT                   |
 | React and React DOM                                                                         | MIT                   |
 | react-markdown, remark-gfm, remark-directive, rehype-raw, rehype-sanitize, unist-util-visit | MIT                   |
+| remark-parse, unified                                                                       | MIT                   |
 | Shiki                                                                                       | MIT                   |
+| stemmer                                                                                     | MIT                   |
 | tree-sitter-bash, web-tree-sitter                                                           | MIT                   |
+| undici                                                                                      | MIT                   |
 | unpdf                                                                                       | MIT                   |
 | Vega, Vega-Lite, vega-interpreter                                                           | BSD-3-Clause          |
+| Zod                                                                                         | MIT                   |
 
 ## Libraries in the cloud service and the site
 
@@ -94,10 +99,14 @@ installer.
 
 ### T3 Tools Inc.
 
-The coding surfaces copy work from the T3 Code monorepo: the `RenderablePatch`
-shape, the `<review_comment>` prompt block, the diff comment that rides the next
-prompt, the terminal contract, and the right panel as an ordered list of typed
-surface descriptors.
+The coding surfaces and the chat copy work from the T3 Code monorepo: the
+`RenderablePatch` shape, the `<review_comment>` prompt block, the diff comment
+that rides the next prompt, the terminal contract, the right panel as an ordered
+list of typed surface descriptors, the transcript's work-log derivation and
+grouping, the turn fold, the activity rows, the composer surface, its drawers
+and its banner, the approval and question panels, the command menu, the context
+ring, the model picker layout, the Tiptap editor with inline chips, and the
+image lightbox with zoom.
 
 ```
 MIT License
@@ -225,6 +234,95 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+### Tiptap
+
+The composer's editor is built with `@tiptap/core`, `@tiptap/pm`,
+`@tiptap/react` and `@tiptap/starter-kit`, with the extensions the starter kit
+brings. All of them carry this notice.
+
+```
+MIT License
+
+Copyright (c) 2025, Tiptap GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### ProseMirror
+
+`@tiptap/pm` re-exports the ProseMirror packages: prosemirror-changeset,
+-commands, -dropcursor, -gapcursor, -history, -inputrules, -keymap, -model,
+-schema-list, -state, -tables, -transform and -view. prosemirror-tables carries
+the second copyright line; every other package carries the first.
+
+```
+Copyright (C) 2015-2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
+Copyright (C) 2015-2016 by Marijn Haverbeke <marijnh@gmail.com> and others
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### koffi
+
+The client's main process calls the operating system through `koffi`.
+
+```
+MIT License
+
+Copyright (C) 2026  Niels Martignène <niels.martignene@protonmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the “Software”), to deal in
+the Software without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the
+Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ### Remix Icon

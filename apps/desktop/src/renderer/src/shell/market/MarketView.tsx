@@ -163,9 +163,7 @@ export function MarketView(props: {
         {trail.map((crumb) => (
           <span key={crumb} style={{ display: 'contents' }}>
             <span className="hs-breadcrumb-separator">/</span>
-            <span className="hs-settings-crumb" style={{ color: 'var(--text)' }}>
-              {crumb}
-            </span>
+            <span className="hs-settings-crumb">{crumb}</span>
           </span>
         ))}
         <MarketControls
@@ -352,7 +350,9 @@ function Install({
   return (
     <div className="hs-market-install">
       {apiLine ? (
-        <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--warn)' }}>{apiLine}</span>
+        <span className="hs-market-install-note" data-tone="warn">
+          {apiLine}
+        </span>
       ) : done ? (
         <Installed onSettings={onSettings} />
       ) : (
@@ -373,7 +373,11 @@ function Install({
               : 'Install'}
         </Button>
       )}
-      {failure && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{failure}</span>}
+      {failure && (
+        <span className="hs-market-install-note" data-tone="bad">
+          {failure}
+        </span>
+      )}
       {kept.map(
         (rec) =>
           phases[rec.id] && (
@@ -394,7 +398,7 @@ function Install({
             }
             body={
               <span className="hs-market-recommends">
-                <Access entry={packaged} />
+                <Access entry={packaged} entries={entries} />
                 {recommended.length > 0 && (
                   <span>
                     {entry.name} installs these{' '}
@@ -418,7 +422,7 @@ function Install({
                           }
                         />
                       </span>
-                      {!off && 'facts' in rec && <Access entry={rec} />}
+                      {!off && 'facts' in rec && <Access entry={rec} entries={entries} />}
                     </span>
                   );
                 })}
@@ -446,8 +450,8 @@ function Install({
 
 /** What a package may do once it is installed and enabled, in the lines
  *  its settings page says. */
-function Access({ entry }: { entry: MarketPackageEntry }) {
-  const lines = factLines(entry);
+function Access({ entry, entries }: { entry: MarketPackageEntry; entries: MarketEntry[] }) {
+  const lines = factLines(entry, (id) => entries.find((e) => e.id === id)?.name ?? id);
   return lines.length === 0 ? (
     <span>Once installed, {entry.name} is enabled. It uses only its own folder.</span>
   ) : (
@@ -503,7 +507,11 @@ function ThemeInstall({ entry, onSettings }: { entry: MarketThemeEntry; onSettin
       {mine && held.problems.length === 0 && (
         <SettingsButton label="Apply" onClick={() => applyAppearance(themePick(held))} />
       )}
-      {failure && <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--bad)' }}>{failure}</span>}
+      {failure && (
+        <span className="hs-market-install-note" data-tone="bad">
+          {failure}
+        </span>
+      )}
     </div>
   );
 }

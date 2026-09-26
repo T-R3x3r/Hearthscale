@@ -63,26 +63,25 @@ const NO_UPPERCASE_IN_JSX = [
   },
 ];
 
-/** The files converted to the design system's primitives. The list grows
- *  with every surface converted, until it is the whole tree. */
-const DESIGN_SYSTEM_FILES = [
-  'packages/ui/src/Button.tsx',
-  'packages/ui/src/Card.tsx',
-  'packages/ui/src/CodeBlock.tsx',
-  'packages/ui/src/Modal.tsx',
-  'packages/ui/src/Notice.tsx',
-  'packages/ui/src/TextField.tsx',
-  'packages/ui/src/Typography.tsx',
-  'packages/ui/src/settings.tsx',
-  'packages/ui/src/ShellConfirm.tsx',
-  'packages/ui/src/ThemeRoot.tsx',
-  'apps/desktop/src/renderer/src/shell/settings/**/*.{ts,tsx}',
-];
+/** The rule sets of a surface built from the design system, less the sets a
+ *  named file is excused from. */
+function designSystem(...excused) {
+  const sets = [
+    NO_MIDDLE_DOT,
+    NO_LOOK_IN_STYLE,
+    NO_TITLE_ATTRIBUTE,
+    NO_RAW_SVG,
+    NO_TAILWIND_GEOMETRY,
+    NO_UPPERCASE_IN_JSX,
+  ];
+  return ['error', ...sets.filter((set) => !excused.includes(set)).flat()];
+}
 
 export default tseslint.config(
   {
     // `.ds-sync/` is the design-sync converter staged from the skill bundle,
-    // and `.design-sync/` holds its inputs; neither is ours to lint.
+    // and `.design-sync/` holds its inputs; neither is ours to lint, except
+    // the previews for the words they show.
     ignores: [
       '**/node_modules/**',
       '**/dist/**',
@@ -95,7 +94,8 @@ export default tseslint.config(
       '**/*.timestamp-*.mjs',
       'apps/desktop/electron.vite.config.*.mjs',
       '.ds-sync/**',
-      '.design-sync/**',
+      '.design-sync/*',
+      '!.design-sync/previews/',
     ],
   },
   js.configs.recommended,
@@ -148,26 +148,30 @@ export default tseslint.config(
   },
   {
     // No middle dot between values anywhere a person reads.
-    files: ['packages/ui/src/**/*.{ts,tsx}', 'apps/desktop/src/**/*.{ts,tsx}'],
+    files: [
+      'packages/ui/src/**/*.{ts,tsx}',
+      'apps/desktop/src/**/*.{ts,tsx}',
+      'apps/hearthp/src/commands/**/*.ts',
+      'apps/api/src/**/*.{ts,tsx}',
+      'apps/landing/**/*.{ts,tsx,mjs}',
+      '.design-sync/previews/**/*.tsx',
+    ],
     rules: {
       'no-restricted-syntax': ['error', ...NO_MIDDLE_DOT],
     },
   },
   {
-    // The files built from the design system's primitives: no look in a
+    // The surfaces built from the design system's primitives: no look in a
     // `style` prop, no `title` tooltip, no hand-drawn mark, no literal
     // Tailwind geometry, no capitals made in code.
-    files: DESIGN_SYSTEM_FILES,
+    files: [
+      'packages/ui/src/**/*.{ts,tsx}',
+      'apps/desktop/src/renderer/**/*.{ts,tsx}',
+      'apps/inference/shell/ui/src/**/*.{ts,tsx}',
+      'apps/installer/ui/src/**/*.{ts,tsx}',
+    ],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...NO_MIDDLE_DOT,
-        ...NO_LOOK_IN_STYLE,
-        ...NO_TITLE_ATTRIBUTE,
-        ...NO_RAW_SVG,
-        ...NO_TAILWIND_GEOMETRY,
-        ...NO_UPPERCASE_IN_JSX,
-      ],
+      'no-restricted-syntax': designSystem(),
     },
   },
   {
@@ -175,14 +179,41 @@ export default tseslint.config(
     // their colours on the element; every other rule still holds.
     files: ['apps/desktop/src/renderer/src/shell/settings/pages/AppearancePreviews.tsx'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        ...NO_MIDDLE_DOT,
-        ...NO_TITLE_ATTRIBUTE,
-        ...NO_RAW_SVG,
-        ...NO_TAILWIND_GEOMETRY,
-        ...NO_UPPERCASE_IN_JSX,
-      ],
+      'no-restricted-syntax': designSystem(NO_LOOK_IN_STYLE),
+    },
+  },
+  {
+    // An email client reads no stylesheet and no CSS variables, so the
+    // sign-in email sets every look on its element.
+    files: ['packages/ui/src/SignInEmail.tsx'],
+    rules: {
+      'no-restricted-syntax': designSystem(NO_LOOK_IN_STYLE),
+    },
+  },
+  {
+    // The pictures are fixed illustrations over a mesh of their own, the
+    // same in every theme, so they set their looks on the element.
+    files: [
+      'packages/ui/src/picture.tsx',
+      'packages/ui/src/ServerPicture.tsx',
+      'packages/ui/src/AppsPicture.tsx',
+    ],
+    rules: {
+      'no-restricted-syntax': designSystem(NO_LOOK_IN_STYLE),
+    },
+  },
+  {
+    // The files that draw marks: the icon table, the brand mark, the
+    // animated mark, and the meter's ring, which draws a measured share as
+    // an arc.
+    files: [
+      'packages/ui/src/shell-icons.tsx',
+      'packages/ui/src/Logo.tsx',
+      'packages/ui/src/HearthPulse.tsx',
+      'packages/ui/src/Meter.tsx',
+    ],
+    rules: {
+      'no-restricted-syntax': designSystem(NO_RAW_SVG),
     },
   },
   prettier,

@@ -16,7 +16,7 @@ const NAME_PATTERN = /^[^<>:"/\\|?*]{1,80}$/;
 /** A project name is its folder name, so it must be one Windows and POSIX
  *  both accept: no path separators or reserved characters, no leading or
  *  trailing space, no trailing dot, at most 80 characters. */
-export function validProjectName(name: string): boolean {
+function validProjectName(name: string): boolean {
   return (
     name === name.trim() &&
     name !== '.' &&

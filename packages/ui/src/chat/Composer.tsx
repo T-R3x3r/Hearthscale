@@ -11,6 +11,7 @@ import { forwardRef, type ReactNode } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import type { FileIconSource } from '../panel/fileIcons.js';
 import { SendGlyph, StopGlyph } from '../shell-icons.js';
+import { useFloatingTips } from '../ShellMenu.js';
 import { PromptEditor, type EditorTrigger, type PromptEditorHandle } from './editor.js';
 
 export interface ComposerProps {
@@ -42,6 +43,10 @@ export interface ComposerProps {
 /** @category Chat */
 export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
   function Composer(props, ref) {
+    const tips = useFloatingTips();
+    const stop = tips('stop', 'Stop');
+    const sendLabel = props.running ? 'Send to the running turn' : 'Send';
+    const send = tips('send', sendLabel);
     return (
       <div className="hs-composer" data-answering={props.answering ? 'true' : undefined}>
         {props.dock && <div className="hs-composer-dock">{props.dock}</div>}
@@ -68,22 +73,24 @@ export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
                   type="button"
                   className="hs-composer-stop"
                   aria-label="Stop"
-                  title="Stop"
                   onClick={props.onStop}
+                  {...stop.hover}
                 >
                   <StopGlyph size={14} />
+                  {stop.tip}
                 </button>
               )}
               {(!props.running || props.ready) && (
                 <button
                   type="button"
                   className="hs-composer-send"
-                  aria-label={props.running ? 'Send to the running turn' : 'Send'}
-                  title={props.running ? 'Send to the running turn' : 'Send'}
+                  aria-label={sendLabel}
                   disabled={!props.ready}
                   onClick={props.onSend}
+                  {...send.hover}
                 >
                   <SendGlyph size={17} />
+                  {send.tip}
                 </button>
               )}
             </div>

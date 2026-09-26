@@ -86,7 +86,7 @@ export interface ChannelToCore {
   'assets.release': { params: { id: string }; result: null };
   'net.fetch': { params: FetchParams; result: FetchAnswer };
   /** A tab command on the session's executor surface, inside a body
-   *  whose tool is declared outbound. */
+   *  whose tool is declared outbound; `show` runs inside any body. */
   'surface.command': {
     params: { op: SurfaceOp; args: Record<string, unknown> };
     result: Omit<SurfaceResult, 'id' | 'error'>;

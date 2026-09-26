@@ -9,6 +9,7 @@
 import type { UserPart } from '@hearthscale/contract';
 import { SystemIcon } from '../panel/fileIcons.js';
 import type { ReviewComment } from '../panel/review.js';
+import { useFloatingTips } from '../ShellMenu.js';
 import {
   CloseGlyph,
   CommentGlyph,
@@ -142,6 +143,7 @@ export function Shelf({
   onRemove: (item: ShelfItem) => void;
 }) {
   const { source } = useChat();
+  const tips = useFloatingTips();
   const pictures = items.filter(isPicture);
   const files = items.filter((i) => (i.kind === 'part' || i.kind === 'held') && !isPicture(i));
   const chips = items.filter(
@@ -167,8 +169,10 @@ export function Shelf({
       {files.map((item) => {
         if (item.kind !== 'part' && item.kind !== 'held') return null;
         const path = item.kind === 'part' && item.part.kind === 'file' ? item.part.path : item.name;
+        const key = shelfKey(item);
+        const { hover, tip } = tips(key, path);
         return (
-          <div key={shelfKey(item)} className="hs-shelf-file" title={path}>
+          <div key={key} className="hs-shelf-file" {...hover}>
             <SystemIcon
               path={item.name}
               size={16}
@@ -180,53 +184,59 @@ export function Shelf({
               <span className="hs-shelf-file-size">{sizeWords(item.size)}</span>
             )}
             <Remove onRemove={() => onRemove(item)} name={item.name} />
+            {tip}
           </div>
         );
       })}
       {(chips.length > 0 || reach.length > 0) && (
         <div className="hs-shelf-chips">
-          {reach.map((root) => (
-            <span key={root.handle} className="hs-shelf-chip" data-kind="folder" title={root.path}>
-              {root.kind === 'folder' ? <FolderGlyph size={12} /> : <DocGlyph size={12} />}
-              {baseName(root.path)}
-            </span>
-          ))}
+          {reach.map((root) => {
+            const { hover, tip } = tips(`reach:${root.handle}`, root.path);
+            return (
+              <span key={root.handle} className="hs-shelf-chip" data-kind="folder" {...hover}>
+                {root.kind === 'folder' ? <FolderGlyph size={12} /> : <DocGlyph size={12} />}
+                {baseName(root.path)}
+                {tip}
+              </span>
+            );
+          })}
           {chips.map((item) => {
             const key = shelfKey(item);
             if (item.kind === 'folder') {
+              const { hover, tip } = tips(key, item.path);
               return (
-                <span key={key} className="hs-shelf-chip" data-kind="folder" title={item.path}>
+                <span key={key} className="hs-shelf-chip" data-kind="folder" {...hover}>
                   <FolderGlyph size={12} />
                   {baseName(item.path)}
                   {item.mode === 'read' && <span className="hs-shelf-chip-note">read only</span>}
                   <Remove onRemove={() => onRemove(item)} name={baseName(item.path)} />
+                  {tip}
                 </span>
               );
             }
             if (item.kind === 'comment') {
+              const { hover, tip } = tips(key, item.comment.lines.join('\n'));
               return (
-                <span
-                  key={key}
-                  className="hs-shelf-chip"
-                  data-kind="comment"
-                  title={item.comment.lines.join('\n')}
-                >
+                <span key={key} className="hs-shelf-chip" data-kind="comment" {...hover}>
                   <CommentGlyph size={12} />
                   {baseName(item.comment.file)} {item.comment.range}
                   <Remove
                     onRemove={() => onRemove(item)}
                     name={`the comment on ${item.comment.file}`}
                   />
+                  {tip}
                 </span>
               );
             }
             if (item.kind !== 'selection') return null;
             const n = lines(item.text);
+            const { hover, tip } = tips(key, item.text);
             return (
-              <span key={key} className="hs-shelf-chip" data-kind="terminal" title={item.text}>
+              <span key={key} className="hs-shelf-chip" data-kind="terminal" {...hover}>
                 <TerminalLinesGlyph size={12} />
                 {item.shell}, {n === 1 ? '1 line' : `${n} lines`}
                 <Remove onRemove={() => onRemove(item)} name={`the lines from ${item.shell}`} />
+                {tip}
               </span>
             );
           })}

@@ -115,7 +115,7 @@ function wordsOf(segment: string): string[] {
  *  segment that is not setting up the shell, past wrappers and variable
  *  assignments, without its folder or extension. A shell asked to run a
  *  command names that command's program. */
-export function commandProgram(command: string, depth = 0): string | null {
+function commandProgram(command: string, depth = 0): string | null {
   for (const segment of segmentsOf(command)) {
     const words = wordsOf(segment.trim());
     let i = 0;
@@ -284,10 +284,18 @@ export function workLabel(
   return { label: tool?.title ?? 'A tool', mark };
 }
 
-/** A running job's words with how far it got: "Making an image, 42 %". */
-export function progressLabel(entry: Pick<WorkEntry, 'args'>, share: number): string {
+/** A call's words with how far its job got: "Making an image, 42 %" for
+ *  `generate`, and the call's own label with the share for any other
+ *  tool whose body submitted a job. */
+export function progressLabel(
+  entry: Pick<WorkEntry, 'name' | 'args'>,
+  label: string,
+  share: number,
+): string {
+  const percent = `${Math.round(share * 100)} %`;
+  if (entry.name !== 'generate') return `${label}, ${percent}`;
   const kind = GENERATED[text(entry.args.kind)] ?? GENERATED.image!;
-  return `Making ${kind.what}, ${Math.round(share * 100)} %`;
+  return `Making ${kind.what}, ${percent}`;
 }
 
 /** What kind of work a call is, for the sentence a run folds into. */

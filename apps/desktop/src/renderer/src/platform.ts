@@ -48,8 +48,11 @@ const transport: Transport = {
   request: (method, path, body) => window.hearthscale.platform.request(method, path, body),
   upload: (path, bytes, mediaType) => window.hearthscale.platform.upload(path, bytes, mediaType),
   async stream(method, path, body, signal) {
-    const opened = await window.hearthscale.platform.streamOpen(method, path, body);
+    const id = crypto.randomUUID();
+    const readable = stream(id);
+    const opened = await window.hearthscale.platform.streamOpen(id, method, path, body);
     if ('refused' in opened) {
+      streams.delete(id);
       throw new ClientError(
         opened.refused.code as ErrorCode,
         opened.refused.message,
@@ -57,7 +60,6 @@ const transport: Transport = {
         {},
       );
     }
-    const readable = stream(opened.id);
     signal.addEventListener('abort', () => void readable.cancel().catch(() => {}), { once: true });
     return readable;
   },

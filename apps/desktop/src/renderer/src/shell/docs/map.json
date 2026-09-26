@@ -2,7 +2,7 @@
   "pages": {
     "general": {
       "path": "app/settings",
-      "rows": []
+      "rows": ["server-startup", "updates"]
     },
     "appearance": {
       "path": "app/settings/appearance",
@@ -14,11 +14,11 @@
     },
     "providers": {
       "path": "app/extend/models",
-      "rows": ["device"]
+      "rows": ["device", "add", "add-computer"]
     },
     "connectors": {
       "path": "app/extend/connectors",
-      "rows": ["plugins"]
+      "rows": ["install"]
     },
     "permissions": {
       "path": "app/settings/permissions",
@@ -26,7 +26,7 @@
     },
     "skills": {
       "path": "app/extend/skills",
-      "rows": []
+      "rows": ["skill-switch"]
     },
     "memory": {
       "path": "app/settings/memory",

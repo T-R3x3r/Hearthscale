@@ -55,9 +55,9 @@ To let other apps' agents read the same skills, name the folder under `capabilit
 
 ## Install it for yourself
 
-To give a skill to every app's agent, put its folder in `skills` inside the [platform data folder](/docs/developers/start/workflow#data), such as `%LOCALAPPDATA%\Hearthscale\platform\skills` on Windows. The folder is read when the daemon starts.
+To give a skill to every app's agent, put its folder in `skills` inside the [platform data folder](/docs/developers/start/workflow#data), such as `%LOCALAPPDATA%\Hearthscale\platform\skills` on Windows. The folder is read at every turn, so the next message carries a skill you add.
 
-**Settings → Skills** lists every skill with the app or folder it comes from. When two sources hold the same name, the app's own copy wins, and the page says which copy is in use.
+**Settings → Skills** lists every skill with the app or folder it comes from, under its name in words: `meeting-summary` shows as "Meeting summary". When two sources hold the same name, the app's own copy wins, and the page says which copy is in use. A skill's page has a switch: a skill the person switches off is carried by no agent and offered by no composer, and Settings still lists it.
 
 :::figure{caption="Settings → Skills, with a skill that the Hello app ships."}
 ![The Skills page listing meeting-summary, Summarize meeting notes into decisions, owners and open questions, from hello-hearthscale.](/docs/images/dev-skills.jpg)
@@ -65,6 +65,6 @@ To give a skill to every app's agent, put its folder in `skills` inside the [pla
 
 ## Use it
 
-The agent picks a skill up on its own when a request matches its description, and a person can name it in a message: "Use the meeting-summary skill on these notes."
+The agent picks a skill up on its own when a request matches its description. A person can also type `/` in the composer: the menu lists the composer's commands, then the skills this app's agent carries, and a picked skill reaches the agent with the message as an instruction to read its `SKILL.md` first. Naming it in words works too: "Use the meeting-summary skill on these notes."
 
 Try the skill through the real conversation. Give it incomplete input as well as a normal task, and check that it asks for what is missing, uses the tools it has, and produces the format you intended.

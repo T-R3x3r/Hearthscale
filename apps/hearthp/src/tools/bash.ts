@@ -22,8 +22,23 @@ const MAX_TIMEOUT_S = 600;
 /** What every command runs with: no pager, no colour. */
 const SHELL_ENV = { NO_COLOR: '1', PAGER: 'cat', GIT_PAGER: 'cat', TERM: 'dumb' };
 
+/** A failed command that names a Windows path with bare backslashes,
+ *  which bash reads as escapes, is told so beside its exit. */
+function backslashHint(command: string): string {
+  if (process.platform !== 'win32') return '';
+  const bare = command.replace(/'[^']*'|"[^"]*"/g, '');
+  return /[A-Za-z]:\\/.test(bare)
+    ? ' Bash reads a backslash as an escape: write Windows paths with forward slashes (C:/Users/…) or in quotes.'
+    : '';
+}
+
 /** The outcome as the model reads it: the output tail, then the exit. */
-async function answer(outcome: RunOutcome, timeoutS: number, run: ToolRun): Promise<Content[]> {
+async function answer(
+  outcome: RunOutcome,
+  command: string,
+  timeoutS: number,
+  run: ToolRun,
+): Promise<Content[]> {
   const content: Content[] = [];
   let text = outcome.output;
   if (outcome.full) {
@@ -37,7 +52,7 @@ async function answer(outcome: RunOutcome, timeoutS: number, run: ToolRun): Prom
       ? `The command timed out after ${timeoutS} seconds and was killed.`
       : outcome.code === 0
         ? 'Exit code 0.'
-        : `Exit code ${outcome.code}.`;
+        : `Exit code ${outcome.code}.${backslashHint(command)}`;
   content.unshift({ kind: 'text', text: text ? `${text}\n\n${status}` : status });
   if (outcome.aborted || outcome.timedOut || outcome.code !== 0) {
     throw new ToolFailure(content);
@@ -53,10 +68,10 @@ export class ToolFailure extends Error {
   }
 }
 
-/** What bash on Windows needs of a Windows path. */
-const WINDOWS_PATHS =
+/** What bash on Windows needs of a command and of a Windows path. */
+const ON_WINDOWS =
   process.platform === 'win32'
-    ? ' Write Windows paths with forward slashes (C:/Users/…) or in quotes.'
+    ? ' The shell is bash on Windows: use bash commands such as rm, cp and ls, not cmd commands such as del or dir, and write Windows paths with forward slashes (C:/Users/…) or in quotes.'
     : '';
 
 export function bashTool(fence: Fence | null): CoreTool {
@@ -64,7 +79,7 @@ export function bashTool(fence: Fence | null): CoreTool {
     title: 'Run a command',
     definition: {
       name: 'bash',
-      description: `Runs a bash command in the session's working folder and answers the tail of its output with the exit code. The default timeout is ${DEFAULT_TIMEOUT_S} seconds and the most is ${MAX_TIMEOUT_S}; a command that needs more must be split. Prefer read, grep and find for files.${WINDOWS_PATHS}`,
+      description: `Runs a bash command in the session's working folder and answers the tail of its output with the exit code. The default timeout is ${DEFAULT_TIMEOUT_S} seconds and the most is ${MAX_TIMEOUT_S}; a command that needs more must be split. Prefer read, grep and find for files.${ON_WINDOWS}`,
       parameters: {
         type: 'object',
         properties: {
@@ -100,7 +115,7 @@ export function bashTool(fence: Fence | null): CoreTool {
           argv: [findBash(), '-c', command],
           env: { ...process.env, ...SHELL_ENV },
         });
-        return answer(outcome, timeoutS, ctx);
+        return answer(outcome, command, timeoutS, ctx);
       }
       const own = ctx.roots.filter((r) => r.mode === 'read-write').map((r) => r.path);
       // A run the level, the judge, the review or the person let through
@@ -114,7 +129,7 @@ export function bashTool(fence: Fence | null): CoreTool {
         });
         const outcome = await run({ ...base, argv: wrap.argv, env: { ...wrap.env, ...SHELL_ENV } });
         if (!report || outcome.code === 0 || outcome.aborted || outcome.timedOut)
-          return answer(outcome, timeoutS, ctx);
+          return answer(outcome, command, timeoutS, ctx);
         const tripped = fence.violationsFor(
           wrap.commandId,
           outcome.stderr,
@@ -122,7 +137,7 @@ export function bashTool(fence: Fence | null): CoreTool {
           fence.ownOf(ctx.app, 'consented', own),
         );
         if (tripped.paths.length === 0 && tripped.hosts.length === 0)
-          return answer(outcome, timeoutS, ctx);
+          return answer(outcome, command, timeoutS, ctx);
         const verdict = await ctx.violation({
           ...(tripped.paths.length && { paths: tripped.paths }),
           ...(tripped.hosts.length && { hosts: tripped.hosts }),
@@ -131,6 +146,7 @@ export function bashTool(fence: Fence | null): CoreTool {
         const words = verdict.allowed ? '' : verdict.reason;
         return answer(
           { ...outcome, output: `${outcome.output}\n\n${words}`.trim() },
+          command,
           timeoutS,
           ctx,
         );
@@ -150,8 +166,8 @@ export function bashTool(fence: Fence | null): CoreTool {
         wallMs: QUIET_WALL_MS,
       });
       if (!quiet.wallTimedOut && !quiet.aborted && quiet.code === 0)
-        return answer(quiet, timeoutS, ctx);
-      if (quiet.aborted || quiet.timedOut) return answer(quiet, timeoutS, ctx);
+        return answer(quiet, command, timeoutS, ctx);
+      if (quiet.aborted || quiet.timedOut) return answer(quiet, command, timeoutS, ctx);
 
       let facts: { paths?: string[]; hosts?: string[]; notPreChecked?: true; stderr?: string };
       if (quiet.wallTimedOut) {
@@ -164,7 +180,7 @@ export function bashTool(fence: Fence | null): CoreTool {
           fence.ownOf(ctx.app, 'quiet', own),
         );
         if (violations.paths.length === 0 && violations.hosts.length === 0) {
-          return answer(quiet, timeoutS, ctx);
+          return answer(quiet, command, timeoutS, ctx);
         }
         facts = {
           ...(violations.paths.length && { paths: violations.paths }),

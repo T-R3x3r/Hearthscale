@@ -8,13 +8,13 @@
  * in the build.
  */
 import { Mark } from '../Logo.js';
-import { REMIX } from '../remix-paths.js';
+import { RemixIcon } from '../shell-icons.js';
 
 /** Declares a docs icon for `scripts/remix-icons.mjs`, which reads the
  *  names out of this file. */
 const docsIcon = (name: string): string => name;
 
-export const DOCS_ICONS = new Set([
+const DOCS_ICONS = new Set([
   docsIcon('align-left'),
   docsIcon('alert-line'),
   docsIcon('apps-2-line'),
@@ -47,11 +47,6 @@ export function DocsIcon({ name, size = 16 }: { name: string; size?: number }) {
   if (name === 'hearthscale') return <Mark width={size} height={Math.round(size * 0.8)} />;
   if (name === 'hearthscale-mono')
     return <Mark width={size} height={Math.round(size * 0.8)} mono />;
-  const d = REMIX[name];
-  if (!d || !DOCS_ICONS.has(name)) throw new Error(`docs: no icon named "${name}"`);
-  return (
-    <svg className="hs-glyph" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <path d={d} fill="currentColor" />
-    </svg>
-  );
+  if (!DOCS_ICONS.has(name)) throw new Error(`docs: no icon named "${name}"`);
+  return <RemixIcon name={name} size={size} />;
 }

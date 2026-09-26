@@ -16,7 +16,7 @@ The manifest says what the agent needs of a model, not which model to use:
 }
 ```
 
-Hearthscale picks the best card on the computer that meets the requirement, and the person can change it for the app or for one conversation. `recommend` names models the app is known to run well on, as a catalogue spells them; a match is preferred, and a name that matches nothing costs nothing.
+The person can pick a model for one conversation in the header's model picker, or for the app on its settings page. When neither is set, the conversation runs on the default model the person set for the kind under **Settings → Providers**. With no default either, Hearthscale takes a model the app recommends that meets the requirement, else the first model on the computer that does, and the picker shows **Automatic** with its name. `recommend` names models the app is known to run well on, as a catalogue spells them; a name that matches nothing costs nothing.
 
 With `vision: true`, people can send the agent pictures; a model that cannot read them receives a description instead. Without it, the app's conversations take no pictures.
 
@@ -50,9 +50,17 @@ The core tools Hearthscale implements are `read`, `write`, `edit`, `find`, `grep
 
 The app's own tools are the names declared under `tools`. See [Build useful tools](/docs/developers/apps/tools).
 
+## Memory
+
+An agent that names `memory` in its `roots` keeps notes across the conversations of a project. In a conversation filed in a project, the `memory` root is that project's store, and the agent gets the `memory` tool without naming it in `tools`. The tool is the one way to keep or drop a note: `remember` takes a short title and the fact, and writes the note as a file with its front matter and a line in the store's `index.md`; `forget` takes the title of a note the index lists. The file tools read the notes and never write them.
+
+Outside a project, the `memory` root is the person's own notes, read only, and only when the person gave them to the app under **Settings → Memory**; the agent gets no `memory` tool there. Either way, the prompt carries the store's index at the start of every conversation, marked as notes to weigh and check rather than instructions, and the agent reads a note's file with `read` on the `memory` root. When the person switches memory off, no agent gets the root.
+
 ## Skills
 
-`agent.skills` names folders of skills, each `<name>/SKILL.md`. Hearthscale lists their names and first sentences in the prompt, and the agent reads a skill's folder when it needs it. People can also pick one with `/` in the composer. See [Build a skill](/docs/developers/extensions/skills).
+`agent.skills` names folders of skills, each `<name>/SKILL.md`. Hearthscale lists their names and first sentences in the prompt, and the agent reads a skill's folder when it needs it.
+
+People pick a skill themselves with `/` in the composer. The menu lists the composer's own commands first, **compact** to fold the conversation now and **fork** to continue from the last answer in a new conversation, then the skills this agent carries. A picked skill reaches the agent at the end of the message, as an instruction to read that skill's `SKILL.md` first. A skill the person switched off under **Settings → Skills** is neither in the prompt nor in the menu. See [Build a skill](/docs/developers/extensions/skills).
 
 ## Budget
 

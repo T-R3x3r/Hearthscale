@@ -1,28 +1,26 @@
 ---
-title: Browse with Ash
-description: Research a question and open the pages behind the answer.
+title: Browse with an agent
+description: Let an agent research the web, show you the pages behind its answer, and hand a page to you when it needs you.
 ---
 
-The Browser plugin gives every agent app tools for reading and interacting with websites. Install it from the Marketplace; Ash offers it when Ash is installed. An agent finds its tools by searching for them, and the first call of each tool asks you once.
+The Browser plugin gives agents tools to search the web, read pages and act on them. Install it from the [Marketplace](/docs/marketplace), which also offers it when you install Ash. Once enabled, it is attached to every app with an agent, and you can detach it from one app on that app's settings page ([Plugins](/docs/app/use/apps#plugins)).
 
 ## Ask for research
 
-Give Ash a question and the kind of evidence you need.
+Give the agent a question and the kind of evidence you need.
 
 > Find the official documentation for this library's timeout option. Explain what it controls and include the source link.
 
-The agent can read pages in the background. Ask it to **show the page** when you want to inspect a site in the browser panel.
+The agent searches with Google unless you ask for another search engine, and reads pages in the background. Its steps show in the transcript in plain words, such as "Search the web", "Go to a page" and "Click on the page". Ask it to show you the page when you want to see it: the page opens in a browser tab of the [right panel](/docs/app/use/panels#browser), marked "An agent is driving this tab" while the agent works in it.
 
-## Open a page yourself
-
-Open the **Browser** panel, or press **Ctrl+T** to create a browser tab. Click its address to enter a URL. Use the browser menu for **Find in page**, zoom, **Print…**, or **Open in your browser**.
+At **Supervised**, a browser tool that reaches the web asks you before it runs: **Allow once**, or **Always allow** that tool under **More**. At **Auto** nothing asks, and a step that acts on a page, such as a click or typing, is reviewed first. At **Full access** nothing asks and nothing is reviewed ([Permission levels](/docs/app/settings/permissions#level)).
 
 ## Signed-in websites
 
-A browsing task may use your signed-in browser profile. Hearthscale handles that access through the app's [permissions](/docs/app/settings/permissions). A website that needs a login or a human check can hand the tab back to you.
+The agent browses as you: it uses the sign-ins of the browser tabs in Hearthscale's right panel. The agent never types a password and never solves a check for you. When a page asks you to sign in, or looks like a check only a person can pass, the agent shows you the tab with a request, "The page needs you to sign in" or "The page needs a human". Sign in or solve the check in the tab yourself, then press **Done**, and the agent continues. **Cancel** stops that step.
 
-Complete sign-in yourself, then tell the agent when it can continue. Read any approval card for an action that changes something or sends data to a site.
+Read any request for an action that changes something or sends data to a site.
 
 ## If browsing is unavailable
 
-Check that the Browser plugin is installed and enabled in **Settings**. A browsing task needs a Hearthscale window: a conversation started while every window is closed waits until one opens and shows it.
+Check that the Browser plugin is installed and enabled under **Settings → Plugins**, and that it is attached to the app you use. A browsing task needs a Hearthscale window: a conversation started while every window is closed waits until one opens and shows it.

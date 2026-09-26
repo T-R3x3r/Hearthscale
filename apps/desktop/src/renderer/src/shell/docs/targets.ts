@@ -31,7 +31,7 @@ function targetOf(table: Record<string, DocsEntry>, name: string, row?: string):
 }
 
 /** The page a settings page documents, and the anchor of one of its rows. */
-export function docsTarget(page: string, row?: string): DocsTarget {
+function docsTarget(page: string, row?: string): DocsTarget {
   return targetOf(PAGES, page, row);
 }
 

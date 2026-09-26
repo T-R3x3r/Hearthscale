@@ -1,13 +1,7 @@
-import {
-  createDatabase,
-  createPool,
-  migrateToLatest,
-  type Database,
-  type DbPool,
-} from '@hearthscale/db';
+import { createDatabase, createPool, migrateToLatest, type Database } from '@hearthscale/db';
 import { config } from '../config.js';
 
-let cached: { db: Database; pool: DbPool } | null = null;
+let cached: Database | null = null;
 let migrated: Promise<void> | null = null;
 
 /**
@@ -19,11 +13,8 @@ let migrated: Promise<void> | null = null;
  */
 export function getDb(): Database | null {
   if (!config.databaseUrl) return null;
-  if (!cached) {
-    const pool = createPool({ connectionString: config.databaseUrl });
-    cached = { db: createDatabase(pool), pool };
-  }
-  return cached.db;
+  cached ??= createDatabase(createPool({ connectionString: config.databaseUrl }));
+  return cached;
 }
 
 /**
@@ -35,13 +26,4 @@ export function runMigrations(): Promise<void> {
   if (!db) return Promise.resolve();
   migrated ??= migrateToLatest(db);
   return migrated;
-}
-
-/** Release the pool — used by graceful shutdown and by tests. */
-export async function closeDb(): Promise<void> {
-  if (!cached) return;
-  const { pool } = cached;
-  cached = null;
-  migrated = null;
-  await pool.end();
 }

@@ -138,7 +138,7 @@ function readFolder(
 }
 
 /** Every root, read fresh from disk, in the order the top `meta.json` sets. */
-export function readDocs(): DocsRoot[] {
+function readDocs(): DocsRoot[] {
   const datesFile = join(ROOT, 'last-updated.json');
   if (!existsSync(datesFile))
     throw new Error('docs: last-updated.json is missing; run scripts/docs-dates.mjs');

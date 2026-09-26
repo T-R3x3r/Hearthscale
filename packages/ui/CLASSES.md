@@ -24,7 +24,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | Class                                                                                      | Marks                                                                                                       |
 | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `hs-shell`                                                                                 | the theme root carrying the token set                                                                       |
-| `hs-shell-frame`                                                                           | the desktop window's frame; its `data-*` carry the frame's states                                           |
+| `hs-shell-frame`                                                                           | a window's frame; its `data-*` carry the desktop frame's states                                             |
 | `hs-side`                                                                                  | the sidebar column                                                                                          |
 | `hs-plugrow`                                                                               | one app row in the sidebar                                                                                  |
 | `hs-projrow`                                                                               | a project row in the sidebar                                                                                |
@@ -67,13 +67,26 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-confirm-notes`                                                                         | the scrolling text under a dialog's body: a release's notes                                                 |
 | `hs-confirm-cancel`, `hs-confirm-action`                                                   | its two buttons: the way out, and the action it asks for                                                    |
 | `hs-sheet-shell`                                                                           | a small text sheet over the shell                                                                           |
-| `hs-walk`                                                                                  | the backdrop of a walkthrough over the shell                                                                |
+| `hs-walk`                                                                                  | a walkthrough; `data-host` is `dialog` (a plate over the shell, on a veil) or `window` (the whole window)   |
 | `hs-walk-card`, `hs-walk-close`                                                            | its card; the close mark at the card's top right                                                            |
 | `hs-walk-image`                                                                            | the picture band across the top of a card                                                                   |
+| `hs-walk-main`                                                                             | the region under the picture that holds the words, the rows and the live content; `data-image` under one    |
 | `hs-walk-title`, `hs-walk-sub`                                                             | a card's title and the line under it                                                                        |
-| `hs-walk-rows`, `hs-walk-row`                                                              | a card's hairline-separated list, and one row of it                                                         |
+| `hs-walk-rows`, `hs-walk-row`                                                              | a card's list (`data-layout` is `list`, `open` or `grid`), and one row of it                                |
+| `hs-walk-row-mark`, `hs-walk-row-text`, `hs-walk-row-title`, `hs-walk-row-sub`             | a row's mark, its words, its title and the line under the title                                             |
 | `hs-walk-body`                                                                             | the bordered plate a card's live content sits in                                                            |
 | `hs-walk-foot`, `hs-walk-dots`, `hs-walk-dot`                                              | the foot, the page dots, one dot; `data-sel` marks the card shown                                           |
+| `hs-walk-foot-start`, `hs-walk-next-off`                                                   | Back and a second way off the card; the forward press on a card the reader cannot move past                 |
+| `hs-onboarding-body`, `hs-onboarding-prose`                                                | the live part of a first-run card; a line of words in it                                                    |
+| `hs-onboarding-row`                                                                        | a glass row that starts an act (`data-press`) or says it is done (`data-ticked`)                            |
+| `hs-onboarding-row-mark`, `hs-onboarding-row-label`, `hs-onboarding-row-done`              | the row's mark, its words, and the check and word of a done act                                             |
+| `hs-onboarding-fine`, `hs-onboarding-problem`, `hs-onboarding-retry`                       | a quiet line under a press; a failure; the press that tries again                                           |
+| `hs-onboarding-link`                                                                       | a link in a card's words, in the words' own colour                                                          |
+| `hs-titlebar`                                                                              | the title bar; `data-overlay` where the system's caption buttons take its right end                         |
+| `hs-caption-glyph`                                                                         | a caption glyph under the system's own caption button; `data-hovered` while that button is hovered          |
+| `hs-app-state`                                                                             | an app's state on the card that enables it; `data-tone` is `ok`, `mut`, `warn` or `bad`                     |
+| `hs-submenu-chevron`                                                                       | the chevron of a menu row that opens a flyout                                                               |
+| `hs-browser-step-off`                                                                      | the panel browser's Back or Forward with no page to go to                                                   |
 | `hs-tip`, `hs-tipwrap`                                                                     | a tooltip and the element that anchors one                                                                  |
 | `hs-tog`                                                                                   | a toggle switch                                                                                             |
 | `hs-in`, `hs-ta`, `hs-ph-icon`                                                             | a text input, a textarea, a placeholder with a leading icon                                                 |
@@ -159,6 +172,7 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-user-blocks`, `hs-user-queued`                                                                   | the comments and terminal lines a prompt carried; the words under a message that waits (`data-queued` on its turn)    |
 | `hs-shine`                                                                                           | a live label's shine                                                                                                  |
 | `hs-unknown-part`                                                                                    | a transcript part no registered view claims                                                                           |
+| `hs-unknown-part-head`, `hs-unknown-part-context`, `hs-unknown-part-data`                            | its disclosure line; the text it fed the model; its raw data                                                          |
 
 | Primitive                                                                             | Marks                                                                                                                      |
 | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -177,8 +191,13 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 
 ## Documentation
 
-| Class | Marks |
-| ----- | ----- |
+| Class                                                     | Marks                                                                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `hs-docs-root`, `hs-docs-root-title`, `hs-docs-root-mark` | the documentation root on screen, which opens a menu of the others; its name; a root's mark in that menu |
+| `hs-docs-folder-chevron`, `hs-docs-folder-pages`          | a folder's chevron in the navigation (`data-open`); its pages, on a line beneath it                      |
+| `hs-docs-ask`                                             | the toolbar's press that asks an app about the page                                                      |
+| `hs-docs-page-foot`                                       | under a page, over its pager: the date it was last changed                                               |
+| `hs-docs-unreachable`                                     | a page or the whole documentation that could not be read, and its retry                                  |
 
 ## Diff
 
@@ -187,6 +206,9 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-diff`                                    | the diff view, carrying the mono face its rows are set in                               |
 | `hs-diff-bar`                                | its bar: the counts, collapse-all, and a raw patch's reason                             |
 | `hs-diff-act`                                | a control on that bar                                                                   |
+| `hs-diff-reason`, `hs-diff-picked`           | a raw patch's reason on the bar; the number of lines selected                           |
+| `hs-diff-counts`                             | the added and deleted counts, each a `hs-diff-count`                                    |
+| `hs-diff-chevron`, `hs-diff-status`          | a file header's chevron; its state: added, deleted or renamed                           |
 | `hs-diff-file`, `hs-diff-path`               | one file's header, sticky over that file's rows; the path on it                         |
 | `hs-diff-row`                                | one unified row; `data-kind` is `add`, `del` or `ctx`, and `data-sel` marks it selected |
 | `hs-diff-no`, `hs-diff-sign`, `hs-diff-text` | a row's two line-number gutters, its marker column, its text                            |
@@ -207,6 +229,8 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 | `hs-icon-button`                                                                                                    | a mark-only button; `data-size` is `sm`, `md` or `lg`                                                                                     |
 | `hs-card`                                                                                                           | a grouped surface; `data-variant` is `solid`, `glass` or `gate` (opaque), `data-tone` `warn` or `info` for one that asks                  |
 | `hs-label`                                                                                                          | a caption in the interface font                                                                                                           |
+| `hs-lockup-box`, `hs-lockup-mark`, `hs-lockup-word`                                                                 | the lockup's 38px box, the mark on its floor, the wordmark beside it                                                                      |
+| `hs-model-avatar-initial`                                                                                           | a publisher's first letter where it has no picture                                                                                        |
 | `hs-mono`                                                                                                           | machine text inside a sentence or a row                                                                                                   |
 | `hs-page-title`, `hs-page-lead`                                                                                     | a page's heading (`data-hero` centres and enlarges it) and the line under it                                                              |
 | `hs-fact-row`, `hs-fact-label`, `hs-fact-value`                                                                     | a row of an information table, its label and its wrapping value                                                                           |
@@ -216,6 +240,8 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 | `hs-grant-group-bypass`                                                                                             | the warning mark on the head of an app at Bypass all permissions                                                                          |
 | `hs-segmented`, `hs-segmented-option`                                                                               | a choice of a few options, all in sight, and one option; `aria-checked` marks the chosen one                                              |
 | `hs-settings-crumb-link`                                                                                            | a parent in the settings trail, a press that opens its page                                                                               |
+| `hs-settings-crumb`                                                                                                 | a place in a trail; `data-parent` on a parent that does not open its page                                                                 |
+| `hs-market-install-note`                                                                                            | why an install cannot start, or why it failed; `data-tone` is `warn` or `bad`                                                             |
 | `hs-row-mark`                                                                                                       | the mark before a row's label                                                                                                             |
 | `hs-nav-rail-press`                                                                                                 | a press of the collapsed settings nav, a mark whose name floats beside it; `data-sel` on the page on screen                               |
 | `hs-fact-lines`                                                                                                     | a fact whose value is a list, one line per item                                                                                           |
@@ -226,6 +252,29 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 | `hs-code-copy`, `hs-code-pre`                                                                                       | a code block's copy control and its text                                                                                                  |
 | `hs-modal-head`, `hs-modal-title`                                                                                   | a dialog's header and its title                                                                                                           |
 | `hs-field-label`, `hs-field-input`, `hs-field-note`, `hs-field-hint`                                                | a text field's label, input, the note beside the label, the line under the input                                                          |
+
+## Server dashboard and installer
+
+The Server dashboard and the installer window wear the shell frame
+(`hs-shell-frame`, `hs-frame-*`, `hs-titlebar*`, `hs-side`, `hs-window*`)
+and add these:
+
+| Class                                                                                     | Marks                                                                                     |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `hs-caption-button`                                                                       | a caption button a window with no system caption draws; `data-danger` on the close button |
+| `hs-server-nav`, `hs-server-nav-pages`, `hs-server-nav-footer`                            | the dashboard's navigation column, its page list, its power action                        |
+| `hs-server-waiting`                                                                       | the words a dashboard page shows while the Server is not running or not reached           |
+| `hs-server-pending`                                                                       | a row's title with a pulse, while the account link waits on the browser                   |
+| `hs-server-help`                                                                          | the endpoint id's help in a dialog                                                        |
+| `hs-installer-run`, `hs-installer-rows`                                                   | a run's card body, the bar over the list, and the list                                    |
+| `hs-installer-bar`, `hs-installer-fill`                                                   | the run's glass bar and its gold fill                                                     |
+| `hs-installer-stage`                                                                      | one stage of a run; `data-state` is `done`, `current`, `pending` or `failed`              |
+| `hs-installer-slot`, `hs-installer-dot`                                                   | a mark's slot at the start of a row; the dot of the current or a waiting stage            |
+| `hs-installer-label`, `hs-installer-detail`                                               | a row's words, and the quiet detail at its end                                            |
+| `hs-installer-stopped`, `hs-installer-stopped-text`                                       | a stopped run's sentence and its Retry; the sentence                                      |
+| `hs-installer-folder`                                                                     | the install folder, a glass press that opens the folder dialog                            |
+| `hs-installer-offer`, `hs-installer-specs`, `hs-installer-spec`, `hs-installer-spec-mark` | the set-up's offer, the machine's facts, one fact, its mark                               |
+| `hs-installer-picks`, `hs-installer-pick`, `hs-installer-tick`                            | the receipt's rows, one row (`data-ticked`, `data-fixed`), its tick box                   |
 
 ## Rules
 

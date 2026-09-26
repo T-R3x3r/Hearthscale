@@ -224,6 +224,12 @@ async function start(): Promise<void> {
   const bundledThemes = join(RESOURCES, 'themes');
   process.env.HEARTHSCALE_BUNDLED_THEMES_DIR = bundledThemes;
   process.env.HEARTHSCALE_BUNDLED_FONTS_DIR = join(RESOURCES, 'fonts');
+  // The site Help reads the documentation from: in a development build the
+  // one `HEARTHSCALE_DOCS_ORIGIN` names, such as a local build of the site,
+  // so Help can be checked before a deploy; in a packaged build always the
+  // published one.
+  process.env.HEARTHSCALE_DOCS_ORIGIN =
+    (!app.isPackaged && process.env.HEARTHSCALE_DOCS_ORIGIN) || 'https://hearthscale.com';
 
   // The window paints its background before the renderer resolves the
   // palette; matching it here is what keeps the first frame from flashing

@@ -268,6 +268,7 @@ export {
   MDivider,
   MSection,
   Tip,
+  useFloatingTips,
   anchorFrom,
   type MenuAnchor,
 } from './ShellMenu.js';

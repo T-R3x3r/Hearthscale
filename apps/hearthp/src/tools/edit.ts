@@ -5,7 +5,7 @@
  * nearest to what was looked for.
  */
 import { readFile } from 'node:fs/promises';
-import { resolveForBody, resolveIn, writeRefusal } from '../session/roots.ts';
+import { nothingAt, resolveForBody, resolveIn, writeRefusal } from '../session/roots.ts';
 import {
   applyEdits,
   detectLineEnding,
@@ -95,12 +95,16 @@ export const editTool: CoreTool = {
   outbound: false,
   target: (args, roots) => resolveIn(roots, stringArg(args, 'root'), stringArg(args, 'path')),
   async body(args, run) {
-    const resolved = resolveForBody(run.roots, stringArg(args, 'root'), stringArg(args, 'path'));
+    const asked = stringArg(args, 'path');
+    const resolved = resolveForBody(run.roots, stringArg(args, 'root'), asked);
     const refusal = writeRefusal(resolved.root);
     if (refusal) throw new Error(refusal);
     const target = resolved.path;
     const edits = checkEdits(args.edits);
-    const { bom, text: original } = stripBom(await readFile(target, 'utf8'));
+    const held = await readFile(target, 'utf8').catch((e: NodeJS.ErrnoException) => {
+      throw e.code === 'ENOENT' ? nothingAt(resolved, asked) : e;
+    });
+    const { bom, text: original } = stripBom(held);
     const ending = detectLineEnding(original);
     const before = normalizeToLF(original);
     let after: string;
@@ -123,7 +127,7 @@ export const editTool: CoreTool = {
 
 /** The lines that differ between two versions, with context and the new
  *  numbering: the first and last changed line bound the region. */
-export function changedRegion(before: string[], after: string[]): string {
+function changedRegion(before: string[], after: string[]): string {
   let head = 0;
   while (head < before.length && head < after.length && before[head] === after[head]) head++;
   let tailBefore = before.length - 1;

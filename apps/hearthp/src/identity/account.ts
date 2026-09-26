@@ -276,7 +276,7 @@ function privateKeyOf(secret: string) {
 
 /** The public half in lowercase hex, which is the endpoint id iroh prints
  *  and the api verifies signatures against. */
-export function endpointIdOf(secret: string): string {
+function endpointIdOf(secret: string): string {
   const jwk = createPublicKey(privateKeyOf(secret)).export({ format: 'jwk' });
   return Buffer.from(jwk.x as string, 'base64url').toString('hex');
 }

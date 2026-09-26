@@ -14,7 +14,7 @@ For completion in your editor, point `$schema` at `https://hearthscale.com/app.s
 | `id`          | yes      | Lowercase letters, digits and dashes, no underscore. Never changes; equals the folder name. |
 | `name`        | yes      | The name people see.                                                                        |
 | `version`     | yes      | Your version string, such as `1.2.0`. A release tag must match it exactly.                  |
-| `api`         | yes      | The platform API major the app targets: `2`.                                                |
+| `api`         | yes      | The app API major the app targets: `3`. A manifest for an earlier major is refused.         |
 | `description` | yes      | One or two sentences about the app.                                                         |
 | `icon`        | listing  | `icon.svg`, `icon.png` or a file under `assets/`.                                           |
 | `license`     | listing  | The licence the app is released under, such as `MIT`.                                       |
@@ -51,27 +51,27 @@ See [Environments](/docs/developers/apps/environment).
 
 Each agent block:
 
-| Field        | Value                                                                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`       | The agent's name.                                                                                                                                |
-| `model`      | What it needs of a model: `kind`, `tools`, `vision`, `recommend`, `sampling`, `reasoning`. See [Compose the agent](/docs/developers/apps/agent). |
-| `prompt`     | Files under `prompt/`, in order, that make its instructions.                                                                                     |
-| `compaction` | `{ focus }`: what a summary of a long conversation must keep.                                                                                    |
-| `skills`     | Folders of skills it reads, such as `["skills"]`.                                                                                                |
-| `tools`      | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name.                                  |
-| `roots`      | The well-known folders it works in: `home`, `workspace`, `memory`. See [Roots](/docs/developers/apps/roots).                                     |
-| `budget`     | `{ tokens?, rounds? }`: the most a turn may spend.                                                                                               |
-| `projects`   | `true` to let people file the default agent's conversations into projects.                                                                       |
+| Field        | Value                                                                                                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | The agent's name.                                                                                                                                                          |
+| `model`      | What it needs of a model: `kind`, `tools`, `vision`, `recommend`, `sampling`, `reasoning`. See [Compose the agent](/docs/developers/apps/agent).                           |
+| `prompt`     | Files under `prompt/`, in order, that make its instructions.                                                                                                               |
+| `compaction` | `{ focus }`: what a summary of a long conversation must keep.                                                                                                              |
+| `skills`     | Folders of skills it reads, such as `["skills"]`.                                                                                                                          |
+| `tools`      | The tools it gets: core tools by name, and the app's own tools by name. An agent gets no tool it does not name.                                                            |
+| `roots`      | The well-known folders it works in: `home`, `workspace`, `memory`. Naming `memory` also gives it the `memory` tool in a project. See [Roots](/docs/developers/apps/roots). |
+| `budget`     | `{ tokens?, rounds? }`: the most a turn may spend.                                                                                                                         |
+| `projects`   | `true` to let people file the default agent's conversations into projects.                                                                                                 |
 
-## Models the app runs jobs on
+## Models the app runs itself
 
-`models` declares the kinds of model the app itself uses outside a conversation, such as an image or an embedding model:
+`models` declares the kinds of model the app itself uses outside its agent's conversations: `chat` for the completions its backend asks for, and `image`, `music`, `speech`, `transcription` or `embedding` for jobs:
 
 ```json
 "models": { "image": { "required": true, "recommend": ["stable-diffusion-3.5-medium"] } }
 ```
 
-A required kind with no card on the computer leaves the app unavailable with the reason. See [Run models](/docs/developers/apps/models).
+`required: true` says the app does not work without a model of that kind; the enable card and the Marketplace say it needs one. Each declared kind gets a model picker in the window's header and a row on the app's settings page. See [Run models](/docs/developers/apps/models).
 
 ## Tools
 
@@ -94,7 +94,7 @@ See [Build useful tools](/docs/developers/apps/tools).
 
 ## What the app offers other apps
 
-`capabilities` names what other apps' agents find on the [capability bus](/docs/developers/apps/capabilities):
+`capabilities` names what other apps' agents find on the [capability bus](/docs/developers/apps/capabilities). A plugin's offered tools reach only the apps it is attached to; an app with a main view offers its tools to every app.
 
 | Field    | Value                                                                                                         |
 | -------- | ------------------------------------------------------------------------------------------------------------- |
@@ -106,19 +106,23 @@ See [Build useful tools](/docs/developers/apps/tools).
 
 `contributes` declares every surface the app adds. Code binds an implementation to a declared id; it cannot add surfaces at runtime.
 
-| Field        | Value                                                                                                                                                                          |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `main`       | `{ kind, title }`. `chat`: Hearthscale draws the conversation. `own`: your `ui.js` draws the view. `markdown`: your backend answers Markdown. Absent, the package is a plugin. |
-| `panels`     | `[{ id, title, icon?, instances? }]`. `instances: "many"` opens one tab per key.                                                                                               |
-| `corePanels` | Built-in panels the app shows: `files`, `diff`, `terminal`, `browser`.                                                                                                         |
-| `asks`       | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the person.                                                                                                    |
-| `formats`    | `[{ id, extensions }]`: file formats the app reads for every app's `read` tool, through `ctx.readers`.                                                                         |
+| Field        | Value                                                                                                                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `main`       | `{ kind, title }`. `chat`: Hearthscale draws the conversation. `own`: your `ui.js` draws the view. Absent, the package is a plugin.                                                                                            |
+| `panels`     | `[{ id, title, icon?, instances? }]`. `icon` is a picture from the package, `icon.svg`, `icon.png` or a file under `assets/`, shown beside the title; absent, the app's icon shows. `instances: "many"` opens one tab per key. |
+| `corePanels` | The built-in panels the app's window offers: `files`, `diff`, `terminal`, `browser`. The window offers only the ones named; absent, none.                                                                                      |
+| `asks`       | `[{ kind, title }]`: the kinds of question `ctx.ask` may put to the person.                                                                                                                                                    |
+| `formats`    | `[{ id, extensions }]`: file formats the app reads for every app's `read` tool, through `ctx.readers`.                                                                                                                         |
 
-See [Build a page](/docs/developers/apps/ui).
+The right panel's launcher lists the app's own panels, the core panels it names, and under **From other apps** the panels of the plugins attached to it. See [Build a page](/docs/developers/apps/ui).
+
+## Plugins
+
+A package with no `contributes.main` is a plugin: it has no window of its own, and it shows under **Plugins** in Settings. An enabled plugin is attached to every enabled app with an agent until the person switches it off on that app's settings page. An attached app's agent gets the tools the plugin offers, and the app's window gets the plugin's panels; one switch changes both. A call from an app the plugin is not attached to is refused, in words the agent can pass on. See [Build a plugin](/docs/developers/extensions/plugins).
 
 ## What the backend calls
 
-`uses` lists the namespaces the backend calls; a namespace not listed is absent from `ctx`. The values are `sessions`, `sessions.spawn`, `sessions.create`, `secrets`, `notifications`, `readers`, `roots`, `exec`, `catalogue`, `oauth` and `surface`. See [permissions](/docs/developers/apps/permissions).
+`uses` lists the namespaces the backend calls; a namespace not listed is absent from `ctx`. The values are `sessions`, `sessions.create`, `secrets`, `notifications`, `readers`, `roots`, `exec`, `catalogue`, `oauth` and `surface`. See [permissions](/docs/developers/apps/permissions).
 
 ## Other packages
 

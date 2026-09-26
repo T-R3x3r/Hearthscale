@@ -498,13 +498,13 @@ export function ModelPreview({
           phase={phase ?? status}
           elapsed={elapsed}
           progress={progress}
-          detail={`${model.engine} · ${(model.sizeBytes / 1024 ** 3).toFixed(1)} GB of model assets${model.state === 'loading' ? ' · Loading into memory' : model.state === 'resident' ? ' · Model resident' : ''}. ${progress === null ? 'The runtime has not reported a measurable percentage yet.' : 'Progress reported by the runtime.'}`}
+          detail={`${model.engine}, ${(model.sizeBytes / 1024 ** 3).toFixed(1)} GB of model assets${model.state === 'loading' ? ', loading into memory' : model.state === 'resident' ? ', resident in memory' : ''}. ${progress === null ? 'The runtime has not reported a measurable percentage yet.' : 'Progress reported by the runtime.'}`}
         />
       )}
       {startedAt !== null && (
         <details className="hs-server-log-disclosure" open={pending}>
           <summary>
-            Technical details · {elapsed}s · request {requestId.current.slice(0, 8)}
+            Technical details ({elapsed}s, request {requestId.current.slice(0, 8)})
           </summary>
           <ServerLog entries={logs} />
           {logFailure && <p className="hs-model-error">{logFailure}</p>}
@@ -548,7 +548,7 @@ export function ModelPreview({
               <InfoRow
                 key={result.index}
                 title={result.text}
-                sub={`Rank ${index + 1} · Document ${result.index + 1}`}
+                sub={`Rank ${index + 1}, document ${result.index + 1}`}
                 value={result.score.toFixed(4)}
               />
             ))}

@@ -32,7 +32,7 @@ You can revisit them from **Settings → General → Show onboarding**.
 
 ### Choose a model
 
-Open Ash and use the model picker above the conversation. If no model is available, open **Settings → Providers** and follow [Choose a model](/docs/app/extend/models).
+Open Ash and use the model picker at the top of the conversation. If no model is available, open **Settings → Providers** and follow [Choose a model](/docs/app/extend/models).
 :::
 ::::
 
@@ -42,6 +42,6 @@ You can use local models without signing in to Hearthscale. An account helps you
 
 ## Keep Hearthscale up to date
 
-Open **Settings → General → Updates** and choose **Check now**. When an update is available, download it, then choose **Restart** when you are ready. Read the restart confirmation if conversations are still running.
+Hearthscale downloads new versions in the background and installs them when you quit, or at once when you choose **Restart**. [Updates](/docs/app/settings#updates) explains each step.
 
 Continue with [your first conversation](/docs/app/start/first-conversation).

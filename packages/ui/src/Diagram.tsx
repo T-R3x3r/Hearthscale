@@ -83,7 +83,6 @@ export function Diagram({ source }: DiagramProps) {
     <div
       ref={host}
       className="hs-diagram mb-3.5 overflow-x-auto rounded-(--r-row) border px-3.5 py-3"
-      style={{ borderColor: 'var(--line)', background: 'var(--card)' }}
       dangerouslySetInnerHTML={svg === null ? undefined : { __html: svg }}
     />
   );

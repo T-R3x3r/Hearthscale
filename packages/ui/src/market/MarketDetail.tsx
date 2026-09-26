@@ -47,7 +47,10 @@ export function MarketDetail({
   onExternal?: ((href: string) => void) | undefined;
 } & MarketLinking) {
   const linking = (hrefOf ? { hrefOf } : { onOpen }) as MarketLinking;
-  const asks = 'facts' in entry ? factLines(entry) : null;
+  const asks =
+    'facts' in entry
+      ? factLines(entry, (id) => entries.find((e) => e.id === id)?.name ?? id)
+      : null;
   const dated = 'publishedAt' in entry;
   // The banner's colours are the picture's own; a picture without colour
   // gets a grey wash at its own lightness.

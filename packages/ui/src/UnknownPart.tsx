@@ -22,51 +22,14 @@ export function UnknownPart({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div
-      className="hs-unknown-part"
-      style={{
-        margin: '6px 0',
-        padding: '8px 12px',
-        borderRadius: 'var(--r-row)',
-        border: 'var(--bw) solid var(--tipline, rgba(128,128,128,0.25))',
-        fontSize: 'var(--fs-sm)',
-      }}
-    >
-      <div
-        onClick={() => setOpen((v) => !v)}
-        style={{ cursor: 'pointer', color: 'var(--mut, #888)', userSelect: 'none' }}
-      >
+    <div className="hs-unknown-part">
+      <div className="hs-unknown-part-head" onClick={() => setOpen((v) => !v)}>
         {open ? '▾' : '▸'} {kind}
         {app ? ` — from ${app}` : ''}
         {context !== undefined ? ', with context for the model' : ''}
       </div>
-      {context !== undefined && (
-        <pre
-          style={{
-            margin: '6px 0 0',
-            whiteSpace: 'pre-wrap',
-            fontFamily: 'var(--font-mono, monospace)',
-            fontSize: 'var(--fs-mono)',
-            color: 'var(--text, inherit)',
-          }}
-        >
-          {context}
-        </pre>
-      )}
-      {open && (
-        <pre
-          style={{
-            margin: '6px 0 0',
-            whiteSpace: 'pre-wrap',
-            wordBreak: 'break-all',
-            fontFamily: 'var(--font-mono, monospace)',
-            fontSize: 'var(--fs-mono)',
-            color: 'var(--mut, #888)',
-          }}
-        >
-          {JSON.stringify(data, null, 2)}
-        </pre>
-      )}
+      {context !== undefined && <pre className="hs-unknown-part-context">{context}</pre>}
+      {open && <pre className="hs-unknown-part-data">{JSON.stringify(data, null, 2)}</pre>}
     </div>
   );
 }

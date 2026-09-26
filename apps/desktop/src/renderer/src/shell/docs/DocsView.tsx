@@ -139,7 +139,7 @@ export function DocsView(props: {
     ) : body?.slug !== page.slug ? null : (
       <>
         <DocsMarkdown source={body.text} onNavigate={navigate} onExternal={navigate} />
-        <div style={{ marginTop: 32, paddingTop: 16, borderTop: 'var(--bw) solid var(--tipline)' }}>
+        <div className="hs-docs-page-foot">
           <DocsUpdated date={page.lastModified} />
         </div>
         <DocsPager {...(previous && { previous })} {...(next && { next })} onNavigate={navigate} />
@@ -171,7 +171,7 @@ export function DocsView(props: {
             <span className="hs-breadcrumb-separator">/</span>
             <span
               className="hs-settings-crumb"
-              style={{ color: i === trail.length - 1 ? 'var(--text)' : 'var(--mut)' }}
+              data-parent={i === trail.length - 1 ? undefined : 'true'}
             >
               {crumb}
             </span>
@@ -179,17 +179,7 @@ export function DocsView(props: {
         ))}
         {page && props.askIn.length > 0 && (
           <span
-            className="hs-glassbtn hs-hovink hs-inktext"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              height: 26,
-              margin: '0 8px 0 auto',
-              padding: '0 10px',
-              fontSize: 'var(--fs-sm)',
-              cursor: 'pointer',
-            }}
+            className="hs-glassbtn hs-hovink hs-inktext hs-docs-ask"
             onClick={(e: ReactMouseEvent<HTMLElement>) => {
               if (props.askIn.length === 1) ask(props.askIn[0]!.id);
               else setAskMenu(anchorFrom('ask', e));
@@ -224,7 +214,7 @@ export function DocsView(props: {
 /** What stands in for a page the site did not hand over. */
 function Unreachable({ what, onRetry }: { what: string; onRetry: () => void }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 12 }}>
+    <div className="hs-docs-unreachable">
       <span className="hs-search-summary">
         {what} could not be read from {DOCS_ORIGIN}. Check the connection and try again.
       </span>

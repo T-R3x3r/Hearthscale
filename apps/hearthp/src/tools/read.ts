@@ -8,7 +8,7 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
 import { isInside, isInsideAny } from './paths.ts';
-import { resolveForBody, resolveIn } from '../session/roots.ts';
+import { nothingAt, resolveForBody, resolveIn } from '../session/roots.ts';
 import { numberArg, outputCap, stringArg, text, type CoreTool } from './types.ts';
 
 /** A single line longer than this is cut inside the line. */
@@ -135,13 +135,12 @@ export const readTool: CoreTool = {
       if (!held) throw new Error(`this session holds no attachment with the asset id ${id}`);
       return text(await readBytes(held.bytes, held.name ?? id, args, cap));
     }
-    const resolved = resolveForBody(
-      run.roots,
-      stringArg(args, 'root'),
-      stringArg(args, 'path', false),
-    );
+    const asked = stringArg(args, 'path', false);
+    const resolved = resolveForBody(run.roots, stringArg(args, 'root'), asked);
     const target = resolved.path;
-    const info = await stat(target);
+    const info = await stat(target).catch((e: NodeJS.ErrnoException) => {
+      throw e.code === 'ENOENT' ? nothingAt(resolved, asked) : e;
+    });
     if (info.isDirectory()) {
       // A protected folder the ladder let through lists its own entries;
       // protected folders beneath any other stay hidden.

@@ -61,7 +61,7 @@ export function askTitle(ask: Ask, appName: string): string {
     case 'root':
       return facts.purpose
         ? `Choose a ${facts.shape ?? 'folder'} for ${appName}?`
-        : `Open a folder outside ${appName}’s reach?`;
+        : `Open a ${facts.shape ?? 'folder'} outside ${appName}’s reach?`;
     case 'terminal':
       return 'Use your own shell?';
     case 'sandbox.violation':
@@ -70,8 +70,6 @@ export function askTitle(ask: Ask, appName: string): string {
       return `New tools from ${facts.connector ?? 'a connector'}`;
     case 'connector.login':
       return `Sign in to ${facts.connector ?? 'a connector'}?`;
-    case 'sessions.spawn':
-      return 'Start a helper?';
     case 'app.dev':
       return 'Link an app in development?';
     case 'tool': {
@@ -142,8 +140,6 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
           back.
         </>
       );
-    case 'sessions.spawn':
-      return <>{appName} wants to hand part of this conversation to a helper.</>;
     case 'app.dev':
       return (
         <>

@@ -74,7 +74,7 @@ interface Held {
 }
 
 /** What changed under an app's folder. */
-export type AppChange = 'update' | 'prompt' | 'review' | 'disabled' | 'removed';
+type AppChange = 'update' | 'prompt' | 'review' | 'disabled' | 'removed';
 
 export interface CatalogueOptions {
   appsDir: string;

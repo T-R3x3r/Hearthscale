@@ -105,6 +105,6 @@ Archiving leaves installed copies working.
 
 ## Installation and updates {#install}
 
-A person sees the requested access in the Marketplace before installing. An app is enabled at install; one whose required model kind has no card on the computer is installed and shown as unavailable with the reason. A listing's `recommends` are offered at install, one switch each, and a recommended connector is attached to the new app.
+A person sees the requested access in the Marketplace before installing. An app is enabled at install. A listing's `recommends` are offered at install, one switch each, and a recommended connector is attached to the new app.
 
 Installed copies update when the Marketplace lists a new version: a turn the app is running stops, and the app restarts on the new version. An update that asks for more access stops the app until the person accepts the change. Themes update without asking.

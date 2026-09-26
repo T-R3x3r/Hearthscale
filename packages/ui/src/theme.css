@@ -293,6 +293,9 @@
     /* The mark's two gradient stops, which a colourway recolours. */
     --mark-hi: #ffd074;
     --mark-lo: #ff9d2e;
+    /* The plate of a drawn caption's close button under the pointer: the
+       system's red, the same in both schemes. */
+    --capt-close: #c42b1c;
     /* Depth: the shadow a surface casts at each height, the inset ring, and
        the lift a hovered control takes. `--shadow-raise` is a whole box-shadow
        value, so a rule that already casts one cannot read it as a layer. */
@@ -306,6 +309,8 @@
     /* What lies under a picture shown over the window: dark in every
        scheme, so the picture reads as it is. */
     --scrim: rgba(0, 0, 0, 0.78);
+    /* What lies under a walkthrough over the window: a blue-black veil. */
+    --scrim-walk: rgba(4, 9, 18, 0.45);
     /* What lies under a request floating over the window or files dragged
        over the chat: the window itself, thinned. */
     /* The plate under a model publisher's picture, which is drawn for a
@@ -354,9 +359,78 @@
     --fs-page: 26px;
     --fs-code: 22px;
     --fs-page-hero: 28px;
+    /* The wordmark beside the mark, and a walkthrough card's title, which
+       is larger than any other text: the plate is drawn around it. */
+    --fs-wordmark: 16.5px;
+    --fs-walk-title: 40px;
     --fw-med: 500;
     --fw-semi: 600;
     --fw-strong: 620;
+    /* The documentation's type and corners, shared with the site's
+       documentation: prose, an aside or a card, a table or a note, a tab,
+       code and its title bar; the corner of a block, a picture, a control
+       and inline code; and the hue of an information callout. */
+    --fs-docs: 15.5px;
+    --fs-docs-aside: 14.5px;
+    --fs-docs-note: 14px;
+    --fs-docs-tab: 13.5px;
+    --fs-docs-code: 13px;
+    --fs-docs-code-title: 12.5px;
+    --r-docs-block: 12px;
+    --r-docs-picture: 10px;
+    --r-docs-control: 8px;
+    --r-docs-code: 6px;
+    --docs-callout-info: #3b82f6;
+    /* The Marketplace's display type, shared with the site's store: the
+       front's title and lead, a tile's name and the first tile's, an
+       entry's name on its banner and on a narrow page, its line, a value in
+       its strip of facts, and the weight of its name. */
+    --fs-market-title: clamp(32px, 4.2vw, 64px);
+    --fs-market-lead: 20px;
+    --fs-market-tile: clamp(22px, 2.2vw, 30px);
+    --fs-market-tile-first: clamp(28px, 3vw, 40px);
+    --fs-market-name: 40px;
+    --fs-market-name-narrow: 32px;
+    --fs-market-line: 18px;
+    --fs-market-fact: 17px;
+    --fw-market-name: 700;
+    /* Set at run time on the element that reads them: the hue of a
+       Marketplace plate, and the four blobs of an entry's banner, each its
+       swatch's hue, lightness and chroma, its width and height, its offset
+       from the centre, its height on the banner and its strength. */
+    --hue: 0;
+    --b1-h: 0;
+    --b1-l: 0;
+    --b1-c: 0;
+    --b1-w: 0px;
+    --b1-t: 0px;
+    --b1-x: 0px;
+    --b1-y: 0%;
+    --b1-a: 0%;
+    --b2-h: 0;
+    --b2-l: 0;
+    --b2-c: 0;
+    --b2-w: 0px;
+    --b2-t: 0px;
+    --b2-x: 0px;
+    --b2-y: 0%;
+    --b2-a: 0%;
+    --b3-h: 0;
+    --b3-l: 0;
+    --b3-c: 0;
+    --b3-w: 0px;
+    --b3-t: 0px;
+    --b3-x: 0px;
+    --b3-y: 0%;
+    --b3-a: 0%;
+    --b4-h: 0;
+    --b4-l: 0;
+    --b4-c: 0;
+    --b4-w: 0px;
+    --b4-t: 0px;
+    --b4-x: 0px;
+    --b4-y: 0%;
+    --b4-a: 0%;
     background: var(--bg);
     color: var(--text);
     font-family: var(--font-app);
@@ -1394,6 +1468,22 @@
     border-radius: var(--r-ctl);
     cursor: pointer;
     user-select: none;
+  }
+  .hs-diff-reason {
+    color: var(--bad);
+  }
+  .hs-diff-picked,
+  .hs-diff-chevron,
+  .hs-diff-status {
+    color: var(--dim);
+  }
+  .hs-diff-status {
+    flex: none;
+  }
+  .hs-diff-counts {
+    display: flex;
+    gap: 6px;
+    flex: none;
   }
   .hs-diff-file {
     position: sticky;

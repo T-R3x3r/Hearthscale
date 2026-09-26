@@ -28,13 +28,17 @@ scratch-echo/
 }
 ```
 
-| Field                         | Value                                                                                     |
-| ----------------------------- | ----------------------------------------------------------------------------------------- |
-| `id`                          | Lowercase letters, digits and dashes.                                                     |
-| `entry`                       | A JavaScript file the platform runs on its own Node.                                      |
-| `endpoints`                   | The only hosts the server may reach. Absent, none.                                        |
-| `env`                         | The secrets the person supplies at install, one environment variable each, `["API_KEY"]`. |
-| `homepage`, `license`, `icon` | Listing details.                                                                          |
+| Field                 | Value                                                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                  | Lowercase letters, digits and dashes.                                                                                                                      |
+| `name`                | The name people see, in Settings and in the transcript.                                                                                                    |
+| `description`         | One or two sentences about the connector.                                                                                                                  |
+| `version`             | Your version string; a release tag must match it.                                                                                                          |
+| `entry`               | A JavaScript file the platform runs on its own Node.                                                                                                       |
+| `endpoints`           | The only hosts the server may reach. Absent, none.                                                                                                         |
+| `env`                 | The secrets the person supplies at install, one environment variable each, `["API_KEY"]`.                                                                  |
+| `icon`                | `icon.svg`, `icon.png` or a file under `assets/`, or `{ light, dark }` with one per colour scheme. Settings shows it beside the name; absent, a plug mark. |
+| `homepage`, `license` | Listing details.                                                                                                                                           |
 
 The entry requires only `@modelcontextprotocol/sdk` and Node's own modules; bundle anything else into it. The Marketplace scan refuses an entry that requires more.
 
@@ -63,7 +67,7 @@ The official [MCP server guide](https://modelcontextprotocol.io/docs/develop/bui
 
 ## Install it
 
-Open **Settings → Connectors** and, under the form at the foot of the list, choose the folder. Hearthscale copies it into its own connectors folder, asks for the values of any `env` names, keeps them in the keychain, and starts the entry. The connector appears with its tools; attach it to an app on the connector's page.
+Open **Settings → Connectors**. Under **Install a connector**, set **Connect to** to **A folder on this computer**, choose the folder, and give the value of a secret its `env` names, by the variable's name. Hearthscale copies the folder into its own connectors folder, keeps the secret in the keychain, and starts the entry. The connector appears under its `name`, with its icon and its tools; attach it to an app under **Apps** on the connector's page.
 
 :::figure{caption="The Install a connector section: a server address, or a folder on this computer."}
 ![Settings, Connectors: the Install a connector section with the kind Server address (http), an id field, an address field and an Install button.](/docs/images/dev-mcp-install.jpg)
@@ -73,13 +77,13 @@ Hearthscale never runs a command line from a form: a stdio connector is always a
 
 ## Connect an HTTP server
 
-Under the same form, enter the server's MCP endpoint, including its path, and an id you will recognise. If the server uses OAuth, choose **Sign in** on the connector's page and finish in the browser; the token stays in the keychain. A server that needs a registered client and offers no way to register one says so. Never put an access token in the address.
+Under the same form, set **Connect to** to **A server address**, and enter a **Name** and the server's MCP endpoint, including its path, as the **Address**. The name is what people see, and the connector's id is made from it. If the server uses OAuth, choose **Sign in** on the connector's page and finish in the browser; the token stays in the keychain. A server that needs a registered client and offers no way to register one says so. Never put an access token in the address.
 
 ## Tool changes need review
 
-Hearthscale accepts a connector's tools the first time it lists them, and remembers each tool's description and schema. A new tool, or a changed one, waits for the person to review it before any agent sees it.
+Attaching a connector to an app accepts the tools it lists then, and Hearthscale remembers each tool's description for that app. A new tool, or a changed one, waits until each attached app takes it, at that app's permission level: **Full access** takes it at once, **Auto** sends the change to the review and keeps the old tools when the review refuses, and **Supervised** asks the person, naming the connector and the app. Until an app takes the change, the changed tools are refused to its agent in words. The person can also switch a tool off on the connector's page.
 
-An app reaches an attached connector's tools through the [capability bus](/docs/developers/apps/capabilities): its agent searches, describes and calls them. Under **Supervised** the first call of a tool that changes something asks. MCP's `readOnlyHint` marks a tool as changing nothing; a tool without it asks.
+An app reaches an attached connector's tools through the [capability bus](/docs/developers/apps/capabilities): its agent searches, describes and calls them. A connector's tool always reaches a server, so under **Supervised** each call asks, and **Always allow** on the card lets that tool run without asking until it changes. MCP's `readOnlyHint` marks a tool as changing nothing; a tool without it is reviewed under **Auto**.
 
 ## Publish it
 

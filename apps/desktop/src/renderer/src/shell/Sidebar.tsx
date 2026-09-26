@@ -30,6 +30,7 @@ import {
   SidebarAction,
   SidebarRowMetrics,
   Tip,
+  useFloatingTips,
 } from '@hearthscale/ui';
 
 export interface ShellApp {
@@ -606,28 +607,37 @@ export function Sidebar(props: SidebarProps) {
     return () => cancelAnimationFrame(frame);
   }, [liftedId]);
 
+  const tips = useFloatingTips();
+  const railTips = useFloatingTips('right');
+
   if (props.collapsed) {
+    const market = railTips('market', 'Marketplace');
     return (
       <div className="hs-sidebar-rail">
         <div className="hs-scroll hs-sidebar-rail-scroll">
-          {props.apps.map((p) => (
-            <span
-              key={p.id}
-              title={p.name}
-              onClick={() => props.onOpenApp(p.id)}
-              className={`${props.selectedApp === p.id ? 'hs-boxact' : 'hs-hovbox'} hs-sidebar-rail-item`}
-              data-active={props.selectedApp === p.id ? 'true' : undefined}
-            >
-              <span className="hs-sidebar-rail-mark">{p.logo}</span>
-            </span>
-          ))}
+          {props.apps.map((p) => {
+            const { hover, tip } = railTips(p.id, p.name);
+            return (
+              <span
+                key={p.id}
+                onClick={() => props.onOpenApp(p.id)}
+                className={`${props.selectedApp === p.id ? 'hs-boxact' : 'hs-hovbox'} hs-sidebar-rail-item`}
+                data-active={props.selectedApp === p.id ? 'true' : undefined}
+                {...hover}
+              >
+                <span className="hs-sidebar-rail-mark">{p.logo}</span>
+                {tip}
+              </span>
+            );
+          })}
         </div>
         <span
-          title="Marketplace"
           className="hs-glassbtn hs-sidebar-rail-market"
           onClick={props.onMarketplace}
+          {...market.hover}
         >
           <MarketGlyph size={18} />
+          {market.tip}
         </span>
       </div>
     );
@@ -648,6 +658,7 @@ export function Sidebar(props: SidebarProps) {
     const picked = props.selected.size > 1 && props.selected.has(s.id);
     const sMenuOpen = props.menuSession === s.id;
     const ins = drag?.over?.rowId === s.id ? drag.over.ins : undefined;
+    const pin = tips(`pin:${s.id}`, s.pinned ? 'Unpin' : 'Pin');
     return (
       <div key={s.id} className="hs-session-slot">
         <div
@@ -682,14 +693,15 @@ export function Sidebar(props: SidebarProps) {
           <span className="hs-rowact hs-session-actions" data-open={sMenuOpen ? 'true' : 'false'}>
             <span
               className={`hs-hovink ${s.pinned ? 'hs-inktext' : 'hs-inkmut'} hs-session-pin-action`}
-              title={s.pinned ? 'Unpin' : 'Pin'}
               onMouseDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
                 props.onPin(s.id, !s.pinned);
               }}
+              {...pin.hover}
             >
               <PinGlyph size={15} />
+              {pin.tip}
             </span>
             <span
               className="hs-hovink hs-inkmut hs-session-menu-action"
@@ -709,24 +721,28 @@ export function Sidebar(props: SidebarProps) {
 
   /** A helper of the open family: its status, its title and the helper
    *  mark. It opens like any other session, because it is one. */
-  const renderHelper = (s: Session, list: string | null) => (
-    <div key={s.id} className="hs-subagent-slot">
-      <div
-        className={`hs-sessrow hs-hovbox-ink hs-inkmut hs-session-row${props.selectedSession === s.id ? ' hs-boxsel' : ''}`}
-        data-child="true"
-        data-filed={list ? 'true' : undefined}
-        onClick={() => props.onSessionClick(s.id, { shift: false, ctrl: false }, [s.id])}
-      >
-        <span className="hs-session-mark">
-          <SessionStatusGlyph state={statusOf(s.id)} />
-        </span>
-        <span className="hs-stitle hs-session-label">{s.title}</span>
-        <span className="hs-helper-mark" title={s.agentName}>
-          <RobotGlyph size={14} />
-        </span>
+  const renderHelper = (s: Session, list: string | null) => {
+    const agent = tips(`helper:${s.id}`, s.agentName);
+    return (
+      <div key={s.id} className="hs-subagent-slot">
+        <div
+          className={`hs-sessrow hs-hovbox-ink hs-inkmut hs-session-row${props.selectedSession === s.id ? ' hs-boxsel' : ''}`}
+          data-child="true"
+          data-filed={list ? 'true' : undefined}
+          onClick={() => props.onSessionClick(s.id, { shift: false, ctrl: false }, [s.id])}
+        >
+          <span className="hs-session-mark">
+            <SessionStatusGlyph state={statusOf(s.id)} />
+          </span>
+          <span className="hs-stitle hs-session-label">{s.title}</span>
+          <span className="hs-helper-mark" {...agent.hover}>
+            <RobotGlyph size={14} />
+            {agent.tip}
+          </span>
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const renderProject = (row: Extract<Row, { kind: 'project' }>, appId: string) => {
     const { project, open, count } = row;

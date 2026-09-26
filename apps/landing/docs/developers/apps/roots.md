@@ -13,16 +13,16 @@ An agent names its roots in the manifest:
 "agent": { "roots": ["home", "workspace", "memory"] }
 ```
 
-| Root        | What it is                                                                                                 |
-| ----------- | ---------------------------------------------------------------------------------------------------------- |
-| `home`      | The person's home folder, read-only for the file tools; a write asks.                                      |
-| `workspace` | The app's own workspace under the person's Hearthscale folder, read-write. Projects are folders inside it. |
-| `memory`    | The app's memory folder, where the agent keeps notes across conversations.                                 |
-| `project`   | The conversation's project folder, when the conversation is in a project; an agent gets it on its own.     |
+| Root        | What it is                                                                                                  |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| `home`      | The person's home folder, read-only for the file tools; a write asks.                                       |
+| `workspace` | The app's own workspace under the person's Hearthscale folder, read-write. Projects are folders inside it.  |
+| `memory`    | In a project, the project's notes, kept with the `memory` tool; outside one, the person's notes, read only. |
+| `project`   | The conversation's project folder, when the conversation is in a project; an agent gets it on its own.      |
 
 The core file tools, `read`, `write`, `edit`, `find` and `grep`, work inside these roots and inside the folders and files the person attached to the conversation. `bash` runs in the conversation's working folder. Under Supervised, a write outside the workspace asks; under Auto, a path outside the granted folders is reviewed and refused when the review fails.
 
-An agent that names `memory` also gets the `memory` tool, the one way to keep or forget a note: it writes each note as a file with its frontmatter and a line in the folder's `index.md`, which the agent reads at the start of every conversation. The file tools read the notes and never write them.
+In a project, an agent that names `memory` also gets the `memory` tool, the one way to keep or forget a note: it writes each note as a file with its front matter and a line in the folder's `index.md`, which the agent reads at the start of every conversation. The file tools read the notes and never write them. Outside a project, the root holds the notes the person keeps for the app, read only, when the person gave them to it in **Settings → Memory**. See [Compose the agent](/docs/developers/apps/agent#memory).
 
 A conversation's roots grow when the person attaches a folder to it, or answers a folder card. A file the person attaches from outside the folders the agent may write becomes a root of its own that holds only that file, read and write: the agent names it by the root's handle and the file's name, and reaches nothing else through it. The prompt lists each root, and says which ones hold one file.
 

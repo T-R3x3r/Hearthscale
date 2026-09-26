@@ -63,35 +63,14 @@ export interface LockupProps {
  */
 export function Lockup({ markOnly = false, server = false }: LockupProps) {
   return (
-    <div className="hs-lockup" style={{ display: 'flex', alignItems: 'center', height: 38 }}>
-      <div style={{ position: 'relative', marginLeft: 10, width: 38, height: 38, flexShrink: 0 }}>
-        <span
-          style={{
-            position: 'absolute',
-            inset: 0,
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            paddingBottom: 10,
-          }}
-        >
+    <div className="hs-lockup">
+      <div className="hs-lockup-box">
+        <span className="hs-lockup-mark">
           <Mark mono={server} />
         </span>
       </div>
       {!markOnly && (
-        <span
-          style={{
-            position: 'relative',
-            top: 1,
-            whiteSpace: 'nowrap',
-            fontSize: 16.5,
-            fontWeight: 600,
-            letterSpacing: '-0.015em',
-            fontFamily: 'var(--font-brand)',
-          }}
-        >
-          {server ? 'Hearthscale Server' : 'Hearthscale'}
-        </span>
+        <span className="hs-lockup-word">{server ? 'Hearthscale Server' : 'Hearthscale'}</span>
       )}
     </div>
   );

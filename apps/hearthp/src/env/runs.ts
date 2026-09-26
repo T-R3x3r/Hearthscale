@@ -46,7 +46,7 @@ export function shellQuote(arg: string): string {
 }
 
 /** The last lines of a capture within `maxBytes`, CRLF normalised first. */
-export function clipTail(raw: string, maxBytes: number): { text: string; clipped: boolean } {
+function clipTail(raw: string, maxBytes: number): { text: string; clipped: boolean } {
   const lines = raw.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
   let start = 0;
   let size = 0;

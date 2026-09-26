@@ -57,7 +57,7 @@ export function InstallReview({
         <SettingsCard>
           <InfoRow
             title="Runtime"
-            sub={`${buildLabel(plan.runtime)} · from ${plan.runtime.repo}`}
+            sub={`${buildLabel(plan.runtime)} from ${plan.runtime.repo}`}
             value={
               <span className="hs-model-download-facts">
                 {gb(plan.cost.storeBytes - modelBytes)}
@@ -66,14 +66,9 @@ export function InstallReview({
           />
           <InfoRow
             title="Model"
-            sub={[
-              plan.model.name,
-              roleLabel(plan.model.role),
-              plan.model.quantization,
-              plan.model.files.map((file) => fileName(file.path)).join(', '),
-            ]
+            sub={`${[plan.model.name, roleLabel(plan.model.role), plan.model.quantization]
               .filter(Boolean)
-              .join(' · ')}
+              .join(', ')} (${plan.model.files.map((file) => fileName(file.path)).join(', ')})`}
             value={<span className="hs-model-download-facts">{gb(modelBytes)}</span>}
           />
           <InfoRow

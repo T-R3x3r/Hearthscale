@@ -43,18 +43,7 @@ const gigabytes = (bytes: number): string => `${(bytes / 1024 ** 3).toFixed(1)} 
 const HELD = new Set<CatalogModel['state']>(['present', 'loading', 'resident']);
 
 function Prose({ children }: { children: ReactNode }) {
-  return (
-    <span
-      style={{
-        fontSize: 'var(--fs-row)',
-        color: 'var(--mut)',
-        lineHeight: 1.5,
-        padding: '10px 2px 2px',
-      }}
-    >
-      {children}
-    </span>
-  );
+  return <span className="hs-onboarding-prose">{children}</span>;
 }
 
 /** One full-width glass row: the press that starts an act, with a glyph
@@ -76,34 +65,15 @@ function GlassRow({
   const press = !settled && onPress !== undefined;
   return (
     <span
-      className={`hs-glassbtn hs-inktext${press ? ' hs-hovink' : ''}`}
+      className={`hs-glassbtn hs-inktext hs-onboarding-row${press ? ' hs-hovink' : ''}`}
       data-ticked={settled ? 'true' : 'false'}
+      data-press={press ? 'true' : undefined}
       onClick={press ? onPress : undefined}
-      style={{
-        minHeight: 48,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 14,
-        padding: '10px 16px',
-        fontSize: 'var(--fs-md)',
-        fontWeight: press ? 'var(--fw-strong)' : 'inherit',
-        cursor: press ? 'pointer' : 'default',
-        userSelect: 'none',
-      }}
     >
-      <span style={{ flex: 'none', display: 'grid', placeItems: 'center' }}>{icon}</span>
-      <span style={{ flex: 1, minWidth: 0 }}>{label}</span>
+      <span className="hs-onboarding-row-mark">{icon}</span>
+      <span className="hs-onboarding-row-label">{label}</span>
       {settled && (
-        <span
-          style={{
-            flex: 'none',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            fontSize: 'var(--fs-row)',
-            color: 'var(--ok)',
-          }}
-        >
+        <span className="hs-onboarding-row-done">
           <CheckGlyph size={16} />
           {settledLabel}
         </span>
@@ -115,19 +85,11 @@ function GlassRow({
 /** A quiet line under a press: what the reader may want to know, and
  *  need not. */
 function FinePrint({ children }: { children: ReactNode }) {
-  return (
-    <span style={{ fontSize: 'var(--fs-row)', color: 'var(--dim)', textAlign: 'center' }}>
-      {children}
-    </span>
-  );
+  return <span className="hs-onboarding-fine">{children}</span>;
 }
 
 function Problem({ children }: { children: ReactNode }) {
-  return (
-    <span style={{ fontSize: 'var(--fs-body)', color: 'var(--bad)', padding: '6px 2px' }}>
-      {children}
-    </span>
-  );
+  return <span className="hs-onboarding-problem">{children}</span>;
 }
 
 /** A failure and the press that runs the same act again. */
@@ -135,7 +97,7 @@ function Retry({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <>
       <Problem>{message}</Problem>
-      <div style={{ padding: '6px 2px 0' }}>
+      <div className="hs-onboarding-retry">
         <SettingsButton label="Try again" onClick={onRetry} />
       </div>
     </>
@@ -439,13 +401,8 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       <>
         Connected end to end by{' '}
         <a
+          className="hs-onboarding-link"
           onClick={() => void window.hearthscale.openExternal('https://iroh.computer')}
-          style={{
-            cursor: 'pointer',
-            color: 'inherit',
-            textDecoration: 'underline',
-            textUnderlineOffset: 3,
-          }}
         >
           iroh
         </a>
@@ -488,7 +445,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       },
     ],
     body: (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0 0' }}>
+      <div className="hs-onboarding-body">
         {linked ? (
           <GlassRow
             icon={<PersonGlyph size={20} />}
@@ -548,17 +505,12 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
           <>
             Commands run in{' '}
             <a
+              className="hs-onboarding-link"
               onClick={() =>
                 void window.hearthscale.openExternal(
                   'https://github.com/anthropic-experimental/sandbox-runtime',
                 )
               }
-              style={{
-                cursor: 'pointer',
-                color: 'inherit',
-                textDecoration: 'underline',
-                textUnderlineOffset: 3,
-              }}
             >
               Anthropic’s sandbox
             </a>
@@ -568,7 +520,7 @@ export function ClientOnboarding({ onClose }: { onClose: () => void }) {
       },
     ],
     body: sandbox ? (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '8px 0 0' }}>
+      <div className="hs-onboarding-body">
         <GlassRow
           icon={<ShieldGlyph size={20} />}
           label={

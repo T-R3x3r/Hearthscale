@@ -9,6 +9,7 @@ import { memo, useState, type ReactNode } from 'react';
 import type { DescriptionFailure, Entry, UserPart } from '@hearthscale/contract';
 import type { LightboxItem } from '../Lightbox.js';
 import { SystemIcon } from '../panel/fileIcons.js';
+import { useFloatingTips } from '../ShellMenu.js';
 import {
   CommentGlyph,
   SkillGlyph,
@@ -52,9 +53,12 @@ function momentOf(at: string): { short: string; full: string } {
 
 function Moment({ at }: { at: string }) {
   const moment = momentOf(at);
+  const tips = useFloatingTips();
+  const { hover, tip } = tips('moment', moment.full);
   return (
-    <span className="hs-chat-time" title={moment.full}>
+    <span className="hs-chat-time" {...hover}>
       {moment.short}
+      {tip}
     </span>
   );
 }
@@ -69,15 +73,18 @@ function Action({
   onClick: () => void;
   children: ReactNode;
 }) {
+  const tips = useFloatingTips();
+  const { hover, tip } = tips('action', label);
   return (
     <button
       type="button"
       className="hs-chat-action hs-hovink hs-inkdim"
       aria-label={label}
-      title={label}
       onClick={onClick}
+      {...hover}
     >
       {children}
+      {tip}
     </button>
   );
 }
@@ -192,8 +199,13 @@ type Piece = { text: string } | { chip: ReactNode; key: string };
 type Token = { text: string; part: Extract<UserPart, { kind: 'file' | 'skill' }> };
 
 /** A prompt's text as the bubble draws it: its blocks as chips, and the
- *  files and skills it names as inline chips. */
-function piecesOf(text: string, parts: UserPart[]): { blocks: Piece[]; body: Piece[] } {
+ *  files and skills it names as inline chips. A chip that shortens what
+ *  it names shows the whole of it in one of `tips`. */
+function piecesOf(
+  text: string,
+  parts: UserPart[],
+  tips: ReturnType<typeof useFloatingTips>,
+): { blocks: Piece[]; body: Piece[] } {
   const blocks: Piece[] = [];
   const rest = text
     .replace(BLOCK, (_all, file: string, range: string, shell: string, lines: string) => {
@@ -209,12 +221,15 @@ function piecesOf(text: string, parts: UserPart[]): { blocks: Piece[]; body: Pie
         });
       } else {
         const n = lines.split('\n').length;
+        const key = `terminal:${blocks.length}`;
+        const { hover, tip } = tips(key, lines);
         blocks.push({
-          key: `terminal:${blocks.length}`,
+          key,
           chip: (
-            <span className="hs-shelf-chip" data-kind="terminal" title={lines}>
+            <span className="hs-shelf-chip" data-kind="terminal" {...hover}>
               <TerminalLinesGlyph size={12} />
               {shell}, {n === 1 ? '1 line' : `${n} lines`}
+              {tip}
             </span>
           ),
         });
@@ -243,8 +258,10 @@ function piecesOf(text: string, parts: UserPart[]): { blocks: Piece[]; body: Pie
     }
     if (next.index > at) body.push({ text: rest.slice(at, next.index) });
     const part = next.token.part;
+    const key = `${next.index}`;
+    const { hover, tip } = tips(key, part.kind === 'file' ? part.path : undefined);
     body.push({
-      key: `${next.index}`,
+      key,
       chip:
         part.kind === 'skill' ? (
           <span className="hs-inline-chip" data-kind="skill">
@@ -254,11 +271,12 @@ function piecesOf(text: string, parts: UserPart[]): { blocks: Piece[]; body: Pie
             {part.name}
           </span>
         ) : part.kind === 'file' ? (
-          <span className="hs-inline-chip" data-kind="file" title={part.path}>
+          <span className="hs-inline-chip" data-kind="file" {...hover}>
             <span className="hs-inline-chip-mark">
               <FileMark path={part.path} />
             </span>
             {baseName(part.path)}
+            {tip}
           </span>
         ) : null,
     });
@@ -313,7 +331,8 @@ export const UserRow = memo(function UserRow(props: UserRowProps) {
   const { source, described, showPictures } = useChat();
   const [full, setFull] = useState(false);
   const parts = props.entry?.parts ?? props.parts ?? [];
-  const { blocks, body } = piecesOf(props.text, parts);
+  const tips = useFloatingTips();
+  const { blocks, body } = piecesOf(props.text, parts, tips);
   const pictures = parts.flatMap((p) =>
     p.kind === 'asset' && p.mediaType.startsWith('image/') ? [p] : [],
   );
@@ -368,29 +387,33 @@ export const UserRow = memo(function UserRow(props: UserRowProps) {
               ))}
             </div>
           )}
-          {files.map((f) => (
-            <div key={f.asset} className="hs-user-file">
-              <SystemIcon
-                path={f.name}
-                size={16}
-                source={source.fileIcon}
-                fallback={<DocGlyph size={14} />}
-              />
-              <span className="hs-user-file-name" title={f.name}>
-                {f.name}
-              </span>
-              {source.canOpen?.(f.mediaType) && (
-                <Action label="Open" onClick={() => source.openAsset?.(f.asset, f.name)}>
-                  <ExternalGlyph size={13} />
-                </Action>
-              )}
-              {source.saveAsset && (
-                <Action label="Save" onClick={() => source.saveAsset?.(f.asset, f.name)}>
-                  <DownloadGlyph size={13} />
-                </Action>
-              )}
-            </div>
-          ))}
+          {files.map((f) => {
+            const { hover, tip } = tips(`asset:${f.asset}`, f.name);
+            return (
+              <div key={f.asset} className="hs-user-file">
+                <SystemIcon
+                  path={f.name}
+                  size={16}
+                  source={source.fileIcon}
+                  fallback={<DocGlyph size={14} />}
+                />
+                <span className="hs-user-file-name" {...hover}>
+                  {f.name}
+                  {tip}
+                </span>
+                {source.canOpen?.(f.mediaType) && (
+                  <Action label="Open" onClick={() => source.openAsset?.(f.asset, f.name)}>
+                    <ExternalGlyph size={13} />
+                  </Action>
+                )}
+                {source.saveAsset && (
+                  <Action label="Save" onClick={() => source.saveAsset?.(f.asset, f.name)}>
+                    <DownloadGlyph size={13} />
+                  </Action>
+                )}
+              </div>
+            );
+          })}
           {blocks.length > 0 && (
             <span className="hs-user-blocks">
               {blocks.map((b) => ('chip' in b ? <span key={b.key}>{b.chip}</span> : null))}

@@ -210,7 +210,7 @@ export function callRefusal(
 }
 
 /** Runs one call on its provider. */
-export async function runCapability(
+async function runCapability(
   deps: CallDeps,
   entry: CapabilityEntry,
   args: Record<string, unknown>,

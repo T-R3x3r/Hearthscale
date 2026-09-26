@@ -11,7 +11,7 @@ import { createServer, type Server as NetServer, type Socket } from 'node:net';
 import { dirname, join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 
-export interface IrohAddr {
+interface IrohAddr {
   id: string;
   relayUrl: string | null;
   directAddresses: string[];

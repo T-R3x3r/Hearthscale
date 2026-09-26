@@ -11,11 +11,11 @@ A job is one piece of model work that takes a while: a picture, a piece of music
 const job = await ctx.jobs.submit('image', { prompt: 'A lighthouse at dusk', size: '1024x1024' });
 ```
 
-The kind is one the manifest declares under `models`, and the job runs on the card the person chose for that kind on the app's settings page. The answer is the job as submitted: its `id`, `kind`, `status` and `submittedAt`.
+Declare the kind under `models`, so the person sees it on the enable card and can choose its model. The job runs on the model the app runs that kind on; see [which model runs](/docs/developers/apps/models#effective). The answer is the job as submitted: its `id`, `kind`, `status` and `submittedAt`.
 
 ## Follow it
 
-`ctx.jobs.on('progress', fn)` hears every move of this app's jobs; `ctx.jobs.get(id)` reads one job now:
+`ctx.jobs.on('progress', fn)` hears every move of this app's jobs while the backend runs; `ctx.jobs.get(id)` reads one job now:
 
 ```javascript
 const stop = ctx.jobs.on('progress', (job) => {
@@ -24,15 +24,20 @@ const stop = ctx.jobs.on('progress', (job) => {
 });
 ```
 
-| Field      | Value                                                            |
-| ---------- | ---------------------------------------------------------------- |
-| `status`   | `queued`, `running`, `completed`, `failed` or `cancelled`.       |
-| `progress` | `{ fraction }` while it runs, when the runtime reports one.      |
-| `result`   | The assets it made, one id per output.                           |
-| `error`    | Why it failed.                                                   |
-| `session`  | The conversation it belongs to, when submitted from a tool body. |
+| Field      | Value                                                             |
+| ---------- | ----------------------------------------------------------------- |
+| `status`   | `queued`, `running`, `completed`, `failed` or `cancelled`.        |
+| `progress` | `{ fraction }` while it runs, when the runtime reports one.       |
+| `result`   | The assets it made, one id per output.                            |
+| `error`    | Why it failed.                                                    |
+| `session`  | The conversation it belongs to, when submitted from a tool body.  |
+| `callId`   | The tool call that submitted it, when submitted from a tool body. |
 
 `ctx.jobs.cancel(id)` stops a queued or running job.
+
+## Progress on the call
+
+A job submitted from a tool body belongs to that call. While it runs, the transcript shows its progress on the call's row, as the tool's title with the share done, such as "Render the report, 40 %", and a bar under it. The same holds for the agent's own `generate` calls, which are jobs of the app too: they carry the conversation in `session` and the call in `callId`.
 
 ## Where the results go
 

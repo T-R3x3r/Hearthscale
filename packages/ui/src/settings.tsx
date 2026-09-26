@@ -8,7 +8,6 @@ import {
   useContext,
   useRef,
   useState,
-  type CSSProperties,
   type MouseEvent,
   type ReactNode,
   type RefObject,
@@ -183,15 +182,13 @@ export function SettingsSearch({
   value,
   placeholder,
   onChange,
-  style,
 }: {
   value: string;
   placeholder: string;
   onChange: (value: string) => void;
-  style?: CSSProperties;
 }) {
   return (
-    <label className="hs-url hs-settings-search" style={style}>
+    <label className="hs-url hs-settings-search">
       <SearchGlyph size={12} />
       <input
         className="hs-in hs-urlin"

@@ -81,7 +81,13 @@ export class Reach {
         },
       ];
       void this.options.asks
-        .askOutside({ kind: 'root', principal, chain: [principal], facts: { path }, options })
+        .askOutside({
+          kind: 'root',
+          principal,
+          chain: [principal],
+          facts: { path, shape },
+          options,
+        })
         .then((answer) => {
           if (answer.allow && answer.option === 'once') this.approved.add(path);
         })

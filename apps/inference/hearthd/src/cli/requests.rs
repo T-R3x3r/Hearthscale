@@ -115,7 +115,7 @@ fn short(plan: &Plan) -> String {
 fn owner_of(plan: &Plan) -> String {
     match &plan.owner {
         Owner::Library => "this computer".to_owned(),
-        Owner::App { app, slot, .. } => format!("{app} · {slot}"),
+        Owner::App { app, slot, .. } => format!("{app} ({slot})"),
     }
 }
 

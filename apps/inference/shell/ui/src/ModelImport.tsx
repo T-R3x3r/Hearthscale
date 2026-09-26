@@ -80,7 +80,7 @@ export function ModelImport({
             sub={
               projector
                 ? filename(projector)
-                : 'Optional · add the matching projector for a vision model.'
+                : 'Optional. Add the matching projector for a vision model.'
             }
             value={
               <span className="hs-model-browser-line">

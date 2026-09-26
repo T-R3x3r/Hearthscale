@@ -227,7 +227,7 @@ export function ConnectorsPage({
           </SettingsCard>
         )}
 
-        <SettingsSection first>Information</SettingsSection>
+        <SettingsSection>Information</SettingsSection>
         <SettingsCard>
           {transport.kind === 'stdio' ? (
             <>

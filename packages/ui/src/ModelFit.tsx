@@ -1,5 +1,5 @@
 import { ServerGlyph } from './shell-icons.js';
-import { Tip } from './ShellMenu.js';
+import { Tip, useFloatingTips } from './ShellMenu.js';
 
 /** A download-size estimate with its hardware assumptions. @category Models */
 export function ModelFit({
@@ -17,6 +17,7 @@ export function ModelFit({
   variant?: 'badge' | 'icon';
   note?: string;
 }) {
+  const tips = useFloatingTips();
   const gpu = devices.reduce<(typeof devices)[number] | undefined>(
     (best, device) => (!best || device.totalMib > best.totalMib ? device : best),
     undefined,
@@ -41,6 +42,7 @@ export function ModelFit({
           : 'Likely does not fit';
   const size = (mib: number) => `${(mib / 1024).toFixed(1)} GB`;
   const description = `${size(weights)} of model assets, including companion weights; ${size(overhead)} estimated working memory. ${gpu ? `${gpu.name}: ${size(gpu.totalMib)} VRAM (${size(gpuBudget)} budget).` : 'No GPU reported by the selected runtime.'} System RAM: ${size(memoryMib)} (${size(ramBudget)} budget). ${note ? `${note} ` : ''}Estimates reserve memory for the display and OS. Context length, image resolution, runtime, shared memory and other running models can change the result. Partial offload requires CPU offloading to be enabled.`;
+  const { hover, tip } = tips('fit', variant === 'icon' ? label : undefined);
   return (
     <span
       className={`hs-model-fit${variant === 'badge' ? ' hs-tipwrap' : ''}`}
@@ -48,9 +50,10 @@ export function ModelFit({
       data-variant={variant}
       tabIndex={variant === 'badge' ? 0 : undefined}
       role={variant === 'icon' ? 'img' : undefined}
-      title={variant === 'icon' ? label : undefined}
       aria-label={variant === 'badge' ? `${label}. ${description}` : label}
+      {...hover}
     >
+      {tip}
       <ServerGlyph size={13} />
       {variant === 'badge' && label}
       {variant === 'badge' && <Tip title={label} sub={description} />}

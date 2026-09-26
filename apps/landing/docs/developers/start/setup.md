@@ -71,17 +71,21 @@ With the desktop running, run:
 hearthscale doctor
 ```
 
-It prints the daemon, the sandbox, the attached windows, the environment, every app with its state, the providers and the roles, and the local engine:
+It prints the daemon, the sandbox, the attached windows, the environment, every app with its state, the providers, the model each kind of work runs on, and the local engine:
 
 ```text
-daemon http://127.0.0.1:63499 · api 2 · seq 3009 · 0 running
-fence enforced · keychain blocked · port blocked · Enforced through a dedicated sandbox account, filesystem ACLs and a network fence: a fenced command cannot read the keychain or reach the platform. App backends run inside it.
-attachment 439347e4-3966-49b7-aac3-6d2bf43b2150 · commands true
-environment process · files true · network true · children true · listen false
-ash@5.1.0 · enabled · available
-provider hearthd · hearthd · ready · 20 cards
-roles utility=hearthd/hearthscale/qwen3-0.6b
-engine hearthd 0.1.0 · llama.cpp prism-b10709-9a9394a running · log C:\Users\you\AppData\Local\Hearthscale\inference\logs\hearthd.log
+daemon http://127.0.0.1:63499: api 2, seq 3009, 0 running
+fence: enforced, keychain blocked, port blocked, Enforced through a dedicated sandbox account, filesystem ACLs and a network fence: a fenced command cannot read the keychain or reach the platform. App backends run inside it.
+attachment 439347e4-3966-49b7-aac3-6d2bf43b2150: commands true
+environment process: files true, network true, children true, listen false
+ash@5.1.0: enabled, available
+provider hearthd: hearthd, ready, 20 cards
+chat: automatic (Qwen3 4B)
+…
+utility: automatic (Qwen3 4B)
+engine hearthd 0.1.0: llama.cpp prism-b10709-9a9394a running; log C:\Users\you\AppData\Local\Hearthscale\inference\logs\hearthd.log
 ```
+
+`api 2` is the major of the session API the desktop and the CLI speak; apps are built against the app API, `3`.
 
 If it says `no daemon is running`, the desktop is not running. You are ready to [build your first app](/docs/developers/start/first-app).

@@ -12,6 +12,7 @@ description: Every command of the CLI, and what each one prints.
 | `hearthscale doctor`                                         | The daemon and what it holds: attachments, the environment, every app, the providers, what each kind runs on, the engine. |
 | `hearthscale authority`                                      | Prints the authority log, one line per act with the answering principal, then follows it until Ctrl-C.                    |
 | `hearthscale model role <kind> [card]`                       | Shows what a kind runs on and the cards of that kind, or sets its role.                                                   |
+| `hearthscale level [app] [level] [--confirm]`                | Shows the permission levels, or one app's, or sets one. See [level](#level).                                              |
 | `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer.                                                         |
 | `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window.                                                              |
 | `hearthscale chat <text>`                                    | One completion on the chat model this computer runs, streamed to the terminal.                                            |
@@ -99,6 +100,17 @@ chat: automatic (Qwen3 4B)
 ```
 
 Each card shows its name, its id, and what it can do. Give a card's id to set the role; `utility` is the model the daemon's own work runs on, and it reads `automatic` with the chat model's name while you set none.
+
+## level
+
+With no argument, `level` prints the level every app follows and each app that sets its own; with an app, that app's level. A level after the app sets it: `supervised`, `auto`, `full` or `bypass`, or `global` to make the app follow the global level again.
+
+```text
+global: Supervised
+ash: Auto
+```
+
+`bypass` prints the warning the window shows before Bypass all permissions and changes nothing; run it again with `--confirm` to set it. See [the permission levels](/docs/developers/apps/permissions#levels).
 
 ## chat
 

@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
-import { CheckGlyph } from './shell-icons.js';
+import { CheckGlyph, ChevronRightGlyph } from './shell-icons.js';
 
 export interface MenuAnchor {
   key: string;
@@ -307,16 +307,7 @@ export function MSub({
         icon={icon}
         label={label}
         selected={anchor !== null}
-        trailing={
-          <svg
-            width={12}
-            height={12}
-            viewBox="0 0 20 20"
-            style={{ flex: 'none', color: 'var(--dim)' }}
-          >
-            <path d="M7.5 4.5 13 10l-5.5 5.5-1.4-1.4L10.2 10 6.1 5.9Z" fill="currentColor" />
-          </svg>
-        }
+        trailing={<ChevronRightGlyph size={12} className="hs-submenu-chevron" />}
       />
       {anchor && (
         <MenuSurface
@@ -426,4 +417,22 @@ export function FloatingTip({
     </div>,
     popupRoot(anchor),
   );
+}
+
+/** The hover wiring of a `FloatingTip` for the marks of one component,
+ *  a list of them included. `tips(key, text)` names one mark: spread its
+ *  `hover` on the mark and render its `tip` inside it, so the tip goes
+ *  with the mark. A mark with no text shows no tip. @category Overlays */
+export function useFloatingTips(placement?: 'bottom-start' | 'right') {
+  const [shown, setShown] = useState<{ key: string; anchor: HTMLElement } | null>(null);
+  return (key: string, text: string | undefined) => ({
+    hover: {
+      onMouseEnter: (e: ReactMouseEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
+      onMouseLeave: () => setShown(null),
+    },
+    tip:
+      text && shown?.key === key && shown.anchor.isConnected ? (
+        <FloatingTip anchor={shown.anchor} text={text} {...(placement && { placement })} />
+      ) : null,
+  });
 }

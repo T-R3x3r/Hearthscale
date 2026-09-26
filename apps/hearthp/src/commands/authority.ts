@@ -17,8 +17,6 @@ function cardWords(kind: AskKind): string {
       return 'a connector tools card';
     case 'connector.login':
       return 'a connector sign-in card';
-    case 'sessions.spawn':
-      return 'a card to start a conversation';
     case 'terminal':
       return 'a terminal card';
     case 'app.dev':

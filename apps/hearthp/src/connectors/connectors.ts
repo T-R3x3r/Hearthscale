@@ -1060,8 +1060,6 @@ export class ConnectorSupervisor {
   }
 }
 
-export const resultChars = RESULT_CHARS;
-
 function descHash(description: string): string {
   return createHash('sha256').update(description).digest('hex');
 }

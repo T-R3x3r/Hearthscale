@@ -344,7 +344,7 @@ function entryMarkdown(
   const out: string[] = [`# ${entry.name}`, '', `> ${entry.description}`, ''];
   out.push(`${kindLabel(entry.kind)} by ${entry.source.publisher}.`, '');
   out.push(
-    `Install: [Open in Hearthscale](hearthscale://install?id=${entry.id}) · [Get Hearthscale](${ORIGIN}/download)`,
+    `Install: [Open in Hearthscale](hearthscale://install?id=${entry.id}) or [Get Hearthscale](${ORIGIN}/download)`,
     '',
   );
   if ('screenshots' in entry && entry.screenshots.length > 0) {
@@ -354,7 +354,7 @@ function entryMarkdown(
     out.push('## About', '', text.replace(/^#\s[^\n]*\n+/, '').trim(), '');
   }
   if ('facts' in entry) {
-    const lines = factLines(entry);
+    const lines = factLines(entry, (id) => entries.find((e) => e.id === id)?.name ?? id);
     out.push('## Access and requirements', '');
     out.push(
       ...(lines.length === 0

@@ -109,7 +109,8 @@ export interface ChatProps {
 }
 
 /** The pitch one mark occupies on the rail at rest, the tightest it
- *  compresses to, and the rail's own padding. */
+ *  compresses to, and the rail's own padding, which `.hs-turn-rail`
+ *  sets. */
 const RAIL_STEP = 9;
 const RAIL_STEP_MIN = 4;
 const RAIL_PAD = 10;
@@ -172,11 +173,12 @@ export function Chat(props: ChatProps) {
 
   const flush = useCallback(() => {
     const held = buffers.current;
+    const { text, reasoning } = held;
     held.frame = null;
-    if (held.text) setStreamText((t) => t + held.text);
-    if (held.reasoning) setStreamReasoning((t) => t + held.reasoning);
     held.text = '';
     held.reasoning = '';
+    if (text) setStreamText((t) => t + text);
+    if (reasoning) setStreamReasoning((t) => t + reasoning);
   }, []);
 
   const resetTurn = useCallback(() => {
@@ -1070,7 +1072,7 @@ export function Chat(props: ChatProps) {
                           ? { session: sessionId }
                           : { app: props.app, ...(props.project && { project: props.project }) }
                       }
-                      running={live !== null}
+                      running={live !== null && !props.stopped}
                       answering={props.answering ?? false}
                       draft={props.draft}
                       onDraftChange={props.onDraftChange}
@@ -1236,7 +1238,6 @@ function TurnRail({
           onJump(marks[hover]!.id);
         }
       }}
-      style={{ padding: `${RAIL_PAD}px 8px` }}
     >
       {marks.map((mark, i) => {
         const d = hover === null ? 9 : Math.abs(i - hover);

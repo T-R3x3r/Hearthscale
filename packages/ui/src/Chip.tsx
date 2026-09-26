@@ -8,6 +8,7 @@
  * @category Status
  */
 import type { MouseEvent, ReactNode } from 'react';
+import { useFloatingTips } from './ShellMenu.js';
 
 export type ChipTone = 'neutral' | 'info' | 'ok' | 'warn' | 'bad';
 
@@ -22,10 +23,13 @@ export interface ChipProps {
 }
 
 export function Chip({ children, tone = 'neutral', icon, title, selected, onClick }: ChipProps) {
+  const tips = useFloatingTips();
+  const { hover, tip } = tips('chip', title);
   const content = (
     <>
       {icon && <span className="hs-chip-mark">{icon}</span>}
       <span className="hs-chip-text">{children}</span>
+      {tip}
     </>
   );
   if (selected !== undefined) {
@@ -35,19 +39,19 @@ export function Chip({ children, tone = 'neutral', icon, title, selected, onClic
         className="hs-chip"
         data-sel={selected ? 'true' : 'false'}
         aria-pressed={selected}
-        title={title}
         onClick={onClick}
+        {...hover}
       >
         {content}
       </button>
     );
   }
   return onClick ? (
-    <button type="button" className="hs-chip" data-tone={tone} title={title} onClick={onClick}>
+    <button type="button" className="hs-chip" data-tone={tone} onClick={onClick} {...hover}>
       {content}
     </button>
   ) : (
-    <span className="hs-chip" data-tone={tone} title={title}>
+    <span className="hs-chip" data-tone={tone} {...hover}>
       {content}
     </span>
   );

@@ -116,7 +116,6 @@ export const RIGHTS = [
   'net.host',
   'connector',
   'capability',
-  'sessions.spawn',
   'sessions.create',
   'terminal',
   'reader',
@@ -145,7 +144,6 @@ export type AskKind =
   | 'root'
   | 'connector.tools'
   | 'connector.login'
-  | 'sessions.spawn'
   | 'terminal'
   | 'app.dev'
   | 'sandbox.violation'
@@ -196,6 +194,7 @@ export interface AskFacts {
   notPreChecked?: true;
   /** What a backend wants a folder for, on a `root` card it raised. */
   purpose?: string;
+  /** On a `root` card: whether it is about a folder or one file. */
   shape?: 'folder' | 'file';
   /** An app's own question: the app's words. */
   text?: string;

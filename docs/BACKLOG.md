@@ -7,8 +7,9 @@ it is missing. Nothing here is scheduled.
 
 - **Windows code signing.** Nothing signs the installers, the client package
   or the Server bundle; an Azure Trusted Signing account is needed. Unsigned,
-  the installer cannot elevate, so the elevated Windows sandbox setup step
-  and the quiet permission tier that depends on it do not ship either.
+  the installer cannot elevate, so it cannot run the Windows sandbox's
+  elevated setup step; the person runs that step from onboarding or from
+  Permissions.
 - **The macOS release.** `release.yml` has Windows and Linux legs only. The
   electron-builder `mac` block, the entitlements and the signing hook in
   `apps/desktop/scripts/after-pack.mjs` exist, but no runner builds, signs,
@@ -20,8 +21,9 @@ it is missing. Nothing here is scheduled.
   in its releases (only an xcframework), so `engine-set.json` has no
   `darwin-arm64` whisper.cpp row; a Mac has speech but no transcription.
 - **The GitHub connector.** The OAuth device authorization grant is written;
-  a GitHub row in the catalogue needs a registered GitHub App with the
-  device flow and the repository, issue and pull-request permissions.
+  it needs a registered GitHub App with the device flow and the repository,
+  issue and pull-request permissions, and a Marketplace connector entry that
+  carries its client id.
 - **Linux verification by hand.** Built from Windows and checked under WSL2,
   which has no Vulkan device and no AppArmor: the Vulkan engine verdict, the
   AppArmor unprivileged-userns trap on Ubuntu 24.04, the Linux hardware
@@ -33,15 +35,14 @@ it is missing. Nothing here is scheduled.
 - **Google sign-in on the apex.** The Google OAuth client's redirect URI for
   `hearthscale.com` and a verified consent screen are not confirmed.
 - **Cloud verification.** No real OpenAI-compatible API key has been
-  exercised; Ollama has never run on the development machine, so its
-  provider arms are unverified.
+  exercised, so the cloud provider's arms are unverified.
 - **A second machine.** The remote engine over iroh is verified only by
   dialling this machine's own Server; pairing, proxying and remote plan
   approval between two real machines are untested.
 
 ## Not built
 
-### After the merge, in this order
+### Next platform layers, in this order
 
 - **Remote surfaces.** The iroh listener and pairing with the confirm as a
   gesture in the desktop, `hearthscale pair` and `unpair`, attachments
@@ -67,12 +68,6 @@ it is missing. Nothing here is scheduled.
   of a Linux NVIDIA box and a Mac.
 - **Adapter composition and model-specific custom code as runtime
   packages.**
-- **A Windows Job Object over the engine children.** Supervision is a
-  recorded-pid sweep (`children.json`) plus process groups; a runner that
-  dies is respawned on the next load, and until then the 15-second sweeper
-  keeps warning against the dead router.
-- **Serving the engine on the local network.** Never as an open bind; the
-  remote path is iroh with pairing.
 - **The setup step after an install on a computer with an older Server
   state.** The bootstrapper selects the freshly installed llama.cpp build
   and loads a model at once; on a computer whose Server already held a
@@ -95,6 +90,15 @@ it is missing. Nothing here is scheduled.
   at 56 tokens in 84 s, so the turn ended with "the inference machine
   stopped responding"; unloading the vision model brought it back to
   2.5 s. The Server should evict or refuse a load that does not fit.
+- **A llama.cpp router that dies stays dead until the next load.** hearthd
+  replaces the router process only when a model is loaded; a completion on
+  a model it still lists as resident answers 502 until then, so the
+  platform's three retries end the turn visibly instead of continuing, and
+  the 15-second sweeper keeps warning against the dead router.
+- **Running other apps' model files in place.** The models of LM Studio,
+  Ollama, the Hugging Face and llama.cpp caches, Jan, GPT4All and Msty run
+  in the Server without their own servers; today their models are used only
+  through their servers, while those run.
 - **An answer left inside the reasoning.** Qwen3.5 35B A3B sometimes
   ends a turn with its answer inside its thinking and no text after it,
   so the transcript shows only "Thought" and no reply.
@@ -116,12 +120,11 @@ it is missing. Nothing here is scheduled.
   passes.
 - **Building an extension without the source checkout.** The installed
   `hearthscale` cannot build an app (esbuild is not shipped).
-- **Discarding idle browser tabs; the browser panel on `WebContentsView`.**
+- **Discarding idle browser tabs.** Every tab keeps its page loaded while
+  it stays open.
 - **A per-entry character count cached by entry id for the composer's
   context ring.** The ring measures the transcript tail since the last
   reported usage.
-- **A view over the whole window.** A view may declare the `fullscreen`
-  placement; the hosts grant `inline` and `panel` only.
 - **A backend's `roots.request` answers after the restart it causes.** A
   folder the person picks becomes a grant, the grant a mount, and a new
   mount restarts the host, so the calling body never sees the answer; the
@@ -134,20 +137,26 @@ it is missing. Nothing here is scheduled.
   curly or single quote in place of the closing quote of an optional
   string property when another property follows it, so the call's
   arguments do not parse; required strings and optional numbers are fine.
-  The core tools keep their string fields required or last for that
-  reason; an app's own tool with an optional string before other fields
-  hits it.
+  The core tools `find`, `grep` and `delegate` and Schedules' tools have
+  optional strings before other properties and meet it on that build; no
+  schema is reordered for a fork's defect.
+- **A scheduled run that schedules again.** A run's conversation has the
+  same tools as any other, so a run told to "remind me" can create another
+  schedule, and an every-minute schedule that does so multiplies. Whether a
+  run may create schedules is not decided.
+- **Memory consolidation at idle; "always loaded" connectors.** Planned in
+  the rewrite and not built: notes are kept only when an agent calls the
+  memory tool, and every connector's tools are found through the bus.
 
 ### Client
 
 - **Group-header marks in the settings navigation.** Headers are words only.
 - **Voice dictation in the client**, over the transcription the Server
   already serves; hands-free conversation needs a turn detector on top.
-- **Drag a file onto the composer; paste a picture into it; a draft and its
-  attachments surviving a restart; a thumbnail for an attachment on Linux.**
-- **`/` for a skill and `@` for a file in the composer.** A skill is named
-  in the message and a file is attached; neither menu exists.
-- **Permanent nesting of child sessions in the sidebar.**
+- **A thumbnail for an attachment on Linux.** The system draws none there.
+- **A virtual transcript.** Every row of a long conversation is mounted;
+  the grouping of the work log keeps the count down.
+- **Media rows for video**, once a video model kind exists.
 - **Syntax highlighting, split view and word wrap in the diff panel; a
   pull-request surface of any kind.**
 - **A product tour; importing data from another AI app; restoring a
@@ -170,8 +179,6 @@ it is missing. Nothing here is scheduled.
 ### Site, documentation and marketplace
 
 - **`llms-full.txt`.**
-- **A build-time link check** over the client's `shell/docs/map.json`
-  targets, the Markdown twins and `llms.txt`.
 - **The install page's platform lines.** `docs/app/start/install.md` names
   neither the versioned NSIS package, nor libfuse2, nor the AppArmor
   command, nor the `apt` line for bubblewrap, socat and ripgrep, nor "run
@@ -182,9 +189,10 @@ it is missing. Nothing here is scheduled.
   language; an offline copy of the documentation; a help popover.**
 - **Ratings, download counts, a review queue, a remote kill switch.**
   Decided against or waiting on a person to staff them.
-- **The DesignSync upload.** Twelve mapped components have no preview and
-  the remote design project is behind the tree; the upload needs an
-  interactive `/design-login`.
+- **The DesignSync upload.** Some mapped components still have no preview
+  (the docs parts, a few glyphs and marks, the model details) and the remote
+  design project is behind the tree; the upload needs an interactive
+  `/design-login`.
 - **Matching the person's hardware to the best model automatically**, from
   a maintained dataset of hardware and model measurements pulled from the
   site at install time. It needs nothing from the app contract: the Server
@@ -200,7 +208,3 @@ it is missing. Nothing here is scheduled.
 - **Paid plans, entitlements, seats and billing.** The prices are stated on
   the site; nothing charges them.
 - **Signed directory reads; linked-device expiry; an operator console.**
-- **A llama.cpp router that dies stays dead until the next load.** hearthd
-  replaces the router process only when a model is loaded; a completion on
-  a model it still lists as resident answers 502 until then, so the
-  platform's three retries end the turn visibly instead of continuing.

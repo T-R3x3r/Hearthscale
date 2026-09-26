@@ -49,7 +49,7 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
       {!account.linked && account.linking && (
         <InfoRow
           title={
-            <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="hs-server-pending">
               <HearthPulse state="thinking" size={11} />
               Waiting for approval in your browser…
             </span>

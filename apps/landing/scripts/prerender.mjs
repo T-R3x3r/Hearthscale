@@ -5,11 +5,13 @@
  * as Markdown beside it, for readers that ask for text; writes the
  * missing-page as `404.html`, with no canonical address and no indexing; and
  * writes the sitemap, a site page dated today and a docs page the day it was
- * last committed. Runs after `vite build` has produced
+ * last committed. Then it checks every link it wrote, and every target of
+ * the desktop client's Help map, and fails the build on any that resolves
+ * to nothing. Runs after `vite build` has produced
  * `dist/` and the build-time render bundle in the temp folder named in
  * `vite.config.ts`.
  */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -112,8 +114,17 @@ const shell = readFileSync(new URL('index.html', dist), 'utf8');
 const mount = '<div id="root"></div>';
 if (!shell.includes(mount)) throw new Error('index.html has no empty root to fill');
 
+/** The ids a link's `#` can land on, by page address: every id of a site
+ *  page, and the headings of a docs page. */
+const anchors = new Map();
+const addAnchors = (path, html, pattern) =>
+  anchors.set(path, new Set([...(anchors.get(path) ?? []), ...idsIn(html, pattern)]));
+/** Every Markdown file written, by the address it is read at. */
+const twins = [];
+
 for (const { page, file, path, description, index = true, frame = false } of PAGES) {
   const html = render(page, path);
+  addAnchors(path, html, /\sid="([^"]+)"/g);
   const root = page === 'home' ? '<div id="root">' : `<div id="root" data-page="${page}">`;
   let doc = shell.replace(mount, `${root}${html}</div>`);
   if (page !== 'home') {
@@ -149,7 +160,11 @@ for (const { page, file, path, description, index = true, frame = false } of PAG
       );
   }
   writeFileSync(new URL(`${file}.html`, dist), doc);
-  if (!frame) writeFileSync(new URL(`${file}.md`, dist), markdown(html, path));
+  if (!frame) {
+    const text = markdown(html, path);
+    writeFileSync(new URL(`${file}.md`, dist), text);
+    twins.push({ source: `${file}.md`, path, text });
+  }
 }
 
 // The documentation: a page per file under `docs/`, with its Markdown
@@ -161,8 +176,10 @@ for (const page of docsPages) {
   const file = `docs/${page.slug}`;
   mkdirSync(new URL(`${file}/..`, dist), { recursive: true });
   const description = escape(page.description);
+  const html = render('docs', page.path);
+  addAnchors(page.path, html, /<h[1-6]\b[^>]*?\sid="([^"]+)"/g);
   const doc = shell
-    .replace(mount, `<div id="root" data-page="docs">${render('docs', page.path)}</div>`)
+    .replace(mount, `<div id="root" data-page="docs">${html}</div>`)
     .replace(/<title>[^<]*<\/title>/, `<title>${escape(title('docs', page.path))}</title>`)
     .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${description}$2`)
     .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${ORIGIN}${page.path}$2`)
@@ -186,7 +203,9 @@ for (const page of docsPages) {
       () => `<script type="application/ld+json">${structuredData('docs', page.path)}</script>`,
     );
   writeFileSync(new URL(`${file}.html`, dist), doc);
-  writeFileSync(new URL(`${file}.md`, dist), markdownTwin(page, ORIGIN));
+  const text = markdownTwin(page, ORIGIN);
+  writeFileSync(new URL(`${file}.md`, dist), text);
+  twins.push({ source: `${file}.md`, path: page.path, text });
 }
 writeFileSync(
   new URL('docs/manifest.json', dist),
@@ -252,9 +271,7 @@ ${[
 
 // llms.txt: the site's pages, then the documentation, each with its
 // Markdown mirror.
-writeFileSync(
-  new URL('llms.txt', dist),
-  `# Hearthscale
+const llms = `# Hearthscale
 
 > The local AI platform, built for everyone, not just developers. Free, private, secure, with no setup needed.
 
@@ -281,12 +298,56 @@ ${roots
         .join('\n')}`,
   )
   .join('\n')}
-`,
-);
+`;
+writeFileSync(new URL('llms.txt', dist), llms);
 
 console.log(
   `prerendered ${PAGES.map((p) => p.file).join(', ')}, ${docsPages.length} docs pages, 404, sitemap.xml and llms.txt`,
 );
+
+// The link check: every link and picture of the Markdown files and of
+// llms.txt, every link of the documentation's sidebars, and every page and
+// row anchor of the desktop client's Help map must land on a page and, with
+// a `#`, on an id of it, or on a file of the built site. An address on
+// another site is not followed.
+const helpMap = JSON.parse(
+  readFileSync(
+    new URL('../../desktop/src/renderer/src/shell/docs/map.json', import.meta.url),
+    'utf8',
+  ),
+);
+const targets = [
+  ...twins.flatMap(({ source, path, text }) =>
+    linksIn(text).map((href) => ({ source, href, base: `${ORIGIN}${path}` })),
+  ),
+  ...linksIn(llms).map((href) => ({ source: 'llms.txt', href, base: ORIGIN })),
+  ...roots.flatMap((root) =>
+    sidebarLinks(root.tree).map((href) => ({
+      source: `the ${root.title} sidebar`,
+      href,
+      base: ORIGIN,
+    })),
+  ),
+  ...[...Object.values(helpMap.pages), ...Object.values(helpMap.concepts)].flatMap(
+    ({ path, rows }) =>
+      [`/docs/${path}`, ...rows.map((row) => `/docs/${path}#${row}`)].map((href) => ({
+        source: 'the desktop Help map',
+        href,
+        base: ORIGIN,
+      })),
+  ),
+];
+const broken = [
+  ...new Set(targets.filter(isBroken).map(({ source, href }) => `${source}: ${href}`)),
+];
+if (broken.length > 0) {
+  console.error(
+    `${broken.length} links resolve to no page, anchor or file:\n${broken.map((line) => `  ${line}`).join('\n')}`,
+  );
+  process.exitCode = 1;
+} else {
+  console.log(`checked ${targets.length} links`);
+}
 
 /** The page name of a site address in PAGES. */
 function pageOf(path) {
@@ -347,4 +408,40 @@ function markdown(html, path) {
   }
   if (inList) lines.push('');
   return lines.join('\n');
+}
+
+/** The ids a pattern's first group finds in a page's HTML. */
+function idsIn(html, pattern) {
+  return [...html.matchAll(pattern)].map((match) => match[1]);
+}
+
+/** Every link and picture address of a Markdown text, its directives'
+ *  `href`s among them, outside code blocks and code spans. */
+function linksIn(text) {
+  const prose = text
+    .replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[ \t]*$/gm, '')
+    .replace(/`[^`\n]*`/g, '');
+  return [
+    ...[...prose.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)].map((match) => match[1]),
+    ...[...prose.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]),
+  ];
+}
+
+/** The addresses a sidebar tree links to, its folders included. */
+function sidebarLinks(tree) {
+  return tree.flatMap((node) =>
+    node.kind === 'link' ? [node.href] : node.kind === 'folder' ? sidebarLinks(node.children) : [],
+  );
+}
+
+/** Whether an address on this site lands nowhere: no page at its path, or
+ *  no id for its `#`, and no file of the built site either. */
+function isBroken({ href, base }) {
+  const url = new URL(href, base);
+  if (url.origin !== ORIGIN) return false;
+  const path = decodeURIComponent(url.pathname).replace(/(.)\/$/, '$1');
+  const ids = anchors.get(path);
+  if (ids) return url.hash !== '' && !ids.has(decodeURIComponent(url.hash.slice(1)));
+  const file = new URL(`.${path}`, dist);
+  return url.hash !== '' || !existsSync(file) || !statSync(file).isFile();
 }

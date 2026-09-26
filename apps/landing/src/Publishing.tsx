@@ -148,7 +148,7 @@ export function Publishing() {
         <h1 className="site-h2">{listed?.name ?? current.id}</h1>
         <p className="site-tier-lead">
           {STATE[current.state]}
-          {version && ` · ${version}`} · {current.kind} ·{' '}
+          {version && `, version ${version}`}, {current.kind} from{' '}
           <a href={`https://github.com/${current.repo}`}>{current.repo}</a>
         </p>
         <div className="site-publishing-facts">
@@ -361,8 +361,8 @@ export function Publishing() {
                   <strong>{listed?.name ?? e.id}</strong>
                   <span>
                     {STATE[e.state]}
-                    {listed && 'version' in listed && ` · ${listed.version}`} · {e.kind}
-                    {e.scan && !e.scan.passed && ` · the scan of ${e.scan.version} found errors`}
+                    {listed && 'version' in listed && `, version ${listed.version}`}, {e.kind}
+                    {e.scan && !e.scan.passed && `. The scan of ${e.scan.version} found errors.`}
                   </span>
                 </span>
               </button>

@@ -1,0 +1,106 @@
+---
+title: Write a message
+description: Send a request, steer a reply while it runs, and use the composer's menus, attachments, level and context ring.
+---
+
+The composer is the box at the foot of a conversation. You type your request in it, and its footer holds the controls for the conversation: the permission level on the left, then **Attach**, the context ring, and **Send**.
+
+:::figure{caption="The composer with a skill and a file in the message, a picture and a document attached, and the footer's level, attach button, context ring and Send."}
+![The composer of an Ash conversation with a skill chip and a file chip in the text, a picture tile and a document row above it, and Supervised, the attach button, the context ring and Send in its footer.](/docs/images/composer.jpg)
+:::
+
+## Send, steer and stop {#send}
+
+Press **Enter** to send and **Shift+Enter** for a new line. While a reply runs, a **Stop** button stops it. Stopping does not undo a file change or a command that already finished.
+
+You do not have to wait for a reply to finish. Type while it runs and press **Enter**, or **Send to the running turn**: your message waits in the transcript under "Waits for the next step of the turn", and the agent reads it at its next step. If you press **Stop** before it does, the messages it had not read come back into the composer.
+
+Press **Arrow Up** in an empty composer to bring back your earlier messages in this conversation, and **Arrow Down** to go forward again. Each conversation keeps its own draft and attachments, also when you switch conversations or restart Hearthscale.
+
+## Commands and skills with / {#slash}
+
+Type **/** at the start of a line to open the menu of commands and skills. Keep typing to narrow it, move with the arrow keys, and press **Enter** or **Tab** to pick. **Escape** closes the menu.
+
+| Command    | What it does                                         |
+| ---------- | ---------------------------------------------------- |
+| `/compact` | Compact the conversation now.                        |
+| `/fork`    | Continue from the last answer in a new conversation. |
+
+A command runs at once and sends nothing. A command that cannot run yet, such as `/fork` before the first answer, is not listed.
+
+After the commands, the menu lists the [skills](/docs/app/extend/skills) this app's agent can use. A skill you pick becomes a chip in your message, and the agent follows its instructions for that request.
+
+:::figure{caption="Type / to list the composer's commands, then the skills the agent can use."}
+![The / menu above the composer with /compact and /fork, followed by several skills with their descriptions.](/docs/images/composer-commands.jpg)
+:::
+
+## Files and folders with @ {#mention}
+
+Type **@** at the start of a word to search the files and folders the agent works in: the project's folder when the conversation is in a [project](/docs/app/use/conversations#projects), otherwise the app's own workspace. Pick one to put it in your message as a chip. The agent then knows exactly which file or folder you mean.
+
+To bring in a file from anywhere else on your computer, attach it instead.
+
+## Attach files and folders {#attach}
+
+Click **Attach** (the **+** in the footer) to open its menu:
+
+- **Files…** picks one or more files.
+- **A folder** gives the conversation a folder, **Read only…** or **Read and write…**.
+- Under **Connectors**, a switch for each connector attached to this app turns its tools on or off for the app. **Manage connectors** opens their settings.
+
+You can also drop files anywhere on the conversation, or paste a picture. Everything you attach waits above your text until you send it; remove one with its **×**. [Work with files](/docs/app/use/files) explains what attaching a file gives the agent.
+
+## The permission level {#level}
+
+The left of the footer shows the permission level of this conversation's app, such as **Supervised**. Click it to choose **Supervised**, **Auto** or **Full access**. The choice becomes the app's own level, so it applies to every conversation of that app.
+
+**Bypass all permissions** is never offered here. When an app is at that level, the switch shows it in the error colour, and choosing any level here lowers it at once. [Permission levels](/docs/app/settings/permissions#level) explains what each level lets the agent do.
+
+## The context ring {#context}
+
+The ring beside **Send** shows how full the model's context window is: how much of what the model can read at once this conversation already uses. It turns to the warning colour when more than nine tenths are used. When the window fills up, Hearthscale compacts older messages into a summary by itself.
+
+Click the ring to see the share used in words and to **Compact** now. The answer shows beside the button: **Compacted**, **Nothing to compact yet**, or **Wait for the reply to finish**. Open **Details** for:
+
+- **What must the summary keep?**, a field that tells the next compaction what to keep.
+- The tokens used and the model's window, for example "12k of 32k tokens on Qwen3 4B".
+- What the conversation has spent so far, in tokens and requests.
+- Each part of the prompt and each tool, with what it costs. Click a part to read it.
+
+The ring appears once the conversation has its first message.
+
+:::figure{caption="The context ring's panel, with Compact and the details of what fills the window."}
+![The context ring's panel open above the composer, showing 38 % used, the Compact button and the open Details with the summary field, the token counts and the prompt's parts.](/docs/images/context-ring.jpg)
+:::
+
+## Helpers at work {#helpers}
+
+An agent can hand part of a task to helpers, which work in conversations of their own. The transcript shows the handoff, for example "Handing off to 2 helpers", and later "2 helpers finished".
+
+While any helper of the conversation runs, a banner sits on top of the composer: **A helper is working**, or **2 helpers working**. **View** opens the first helper that still runs, and **Stop** stops every helper and the conversation's own reply. The banner stays after the conversation's own reply has ended, as long as a helper still works. Helpers also show in the sidebar, under the conversation that started them ([Helpers in the sidebar](/docs/app/use/conversations#helpers)).
+
+:::figure{caption="The helpers banner on the composer, and the helpers under their conversation in the sidebar."}
+![An Ash conversation with the banner "2 helpers working" and its View and Stop buttons on the composer, and two helper rows with the helper mark under the conversation in the sidebar.](/docs/images/helpers-at-work.jpg)
+:::
+
+## Answer a request {#requests}
+
+When an app runs at **Supervised** and the agent wants to do something that needs your answer, the request appears on top of the composer of that conversation. While it waits, the composer rests with "Answer the request above to continue", so you cannot miss it. A request raised by one of the conversation's helpers appears there too.
+
+The request says in one line what the agent wants, such as **Run a command?**, **Change a file?**, **Open a folder outside Ash’s reach?** or **Let Ash use Search the web?**, with the app's name on the right. A request from a helper names it, for example "Ash, in the helper Water reminder". The line under it names the command, the file or the folder exactly. When several requests wait, the head counts them, for example "1 of 3".
+
+- The main button gives the first answer, usually **Allow once**. **Enter** presses it.
+- **Not now** refuses. **Escape** presses it.
+- **More** holds the lasting answers: **Always allow Search the web** for a tool, or, for a file, reading and writing its folder for this session or always. A lasting answer becomes a permission you can remove later in [Permissions](/docs/app/settings/permissions#access).
+
+A question from an app lists its choices instead, each with its number key, and **Cancel**.
+
+A request ignores clicks for a short moment after it appears or moves, so a click meant for something else never answers it. A request of a conversation you are not looking at shows in the middle of the window instead, and the sidebar marks that conversation as waiting for you.
+
+:::figure{caption="A request waits on the composer: the first answer, Not now, and the lasting answers under More."}
+![A request "Run a command?" on top of an Ash composer, showing the command, Ash's name on the right, the Enter and Esc keys, and the More, Not now and Allow once buttons.](/docs/images/composer-request.jpg)
+:::
+
+## Suggestions to install {#suggestions}
+
+When an agent needs an app or a connector from the Marketplace that is not installed, it can suggest it. The suggestion sits on the composer, for example "Browser is not installed.", with **Install** and **Not now**.

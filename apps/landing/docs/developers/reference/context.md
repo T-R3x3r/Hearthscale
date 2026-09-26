@@ -39,7 +39,7 @@ module.exports = {
 | Member                    | What it is                                                            |
 | ------------------------- | --------------------------------------------------------------------- |
 | `ctx.app`                 | `{ id, version }`.                                                    |
-| `ctx.api`                 | The platform API major, `2`.                                          |
+| `ctx.api`                 | The app API major the manifest targets, `3`.                          |
 | `ctx.mounts`              | The folders the host reaches at activation: `{ handle, path, mode }`. |
 | `ctx.signal`              | Aborts when the backend stops.                                        |
 | `ctx.log(level, message)` | A line in the log: `debug`, `info`, `warn` or `error`.                |
@@ -68,12 +68,12 @@ module.exports = {
 
 ## Network and programs
 
-| Member                                             | Needs                 | What it does                                                                                                                  |
-| -------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `ctx.net.fetch({ url, method?, headers?, body? })` | `environment.network` | One request through the relay, to a declared host. Bodies are base64.                                                         |
-| `ctx.net.connect(host, port, tls)`                 | `environment.network` | A relayed TCP or TLS stream: `write`, `startTls`, `close`, `on('data')`.                                                      |
-| `ctx.exec.run(argv, cwd, { wall? })`               | `exec`                | A program in the sandbox inside a mount: `wait()`, `cancel()`, `on('output')`.                                                |
-| `ctx.surface.command(op, args)`                    | `surface`             | A browser command on the session's window, from an outbound tool. See [Surface commands](/docs/developers/reference/surface). |
+| Member                                             | Needs                 | What it does                                                                                                                                        |
+| -------------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ctx.net.fetch({ url, method?, headers?, body? })` | `environment.network` | One request through the relay, to a declared host. Bodies are base64.                                                                               |
+| `ctx.net.connect(host, port, tls)`                 | `environment.network` | A relayed TCP or TLS stream: `write`, `startTls`, `close`, `on('data')`.                                                                            |
+| `ctx.exec.run(argv, cwd, { wall? })`               | `exec`                | A program in the sandbox inside a mount: `wait()`, `cancel()`, `on('output')`.                                                                      |
+| `ctx.surface.command(op, args)`                    | `surface`             | A browser command on the session's window, from an outbound tool; `show` from any tool. See [Surface commands](/docs/developers/reference/surface). |
 
 ## The person
 

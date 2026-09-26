@@ -34,7 +34,7 @@ The model sees the schema; the platform does not check the input against it. Che
 
 `mutating` says whether the tool changes anything. `outbound` says whether it sends data off this computer. Both live in the manifest, and the person agrees to them when the app is enabled; the body cannot lower them, and a body that reaches out through `ctx.net` or the browser must belong to a tool declared `outbound`.
 
-They decide when a person is asked. Under the **Supervised** permission level, a tool that neither changes anything nor sends anything runs without a card, and any other tool asks first. **Auto** and **Full access** never ask. A tool that sends a message must not call itself a read-only lookup.
+They decide when a person is asked. Under the **Supervised** permission level, a tool that neither changes anything nor sends anything runs without a card, and any other tool asks first. **Auto** never asks: it sends a tool that changes something to a review, which runs it or refuses it with a reason the model reads, and runs a tool that only sends data out. **Full access** runs every tool. A tool that sends a message must not call itself a read-only lookup. See [the permission levels](/docs/developers/apps/permissions#levels).
 
 ## Write the body
 
@@ -68,7 +68,7 @@ module.exports = {
 | `run.signal`         | Aborts when the person stops the turn or the call times out.                   |
 | `run.progress(text)` | Shows a line of progress on the tool call in the transcript.                   |
 
-Check the signal before slow work and pass it to APIs that take one. Report real stages, not simulated progress. A call may run for 120 seconds unless the manifest sets `timeoutMs`; the time a card it raised waits for the person does not count.
+Check the signal before slow work and pass it to APIs that take one. Report real stages, not simulated progress. A [job](/docs/developers/apps/jobs) the body submits shows how far it got on the same call. A call may run for 120 seconds unless the manifest sets `timeoutMs`; the time a card it raised waits for the person does not count.
 
 ## Answer a useful result
 

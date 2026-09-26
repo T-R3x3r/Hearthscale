@@ -155,6 +155,17 @@ export function resolveIn(
   return { root, path: target };
 }
 
+/** A body's words for a path that names nothing. A relative path was
+ *  taken inside its root, which a model that meant a file elsewhere
+ *  needs to hear. */
+export function nothingAt(resolved: { root: SessionRoot; path: string }, asked: string): Error {
+  const within =
+    isAbsolute(asked) || asked.startsWith('~')
+      ? ''
+      : ` The path was taken inside the root "${resolved.root.handle}" (${resolved.root.path}); name a file anywhere else by its absolute path.`;
+  return new Error(`Nothing is at ${resolved.path}.${within}`);
+}
+
 /** The resolution a tool body works with: a refusal, or the path with
  *  its root. A path outside every root reaches a body only when the
  *  ladder let it through, as a root of its own. */

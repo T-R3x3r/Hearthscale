@@ -115,16 +115,11 @@ function CaptionSymbols() {
       {glyphs.map((glyph, i) => (
         <span
           key={i}
-          style={{
-            flex: 1,
-            display: 'grid',
-            placeItems: 'center',
-            // The hovered close button is Chromium's own white symbol over
-            // its red plate; a second one under it only thickens the mark.
-            visibility: hovered === 2 && i === 2 ? 'hidden' : undefined,
-            color: hovered === i ? 'var(--text)' : 'var(--capt)',
-            transition: 'color var(--dur-fast)',
-          }}
+          className="hs-caption-glyph"
+          data-hovered={hovered === i ? 'true' : undefined}
+          // The hovered close button is Chromium's own white symbol over
+          // its red plate; a second one under it only thickens the mark.
+          style={{ visibility: hovered === 2 && i === 2 ? 'hidden' : undefined }}
         >
           {glyph}
         </span>
@@ -194,15 +189,7 @@ export function TitleBar({
   const updates = useUpdates();
   const settingsCombo = bindingOf('settings.open', useKeybindingOverrides());
   return (
-    <div
-      className="hs-titlebar"
-      style={{
-        // The system's caption buttons occupy the right of the bar; the
-        // environment reports the strip left over for us.
-        paddingRight: isMac ? undefined : 'calc(100% - env(titlebar-area-width, 100%))',
-        ...drag,
-      }}
-    >
+    <div className="hs-titlebar" data-overlay={isMac ? undefined : 'true'} style={drag}>
       {isMac ? (
         <div className="hs-titlebar-center">
           <Lockup />

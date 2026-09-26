@@ -8,6 +8,7 @@
  * silent cases and raises a card for the rest. A grant is minted only by a
  * person's yes on a card, keyed by the ask.
  */
+import { stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type {
   Ask,
@@ -80,7 +81,7 @@ const UNFENCED_FORBIDDEN = [
 ];
 
 /** The refusal of a path in the deny-read set, in words. */
-export function denyReadRefusal(path: string): string {
+function denyReadRefusal(path: string): string {
   return `refused: ${path} is inside a folder that holds credentials or a browser profile, which nothing reads below Bypass all permissions`;
 }
 
@@ -267,7 +268,16 @@ export class Ladder {
     const name = tool.definition.name;
     const principal: PrincipalRef = { kind: 'app', id: app };
     const mode: SessionRoot['mode'] = tool.mutating ? 'read-write' : 'read';
-    const folder = name === 'find' || name === 'grep' ? path : dirname(path);
+    const shape =
+      name === 'find' ||
+      name === 'grep' ||
+      (await stat(path).then(
+        (s) => s.isDirectory(),
+        () => false,
+      ))
+        ? 'folder'
+        : 'file';
+    const folder = shape === 'folder' ? path : dirname(path);
     if (level === 'bypass')
       return { run: true, decidedBy: 'level', outside: { path: folder, mode } };
     if (tool.mutating && isInsideAny(path, this.options.denyWrite)) {
@@ -322,6 +332,7 @@ ${input.argumentsText.slice(0, 1500)}`,
             title: tool.title,
             arguments: input.argumentsText.slice(0, 1500),
             path,
+            shape,
           },
           options,
           origin: input.origin,

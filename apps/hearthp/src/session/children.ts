@@ -17,7 +17,7 @@ import type { CoreTool } from '../tools/types.ts';
 import { text } from '../tools/types.ts';
 
 /** The turns a child needs of the runner: a start, a wait, a stop. */
-export interface ChildTurns {
+interface ChildTurns {
   post(
     sessionId: string,
     message: { parts: { kind: 'text'; text: string }[]; by: PrincipalRef; origin: 'agent' },

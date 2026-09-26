@@ -200,10 +200,10 @@ export function BrowserTab({
     <>
       <div className="hs-browser-toolbar">
         <StripButton onClick={() => webviewRef.current?.goBack()}>
-          <BackGlyph size={17} style={{ opacity: canBack ? 1 : 0.5 }} />
+          <BackGlyph size={17} className={canBack ? undefined : 'hs-browser-step-off'} />
         </StripButton>
         <StripButton onClick={() => webviewRef.current?.goForward()}>
-          <ForwardGlyph size={17} style={{ opacity: canForward ? 1 : 0.5 }} />
+          <ForwardGlyph size={17} className={canForward ? undefined : 'hs-browser-step-off'} />
         </StripButton>
         <StripButton onClick={() => webviewRef.current?.reload()}>
           <ReloadGlyph size={16} />

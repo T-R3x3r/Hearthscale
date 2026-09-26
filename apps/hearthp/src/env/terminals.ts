@@ -60,7 +60,7 @@ export function shellPath(): string {
 }
 
 /** How the terminal names the shell it runs: PowerShell, zsh, bash. */
-export function shellName(path: string): string {
+function shellName(path: string): string {
   return process.platform === 'win32' ? 'PowerShell' : basename(path);
 }
 

@@ -98,7 +98,7 @@ function HubRow({ f, selected, onPick }: { f: Found; selected: boolean; onPick: 
     f.author,
     ...(f.params ? [shortParams(f.params)] : []),
     `${compact(f.downloads)} downloads`,
-  ].join(' \u00b7 ');
+  ].join(', ');
   return (
     <ModelBrowserRow
       selected={selected}
@@ -225,7 +225,7 @@ function HubDetail({
                 {compact(f.likes)} likes
               </ModelStat>
               {f.updatedAt && <ModelStat>Updated {ago(f.updatedAt)}</ModelStat>}
-              {f.gated && <ModelStat>Gated · needs your token</ModelStat>}
+              {f.gated && <ModelStat>Gated, needs your token</ModelStat>}
             </>
           )
         }
@@ -358,7 +358,7 @@ function PackDetail({
       <SettingsCard>
         <div className="hs-model-download">
           <div className="hs-model-download-facts">
-            {pack.format.toUpperCase()} · {pack.quantization.toUpperCase()} · {gb(pack.sizeBytes)}
+            {formatLabel(pack.format)}, {pack.quantization}, {gb(pack.sizeBytes)}
           </div>
           <div className="hs-model-download-controls">
             <SettingsButton
@@ -588,7 +588,7 @@ export function ExplorePage({
                 }
                 name={pack.name}
                 summary={pack.description}
-                facts={`${gb(pack.sizeBytes)} · Speech synthesis`}
+                facts={`Speech synthesis, ${gb(pack.sizeBytes)}`}
                 status={
                   <ModelCapabilities
                     capabilities={{
@@ -770,7 +770,7 @@ function RelatedModels({
           <InfoRow
             key={row.repo}
             title={row.repo}
-            sub={`${compact(row.downloads)} downloads${row.pipeline ? ` · ${row.pipeline}` : ''}`}
+            sub={`${compact(row.downloads)} downloads${row.pipeline ? `, ${row.pipeline}` : ''}`}
             value={<SettingsButton label="View downloads" onClick={() => onPick(row)} />}
           />
         ))}

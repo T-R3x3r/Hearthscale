@@ -12,6 +12,7 @@ import {
 import type { CatalogModel, ModelSettings, ModelSettingsDocument } from '@hearthscale/contract';
 import { del, get, post, put } from './daemon.ts';
 import {
+  buildLabel,
   formatLabel,
   gb,
   isDraftRole,
@@ -26,7 +27,17 @@ import { ModelPreview } from './ModelPreview.tsx';
 
 type Tab = 'load' | 'generation' | 'prompt' | 'audio' | 'info' | 'try';
 type Section = keyof ModelSettings;
-const CACHE_TYPES = ['f32', 'f16', 'bf16', 'q8_0', 'q5_1', 'q5_0', 'q4_1', 'q4_0', 'iq4_nl'];
+const CACHE_TYPES = [
+  { value: 'f32', label: 'F32' },
+  { value: 'f16', label: 'F16' },
+  { value: 'bf16', label: 'BF16' },
+  { value: 'q8_0', label: 'Q8_0' },
+  { value: 'q5_1', label: 'Q5_1' },
+  { value: 'q5_0', label: 'Q5_0' },
+  { value: 'q4_1', label: 'Q4_1' },
+  { value: 'q4_0', label: 'Q4_0' },
+  { value: 'iq4_nl', label: 'IQ4_NL' },
+];
 const settingsPath = (id: string) => `/local/models/${id}/settings`;
 const draftMatchesMode = (model: CatalogModel, mode: string) =>
   mode === 'draft-simple'
@@ -237,7 +248,7 @@ export function ModelSettingsPage({
             disabled={pending || disabled || (!!reason && !current)}
             value={current}
             options={[
-              { value: '', label: `Default · ${inherited(section, String(key))}` },
+              { value: '', label: `Default (${inherited(section, String(key))})` },
               ...allowed,
               ...(current && !allowed.some((option) => option.value === current)
                 ? [
@@ -281,7 +292,7 @@ export function ModelSettingsPage({
             disabled={pending || !supported(section, String(key))}
             value={current === undefined ? '' : current ? 'on' : 'off'}
             options={[
-              { value: '', label: `Default · ${inherited(section, String(key))}` },
+              { value: '', label: `Default (${inherited(section, String(key))})` },
               { value: 'on', label: 'On' },
               { value: 'off', label: 'Off' },
             ]}
@@ -511,7 +522,7 @@ export function ModelSettingsPage({
         ? estimate
         : estimate.gpuBytes === null || estimate.freeBytes === null
           ? 'The runtime did not report a memory estimate.'
-          : `${gb(estimate.gpuBytes)} estimated · ${gb(estimate.freeBytes)} available${estimate.fits ? '' : ' · may exceed available memory'}`;
+          : `${gb(estimate.gpuBytes)} estimated, ${gb(estimate.freeBytes)} available${estimate.fits ? '' : '. This may exceed the available memory.'}`;
 
   return (
     <form
@@ -585,8 +596,8 @@ export function ModelSettingsPage({
                               {
                                 value: '',
                                 label: document?.catalog.load?.contextShift
-                                  ? 'Default · Truncate middle'
-                                  : 'Default · Stop at context limit',
+                                  ? 'Default (Truncate middle)'
+                                  : 'Default (Stop at context limit)',
                               },
                               {
                                 value: 'truncate',
@@ -651,17 +662,12 @@ export function ModelSettingsPage({
                           'Full sliding-window cache',
                           'Use a full-size cache for sliding-window attention layers. This can increase memory use.',
                         )}
-                        {choice(
-                          'load',
-                          'kCacheQuant',
-                          'K cache precision',
-                          CACHE_TYPES.map((value) => ({ value, label: value.toUpperCase() })),
-                        )}
+                        {choice('load', 'kCacheQuant', 'K cache precision', CACHE_TYPES)}
                         {choice(
                           'load',
                           'vCacheQuant',
                           'V cache precision',
-                          CACHE_TYPES.map((value) => ({ value, label: value.toUpperCase() })),
+                          CACHE_TYPES,
                           effectiveFlash === true
                             ? undefined
                             : 'Quantized V cache requires flash attention. Enable it above before choosing a precision.',
@@ -693,11 +699,11 @@ export function ModelSettingsPage({
                             { value: 'draft-eagle3', label: 'EAGLE 3' },
                             { value: 'draft-dflash', label: 'DFlash' },
                             { value: 'draft-dspark', label: 'DSpark' },
-                            { value: 'ngram-simple', label: 'N-gram · simple' },
-                            { value: 'ngram-map-k', label: 'N-gram · map' },
-                            { value: 'ngram-map-k4v', label: 'N-gram · map K4V' },
-                            { value: 'ngram-mod', label: 'N-gram · modified' },
-                            { value: 'ngram-cache', label: 'N-gram · cache' },
+                            { value: 'ngram-simple', label: 'N-gram (simple)' },
+                            { value: 'ngram-map-k', label: 'N-gram (map)' },
+                            { value: 'ngram-map-k4v', label: 'N-gram (map K4V)' },
+                            { value: 'ngram-mod', label: 'N-gram (modified)' },
+                            { value: 'ngram-cache', label: 'N-gram (cache)' },
                           ].filter((option) =>
                             document?.supportedValues['load.speculativeType']?.includes(
                               option.value,
@@ -712,7 +718,7 @@ export function ModelSettingsPage({
                             speculativeMode === 'draft-simple' ? 'Draft model' : 'Draft weights',
                             draftOptions.map((entry) => ({
                               value: entry.id,
-                              label: [entry.name, entry.quantization].filter(Boolean).join(' · '),
+                              label: [entry.name, entry.quantization].filter(Boolean).join(' '),
                             })),
                             speculativeMode === 'draft-mtp'
                               ? 'Leave at default to use the target model’s built-in MTP weights, when available. Separate MTP weights must match the target.'
@@ -772,18 +778,12 @@ export function ModelSettingsPage({
                         </>
                       )}
                       {number('load', 'mainGpu', 'Main GPU', { min: 0 })}
-                      {choice(
-                        'load',
-                        'splitMode',
-                        'GPU split mode',
-                        ['none', 'layer', 'row', 'tensor'].map((value) => ({
-                          value,
-                          label:
-                            value === 'none'
-                              ? 'Single GPU'
-                              : `${value[0]!.toUpperCase()}${value.slice(1)}`,
-                        })),
-                      )}
+                      {choice('load', 'splitMode', 'GPU split mode', [
+                        { value: 'none', label: 'Single GPU' },
+                        { value: 'layer', label: 'Layer' },
+                        { value: 'row', label: 'Row' },
+                        { value: 'tensor', label: 'Tensor' },
+                      ])}
                       {list(
                         'load',
                         'devices',
@@ -853,7 +853,7 @@ export function ModelSettingsPage({
                           disabled={pending || !supported('generation', 'structuredOutput')}
                           value={settings.generation?.structuredOutput?.type ?? ''}
                           options={[
-                            { value: '', label: 'Default · Model setting' },
+                            { value: '', label: 'Default (Model setting)' },
                             { value: 'text', label: 'Text' },
                             { value: 'json_object', label: 'JSON object' },
                             { value: 'json_schema', label: 'JSON schema' },
@@ -939,7 +939,7 @@ export function ModelSettingsPage({
                           label="Mirostat"
                           value={String(settings.generation?.mirostat ?? '')}
                           options={[
-                            { value: '', label: 'Default · Auto' },
+                            { value: '', label: 'Default (Auto)' },
                             { value: '0', label: 'Off' },
                             { value: '1', label: 'Mirostat 1' },
                             { value: '2', label: 'Mirostat 2' },
@@ -1180,7 +1180,7 @@ export function ModelSettingsPage({
                                     : 'off'
                               }
                               options={[
-                                { value: '', label: 'Default · Auto' },
+                                { value: '', label: 'Default (Auto)' },
                                 { value: 'on', label: 'On' },
                                 { value: 'off', label: 'Off' },
                               ]}
@@ -1223,12 +1223,7 @@ export function ModelSettingsPage({
                       />
                     )}
                     <InfoRow title="Runtime" value={model.engine} />
-                    {engine && (
-                      <InfoRow
-                        title="Runtime build"
-                        value={`${engine.gpu.framework.toUpperCase()} · ${engine.build}`}
-                      />
-                    )}
+                    {engine && <InfoRow title="Runtime build" value={buildLabel(engine)} />}
                     {document?.loaded && (
                       <InfoRow
                         title="Loaded context"

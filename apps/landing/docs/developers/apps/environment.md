@@ -19,7 +19,7 @@ Every release runs `process`. An app that declares `vm` is unavailable until a p
 `hearthscale doctor` and the app's settings page report what the environment enforces on this computer:
 
 ```text
-environment process · files true · network true · children true · listen false
+environment process: files true, network true, children true, listen false
 ```
 
 | Enforcement | Meaning                                                                                       |

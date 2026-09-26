@@ -30,8 +30,10 @@ Select a command's binding and press the combination you want to use. Read any c
 
 ## In a conversation
 
-**Enter** sends your message. **Shift+Enter** adds a line. Type **@** at the start of a word to reference a workspace file, or **/** at the start of a line to choose a skill.
+**Enter** sends your message. **Shift+Enter** adds a line. Type **/** at the start of a line for the commands and skills, or **@** at the start of a word for a file or folder. **Arrow Up** in an empty composer brings back your earlier messages. See [Write a message](/docs/app/use/composer).
+
+A request on the composer takes **Enter** for its first answer and **Escape** for **Not now** ([Answer a request](/docs/app/use/composer#requests)).
 
 ## In the terminal
 
-**Ctrl+C** interrupts the process. Use **Ctrl+Shift+C** to copy selected output and **Ctrl+V** to paste. The terminal's context menu also provides **Send selection to the composer**.
+**Ctrl+C** interrupts the process. Use **Ctrl+Shift+C** to copy selected output and **Ctrl+V** to paste; on macOS, **⌘C** and **⌘V**. The terminal's context menu also provides **Send selection to the composer**.

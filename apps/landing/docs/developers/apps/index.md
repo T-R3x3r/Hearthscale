@@ -33,12 +33,12 @@ An update that asks for more puts the app in **needs review** and stops it until
 - the environment's kind, its network hosts and its lifetime
 - each `uses` entry
 - what each agent needs of a model, the roots it names and the core tools it names
-- each model kind the app runs jobs on, and whether it is required
+- each model kind the app runs itself, and whether it is required
 - each tool's name, with its `mutating` and `outbound`
 - each tool, view and skill folder offered to other apps
 - each `recommends` entry, each format extension and each ask kind
 
-An app whose environment cannot enforce what the manifest relies on, or whose required model kind has no card, is **unavailable** with the reason. An app that crashes three times in five minutes is **quarantined** until the person restarts it.
+An app whose environment cannot enforce what the manifest relies on is **unavailable** with the reason. An app that crashes three times in five minutes is **quarantined** until the person restarts it.
 
 ## The backend
 
@@ -50,8 +50,8 @@ When the app is disabled or updated, its process gets a moment to stop: `ctx.sig
 
 ## The page
 
-`ui.js` runs in the app's realm, apart from Hearthscale's window and from every other app. It reaches its backend and its own data only through the client it receives; it never sees a token or a credential. See [Build a page](/docs/developers/apps/ui).
+`ui.js` runs in the app's realm, a `<webview>` guest apart from Hearthscale's window and from every other app. It reaches its backend and its own data only through the client it receives; it never sees a token or a credential. See [Build a page](/docs/developers/apps/ui).
 
 ## API versions
 
-`api` in the manifest is the platform API major the app was built for. This release is API **2**. A platform on another major refuses the app and says which side needs updating.
+`api` in the manifest is the app API major the app was built for. This release is API **3**. A manifest built for an earlier major is refused wherever it is read, with the words that it has to be rebuilt.

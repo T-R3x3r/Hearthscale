@@ -1003,7 +1003,7 @@ function meets(card: ModelCard, need: AgentDefinition['model']): boolean {
   return card.kind === need.kind && (!need.tools || card.tools === true);
 }
 
-export function requirementWords(need: AgentDefinition['model']): string {
+function requirementWords(need: AgentDefinition['model']): string {
   const noun = `${need.kind === 'chat' ? 'a' : 'an'} ${need.kind} model`;
   return need.tools ? `${noun} that takes tool definitions` : noun;
 }

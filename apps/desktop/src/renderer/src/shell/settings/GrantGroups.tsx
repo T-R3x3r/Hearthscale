@@ -130,8 +130,6 @@ export function grantWords(
         : names.app(source.replace(/^app:/, ''));
       return { subject: `${owner}: ${tool}`, machine: false, right: 'May call this tool' };
     }
-    case 'sessions.spawn':
-      return { subject: 'Helper conversations', machine: false, right: 'May start helpers' };
     case 'sessions.create':
       return {
         subject:

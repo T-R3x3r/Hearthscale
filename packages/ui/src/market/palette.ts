@@ -15,7 +15,7 @@ import { pictureOf } from './MarketMark.js';
 /** One colour of a picture: its hue, lightness and chroma in OKLCH, its
  *  share of all the colour, where its pixels centre (0–1 across and down)
  *  and how far they spread (0–1). */
-export interface Swatch {
+interface Swatch {
   hue: number;
   lightness: number;
   chroma: number;

@@ -103,7 +103,7 @@ fn tabs(frame: &mut Frame, area: Rect, app: &App) {
             format!("Hearthscale Server {}", app.snapshot.host.version),
             bold(),
         ),
-        Run::styled(format!(" · 127.0.0.1:{LOOPBACK_PORT} "), dim()),
+        Run::styled(format!(" on 127.0.0.1:{LOOPBACK_PORT} "), dim()),
     ]);
     let mut runs = vec![Run::raw(" ")];
     for (index, tab) in TABS.into_iter().enumerate() {
@@ -428,7 +428,7 @@ fn hints(frame: &mut Frame, area: Rect, app: &App) {
     let mut runs = Vec::new();
     let mut hint = |key: &str, label: &str| {
         if !runs.is_empty() {
-            runs.push(Run::styled(" · ", dim()));
+            runs.push(Run::styled(", ", dim()));
         }
         runs.push(Run::styled(key.to_owned(), bold()));
         runs.push(Run::styled(format!(" {label}"), dim()));
@@ -448,7 +448,7 @@ fn hints(frame: &mut Frame, area: Rect, app: &App) {
     }
     let general = Line::from(vec![
         Run::styled("←→", bold()),
-        Run::styled(" pages · ", dim()),
+        Run::styled(" pages, ", dim()),
         Run::styled("q", bold()),
         Run::styled(" quit", dim()),
     ]);
@@ -505,7 +505,7 @@ fn question(frame: &mut Frame, modal: &Modal, colour: bool) {
             pick(frame, title, &[], &rows, *at, colour);
         }
         Modal::Confirm { title, lines, .. } => {
-            let hint = "y yes · any other key no";
+            let hint = "y yes, any other key no";
             let widest = lines
                 .iter()
                 .map(|l| out::width(l))
@@ -536,7 +536,7 @@ fn question(frame: &mut Frame, modal: &Modal, colour: bool) {
                 ]),
                 Line::default(),
                 Line::styled(
-                    "Enter search, or nothing for what trends · Tab next task · Esc back",
+                    "Enter search (empty for what trends), Tab next task, Esc back",
                     dim(),
                 ),
             ];
@@ -547,7 +547,7 @@ fn question(frame: &mut Frame, modal: &Modal, colour: bool) {
             let shown = vec![
                 typed("•".repeat(value.chars().count().min(48))),
                 Line::default(),
-                Line::styled("Enter save · Esc back", dim()),
+                Line::styled("Enter save, Esc back", dim()),
             ];
             let inner = boxed(frame, "Hugging Face access token", 72, shown.len());
             frame.render_widget(Paragraph::new(shown), inner);
@@ -573,7 +573,7 @@ fn pick(
     at: usize,
     colour: bool,
 ) {
-    let hint = "↑↓ move · Enter choose · Esc back";
+    let hint = "↑↓ move, Enter choose, Esc back";
     let widths = out::widths(headings, rows);
     let content = widths.iter().sum::<usize>() + 2 * widths.len();
     let height = rows.len() + usize::from(!headings.is_empty()) + 2;

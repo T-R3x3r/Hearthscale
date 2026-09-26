@@ -56,7 +56,9 @@ recommended by no default row and named by no model record and no plan.
 ## Interfaces
 
 The contract plane (`/hello`, `/control/*`, `/v1/*`) serves authenticated
-loopback and granted iroh peers; contract major 5, ALPN
+loopback and granted iroh peers, and never an open bind on the local
+network: another computer reaches the engine over iroh with pairing;
+contract major 5, ALPN
 `hearthscale/contract/5`. It carries chat, `/v1/embeddings`, `/v1/rerank`,
 and one queue of media jobs (`render.rs`) for images, music, speech and
 transcription, which `/control/renders` submits and follows and the

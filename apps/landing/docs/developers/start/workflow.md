@@ -55,15 +55,17 @@ Write your own lines with `ctx.log(level, message)`, where the level is `debug`,
 
 ## Check everything at once
 
-`hearthscale doctor` lists what the daemon holds: the attached windows, the environment and what it enforces, every app with its state, the providers, the roles and the local engine.
+`hearthscale doctor` lists what the daemon holds: the attached windows, the environment and what it enforces, every app with its state, the providers, the model each kind of work runs on, and the local engine.
 
 ```text
-daemon http://127.0.0.1:63499 · api 2 · seq 3009 · 0 running
-fence enforced · keychain blocked · port blocked · …
-environment process · files true · network true · children true · listen false
-hello-hearthscale@0.1.0 · enabled · available
-ash@5.1.0 · enabled · available
-provider hearthd · hearthd · ready · 20 cards
+daemon http://127.0.0.1:63499: api 2, seq 3009, 0 running
+fence: enforced, keychain blocked, port blocked, …
+environment process: files true, network true, children true, listen false
+ash@5.1.0: enabled, available
+hello-hearthscale@0.1.0: enabled, available
+provider hearthd: hearthd, ready, 20 cards
+chat: automatic (Qwen3 4B)
+…
 ```
 
 An app that is not available shows the reason at the end of its line.

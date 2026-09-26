@@ -803,9 +803,9 @@ fn search(query: String, kind: usize) -> Step {
     ask(busy, async move {
         let hits = models::search_hub(&query, task).await?;
         let title = if query.is_empty() {
-            format!("Trending · {label}")
+            format!("Trending ({label})")
         } else {
-            format!("“{query}” · {label}")
+            format!("“{query}” ({label})")
         };
         Ok(Outcome::Searched(Results { title, kind, hits }))
     })

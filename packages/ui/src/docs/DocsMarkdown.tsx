@@ -12,6 +12,7 @@ import Markdown, { type Components, type ExtraProps } from 'react-markdown';
 import remarkDirective from 'remark-directive';
 import remarkGfm from 'remark-gfm';
 import { ChevronRightGlyph, CopyGlyph, LinkGlyph } from '../shell-icons.js';
+import { useFloatingTips } from '../ShellMenu.js';
 import { remarkCodeTabs, remarkDocsDirectives, remarkHeadingIds } from './content.js';
 import { highlight } from './highlight.js';
 import { DocsIcon } from './icons.js';
@@ -105,22 +106,7 @@ export function DocsMarkdown({
       );
     },
     img({ node: _node, ...rest }) {
-      return (
-        <a
-          className="hs-docs-image-link"
-          href={rest.src}
-          target="_blank"
-          rel="noreferrer"
-          title="Open full-size image"
-          onClick={(event) => {
-            if (!onExternal || !rest.src || event.metaKey || event.ctrlKey) return;
-            event.preventDefault();
-            onExternal(new URL(rest.src, location.href).href);
-          }}
-        >
-          <img {...rest} className="hs-docs-image" loading="lazy" />
-        </a>
-      );
+      return <DocsImage {...rest} {...(onExternal && { onExternal })} />;
     },
     table({ children }) {
       return (
@@ -213,6 +199,32 @@ export function DocsMarkdown({
         {source}
       </Markdown>
     </div>
+  );
+}
+
+/** A picture in a page, and a link to it at full size. */
+function DocsImage({
+  onExternal,
+  ...rest
+}: ComponentPropsWithoutRef<'img'> & { onExternal?: (href: string) => void }) {
+  const tips = useFloatingTips();
+  const { hover, tip } = tips('image', 'Open full-size image');
+  return (
+    <a
+      className="hs-docs-image-link"
+      href={rest.src}
+      target="_blank"
+      rel="noreferrer"
+      onClick={(event) => {
+        if (!onExternal || !rest.src || event.metaKey || event.ctrlKey) return;
+        event.preventDefault();
+        onExternal(new URL(rest.src, location.href).href);
+      }}
+      {...hover}
+    >
+      <img {...rest} className="hs-docs-image" loading="lazy" />
+      {tip}
+    </a>
   );
 }
 

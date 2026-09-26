@@ -166,56 +166,16 @@ function StageRow({
   label: string;
   detail?: string;
 }) {
-  const color = {
-    done: 'var(--mut)',
-    current: 'var(--text)',
-    pending: 'var(--dim)',
-    failed: 'var(--bad)',
-  }[state];
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 10,
-        padding: '5px 2px',
-        fontSize: 'var(--fs-row)',
-        color,
-      }}
-    >
-      <span style={{ flex: 'none', width: 16, display: 'grid', placeItems: 'center' }}>
+    <div className="hs-installer-stage" data-state={state}>
+      <span className="hs-installer-slot">
         {state === 'done' && <CheckGlyph size={14} />}
         {state === 'failed' && <CloseGlyph size={12} />}
-        {state === 'current' && (
-          <i
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: 'var(--r-round)',
-              background: 'var(--accent)',
-              boxShadow: '0 0 8px color-mix(in srgb, var(--accent) 55%, transparent)',
-            }}
-          />
-        )}
-        {state === 'pending' && (
-          <i
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: 'var(--r-round)',
-              border: 'var(--bw) solid currentColor',
-              opacity: 0.6,
-            }}
-          />
-        )}
+        {(state === 'current' || state === 'pending') && <i className="hs-installer-dot" />}
       </span>
-      {mark && (
-        <span style={{ flex: 'none', width: 16, display: 'grid', placeItems: 'center' }}>
-          {mark}
-        </span>
-      )}
-      <span style={{ flex: 1, minWidth: 0 }}>{label}</span>
-      {detail && <span style={{ flex: 'none', color: 'var(--dim)' }}>{detail}</span>}
+      {mark && <span className="hs-installer-slot">{mark}</span>}
+      <span className="hs-installer-label">{label}</span>
+      {detail && <span className="hs-installer-detail">{detail}</span>}
     </div>
   );
 }
@@ -223,16 +183,8 @@ function StageRow({
 /** One fact of the machine: its mark and its words, in a quiet line. */
 function Spec({ icon, value }: { icon: ReactNode; value: string }) {
   return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: 7,
-        fontSize: 'var(--fs-row)',
-        color: 'var(--mut)',
-      }}
-    >
-      <span style={{ display: 'grid', placeItems: 'center', color: 'var(--dim)' }}>{icon}</span>
+    <span className="hs-installer-spec">
+      <span className="hs-installer-spec-mark">{icon}</span>
       {value}
     </span>
   );
@@ -257,37 +209,17 @@ function PickRow({
 }) {
   return (
     <span
-      className={`hs-glassbtn hs-inktext${fixed ? '' : ' hs-hovink'}`}
+      className={`hs-glassbtn hs-inktext hs-installer-pick${fixed ? '' : ' hs-hovink'}`}
       data-ticked={checked ? 'true' : 'false'}
+      data-fixed={fixed ? 'true' : undefined}
       onClick={fixed ? undefined : onToggle}
-      style={{
-        minHeight: 36,
-        display: 'flex',
-        alignItems: 'center',
-        gap: 12,
-        padding: '6px 12px',
-        fontSize: 'var(--fs-body)',
-        cursor: fixed ? 'default' : 'pointer',
-        userSelect: 'none',
-      }}
     >
-      <span
-        style={{
-          flex: 'none',
-          display: 'grid',
-          placeItems: 'center',
-          color: checked ? 'var(--accent)' : 'var(--dim)',
-        }}
-      >
+      <span className="hs-installer-tick">
         {checked ? <CheckedGlyph size={16} /> : <UncheckedGlyph size={16} />}
       </span>
-      {mark && (
-        <span style={{ flex: 'none', width: 16, display: 'grid', placeItems: 'center' }}>
-          {mark}
-        </span>
-      )}
-      <span style={{ flex: 1, minWidth: 0 }}>{label}</span>
-      <span style={{ flex: 'none', fontSize: 'var(--fs-row)', color: 'var(--dim)' }}>{detail}</span>
+      {mark && <span className="hs-installer-slot">{mark}</span>}
+      <span className="hs-installer-label">{label}</span>
+      <span className="hs-installer-detail">{detail}</span>
     </span>
   );
 }
@@ -298,16 +230,10 @@ function PickRow({
 function Bar({ fraction }: { fraction: number }) {
   const percent = Math.round(Math.min(1, Math.max(0, fraction)) * 100);
   return (
-    <div className="hs-installer-bar" style={{ height: 10, borderRadius: 999 }}>
+    <div className="hs-installer-bar">
       <div
-        style={{
-          height: '100%',
-          background:
-            'linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 55%), linear-gradient(90deg, #ff9d2e, #ffd074)',
-          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.55)',
-          clipPath: `inset(0 ${100 - percent}% 0 0 round 999px)`,
-          transition: 'clip-path var(--dur)',
-        }}
+        className="hs-installer-fill"
+        style={{ clipPath: `inset(0 ${100 - percent}% 0 0 round var(--r-pill))` }}
       />
     </div>
   );
@@ -316,9 +242,9 @@ function Bar({ fraction }: { fraction: number }) {
 /** A run's card body: the bar over the list. */
 function Run({ fraction, children }: { fraction: number; children: React.ReactNode }) {
   return (
-    <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 18 }}>
+    <div className="hs-installer-run">
       <Bar fraction={fraction} />
-      <div style={{ display: 'flex', flexDirection: 'column' }}>{children}</div>
+      <div className="hs-installer-rows">{children}</div>
     </div>
   );
 }
@@ -335,10 +261,8 @@ function Stopped({
   onRetry: () => void;
 }) {
   return (
-    <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <span style={{ fontSize: 'var(--fs-row)', lineHeight: 1.5, color: 'var(--mut)' }}>
-        {message}
-      </span>
+    <div className="hs-installer-stopped">
+      <span className="hs-installer-stopped-text">{message}</span>
       {retry && (
         <span>
           <SettingsButton
@@ -451,7 +375,7 @@ export function App() {
       stage === 'downloading' && step.stage === 'downloading'
         ? `${megabytes(step.received)} of ${megabytes(step.total)} MB`
         : stage === 'preparing' && step.stage === 'preparing' && step.engine
-          ? `${step.engine.name} · ${megabytes(step.engine.received)} of ${megabytes(step.engine.total)} MB`
+          ? `${step.engine.name}, ${megabytes(step.engine.received)} of ${megabytes(step.engine.total)} MB`
           : undefined;
     return { stage, state, detail };
   });
@@ -518,27 +442,14 @@ export function App() {
           // The path is the press: the whole row opens the folder dialog.
           body: (
             <span
-              className="hs-glassbtn hs-inktext hs-hovink"
+              className="hs-glassbtn hs-inktext hs-hovink hs-installer-folder"
               aria-label="Choose a folder"
               onClick={browse}
-              style={{
-                marginTop: 16,
-                minHeight: 40,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                padding: '8px 14px',
-                overflowWrap: 'anywhere',
-                fontSize: 'var(--fs-body)',
-                lineHeight: 1.5,
-                cursor: 'pointer',
-                userSelect: 'none',
-              }}
             >
-              <span style={{ flex: 'none', display: 'grid', placeItems: 'center' }}>
+              <span className="hs-installer-slot">
                 <FolderGlyph size={16} />
               </span>
-              <span style={{ flex: 1, minWidth: 0 }}>{directory}</span>
+              <span className="hs-installer-label">{directory}</span>
             </span>
           ),
           nextLabel: 'Install',
@@ -570,22 +481,15 @@ export function App() {
           title: 'Your setup',
           text: `${product.name} picks the best models for your computer. Skip them if another device runs ${product.name} Server for you. Add any model later in the Server settings.`,
           body: offer ? (
-            <div style={{ marginTop: 6, display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'center',
-                  flexWrap: 'wrap',
-                  gap: '6px 22px',
-                }}
-              >
+            <div className="hs-installer-offer">
+              <div className="hs-installer-specs">
                 <Spec
                   icon={<GraphicsGlyph size={14} />}
                   value={device ? device.name : 'No graphics device'}
                 />
                 <Spec icon={<MemoryGlyph size={14} />} value={mebibytes(offer.memoryMib)} />
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div className="hs-installer-picks">
                 {offer.pack && (
                   <PickRow
                     checked
@@ -701,53 +605,11 @@ export function App() {
   }
 
   return (
-    <div
-      style={{
-        position: 'relative',
-        height: '100vh',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-      }}
-    >
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          background: 'var(--fadeL)',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          background: 'var(--glass)',
-          backdropFilter: 'var(--blur-sheet)',
-          WebkitBackdropFilter: 'var(--blur-sheet)',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          background: 'var(--gloss)',
-          boxShadow: 'inset 0 1px 0 var(--glossline)',
-        }}
-      />
-      <div
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          zIndex: 90,
-          opacity: 'var(--grain)' as unknown as number,
-          backgroundImage: 'var(--grain-image)',
-          backgroundSize: '140px 140px',
-        }}
-      />
+    <div className="hs-shell-frame">
+      <div className="hs-frame-tint" />
+      <div className="hs-frame-glass" />
+      <div className="hs-frame-gloss" />
+      <div className="hs-frame-grain" />
 
       {/* WebView2 draws no caption of its own, so the bar the page draws is
           the only way to move or close this window, and it is the card's

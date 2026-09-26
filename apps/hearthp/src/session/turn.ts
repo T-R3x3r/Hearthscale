@@ -881,6 +881,10 @@ export class TurnRunner {
           }
         }
         batch = null;
+        // A reply cut at its length limit ends the turn once its calls
+        // are answered: a model that ran out of room is often repeating
+        // itself, and another round would run to the limit again.
+        if (stopReason === 'length') break;
         if (signal.aborted) {
           stopReason = turn.stopWith ?? 'cancelled';
           break;
@@ -927,10 +931,19 @@ export class TurnRunner {
           stopReason = turn.stopWith ?? 'cancelled';
           break;
         }
+        // The longest reply the request reserves below. A runtime on a
+        // machine the person runs is also given it as its limit, so a model
+        // that repeats itself stops there; a cloud service keeps its own
+        // limit, because the services name that field differently.
+        const longest = agent.agent.model.sampling?.maxTokens ?? t.reserve;
+        const sampling =
+          card.location === 'cloud'
+            ? agent.agent.model.sampling
+            : { ...agent.agent.model.sampling, maxTokens: longest };
         const request = {
           messages: [{ role: 'system' as const, content: held.prefix.system }, ...built.messages],
           ...(held.prefix.tools.length > 0 && { tools: held.prefix.tools }),
-          ...(agent.agent.model.sampling && { sampling: agent.agent.model.sampling }),
+          ...(sampling && { sampling }),
           ...(agent.agent.model.reasoning && { reasoning: agent.agent.model.reasoning }),
         };
         const requestLeafSeq = built.path.at(-1)?.seq ?? 0;
@@ -941,7 +954,7 @@ export class TurnRunner {
         // waits its turn.
         const reservation = await this.options.budgets.reserve(
           sessionId,
-          built.history + t.prompt + (agent.agent.model.sampling?.maxTokens ?? t.reserve),
+          built.history + t.prompt + longest,
           1,
           signal,
         );

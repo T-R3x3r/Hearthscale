@@ -1,14 +1,14 @@
 ---
 title: Surface commands
-description: Drive a tab of the person's browser from a tool body.
+description: Drive a browser tab in the conversation's window from a tool body.
 ---
 
-A surface command lets a tool drive a browser tab in the desktop window the conversation runs in: open a page, navigate, run a script, take a screenshot, show the tab or close it. The window executes it, in a tab of its own for the session, and answers what it saw. The person's signed-in browser profile is behind a card, once per origin.
+A surface command lets a tool drive a browser tab in the desktop window the conversation runs in: open a page, navigate, run a script, take a screenshot, show the tab or close it. The window executes it, in a tab of its own for the session, and answers what it saw.
 
 ## Requirements
 
 - `surface` in the manifest's `uses`.
-- The tool that sends the command is declared `outbound`.
+- The tool that sends the command is declared `outbound`. `show` is the exception: showing the tab reaches no network, so any tool may send it.
 - The conversation runs in a desktop window that offers commands. A conversation started while every window is closed waits until one opens.
 
 ## Send one
@@ -21,7 +21,7 @@ const text = await ctx.surface.command('evaluate', {
 return [{ kind: 'text', text: String(text.result) }];
 ```
 
-`ctx.surface.command(op, args)` resolves with the window's answer, or rejects with the error the window met, or with the refusal when the page's origin is one the person did not allow.
+`ctx.surface.command(op, args)` resolves with the window's answer, or rejects with the error the window met.
 
 ## The commands
 
@@ -31,13 +31,13 @@ return [{ kind: 'text', text: String(text.result) }];
 | `navigate`   | `{ url }`         | Moves the tab to the address.                                                                                       |
 | `evaluate`   | `{ js, settle? }` | Runs the script in the page and answers its value as `result`, capped. `settle` waits for the page to settle first. |
 | `screenshot` | none              | A picture of the tab, as the asset id in `asset`.                                                                   |
-| `show`       | none              | Brings the tab into the window's browser panel for the person.                                                      |
+| `show`       | none              | Brings the tab into the window's right panel for the person.                                                        |
 | `close`      | none              | Closes the session's tab.                                                                                           |
 
 Every answer carries `url` and `title`: the page's address and title after the command.
 
 ## Consent
 
-A surface command runs inside the tool that sends it, so the tool's own consent covers it: under **Supervised** the tool's card asks, **Auto** reviews a tool that changes something, and **Full access** runs it. Browsing a site is allowed at Auto and Full access.
+A surface command runs inside the tool that sends it, so the tool's own consent covers it, at the level of the conversation's app: under **Supervised** the tool's card asks, **Auto** reviews a tool that changes something, and **Full access** runs it. Browsing a site is allowed at Auto and Full access. No card asks about the page's site: when a page needs the person, such as a sign-in, the tool hands the tab over with `show` and asks with `ctx.ask`.
 
 The tab belongs to the session: it closes with the conversation, and the person can take it over at any time by showing it. See [Browse with Ash](/docs/app/use/browser) for what the person sees.

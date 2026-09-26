@@ -65,7 +65,7 @@ export interface ToolRun {
 }
 
 /** The path a call resolves to, with the root it lies in. */
-export type Target = { root: SessionRoot; path: string };
+type Target = { root: SessionRoot; path: string };
 
 export interface CoreTool {
   definition: ToolDefinition;
@@ -95,7 +95,7 @@ export interface CoreTool {
 
 /** What a body answers: content, with the provider's view that renders
  *  it where the tool declares one. */
-export type ToolOutput = Content[] | { content: Content[]; view: { app: string; id: string } };
+type ToolOutput = Content[] | { content: Content[]; view: { app: string; id: string } };
 
 /** The bytes a text answer may carry: a tenth of the window, four
  *  characters to a token. */

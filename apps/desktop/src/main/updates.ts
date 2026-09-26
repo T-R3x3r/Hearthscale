@@ -29,7 +29,7 @@ const { autoUpdater, CancellationToken } = createRequire(import.meta.url)(
   'electron-updater',
 ) as typeof import('electron-updater');
 
-export type UpdateStatus =
+type UpdateStatus =
   | 'disabled'
   | 'idle'
   | 'checking'

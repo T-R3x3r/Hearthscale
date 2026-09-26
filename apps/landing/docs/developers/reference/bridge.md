@@ -3,7 +3,7 @@ title: The realm bridge
 description: The client an app's ui.js receives, and what a hosted view receives.
 ---
 
-An app's page runs in its realm with one bridge: the client the default export of `ui.js` is called with. Every method is a message to the desktop, attributed to the realm and forwarded to the daemon on a token the page never sees. The type is `RealmClient`, exported by `@hearthscale/app`.
+An app's page runs in its realm, a `<webview>` guest of the desktop window, with one bridge: the client the default export of `ui.js` is called with. Every method is a message to the desktop, attributed to the guest and forwarded to the daemon on a token the page never sees. The type is `RealmClient`, exported by `@hearthscale/app`.
 
 ```typescript
 import type { RealmClient } from '@hearthscale/app';
@@ -17,34 +17,34 @@ export default function activate(client: RealmClient) {
 
 ## Surfaces
 
-| Member                                     | What it does                                                                                                                   |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `client.app`                               | `{ id, name, version }`.                                                                                                       |
-| `client.view(renderer)`                    | Draws the `own` main view. Answers a function that unregisters it.                                                             |
-| `client.panel(id, renderer)`               | Draws a panel declared in `contributes.panels`.                                                                                |
-| `client.slot(listener)`                    | Hears the slot as it stands and each time the shell restates it.                                                               |
-| `client.panels.open({ id, key?, title? })` | Opens a panel as a tab. A `many` panel opens once per key; an open key is focused.                                             |
-| `client.panels.close({ id, key? })`        | Closes it.                                                                                                                     |
-| `client.chat(element, options?)`           | Mounts the standard chat into an element; answers `{ open(session), dispose() }`. Options: `session`, `greeting`, `onSession`. |
-| `client.composer.draft(listener)`          | Hears text a hosted view drafts into the chat's composer.                                                                      |
-| `client.asks.anchor(element)`              | Docks this app's cards on your own composer; answers a function that stops following it. The standard chat anchors itself.     |
+| Member                                     | What it does                                                                                                                                                                                |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `client.app`                               | `{ id, name, version }`.                                                                                                                                                                    |
+| `client.view(renderer)`                    | Draws the `own` main view. Answers a function that unregisters it.                                                                                                                          |
+| `client.panel(id, renderer)`               | Draws a panel declared in `contributes.panels`.                                                                                                                                             |
+| `client.slot(listener)`                    | Hears the slot as it stands and each time the shell restates it.                                                                                                                            |
+| `client.panels.open({ id, key?, title? })` | Opens a panel as a tab. A `many` panel opens once per key; an open key is focused.                                                                                                          |
+| `client.panels.close({ id, key? })`        | Closes it.                                                                                                                                                                                  |
+| `client.chat(element, options?)`           | Mounts the standard chat into an element; answers `{ open(session), dispose() }`. Options: `session`, `greeting`, `onSession`. It takes files only from the person's drop, paste or picker. |
+| `client.composer.draft(listener)`          | Hears text a hosted view drafts into the chat's composer.                                                                                                                                   |
+| `client.asks.anchor(element)`              | Docks this app's cards on your own composer; answers a function that stops following it. The standard chat anchors itself.                                                                  |
 
 A renderer is `(element, slot) => cleanup`. `slot` is `{ kind: 'main' | 'panel', id?, key?, session? }`; on the main view, `session` is the app's conversation selected in the sidebar, or `null`, and it opens in every mounted chat. The cleanup runs before the realm draws another surface.
 
 ## Backend and data
 
-| Member                                                                                                | What it does                                                                                        |
-| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `client.invoke(method, params?)`                                                                      | Calls a handler the backend exports under `invoke`. Rejects with its error message.                 |
-| `client.events(name, listener)`                                                                       | Hears the backend's `ctx.events.emit` events of a name, or all with `'*'`. Answers a stop function. |
-| `client.sessions.list()`, `open(id)`, `create({ title?, message? })`, `send(id, text)`, `entries(id)` | This app's conversations.                                                                           |
-| `client.assets.get(id)`, `put(bytes, mediaType, name?)`, `release(id)`                                | Assets, on this app's own token.                                                                    |
-| `client.roots.list()`, `request(purpose, mode)`                                                       | The app's mounts; `request` opens the shell's folder picker, and the pick is the person's act.      |
-| `client.storage.get(key)`, `set(key, value)`                                                          | This realm's own storage, not shared with the backend. Synchronous.                                 |
-| `client.storage.remote.get(key)`, `set`                                                               | The app's store, shared with `ctx.store`.                                                           |
-| `client.models.complete(request, onDelta)`                                                            | One streaming completion; answers a function that cancels it.                                       |
-| `client.jobs.submit(kind, input)`, `get`, `cancel`, `watch(fn)`                                       | The app's jobs.                                                                                     |
-| `client.terminals.open`, `stream`, `write`, `resize`, `close`                                         | A terminal on a folder the app holds a terminal right on.                                           |
+| Member                                                                                                | What it does                                                                                                                                                |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `client.invoke(method, params?)`                                                                      | Calls a handler the backend exports under `invoke`. Rejects with its error message.                                                                         |
+| `client.events(name, listener)`                                                                       | Hears the backend's `ctx.events.emit` events of a name, or all with `'*'`. Answers a stop function.                                                         |
+| `client.sessions.list()`, `open(id)`, `create({ title?, message? })`, `send(id, text)`, `entries(id)` | This app's conversations.                                                                                                                                   |
+| `client.assets.get(id)`, `put(bytes, mediaType, name?)`, `release(id)`                                | Assets, on this app's own token.                                                                                                                            |
+| `client.roots.list()`, `request(purpose, mode)`                                                       | The app's mounts; `request` opens the shell's folder picker for `read` or `read-write`, and the pick is the person's act.                                   |
+| `client.storage.get(key)`, `set(key, value)`                                                          | This realm's own storage, not shared with the backend. Synchronous.                                                                                         |
+| `client.storage.remote.get(key)`, `set`                                                               | The app's store, shared with `ctx.store`.                                                                                                                   |
+| `client.models.complete(request, onDelta)`                                                            | One streaming completion; answers a function that cancels it.                                                                                               |
+| `client.jobs.submit(kind, input)`, `get`, `cancel`, `watch(fn)`                                       | The app's jobs.                                                                                                                                             |
+| `client.terminals.open`, `stream`, `write`, `resize`, `close`                                         | The person's own shell in a folder; the open and each line written follow the app's level. See [Open a terminal](/docs/developers/apps/ui#open-a-terminal). |
 
 ## Leaving the page
 
@@ -57,4 +57,4 @@ The page cannot navigate away or open windows of its own. See [what a page may l
 
 ## What a view receives
 
-A [view](/docs/developers/apps/views) is not a realm: it runs in a sandboxed frame inside a host, with the MCP Apps `App` as its only bridge. Through it the view receives the tool's input and result, calls its own app's offered tools, reads the conversation's assets by `hearthscale-asset://<id>`, drafts a message into the composer, opens an `https` link, and asks for a placement it declared. It holds no client and no token.
+A [view](/docs/developers/apps/views) is not a realm: it runs in a sandboxed frame inside a host, with the MCP Apps `App` as its only bridge. Through it the view receives the tool's input and result, calls its own app's offered tools, reads the conversation's assets by `hearthscale-asset://<id>`, drafts a message into the composer, opens an `https` link, and asks for a display mode it declared. It holds no client and no token.

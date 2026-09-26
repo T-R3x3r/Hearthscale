@@ -36,7 +36,7 @@ interface Window {
         path: string,
         body?: unknown,
       ): Promise<{ status: number; body: unknown; text: string }>;
-      streamOpen(method: string, path: string, body?: unknown): Promise<StreamOpened>;
+      streamOpen(id: string, method: string, path: string, body?: unknown): Promise<StreamOpened>;
       upload(
         path: string,
         bytes: Uint8Array,
@@ -85,6 +85,7 @@ interface Window {
       open(asset: string, name: string): Promise<boolean>;
     };
     home: string;
+    docsOrigin: string;
     realm: {
       catalogue(entries: { id: string; name: string; version: string }[]): void;
       onPanel(

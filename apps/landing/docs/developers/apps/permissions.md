@@ -9,18 +9,17 @@ Hearthscale separates what an app declares from what a person grants it. The man
 
 List a namespace in `uses` before you call its part of `ctx`; a namespace you do not list is absent from `ctx`.
 
-| Namespace         | Gives the backend                                                                                                      |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `roots`           | `ctx.roots` and `ctx.fs`: the granted folders, a way to ask for one, and files inside them.                            |
-| `exec`            | `ctx.exec`: run a program in the sandbox, inside a mount.                                                              |
-| `secrets`         | `ctx.secrets`, stored in the system keychain.                                                                          |
-| `notifications`   | `ctx.notify`.                                                                                                          |
-| `sessions`        | `ctx.sessions`: the app's own conversations and the ones it started elsewhere.                                         |
-| `sessions.spawn`  | Child conversations through `delegate`; naming `delegate` implies it.                                                  |
-| `sessions.create` | Conversations in another app, under a grant the person gives per app; `ctx.projects` and `ctx.models.for(app)` for it. |
-| `catalogue`       | `ctx.capabilities`: search, describe and call what other apps offer; naming `tool_call` implies it.                    |
-| `readers`         | `ctx.readers`: read file formats for every app's `read` tool.                                                          |
-| `surface`         | `ctx.surface`: drive a tab of the person's browser from an outbound tool.                                              |
+| Namespace         | Gives the backend                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `roots`           | `ctx.roots` and `ctx.fs`: the granted folders, a way to ask for one, and files inside them.                                                   |
+| `exec`            | `ctx.exec`: run a program in the sandbox, inside a mount.                                                                                     |
+| `secrets`         | `ctx.secrets`, stored in the system keychain.                                                                                                 |
+| `notifications`   | `ctx.notify`.                                                                                                                                 |
+| `sessions`        | `ctx.sessions`: the app's own conversations and the ones it started elsewhere.                                                                |
+| `sessions.create` | Conversations in other apps with an agent, under a grant the person can narrow per app; `ctx.projects` and `ctx.models.for(app)` for it.      |
+| `catalogue`       | `ctx.capabilities`: search, describe and call what other apps offer; naming `tool_call` implies it.                                           |
+| `readers`         | `ctx.readers`: read file formats for every app's `read` tool.                                                                                 |
+| `surface`         | `ctx.surface`: drive a browser tab in the conversation's window from a tool body; see [Surface commands](/docs/developers/reference/surface). |
 
 `ctx.assets`, `ctx.store`, `ctx.events`, `ctx.models`, `ctx.jobs`, `ctx.apps` and `ctx.ask` need no entry. `ctx.net` follows the environment's `network`.
 
@@ -40,18 +39,43 @@ const listing = await ctx.fs.list({ root: mount.handle, path: '' });
 
 This needs `roots` in `uses`. The person sees a card asking for a folder and picks one; the pick becomes a grant, the grant a mount, and the host restarts with the mount. The mount is read-write when you ask from inside a tool body declared `mutating`, and read-only otherwise. Handle `null` as a refusal: the person said no, closed the card, or no window was open to ask. Do not substitute another folder.
 
-## Asks while the app runs
+## The permission levels {#levels}
 
-Some decisions are made the first time they happen:
+A call runs at the level of the conversation's app. In a turn, that is the app whose conversation it is; outside a turn, the app the person acts in, such as the page's app or the app hosting a view, or the app whose backend calls. A plugin or a connector on the way brings no level of its own. The person sets one level for every app under **Settings → Permissions**, and can give an app its own on the app's settings page.
 
-- **A tool call.** Under **Supervised**, every tool that changes something or sends data out asks first. **Auto** and **Full access** never ask; Auto reviews commands and file access outside the granted folders and refuses what fails the review.
-- **A connector.** The person attaches a connector to an app in Settings; the first call of a connector tool that changes something asks under Supervised.
-- **A signed-in page.** A surface command on a page where the person is signed in asks once per origin.
-- **Your own questions.** Declare a kind under `contributes.asks`, then call `ctx.ask({ kind, text })` from inside a tool body. The card shows your text and a **Done** button, at every level; it widens nothing. Use it for a handoff, such as a sign-in the person completes.
+| Level                  | What asks, and what is reviewed                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Supervised             | One card per act, in words. A tool that changes something or sends data out asks, and so do a command that reaches outside its folders, a connector whose tools changed, an app page that opens a terminal and each line it types, and a click in a view that changes something or sends data out. Reads inside the agent's roots, writes inside a folder it may write, and commands inside an enforced sandbox run without a card. |
+| Auto                   | No card. The agent's commands and the tools that change something go to a review, and so do paths outside the roots, an app page's terminal and a connector's changed tools. A refusal is final, and the agent reads its reason. A tool that only sends data out runs, and so does a click in a view.                                                                                                                               |
+| Full access            | No card and no review.                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Bypass all permissions | No card, no review and no sandbox for the agent's commands. See below.                                                                                                                                                                                                                                                                                                                                                              |
+
+Below Bypass all permissions, a write into Hearthscale's own data folder, and a read of a folder that holds credentials or a browser profile, are refused at every level, in words and with no card.
+
+An app with no agent has no level. Its backend and its pages run what the facts of its enable card and the person's grants cover, and anything else is refused in words.
 
 :::figure{caption="A tool call under Supervised. The card names the app, the tool and its arguments."}
 ![A permission card in an Ash conversation: Ash wants to use scratchpost_send, with Always allow scratchpost_send, Not now and Allow once.](/docs/images/dev-connector-card.jpg)
 :::
+
+### Bypass all permissions {#bypass}
+
+The fourth level gives an app's agent all the access the person has. The person chooses it only on the app's settings page, after a warning; the composer's level switch offers the other three and marks an app at this level with a warning sign. The CLI sets it with `hearthscale level <app> bypass --confirm`.
+
+At this level the agent's commands run outside the sandbox, with the person's own access, and nothing in the ladder stops a call: the protection of Hearthscale's data folder, the refusal of credential folders and the sandbox's folder tiers do not apply. An app page's terminal and a connector's changed tools run with no card and no review. Every call is still written to the authority log.
+
+It does not change what protects the person from an app's own code: app backends and connectors still run in their environments, and views and pages stay in their browser sandboxes. Nothing an extension does can choose this level.
+
+### A click in a view
+
+A click inside a view is the person's own act: Full access and Auto run the tool it calls, and Supervised asks once. The card names the act by the tool's `title` from the manifest, and quotes the label the view sends with the call ("The button said: Send thanks"); see [Views](/docs/developers/apps/views#a-click-that-changes-something).
+
+## Asks at every level
+
+Some questions are input only the person can give, so they are asked at every level:
+
+- **A folder or a file.** `ctx.roots.request` raises a card with the picker; see [Ask for a folder](#ask-for-a-folder).
+- **Your own questions.** Declare a kind under `contributes.asks`, then call `ctx.ask({ kind, text })` from inside a tool body. The card shows your text and a **Done** button; it widens nothing. Use it for a handoff, such as a sign-in the person completes in a page.
 
 ## Respect the decision
 

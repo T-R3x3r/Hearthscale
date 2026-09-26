@@ -17,7 +17,6 @@ import {
   type AskOption,
   type ChannelEvent,
   type ChannelToCore,
-  type Entry,
   type JobKind,
   type ModelKind,
   type MountPath,
@@ -650,6 +649,7 @@ export function channelHandlers(deps: ChannelDeps) {
         return deps.jobs.submit(kind as JobKind, p.input, card, {
           app,
           ...(call?.context.session && { session: call.context.session }),
+          ...(call?.context.call && { callId: call.context.call }),
         });
       },
 
@@ -934,11 +934,6 @@ async function readStore(dataDir: string): Promise<Record<string, unknown>> {
   } catch {
     return {};
   }
-}
-
-/** The text an `app.entry` with context shows the model. */
-export function appEntryText(entry: Extract<Entry, { type: 'app.entry' }>): string | null {
-  return entry.context ?? null;
 }
 
 /** Reads a store value for the realm's store route. */

@@ -39,6 +39,7 @@ export const CORE_TOOL_NAMES = [
   'bash',
   'generate',
   'delegate',
+  'memory',
   'tool_search',
   'tool_describe',
   'tool_call',
@@ -68,7 +69,6 @@ export type AgentRoot = (typeof AGENT_ROOTS)[number];
  *  namespace, so this list holds only what a backend calls directly. */
 export const USES = [
   'sessions',
-  'sessions.spawn',
   'sessions.create',
   'secrets',
   'notifications',

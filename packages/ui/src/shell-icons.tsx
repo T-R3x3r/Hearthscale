@@ -137,6 +137,18 @@ export function remixGlyph(store: IconStore, role: string, name: string, default
 /** A glyph of either vocabulary, as `GoldGlyph` draws it. */
 export type RemixGlyph = ReturnType<typeof remixGlyph>;
 
+/** A Remix Icon by its remixicon.com name alone, with no role and so no
+ *  drop-in replacement: a mark a documentation page names in its text. */
+export function RemixIcon({ name, size = 16 }: { name: string; size?: number }) {
+  const d = REMIX[name];
+  if (!d) throw new Error(`remix-paths.ts holds no "${name}"`);
+  return (
+    <svg className="hs-glyph" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d={d} fill="currentColor" />
+    </svg>
+  );
+}
+
 const remix = (role: string, name: string, defaultSize?: number) =>
   remixGlyph(shell, role, name, defaultSize);
 

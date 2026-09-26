@@ -122,9 +122,8 @@ export interface AppContext {
   };
   surface?: {
     /** A tab command on the session's executor surface, from inside a
-     *  body whose tool is declared outbound. Rejects with the error the
-     *  window met, or with the refusal when the page's origin is one the
-     *  person did not allow. */
+     *  body whose tool is declared outbound; `show` reaches no network and
+     *  runs from any body. Rejects with the error the window met. */
     command(op: SurfaceOp, args?: Record<string, unknown>): Promise<SurfaceAnswer>;
   };
   store: {

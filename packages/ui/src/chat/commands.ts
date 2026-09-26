@@ -37,7 +37,7 @@ export const COMMANDS: readonly ComposerCommand[] = [
 /** How well one string answers a query: exact, then prefix, then a hit
  *  at a word boundary, then a plain substring, then the letters in order;
  *  0 for no match. */
-export function tier(text: string, query: string): number {
+function tier(text: string, query: string): number {
   if (text === query) return 5;
   if (text.startsWith(query)) return 4;
   const at = text.indexOf(query);

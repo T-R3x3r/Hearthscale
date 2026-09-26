@@ -18,7 +18,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 /** The most patch text one read answers with. */
-export const VCS_PATCH_BYTES = 4_000_000;
+const VCS_PATCH_BYTES = 4_000_000;
 /** Enough of stderr for `git`'s own sentence about a refusal. */
 const STDERR_BYTES = 8_000;
 /** The wall one `git` run gets before its tree is killed. */

@@ -82,13 +82,17 @@ const transport: Transport = {
   upload: (path, bytes, mediaType) =>
     ipcRenderer.invoke('hs:platform:upload', path, bytes, mediaType),
   async stream(method, path, body, signal) {
+    const id = crypto.randomUUID();
+    const readable = stream(id);
     const opened = (await ipcRenderer.invoke(
       'hs:platform:stream-open',
+      id,
       method,
       path,
       body,
     )) as StreamOpened;
     if ('refused' in opened) {
+      streams.delete(id);
       throw new ClientError(
         opened.refused.code as ErrorCode,
         opened.refused.message,
@@ -96,7 +100,6 @@ const transport: Transport = {
         {},
       );
     }
-    const readable = stream(opened.id);
     signal.addEventListener('abort', () => void readable.cancel().catch(() => {}), { once: true });
     return readable;
   },
@@ -134,14 +137,16 @@ const follow = () => {
   })();
 };
 
-const mediaTypeOf = async (id: string): Promise<string> => {
+const mediaTypeOf = async (asset: string): Promise<string> => {
+  const id = crypto.randomUUID();
   const opened = (await ipcRenderer.invoke(
     'hs:platform:stream-open',
+    id,
     'HEAD',
-    `/assets/${id}`,
+    `/assets/${asset}`,
   )) as StreamOpened;
   if ('refused' in opened) throw new Error(opened.refused.message);
-  ipcRenderer.send('hs:platform:stream-abort', opened.id);
+  ipcRenderer.send('hs:platform:stream-abort', id);
   return opened.mediaType ?? 'application/octet-stream';
 };
 

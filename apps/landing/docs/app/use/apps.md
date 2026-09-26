@@ -15,17 +15,21 @@ For an app added as a local folder or linked during development, open its settin
 
 If the app needs a model, Hearthscale checks its model requirements. Connect a suitable provider if it cannot find one.
 
-:::figure{caption="Each app has a settings page for its model, state and access."}
-![Ash’s settings page with its model, version, enabled state and declared access.](/docs/images/app-settings.jpg)
+:::figure{caption="Each app has a settings page for its models, state, permissions, connectors and plugins."}
+![The top of Ash’s settings page: its name with Disable, its chat model, and its information with the state, the kind, the version and the list of what Ash was agreed to do.](/docs/images/app-settings-page.jpg)
 :::
 
 ## Configure it
 
 The app's settings are where you manage its model choice, permission level, connectors and plugins. The sections available depend on what the app provides.
 
-Attach only the connectors relevant to that app's work. You can switch an attached connector off in a conversation without removing it from the computer.
+Attach only the connectors relevant to that app's work. You can switch an attached connector off for the app, on its settings page or in the composer's **+** menu, without detaching it.
 
-A plugin is attached to every app with an assistant when you enable it. To keep a plugin away from one app, switch it off under **Plugins** on that app's settings page: its tools leave that app's assistant and its panels leave that app's panel launcher.
+## Plugins {#plugins}
+
+A plugin is attached to every app with an assistant when you enable it. To keep a plugin away from one app, switch it off under **Plugins** on that app's settings page: its tools leave that app's assistant and its panels leave that app's panel launcher. Switch it on again to give them back.
+
+A plugin's own settings page shows the same attachments from the other side: under **Attached to**, a switch for each app with an assistant. Its **Offered to other apps** section lists what it brings: its tools, views, panels and skills. The panels of an attached plugin appear in the app's [right panel](/docs/app/use/panels#apps) under **From other apps**.
 
 ## Disable an app
 

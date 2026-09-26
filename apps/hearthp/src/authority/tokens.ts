@@ -13,7 +13,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { SurfaceAttachment } from '@hearthscale/contract';
 
 /** How long an attachment stays live after its stream closes. */
-export const ATTACHMENT_GRACE_MS = 10_000;
+const ATTACHMENT_GRACE_MS = 10_000;
 
 export type DetachReason = 'closed' | 'detached' | 'restart';
 

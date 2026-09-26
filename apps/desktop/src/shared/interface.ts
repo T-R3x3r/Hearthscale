@@ -25,7 +25,7 @@ export interface IconSetData {
   chat: Record<string, string>;
 }
 
-export interface FontFace {
+interface FontFace {
   family: string;
   weight: number;
   style: string;

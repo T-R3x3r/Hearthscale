@@ -28,7 +28,7 @@ import {
 } from '@hearthscale/contract';
 
 /** Every file under a folder, keyed by its path inside it. */
-export async function filesUnder(dir: string): Promise<Record<string, Uint8Array>> {
+async function filesUnder(dir: string): Promise<Record<string, Uint8Array>> {
   const files: Record<string, Uint8Array> = {};
   const walk = async (at: string, prefix: string): Promise<void> => {
     for (const entry of await readdir(at, { withFileTypes: true })) {

@@ -8,7 +8,9 @@
  * that fails is forgotten, so the next try reads again.
  */
 
-export const DOCS_ORIGIN = 'https://hearthscale.com';
+/** The site the documentation is read from: the published one, or in a
+ *  development build the one `HEARTHSCALE_DOCS_ORIGIN` names. */
+export const DOCS_ORIGIN = window.hearthscale.docsOrigin;
 
 export type DocsNode =
   | { kind: 'page'; slug: string; title: string; icon: string | null }
@@ -25,7 +27,7 @@ export type DocsNode =
   | { kind: 'separator'; title: string }
   | { kind: 'link'; title: string; href: string };
 
-export interface DocsHeading {
+interface DocsHeading {
   id: string;
   text: string;
   depth: number;

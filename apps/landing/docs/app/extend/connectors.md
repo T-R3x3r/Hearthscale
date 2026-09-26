@@ -5,12 +5,12 @@ description: Give an app access to the tools of an MCP server.
 
 A **connector** is an MCP server whose tools apps can use. Install a connector once, then choose which apps may use it: installing it does not attach it to any app.
 
-## Install a connector {#add}
+## Install a connector {#install}
 
-The Marketplace lists connectors; **Install** on a listing is all a listed one needs. For any other server, open **Settings → Connectors** and use the form at the foot of the list:
+The Marketplace lists connectors; **Install** on a listing is all a listed one needs. For any other server, open **Settings → Connectors** and use **Install a connector** at the foot of the list. Under **Connect to**, choose:
 
-1. **Server address**: an `https://` address the publisher gives you, and an id you will recognise. A server that needs a sign-in shows **Sign in** on its page once it is installed.
-2. **Folder on this computer**: a folder holding a `connector.json` and the JavaScript entry it names. Hearthscale copies the folder into its own connectors folder and runs the entry on its own Node, in an environment that reaches only the endpoints the `connector.json` declares. A folder that names secret environment variables takes their values in the form; they go to the operating system's keychain, never to a file.
+1. **A server address**: the `https://` address the publisher gives you, and a name you will recognise. A server that needs a sign-in shows **Sign in** on its page once it is installed.
+2. **A folder on this computer**: a folder holding a `connector.json` and the JavaScript entry it names. Hearthscale copies the folder into its own connectors folder and runs the entry on its own Node, in an environment that reaches only the endpoints the `connector.json` declares. When the connector's instructions name a secret, enter its **Secret name** and **Secret value**; the value goes to the operating system's keychain, never to a file.
 
 A connector cannot start other programs, and Hearthscale never runs a command line from a form.
 
@@ -18,11 +18,13 @@ A connector cannot start other programs, and Hearthscale never runs a command li
 
 Open the connector in **Settings → Connectors**. The **Apps** section has one switch per installed app; switch on the apps that may use it. The list shows which apps use each connector and marks the ones no app has attached.
 
+An app's settings page does the same from the other side: **Attach a connector** under **Connectors**, and **Detach** on an attached one. The switch beside an attached connector holds its tools back from that app while it stays attached; the composer's **+** menu shows the same switch.
+
 ## Review the tools {#tools}
 
 A connector's page lists its tools, and which apps use it. Each tool has a switch. A tool the server adds after the connection is made waits for you: **Review new tools** shows the additions on one card, and a tool stays out of every agent's reach until you accept it. A tool whose description or schema changes is presented again the same way.
 
-An app finds a connector's tools by searching for them in a conversation; an agent describes a tool before it calls it, and the first call of a tool that changes something asks you, unless the app runs at a level that does not ask.
+An app finds a connector's tools by searching for them in a conversation, and an agent describes a tool before it calls it. At **Supervised**, a tool that changes something or reaches the network asks you before it runs; at the other levels nothing asks ([Permission levels](/docs/app/settings/permissions#level)).
 
 ## Sign in {#sign-in}
 
@@ -30,7 +32,7 @@ An `https://` connector that needs a sign-in shows **Sign in** on its page. The 
 
 ## Plugins {#plugins}
 
-A plugin is an app from the Marketplace that offers tools, views or skills to other apps and draws no window of its own. Unlike a connector, it is not attached: an app's assistant finds what a plugin offers by searching for it, and the first call of a tool that changes something asks you, like any tool. A plugin shows under **Apps** in Settings with what it offers; switching it off takes its offers away from every app at once.
+A plugin is an app from the Marketplace that offers tools, views, panels or skills to other apps and draws no window of its own. Unlike a connector, a plugin is attached to every app with an assistant as soon as you enable it; you detach it from one app on that app's settings page. A plugin shows under **Plugins** in Settings with what it offers, and switching it off takes its offers away from every app at once. See [Plugins](/docs/app/use/apps#plugins).
 
 ## Disconnect or remove
 

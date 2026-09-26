@@ -51,24 +51,24 @@ layout and glue, use inline styles that read the tokens:
 
 ### The colour axis
 
-| Group        | Tokens                                                                                                                                                                                        |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sheet        | `--bg`, `--fadeL` (the colour blobs), `--glass`, `--gloss`, `--glossline`, `--grain`, `--barbg`                                                                                               |
-| Glass factor | `--gs` (-1..1 around the designed look, set inline by the desktop), `--glassrgb`, `--glassa`, `--wino`, `--panergb`, `--pane`, `--glimmer`                                                    |
-| Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline`                                                                                          |
-| Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--capt` (caption symbols)                                                                                                |
-| States       | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                                                                                     |
-| Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow`, `--accent-glow` (the glow under a primary button) |
-| Mark         | `--mark-hi`, `--mark-lo` (the mark's two gradient stops; a colourway recolours them with the accent)                                                                                          |
-| Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                |
-| Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                       |
-| Chips        | `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` — the composer's chips, one soft tint per kind, mixed from the status hues                                |
-| Plates       | `--avatar-plate` (under a model publisher's picture, which is drawn for a white page)                                                                                                         |
-| Scrims       | `--scrim` (dark in every scheme, under a picture shown over the window), `--scrim-soft` (the window thinned, under a floating request or files dragged over the chat)                         |
-| Bubbles      | `--bubu` / `--bubut` (the user bubble and its text), `--buba` / `--bubat` (the assistant's)                                                                                                   |
-| Popups       | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline`                                                                                                                                                  |
-| Type faces   | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono), `--font-brand` (the wordmark's face; it never follows the interface font)                                                      |
-| Chat type    | `--chat-size` (the conversation body size, set by the desktop), `--chat-lh` 1.65 (the line height it runs at)                                                                                 |
+| Group        | Tokens                                                                                                                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sheet        | `--bg`, `--fadeL` (the colour blobs), `--glass`, `--gloss`, `--glossline`, `--grain`, `--barbg`                                                                                                                                 |
+| Glass factor | `--gs` (-1..1 around the designed look, set inline by the desktop), `--glassrgb`, `--glassa`, `--wino`, `--panergb`, `--pane`, `--glimmer`                                                                                      |
+| Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline`                                                                                                                            |
+| Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--capt` (caption symbols)                                                                                                                                  |
+| States       | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                                                                                                                       |
+| Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow`, `--accent-glow` (the glow under a primary button)                                   |
+| Mark         | `--mark-hi`, `--mark-lo` (the mark's two gradient stops; a colourway recolours them with the accent)                                                                                                                            |
+| Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                                                  |
+| Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                                                         |
+| Chips        | `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` — the composer's chips, one soft tint per kind, mixed from the status hues                                                                  |
+| Plates       | `--avatar-plate` (under a model publisher's picture, which is drawn for a white page)                                                                                                                                           |
+| Scrims       | `--scrim` (dark in every scheme, under a picture shown over the window), `--scrim-soft` (the window thinned, under a floating request or files dragged over the chat), `--scrim-walk` (the blue-black veil under a walkthrough) |
+| Bubbles      | `--bubu` / `--bubut` (the user bubble and its text), `--buba` / `--bubat` (the assistant's)                                                                                                                                     |
+| Popups       | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline`                                                                                                                                                                                    |
+| Type faces   | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono), `--font-brand` (the wordmark's face; it never follows the interface font)                                                                                        |
+| Chat type    | `--chat-size` (the conversation body size, set by the desktop), `--chat-lh` 1.65 (the line height it runs at)                                                                                                                   |
 
 One helper class ships for text: `hs-link` (a link that runs a handler
 instead of carrying an address).
@@ -170,36 +170,53 @@ already casts a shadow cannot read it as one.
 rest of the texture axis and sit on the colour side. There is no separate
 background-image token: `--fadeL` **is** the background image.
 
-**Type — 20.** Fifteen sizes, three weights, two line heights. A size names
+**Type — 22.** Seventeen sizes, three weights, two line heights. A size names
 the role it serves, never the pixel it holds.
 
-| Token            | Value  | The role it names                                        |
-| ---------------- | ------ | -------------------------------------------------------- |
-| `--fs-pip`       | 9.5px  | the smallest badge captions                              |
-| `--fs-mono-xs`   | 10.5px | mono captions                                            |
-| `--fs-mono`      | 11px   | mono labels                                              |
-| `--fs-cap`       | 11.5px | captions                                                 |
-| `--fs-sm`        | 12px   | small interface text                                     |
-| `--fs-body`      | 12.5px | body                                                     |
-| `--fs-row`       | 13px   | list rows                                                |
-| `--fs-md`        | 13.5px | menu items, section text                                 |
-| `--fs-dialog`    | 14px   | confirm and sheet titles                                 |
-| `--fs-lead`      | 15.5px | leading text                                             |
-| `--fs-title`     | 18px   | page titles                                              |
-| `--fs-hero`      | 27px   | the empty-transcript hero                                |
-| `--fs-page`      | 26px   | a page's opening heading                                 |
-| `--fs-page-hero` | 28px   | a page that opens with one question                      |
-| `--fs-code`      | 22px   | the slots of a code a person types                       |
-| `--fw-med`       | 500    | the medium weight                                        |
-| `--fw-semi`      | 600    | the semibold weight                                      |
-| `--fw-strong`    | 620    | the one strong weight                                    |
-| `--chat-lh`      | 1.65   | the line height chat prose runs at, beside `--chat-size` |
-| `--lh-body`      | 1.5    | the line height of interface sentences                   |
+| Token             | Value  | The role it names                                        |
+| ----------------- | ------ | -------------------------------------------------------- |
+| `--fs-pip`        | 9.5px  | the smallest badge captions                              |
+| `--fs-mono-xs`    | 10.5px | mono captions                                            |
+| `--fs-mono`       | 11px   | mono labels                                              |
+| `--fs-cap`        | 11.5px | captions                                                 |
+| `--fs-sm`         | 12px   | small interface text                                     |
+| `--fs-body`       | 12.5px | body                                                     |
+| `--fs-row`        | 13px   | list rows                                                |
+| `--fs-md`         | 13.5px | menu items, section text                                 |
+| `--fs-dialog`     | 14px   | confirm and sheet titles                                 |
+| `--fs-lead`       | 15.5px | leading text                                             |
+| `--fs-title`      | 18px   | page titles                                              |
+| `--fs-hero`       | 27px   | the empty-transcript hero                                |
+| `--fs-page`       | 26px   | a page's opening heading                                 |
+| `--fs-page-hero`  | 28px   | a page that opens with one question                      |
+| `--fs-code`       | 22px   | the slots of a code a person types                       |
+| `--fs-wordmark`   | 16.5px | the wordmark beside the mark                             |
+| `--fs-walk-title` | 40px   | a walkthrough card's title                               |
+| `--fw-med`        | 500    | the medium weight                                        |
+| `--fw-semi`       | 600    | the semibold weight                                      |
+| `--fw-strong`     | 620    | the one strong weight                                    |
+| `--chat-lh`       | 1.65   | the line height chat prose runs at, beside `--chat-size` |
+| `--lh-body`       | 1.5    | the line height of interface sentences                   |
 
 Chat prose is absent from the size list on purpose: it follows `--chat-size`,
 which the reader sets, and `--chat-lh` beside it. The composer, the user's
 prompt bubble and its edit box read `--chat-size` too, so the reader's size
 control moves what they write as well as what the model replies.
+
+The documentation and the Marketplace are shared with the site, so they keep
+tokens of their own, and a theme that reshapes the shell leaves them as they
+are: `--fs-docs`, `--fs-docs-aside`, `--fs-docs-note`, `--fs-docs-tab`,
+`--fs-docs-code`, `--fs-docs-code-title`, `--r-docs-block`,
+`--r-docs-picture`, `--r-docs-control`, `--r-docs-code` and
+`--docs-callout-info` for a documentation page; `--fs-market-title`,
+`--fs-market-lead`, `--fs-market-tile`, `--fs-market-tile-first`,
+`--fs-market-name`, `--fs-market-name-narrow`, `--fs-market-line`,
+`--fs-market-fact` and `--fw-market-name` for the store.
+
+A value set at run time on the element that reads it is declared on
+`.hs-shell` with a default, so the stylesheet names no variable that is
+declared nowhere: `--hue` (a Marketplace plate's hue) and `--b1-*` to
+`--b4-*` (the four blobs of an entry's banner).
 
 **Motion — 4.**
 

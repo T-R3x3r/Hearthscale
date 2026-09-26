@@ -4,7 +4,7 @@
  * offers no caption overlay, so the page draws them and calls the window
  * commands itself.
  */
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Lockup, WinCloseGlyph, WinMinGlyph } from '@hearthscale/ui';
 
@@ -20,23 +20,12 @@ function CaptionButton({
   onClick: () => void;
   children: ReactNode;
 }) {
-  const [over, setOver] = useState(false);
   return (
     <span
+      className="hs-caption-button"
+      data-danger={danger ? 'true' : undefined}
       aria-label={label}
       onClick={onClick}
-      onMouseEnter={() => setOver(true)}
-      onMouseLeave={() => setOver(false)}
-      style={{
-        display: 'grid',
-        placeItems: 'center',
-        width: 46,
-        height: 42,
-        cursor: 'pointer',
-        color: over ? (danger ? '#ffffff' : 'var(--text)') : 'var(--capt)',
-        background: over ? (danger ? '#c42b1c' : 'var(--hov)') : undefined,
-        transition: 'color var(--dur-fast)',
-      }}
     >
       {children}
     </span>
@@ -46,21 +35,11 @@ function CaptionButton({
 export function TitleBar() {
   const window = getCurrentWindow();
   return (
-    <div
-      style={{
-        position: 'relative',
-        display: 'flex',
-        alignItems: 'center',
-        height: 42,
-        flex: 'none',
-      }}
-    >
+    <div className="hs-titlebar">
       {/* The whole bar drags, under everything: the caption buttons stand
           above this layer and take their clicks from it. */}
       <div data-tauri-drag-region style={{ position: 'absolute', inset: 0 }} />
-      <span
-        style={{ display: 'flex', alignItems: 'center', paddingLeft: 1, pointerEvents: 'none' }}
-      >
+      <span className="hs-titlebar-brand" style={{ pointerEvents: 'none' }}>
         <Lockup />
       </span>
       <span style={{ flex: 1 }} />

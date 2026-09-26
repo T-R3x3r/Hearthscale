@@ -128,11 +128,12 @@
   color: var(--dim);
 }
 /* A tip that floats free of a trigger: it keeps its box however the
-   trigger's own tip is placed. */
+   trigger's own tip is placed, and keeps the line breaks of what it
+   quotes, such as the lines of a terminal. */
 .hs-floating-tip > .hs-tip {
   position: static;
   opacity: 1;
-  white-space: normal;
+  white-space: pre-line;
   width: max-content;
   max-width: 340px;
 }
@@ -834,6 +835,84 @@
   mask-image: linear-gradient(180deg, #000 calc(100% - 76px), transparent calc(100% - 14px));
 }
 
+/* The documentation root on screen, in the search field's frame, which
+   opens a menu of the others. */
+.hs-docs-root {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  margin: 0 4px 8px 0;
+  padding: 0 10px;
+  border: var(--bw) solid var(--tipline);
+  box-sizing: border-box;
+  font-size: var(--fs-sm);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.hs-docs-root-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hs-docs-root-mark {
+  display: inline-flex;
+  color: var(--text);
+}
+
+/* A folder of chapters: its chevron points down while it is open, and
+   its pages hang on a line beneath it. */
+.hs-docs-folder-chevron {
+  display: inline-flex;
+  color: var(--dim);
+  transition: transform var(--dur-fast) var(--ease);
+}
+
+.hs-docs-folder-chevron[data-open='false'] {
+  transform: rotate(-90deg);
+}
+
+.hs-docs-folder-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px 12px;
+  padding-left: 8px;
+  border-left: var(--bw) solid var(--tipline);
+}
+
+/* The press on the documentation's toolbar that asks an app about the
+   page, at the toolbar's end. */
+.hs-docs-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin: 0 8px 0 auto;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+/* Under a page, over its pager: the date it was last changed. */
+.hs-docs-page-foot {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: var(--bw) solid var(--tipline);
+}
+
+/* A page or the whole documentation that could not be read, and its
+   retry. */
+.hs-docs-unreachable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
 .hs-nav-footer {
   flex: none;
   padding-right: 4px;
@@ -918,6 +997,11 @@
   min-width: 0;
 }
 
+/* A parent in a trail that does not open its page. */
+.hs-settings-crumb[data-parent='true'] {
+  color: var(--mut);
+}
+
 /* A parent in the trail: a press that opens its page. */
 .hs-settings-crumb-link {
   flex: none;
@@ -957,6 +1041,8 @@
   flex-direction: column;
 }
 
+/* The rail's top and bottom padding is the `RAIL_PAD` that `Chat.tsx`
+   places the marks and the preview with. */
 .hs-turn-rail {
   position: absolute;
   left: 6px;
@@ -966,6 +1052,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  padding: 10px 8px;
   outline: none;
 }
 
@@ -2662,6 +2749,37 @@
   margin: 4px 0;
 }
 
+.hs-unknown-part {
+  margin: 6px 0;
+  padding: 8px 12px;
+  border-radius: var(--r-row);
+  border: var(--bw) solid var(--tipline);
+  font-size: var(--fs-sm);
+}
+
+.hs-unknown-part-head {
+  cursor: pointer;
+  color: var(--mut);
+  user-select: none;
+}
+
+.hs-unknown-part-context,
+.hs-unknown-part-data {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+}
+
+.hs-unknown-part-context {
+  color: var(--text);
+}
+
+.hs-unknown-part-data {
+  word-break: break-all;
+  color: var(--mut);
+}
+
 /* The files a turn changed. */
 .hs-changed {
   display: flex;
@@ -3264,6 +3382,12 @@ span.hs-chip[data-tone]:hover {
   border-bottom: var(--bw) solid var(--tipline);
 }
 
+/* Back or Forward with no page to go to. The fade is a filter, so the
+   opacity a press gives the mark does not lift it. */
+.hs-browser-step-off {
+  filter: opacity(0.5);
+}
+
 .hs-browser-address {
   position: relative;
   flex: 1;
@@ -3595,6 +3719,341 @@ span.hs-chip[data-tone]:hover {
   margin-top: 4px;
 }
 
+/* A walkthrough: a plate over a veil in a dialog, or the whole of a
+   window. The plate's size is set on the card. */
+.hs-walk[data-host='dialog'] {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: var(--scrim-walk);
+}
+
+.hs-walk[data-host='window'] {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.hs-walk-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.hs-walk[data-host='window'] .hs-walk-card {
+  flex: 1;
+  min-width: 0;
+}
+
+.hs-walk[data-host='dialog'] .hs-walk-card {
+  max-width: calc(100% - 48px);
+  max-height: calc(100% - 48px);
+  border-radius: var(--r-card);
+  background: var(--tipbg);
+  backdrop-filter: var(--blur-overlay);
+  -webkit-backdrop-filter: var(--blur-overlay);
+  border: var(--bw) solid var(--tipline);
+  box-shadow:
+    inset 0 1px 0 var(--glossline),
+    var(--shadow-modal);
+}
+
+/* The close mark carries the picture's palette as a shell of its own,
+   which must not paint the shell's background. */
+.hs-walk-card > .hs-walk-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  background: transparent;
+}
+
+.hs-walk-image {
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0 0 var(--r-card) var(--r-card);
+  background: var(--bg);
+  border-bottom: var(--bw) solid var(--line);
+}
+
+/* Under a picture the title follows close; with none it drops down the
+   card, so the words sit in the plate, not at its rim. */
+.hs-walk-main {
+  min-height: 0;
+  padding: 56px 30px 8px;
+  display: flex;
+  flex-direction: column;
+}
+
+.hs-walk-main[data-image='true'] {
+  padding-top: 28px;
+}
+
+.hs-walk-title {
+  font-size: var(--fs-walk-title);
+  font-weight: var(--fw-strong);
+  line-height: 1.15;
+  color: var(--text);
+  text-align: center;
+}
+
+.hs-walk-sub {
+  margin-top: 8px;
+  max-width: 400px;
+  align-self: center;
+  font-size: var(--fs-lead);
+  line-height: 1.5;
+  color: var(--mut);
+  text-align: center;
+}
+
+/* A window is the card, so its line takes the whole width a plate over a
+   surface would not give it. */
+.hs-walk[data-host='window'] .hs-walk-sub {
+  max-width: none;
+}
+
+.hs-walk-rows {
+  margin-top: 20px;
+}
+
+.hs-walk-rows[data-layout='grid'] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+}
+
+.hs-walk-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 2px;
+}
+
+.hs-walk-rows[data-layout='open'] .hs-walk-row {
+  padding: 16px 2px;
+}
+
+.hs-walk-rows:not([data-layout='grid']) .hs-walk-row + .hs-walk-row {
+  border-top: var(--bw) solid var(--line);
+}
+
+.hs-walk-rows[data-layout='grid'] .hs-walk-row {
+  position: relative;
+  min-height: 90px;
+  padding: 20px 14px;
+}
+
+/* The grid's hairlines fade out at both ends: one down the right of each
+   left cell, one across the top of each cell under the first row. */
+.hs-walk-rows[data-layout='grid'] .hs-walk-row:nth-child(odd)::after,
+.hs-walk-rows[data-layout='grid'] .hs-walk-row:nth-child(n + 3)::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+
+.hs-walk-rows[data-layout='grid'] .hs-walk-row:nth-child(odd)::after {
+  right: 0;
+  top: 8px;
+  bottom: 8px;
+  width: var(--bw);
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--sline) 25%,
+    var(--sline) 75%,
+    transparent
+  );
+}
+
+.hs-walk-rows[data-layout='grid'] .hs-walk-row:nth-child(n + 3)::before {
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: var(--bw);
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--sline) 25%,
+    var(--sline) 75%,
+    transparent
+  );
+}
+
+.hs-walk-row-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  color: var(--text);
+}
+
+.hs-walk-rows[data-layout='grid'] .hs-walk-row-mark {
+  width: 30px;
+}
+
+.hs-walk-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hs-walk-row-title {
+  font-size: var(--fs-md);
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.hs-walk-rows[data-layout='list'] .hs-walk-row-title {
+  font-weight: var(--fw-strong);
+}
+
+.hs-walk-rows[data-layout='grid'] .hs-walk-row-title {
+  line-height: 1.5;
+  color: var(--mut);
+}
+
+.hs-walk-row-sub {
+  font-size: var(--fs-row);
+  line-height: 1.45;
+  color: var(--mut);
+}
+
+.hs-walk-body {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+}
+
+.hs-walk-foot {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 14px 20px 20px;
+}
+
+.hs-walk-foot-start {
+  justify-self: start;
+  display: flex;
+  gap: 8px;
+}
+
+.hs-walk-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.hs-walk-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--dim);
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+.hs-walk-dot[data-sel='true'] {
+  background: var(--text);
+  opacity: 1;
+}
+
+/* The forward press on a card the reader cannot move past. */
+.hs-walk-next-off {
+  display: inline-flex;
+  padding: 5px 14px;
+  font-size: var(--fs-body);
+  user-select: none;
+}
+
+/* The desktop's first-run walkthrough: the live part of a card, its glass
+   rows, and the lines around them. */
+.hs-onboarding-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 0 0;
+}
+
+/* A row that starts an act, or says the act is done. */
+.hs-onboarding-row {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  font-size: var(--fs-md);
+  cursor: default;
+  user-select: none;
+}
+
+.hs-onboarding-row[data-press='true'] {
+  font-weight: var(--fw-strong);
+  cursor: pointer;
+}
+
+.hs-onboarding-row-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.hs-onboarding-row-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.hs-onboarding-row-done {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-row);
+  color: var(--ok);
+}
+
+.hs-onboarding-prose {
+  font-size: var(--fs-row);
+  color: var(--mut);
+  line-height: 1.5;
+  padding: 10px 2px 2px;
+}
+
+/* A quiet line under a press: what the reader may want to know, and need
+   not. */
+.hs-onboarding-fine {
+  font-size: var(--fs-row);
+  color: var(--dim);
+  text-align: center;
+}
+
+.hs-onboarding-problem {
+  font-size: var(--fs-body);
+  color: var(--bad);
+  padding: 6px 2px;
+}
+
+.hs-onboarding-retry {
+  padding: 6px 2px 0;
+}
+
+/* A link in a card's words, in the words' own colour. */
+.hs-shell .hs-onboarding-link {
+  cursor: pointer;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .hs-sheet-shell {
   position: fixed;
   inset: 0;
@@ -3795,6 +4254,10 @@ span.hs-chip[data-tone]:hover {
 
 .hs-submenu-wrap {
   position: relative;
+}
+
+.hs-submenu-chevron {
+  color: var(--dim);
 }
 
 .hs-menu-divider {
@@ -4259,6 +4722,42 @@ span.hs-chip[data-tone]:hover {
   transform: translateY(0.5px);
 }
 
+/* The mark and the wordmark in their one relationship: the mark sits on
+   the floor of a 38px box, 10px up, and the wordmark rides 1px below the
+   box's centre. */
+.hs-lockup {
+  display: flex;
+  align-items: center;
+  height: 38px;
+}
+
+.hs-lockup-box {
+  position: relative;
+  margin-left: 10px;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+}
+
+.hs-lockup-mark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 10px;
+}
+
+.hs-lockup-word {
+  position: relative;
+  top: 1px;
+  white-space: nowrap;
+  font-size: var(--fs-wordmark);
+  font-weight: var(--fw-semi);
+  letter-spacing: -0.015em;
+  font-family: var(--font-brand);
+}
+
 /* A glyph in the brand's gold: its shape masks the accent's fill. */
 .hs-gold-glyph {
   display: inline-block;
@@ -4285,6 +4784,12 @@ span.hs-chip[data-tone]:hover {
   box-sizing: border-box;
 }
 
+/* The system's caption buttons occupy the right of the bar; the
+   environment reports the strip left over for the page. */
+.hs-titlebar[data-overlay='true'] {
+  padding-right: calc(100% - env(titlebar-area-width, 100%));
+}
+
 .hs-titlebar-center {
   position: absolute;
   left: 50%;
@@ -4305,6 +4810,39 @@ span.hs-chip[data-tone]:hover {
   opacity: 0.22;
   margin: 0 8px 0 6px;
   align-self: center;
+}
+
+/* A caption button a window with no system caption draws itself. The
+   close button's plate under the pointer is the system's red. */
+.hs-caption-button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 42px;
+  cursor: pointer;
+  color: var(--capt);
+  transition: color var(--dur-fast);
+}
+.hs-caption-button:hover {
+  color: var(--text);
+  background: var(--hov);
+}
+.hs-caption-button[data-danger='true']:hover {
+  color: #fff;
+  background: var(--capt-close);
+}
+
+/* A caption glyph drawn under the system's own caption button, in the
+   text colour while the system reports that button hovered. */
+.hs-caption-glyph {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--capt);
+  transition: color var(--dur-fast);
+}
+.hs-caption-glyph[data-hovered='true'] {
+  color: var(--text);
 }
 
 .hs-sheet-button[data-strong='true'] {
@@ -5290,6 +5828,14 @@ span.hs-chip[data-tone]:hover {
   color: var(--mut);
 }
 
+/* A chart or a diagram drawn in a reply: a card the picture scrolls
+   across. */
+.hs-chart,
+.hs-diagram {
+  border-color: var(--line);
+  background: var(--card);
+}
+
 /* Fenced code. Every size is `em`, so the block follows the body it is set
    in. */
 .hs-code-block {
@@ -5584,6 +6130,10 @@ span.hs-chip[data-tone]:hover {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+/* A publisher with no picture: its first letter, as a monogram. */
+.hs-model-avatar-initial {
+  text-transform: uppercase;
 }
 .hs-model-details {
   padding: 0 16px;
@@ -5920,14 +6470,13 @@ span.hs-chip[data-tone]:hover {
   cursor: default;
 }
 
-/* stylelint-disable -- the docs typography, R13 */
 /* ── Documentation prose ───────────────────────────────────────────────
-   The body of a documentation page, in the shape of Fumadocs: 15.5px
-   text, headings with a link that shows on hover, and the blocks a page
-   may write — callouts, cards, tabs, steps, accordions, tables, images
-   and code in its language's colours. */
+   The body of a documentation page, in the shape of Fumadocs: text at the
+   documentation's own size, headings with a link that shows on hover, and
+   the blocks a page may write — callouts, cards, tabs, steps, accordions,
+   tables, images and code in its language's colours. */
 .hs-docs-prose {
-  font-size: 15.5px;
+  font-size: var(--fs-docs);
   line-height: 1.7;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -5975,7 +6524,7 @@ span.hs-chip[data-tone]:hover {
 .hs-docs-prose code {
   padding: 2px 5px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 6px;
+  border-radius: var(--r-docs-code);
   background: var(--hov);
   font-family: var(--font-mono);
   font-size: 0.86em;
@@ -6029,16 +6578,16 @@ h6.hs-docs-heading {
   max-width: 100%;
   height: auto;
   margin: 0 0 16px;
-  border-radius: 10px;
+  border-radius: var(--r-docs-picture);
 }
 .hs-docs-image-link {
   display: block;
   cursor: zoom-in;
 }
 .hs-docs-image-link:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 4px;
-  border-radius: 10px;
+  outline: none;
+  box-shadow: var(--focus);
+  border-radius: var(--r-docs-picture);
 }
 .hs-docs-figure {
   margin: 28px 0;
@@ -6054,7 +6603,7 @@ h6.hs-docs-heading {
 .hs-docs-figure figcaption {
   margin-top: 10px;
   color: var(--mut);
-  font-size: 13px;
+  font-size: var(--fs-docs-code);
   line-height: 1.55;
   text-align: center;
 }
@@ -6065,12 +6614,12 @@ h6.hs-docs-heading {
   overflow-x: auto;
   overflow-wrap: break-word;
   border: var(--bw) solid var(--tipline);
-  border-radius: 10px;
+  border-radius: var(--r-docs-picture);
 }
 .hs-docs-table table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--fs-docs-note);
 }
 .hs-docs-table th,
 .hs-docs-table td {
@@ -6095,7 +6644,7 @@ h6.hs-docs-heading {
   position: relative;
   margin: 0 0 16px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 12px;
+  border-radius: var(--r-docs-block);
   background: var(--card);
   overflow: hidden;
 }
@@ -6107,7 +6656,7 @@ h6.hs-docs-heading {
   padding: 0 8px 0 14px;
   border-bottom: var(--bw) solid var(--tipline);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--fs-docs-code-title);
   color: var(--mut);
 }
 .hs-docs-code-title > span {
@@ -6126,7 +6675,7 @@ h6.hs-docs-heading {
   overflow-x: auto;
   max-height: 600px;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--fs-docs-code);
   line-height: 1.7;
   background: transparent;
 }
@@ -6159,7 +6708,7 @@ h6.hs-docs-heading {
   width: 28px;
   height: 28px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 8px;
+  border-radius: var(--r-docs-control);
   background: var(--hov);
   color: var(--mut);
   cursor: pointer;
@@ -6193,19 +6742,19 @@ h6.hs-docs-heading {
   margin: 0 0 16px;
   padding: 12px 14px 12px 6px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 12px;
+  border-radius: var(--r-docs-block);
   background: var(--card);
-  font-size: 14.5px;
+  font-size: var(--fs-docs-aside);
 }
 .hs-docs-callout-rail {
   flex: none;
   align-self: stretch;
   width: 2px;
-  border-radius: 2px;
+  border-radius: var(--r-pill);
   background: color-mix(in srgb, var(--callout) 50%, transparent);
 }
 .hs-docs-callout[data-type='info'] {
-  --callout: #3b82f6;
+  --callout: var(--docs-callout-info);
 }
 .hs-docs-callout[data-type='warn'] {
   --callout: var(--warn);
@@ -6256,7 +6805,7 @@ h6.hs-docs-heading {
   gap: 4px;
   padding: 16px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 12px;
+  border-radius: var(--r-docs-block);
   background: var(--card);
   color: var(--text);
   text-decoration: none;
@@ -6275,17 +6824,17 @@ a.hs-docs-card:hover {
   margin-bottom: 6px;
   padding: 6px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 8px;
+  border-radius: var(--r-docs-control);
   background: var(--hov);
   color: var(--mut);
   box-shadow: var(--shadow-pop);
 }
 .hs-docs-card-title {
-  font-size: 14.5px;
+  font-size: var(--fs-docs-aside);
   font-weight: var(--fw-semi);
 }
 .hs-docs-card-body {
-  font-size: 14px;
+  font-size: var(--fs-docs-note);
   color: var(--mut);
 }
 .hs-docs-card-body > :last-child {
@@ -6297,7 +6846,7 @@ a.hs-docs-card:hover {
 .hs-docs-tabs {
   margin: 0 0 16px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 12px;
+  border-radius: var(--r-docs-block);
   background: var(--card);
   overflow: hidden;
 }
@@ -6312,10 +6861,10 @@ a.hs-docs-card:hover {
 .hs-docs-tab {
   padding: 6px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-docs-control);
   background: none;
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--fs-docs-tab);
   font-weight: var(--fw-med);
   color: var(--mut);
   cursor: pointer;
@@ -6363,9 +6912,9 @@ a.hs-docs-card:hover {
   width: 30px;
   height: 30px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--card);
-  font-size: 13px;
+  font-size: var(--fs-docs-code);
   font-weight: var(--fw-semi);
   color: var(--mut);
 }
@@ -6373,13 +6922,13 @@ a.hs-docs-card:hover {
   margin-top: 0;
   padding-bottom: 0;
   border-bottom: 0;
-  font-size: 15.5px;
+  font-size: var(--fs-docs);
   line-height: 30px;
 }
 .hs-docs-accordion {
   margin: 0 0 12px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 12px;
+  border-radius: var(--r-docs-block);
   background: var(--card);
 }
 .hs-docs-accordion summary {
@@ -6387,7 +6936,7 @@ a.hs-docs-card:hover {
   align-items: center;
   gap: 8px;
   padding: 12px 16px;
-  font-size: 14.5px;
+  font-size: var(--fs-docs-aside);
   font-weight: var(--fw-semi);
   cursor: pointer;
   list-style: none;
@@ -6404,7 +6953,7 @@ a.hs-docs-card:hover {
 }
 .hs-docs-accordion-body {
   padding: 0 16px 14px;
-  font-size: 14.5px;
+  font-size: var(--fs-docs-aside);
 }
 .hs-docs-accordion-body > :last-child {
   margin-bottom: 0;
@@ -6414,7 +6963,7 @@ a.hs-docs-card:hover {
    as cards, two across when both exist. */
 .hs-docs-updated {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-docs-note);
   color: var(--mut);
 }
 .hs-docs-pager {
@@ -6433,10 +6982,10 @@ a.hs-docs-card:hover {
   min-width: 0;
   padding: 16px;
   border: var(--bw) solid var(--tipline);
-  border-radius: 12px;
+  border-radius: var(--r-docs-block);
   background: var(--card);
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--fs-docs-note);
   text-decoration: none;
   transition: background-color var(--dur-fast) var(--ease);
 }
@@ -6462,9 +7011,6 @@ a.hs-docs-card:hover {
   white-space: nowrap;
 }
 
-/* stylelint-enable */
-
-/* stylelint-disable -- the Marketplace, R13 */
 /* ---------- The Marketplace: browse and one entry's page ---------- */
 
 .hs-market {
@@ -6551,16 +7097,16 @@ a.hs-docs-card:hover {
 
 .hs-market-title {
   margin: 0;
-  font-size: clamp(32px, 4.2vw, 64px);
+  font-size: var(--fs-market-title);
   line-height: 0.98;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   letter-spacing: -0.04em;
   white-space: nowrap;
 }
 
 .hs-market-lead {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--fs-market-lead);
   line-height: 1.4;
   color: var(--mut);
   white-space: nowrap;
@@ -6863,7 +7409,7 @@ a.hs-docs-card:hover {
   }
 
   .hs-market-tile:first-child .hs-market-tile-copy strong {
-    font-size: clamp(22px, 2.2vw, 30px);
+    font-size: var(--fs-market-tile);
   }
 
   .hs-market-tile:first-child .hs-market-tile-plate .hs-market-logo {
@@ -6925,9 +7471,9 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-tile-copy strong {
-  font-size: clamp(22px, 2.2vw, 30px);
+  font-size: var(--fs-market-tile);
   line-height: 1.1;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   letter-spacing: -0.02em;
 }
 
@@ -6942,7 +7488,7 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-tile:first-child .hs-market-tile-copy strong {
-  font-size: clamp(28px, 3vw, 40px);
+  font-size: var(--fs-market-tile-first);
 }
 
 .hs-market-tile-foot {
@@ -6964,7 +7510,7 @@ a.hs-docs-card:hover {
 }
 
 .hs-market-tile-who strong {
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 
 .hs-market-tile-who > span {
@@ -6975,7 +7521,7 @@ a.hs-docs-card:hover {
   flex: none;
   padding: 5px 14px;
   font-size: var(--fs-sm);
-  font-weight: 500;
+  font-weight: var(--fw-med);
   color: var(--text);
 }
 
@@ -7026,7 +7572,7 @@ a.hs-docs-card:hover {
 .hs-market-row-text strong {
   overflow: hidden;
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -7048,7 +7594,7 @@ a.hs-docs-card:hover {
 .hs-market-section-title {
   margin: 10px 0 0;
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 
 .hs-market-section-title button {
@@ -7074,7 +7620,7 @@ a.hs-docs-card:hover {
   flex: none;
   place-items: center;
   overflow: hidden;
-  border-radius: 22%;
+  border-radius: var(--r-icon);
   background: color-mix(in srgb, var(--card) 55%, transparent);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.55),
@@ -7139,7 +7685,7 @@ a.hs-docs-card:hover {
 }
 
 /* One entry's page. The banner's art is a wash in the hues of the entry's
-   own picture, `--h1` to `--h3`: three blobs gathered about the content
+   own picture, `--b1-*` to `--b4-*`: four blobs gathered about the content
    column and reaching down it, running across the whole width but fading
    to almost nothing at the edges. It appears once the picture has been
    read. */
@@ -7225,8 +7771,8 @@ a.hs-docs-card:hover {
 
 .hs-market-banner-text h1 {
   margin: 0;
-  font-size: 40px;
-  font-weight: 700;
+  font-size: var(--fs-market-name);
+  font-weight: var(--fw-market-name);
   line-height: 1.1;
   letter-spacing: -0.02em;
 }
@@ -7238,7 +7784,7 @@ a.hs-docs-card:hover {
   max-width: 64ch;
   margin: 0;
   overflow: hidden;
-  font-size: 18px;
+  font-size: var(--fs-market-line);
   line-height: 1.4;
   color: var(--text);
 }
@@ -7268,7 +7814,7 @@ a.hs-docs-card:hover {
   }
 
   .hs-market-banner-text h1 {
-    font-size: 32px;
+    font-size: var(--fs-market-name-narrow);
   }
 }
 
@@ -7343,8 +7889,8 @@ a.hs-docs-card:hover {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 17px;
-  font-weight: 600;
+  font-size: var(--fs-market-fact);
+  font-weight: var(--fw-semi);
   letter-spacing: -0.01em;
 }
 
@@ -7411,7 +7957,7 @@ a.hs-docs-card:hover {
   width: 40px;
   height: 40px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--r-round);
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease);
 }
@@ -7462,7 +8008,7 @@ a.hs-docs-card:hover {
   width: 44px;
   height: 44px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--r-round);
   color: #fff;
 }
 
@@ -7513,7 +8059,7 @@ a.hs-docs-card:hover {
 .hs-market-part h2 {
   margin: 0;
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 
 .hs-market-about {
@@ -7545,7 +8091,7 @@ a.hs-docs-card:hover {
 .hs-market-recommended h2 {
   margin: 0;
   font-size: var(--fs-title);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 
 .hs-market-recommended-row {
@@ -7583,7 +8129,7 @@ a.hs-docs-card:hover {
 
 .hs-market-recommended-text strong {
   font-size: var(--fs-md);
-  font-weight: 600;
+  font-weight: var(--fw-semi);
 }
 
 .hs-market-recommended-text > span {
@@ -7637,7 +8183,7 @@ a.hs-docs-card:hover {
 
 .hs-market-versions dt {
   flex: 1;
-  font-weight: 600;
+  font-weight: var(--fw-semi);
   color: var(--text);
 }
 
@@ -7697,7 +8243,7 @@ a.hs-docs-card:hover {
   height: 36px;
   padding: 0 16px;
   font-size: var(--fs-md);
-  font-weight: 500;
+  font-weight: var(--fw-med);
   color: var(--text);
   text-decoration: none;
   cursor: pointer;
@@ -7753,6 +8299,19 @@ a.hs-docs-card:hover {
   gap: 8px;
 }
 
+/* Why an install cannot start, or why it failed. */
+.hs-market-install-note {
+  font-size: var(--fs-sm);
+}
+
+.hs-market-install-note[data-tone='warn'] {
+  color: var(--warn);
+}
+
+.hs-market-install-note[data-tone='bad'] {
+  color: var(--bad);
+}
+
 .hs-shell .hs-market-installed {
   display: inline-flex;
   align-items: center;
@@ -7761,13 +8320,13 @@ a.hs-docs-card:hover {
   padding: 0 14px 0 12px;
   font: inherit;
   font-size: var(--fs-md);
-  font-weight: 500;
+  font-weight: var(--fw-med);
   color: var(--text);
   cursor: pointer;
 }
 
 .hs-market-installed > svg:first-child {
-  color: var(--good);
+  color: var(--ok);
 }
 
 .hs-market-installed > svg:last-child {
@@ -7809,8 +8368,6 @@ a.hs-docs-card:hover {
 .hs-market-recommend[data-off] {
   opacity: 0.5;
 }
-
-/* stylelint-enable */
 
 .hs-shell .hs-signin-method {
   display: inline-flex;
@@ -8491,6 +9048,214 @@ a.hs-docs-card:hover {
   padding: 8px 0;
 }
 
+/* The Server dashboard: the frame's page list and its power action, the
+   words a page shows while the daemon is away, a row waiting on the
+   browser, and the endpoint's help. */
+.hs-server-nav {
+  padding: 6px 0 12px 10px;
+}
+.hs-server-nav-pages {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hs-server-nav-footer {
+  flex: none;
+  padding-right: 10px;
+}
+.hs-server-waiting {
+  font-size: var(--fs-md);
+  color: var(--mut);
+}
+.hs-server-pending {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hs-server-help {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 20px 22px;
+  font-size: var(--fs-md);
+  line-height: 1.65;
+  color: var(--mut);
+}
+.hs-server-help p {
+  margin: 0;
+}
+
+/* The installer: a run's bar over its list of stages, the machine's facts,
+   and the receipt's rows, on the walkthrough's cards. The bar is glass like
+   the walkthrough's presses, a thin film with a lift and a bright glimmer
+   across the top edge, and its fill is the mark's two golds. */
+.hs-installer-run {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.hs-installer-bar {
+  position: relative;
+  overflow: hidden;
+  height: 10px;
+  border-radius: var(--r-pill);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03) 60%), var(--pane);
+  border: var(--bw) solid var(--tipline);
+  box-shadow:
+    inset 0 1px 0 var(--glossline),
+    0 1px 2px rgba(0, 0, 0, 0.25),
+    0 8px 22px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.hs-installer-bar::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12%;
+  right: 12%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--glimmer) 50%, transparent);
+  pointer-events: none;
+}
+.hs-installer-fill {
+  height: 100%;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(90deg, var(--mark-lo), var(--mark-hi));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: clip-path var(--dur);
+}
+.hs-installer-rows {
+  display: flex;
+  flex-direction: column;
+}
+.hs-installer-stage {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 2px;
+  font-size: var(--fs-row);
+}
+.hs-installer-stage[data-state='done'] {
+  color: var(--mut);
+}
+.hs-installer-stage[data-state='current'] {
+  color: var(--text);
+}
+.hs-installer-stage[data-state='pending'] {
+  color: var(--dim);
+}
+.hs-installer-stage[data-state='failed'] {
+  color: var(--bad);
+}
+.hs-installer-slot {
+  flex: none;
+  width: 16px;
+  display: grid;
+  place-items: center;
+}
+.hs-installer-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-round);
+}
+.hs-installer-stage[data-state='current'] .hs-installer-dot {
+  background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+.hs-installer-stage[data-state='pending'] .hs-installer-dot {
+  border: var(--bw) solid currentColor;
+  opacity: 0.6;
+}
+.hs-installer-label {
+  flex: 1;
+  min-width: 0;
+}
+.hs-installer-detail {
+  flex: none;
+  font-size: var(--fs-row);
+  color: var(--dim);
+}
+.hs-installer-stopped {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.hs-installer-stopped-text {
+  font-size: var(--fs-row);
+  line-height: 1.5;
+  color: var(--mut);
+}
+.hs-installer-folder {
+  margin-top: 16px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  cursor: pointer;
+  user-select: none;
+}
+.hs-installer-offer {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.hs-installer-specs {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+}
+.hs-installer-spec {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-row);
+  color: var(--mut);
+}
+.hs-installer-spec-mark {
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+}
+.hs-installer-picks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hs-installer-pick {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  font-size: var(--fs-body);
+  cursor: pointer;
+  user-select: none;
+}
+.hs-installer-pick[data-fixed='true'] {
+  cursor: default;
+}
+.hs-installer-tick {
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+}
+.hs-installer-pick[data-ticked='true'] .hs-installer-tick {
+  color: var(--accent);
+}
+
 /* Settings: the App page, the navigation and General. */
 
 /* A press of the collapsed settings nav: a mark alone, its name in a tip
@@ -8513,6 +9278,20 @@ a.hs-docs-card:hover {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+/* An app's state on the card that enables it, in the state's hue. */
+.hs-app-state[data-tone='ok'] {
+  color: var(--ok);
+}
+.hs-app-state[data-tone='mut'] {
+  color: var(--mut);
+}
+.hs-app-state[data-tone='warn'] {
+  color: var(--warn);
+}
+.hs-app-state[data-tone='bad'] {
+  color: var(--bad);
 }
 
 /* The facts an update added, listed under the question they raise. */

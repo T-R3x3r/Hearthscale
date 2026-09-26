@@ -9,7 +9,7 @@ import type { VcsRefs, VcsRepo } from '@hearthscale/contract';
 import { DiffView, parsePatch } from '../Diff.js';
 import { commentOn, type ReviewComment } from './review.js';
 import { BranchGlyph, ChevronDownGlyph, CloseGlyph, ReloadGlyph } from '../shell-icons.js';
-import { MDivider, MItem } from '../ShellMenu.js';
+import { MDivider, MItem, useFloatingTips } from '../ShellMenu.js';
 import { baseName, joinPath } from './FilesTab.js';
 import { StripButton } from './Panel.js';
 import type { DiffSource, PanelSource, PanelTab } from './types.js';
@@ -83,6 +83,8 @@ export function DiffTab({
   /** The next read asks the host for the repositories anew. */
   const refreshing = useRef(false);
   const diff = tab.source;
+  const tips = useFloatingTips();
+  const pathsTip = tips('paths', diff?.paths?.join('\n'));
 
   useEffect(() => {
     let live = true;
@@ -235,10 +237,11 @@ export function DiffTab({
             <span
               className="hs-hovbox-ink hs-inkdim hs-panel-action"
               onClick={() => onPatch({ source: { root: diff.root, scope: diff.scope } })}
-              title={diff.paths.join('\n')}
+              {...pathsTip.hover}
             >
               {diff.paths.length} {diff.paths.length === 1 ? 'file' : 'files'}
               <CloseGlyph size={9} />
+              {pathsTip.tip}
             </span>
           )}
           <span className="hs-flex-spacer" />

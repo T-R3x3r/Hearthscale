@@ -508,7 +508,7 @@ pub fn plan_lines(plan: &Plan) -> Vec<Vec<Span>> {
             ),
             span(
                 format!(
-                    "   {} on disk when it is done · {} free now",
+                    "   {} on disk when it is done, {} free now",
                     out::bytes(plan.cost.store_bytes),
                     out::bytes(plan.cost.free_bytes)
                 ),

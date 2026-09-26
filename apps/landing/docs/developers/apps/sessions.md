@@ -35,7 +35,7 @@ const { id } = await ctx.sessions.create({
 const { stopReason, text } = await ctx.sessions.wait(id);
 ```
 
-The person grants this per target app: the first conversation an app starts in another raises a card, and the grant shows under **Settings → Permissions**. The conversation runs that app's agent, with that app's tools and roots and under that app's level; it shows in the target app's list, marked as started by this app. `project` files it into one of the target app's projects, which `ctx.projects.list(app)` lists; `model` names one of the chat cards `ctx.models.for(app)` lists; `agent` names one of the target's named agents.
+Enabling the app grants it every app with an agent, now or later, as its enable card says. The person narrows the grant under **Conversations in other apps** on the app's settings page, one switch per app, and a conversation in an app outside it is refused in words. The conversation runs that app's agent, with that app's tools and roots and under that app's level; it shows in the target app's list, marked as started by this app. `project` files it into one of the target app's projects, which `ctx.projects.list(app)` lists; `model` names one of the chat cards `ctx.models.for(app)` lists; `agent` names one of the target's named agents.
 
 A backend hears the conversation's end with `on('finished')`, and reads it with `open(id)`. It cannot read any other conversation of the target app.
 

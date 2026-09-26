@@ -63,7 +63,7 @@ export interface CapabilitiesOptions {
 }
 
 /** The pin of a declared tool: its name, description, schemas and flags. */
-export function pinOf(tool: ToolDeclaration): string {
+function pinOf(tool: ToolDeclaration): string {
   return createHash('sha256')
     .update(
       JSON.stringify({
@@ -106,7 +106,7 @@ function typeOf(schema: Schema): string {
 
 /** How a model calls a tool: `name(a: string, b?: number)`; a tool known
  *  only by its summary is its name. */
-export function signatureOf(entry: CapabilityEntry): string {
+function signatureOf(entry: CapabilityEntry): string {
   if (!entry.parameters) return entry.name;
   const properties = (entry.parameters.properties ?? {}) as Record<string, Schema>;
   const required = new Set((entry.parameters.required as string[] | undefined) ?? []);
