@@ -39,6 +39,8 @@ The person grants this per target app: the first conversation an app starts in a
 
 A backend hears the conversation's end with `on('finished')`, and reads it with `open(id)`. It cannot read any other conversation of the target app.
 
+An `app` that is not enabled, or holds no conversations, is refused with the apps it could name, such as `no enabled app "default"; the apps that hold conversations are: ash (Ash), notebook (Scratch Notebook).` A tool body can pass these words on, so the model that called it can fix its call.
+
 ## From a page
 
 A page reaches the same through its client: `client.sessions.list()`, `open(id)`, `create({ title, message })`, `send(id, text)` and `entries(id)`, for this app's conversations only. `client.open({ session })` shows one in the desktop.

@@ -261,7 +261,7 @@ export class Realms {
         return;
       }
       if (typeof target?.session === 'string' && /^[0-9a-f-]{36}$/i.test(target.session)) {
-        this.win.webContents.send('hs:realm-open-session', target.session);
+        this.win.webContents.send('hs:open-session', target.session);
       }
     });
     ipcMain.handle('hs:realm:panel', (event, action: unknown, raw: unknown) => {

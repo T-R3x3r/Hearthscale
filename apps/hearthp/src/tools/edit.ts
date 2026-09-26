@@ -74,7 +74,7 @@ export const editTool: CoreTool = {
       type: 'object',
       properties: {
         root: { type: 'string', description: 'The root handle the path is inside' },
-        path: { type: 'string', description: 'The path inside the root' },
+        path: { type: 'string', description: 'The path inside the root, or an absolute path' },
         edits: {
           type: 'array',
           description: 'Replacements to apply, in order',

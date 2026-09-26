@@ -53,7 +53,7 @@ export function schemaProblem(schema: Schema, value: unknown, at = 'the argument
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     const object = value as Record<string, unknown>;
     for (const name of (schema.required as string[] | undefined) ?? []) {
-      if (object[name] === undefined) return `${at} is missing "${name}"`;
+      if (object[name] === undefined) return `"${name}" is missing from ${at}`;
     }
     const properties = (schema.properties as Record<string, Schema> | undefined) ?? {};
     for (const [name, property] of Object.entries(properties)) {
@@ -63,7 +63,7 @@ export function schemaProblem(schema: Schema, value: unknown, at = 'the argument
     }
     if (schema.additionalProperties === false) {
       const extra = Object.keys(object).find((k) => !(k in properties));
-      if (extra) return `${at} has an unknown field "${extra}"`;
+      if (extra) return `"${extra}" is not a field of ${at}`;
     }
   }
   if (Array.isArray(value) && schema.items && typeof schema.items === 'object') {

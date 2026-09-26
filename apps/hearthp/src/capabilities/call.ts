@@ -191,7 +191,7 @@ export function callRefusal(
   if (chain.length > MAX_DEPTH)
     return `refused: a chain of capability calls stops at depth ${MAX_DEPTH}`;
   if (entry.state === 'listed')
-    return `not installed: ${entry.sourceName} is listed in the Marketplace and not installed`;
+    return `not installed: ${entry.sourceName} is listed in the Marketplace and not installed; the person can install it from the suggestion in the chat`;
   if (entry.state === 'unenabled')
     return `refused: ${entry.sourceName} is installed and not enabled`;
   if (entry.state === 'pending')

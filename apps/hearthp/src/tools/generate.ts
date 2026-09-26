@@ -11,6 +11,52 @@ import { text, type CoreTool } from './types.ts';
 
 const KINDS = MODEL_KINDS.filter((k): k is JobKind => k !== 'chat');
 
+/** The input schema of each kind, so a grammar-bound model and a refusal
+ *  both give the right shape. */
+const INPUTS: Record<JobKind, Record<string, unknown>> = {
+  image: {
+    type: 'object',
+    properties: {
+      prompt: { type: 'string', description: 'What the picture shows' },
+      size: { type: 'string', description: 'Width by height in pixels, such as "512x512"' },
+    },
+    required: ['prompt'],
+  },
+  music: {
+    type: 'object',
+    properties: {
+      prompt: { type: 'string', description: 'The style, mood and instruments' },
+      seconds: { type: 'number', description: 'The length, from 1 to 300 (default 30)' },
+    },
+    required: ['prompt'],
+  },
+  speech: {
+    type: 'object',
+    properties: {
+      text: {
+        type: 'string',
+        description:
+          'The very words to speak: they are read aloud exactly as given, never described',
+      },
+      voice: { type: 'string' },
+    },
+    required: ['text'],
+  },
+  transcription: {
+    type: 'object',
+    properties: {
+      audio: { type: 'string', description: 'The asset id of the recording' },
+      language: { type: 'string' },
+    },
+    required: ['audio'],
+  },
+  embedding: {
+    type: 'object',
+    properties: { texts: { type: 'array', items: { type: 'string' } } },
+    required: ['texts'],
+  },
+};
+
 /** The fields each kind's input takes, checked before the job runs. */
 function inputOf(kind: JobKind, raw: Record<string, unknown>): JobInput {
   const str = (name: string, required = true): string => {
@@ -62,9 +108,8 @@ export function generateTool(jobs: Jobs, models: ModelRegistry): CoreTool {
         properties: {
           kind: { type: 'string', enum: [...KINDS], description: 'What to generate.' },
           input: {
-            type: 'object',
-            description:
-              'image: { prompt, size? }; music: { prompt, seconds }; speech: { text, voice? }, where text is read aloud exactly as given, so it holds the very words to speak; transcription: { audio: asset id, language? }; embedding: { texts: string[] }.',
+            description: 'The input of the kind, in the shape the kind names',
+            oneOf: KINDS.map((kind) => ({ title: kind, ...INPUTS[kind] })),
           },
         },
         required: ['kind', 'input'],

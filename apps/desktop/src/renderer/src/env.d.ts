@@ -5,6 +5,9 @@ type DaemonState = import('../../main/daemon.ts').DaemonState;
 type StreamOpened = import('../../main/daemon.ts').StreamOpened;
 type ThemeInstall = import('../../main/theme-install.ts').ThemeInstall;
 
+/** An OS notification the shell asks for. */
+type Notice = import('../../shared/notice.ts').Notice;
+
 /** One frame of a streamed answer relayed from the main process. */
 type StreamFrame = import('../../preload/index.ts').StreamFrame;
 
@@ -80,7 +83,6 @@ interface Window {
       drop(key: string): void;
       dropApp(id: string): void;
       catalogue(entries: { id: string; name: string; version: string }[]): void;
-      onOpenSession(fn: (session: string) => void): () => void;
       onPanel(
         fn: (request: {
           app: string;
@@ -94,7 +96,8 @@ interface Window {
     views: {
       onOpenPanel(fn: (target: ViewTarget) => void): () => void;
     };
-    notify(title: string, body: string): void;
+    notify(notice: Notice): void;
+    onOpenSession(fn: (session: string) => void): () => void;
     pickFolder(): Promise<string | null>;
     pickFiles(): Promise<string[]>;
     oauthLoopback(): Promise<string>;

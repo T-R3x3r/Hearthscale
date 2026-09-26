@@ -11,9 +11,10 @@
  * A round that proposes calls persists every `call.prepared` before any
  * runs, climbs the ladder per call, writes `call.dispatched` before a body
  * sees the call and `tool.result` before the client is told. Calls that
- * only read run concurrently; a call that changes something runs on its
- * own in call order, and a batch whose writer touches a path another call
- * touches runs one at a time. Three calls in a row with one name and one
+ * only read run concurrently with the reads next to them; a call that
+ * changes something or reaches out runs on its own in call order, and a
+ * batch whose writer touches a path another call touches runs one at a
+ * time. Three calls in a row with one name and one
  * set of arguments are refused. A turn the log holds open after a restart
  * resumes at its batch when every dispatched call has a result.
  */
@@ -73,6 +74,7 @@ import type { ProjectStore } from '../projects/projects.ts';
 import type { Readers } from '../readers/readers.ts';
 import type { Capabilities } from '../capabilities/index.ts';
 import { callRefusal, deferredTool, type CallDeps } from '../capabilities/call.ts';
+import type { Callable } from '../capabilities/index.ts';
 import { schemaProblem } from '../capabilities/schema.ts';
 import { shortId } from './store/ids.ts';
 import { filedProject, pathKey, type Loaded, type SessionStore } from './store/store.ts';
@@ -169,9 +171,35 @@ interface HeldPrefix {
   listingKey: string;
   /** How many deferred tools the listing counts. */
   deferredCount: number;
+  /** The bridge tools the app could call when the prefix was built. */
+  bridge: Callable[];
   prefix: Prefix;
   tools: CoreTool[];
   roots: SessionRoot[];
+}
+
+/** What changed among the bridge tools since the previous turn, one line
+ *  per source: what became callable with its signatures, and what can no
+ *  longer be called; one plain line for a change of the listing alone. */
+function bridgeChanges(before: Callable[], now: Callable[]): string[] {
+  const gained = now.filter((t) => !before.some((b) => b.name === t.name));
+  const lost = before.filter((t) => !now.some((n) => n.name === t.name));
+  const lines: string[] = [];
+  for (const source of new Set(gained.map((t) => t.source))) {
+    const tools = gained.filter((t) => t.source === source);
+    lines.push(
+      `${tools[0]!.sourceName} is now ${tools[0]!.connector ? 'attached' : 'enabled'}: ${tools.map((t) => t.signature).join(', ')}`,
+    );
+  }
+  for (const source of new Set(lost.map((t) => t.source))) {
+    const tools = lost.filter((t) => t.source === source);
+    lines.push(
+      `${tools[0]!.sourceName} can no longer be called: ${tools.map((t) => t.name).join(', ')}`,
+    );
+  }
+  return lines.length > 0
+    ? lines
+    : ['The tools you can find through the bridge changed since your previous turn.'];
 }
 
 /** A call of the running batch. */
@@ -377,7 +405,7 @@ export class TurnRunner {
     if (typeof agent === 'string') return agent;
     const card = this.options.models.resolve(state.created.app, agent.agent, state.model);
     if (typeof card === 'string') return card;
-    const held = await this.hold(sessionId, state, agent, card);
+    const held = await this.hold(sessionId, state, agent, card, false);
     const facts = this.turnFacts(state, new Date());
     const block = turnBlock(facts);
     const t = thresholdsOf(card.contextTokens, prefixTokens(held));
@@ -520,7 +548,7 @@ export class TurnRunner {
     if (typeof agent === 'string') throw new Error(agent);
     const card = models.resolve(state.created.app, agent.agent, state.model);
     if (typeof card === 'string') throw new Error(card);
-    const held = await this.hold(sessionId, state, agent, card);
+    const held = await this.hold(sessionId, state, agent, card, false);
     await this.describeImages(sessionId, state, card, held, signal, asset);
   }
 
@@ -595,12 +623,15 @@ export class TurnRunner {
   }
 
   /** The prefix for a definition, rebuilt when the revision, the card, its
-   *  window or the roots differ from the one held. */
+   *  window or the roots differ from the one held. A turn keeps what it
+   *  builds, so the next turn compares against what it sent; a look at the
+   *  prefix from outside a turn does not. */
   private async hold(
     sessionId: string,
     state: Loaded,
     agent: { agent: AgentDefinition; version: string; revision: string },
     card: ResolvedCard,
+    keep = true,
   ): Promise<HeldPrefix> {
     const skills = await this.skillsOf(state, agent.agent);
     const roots = await this.rootsOf(state, agent.agent, skills);
@@ -610,12 +641,11 @@ export class TurnRunner {
     const memoryKey = createHash('sha256').update(memory).digest('hex');
     const names = agent.agent.tools ?? [];
     // The listing exists only for an agent that names the bridge.
-    const listing = names.includes('tool_search')
-      ? this.options.capabilities.listing(
-          state.created.app,
-          Math.min(Math.floor(card.contextTokens * 0.05), 4_000),
-        )
+    const bridged = names.includes('tool_search');
+    const listing = bridged
+      ? this.options.capabilities.listing(state.created.app, card.contextTokens)
       : { text: '', count: 0 };
+    const bridge = bridged ? this.options.capabilities.callable(state.created.app) : [];
     const listingKey = createHash('sha256').update(listing.text).digest('hex');
     const manifest = this.options.apps.manifest(state.created.app);
     const tools = [
@@ -631,6 +661,14 @@ export class TurnRunner {
           agents: manifest?.agents ?? {},
         },
         capabilities: this.options.capabilities,
+        suggest: (run, source, name) =>
+          this.options.bus.emit({
+            type: 'suggestion',
+            session: run.context.session!,
+            turn: run.context.turn!,
+            entry: source,
+            name,
+          }),
       }),
       ...(manifest
         ? appTools(state.created.app, manifest, this.options.hosts).filter((t) =>
@@ -675,11 +713,12 @@ export class TurnRunner {
       memoryKey,
       listingKey,
       deferredCount: listing.count,
+      bridge,
       prefix,
       tools,
       roots,
     };
-    this.prefixes.set(sessionId, fresh);
+    if (keep) this.prefixes.set(sessionId, fresh);
     return fresh;
   }
 
@@ -781,8 +820,7 @@ export class TurnRunner {
 
     const facts = this.turnFacts(state, new Date());
     if (memoryChanged) facts.push('Your memory index changed since your previous turn.');
-    if (listingChanged)
-      facts.push('The tools you can reach through the bridge changed since your previous turn.');
+    if (listingChanged) facts.push(...bridgeChanges(heldBefore.bridge, held.bridge));
     let batch: Pending[] | null = null;
     if (resumeTurn === null) {
       this.emitEntry(
@@ -944,13 +982,17 @@ export class TurnRunner {
         // A tool_call proposal is expanded into calls on the underlying
         // tools before the reply is recorded, so the ladder, the cards and
         // the transcript see the real names.
+        const bridgedCalls = held.tools.some((t) => t.definition.name === 'tool_call');
         const expanded = outcome.toolCalls.flatMap((call) => {
           const own = { ...call, id: shortId() };
-          if (
-            call.name !== 'tool_call' ||
-            !held.tools.some((t) => t.definition.name === 'tool_call')
-          ) {
-            return [own];
+          if (call.name !== 'tool_call' || !bridgedCalls) {
+            // A deferred tool called by its own name is a call through
+            // the bridge.
+            const deferred =
+              bridgedCalls &&
+              !held.tools.some((t) => t.definition.name === call.name) &&
+              this.options.capabilities.resolve(appId, call.name) !== null;
+            return [deferred ? { ...own, deferred: true as const } : own];
           }
           let calls: unknown;
           try {
@@ -1180,11 +1222,20 @@ export class TurnRunner {
       groups.at(-1)!.push(call);
       if (call.name === 'tool_describe') groups.push([]);
     }
+    // Reads next to each other run together; a writer waits for the calls
+    // before it, and the calls after it wait for the writer.
     for (const group of groups) {
-      const readers = group.filter((c) => !isWriter(c));
-      const writers = group.filter((c) => isWriter(c));
+      let readers: Pending[] = [];
+      for (const call of group) {
+        if (!isWriter(call)) {
+          readers.push(call);
+          continue;
+        }
+        await Promise.all(readers.map(settle));
+        readers = [];
+        await settle(call);
+      }
       await Promise.all(readers.map(settle));
-      for (const call of writers) await settle(call);
     }
     return signal.aborted ? 'cancelled' : 'settled';
   }
@@ -1254,15 +1305,20 @@ export class TurnRunner {
       const entry = this.options.capabilities.resolve(appId, call.name) ?? call.deferred;
       const described = this.options.capabilities.describedPin(sessionId, call.name);
       const problem = entry.parameters ? schemaProblem(entry.parameters, call.args) : null;
+      const unavailable = callRefusal(entry, appId, [{ kind: 'app', id: appId }]);
+      const changed = entry.pin !== undefined && described !== null && described !== entry.pin;
+      // A call checked against the current schema counts as a describe,
+      // and a refused one carries the whole schema for the next attempt.
+      if (entry.pin && !unavailable && !changed) {
+        this.options.capabilities.markDescribed(sessionId, call.name, entry.pin);
+      }
       const refusal =
-        callRefusal(entry, appId, [{ kind: 'app', id: appId }]) ??
-        (entry.pin && !described
-          ? `refused: describe ${call.name} with tool_describe before calling it`
-          : entry.pin && described !== entry.pin
-            ? `schema.changed: ${call.name} changed since it was described; describe it again`
-            : problem
-              ? `refused: ${problem}`
-              : null);
+        unavailable ??
+        (changed
+          ? `schema.changed: ${call.name} changed since you loaded it; load it again with tool_describe`
+          : problem
+            ? `refused: ${problem}. ${call.name} takes: ${JSON.stringify(entry.parameters)}`
+            : null);
       if (refusal) {
         if (entry.state === 'listed') {
           this.options.bus.emit({
@@ -1524,7 +1580,7 @@ export class TurnRunner {
     if (typeof agent === 'string') return { folded: false, reason: agent };
     const card = models.resolve(state.created.app, agent.agent, state.model);
     if (typeof card === 'string') return { folded: false, reason: card };
-    const held = await this.hold(sessionId, state, agent, card);
+    const held = await this.hold(sessionId, state, agent, card, false);
     const t = thresholdsOf(card.contextTokens, prefixTokens(held));
     const path = await store.leafPath(sessionId);
     const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);

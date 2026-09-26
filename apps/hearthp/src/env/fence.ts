@@ -128,7 +128,10 @@ export class Fence {
   private stampedHosts: string[] = [];
   private initialized = false;
   private dirty = false;
-  private ensureChain: Promise<void> = Promise.resolve();
+  /** The session's changes and the starts of long-lived hosts, one at a
+   *  time: on Windows a change takes every grant away while it runs, so
+   *  no host starts during one. */
+  private queue: Promise<void> = Promise.resolve();
   private srtWinPath: string | null = null;
   /** Folders stamped for a run, dropped from the sets once deleted. */
   private readonly granted = new Set<string>();
@@ -351,31 +354,46 @@ export class Fence {
     this.dirty = true;
   }
 
-  /** Wraps a long-lived host for one app: it reads its program, its
-   *  package and its read-only mounts, writes its own data folder and its
-   *  read-write mounts, and reaches no host. On Windows every fenced
+  /** Starts a long-lived host for one app inside the fence: it reads its
+   *  program, its package and its read-only mounts, writes its own data
+   *  folder and its read-write mounts, and reaches its own hosts. `start`
+   *  launches the wrapped command and resolves once the host answered;
+   *  the session does not change until then. On Windows every fenced
    *  process runs as the one sandbox account, so a deny stamped for a
    *  host would bind every other run for as long as the host lives; the
    *  host's writes are held to its own folders by Node's permission model
    *  instead. */
-  async wrapHost(
+  async startHost<T>(
     command: string,
     opts: { app: string; read: string[]; write: string[]; hosts: string[] },
-  ): Promise<{ argv: string[]; env: NodeJS.ProcessEnv }> {
+    start: (launch: { argv: string[]; env: NodeJS.ProcessEnv }) => Promise<T>,
+  ): Promise<T> {
     for (const dir of opts.read) this.grantRead(dir);
     for (const dir of opts.write) this.grantWrite(dir);
-    await this.ensureSession(undefined, opts.hosts);
-    const override =
-      process.platform === 'win32' ? undefined : this.posixPolicy([...opts.write, this.tempDir]);
-    const { argv: wrapped, env } = await SandboxManager.wrapWithSandboxArgv(
-      command,
-      findBash(),
-      override,
-      undefined,
-      opts.write[0] ?? this.tempDir,
-      { commandId: randomUUID(), commandText: `host ${opts.app}` },
+    if (process.platform === 'win32') await this.pruneGranted();
+    return this.enqueue(async () => {
+      await this.apply(opts.hosts);
+      const override =
+        process.platform === 'win32' ? undefined : this.posixPolicy([...opts.write, this.tempDir]);
+      const { argv, env } = await SandboxManager.wrapWithSandboxArgv(
+        command,
+        findBash(),
+        override,
+        undefined,
+        opts.write[0] ?? this.tempDir,
+        { commandId: randomUUID(), commandText: `host ${opts.app}` },
+      );
+      return start({ argv, env: { ...process.env, ...env } });
+    });
+  }
+
+  private enqueue<T>(step: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(step, step);
+    this.queue = next.then(
+      () => {},
+      () => {},
     );
-    return { argv: wrapped, env: { ...process.env, ...env } };
+    return next;
   }
 
   /** Folders that are gone from the session's sets: the next stamp
@@ -442,25 +460,36 @@ export class Fence {
       for (const dir of own) if (existsSync(dir)) this.grantWrite(dir);
       await this.pruneGranted();
     }
+    return this.enqueue(() => this.apply(hosts));
+  }
+
+  /** Applies the session's sets and the hosts, when either changed since
+   *  the last step. The sets a step applies are the ones it reads when it
+   *  begins; a folder added while it runs marks them for the next step.
+   *  On Windows the file grants take effect only at initialize. */
+  private async apply(hosts: string[]): Promise<void> {
+    const win = process.platform === 'win32';
     const hostsChanged = hosts.join('\n') !== this.stampedHosts.join('\n');
-    const next = this.ensureChain.then(async () => {
-      if (this.initialized && !this.dirty && !hostsChanged) return;
+    if (this.initialized && !this.dirty && !hostsChanged) return;
+    const changed = this.dirty;
+    this.dirty = false;
+    try {
       await mkdir(this.tempDir, { recursive: true });
       this.stampedHosts = hosts;
       const config = await this.buildConfig();
       if (!this.initialized) {
         await SandboxManager.initialize(config, undefined, true);
-      } else if (win && this.dirty) {
+      } else if (win && changed) {
         await SandboxManager.reset();
         await SandboxManager.initialize(config, undefined, true);
       } else {
         SandboxManager.updateConfig(config);
       }
       this.initialized = true;
-      this.dirty = false;
-    });
-    this.ensureChain = next.catch(() => {});
-    return next;
+    } catch (e) {
+      this.dirty = true;
+      throw e;
+    }
   }
 
   private async buildConfig(): Promise<SandboxRuntimeConfig> {

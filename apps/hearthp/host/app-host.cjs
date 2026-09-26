@@ -314,10 +314,12 @@ function buildContext(params) {
     },
     apps: {
       list: () => rpc('apps.list', {}),
+      on: (_event, fn) => onEvent('apps.changed', () => fn()),
     },
     models: {
       complete: (request, signal) => completion(request, signal),
       for: (app) => rpc('models.for', app ? { app } : {}),
+      effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
     },
     jobs: {
       submit: (kind, input) => rpc('jobs.submit', { kind, input }),

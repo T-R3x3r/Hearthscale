@@ -64,4 +64,6 @@ A job's `result` lists the assets it made; `ctx.jobs.get(id)` reads it later and
 
 `ctx.models.for()` lists the chat cards this app's conversations may run on; `ctx.models.for(app)` lists another app's, for a conversation this app starts there under `sessions.create`. See [Start conversations](/docs/developers/apps/sessions).
 
+`ctx.models.effective(kind, app?)` answers the card a kind runs on when nobody picks one: `{ card, source }`, where `source` is `automatic` for Hearthscale's own choice, or `{ card: null, reason }` when nothing can run it. A form shows it as "Automatic" with the card's name from `models.for`.
+
 An agent makes pictures, music, speech and transcriptions itself with the core `generate` tool, on the person's models; the app needs no `models` entry for that.

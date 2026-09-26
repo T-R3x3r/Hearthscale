@@ -41,26 +41,27 @@ function Chip({ children }: { children: string }) {
   );
 }
 
+/** What a card is about, in the words of its header. */
+export function askLabel(ask: Ask, appName: string): string {
+  const { facts } = ask;
+  const tool = facts.tool ?? '';
+  const act = facts.title ?? TOOL_WORDS[tool] ?? tool;
+  if (ask.kind === 'tool') return act;
+  if (ask.kind === 'root') return 'A folder outside its reach';
+  if (ask.kind === 'sandbox.violation') return 'Outside the sandbox';
+  if (ask.kind === 'terminal') return 'Your shell';
+  if (ask.kind === 'connector.tools') return `New tools from ${facts.connector ?? 'a connector'}`;
+  if (ask.kind.startsWith('app:')) return `${appName} asks: ${facts.title ?? 'a question'}`;
+  return act || ask.kind;
+}
+
 /** @category Chat */
 export function AskCard({ ask, appName, onAnswer }: AskCardProps) {
   const { facts } = ask;
   const tool = facts.tool ?? '';
   const act = facts.title ?? TOOL_WORDS[tool] ?? tool;
   const question = ask.kind.startsWith('app:');
-  const label =
-    ask.kind === 'tool'
-      ? act
-      : ask.kind === 'root'
-        ? 'A folder outside its reach'
-        : ask.kind === 'sandbox.violation'
-          ? 'Outside the sandbox'
-          : ask.kind === 'terminal'
-            ? 'Your shell'
-            : ask.kind === 'connector.tools'
-              ? `New tools from ${facts.connector ?? 'a connector'}`
-              : question
-                ? `${appName} asks: ${facts.title ?? 'a question'}`
-                : act || ask.kind;
+  const label = askLabel(ask, appName);
   const sentence = question ? (
     <>{facts.text}</>
   ) : ask.kind === 'sandbox.violation' ? (

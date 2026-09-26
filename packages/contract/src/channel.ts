@@ -6,11 +6,13 @@
  * call it runs under, when it runs under one, so the core can hold the
  * call's flags against what the body asks for.
  */
+import type { ModelKind } from './manifest.ts';
 import type {
   CallContext,
   CompletionDelta,
   CompletionRequest,
   Content,
+  EffectiveModel,
   Job,
   JobInput,
   JobKind,
@@ -168,7 +170,19 @@ export interface ChannelToCore {
   };
   'apps.list': {
     params: Record<never, never>;
-    result: { id: string; name: string; agent: boolean; capabilities: string[] }[];
+    result: {
+      id: string;
+      name: string;
+      description: string;
+      agent: boolean;
+      capabilities: string[];
+    }[];
+  };
+  /** The card an app runs a kind on: this app's, or another app's under
+   *  the `sessions.create` grant, for that app's agent on its own kind. */
+  'models.effective': {
+    params: { kind: ModelKind; app?: string };
+    result: EffectiveModel;
   };
   'capabilities.search': { params: { queries: string[]; limit?: number }; result: string };
   'capabilities.describe': { params: { names: string[] }; result: string };
@@ -219,6 +233,8 @@ export type ChannelEvent =
   | { name: 'models.delta'; data: { stream: string; delta: CompletionDelta } }
   | { name: 'job.progress'; data: { job: Job } }
   | { name: 'session.deleted'; data: { id: string } }
+  /** The set of enabled apps changed. */
+  | { name: 'apps.changed'; data: Record<never, never> }
   | {
       name: 'session.finished';
       data: { session: string; turn: string; stopReason: string; lastReplyEntry?: string };

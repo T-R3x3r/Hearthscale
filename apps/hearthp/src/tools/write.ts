@@ -48,7 +48,7 @@ export const writeTool: CoreTool = {
       type: 'object',
       properties: {
         root: { type: 'string', description: 'The root handle the path is inside' },
-        path: { type: 'string', description: 'The path inside the root' },
+        path: { type: 'string', description: 'The path inside the root, or an absolute path' },
         content: { type: 'string', description: 'The whole content of the file' },
       },
       required: ['root', 'path', 'content'],

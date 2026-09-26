@@ -112,7 +112,7 @@ export const readTool: CoreTool = {
         path: {
           type: 'string',
           description:
-            'The path inside the root ("" for the root itself), or the attachment’s asset id',
+            'The path inside the root ("" for the root itself), an absolute path, or the attachment’s asset id',
         },
         offset: { type: 'number', description: 'The first line to read (1-based)' },
         limit: { type: 'number', description: 'How many lines to read' },

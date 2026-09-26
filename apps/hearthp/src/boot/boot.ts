@@ -379,11 +379,26 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
     });
     // A grant that becomes a new mount restarts the host that lacks it;
     // a session an app started reports its end to that app; an app that
-    // becomes a service, or comes back, is started.
+    // becomes a service, or comes back, is started; a change of the set of
+    // enabled apps reaches every running backend.
+    const enabledSet = () =>
+      apps
+        .records()
+        .filter((r) => r.state === 'enabled')
+        .map((r) => r.id)
+        .join(',');
+    let enabled = enabledSet();
     started.push(
       bus.subscribe((event) => {
         if (event.type === 'grant.changed') void hosts.mountsChanged();
-        if (event.type === 'app.changed') void hosts.ensureServices();
+        if (event.type === 'app.changed') {
+          void hosts.ensureServices();
+          const now = enabledSet();
+          if (now !== enabled) {
+            enabled = now;
+            for (const running of hosts.list()) hosts.event(running.app, 'apps.changed', {});
+          }
+        }
         if (event.type === 'session.deleted') {
           capabilities.forget(event.id);
           for (const running of hosts.list())

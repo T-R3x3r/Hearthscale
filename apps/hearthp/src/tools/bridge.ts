@@ -6,16 +6,19 @@
  * only its definition.
  */
 import type { Capabilities } from '../capabilities/index.ts';
-import { text, type CoreTool } from './types.ts';
+import { text, type CoreTool, type ToolRun } from './types.ts';
 
-export function bridgeTools(capabilities: Capabilities): CoreTool[] {
+/** Offers the person a package the calling turn found tools of. */
+export type Suggest = (run: ToolRun, source: string, name: string) => void;
+
+export function bridgeTools(capabilities: Capabilities, suggest: Suggest): CoreTool[] {
   return [
     {
       title: 'Search for tools',
       definition: {
         name: 'tool_search',
         description:
-          'Finds tools beyond the ones listed here by what they do: names and one line each, five by default. Then load one with tool_describe.',
+          'Finds tools beyond the ones listed here by what they do: each with its signature and one line, five by default. Call one with tool_call; load its full schema with tool_describe when the signature does not say enough.',
         parameters: {
           type: 'object',
           properties: {
@@ -40,7 +43,9 @@ export function bridgeTools(capabilities: Capabilities): CoreTool[] {
             : [];
         if (queries.length === 0) throw new Error('"queries" names at least one query');
         const limit = typeof args.limit === 'number' ? args.limit : undefined;
-        return text(capabilities.search(run.app, queries, limit));
+        const answer = capabilities.search(run.app, queries, limit);
+        for (const found of answer.suggest) suggest(run, found.source, found.name);
+        return text(answer.text);
       },
     },
     {
@@ -48,7 +53,7 @@ export function bridgeTools(capabilities: Capabilities): CoreTool[] {
       definition: {
         name: 'tool_describe',
         description:
-          'Loads the full schema of tools found with tool_search, so tool_call can call them. Load only what you will call.',
+          'Loads the full schema of tools found with tool_search. Load only what you will call.',
         parameters: {
           type: 'object',
           properties: {
@@ -75,7 +80,7 @@ export function bridgeTools(capabilities: Capabilities): CoreTool[] {
       definition: {
         name: 'tool_call',
         description:
-          'Calls tools loaded with tool_describe: one or more, each by name with its arguments. Each call runs as the named tool.',
+          'Calls tools found with tool_search: one or more, each by name with its arguments. Each call runs as the named tool.',
         parameters: {
           type: 'object',
           properties: {

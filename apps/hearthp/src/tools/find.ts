@@ -43,7 +43,10 @@ export const findTool: CoreTool = {
       properties: {
         root: { type: 'string', description: 'The root handle to search in' },
         query: { type: 'string', description: 'A glob or a name to match' },
-        path: { type: 'string', description: 'A folder inside the root to narrow the search to' },
+        path: {
+          type: 'string',
+          description: 'A folder inside the root, or an absolute folder, to narrow the search to',
+        },
         limit: { type: 'number', description: `How many results (default ${DEFAULT_LIMIT})` },
       },
       required: ['root', 'query'],

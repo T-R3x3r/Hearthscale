@@ -19,6 +19,7 @@ import { keybindingsFile, readKeybindings } from '../shared/keybindings.ts';
 import type { Appearance } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import type { ThemeInstall } from '../main/theme-install.ts';
+import type { Notice } from '../shared/notice.ts';
 import { listThemes, readTheme } from '../shared/theme.ts';
 import { readWornAppearance, type WornAppearance } from '../shared/worn-appearance.ts';
 
@@ -140,13 +141,6 @@ contextBridge.exposeInMainWorld('hearthscale', {
     dropApp: (id: string): void => ipcRenderer.send('hs:realm:drop-app', id),
     catalogue: (entries: { id: string; name: string; version: string }[]): void =>
       ipcRenderer.send('hs:realm:catalogue', entries),
-    onOpenSession: (fn: (session: string) => void): (() => void) => {
-      const listener = (_event: unknown, session: string) => fn(session);
-      ipcRenderer.on('hs:realm-open-session', listener);
-      return () => {
-        ipcRenderer.off('hs:realm-open-session', listener);
-      };
-    },
     onPanel: (
       fn: (request: {
         app: string;
@@ -173,8 +167,18 @@ contextBridge.exposeInMainWorld('hearthscale', {
       };
     },
   },
-  /** An OS notification, in the person's own notification centre. */
-  notify: (title: string, body: string): void => ipcRenderer.send('hs:notify', title, body),
+  /** An OS notification, in the person's own notification centre; a
+   *  click opens its session. With `whileHidden`, it shows only while no
+   *  window of the client shows. */
+  notify: (notice: Notice): void => ipcRenderer.send('hs:notify', notice),
+  /** A session to open, asked by a realm or a notification click. */
+  onOpenSession: (fn: (session: string) => void): (() => void) => {
+    const listener = (_event: unknown, session: string) => fn(session);
+    ipcRenderer.on('hs:open-session', listener);
+    return () => {
+      ipcRenderer.off('hs:open-session', listener);
+    };
+  },
   /** The OS folder picker; null when the person cancelled. */
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
   /** The OS file picker; empty when the person cancelled. */

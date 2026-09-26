@@ -287,7 +287,7 @@ export const manifestSchema = z.strictObject({
   agent: agentSchema.optional(),
   agents: z.record(z.string().regex(AGENT_NAME_PATTERN), agentSchema).optional(),
   models: z
-    .record(
+    .partialRecord(
       z.enum(MODEL_KINDS),
       z.strictObject({
         required: z.boolean(),

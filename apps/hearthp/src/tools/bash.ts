@@ -53,12 +53,18 @@ export class ToolFailure extends Error {
   }
 }
 
+/** What bash on Windows needs of a Windows path. */
+const WINDOWS_PATHS =
+  process.platform === 'win32'
+    ? ' Write Windows paths with forward slashes (C:/Users/…) or in quotes.'
+    : '';
+
 export function bashTool(fence: Fence | null): CoreTool {
   return {
     title: 'Run a command',
     definition: {
       name: 'bash',
-      description: `Runs a bash command in the session's working folder and answers the tail of its output with the exit code. The default timeout is ${DEFAULT_TIMEOUT_S} seconds and the most is ${MAX_TIMEOUT_S}; a command that needs more must be split. Prefer read, grep and find for files.`,
+      description: `Runs a bash command in the session's working folder and answers the tail of its output with the exit code. The default timeout is ${DEFAULT_TIMEOUT_S} seconds and the most is ${MAX_TIMEOUT_S}; a command that needs more must be split. Prefer read, grep and find for files.${WINDOWS_PATHS}`,
       parameters: {
         type: 'object',
         properties: {

@@ -217,11 +217,67 @@ export class ProcessProvider implements EnvironmentProvider {
       if (value !== undefined) env[key] = value;
     }
     const plain = [process.execPath, ...execArgv, hostPath];
+
+    // Spawns the host and resolves once it says READY, which it does when
+    // its channel listens; everything else it prints is its own log.
+    const launchHost = async (launch: { argv: string[]; env: NodeJS.ProcessEnv }) => {
+      const child = spawn(launch.argv[0]!, launch.argv.slice(1), {
+        env: { ...launch.env, ...env },
+        cwd: spec.appDataDir,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true,
+        detached: process.platform !== 'win32',
+      });
+      const since = new Date().toISOString();
+      const ended = new Promise<number | null>((resolve) => {
+        child.on('exit', (code) => resolve(code));
+        child.on('error', () => resolve(null));
+      });
+      child.stderr?.on('data', (chunk: Buffer) => {
+        for (const line of chunk.toString('utf8').split(/\r?\n/)) {
+          if (line.trim()) void log.write(label, 'error', line);
+        }
+      });
+      child.on('error', (error) => {
+        void log.write(label, 'error', `the host could not start: ${error.message}`);
+      });
+      const ready = new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () => reject(new Error('the app host did not open its channel')),
+          READY_MS,
+        );
+        let buffer = '';
+        child.stdout?.on('data', (chunk: Buffer) => {
+          buffer += chunk.toString('utf8');
+          let cut;
+          while ((cut = buffer.indexOf('\n')) !== -1) {
+            const line = buffer.slice(0, cut).trim();
+            buffer = buffer.slice(cut + 1);
+            if (line === 'READY') {
+              clearTimeout(timer);
+              resolve();
+            } else if (line) void log.write(label, 'info', line);
+          }
+        });
+        void ended.then((code) => {
+          clearTimeout(timer);
+          reject(new Error(`the app host ended before it opened its channel (exit code ${code})`));
+        });
+      });
+      try {
+        await ready;
+      } catch (e) {
+        killTree(child);
+        throw e;
+      }
+      return { child, since, ended };
+    };
+
     // The fence starts the host from the sandbox account's own profile
     // and forwards no environment, so the host's variables ride inside
     // the command line it runs.
-    const launch = fence.hostable()
-      ? await fence.wrapHost(
+    const { child, since, ended } = fence.hostable()
+      ? await fence.startHost(
           [
             ...Object.entries(env).map(([key, value]) => `${key}=${shellQuote(value)}`),
             ...plain.map(shellQuote),
@@ -232,60 +288,9 @@ export class ProcessProvider implements EnvironmentProvider {
             write: writable,
             hosts: spec.network,
           },
+          launchHost,
         )
-      : { argv: plain, env: {} };
-    const child = spawn(launch.argv[0]!, launch.argv.slice(1), {
-      env: { ...launch.env, ...env },
-      cwd: spec.appDataDir,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true,
-      detached: process.platform !== 'win32',
-    });
-    const since = new Date().toISOString();
-    const ended = new Promise<number | null>((resolve) => {
-      child.on('exit', (code) => resolve(code));
-      child.on('error', () => resolve(null));
-    });
-    child.stderr?.on('data', (chunk: Buffer) => {
-      for (const line of chunk.toString('utf8').split(/\r?\n/)) {
-        if (line.trim()) void log.write(label, 'error', line);
-      }
-    });
-    child.on('error', (error) => {
-      void log.write(label, 'error', `the host could not start: ${error.message}`);
-    });
-
-    // The host says READY once its channel listens; everything else it
-    // prints is its own log.
-    const ready = new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error('the app host did not open its channel')),
-        READY_MS,
-      );
-      let buffer = '';
-      child.stdout?.on('data', (chunk: Buffer) => {
-        buffer += chunk.toString('utf8');
-        let cut;
-        while ((cut = buffer.indexOf('\n')) !== -1) {
-          const line = buffer.slice(0, cut).trim();
-          buffer = buffer.slice(cut + 1);
-          if (line === 'READY') {
-            clearTimeout(timer);
-            resolve();
-          } else if (line) void log.write(label, 'info', line);
-        }
-      });
-      void ended.then((code) => {
-        clearTimeout(timer);
-        reject(new Error(`the app host ended before it opened its channel (exit code ${code})`));
-      });
-    });
-    try {
-      await ready;
-    } catch (e) {
-      killTree(child);
-      throw e;
-    }
+      : await launchHost({ argv: plain, env: {} });
     const socket = await new Promise<Socket>((resolve, reject) => {
       const s = connect(channelPath, () => resolve(s));
       s.once('error', reject);

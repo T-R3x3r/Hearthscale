@@ -10,11 +10,13 @@ import type {
   CompletionDelta,
   CompletionRequest,
   Content,
+  EffectiveModel,
   FetchAnswer,
   FetchParams,
   Job,
   JobInput,
   JobKind,
+  ModelKind,
   Mount,
   MountPath,
   RealmAppearance,
@@ -177,7 +179,12 @@ export interface AppContext {
     ): () => void;
   };
   apps: {
-    list(): Promise<{ id: string; name: string; agent: boolean; capabilities: string[] }[]>;
+    /** The enabled apps. */
+    list(): Promise<
+      { id: string; name: string; description: string; agent: boolean; capabilities: string[] }[]
+    >;
+    /** Called when the set of enabled apps changed. */
+    on(event: 'changed', fn: () => void): () => void;
   };
   models: {
     /** One streaming completion on the card this app runs chat on, or
@@ -187,6 +194,10 @@ export interface AppContext {
     /** The chat cards an app's sessions may run on: this app's, or
      *  another app's under the `sessions.create` grant. */
     for(app?: string): Promise<{ id: string; name: string; provider: string }[]>;
+    /** The card an app runs a kind on, and where the choice came from, or
+     *  the reason none can: this app's, or another app's under the
+     *  `sessions.create` grant. */
+    effective(kind: ModelKind, app?: string): Promise<EffectiveModel>;
   };
   /** With `sessions.create`: the projects of an app this one may start
    *  conversations in. */

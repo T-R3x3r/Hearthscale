@@ -6,7 +6,7 @@
  * and event stream stay in this process.
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { existsSync, watch, watchFile, type FSWatcher } from 'node:fs';
+import { existsSync, readFileSync, watch, watchFile, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
 import {
   BrowserWindow,
@@ -26,6 +26,7 @@ import {
 } from 'electron';
 import type { RealmAppearance } from '@hearthscale/contract';
 import { fontFaces } from '../shared/font-faces.ts';
+import type { Notice } from '../shared/notice.ts';
 import { BUILT_IN, GLASS, themeColor } from '../shared/palette.ts';
 import { readAppearance } from '../shared/preference.ts';
 import { readTheme } from '../shared/theme.ts';
@@ -304,9 +305,27 @@ async function start(): Promise<void> {
     if (state.kind !== 'running') realms.dropAll();
   });
   // An OS notification an app asked for, prefixed with the app's name.
-  ipcMain.on('hs:notify', (event, title: string, body: string) => {
+  ipcMain.on('hs:notify', (event, notice: Notice) => {
     if (event.sender !== win.webContents || !Notification.isSupported()) return;
-    new Notification({ title: String(title), body: String(body) }).show();
+    const shown = win.isVisible() && !win.isMinimized();
+    if (notice.whileHidden && shown) return;
+    console.log(
+      `notify: "${String(notice.title)}"${notice.session ? ` for ${notice.session}` : ''}`,
+    );
+    const notification = new Notification({
+      title: String(notice.title),
+      body: String(notice.body),
+    });
+    const session = notice.session;
+    if (typeof session === 'string' && /^[0-9a-f-]{36}$/i.test(session)) {
+      notification.on('click', () => {
+        console.log(`notify: clicked, opening ${session}`);
+        win.show();
+        win.focus();
+        win.webContents.send('hs:open-session', session);
+      });
+    }
+    notification.show();
   });
 
   // The shell owns every shortcut, so no application menu exists: one
@@ -731,6 +750,16 @@ const SCHEME = 'hearthscale';
 /** The `hearthscale://` address among a launch's arguments, if any. */
 function linkIn(argv: string[]): string | null {
   return argv.find((arg) => arg.startsWith(`${SCHEME}://`)) ?? null;
+}
+
+// Windows shows a notification and routes its click by the app id a
+// Start menu shortcut registers: the installed client's is the id the
+// installer gives its shortcut, and a development build has none.
+if (process.platform === 'win32' && app.isPackaged) {
+  const manifest = JSON.parse(readFileSync(join(app.getAppPath(), 'package.json'), 'utf8')) as {
+    build: { appId: string };
+  };
+  app.setAppUserModelId(manifest.build.appId);
 }
 
 // One client per user: a second start hands off to the running one, which

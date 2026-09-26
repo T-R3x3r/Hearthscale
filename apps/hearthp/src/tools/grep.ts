@@ -30,7 +30,10 @@ export const grepTool: CoreTool = {
           type: 'string',
           description: 'A regular expression, or a literal string with literal=true',
         },
-        path: { type: 'string', description: 'A folder inside the root to narrow the search to' },
+        path: {
+          type: 'string',
+          description: 'A folder inside the root, or an absolute folder, to narrow the search to',
+        },
         glob: { type: 'string', description: 'Only files whose path matches, such as "**/*.ts"' },
         ignoreCase: { type: 'boolean' },
         literal: { type: 'boolean', description: 'Match the pattern as plain text' },

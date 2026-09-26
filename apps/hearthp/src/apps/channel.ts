@@ -17,6 +17,7 @@ import {
   type ChannelToCore,
   type Entry,
   type JobKind,
+  type ModelKind,
   type MountPath,
   type PrincipalRef,
   type UserPart,
@@ -156,18 +157,33 @@ export function channelHandlers(deps: ChannelDeps) {
       return summary;
     };
     /** Another app this one may start conversations in, under its
-     *  `sessions.create` grant: every app, or the ones the person named. */
+     *  `sessions.create` grant: every app, or the ones the person named.
+     *  An app that holds no conversations is refused with the choices. */
     const creatableIn = (target: string): string => {
       if (target === app) return target;
       needs('sessions.create');
-      const record = deps.catalogue.record(target);
-      if (!record || record.state !== 'enabled') throw new Error(`no enabled app "${target}"`);
-      if (!record.manifest.agent) throw new Error(`${record.manifest.name} has no agent`);
       const rights = deps.grants
         .forPrincipal(principal)
         .filter((g) => g.right === 'sessions.create')
         .map((g) => g.subject);
-      if (!rights.includes('*') && !rights.includes(`app:${target}`)) {
+      const allowed = (id: string) =>
+        id === app || rights.includes('*') || rights.includes(`app:${id}`);
+      const record = deps.catalogue.record(target);
+      if (!record || record.state !== 'enabled' || !record.manifest.agent) {
+        const choices = deps.catalogue
+          .records()
+          .filter((r) => r.state === 'enabled' && r.manifest.agent && allowed(r.id))
+          .map((r) => `${r.id} (${r.manifest.name})`);
+        const what =
+          record && record.state === 'enabled'
+            ? `${record.manifest.name} holds no conversations`
+            : `no enabled app "${target}"`;
+        const leave = manifest.agent ? ` Leave app out to start in ${manifest.name}.` : '';
+        throw new Error(
+          `${what}; the apps that hold conversations are: ${choices.join(', ') || 'none'}.${leave}`,
+        );
+      }
+      if (!allowed(target)) {
         throw denied(
           `${manifest.name} may not start conversations in ${record.manifest.name}; the person narrowed it in Settings`,
         );
@@ -523,12 +539,19 @@ export function channelHandlers(deps: ChannelDeps) {
 
       notify: async (p) => {
         needs('notifications');
+        const title = str(p.title, 'title');
+        const session = typeof p.session === 'string' ? ownSession(p.session).id : undefined;
+        await deps.log.write(
+          `app:${app}`,
+          'info',
+          `notify "${title}"${session ? ` for session ${session.slice(0, 8)}` : ''}`,
+        );
         deps.bus.emit({
           type: 'notify',
           app,
-          title: str(p.title, 'title'),
+          title,
           body: str(p.body, 'body'),
-          ...(typeof p.session === 'string' && { session: p.session }),
+          ...(session && { session }),
         });
         return null;
       },
@@ -726,6 +749,7 @@ export function channelHandlers(deps: ChannelDeps) {
           .map((r) => ({
             id: r.id,
             name: r.manifest.name,
+            description: r.manifest.description,
             agent: r.manifest.agent !== undefined,
             capabilities: r.manifest.capabilities?.tools ?? [],
           })),
@@ -735,6 +759,18 @@ export function channelHandlers(deps: ChannelDeps) {
         return deps.projects
           .list(target)
           .map((r) => ({ id: r.id, name: r.name, folder: r.folder }));
+      },
+
+      'models.effective': async (p) => {
+        const target = creatableIn(typeof p.app === 'string' && p.app ? p.app : app);
+        const kind = str(p.kind, 'kind') as ModelKind;
+        if (!MODEL_KINDS.includes(kind))
+          throw new Error(`"kind" is one of ${MODEL_KINDS.join(', ')}`);
+        const agent = deps.catalogue.record(target)?.manifest.agent;
+        return deps.models.effective(kind, {
+          app: target,
+          ...(agent?.model.kind === kind && { agent }),
+        });
       },
 
       'models.for': async (p) => {
@@ -757,7 +793,7 @@ export function channelHandlers(deps: ChannelDeps) {
           app,
           queries,
           typeof p.limit === 'number' ? p.limit : undefined,
-        );
+        ).text;
       },
 
       'capabilities.describe': async (p) => {
@@ -818,11 +854,13 @@ export function channelHandlers(deps: ChannelDeps) {
       'surface.command': async (p, call) => {
         needs('surface');
         if (!call) throw denied('surface.command runs inside a tool call');
-        outbound(call);
+        const op = str(p.op, 'op');
+        // Showing the page reaches no network, so any tool may ask for it.
+        if (op !== 'show') outbound(call);
         const { id: _id, ...answer } = await deps.surface.dispatch(
           call,
           app,
-          str(p.op, 'op'),
+          op,
           asObject(p.args ?? {}),
         );
         return answer;

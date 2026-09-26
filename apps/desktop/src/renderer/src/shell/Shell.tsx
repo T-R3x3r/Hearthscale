@@ -34,6 +34,7 @@ import {
   anchorFrom,
   ArchiveGlyph,
   AskCard,
+  askLabel,
   Button,
   Card,
   Chat,
@@ -402,7 +403,12 @@ export function Shell() {
             void refreshProjects().catch(() => {});
             break;
           case 'notify':
-            window.hearthscale.notify(event.title, event.body);
+            console.info(`notify from ${event.app}: "${event.title}"`);
+            window.hearthscale.notify({
+              title: event.title,
+              body: event.body,
+              ...(event.session && { session: event.session }),
+            });
             break;
           case 'suggestion':
             setSuggestions((m) => {
@@ -518,6 +524,24 @@ export function Shell() {
       await refreshModels();
     })();
   }, [refreshSessions, refreshModels, refreshRunning, refreshAsks, refreshLevels, refreshProjects]);
+
+  // A card that opens while no window shows raises an OS notification
+  // that names it; a click opens its conversation.
+  const seenAsks = useRef(new Set<string>());
+  useEffect(() => {
+    for (const ask of asks) {
+      if (seenAsks.current.has(ask.id)) continue;
+      seenAsks.current.add(ask.id);
+      const owner = ask.principal.kind === 'app' ? ask.principal.id : 'Hearthscale';
+      const name = apps.find((a) => a.id === owner)?.manifest.name ?? owner;
+      window.hearthscale.notify({
+        title: `${name} is waiting for your answer`,
+        body: askLabel(ask, name),
+        ...(ask.session && { session: ask.session }),
+        whileHidden: true,
+      });
+    }
+  }, [asks, apps]);
 
   // The context meter reads the platform's own estimate for the selected
   // session, again after each of its turns.
@@ -927,7 +951,7 @@ export function Shell() {
     );
   }, [apps]);
   const openSessionRef = useRef<(id: string) => void>(() => {});
-  useEffect(() => window.hearthscale.realm.onOpenSession((id) => openSessionRef.current(id)), []);
+  useEffect(() => window.hearthscale.onOpenSession((id) => openSessionRef.current(id)), []);
   // A view hosted over a realm asked for the sidebar: the shell's panel
   // shows it, as it does for a view of its own chat.
   useEffect(

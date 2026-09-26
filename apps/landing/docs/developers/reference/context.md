@@ -80,7 +80,7 @@ module.exports = {
 | Member                                                         | Needs           | What it does                                                                                                                     |
 | -------------------------------------------------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `ctx.ask({ kind, text })`                                      |                 | A card of a kind declared in `contributes.asks`, from inside a tool body. Answers `{ allow, option? }`.                          |
-| `ctx.notify({ title, body, session? })`                        | `notifications` | An OS notification from the app.                                                                                                 |
+| `ctx.notify({ title, body, session? })`                        | `notifications` | An OS notification from the app; a click opens `session`, a conversation of this app or one it started.                          |
 | `ctx.events.emit({ name, data, durable, session?, context? })` |                 | An event for the app's page; durable with a session, an entry in that conversation, which the model reads when `context` is set. |
 
 ## Conversations
@@ -97,14 +97,15 @@ module.exports = {
 
 ## Models, jobs and apps
 
-| Member                                                                              | Needs       | What it does                                                                         |
-| ----------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------ |
-| `ctx.models.complete(request, signal?)`                                             |             | One streaming completion on the app's chat card or the chat role.                    |
-| `ctx.models.for(app?)`                                                              |             | The chat cards this app's, or another app's, conversations may run on.               |
-| `ctx.jobs.submit(kind, input)`, `get`, `cancel`, `on('progress')`                   |             | Jobs on the cards the app runs each kind on. See [Jobs](/docs/developers/apps/jobs). |
-| `ctx.apps.list()`                                                                   |             | The enabled apps: `{ id, name, agent, capabilities }`.                               |
-| `ctx.capabilities.search(queries, limit?)`, `describe(names)`, `call(name, input?)` | `catalogue` | The bus. See [The capability bus](/docs/developers/apps/capabilities).               |
-| `ctx.readers.register(format, read)`                                                | `readers`   | A reader for a format declared in `contributes.formats`: `(bytes, name) => text`.    |
+| Member                                                                              | Needs       | What it does                                                                                               |
+| ----------------------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `ctx.models.complete(request, signal?)`                                             |             | One streaming completion on the app's chat card or the chat role.                                          |
+| `ctx.models.for(app?)`                                                              |             | The chat cards this app's, or another app's, conversations may run on.                                     |
+| `ctx.models.effective(kind, app?)`                                                  |             | The card this app, or another app's agent, runs a kind on: `{ card, source }` or `{ card: null, reason }`. |
+| `ctx.jobs.submit(kind, input)`, `get`, `cancel`, `on('progress')`                   |             | Jobs on the cards the app runs each kind on. See [Jobs](/docs/developers/apps/jobs).                       |
+| `ctx.apps.list()`, `on('changed', fn)`                                              |             | The enabled apps: `{ id, name, description, agent, capabilities }`; `on('changed')` hears the set change.  |
+| `ctx.capabilities.search(queries, limit?)`, `describe(names)`, `call(name, input?)` | `catalogue` | The bus. See [The capability bus](/docs/developers/apps/capabilities).                                     |
+| `ctx.readers.register(format, read)`                                                | `readers`   | A reader for a format declared in `contributes.formats`: `(bytes, name) => text`.                          |
 
 ## A tool's run
 
