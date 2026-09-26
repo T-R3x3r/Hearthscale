@@ -4,9 +4,13 @@
  * `ask.closed` with the option and the grant the core computed, and the
  * grant is applied before the call resumes. First answer wins strictly.
  * The deadline is absolute and survives a restart; an ask raised while no
- * window is attached parks with no deadline. An abort closes the ask.
+ * window is attached parks with no deadline. An abort closes the ask. A
+ * pick option is answered with the path the person picked, checked before
+ * the ask closes, and the caller receives the path.
  */
 import { randomUUID } from 'node:crypto';
+import { stat } from 'node:fs/promises';
+import { isAbsolute, resolve } from 'node:path';
 import type {
   Ask,
   AskAnswer,
@@ -20,6 +24,7 @@ import type {
 } from '@hearthscale/contract';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
+import { Refusal } from '../authority/principals.ts';
 import type { EventBus } from '../session/bus.ts';
 import type { SessionStore } from '../session/store/store.ts';
 
@@ -33,6 +38,8 @@ export interface AskResolution {
   option?: string;
   grant?: Grant;
   answeredBy?: PrincipalRef;
+  /** The path the person picked, on a pick option. */
+  path?: string;
 }
 
 interface OpenAsk {
@@ -169,6 +176,38 @@ export class Asks {
     });
   }
 
+  /** Records a grant the person gave, logs it, tells the windows, and
+   *  closes the asks it now covers; answers whether it was new. */
+  async mint(grant: Grant, by: PrincipalRef): Promise<boolean> {
+    if (!(await this.options.grants.add(grant))) return false;
+    await this.options.authority.append(by, { type: 'grant.added', grant });
+    this.options.bus.emit({ type: 'grant.changed' });
+    await this.coverBy(grant);
+    return true;
+  }
+
+  /** The path a pick answer names, checked: an absolute path to a folder
+   *  or a file, as the option asks, that a file grant may cover. A path
+   *  that fails is refused in words and the ask stays open. */
+  private async picked(pick: 'folder' | 'file', path: string | undefined): Promise<string> {
+    const what = pick === 'folder' ? 'a folder' : 'a file';
+    if (!path || !isAbsolute(path)) {
+      throw new Refusal(
+        'invalid',
+        `This answer picks ${what}: it carries the absolute path the person picked.`,
+      );
+    }
+    const target = resolve(path);
+    const info = await stat(target).catch(() => null);
+    if (!info) throw new Refusal('invalid', `${target} does not exist`);
+    if (pick === 'folder' ? !info.isDirectory() : !info.isFile()) {
+      throw new Refusal('invalid', `${target} is not ${what}`);
+    }
+    const refusal = await this.options.grants.fileRefusal(target);
+    if (refusal) throw new Refusal('refused', refusal);
+    return target;
+  }
+
   /** A surface's answer; false when no such ask is open. The grant the
    *  chosen option carries is recorded before the parked call resumes. */
   async answer(id: string, answer: AskAnswer, by: PrincipalRef): Promise<boolean> {
@@ -176,6 +215,11 @@ export class Asks {
     if (!held) return false;
     const option = answer.allow ? held.ask.options.find((o) => o.id === answer.option) : undefined;
     if (answer.allow && !option) return false;
+    if (answer.path !== undefined && !option?.pick) {
+      throw new Refusal('invalid', 'a path answers a pick option only');
+    }
+    const path = option?.pick ? await this.picked(option.pick, answer.path) : undefined;
+    if (this.open.get(id) !== held) return false;
     // The map entry goes first, so a second answer arriving while the
     // grant is written finds nothing.
     this.open.delete(id);
@@ -194,11 +238,7 @@ export class Asks {
         ...(option.grant.scope === 'session' &&
           held.ask.session && { session: held.ask.authoritySession ?? held.ask.session }),
       };
-      if (await this.options.grants.add(grant)) {
-        await this.options.authority.append(by, { type: 'grant.added', grant });
-        this.options.bus.emit({ type: 'grant.changed' });
-        await this.coverBy(grant);
-      }
+      await this.mint(grant, by);
     }
     await this.options.authority.append(by, {
       type: 'ask.answered',
@@ -214,6 +254,7 @@ export class Asks {
       ...(option && { option: option.id }),
       ...(grant && { grant }),
       answeredBy: by,
+      ...(path && { path }),
     });
     return true;
   }
@@ -222,7 +263,7 @@ export class Asks {
    *  answer, so the parked calls resume: an ask is covered when one of
    *  its options would grant a right the principal now holds for the
    *  ask's tree. */
-  async coverBy(grant: Grant): Promise<void> {
+  private async coverBy(grant: Grant): Promise<void> {
     for (const held of [...this.open.values()]) {
       const covered = held.ask.options.some(
         (o) =>

@@ -256,6 +256,11 @@
     --r-icon: 22%;
     --r-xs: 3px;
     --r-scroll: 9px;
+    /* The composer's box, and the drawers on its top edge, which stand in
+       from its sides by the inset. */
+    --r-composer: 16px;
+    --r-drawer: 14px;
+    --drawer-inset: 22px;
     --bw: 1px;
     /* Space: the insets and gaps rows, cards and controls are set with. A
        theme reshapes a whole family of surfaces by changing one of these. */
@@ -274,6 +279,7 @@
     --icon-ctl-lg: 38px;
     --gap-stack: 8px;
     --gap-inline: 6px;
+    --pad-chip: 1px 6px;
     --gap-page: 24px;
     --lh-body: 1.5;
     --scroll-size: 11px;
@@ -293,6 +299,16 @@
     /* What lies under a picture shown over the window: dark in every
        scheme, so the picture reads as it is. */
     --scrim: rgba(0, 0, 0, 0.78);
+    /* What lies under a request floating over the window or files dragged
+       over the chat: the window itself, thinned. */
+    --scrim-soft: color-mix(in srgb, var(--win) 55%, transparent);
+    /* The composer's chips, one soft tint per kind, mixed from the status
+       hues so a colourway that recolours those recolours them. */
+    --chip-file: color-mix(in srgb, var(--info) 16%, transparent);
+    --chip-folder: color-mix(in srgb, var(--warn) 18%, transparent);
+    --chip-skill: color-mix(in srgb, var(--ok) 16%, transparent);
+    --chip-comment: color-mix(in srgb, var(--bad) 14%, transparent);
+    --chip-terminal: color-mix(in srgb, var(--mut) 18%, transparent);
     /* Material: the frost each depth of surface stands on, and the grain the
        frame lays over its background. `--grain` carries that grain's opacity. */
     --blur-surface: blur(14px) saturate(1.35);
@@ -813,51 +829,6 @@
       transform: translateX(-7px);
     }
   }
-  /* The live status line's sweep. The phrase sits twice in one box: the muted
-   * base, and a bright copy under a soft 72px mask band that crosses it. The
-   * text never moves; only the band does. */
-  .hs-shimmer {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    overflow: hidden;
-    width: fit-content;
-    color: var(--mut);
-  }
-  .hs-shimmer-hi {
-    position: absolute;
-    inset: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--text);
-    -webkit-mask-image: linear-gradient(
-      90deg,
-      transparent 0,
-      rgba(0, 0, 0, 0.12) 12%,
-      rgba(0, 0, 0, 0.55) 30%,
-      #000 50%,
-      rgba(0, 0, 0, 0.55) 70%,
-      rgba(0, 0, 0, 0.12) 88%,
-      transparent 100%
-    );
-    mask-image: linear-gradient(
-      90deg,
-      transparent 0,
-      rgba(0, 0, 0, 0.12) 12%,
-      rgba(0, 0, 0, 0.55) 30%,
-      #000 50%,
-      rgba(0, 0, 0, 0.55) 70%,
-      rgba(0, 0, 0, 0.12) 88%,
-      transparent 100%
-    );
-    -webkit-mask-size: 72px 100%;
-    mask-size: 72px 100%;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-    animation: hsSweep 2.2s linear infinite;
-  }
   /* A live label's shine: the words stay in their own ink and a band of
    * bright ink crosses them, clipped to the letters. */
   .hs-shine {
@@ -901,16 +872,6 @@
       transform: rotate(360deg);
     }
   }
-  @keyframes hsSweep {
-    from {
-      -webkit-mask-position: -72px 0;
-      mask-position: -72px 0;
-    }
-    to {
-      -webkit-mask-position: calc(100% + 72px) 0;
-      mask-position: calc(100% + 72px) 0;
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
     .hs-shell {
       --dur-fast: 0.01s;
@@ -918,7 +879,6 @@
       --dur-slow: 0.01s;
     }
     /* The looping marks have their own clocks, so they stop by name. */
-    .hs-shell .hs-shimmer-hi,
     .hs-shell .hs-shine,
     .hs-shell .hs-spin,
     .hs-shell .hs-flash {
@@ -1019,8 +979,7 @@
     bottom: -1px;
   }
   .hs-shell-frame[data-vswitch='true'] .hs-rview,
-  .hs-shell-frame[data-vswitch='true'] .hs-ptab,
-  .hs-shell-frame[data-vswitch='true'] .hs-filechip {
+  .hs-shell-frame[data-vswitch='true'] .hs-ptab {
     animation: none;
   }
   .hs-rview {
@@ -1030,9 +989,6 @@
    * `.hs-mitem` so its radius wins at equal specificity. */
   .hs-ptab {
     border-radius: var(--r-row);
-  }
-  .hs-ptab,
-  .hs-filechip {
     animation: hsPopX var(--dur) ease-out;
   }
   .hs-shell .hs-tabscroll::-webkit-scrollbar-button {

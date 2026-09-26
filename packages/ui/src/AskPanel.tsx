@@ -1,0 +1,336 @@
+/**
+ * One request that waits for the person, on an opaque card: a head with
+ * the shield, the question in plain words and the app quiet at the right,
+ * one sentence with the command or the path as data, and the answers: Not
+ * now, the first option, and the durable options behind More. Enter and
+ * Escape answer while no field has the focus; a question's options take
+ * their number keys. Docked on a composer or anchored on an app's page,
+ * the panel ignores presses for a moment after it appears or moves, so a
+ * click meant for something else cannot land on an answer.
+ * @category Chat
+ */
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Ask, AskAnswer, AskOption } from '@hearthscale/contract';
+import { Button } from './Button.js';
+import { Card } from './Card.js';
+import { Kbd } from './Kbd.js';
+import { AskGlyph, ChevronDownGlyph } from './shell-icons.js';
+import { MenuSurface, MItem, type MenuAnchor } from './ShellMenu.js';
+
+/** How long a press is ignored after the panel appears or moves. */
+const GUARD_MS = 500;
+
+export interface AskPanelProps {
+  ask: Ask;
+  appName: string;
+  /** The helper conversation the request was raised in, by its title. */
+  helper?: string;
+  /** The request's place among those that wait. */
+  position?: { index: number; count: number };
+  placement: 'docked' | 'floating';
+  /** When the panel last appeared or moved, for the press guard; absent,
+   *  presses count at once. */
+  since?: number;
+  /** Whether Enter, Escape and the number keys answer this panel: not
+   *  while another panel is in front of it. */
+  keys: boolean;
+  onAnswer(answer: AskAnswer): void;
+  /** The host's picker for an option that picks a folder or a file. */
+  onPick?(shape: 'folder' | 'file'): Promise<string | null>;
+}
+
+/** The words the core tools' requests are put in. */
+const TOOL_TITLES: Record<string, string> = {
+  bash: 'Run a command?',
+  write: 'Change a file?',
+  edit: 'Change a file?',
+  read: 'Read a file?',
+  find: 'Look through a folder?',
+  grep: 'Search through files?',
+};
+
+function Data({ children }: { children: ReactNode }) {
+  return <code className="hs-ask-data">{children}</code>;
+}
+
+/** What a request asks, as its title. */
+export function askTitle(ask: Ask, appName: string): string {
+  const { facts } = ask;
+  if (ask.kind.startsWith('app:')) return facts.title ?? `${appName} asks`;
+  switch (ask.kind) {
+    case 'root':
+      return facts.purpose
+        ? `Choose a ${facts.shape ?? 'folder'} for ${appName}?`
+        : `Open a folder outside ${appName}’s reach?`;
+    case 'terminal':
+      return 'Use your own shell?';
+    case 'sandbox.violation':
+      return 'The sandbox stopped a command';
+    case 'connector.tools':
+      return `New tools from ${facts.connector ?? 'a connector'}`;
+    case 'connector.login':
+      return `Sign in to ${facts.connector ?? 'a connector'}?`;
+    case 'sessions.spawn':
+      return 'Start a helper?';
+    case 'app.dev':
+      return 'Link an app in development?';
+    case 'tool': {
+      if (facts.label) return `${facts.title ?? facts.tool ?? 'Use a tool'}?`;
+      if (facts.source) return `Let ${appName} use ${facts.title ?? facts.source}?`;
+      return TOOL_TITLES[facts.tool ?? ''] ?? `Let ${appName} use ${facts.title ?? facts.tool}?`;
+    }
+  }
+  return facts.title ?? `${appName} asks`;
+}
+
+/** The request in one sentence, with the command or the path as data. */
+function Body({ ask, appName }: { ask: Ask; appName: string }) {
+  const { facts } = ask;
+  if (ask.kind.startsWith('app:')) return <>{facts.text}</>;
+  switch (ask.kind) {
+    case 'root':
+      return facts.purpose ? (
+        <>
+          {appName} wants a {facts.shape ?? 'folder'} for this: {facts.purpose}
+        </>
+      ) : (
+        <>
+          The {facts.shape ?? 'folder'} <Data>{facts.path ?? ''}</Data> is outside every folder{' '}
+          {appName} reaches.
+        </>
+      );
+    case 'terminal':
+      return (
+        <>
+          {appName} wants to use your own shell, outside the sandbox, in{' '}
+          <Data>{facts.path ?? ''}</Data>. It runs with your access.
+        </>
+      );
+    case 'sandbox.violation':
+      return (
+        <>
+          {appName}’s command tried to reach{' '}
+          {[...(facts.paths ?? []), ...(facts.hosts ?? [])].map((what) => (
+            <Data key={what}>{what}</Data>
+          ))}
+          {facts.notPreChecked ? ', and it ran longer than the sandbox checks ahead.' : '.'}
+        </>
+      );
+    case 'connector.tools':
+      return (
+        <>
+          {appName} would get these tools:
+          <span className="hs-ask-tools">
+            {(facts.tools ?? []).map((t) => (
+              <span key={t.name} className="hs-ask-tool">
+                <span className="hs-ask-tool-name">{t.name}</span>
+                <span className="hs-ask-tool-text">{t.description}</span>
+              </span>
+            ))}
+          </span>
+        </>
+      );
+    case 'connector.login':
+      return facts.userCode ? (
+        <>
+          Open <Data>{facts.verificationUri ?? ''}</Data> and enter the code{' '}
+          <Data>{facts.userCode}</Data>.
+        </>
+      ) : (
+        <>
+          Your browser opens {facts.issuer ?? 'the sign-in page'}; this card closes when you are
+          back.
+        </>
+      );
+    case 'sessions.spawn':
+      return <>{appName} wants to hand part of this conversation to a helper.</>;
+    case 'app.dev':
+      return (
+        <>
+          A folder links as an app in development: <Data>{facts.path ?? ''}</Data>. Its code runs on
+          this computer.
+        </>
+      );
+  }
+  if (facts.label) return <>The button said: {facts.label}</>;
+  if (facts.command !== undefined) return <>{appName} wants to run this command.</>;
+  return facts.path ? (
+    <>
+      {appName} wants to use <Data>{facts.path}</Data>.
+    </>
+  ) : (
+    <>
+      {appName} wants to use {facts.title ?? facts.tool}.
+    </>
+  );
+}
+
+const editable = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+
+export function AskPanel({
+  ask,
+  appName,
+  helper,
+  position,
+  placement,
+  since,
+  keys,
+  onAnswer,
+  onPick,
+}: AskPanelProps) {
+  const { facts } = ask;
+  const question = ask.kind.startsWith('app:');
+  const [first, ...rest] = ask.options;
+  const [more, setMore] = useState<MenuAnchor | null>(null);
+  const [picking, setPicking] = useState(false);
+  const latest = useRef({ since, onAnswer, onPick });
+  latest.current = { since, onAnswer, onPick };
+
+  const guarded = () =>
+    latest.current.since !== undefined && Date.now() - latest.current.since < GUARD_MS;
+
+  const choose = (option: AskOption | undefined) => {
+    if (guarded() || picking) return;
+    if (!option) {
+      latest.current.onAnswer({ allow: true });
+      return;
+    }
+    if (option.pick) {
+      const pick = latest.current.onPick;
+      if (!pick) return;
+      setPicking(true);
+      void pick(option.pick).then((path) => {
+        setPicking(false);
+        if (path) latest.current.onAnswer({ allow: true, option: option.id, path });
+      });
+      return;
+    }
+    latest.current.onAnswer({ allow: true, option: option.id });
+  };
+  const decline = () => {
+    if (!guarded()) latest.current.onAnswer({ allow: false });
+  };
+
+  const chooseRef = useRef(choose);
+  chooseRef.current = choose;
+  const declineRef = useRef(decline);
+  declineRef.current = decline;
+  useEffect(() => {
+    if (!keys) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (editable(event.target)) return;
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault();
+        chooseRef.current(first);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        declineRef.current();
+      } else if (question && /^[1-9]$/.test(event.key)) {
+        const option = ask.options[Number(event.key) - 1];
+        if (option) {
+          event.preventDefault();
+          chooseRef.current(option);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ask, first, question, keys]);
+
+  const data = ask.kind === 'sandbox.violation' ? facts.stderr : facts.command;
+  return (
+    <div className="hs-ask" data-placement={placement}>
+      <Card variant="gate" tone={question ? 'info' : 'warn'}>
+        <div className="hs-ask-head">
+          <span className="hs-ask-mark">
+            <AskGlyph size={15} />
+          </span>
+          <span className="hs-ask-title">{askTitle(ask, appName)}</span>
+          <span className="hs-ask-app">
+            {helper ? `${appName}, in the helper ${helper}` : appName}
+          </span>
+          {position && position.count > 1 && (
+            <span className="hs-ask-count">
+              {position.index + 1} of {position.count}
+            </span>
+          )}
+        </div>
+        <div className="hs-ask-body">
+          <Body ask={ask} appName={appName} />
+          {facts.unfenced && (
+            <span className="hs-ask-note">
+              No sandbox holds this command: it runs with your own access.
+            </span>
+          )}
+        </div>
+        {data !== undefined && <pre className="hs-ask-command hs-scroll">{data}</pre>}
+        {question ? (
+          <div className="hs-ask-options">
+            {ask.options.map((option, i) => (
+              <button
+                key={option.id}
+                type="button"
+                className="hs-ask-option hs-hovbox"
+                onClick={() => choose(option)}
+              >
+                <Kbd>{i + 1}</Kbd>
+                {option.label}
+              </button>
+            ))}
+            <Button size="sm" variant="ghost" onClick={decline}>
+              Cancel
+            </Button>
+          </div>
+        ) : (
+          <div className="hs-ask-actions">
+            <span className="hs-ask-keys">
+              <Kbd>Enter</Kbd>
+              <Kbd>Esc</Kbd>
+            </span>
+            {rest.length > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                trailingIcon={<ChevronDownGlyph size={10} />}
+                onClick={(e) =>
+                  setMore(more ? null : { key: 'more', element: e.currentTarget, closing: false })
+                }
+              >
+                More
+              </Button>
+            )}
+            <Button size="sm" variant="secondary" onClick={decline}>
+              Not now
+            </Button>
+            <Button size="sm" variant="primary" disabled={picking} onClick={() => choose(first)}>
+              {first?.label ?? 'Allow'}
+            </Button>
+          </div>
+        )}
+        {more && (
+          <MenuSurface
+            anchor={more}
+            dir="up"
+            align="right"
+            keyboard
+            onDismiss={() => setMore(null)}
+          >
+            {rest.map((option) => (
+              <MItem
+                key={option.id}
+                label={option.label}
+                onClick={() => {
+                  setMore(null);
+                  choose(option);
+                }}
+              />
+            ))}
+          </MenuSurface>
+        )}
+      </Card>
+    </div>
+  );
+}

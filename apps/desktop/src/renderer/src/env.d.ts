@@ -74,6 +74,8 @@ interface Window {
     openExternal(url: string): Promise<void>;
     files: {
       icon(name: string): Promise<string | null>;
+      stat(path: string): Promise<{ size: number; dir: boolean } | null>;
+      pathOf(file: File): string | null;
       save(asset: string, name: string): Promise<boolean>;
       open(asset: string, name: string): Promise<boolean>;
     };
@@ -96,6 +98,7 @@ interface Window {
     notify(notice: Notice): void;
     onOpenSession(fn: (session: string) => void): () => void;
     pickFolder(): Promise<string | null>;
+    pickFile(): Promise<string | null>;
     pickFiles(): Promise<string[]>;
     oauthLoopback(): Promise<string>;
     oauthCallback(): Promise<{ code?: string; state?: string; iss?: string } | null>;

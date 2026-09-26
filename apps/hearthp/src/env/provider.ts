@@ -6,6 +6,7 @@
  * carries JSON both ways and nothing else.
  */
 import type { Enforcement, EnvironmentKind, Mount } from '@hearthscale/contract';
+import type { Deadline } from './deadline.ts';
 import type { RunOutcome } from './runs.ts';
 
 /** What an environment is started with. */
@@ -28,9 +29,10 @@ export interface EnvironmentSpec {
 
 /** The core's end of the app channel. */
 export interface JsonChannel {
-  /** One request to the host, rejected on its timeout or when the host
-   *  ends first. */
-  request<T>(method: string, params: unknown, timeoutMs: number): Promise<T>;
+  /** One request to the host, rejected when its time is spent or when
+   *  the host ends first; a `Deadline` stands still while the request
+   *  waits on the person. */
+  request<T>(method: string, params: unknown, limit: number | Deadline): Promise<T>;
   event(name: string, data: unknown): void;
   /** The one handler for requests the host makes; `call` names the tool
    *  call the request runs under, when it runs under one. */

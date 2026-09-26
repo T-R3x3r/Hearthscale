@@ -6,10 +6,14 @@
  * the final answer of a settled turn, are Copy and Fork from here.
  */
 import { memo, useState, type ReactNode } from 'react';
-import type { DescriptionFailure, Entry } from '@hearthscale/contract';
+import type { DescriptionFailure, Entry, UserPart } from '@hearthscale/contract';
 import type { LightboxItem } from '../Lightbox.js';
 import { SystemIcon } from '../panel/fileIcons.js';
 import {
+  CommentGlyph,
+  SkillGlyph,
+  TerminalLinesGlyph,
+  FolderGlyph,
   ChevronLeftGlyph,
   ChevronRightGlyph,
   CopyGlyph,
@@ -23,7 +27,9 @@ import {
 } from '../shell-icons.js';
 import { Markdown, type MarkdownLinks } from './markdown.js';
 import { useAssetUrl } from './Media.js';
+import { chipText } from './editor.js';
 import { useChat, type Described } from './source.js';
+import { baseName } from './tool-words.js';
 
 type UserMessage = Extract<Entry, { type: 'user.message' }>;
 
@@ -176,10 +182,121 @@ function DescriptionNote({ asset }: { asset: string }) {
   );
 }
 
+/** The blocks a prompt carries before the person's words: review
+ *  comments and terminal lines, as the composer wrote them. */
+const BLOCK =
+  /<review_comment file="([^"]*)" range="([^"]*)"[^>]*>[\s\S]*?<\/review_comment>|<terminal_selection shell="([^"]*)">\n([\s\S]*?)\n<\/terminal_selection>/g;
+
+type Piece = { text: string } | { chip: ReactNode; key: string };
+
+type Token = { text: string; part: Extract<UserPart, { kind: 'file' | 'skill' }> };
+
+/** A prompt's text as the bubble draws it: its blocks as chips, and the
+ *  files and skills it names as inline chips. */
+function piecesOf(text: string, parts: UserPart[]): { blocks: Piece[]; body: Piece[] } {
+  const blocks: Piece[] = [];
+  const rest = text
+    .replace(BLOCK, (_all, file: string, range: string, shell: string, lines: string) => {
+      if (file !== undefined) {
+        blocks.push({
+          key: `comment:${file}:${range}`,
+          chip: (
+            <span className="hs-shelf-chip" data-kind="comment">
+              <CommentGlyph size={12} />
+              {baseName(file)} {range}
+            </span>
+          ),
+        });
+      } else {
+        const n = lines.split('\n').length;
+        blocks.push({
+          key: `terminal:${blocks.length}`,
+          chip: (
+            <span className="hs-shelf-chip" data-kind="terminal" title={lines}>
+              <TerminalLinesGlyph size={12} />
+              {shell}, {n === 1 ? '1 line' : `${n} lines`}
+            </span>
+          ),
+        });
+      }
+      return '';
+    })
+    .trim();
+  const tokens: Token[] = parts.flatMap((p): Token[] =>
+    p.kind === 'file'
+      ? [{ text: chipText({ kind: 'file', root: p.root, path: p.path, dir: false }), part: p }]
+      : p.kind === 'skill'
+        ? [{ text: chipText({ kind: 'skill', name: p.name }), part: p }]
+        : [],
+  );
+  const body: Piece[] = [];
+  let at = 0;
+  while (at < rest.length) {
+    let next: { index: number; token: Token } | null = null;
+    for (const token of tokens) {
+      const index = rest.indexOf(token.text, at);
+      if (index >= 0 && (!next || index < next.index)) next = { index, token };
+    }
+    if (!next) {
+      body.push({ text: rest.slice(at) });
+      break;
+    }
+    if (next.index > at) body.push({ text: rest.slice(at, next.index) });
+    const part = next.token.part;
+    body.push({
+      key: `${next.index}`,
+      chip:
+        part.kind === 'skill' ? (
+          <span className="hs-inline-chip" data-kind="skill">
+            <span className="hs-inline-chip-mark">
+              <SkillGlyph size={12} />
+            </span>
+            {part.name}
+          </span>
+        ) : part.kind === 'file' ? (
+          <span className="hs-inline-chip" data-kind="file" title={part.path}>
+            <span className="hs-inline-chip-mark">
+              <FileMark path={part.path} />
+            </span>
+            {baseName(part.path)}
+          </span>
+        ) : null,
+    });
+    at = next.index + next.token.text.length;
+  }
+  return { blocks, body };
+}
+
+function FileMark({ path }: { path: string }) {
+  const { source } = useChat();
+  return (
+    <SystemIcon
+      path={path}
+      size={13}
+      source={source.fileIcon}
+      fallback={<FolderGlyph size={12} />}
+    />
+  );
+}
+
+/** A message sent while the turn runs, until the turn reads it. */
+export function QueuedRow({ text }: { text: string }) {
+  return (
+    <div className="hs-turn hs-user-turn" data-queued="true">
+      <div className="hs-user-bubble">
+        <span className="hs-user-text">{text}</span>
+      </div>
+      <span className="hs-user-queued">Waits for the next step of the turn</span>
+    </div>
+  );
+}
+
 export interface UserRowProps {
   id: string;
   at: string;
   entry: UserMessage | null;
+  /** A prompt not yet logged carries its parts here. */
+  parts?: UserPart[];
   text: string;
   /** No branch actions while a turn runs, or before the prompt is logged. */
   locked: boolean;
@@ -195,7 +312,8 @@ export interface UserRowProps {
 export const UserRow = memo(function UserRow(props: UserRowProps) {
   const { source, described, showPictures } = useChat();
   const [full, setFull] = useState(false);
-  const parts = props.entry?.parts ?? [];
+  const parts = props.entry?.parts ?? props.parts ?? [];
+  const { blocks, body } = piecesOf(props.text, parts);
   const pictures = parts.flatMap((p) =>
     p.kind === 'asset' && p.mediaType.startsWith('image/') ? [p] : [],
   );
@@ -273,9 +391,21 @@ export const UserRow = memo(function UserRow(props: UserRowProps) {
               )}
             </div>
           ))}
-          {props.text && (
+          {blocks.length > 0 && (
+            <span className="hs-user-blocks">
+              {blocks.map((b) => ('chip' in b ? <span key={b.key}>{b.chip}</span> : null))}
+            </span>
+          )}
+          {body.length > 0 && (
             <span className="hs-user-text" data-folded={long && !full ? 'true' : undefined}>
-              {props.text}
+              {body.map(
+                (piece, i) =>
+                  ('chip' in piece ? (
+                    <span key={piece.key}>{piece.chip}</span>
+                  ) : (
+                    piece.text || null
+                  )) ?? i,
+              )}
             </span>
           )}
           {long && (

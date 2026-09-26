@@ -91,6 +91,14 @@ it is missing. Nothing here is scheduled.
 - **The music worker beside a loaded chat model.** A MiniMax Music3 job
   once ended with the Python process's access violation (`0xc0000005`)
   at 5 % while a 35B chat model was resident; the retry ran.
+- **A vision model beside a large chat model.** Loading Qwen2.5-VL 3B to
+  read a picture while Qwen3.5 35B A3B was resident left the chat model
+  at 56 tokens in 84 s, so the turn ended with "the inference machine
+  stopped responding"; unloading the vision model brought it back to
+  2.5 s. The Server should evict or refuse a load that does not fit.
+- **An answer left inside the reasoning.** Qwen3.5 35B A3B sometimes
+  ends a turn with its answer inside its thinking and no text after it,
+  so the transcript shows only "Thought" and no reply.
 
 ### Platform and apps
 

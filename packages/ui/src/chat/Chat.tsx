@@ -21,9 +21,10 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { CapabilityEntry, Entry, Session } from '@hearthscale/contract';
+import type { JSONContent } from '@tiptap/core';
+import type { CapabilityEntry, Entry, Session, UserPart } from '@hearthscale/contract';
 import { Lightbox, type LightboxItem } from '../Lightbox.js';
-import { ChevronDownGlyph } from '../shell-icons.js';
+import { AttachGlyph, ChevronDownGlyph, FolderGlyph } from '../shell-icons.js';
 import { ShellConfirm } from '../ShellConfirm.js';
 import { ThreadMark } from '../ThreadMark.js';
 import { ViewFrame, type ViewTarget } from '../view/ViewFrame.js';
@@ -36,10 +37,11 @@ import {
   SpawnRow,
   WorkRow,
 } from './ActivityRows.js';
-import { Composer, type ComposerAttachment } from './Composer.js';
+import { ChatComposer, type ChatComposerHandle } from './ChatComposer.js';
 import type { MarkdownLinks } from './markdown.js';
 import { MediaRow, playAsset } from './Media.js';
-import { AnswerActions, AssistantRow, UserRow } from './Messages.js';
+import { AnswerActions, AssistantRow, QueuedRow, UserRow } from './Messages.js';
+import type { ShelfItem } from './shelf.js';
 import {
   ChatRuntimeContext,
   type ChatRecords,
@@ -63,6 +65,9 @@ import { workEntriesOf, type MediaItem, type WorkEntry } from './work.js';
 
 export type { AssetUrl, ChatRecord, ChatRecords, ChatSource, ViewHost } from './source.js';
 
+/** A draft as the composer's editor holds it, chips and all. */
+export type ChatDraft = JSONContent;
+
 export interface ChatProps {
   /** Null on the opening screen, before the first message creates one. */
   sessionId: string | null;
@@ -70,19 +75,24 @@ export interface ChatProps {
   /** Creates the session the first message goes into and answers its id;
    *  the host then renders the chat with that id. */
   ensureSession: () => Promise<string>;
-  draft: string;
-  onDraftChange: (text: string) => void;
-  /** The attachments riding the next message, uploaded by the host. */
-  attachments: ComposerAttachment[];
-  /** Opens the host's file picker; a host with none leaves the control out. */
-  onAttach?: () => void;
-  onRemoveAttachment: (asset: string) => void;
-  /** What sits first in the composer's toolbar. */
+  /** The app and the project the first message creates the conversation
+   *  in, where the composer's menus look before it exists. */
+  app: string;
+  project?: string;
+  /** The project's name, which the opening screen says the conversation
+   *  goes into. */
+  destination?: string;
+  /** The draft and the shelf, which the host keeps per conversation. */
+  draft: JSONContent | null;
+  onDraftChange: (draft: JSONContent) => void;
+  shelf: ShelfItem[];
+  onShelfChange: (items: ShelfItem[]) => void;
+  /** What leads the composer's footer: the level control. */
   composerLeading?: ReactNode;
-  /** What sits above the transcript, such as the strip of children. */
-  top?: ReactNode;
-  /** Chips drawn over the composer: an agent's proposals for the turn. */
-  chips?: ReactNode;
+  /** Requests and proposals the host docks on the composer. */
+  dock?: ReactNode;
+  /** A request waits in the dock: the editor rests until it is answered. */
+  answering?: boolean;
   /** The opening screen's headline. */
   greeting: string;
   /** What the running turn waits on before its first words, such as a
@@ -118,7 +128,13 @@ export function Chat(props: ChatProps) {
   const [path, setPath] = useState<Entry[]>([]);
   const [tree, setTree] = useState<Entry[]>([]);
   const [live, setLive] = useState<{ turn: string | null; since: number } | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ text: string; parts: UserPart[] } | null>(null);
+  /** Steers sent while the turn runs, until the turn reads them. */
+  const [queued, setQueued] = useState<string[]>([]);
+  /** Moves after every turn and whenever what the session runs on may
+   *  have changed, so what reads the session reads again. */
+  const [version, setVersion] = useState(0);
+  const [dropping, setDropping] = useState(false);
   const [streamText, setStreamText] = useState('');
   const [streamReasoning, setStreamReasoning] = useState('');
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
@@ -135,6 +151,7 @@ export function Chat(props: ChatProps) {
   const contentRef = useRef<HTMLDivElement | null>(null);
   const spacerRef = useRef<HTMLDivElement | null>(null);
   const composeRef = useRef<HTMLDivElement | null>(null);
+  const composer = useRef<ChatComposerHandle | null>(null);
   const mode = useRef<ScrollMode>('follow');
   const restore = useRef<number | null>(null);
   const kept = useRef<{ row: HTMLElement; top: number } | null>(null);
@@ -257,7 +274,11 @@ export function Chat(props: ChatProps) {
           // The turn may have ended while nothing was heard; the log says
           // whether one still runs.
           resetTurn();
+          setVersion((v) => v + 1);
           void load(session).catch(() => {});
+          return;
+        case 'provider.changed':
+          setVersion((v) => v + 1);
           return;
         case 'run.output':
           if (event.session === session)
@@ -276,6 +297,7 @@ export function Chat(props: ChatProps) {
           return;
         }
         case 'session.changed':
+          if (event.session === session) setVersion((v) => v + 1);
           if (session && handsOff.current && event.session !== session) {
             void loadChildren(session).catch(() => {});
           }
@@ -304,7 +326,8 @@ export function Chat(props: ChatProps) {
           setTree(add);
           break;
         case 'user.message':
-          setPending(null);
+          if (entry.origin === 'steer') setQueued((q) => q.slice(1));
+          else setPending(null);
           setPath(add);
           setTree(add);
           break;
@@ -324,6 +347,8 @@ export function Chat(props: ChatProps) {
           break;
         case 'turn.finished':
           setTree(add);
+          setQueued([]);
+          setVersion((v) => v + 1);
           resetTurn();
           break;
         case 'session.leaf':
@@ -376,10 +401,11 @@ export function Chat(props: ChatProps) {
         work,
         live: liveTurn,
         pending,
+        queued,
         open,
         stopped: props.stopped ?? false,
       }),
-    [path, tree, work, liveTurn, pending, open, props.stopped],
+    [path, tree, work, liveTurn, pending, queued, open, props.stopped],
   );
 
   const words: WordContext = useMemo(() => {
@@ -663,41 +689,56 @@ export function Chat(props: ChatProps) {
     return null;
   }, [path]);
 
-  const send = async (text: string) => {
-    const attachments = props.attachments;
-    if (!text.trim() && attachments.length === 0) return;
-    props.onDraftChange('');
-    for (const a of attachments) props.onRemoveAttachment(a.asset);
+  /** Posts a message: its words show at once; its parts are built once
+   *  the conversation exists, the first message creating it. A message
+   *  sent while the turn runs steers it and waits as a queued row. */
+  const send = async (shown: string, build: (session: string) => Promise<UserPart[]>) => {
     setFailure(null);
     const wasRunning = live !== null;
     mode.current = 'anchor';
+    if (wasRunning) setQueued((q) => [...q, shown]);
+    else {
+      setPending({ text: shown, parts: [] });
+      setLive({ turn: null, since: Date.now() });
+    }
     try {
       const id = sessionId ?? (await props.ensureSession());
-      if (!wasRunning) {
-        setPending(text);
-        setLive({ turn: null, since: Date.now() });
-      }
+      const parts = await build(id);
+      if (!wasRunning) setPending({ text: shown, parts });
       await source.post(id, {
         type: 'user.message',
-        parts: [
-          ...(text.trim() ? [{ kind: 'text' as const, text }] : []),
-          ...attachments.map((a) => ({
-            kind: 'asset' as const,
-            asset: a.asset,
-            name: a.name,
-            mediaType: a.mediaType,
-          })),
-        ],
+        parts,
         ...(sessionId && !wasRunning && { expectedLeaf: leaf }),
       });
+      return true;
     } catch (e) {
-      resetTurn();
+      if (wasRunning) setQueued((q) => q.filter((t) => t !== shown));
+      else resetTurn();
       setFailure(e instanceof Error ? e.message : String(e));
+      return false;
     }
   };
 
+  const queuedRef = useRef(queued);
+  queuedRef.current = queued;
+  /** Stops the running turn; the steers it had not read go back to the
+   *  person. */
   const interrupt = () => {
     if (sessionId) void source.post(sessionId, { type: 'user.interrupt' }).catch(() => {});
+    const left = queuedRef.current;
+    setQueued([]);
+    return left;
+  };
+
+  const helpers = useMemo(
+    () => children.filter((c) => c.status === 'running' || c.status === 'requires_action'),
+    [children],
+  );
+  const stopHelpers = () => {
+    for (const child of helpers) {
+      void source.post(child.id, { type: 'user.interrupt' }).catch(() => {});
+    }
+    if (sessionId && live) void source.post(sessionId, { type: 'user.interrupt' }).catch(() => {});
   };
 
   const prompts = useMemo(
@@ -735,7 +776,7 @@ export function Chat(props: ChatProps) {
         current.findIndex((e) => e.id === id),
       ),
     );
-    setPending(text);
+    setPending({ text, parts: target.parts.filter((p) => p.kind !== 'text') });
     setLive({ turn: null, since: Date.now() });
     mode.current = 'anchor';
     try {
@@ -743,7 +784,7 @@ export function Chat(props: ChatProps) {
         type: 'user.message',
         parts: [
           ...(text.trim() ? [{ kind: 'text' as const, text }] : []),
-          ...target.parts.filter((p) => p.kind === 'asset'),
+          ...target.parts.filter((p) => p.kind !== 'text'),
         ],
         expectedLeaf: target.parent,
       });
@@ -765,6 +806,19 @@ export function Chat(props: ChatProps) {
   };
 
   const empty = rows.length === 0 && pending === null && live === null;
+  const promptTexts = useMemo(() => prompts.map(promptText).filter(Boolean), [prompts]);
+  const lastAnswer = useMemo(() => {
+    for (let i = path.length - 1; i >= 0; i--) {
+      const entry = path[i]!;
+      if (
+        entry.type === 'agent.message' &&
+        entry.parts.some((p) => p.kind === 'text' && p.text.trim())
+      ) {
+        return entry.id;
+      }
+    }
+    return null;
+  }, [path]);
 
   const marks = useMemo(
     () =>
@@ -826,12 +880,13 @@ export function Chat(props: ChatProps) {
               id={row.id}
               at={row.at}
               entry={row.entry}
+              {...(row.parts && { parts: row.parts })}
               text={row.text}
               locked={live !== null || !row.entry}
               editing={editing?.id === row.id ? editing.text : null}
               onEditChange={(text) => setEditing({ id: row.id, text })}
               onEditSubmit={() => {
-                const files = row.entry?.parts.some((p) => p.kind === 'asset') ?? false;
+                const files = row.entry?.parts.some((p) => p.kind !== 'text') ?? false;
                 if (editing && (editing.text.trim() || files))
                   void rewindTo(row.id, editing.text, false);
               }}
@@ -914,6 +969,8 @@ export function Chat(props: ChatProps) {
         return <NoticeRow key={row.id} row={row} />;
       case 'app-entry':
         return <AppEntryRow key={row.id} row={row} />;
+      case 'queued':
+        return <QueuedRow key={row.id} text={row.text} />;
     }
   };
 
@@ -921,8 +978,32 @@ export function Chat(props: ChatProps) {
     <ChatRuntimeContext.Provider value={runtime}>
       <ViewCovers.Provider value={covers}>
         <div className="hs-chat">
-          {props.top}
-          <div className="hs-chat-body">
+          <div
+            className="hs-chat-body"
+            onDragEnter={(e) => {
+              if (source.takeFiles && e.dataTransfer.types.includes('Files')) setDropping(true);
+            }}
+            onDragOver={(e) => {
+              if (dropping) e.preventDefault();
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false);
+            }}
+            onDrop={(e) => {
+              if (!dropping) return;
+              e.preventDefault();
+              setDropping(false);
+              composer.current?.take([...e.dataTransfer.files]);
+            }}
+          >
+            {dropping && (
+              <div className="hs-drop-overlay">
+                <span className="hs-drop-pill">
+                  <AttachGlyph size={14} />
+                  Drop files to attach
+                </span>
+              </div>
+            )}
             <div ref={viewportRef} className="hs-scroll hs-chat-scroll" tabIndex={-1}>
               <div ref={contentRef} className="hs-transcript">
                 {props.forkedFrom && (
@@ -965,6 +1046,12 @@ export function Chat(props: ChatProps) {
                   data-empty={empty ? 'true' : 'false'}
                 >
                   {empty && <span className="hs-chat-greeting">{props.greeting}</span>}
+                  {empty && props.destination && (
+                    <span className="hs-chat-destination">
+                      <FolderGlyph size={13} />
+                      New conversation in {props.destination}
+                    </span>
+                  )}
                   {!empty && pill && (
                     <div className="hs-jump-place">
                       <button type="button" className="hs-jump hs-glassbtn" onClick={toEnd}>
@@ -973,19 +1060,31 @@ export function Chat(props: ChatProps) {
                       </button>
                     </div>
                   )}
-                  {props.chips && <div className="hs-chat-chips">{props.chips}</div>}
                   <div className="hs-compose-box">
-                    <Composer
+                    <ChatComposer
+                      ref={composer}
+                      key={sessionId ?? `new:${props.app}`}
+                      sessionId={sessionId}
+                      target={
+                        sessionId
+                          ? { session: sessionId }
+                          : { app: props.app, ...(props.project && { project: props.project }) }
+                      }
+                      running={live !== null}
+                      answering={props.answering ?? false}
                       draft={props.draft}
                       onDraftChange={props.onDraftChange}
-                      onSend={() => void send(props.draft)}
-                      running={live !== null}
-                      onStop={interrupt}
-                      placeholder="Ask anything, or tell it what to do"
-                      attachments={props.attachments}
-                      {...(props.onAttach && { onAttach: props.onAttach })}
-                      onRemoveAttachment={props.onRemoveAttachment}
+                      shelf={props.shelf}
+                      onShelfChange={props.onShelfChange}
+                      prompts={promptTexts}
+                      lastAnswer={lastAnswer}
+                      helpers={helpers}
+                      version={version}
+                      dock={props.dock}
                       leading={props.composerLeading}
+                      send={send}
+                      interrupt={interrupt}
+                      stopHelpers={stopHelpers}
                     />
                   </div>
                 </div>

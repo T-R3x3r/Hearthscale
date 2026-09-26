@@ -7,7 +7,7 @@
  * row that names what runs now. What a call made for the person, its
  * pictures, sounds and views, and the helpers it started, never folds.
  */
-import type { Entry } from '@hearthscale/contract';
+import type { Entry, UserPart } from '@hearthscale/contract';
 import { settledTurns, type MediaItem, type WorkEntry } from './work.js';
 import { formatDuration } from './tool-words.js';
 
@@ -19,7 +19,15 @@ export type NoticeTone = 'bad' | 'warn';
 
 /** One thing the person reads, in order, before any folding. */
 export type TimelineEntry =
-  | { kind: 'user'; id: string; at: string; entry: UserMessage | null; text: string }
+  | {
+      kind: 'user';
+      id: string;
+      at: string;
+      entry: UserMessage | null;
+      text: string;
+      /** A prompt not yet logged carries its parts here. */
+      parts?: UserPart[];
+    }
   | { kind: 'reasoning'; id: string; at: string; turn: string; text: string; streaming: boolean }
   | {
       kind: 'assistant';
@@ -42,7 +50,14 @@ type ActivityEntry = Extract<TimelineEntry, { kind: 'reasoning' | 'work' }>;
 
 /** One row of the transcript. */
 export type TimelineRow =
-  | { kind: 'user'; id: string; at: string; entry: UserMessage | null; text: string }
+  | {
+      kind: 'user';
+      id: string;
+      at: string;
+      entry: UserMessage | null;
+      text: string;
+      parts?: UserPart[];
+    }
   | {
       kind: 'assistant';
       id: string;
@@ -105,7 +120,9 @@ export type TimelineRow =
   | { kind: 'compaction'; id: string; entry: Folded }
   | { kind: 'thread-mark'; id: string }
   | { kind: 'notice'; id: string; tone: NoticeTone; text: string }
-  | { kind: 'app-entry'; id: string; entry: AppEntry };
+  | { kind: 'app-entry'; id: string; entry: AppEntry }
+  /** A message sent while the turn runs, which the turn has not read yet. */
+  | { kind: 'queued'; id: string; text: string };
 
 /** The live turn as the chat holds it between entries. */
 export interface LiveTurn {
@@ -125,7 +142,9 @@ export interface TimelineInput {
   /** The running turn, or null while none runs. */
   live: LiveTurn | null;
   /** The prompt sent and not yet in the log. */
-  pending: string | null;
+  pending: { text: string; parts: UserPart[] } | null;
+  /** Messages sent while the turn runs, not yet read. */
+  queued: string[];
   /** The ids of the groups, runs and folds the person opened. */
   open: ReadonlySet<string>;
   /** The platform stopped while a turn ran. */
@@ -338,7 +357,8 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
       id: 'pending',
       at: new Date().toISOString(),
       entry: null,
-      text: input.pending,
+      text: input.pending.text,
+      parts: input.pending.parts,
     });
   }
   if (live?.turn) {
@@ -662,6 +682,7 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
           at: entry.at,
           entry: entry.entry,
           text: entry.text,
+          ...(entry.parts && { parts: entry.parts }),
         });
         break;
       case 'assistant':
@@ -720,6 +741,7 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
   if (working && !input.stopped && !answering && (!hasActivityRow || newestFailed)) {
     rows.push({ kind: 'thinking', id: LIVE_ROW, waitingForYou: live?.waitingForYou ?? false });
   }
+  input.queued.forEach((text, i) => rows.push({ kind: 'queued', id: `queued:${i}`, text }));
   return withTrailingMeta(rows);
 }
 

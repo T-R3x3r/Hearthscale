@@ -77,18 +77,18 @@ A required kind with no card on the computer leaves the app unavailable with the
 
 `tools` declares every tool the backend implements, own and offered alike. The manifest holds the schema and the effects; the backend exports the body.
 
-| Field         | Value                                                                             |
-| ------------- | --------------------------------------------------------------------------------- |
-| `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app; never a core tool's name. |
-| `title`       | The label in the transcript.                                                      |
-| `description` | What the model reads to decide when to call it.                                   |
-| `input`       | The JSON Schema of its input.                                                     |
-| `output`      | The JSON Schema of its output, when it answers JSON.                              |
-| `mutating`    | `true` if it changes anything.                                                    |
-| `outbound`    | `true` if it sends data off this computer.                                        |
-| `timeoutMs`   | How long a call may run. The default is 120 seconds.                              |
-| `view`        | The id of a declared view that renders its result.                                |
-| `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).    |
+| Field         | Value                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------- |
+| `name`        | 1 to 64 letters, digits, `_` or `-`. Unique in the app; never a core tool's name.                       |
+| `title`       | The label in the transcript.                                                                            |
+| `description` | What the model reads to decide when to call it.                                                         |
+| `input`       | The JSON Schema of its input.                                                                           |
+| `output`      | The JSON Schema of its output, when it answers JSON.                                                    |
+| `mutating`    | `true` if it changes anything.                                                                          |
+| `outbound`    | `true` if it sends data off this computer.                                                              |
+| `timeoutMs`   | How long a call may run, not counting the time a card waits for the person. The default is 120 seconds. |
+| `view`        | The id of a declared view that renders its result.                                                      |
+| `icon`        | The tool's mark in the transcript: one of the [transcript icons](#chat-icons).                          |
 
 See [Build useful tools](/docs/developers/apps/tools).
 

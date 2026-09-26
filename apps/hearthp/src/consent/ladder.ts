@@ -193,7 +193,8 @@ export class Ladder {
     if (!tool.mutating && !tool.outbound) return { run: true, decidedBy: 'silent' };
     if (command !== null && this.fenced()) return { run: true, decidedBy: 'fence' };
     if (path && tool.mutating && !tool.outbound && writable) {
-      return { run: true, decidedBy: target?.root.kind === 'folder' ? 'grant' : 'silent' };
+      const granted = target?.root.kind === 'folder' || target?.root.kind === 'file';
+      return { run: true, decidedBy: granted ? 'grant' : 'silent' };
     }
 
     // 5. The card.

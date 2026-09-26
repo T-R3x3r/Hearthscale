@@ -68,7 +68,7 @@ module.exports = {
 | `run.signal`         | Aborts when the person stops the turn or the call times out.                   |
 | `run.progress(text)` | Shows a line of progress on the tool call in the transcript.                   |
 
-Check the signal before slow work and pass it to APIs that take one. Report real stages, not simulated progress. A call may run for 120 seconds unless the manifest sets `timeoutMs`.
+Check the signal before slow work and pass it to APIs that take one. Report real stages, not simulated progress. A call may run for 120 seconds unless the manifest sets `timeoutMs`; the time a card it raised waits for the person does not count.
 
 ## Answer a useful result
 

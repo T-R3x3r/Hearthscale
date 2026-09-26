@@ -11,7 +11,14 @@
  * the log is never rewritten, and every projection is reproducible from
  * the entries alone.
  */
-import type { ChatMessage, CompactResult, Entry, Sampling, Usage } from '@hearthscale/contract';
+import type {
+  ChatMessage,
+  CompactResult,
+  Entry,
+  Sampling,
+  Usage,
+  UserPart,
+} from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import { ModelError } from '../models/openai.ts';
 import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
@@ -133,6 +140,14 @@ function resultText(entry: ToolResult): string {
     .join('\n');
 }
 
+/** A file or a skill the person named, as the estimator counts it and the
+ *  summariser reads it. */
+function namedText(part: Extract<UserPart, { kind: 'file' | 'skill' }>): string {
+  return part.kind === 'file'
+    ? `(the file ${part.path} in the root ${part.root})`
+    : `(the skill ${part.name})`;
+}
+
 /** The text of one tree entry as the model reads it, for the estimator. */
 function entryText(entry: Entry, vision: boolean, described: Map<string, string>): string {
   switch (entry.type) {
@@ -141,9 +156,11 @@ function entryText(entry: Entry, vision: boolean, described: Map<string, string>
         .map((p) =>
           p.kind === 'text'
             ? p.text
-            : vision && p.mediaType.startsWith('image/')
-              ? 'x'.repeat(IMAGE_TOKENS * 4)
-              : (described.get(p.asset) ?? p.name),
+            : p.kind === 'file' || p.kind === 'skill'
+              ? namedText(p)
+              : vision && p.mediaType.startsWith('image/')
+                ? 'x'.repeat(IMAGE_TOKENS * 4)
+                : (described.get(p.asset) ?? p.name),
         )
         .join('\n');
     case 'agent.message':
@@ -654,7 +671,13 @@ export class Compaction {
     switch (entry.type) {
       case 'user.message':
         return `[person] ${entry.parts
-          .map((p) => (p.kind === 'text' ? p.text : `(attachment ${p.name}, asset ${p.asset})`))
+          .map((p) =>
+            p.kind === 'text'
+              ? p.text
+              : p.kind === 'file' || p.kind === 'skill'
+                ? namedText(p)
+                : `(attachment ${p.name}, asset ${p.asset})`,
+          )
           .join(' ')}`;
       case 'agent.message': {
         const text = entry.parts
@@ -698,12 +721,14 @@ export class Compaction {
     ].join('\n');
   }
 
-  /** The Attachments section: names, asset ids and descriptions. */
+  /** The Attachments section: names, asset ids and descriptions, and the
+   *  files the person named by root and path. */
   private attachmentsSection(span: Entry[], state: Loaded): string {
     const lines: string[] = [];
     for (const e of span) {
       if (e.type !== 'user.message') continue;
       for (const p of e.parts) {
+        if (p.kind === 'file') lines.push(`${p.path} (root ${p.root})`);
         if (p.kind !== 'asset') continue;
         const d = state.descriptions.get(p.asset);
         lines.push(`${p.name} (asset:${p.asset})${d?.text ? `: ${d.text.slice(0, 200)}` : ''}`);

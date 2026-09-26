@@ -33,17 +33,12 @@ export { Terminal, type TerminalHandle, type TerminalProps } from './Terminal.js
 export { Modal, type ModalProps } from './Modal.js';
 export { SelectionDialog } from './SelectionDialog.js';
 
-/* The agent surface: the cards it puts in the user's way. */
-export { PermissionCard, type PermissionCardProps } from './PermissionCard.js';
-export { AskCard, askLabel, TOOL_WORDS, type AskCardProps } from './AskCard.js';
-export {
-  HarnessView,
-  ContextMeter,
-  type HarnessViewProps,
-  type ContextMeterProps,
-} from './HarnessView.js';
+/* The agent surface: the requests it puts in the person's way. */
+export { AskPanel, askTitle, type AskPanelProps } from './AskPanel.js';
 export { ThreadMark } from './ThreadMark.js';
 export {
+  LevelMark,
+  LevelMenu,
   PermissionLevelControl,
   PERMISSION_LEVEL_LABELS,
   type PermissionLevelControlProps,
@@ -183,28 +178,31 @@ export {
   SettingsButton,
 } from './settings.js';
 
-export { LiveStatus, type LiveStatusProps } from './LiveStatus.js';
 export {
   Chat,
   type AssetUrl,
   type ChatProps,
   type ChatRecord,
   type ChatRecords,
+  type ChatDraft,
   type ChatSource,
   type ViewHost,
 } from './chat/Chat.js';
+export { SuggestionDrawer } from './chat/Dock.js';
+export { shelfKey, type AttachedPart, type ShelfItem } from './chat/shelf.js';
+export { survives, type ReviewComment } from './panel/review.js';
+export { textDraft } from './chat/editor.js';
+export { Kbd } from './Kbd.js';
+export { TextInput, type TextInputProps } from './TextInput.js';
 export { Lightbox, type LightboxItem, type LightboxProps } from './Lightbox.js';
 export { Meter, type MeterProps } from './Meter.js';
 export { StatusWord, type StatusTone, type StatusWordProps } from './StatusWord.js';
 export { Chip, type ChipProps, type ChipTone } from './Chip.js';
 export { AppIcon, type AppIconProps } from './AppIcon.js';
 export type { FileIconSource } from './panel/fileIcons.js';
-export { SubagentStrip, type SubagentChip } from './chat/SubagentStrip.js';
-export { SuggestionChip } from './chat/SuggestionChip.js';
 export { ViewFrame, type ViewMode, type ViewSource, type ViewTarget } from './view/ViewFrame.js';
 export { ViewSheet, type ViewSheetProps } from './view/ViewSheet.js';
 export type { ViewPlacement } from './view/ViewSlot.js';
-export { Composer, type ComposerAttachment, type ComposerProps } from './chat/Composer.js';
 export { Panel, type PanelProps } from './panel/Panel.js';
 export {
   PANEL_DEFAULT,
@@ -229,7 +227,6 @@ export {
   ModelMediaOutput,
   ModelRuntimeRow,
 } from './ModelSettings.js';
-export { FileChip } from './FileChip.js';
 export { UiIcon, type UiIconName } from './ui-icons.js';
 export {
   BrandMark,

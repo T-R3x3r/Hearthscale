@@ -67,7 +67,7 @@ import type { AssetStore } from './assets.ts';
 import { EventBus } from './bus.ts';
 import { Compaction, thresholdsOf, type Projection } from './compaction.ts';
 import { buildPrefix, dateFact, turnBlock, type Prefix } from './prompt.ts';
-import { rootWords, type Roots } from './roots.ts';
+import { projectRoot, rootWords, type Roots } from './roots.ts';
 import type { Memory } from './memory.ts';
 import { mergeSkills, scanSkills, skillRoots, skillsIndex } from './skills.ts';
 import type { ProjectStore } from '../projects/projects.ts';
@@ -176,6 +176,8 @@ interface HeldPrefix {
   prefix: Prefix;
   tools: CoreTool[];
   roots: SessionRoot[];
+  /** The skills the agent carried when the prefix was built. */
+  skills: SkillRow[];
 }
 
 /** What changed among the bridge tools since the previous turn, one line
@@ -415,7 +417,7 @@ export class TurnRunner {
       await this.options.store.leafPath(sessionId),
       t.usable,
     );
-    const messages = messagesOf(projection.path, block, viewOptions(state, card, projection));
+    const messages = messagesOf(projection.path, block, viewOptions(state, card, projection, held));
     const history = this.compaction.estimate(sessionId, state, projection, messages, t.prompt);
     return {
       model: card.id,
@@ -570,14 +572,13 @@ export class TurnRunner {
     return id ? this.options.projects.get(id) : null;
   }
 
-  /** The skills an agent carries: its app's folders first, then the
+  /** The skills an app's agent carries: the app's folders first, then the
    *  person's own where the name is still free. */
-  private async skillsOf(state: Loaded, agent: AgentDefinition): Promise<SkillRow[]> {
-    const dir = this.options.apps.dir(state.created.app);
+  async skillsOf(app: string, agent: AgentDefinition): Promise<SkillRow[]> {
+    const dir = this.options.apps.dir(app);
     const lists: SkillRow[][] = [];
     for (const folder of agent.skills ?? []) {
-      if (dir)
-        lists.push(await scanSkills(join(dir, folder), { source: 'app', app: state.created.app }));
+      if (dir) lists.push(await scanSkills(join(dir, folder), { source: 'app', app }));
     }
     lists.push(await scanSkills(this.options.personSkillsDir, { source: 'user' }));
     return mergeSkills(lists).skills;
@@ -599,19 +600,21 @@ export class TurnRunner {
         state.roots,
         state.created.authoritySession,
       ),
-      ...(project
-        ? [
-            {
-              handle: 'project',
-              path: project.folder,
-              mode: 'read-write' as const,
-              kind: 'project' as const,
-            },
-          ]
-        : []),
+      ...(project ? [projectRoot(project.folder)] : []),
       ...(memory ? [memory] : []),
       ...skillRoots(skills),
     ];
+  }
+
+  /** The roots and the skills a session reaches now, as its next turn
+   *  sees them, or the reason in words its agent cannot run. */
+  async reachOf(sessionId: string): Promise<{ roots: SessionRoot[]; skills: SkillRow[] } | string> {
+    const state = await this.options.store.open(sessionId);
+    if (!state) return `no session ${sessionId}`;
+    const agent = this.options.apps.agentOf(state.created.app, state.created.agent);
+    if (typeof agent === 'string') return agent;
+    const skills = await this.skillsOf(state.created.app, agent.agent);
+    return { roots: await this.rootsOf(state, agent.agent, skills), skills };
   }
 
   /** The project's instructions and the AGENTS.md at the project folder's
@@ -634,7 +637,7 @@ export class TurnRunner {
     card: ResolvedCard,
     keep = true,
   ): Promise<HeldPrefix> {
-    const skills = await this.skillsOf(state, agent.agent);
+    const skills = await this.skillsOf(state.created.app, agent.agent);
     const roots = await this.rootsOf(state, agent.agent, skills);
     const project = await this.projectText(state);
     const memoryRoot = roots.find((r) => r.kind === 'memory');
@@ -718,6 +721,7 @@ export class TurnRunner {
       prefix,
       tools,
       roots,
+      skills,
     };
     if (keep) this.prefixes.set(sessionId, fresh);
     return fresh;
@@ -890,7 +894,11 @@ export class TurnRunner {
         const view = async () => {
           const path = await store.leafPath(sessionId);
           const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);
-          const messages = messagesOf(projection.path, block, viewOptions(state, card, projection));
+          const messages = messagesOf(
+            projection.path,
+            block,
+            viewOptions(state, card, projection, held),
+          );
           const history = this.compaction.estimate(
             sessionId,
             state,
@@ -1585,7 +1593,7 @@ export class TurnRunner {
     const t = thresholdsOf(card.contextTokens, prefixTokens(held));
     const path = await store.leafPath(sessionId);
     const projection = this.compaction.project(state.fold, state.cleared, path, t.usable);
-    const messages = messagesOf(projection.path, '', viewOptions(state, card, projection));
+    const messages = messagesOf(projection.path, '', viewOptions(state, card, projection, held));
     const history = this.compaction.estimate(sessionId, state, projection, messages, t.prompt);
     return this.compaction.fold(sessionId, state, card, t, signal, {
       minimum: true,
@@ -1765,13 +1773,20 @@ export class TurnRunner {
   }
 }
 
-/** The text of the newest reply in a session's entries. */
-/** How the model reads pictures on this card, and the fold's summary. */
-function viewOptions(state: Loaded, card: ResolvedCard, projection: Projection): ViewOptions {
+/** How the model reads pictures on this card, the fold's summary, and
+ *  the roots and skills the named files and skills resolve in. */
+function viewOptions(
+  state: Loaded,
+  card: ResolvedCard,
+  projection: Projection,
+  held: HeldPrefix,
+): ViewOptions {
   return {
     vision: card.vision === true,
     descriptions: state.descriptions,
     summary: projection.summary,
+    roots: held.roots,
+    skills: held.skills,
   };
 }
 
@@ -1783,6 +1798,7 @@ function prefixTokens(held: HeldPrefix): number {
   );
 }
 
+/** The text of the newest reply in a session's entries. */
 function lastReply(entries: Entry[]): string {
   for (let i = entries.length - 1; i >= 0; i--) {
     const entry = entries[i]!;

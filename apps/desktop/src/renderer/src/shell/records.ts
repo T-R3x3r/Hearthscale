@@ -1,14 +1,24 @@
 /**
  * What the window keeps of each conversation across restarts, one record
- * per conversation in `localStorage`, for the hundred used last. A record
- * goes when its conversation is deleted.
+ * per conversation in `localStorage`, for the hundred used last: the
+ * draft and the shelf of its composer, the groups the person opened and
+ * where they read. A new conversation's screen keeps its record under
+ * `new:<app>` until the first message. A realm chat's records are kept
+ * apart under `realm:`. A record goes when its conversation is deleted.
  */
-import type { ChatRecord, ChatRecords } from '@hearthscale/ui';
+import type { ChatDraft, ChatRecord, ChatRecords, ShelfItem } from '@hearthscale/ui';
+import { client } from '../platform.ts';
 
 const PREFIX = 'shell:mem:';
 const KEPT = 100;
 
-interface Stored extends ChatRecord {
+/** A composer's part of the record. */
+export interface ComposerRecord {
+  draft: ChatDraft | null;
+  shelf: ShelfItem[];
+}
+
+interface Stored extends Partial<ChatRecord>, Partial<ComposerRecord> {
   /** When the record was written, which decides the ones let go. */
   at: number;
 }
@@ -36,17 +46,81 @@ function trim(): void {
   for (const { key } of held.slice(0, held.length - KEPT)) localStorage.removeItem(PREFIX + key);
 }
 
+function write(key: string, patch: Partial<ChatRecord & ComposerRecord>): void {
+  localStorage.setItem(PREFIX + key, JSON.stringify({ ...read(key), ...patch, at: Date.now() }));
+  trim();
+}
+
 export const chatRecords: ChatRecords = {
   read: (session) => {
     const stored = read(session);
-    return stored ? { open: stored.open, scroll: stored.scroll } : null;
+    return stored?.open && stored.scroll !== undefined
+      ? { open: stored.open, scroll: stored.scroll }
+      : null;
   },
-  write: (session, record) => {
-    localStorage.setItem(PREFIX + session, JSON.stringify({ ...record, at: Date.now() }));
-    trim();
-  },
+  write: (session, record) => write(session, record),
 };
 
-export function dropRecord(session: string): void {
-  localStorage.removeItem(PREFIX + session);
+export function readComposer(key: string): ComposerRecord {
+  const stored = read(key);
+  return { draft: stored?.draft ?? null, shelf: stored?.shelf ?? [] };
+}
+
+/** Keeps a composer's draft and shelf; a held file that does not last a
+ *  restart is left out. */
+export function writeComposer(key: string, record: ComposerRecord): void {
+  write(key, {
+    draft: record.draft,
+    shelf: record.shelf.filter((item) => item.kind !== 'held' || item.lasting),
+  });
+}
+
+export function dropRecord(key: string): void {
+  localStorage.removeItem(PREFIX + key);
+  localStorage.removeItem(`${PREFIX}realm:${key}`);
+}
+
+/** What a realm chat keeps of one conversation. */
+export type RealmRecord = ChatRecord & ComposerRecord;
+
+const SESSION_ID = /^[0-9a-f-]{36}$/i;
+
+/** One app's realm chat records: `new` for its unsaved screen, else a
+ *  conversation of that app, and nothing else the page names. */
+export function realmRecords(app: string): {
+  read(key: string): Promise<RealmRecord | null>;
+  write(key: string, record: RealmRecord): Promise<void>;
+} {
+  const owned = new Map<string, Promise<boolean>>();
+  const owns = (key: string) => {
+    if (key === 'new') return Promise.resolve(true);
+    if (!SESSION_ID.test(key)) return Promise.resolve(false);
+    let known = owned.get(key);
+    if (!known) {
+      known = client.sessions.get(key).then(
+        (summary) => summary.app === app,
+        () => false,
+      );
+      owned.set(key, known);
+    }
+    return known;
+  };
+  const stored = (key: string) => `realm:${key === 'new' ? `new:${app}` : key}`;
+  return {
+    read: async (key) => {
+      if (!(await owns(key))) return null;
+      const held = read(stored(key));
+      return held
+        ? {
+            draft: held.draft ?? null,
+            shelf: held.shelf ?? [],
+            open: held.open ?? [],
+            scroll: held.scroll ?? 'end',
+          }
+        : null;
+    },
+    write: async (key, record) => {
+      if (await owns(key)) write(stored(key), record);
+    },
+  };
 }

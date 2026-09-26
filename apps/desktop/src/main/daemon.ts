@@ -433,11 +433,20 @@ export class Daemon {
     return { status: res.status, body: parsed, text };
   }
 
-  /** A file the person picked, read here and uploaded into a session on
-   *  the window's attachment, so its bytes never pass through a renderer. */
+  /** A picture or a sound the person picked, read here and uploaded into
+   *  a session on the window's attachment, so its bytes never pass through
+   *  a renderer. Any other file goes to a session as a path. */
   private async uploadFile(sender: WebContents, path: string, session: string) {
-    const bytes = new Uint8Array(await readFile(path));
     const name = basename(path);
+    const type = mediaTypeOf(name);
+    if (!type.startsWith('image/') && !type.startsWith('audio/')) {
+      return {
+        status: 400,
+        body: { error: 'invalid', message: `${name} is not a picture or a sound` },
+        text: '',
+      };
+    }
+    const bytes = new Uint8Array(await readFile(path));
     const target = `/assets?session=${encodeURIComponent(session)}&name=${encodeURIComponent(name)}`;
     return this.upload(sender, target, bytes, mediaTypeOf(name));
   }

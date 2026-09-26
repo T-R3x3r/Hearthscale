@@ -1,17 +1,19 @@
 /**
  * The root set a surface's own reads of a repository resolve against:
- * every folder the person granted any app, every app's workspace, every
- * root a session of the window's app reaches, and the paths a person
+ * every folder and file the person granted any app, every app's
+ * workspace, every root a session of the window's app reaches with the
+ * folders and files attached to those sessions, and the paths a person
  * approved through a card since the daemon started. A read outside it
  * raises a `root` card outside any session, so the retry succeeds once
  * the card is answered. A path in the deny-read set is refused in words,
  * with no card.
  */
-import { dirname, join } from 'node:path';
-import type { AskOption, PrincipalRef } from '@hearthscale/contract';
+import { dirname } from 'node:path';
+import type { AskOption, PrincipalRef, SessionRoot } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { GrantStore } from '../authority/grants.ts';
-import type { Roots } from '../session/roots.ts';
+import { rootHolds, type Roots } from '../session/roots.ts';
+import type { SessionStore } from '../session/store/store.ts';
 import { isInside, isInsideAny } from '../tools/paths.ts';
 import type { Asks } from './asks.ts';
 
@@ -19,6 +21,7 @@ export interface ReachOptions {
   grants: GrantStore;
   asks: Asks;
   roots: Roots;
+  store: SessionStore;
   catalogue: AppCatalogue;
   denyRead: string[];
   /** `<data>/workspace`, whose folders every surface reads. */
@@ -41,11 +44,15 @@ export class Reach {
       .some((g) => (g.right === 'fs.read' || g.right === 'fs.write') && isInside(path, g.subject));
   }
 
-  /** The roots every session of the app reaches. */
-  private rootsOf(app: string): string[] {
+  /** The roots the app's sessions reach, with what is attached to them. */
+  private rootsOf(app: string): SessionRoot[] {
     const agent = this.options.catalogue.agentOf(app, 'agent');
     if (typeof agent === 'string') return [];
-    return this.options.roots.rootsFor(app, agent.agent, []).map((r) => r.path);
+    const { store } = this.options;
+    const attached = [...store.list({ app }), ...store.list({ app, archived: true })].flatMap(
+      (s) => s.roots,
+    );
+    return this.options.roots.rootsFor(app, agent.agent, attached);
   }
 
   /** Checks a read and raises the card behind a refusal of a path outside
@@ -57,7 +64,7 @@ export class Reach {
       this.approved.has(path) ||
       isInside(path, this.options.workspaceDir) ||
       this.granted(path) ||
-      isInsideAny(path, this.rootsOf(app))
+      this.rootsOf(app).some((root) => rootHolds(root, path))
     ) {
       return 'ok';
     }
@@ -93,10 +100,6 @@ export class Reach {
   /** A path a surface's own dialog produced, remembered as approved. */
   approve(path: string): void {
     this.approved.add(path);
-  }
-
-  workspaceOf(app: string): string {
-    return join(this.options.workspaceDir, app);
   }
 }
 

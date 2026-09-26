@@ -149,6 +149,9 @@ export type AskKind =
 export interface AskOption {
   id: string;
   label: string;
+  /** The option is a pick: the person chooses a folder or a file, and the
+   *  answer carries its path. */
+  pick?: 'folder' | 'file';
   grant?: {
     principal: PrincipalRef;
     right: Right;
@@ -223,6 +226,8 @@ export interface Ask {
 export interface AskAnswer {
   allow: boolean;
   option?: string;
+  /** What the person picked for a pick option. */
+  path?: string;
 }
 
 /** What the fence proved, once per boot: a fenced run tried to read the
@@ -466,6 +471,9 @@ export interface ConnectorTool {
 export interface ConnectorBinding {
   app: string;
   connector: string;
+  /** Switched off for the app: it gets none of the connector's tools, and
+   *  the attachment and its grant stay. */
+  disabled?: true;
 }
 
 /** One connector as `GET /connectors` lists it. */
@@ -900,7 +908,7 @@ export interface SessionRoot {
   handle: string;
   path: string;
   mode: 'read' | 'read-write';
-  kind: 'home' | 'workspace' | 'project' | 'memory' | 'skill' | 'folder';
+  kind: 'home' | 'workspace' | 'project' | 'memory' | 'skill' | 'folder' | 'file';
 }
 
 export type StopReason =
@@ -970,7 +978,24 @@ export interface Session {
 /** A part of a user message. */
 export type UserPart =
   | { kind: 'text'; text: string }
-  | { kind: 'asset'; asset: string; name: string; mediaType: string };
+  | { kind: 'asset'; asset: string; name: string; mediaType: string }
+  /** A file or a folder the person named, by a root the session reaches and
+   *  the path inside it; a one-file root names the file by its base name. */
+  | { kind: 'file'; root: string; path: string }
+  /** A skill the person named for the turn. */
+  | { kind: 'skill'; name: string };
+
+/** Where the composer's menus look: a session, or before a conversation's
+ *  first message, the app and the project it will be created in. */
+export type ComposerTarget = { session: string } | { app: string; project?: string };
+
+/** What `/fs/find` answers: paths inside one root of the target, by its
+ *  handle, best match first. */
+export interface FoundFiles {
+  root: string;
+  entries: { path: string; dir: boolean }[];
+  truncated: boolean;
+}
 
 /** A part of an agent message. */
 export type AgentPart = { kind: 'text'; text: string } | { kind: 'reasoning'; text: string };

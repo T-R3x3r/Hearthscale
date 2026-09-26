@@ -4,8 +4,9 @@
  * every line, every `seq`, every parent and every call's result, rebuilds
  * `index.db` from the logs, and reports asset rows without bytes, bytes
  * without rows, references to sessions that no longer exist, and folders
- * attached to sessions that are gone from disk. The asset registry is
- * never rebuilt: a missing row or missing bytes is reported, not swept.
+ * and files attached to sessions that are gone from disk. The asset
+ * registry is never rebuilt: a missing row or missing bytes is reported,
+ * not swept.
  */
 import { existsSync } from 'node:fs';
 import { readdir, readFile, rm, stat, truncate } from 'node:fs/promises';
@@ -102,7 +103,10 @@ export async function fsck(dataRoot: string): Promise<void> {
         }
         if (entry.type === 'session.roots') {
           for (const root of entry.attached) {
-            if (!existsSync(root.path)) flag(`${id}: the attached folder ${root.path} is gone`);
+            if (!existsSync(root.path)) {
+              const what = root.kind === 'file' ? 'file' : 'folder';
+              flag(`${id}: the attached ${what} ${root.path} is gone`);
+            }
           }
         }
       }

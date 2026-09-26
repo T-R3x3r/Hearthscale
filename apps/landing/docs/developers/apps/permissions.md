@@ -38,7 +38,7 @@ if (mount === null) return;
 const listing = await ctx.fs.list({ root: mount.handle, path: '' });
 ```
 
-This needs `roots` in `uses`. The person sees a card asking for a folder and picks one; the pick becomes a grant, the grant a mount, and the host restarts with the mount. Handle `null` as a refusal: the person said no, closed the card, or no window was open to ask. Do not substitute another folder.
+This needs `roots` in `uses`. The person sees a card asking for a folder and picks one; the pick becomes a grant, the grant a mount, and the host restarts with the mount. The mount is read-write when you ask from inside a tool body declared `mutating`, and read-only otherwise. Handle `null` as a refusal: the person said no, closed the card, or no window was open to ask. Do not substitute another folder.
 
 ## Asks while the app runs
 

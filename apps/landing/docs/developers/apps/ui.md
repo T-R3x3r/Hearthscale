@@ -61,7 +61,11 @@ export default function activate(client) {
 }
 ```
 
-`client.chat(element, options)` fills the element with the chat and answers `{ open(session), dispose() }`: open a conversation by id, or `null` for the opening screen. The chat runs this app's conversations, on its agent, with its views rendered inline; the approval cards stay the shell's, drawn above the realm. `client.composer.draft(listener)` hears text a hosted view drafts into the composer.
+`client.chat(element, options)` fills the element with the chat and answers `{ open(session), dispose() }`: open a conversation by id, or `null` for the opening screen. The chat runs this app's conversations, on its agent, with its views rendered inline. The approval cards stay the shell's: the shell docks them on the chat's composer, in its own look, and your page cannot press them. The level control in the chat's composer opens the shell's level menu; your page cannot change the level. `client.composer.draft(listener)` hears text a hosted view drafts into the composer.
+
+The chat's draft, the files waiting to be sent and where the person was reading are kept by the shell for each conversation, not in your page's storage, so they come back when the page loads again.
+
+A page that draws a composer of its own tells the shell where it is with `client.asks.anchor(element)`. The cards of your app's conversation on screen then dock on that element the same way, and a press in the first half second after a card appears or moves is ignored. The call answers a function that stops following the element. Without an anchor, a card floats over the window. The standard chat anchors its composer by itself.
 
 The chat and the sidebar show the same conversation. A conversation the person picks in the sidebar opens in every chat your page has mounted, and the conversation your chat opens, by `open` or by its first message, is selected in the sidebar and named in the window's header. `onSession` hears each change either way. A conversation of another app is never selected from your page.
 

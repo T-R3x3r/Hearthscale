@@ -3,7 +3,7 @@
  * a file's name, and a file of a conversation saved where the person picks
  * or opened in the system's own app.
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron';
 import { openingExtension } from '../shared/file-types.ts';
@@ -32,6 +32,17 @@ export function registerFiles(win: BrowserWindow, daemon: Daemon): void {
     const answer = icon && !icon.isEmpty() ? icon.toDataURL() : null;
     icons.set(kind, answer);
     return answer;
+  });
+
+  // What the shelf shows of a file the person chose: its size, and
+  // whether it is a folder. The shell and the bridges of the guests it
+  // embeds ask.
+  ipcMain.handle('hs:file-stat', async (event, path: unknown) => {
+    const inWindow =
+      event.sender === win.webContents || event.sender.hostWebContents === win.webContents;
+    if (!inWindow || typeof path !== 'string') return null;
+    const found = await stat(path).catch(() => null);
+    return found ? { size: found.size, dir: found.isDirectory() } : null;
   });
 
   // The save dialog is the person's consent; the bytes come from the

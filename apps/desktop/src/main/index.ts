@@ -351,8 +351,6 @@ async function start(): Promise<void> {
   // an empty string on success, an error message otherwise.
   ipcMain.handle('hs:open-path', (_event, path: string) => shell.openPath(path));
 
-  // A page is handed to the machine's own browser. Only the web schemes
-  // travel, so a page cannot aim the shell at a file or a protocol handler.
   // A folder the person picks for a grant or a session root: the picker
   // is the consent, so the path goes straight to the platform.
   ipcMain.handle('hs:pick-folder', async (event) => {
@@ -360,8 +358,14 @@ async function start(): Promise<void> {
     const picked = await dialog.showOpenDialog(owner ?? win, { properties: ['openDirectory'] });
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
-  // Files the person picks to attach: the paths go to the daemon
-  // supervisor, which reads and uploads them on the window's attachment.
+  // One file the person picks for a request that asks for a file, by the
+  // same consent.
+  ipcMain.handle('hs:pick-file', async (event) => {
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    const picked = await dialog.showOpenDialog(owner ?? win, { properties: ['openFile'] });
+    return picked.canceled ? null : (picked.filePaths[0] ?? null);
+  });
+  // Files the person picks to attach to a conversation.
   ipcMain.handle('hs:pick-files', async (event) => {
     const owner = BrowserWindow.fromWebContents(event.sender);
     const picked = await dialog.showOpenDialog(owner ?? win, {
@@ -498,6 +502,8 @@ async function start(): Promise<void> {
     return { result, ...headlessInfo(hidden) };
   });
   ipcMain.handle('hs:hb:close', (_event, sessionId: string) => destroyHeadless(String(sessionId)));
+  // A page is handed to the machine's own browser. Only the web schemes
+  // travel, so a page cannot aim the shell at a file or a protocol handler.
   ipcMain.handle('hs:open-external', (_event, url: string) => {
     if (!/^https?:\/\//i.test(url)) return;
     return shell.openExternal(url);

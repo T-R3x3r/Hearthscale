@@ -385,14 +385,15 @@ export function ProjectGlyph({
 }
 
 /** The mark in front of a session row: an empty ring at rest, a turning
- *  arc while a turn runs, a filled dot when a turn finished unseen. The
- *  three layers cross-fade, so a state change never pops. @category Icons */
+ *  arc while a turn runs, a filled dot when a turn finished unseen, a
+ *  dot in the warning colour while a request waits for the person. The
+ *  layers cross-fade, so a state change never pops. @category Icons */
 export function SessionStatusGlyph({
   state,
   size = 14,
   style,
   className,
-}: GlyphProps & { state: 'rest' | 'working' | 'unread' }) {
+}: GlyphProps & { state: 'rest' | 'working' | 'unread' | 'waiting' }) {
   const fade = (on: boolean) => ({ opacity: on ? 1 : 0, transition: 'opacity var(--dur)' });
   return (
     <svg
@@ -409,7 +410,7 @@ export function SessionStatusGlyph({
         fill="none"
         stroke="var(--capt)"
         strokeWidth={1.1}
-        style={fade(state !== 'unread')}
+        style={fade(state === 'rest' || state === 'working')}
       />
       <circle
         className="hs-spin"
@@ -424,6 +425,7 @@ export function SessionStatusGlyph({
         style={fade(state === 'working')}
       />
       <circle cx={7} cy={7} r={2.6} fill="var(--text)" style={fade(state === 'unread')} />
+      <circle cx={7} cy={7} r={2.6} fill="var(--warn)" style={fade(state === 'waiting')} />
     </svg>
   );
 }
@@ -489,3 +491,21 @@ export function WinCloseGlyph() {
     </svg>
   );
 }
+/** Stop the running turn. @category Icons */
+export const StopGlyph = remix('stop', 'stop-fill');
+/** A request that waits for the person: a checked shield. @category Icons */
+export const AskGlyph = remix('ask', 'shield-check-line');
+/** Files dropped on the chat. @category Icons */
+export const AttachGlyph = remix('attach', 'attachment-2');
+/** A skill the agent can use. @category Icons */
+export const SkillGlyph = remix('skill', 'sparkling-line');
+/** A comment on a changed line. @category Icons */
+export const CommentGlyph = remix('comment', 'chat-quote-line');
+/** Lines taken from a terminal. @category Icons */
+export const TerminalLinesGlyph = remix('terminal-lines', 'terminal-box-line');
+/** A command of the composer. @category Icons */
+export const CommandGlyph = remix('command', 'slash-commands-2');
+/** Attach a file. @category Icons */
+export const FileAddGlyph = remix('file-add', 'file-add-line');
+/** Attach a folder. @category Icons */
+export const FolderAddGlyph = remix('folder-add', 'folder-add-line');

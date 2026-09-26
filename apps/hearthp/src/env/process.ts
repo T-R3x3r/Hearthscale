@@ -20,6 +20,7 @@ import { createInterface } from 'node:readline';
 import type { ChannelMessage, Enforcement } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import type { Fence } from './fence.ts';
+import { Deadline } from './deadline.ts';
 import type {
   Environment,
   EnvironmentProvider,
@@ -53,7 +54,7 @@ function channelOver(
   let nextId = 1;
   const pending = new Map<
     number,
-    { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }
+    { resolve: (v: unknown) => void; reject: (e: Error) => void; deadline: Deadline }
   >();
   let handler: (method: string, params: unknown, call?: string) => Promise<unknown> = async () => {
     throw new Error('capability.denied: the host has no handler yet');
@@ -63,7 +64,7 @@ function channelOver(
   };
   const fail = (reason: string) => {
     for (const [, waiter] of pending) {
-      clearTimeout(waiter.timer);
+      waiter.deadline.stop();
       waiter.reject(new Error(reason));
     }
     pending.clear();
@@ -80,7 +81,7 @@ function channelOver(
       const waiter = pending.get(message.id);
       if (!waiter) return;
       pending.delete(message.id);
-      clearTimeout(waiter.timer);
+      waiter.deadline.stop();
       if (message.ok) waiter.resolve(message.value);
       else waiter.reject(new Error(message.error));
       return;
@@ -103,14 +104,15 @@ function channelOver(
   });
   socket.on('error', () => {});
   return {
-    request: <T>(method: string, params: unknown, timeoutMs: number) =>
+    request: <T>(method: string, params: unknown, limit: number | Deadline) =>
       new Promise<T>((resolve, reject) => {
         const id = nextId++;
-        const timer = setTimeout(() => {
+        const deadline = typeof limit === 'number' ? new Deadline(limit) : limit;
+        deadline.start(() => {
           pending.delete(id);
-          reject(new Error(`${method} timed out after ${timeoutMs} ms`));
-        }, timeoutMs);
-        pending.set(id, { resolve: (v) => resolve(v as T), reject, timer });
+          reject(new Error(`${method} timed out after ${deadline.ms} ms`));
+        });
+        pending.set(id, { resolve: (v) => resolve(v as T), reject, deadline });
         send({ hs: 'req', id, method, params });
       }),
     event: (name, data) => send({ hs: 'event', name, data }),

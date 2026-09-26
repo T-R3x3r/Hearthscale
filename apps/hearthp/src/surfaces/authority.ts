@@ -65,13 +65,23 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
   app.get('/asks', (c) => c.json(asks.list()));
 
   app.post('/asks/:id', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { allow?: unknown; option?: unknown };
+    const body = (await c.req.json().catch(() => ({}))) as {
+      allow?: unknown;
+      option?: unknown;
+      path?: unknown;
+    };
     if (typeof body.allow !== 'boolean') throw new Refusal('invalid', 'allow is a boolean');
     if (body.option !== undefined && typeof body.option !== 'string')
       throw new Refusal('invalid', 'option is a string');
+    if (body.path !== undefined && typeof body.path !== 'string')
+      throw new Refusal('invalid', 'path is a string');
     const answered = await asks.answer(
       c.req.param('id'),
-      { allow: body.allow, ...(typeof body.option === 'string' && { option: body.option }) },
+      {
+        allow: body.allow,
+        ...(typeof body.option === 'string' && { option: body.option }),
+        ...(typeof body.path === 'string' && { path: body.path }),
+      },
       c.get('caller').principal,
     );
     if (!answered) throw new Refusal('not-found', 'no open ask with this id and option');
@@ -105,11 +115,7 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
           : `${principalWords(principal)} ${right} ${body.subject}`,
       createdAt: new Date().toISOString(),
     };
-    if (await grants.add(grant)) {
-      await authority.append(c.get('caller').principal, { type: 'grant.added', grant });
-      bus.emit({ type: 'grant.changed' });
-      await asks.coverBy(grant);
-    }
+    await asks.mint(grant, c.get('caller').principal);
     return c.json(grant, 201);
   });
 

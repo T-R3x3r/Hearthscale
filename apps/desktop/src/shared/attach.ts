@@ -1,0 +1,144 @@
+/**
+ * How a file becomes part of a conversation, by one rule for every way in
+ * (the picker, a drop, a paste): a picture or a sound is uploaded as an
+ * asset, because a model sees a picture only as pixels and a transcription
+ * takes an asset; any other file goes as a path to the real file, granted
+ * to the conversation when it lies outside its folders. A file that is
+ * neither and has no path on this computer is refused in words. Before the
+ * conversation exists, what was chosen is held, and the first send
+ * attaches it. The window and a realm's bridge share the rule; each
+ * supplies the calls.
+ */
+import type { Asset, UserPart } from '@hearthscale/contract';
+import type { AttachedPart, ShelfItem } from '@hearthscale/ui';
+import { mediaTypeOf } from './file-types.ts';
+
+export interface AttachHost {
+  /** A file by its path, as the part a message names it by. */
+  attachFile(session: string, path: string): Promise<Extract<UserPart, { kind: 'file' }>>;
+  /** A picture or a sound on disk, read and uploaded by the main process. */
+  uploadFile(session: string, path: string): Promise<{ status: number; body: unknown }>;
+  /** A picture or a sound with no path, uploaded from its bytes. */
+  uploadBytes(session: string, file: File): Promise<Asset>;
+  stat(path: string): Promise<{ size: number; dir: boolean } | null>;
+  pathOf(file: File): string | null;
+  pickFiles(): Promise<string[]>;
+  /** Whether a file chosen by its path is still held after a restart, by
+   *  the path it is kept under. */
+  lasting: boolean;
+}
+
+export interface Attacher {
+  pickFiles(session: string | null): Promise<ShelfItem[]>;
+  takeFiles(
+    session: string | null,
+    files: File[],
+  ): Promise<{ items: ShelfItem[]; refused: string[] }>;
+  takePaths(
+    session: string | null,
+    paths: string[],
+  ): Promise<{ items: ShelfItem[]; refused: string[] }>;
+  attachHeld(session: string, ref: string): Promise<AttachedPart>;
+}
+
+const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+const uploads = (mediaType: string) =>
+  mediaType.startsWith('image/') || mediaType.startsWith('audio/');
+
+function sorted(results: (ShelfItem | string)[]): { items: ShelfItem[]; refused: string[] } {
+  return {
+    items: results.filter((r): r is ShelfItem => typeof r !== 'string'),
+    refused: results.filter((r): r is string => typeof r === 'string'),
+  };
+}
+
+export function attacher(host: AttachHost): Attacher {
+  /** What was chosen before the conversation existed, by its reference. */
+  const held = new Map<string, { path: string } | { file: File }>();
+
+  const assetPart = (asset: Asset, name: string): AttachedPart => ({
+    kind: 'asset',
+    asset: asset.id,
+    name,
+    mediaType: asset.mediaType,
+  });
+
+  const attachPath = async (session: string, path: string): Promise<AttachedPart> => {
+    const name = baseName(path);
+    if (!uploads(mediaTypeOf(name))) return host.attachFile(session, path);
+    const answer = await host.uploadFile(session, path);
+    if (answer.status >= 300) {
+      const body = answer.body as { message?: string } | null;
+      throw new Error(body?.message ?? `${name} could not be uploaded`);
+    }
+    return assetPart(answer.body as Asset, name);
+  };
+
+  const attachBytes = async (session: string, file: File): Promise<AttachedPart> =>
+    assetPart(await host.uploadBytes(session, file), file.name);
+
+  const fromPath = async (session: string | null, path: string): Promise<ShelfItem | string> => {
+    const name = baseName(path);
+    const stat = await host.stat(path);
+    if (!stat) return `${name} is no longer there.`;
+    if (stat.dir) return `${name} is a folder: attach a folder with +.`;
+    if (session) {
+      return { kind: 'part', part: await attachPath(session, path), name, size: stat.size };
+    }
+    const ref = host.lasting ? path : crypto.randomUUID();
+    held.set(ref, { path });
+    return {
+      kind: 'held',
+      ref,
+      name,
+      mediaType: mediaTypeOf(name),
+      size: stat.size,
+      lasting: host.lasting,
+    };
+  };
+
+  const takePaths = async (session: string | null, paths: string[]) =>
+    sorted(await Promise.all(paths.map((p) => fromPath(session, p))));
+
+  return {
+    takePaths,
+    pickFiles: async (session) => (await takePaths(session, await host.pickFiles())).items,
+    takeFiles: async (session, files) =>
+      sorted(
+        await Promise.all(
+          files.map(async (file): Promise<ShelfItem | string> => {
+            const path = host.pathOf(file);
+            if (path) return fromPath(session, path);
+            if (!uploads(file.type)) {
+              return `${file.name} has no place on this computer, so it cannot be attached.`;
+            }
+            if (session) {
+              return {
+                kind: 'part',
+                part: await attachBytes(session, file),
+                name: file.name,
+                size: file.size,
+              };
+            }
+            const ref = crypto.randomUUID();
+            held.set(ref, { file });
+            return {
+              kind: 'held',
+              ref,
+              name: file.name,
+              mediaType: file.type,
+              size: file.size,
+              ...(file.type.startsWith('image/') && { picture: URL.createObjectURL(file) }),
+              lasting: false,
+            };
+          }),
+        ),
+      ),
+    attachHeld: async (session, ref) => {
+      const entry = held.get(ref) ?? (host.lasting ? { path: ref } : null);
+      if (!entry) throw new Error('a file chosen before the page loaded again is no longer held');
+      held.delete(ref);
+      return 'file' in entry ? attachBytes(session, entry.file) : attachPath(session, entry.path);
+    },
+  };
+}

@@ -1,8 +1,9 @@
 /**
  * The panel's file browser: a listing, the head of one file, and the
- * search behind a session's workspace. The panel reads with the person's
- * own authority, so no read raises a card; a path in the deny-read set is
- * refused in words, unless the window's app is at Bypass all permissions.
+ * search behind the composer's mention menu. The panel reads with the
+ * person's own authority, so no read raises a card; a path in the
+ * deny-read set is refused in words, unless the window's app is at Bypass
+ * all permissions.
  */
 import { execFile } from 'node:child_process';
 import { open, readdir } from 'node:fs/promises';
@@ -10,13 +11,17 @@ import { homedir } from 'node:os';
 import { parse, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { Hono } from 'hono';
-import type { FsListing, FsRead } from '@hearthscale/contract';
+import type { FoundFiles, FsListing, FsRead } from '@hearthscale/contract';
+import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { LevelStore } from '../authority/levels.ts';
 import { Refusal, scoped, type Variables } from '../authority/principals.ts';
-import { DENY_READ_WORDS, type Reach } from '../consent/reach.ts';
+import { DENY_READ_WORDS } from '../consent/reach.ts';
+import type { ProjectStore } from '../projects/projects.ts';
+import { projectRoot, type Roots } from '../session/roots.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import { isInsideAny } from '../tools/paths.ts';
 import { rankMatches, walkRoot } from '../tools/walk.ts';
+import { targetOf } from './target.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -24,10 +29,12 @@ const execFileAsync = promisify(execFile);
 const HEAD_BYTES = 256 * 1024;
 
 export interface FileRoutesOptions {
-  reach: Reach;
   levels: LevelStore;
   denyRead: string[];
   store: SessionStore;
+  apps: AppCatalogue;
+  projects: ProjectStore;
+  roots: Roots;
 }
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
@@ -50,8 +57,35 @@ async function hiddenIn(dir: string): Promise<Set<string>> {
 }
 
 export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variables }> {
-  const { reach, levels, denyRead, store } = options;
+  const { levels, denyRead } = options;
   const app = new Hono<{ Variables: Variables }>();
+
+  // The search behind the composer's mention menu: paths relative to the
+  // target's primary root, its project's folder or else its workspace,
+  // answered with that root's handle, so a client never learns an
+  // absolute path it did not already hold.
+  app.get('/find', scoped('surface', 'realm'), async (c) => {
+    const target = targetOf(
+      { session: c.req.query('session'), app: c.req.query('app'), project: c.req.query('project') },
+      c.get('caller'),
+      options,
+    );
+    const root = target.project
+      ? projectRoot(target.project.folder)
+      : options.roots.rootsFor(target.app, target.agent, []).find((r) => r.kind === 'workspace');
+    if (!root) throw new Refusal('refused', 'this agent has no workspace and no project to search');
+    const limit = Number(c.req.query('limit') ?? 50);
+    if (!Number.isInteger(limit) || limit < 1)
+      throw new Refusal('invalid', 'limit is a positive integer');
+    const { entries, truncated } = await walkRoot(root.path, denyRead);
+    const found: FoundFiles = {
+      root: root.handle,
+      entries: rankMatches(entries, c.req.query('q') ?? '', root.path, limit),
+      truncated,
+    };
+    return c.json(found);
+  });
+
   app.use('*', scoped('surface'));
 
   app.get('/list', async (c) => {
@@ -84,25 +118,6 @@ export function fileRoutes(options: FileRoutesOptions): Hono<{ Variables: Variab
         .sort(byName),
     };
     return c.json(listing);
-  });
-
-  // The search behind the composer's mention menu: workspace-relative
-  // answers for one session, so a client never learns an absolute path
-  // it did not already hold.
-  app.get('/find', async (c) => {
-    const sessionId = c.req.query('session');
-    if (!sessionId) throw new Refusal('invalid', 'session is required');
-    const summary = store.summary(sessionId);
-    if (!summary) throw new Refusal('not-found', 'no such session');
-    const workspace = reach.workspaceOf(summary.app);
-    const limit = Number(c.req.query('limit') ?? 50);
-    if (!Number.isInteger(limit) || limit < 1)
-      throw new Refusal('invalid', 'limit is a positive integer');
-    const { entries, truncated } = await walkRoot(workspace, denyRead);
-    return c.json({
-      entries: rankMatches(entries, c.req.query('q') ?? '', workspace, limit),
-      truncated,
-    });
   });
 
   app.get('/read', async (c) => {

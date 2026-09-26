@@ -9,7 +9,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, webFrame } from 'electron';
 import type { DaemonState, StreamOpened } from '../main/daemon.ts';
 import type { ServerAppStatus } from '../main/server-app.ts';
 import type { UpdateState } from '../main/updates.ts';
@@ -138,6 +138,11 @@ contextBridge.exposeInMainWorld('hearthscale', {
    *  picks or opened in the system's own app. */
   files: {
     icon: (name: string): Promise<string | null> => ipcRenderer.invoke('hs:file-icon', name),
+    stat: (path: string): Promise<{ size: number; dir: boolean } | null> =>
+      ipcRenderer.invoke('hs:file-stat', path),
+    /** A dropped or pasted file's path on this computer; empty for one that
+     *  came as bytes alone. */
+    pathOf: (file: File): string | null => webUtils.getPathForFile(file) || null,
     save: (asset: string, name: string): Promise<boolean> =>
       ipcRenderer.invoke('hs:asset:save', asset, name),
     open: (asset: string, name: string): Promise<boolean> =>
@@ -184,6 +189,8 @@ contextBridge.exposeInMainWorld('hearthscale', {
   },
   /** The OS folder picker; null when the person cancelled. */
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
+  /** The OS file picker for one file; null when the person cancelled. */
+  pickFile: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-file'),
   /** The OS file picker; empty when the person cancelled. */
   pickFiles: (): Promise<string[]> => ipcRenderer.invoke('hs:pick-files'),
   /** Starts the loopback listener a connector sign-in's browser page

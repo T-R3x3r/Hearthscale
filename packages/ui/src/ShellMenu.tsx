@@ -38,7 +38,10 @@ export function anchorFrom(key: string, e: ReactMouseEvent<HTMLElement>): MenuAn
   };
 }
 
-/** The heavy-frost popup surface a context menu or picker sits on. @category Overlays */
+/** The heavy-frost popup surface a context menu or picker sits on. It is
+ *  drawn into the popup root, so no scroll container clips it and no glass
+ *  surface it opens from keeps it from frosting what lies behind.
+ *  @category Overlays */
 export function MenuSurface({
   anchor,
   align = 'auto',
@@ -165,7 +168,7 @@ export function MenuSurface({
     floating.addEventListener('wheel', wheel, { passive: false });
     return () => floating.removeEventListener('wheel', wheel);
   }, []);
-  return (
+  return createPortal(
     <div
       ref={menu}
       className="hs-menu-position"
@@ -214,7 +217,8 @@ export function MenuSurface({
       >
         {children}
       </div>
-    </div>
+    </div>,
+    popupRoot(anchor.element),
   );
 }
 
@@ -311,18 +315,16 @@ export function MSub({
           </svg>
         }
       />
-      {anchor &&
-        createPortal(
-          <MenuSurface
-            anchor={anchor}
-            dir="right"
-            minWidth={minWidth}
-            onDismiss={() => setAnchor(null)}
-          >
-            {children}
-          </MenuSurface>,
-          popupRoot(anchor.element),
-        )}
+      {anchor && (
+        <MenuSurface
+          anchor={anchor}
+          dir="right"
+          minWidth={minWidth}
+          onDismiss={() => setAnchor(null)}
+        >
+          {children}
+        </MenuSurface>
+      )}
     </div>
   );
 }

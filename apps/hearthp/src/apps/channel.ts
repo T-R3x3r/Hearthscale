@@ -8,10 +8,11 @@
  * violation card at Supervised and is refused at Auto and Full access.
  */
 import { readFile, readdir, stat } from 'node:fs/promises';
-import { isAbsolute, resolve } from 'node:path';
-import { join } from 'node:path';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 import {
   MODEL_KINDS,
+  type AskFacts,
+  type AskKind,
   type AskOption,
   type ChannelEvent,
   type ChannelToCore,
@@ -44,7 +45,7 @@ import {
   restoreLineEndings,
   stripBom,
 } from '../tools/edit-match.ts';
-import { isInside } from '../tools/paths.ts';
+import { inOneFile, isInside, isOneFile, samePath } from '../tools/paths.ts';
 import { atomicWrite } from '../tools/write.ts';
 import type { AppCatalogue } from './catalogue.ts';
 import { HostSupervisor, type Running, type RunningCall } from './hosts.ts';
@@ -135,12 +136,19 @@ export function channelHandlers(deps: ChannelDeps) {
         .map((g) => g.subject),
     ];
 
-    /** The absolute path a mount handle and a path name, confined. */
+    /** The absolute path a mount handle and a path name, confined. A
+     *  mount of one file holds that file, named by its base name, "." or
+     *  "". */
     const inMount = (at: MountPath, write: boolean): string => {
       const mount = running.spec.mounts.find((m) => m.handle === at.root);
       if (!mount) throw new Error(`"${at.root}" is not a mount of this app`);
       if (write && mount.mode !== 'read-write') throw new Error(`"${at.root}" is read-only`);
       if (isAbsolute(at.path)) throw new Error('a path inside a mount is relative');
+      if (isOneFile(mount.path)) {
+        const file = inOneFile(mount.path, at.path);
+        if (!file) throw new Error(`"${at.root}" is the one file ${basename(mount.path)}`);
+        return file;
+      }
       const target = resolve(mount.path, at.path || '.');
       if (!isInside(target, mount.path)) throw new Error(`"${at.path}" leaves the mount`);
       return target;
@@ -191,6 +199,31 @@ export function channelHandlers(deps: ChannelDeps) {
       return target;
     };
 
+    /** Asks inside the call that raised the request, so the card docks on
+     *  its conversation and the call waits on it; outside any call, as an
+     *  ask of no conversation. The call's time stands still meanwhile. */
+    const askFor = (
+      call: RunningCall | null,
+      input: { kind: AskKind; facts: AskFacts; options: AskOption[] },
+    ) => {
+      const session = call?.context.session;
+      const asked =
+        session && call.context.turn && call.context.call
+          ? deps.asks.ask({
+              ...input,
+              session,
+              authoritySession: call.context.authoritySession ?? session,
+              turn: call.context.turn,
+              callId: call.context.call,
+              principal,
+              chain: [principal],
+              origin: 'app',
+              signal: new AbortController().signal,
+            })
+          : deps.asks.askOutside({ ...input, principal, chain: [principal] });
+      return call ? call.deadline.hold(asked) : asked;
+    };
+
     /** A fenced run tripped over paths or hosts, at the level of the app
      *  the call started in, or this app's outside a call: Supervised asks,
      *  the other levels refuse with the reason and never widen the fence. */
@@ -203,30 +236,11 @@ export function channelHandlers(deps: ChannelDeps) {
       const level = deps.levels.levelFor(started?.kind === 'app' ? started.id : app);
       if (level !== 'manual') return fenceRefusal(facts, level);
       const options: AskOption[] = [{ id: 'yes', label: 'Allow' }];
-      const askFacts = { tool: 'exec', command, ...facts };
-      const session = call?.context.session;
-      const resolution =
-        session && call?.context.turn && call.context.call
-          ? await deps.asks.ask({
-              session,
-              authoritySession: call.context.authoritySession ?? session,
-              turn: call.context.turn,
-              callId: call.context.call,
-              kind: 'sandbox.violation',
-              principal,
-              chain: [principal],
-              facts: askFacts,
-              options,
-              origin: 'app',
-              signal: new AbortController().signal,
-            })
-          : await deps.asks.askOutside({
-              kind: 'sandbox.violation',
-              principal,
-              chain: [principal],
-              facts: askFacts,
-              options,
-            });
+      const resolution = await askFor(call, {
+        kind: 'sandbox.violation',
+        facts: { tool: 'exec', command, ...facts },
+        options,
+      });
       return resolution.allow ? null : 'refused: the person did not allow this program';
     };
 
@@ -247,23 +261,38 @@ export function channelHandlers(deps: ChannelDeps) {
         return deps.hosts.mountsOf(app);
       },
 
-      // The card offers the pick; a folder the person picks becomes a
-      // grant, and the grant becomes a mount at the restart that follows.
-      'roots.request': async (p) => {
+      // The card offers the pick; what the person picks becomes a grant,
+      // and the grant becomes a mount at the restart that follows. A
+      // request from inside a tool body declared mutating asks to write
+      // what is picked; any other asks to read it.
+      'roots.request': async (p, call) => {
         needs('roots');
-        const before = new Set(deps.hosts.mountsOf(app).map((m) => m.handle));
-        const resolution = await deps.asks.askOutside({
+        const shape = p.shape === 'file' ? 'file' : 'folder';
+        const resolution = await askFor(call, {
           kind: 'root',
-          principal,
-          chain: [principal],
-          facts: {
-            purpose: str(p.purpose, 'purpose'),
-            shape: p.shape === 'file' ? 'file' : 'folder',
-          },
-          options: [{ id: 'pick', label: 'Choose a folder' }],
+          facts: { purpose: str(p.purpose, 'purpose'), shape },
+          options: [
+            {
+              id: 'pick',
+              label: shape === 'file' ? 'Choose a file' : 'Choose a folder',
+              pick: shape,
+            },
+          ],
         });
-        if (!resolution.allow) return null;
-        return deps.hosts.mountsOf(app).find((m) => !before.has(m.handle)) ?? null;
+        const path = resolution.path;
+        if (!resolution.allow || !path) return null;
+        const right = call?.flags.mutating ? 'fs.write' : 'fs.read';
+        await deps.asks.mint(
+          {
+            principal,
+            right,
+            subject: path,
+            label: `${manifest.name} may ${right === 'fs.write' ? 'read and write' : 'read'} ${path}`,
+            createdAt: new Date().toISOString(),
+          },
+          resolution.answeredBy ?? principal,
+        );
+        return deps.hosts.mountsOf(app).find((m) => samePath(m.path, path)) ?? null;
       },
 
       'fs.read': async (p) => {

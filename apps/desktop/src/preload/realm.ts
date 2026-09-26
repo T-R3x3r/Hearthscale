@@ -4,18 +4,21 @@
  * process, which holds the realm token and attributes every call by this
  * guest's `webContents`; the shell's picker, navigation and panels. The
  * shell that draws the guest sends the slot to draw, the appearance to
- * wear and what hosted views ask of the chat, and hears the page's
- * session and the boxes its chat keeps for views. The page's own module
- * gets the client the realm document builds from this.
+ * wear, the app's level and what hosted views ask of the chat, and hears
+ * the page's session, the boxes its chat keeps for views, where its
+ * composer is and its chat's records. The page's own module gets the
+ * client the realm document builds from this.
  */
-import { contextBridge, ipcRenderer, webFrame } from 'electron';
+import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron';
 import type {
   CompletionDelta,
   CompletionRequest,
+  ComposerTarget,
   Job,
   JobInput,
   JobKind,
   Mount,
+  PermissionLevel,
   PlatformEvent,
   RealmSlot,
   SessionEvent,
@@ -24,6 +27,7 @@ import type {
 import type { ViewPlacement, ViewTarget } from '@hearthscale/ui';
 import { ClientError, connect, type ErrorCode, type Transport } from '@hearthscale/client';
 import type { StreamOpened } from '../main/daemon.ts';
+import { attacher } from '../shared/attach.ts';
 import { wearAppearance } from './appearance.ts';
 
 /** One frame of a streamed answer relayed from the main process. */
@@ -143,6 +147,9 @@ const mediaTypeOf = async (id: string): Promise<string> => {
 
 const textParts = (text: string): UserPart[] => [{ kind: 'text', text }];
 
+/** How many files and folders `@` lists. */
+const FIND_LIMIT = 50;
+
 // ---- What the shell hands the chat this page mounts -----------------------
 
 /** Text a hosted view drafted, for the composer. */
@@ -190,6 +197,88 @@ const viewHost = {
   },
 };
 
+/** A rectangle in the page's own pixels. */
+interface PageRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A rectangle with the zoom it was measured at, for the shell. */
+const measured = (at: PageRect) => ({ rect: at, zoom: webFrame.getZoomFactor() });
+
+/** Files reach the chat only as the `File` of a real drop or paste, whose
+ *  path this bridge resolves, or from the shell's picker; a path the page
+ *  names never reaches the platform. What was chosen before the
+ *  conversation exists is held here, by a reference the page cannot turn
+ *  into a path. */
+const files = attacher({
+  attachFile: (session, path) => client.sessions.attachFile(session, path),
+  uploadFile: (session, path) => ipcRenderer.invoke('hs:platform:upload-file', path, session),
+  uploadBytes: async (session, file) =>
+    client.assets.upload(session, file.name, file.type, new Uint8Array(await file.arrayBuffer())),
+  stat: (path) => ipcRenderer.invoke('hs:file-stat', path),
+  pathOf: (file) => webUtils.getPathForFile(file) || null,
+  pickFiles: () => ipcRenderer.invoke('hs:pick-files'),
+  lasting: false,
+});
+
+/** The chat's records, which the shell keeps, read by a numbered request. */
+let reading = 0;
+const reads = new Map<number, (record: unknown) => void>();
+ipcRenderer.on('hs:realm:record', (_event, id: number, record: unknown) => {
+  reads.get(id)?.(record);
+  reads.delete(id);
+});
+const records = {
+  read: (key: string): Promise<unknown> =>
+    new Promise((resolve) => {
+      reading += 1;
+      reads.set(reading, resolve);
+      ipcRenderer.sendToHost('hs:realm:record-read', reading, key);
+    }),
+  write: (key: string, record: unknown): void => {
+    ipcRenderer.sendToHost('hs:realm:record-write', key, record);
+  },
+};
+
+/** The app's level as the shell last sent it. */
+let level: PermissionLevel | null = null;
+const levelHooks = new Set<(level: PermissionLevel) => void>();
+ipcRenderer.on('hs:realm:level', (_event, next: PermissionLevel) => {
+  level = next;
+  for (const fn of levelHooks) fn(next);
+});
+const levels = {
+  watch: (fn: (level: PermissionLevel) => void): (() => void) => {
+    levelHooks.add(fn);
+    if (level) fn(level);
+    return () => levelHooks.delete(fn);
+  },
+  menu: (at: PageRect): void => {
+    ipcRenderer.sendToHost('hs:realm:level-menu', measured(at));
+  },
+};
+
+/** Whether a request waits docked on the page's composer. */
+let docked = false;
+const dockHooks = new Set<(waiting: boolean) => void>();
+ipcRenderer.on('hs:realm:asks-docked', (_event, waiting: boolean) => {
+  docked = waiting;
+  for (const fn of dockHooks) fn(waiting);
+});
+const asks = {
+  anchor: (at: PageRect | null): void => {
+    ipcRenderer.sendToHost('hs:realm:asks-anchor', at && measured(at));
+  },
+  docked: (fn: (waiting: boolean) => void): (() => void) => {
+    dockHooks.add(fn);
+    fn(docked);
+    return () => dockHooks.delete(fn);
+  },
+};
+
 contextBridge.exposeInMainWorld('hearthscale', {
   app: info.app,
 
@@ -216,12 +305,22 @@ contextBridge.exposeInMainWorld('hearthscale', {
       fork: async (session: string, entry: string) =>
         (await client.sessions.fork(session, entry)).id,
       views: { kind: 'slot', host: viewHost },
+      skills: (target: ComposerTarget) => client.skills.of(target),
+      findFiles: (target: ComposerTarget, query: string) =>
+        client.fs.find(target, query, FIND_LIMIT),
+      roots: async (session: string) => (await client.sessions.get(session)).roots,
+      pickFiles: files.pickFiles,
+      takeFiles: files.takeFiles,
+      attachHeld: files.attachHeld,
     },
     create: async (): Promise<string> => (await client.sessions.create({ app: appId })).id,
     draft,
     opened: (session: string | null): void => {
       ipcRenderer.sendToHost('hs:realm:session', session);
     },
+    records,
+    levels,
+    asks,
   },
   composer: { draft },
 

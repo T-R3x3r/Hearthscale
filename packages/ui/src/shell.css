@@ -319,7 +319,7 @@
   display: grid;
   place-items: center;
   padding: var(--pad-row-x);
-  background: color-mix(in srgb, var(--win) 55%, transparent);
+  background: var(--scrim-soft);
 }
 .hs-window-notice .hs-card {
   max-width: 420px;
@@ -940,10 +940,74 @@
   cursor: pointer;
 }
 
-.hs-chat-composer {
+/* The composer: the drawers on its top edge, then one glass box that keeps
+   its shape, with the shelf, the editor and the footer inside it. */
+.hs-composer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The drawers stand in from the box's sides and tuck under its top edge;
+   each one tucks under the one after it, so only their top corners show. */
+.hs-composer-dock {
+  display: flex;
+  flex-direction: column;
+  margin: 0 var(--drawer-inset);
+}
+
+.hs-drawer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(38px + var(--r-drawer));
+  margin-bottom: calc(-1 * var(--r-drawer));
+  padding: 6px 8px calc(6px + var(--r-drawer)) 14px;
+  border: var(--bw) solid var(--tipline);
+  border-bottom: none;
+  border-radius: var(--r-drawer) var(--r-drawer) 0 0;
+  background: var(--pane);
+  backdrop-filter: var(--blur-surface);
+  -webkit-backdrop-filter: var(--blur-surface);
+  box-shadow: inset 0 1px 0 var(--glossline);
+  font-size: var(--fs-body);
+  color: var(--text);
+}
+
+.hs-drawer[data-tone='info'] {
+  border-color: color-mix(in srgb, var(--info) 30%, var(--tipline));
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--info) 6%, transparent),
+    color-mix(in srgb, var(--info) 6%, transparent)
+  );
+}
+
+.hs-drawer-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-round);
+  background: var(--info);
+}
+
+.hs-drawer-fill {
+  flex: 1;
+}
+
+.hs-drawer-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hs-composer-main {
   position: relative;
   z-index: 1;
-  border-radius: var(--r-card);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-composer);
   background: var(--pane);
   backdrop-filter: var(--blur-surface);
   -webkit-backdrop-filter: var(--blur-surface);
@@ -951,101 +1015,810 @@
   box-shadow:
     inset 0 1px 0 var(--glossline),
     var(--shadow-float);
-  display: flex;
-  flex-direction: column;
 }
 
-.hs-composer-glimmer {
-  position: absolute;
-  top: 0;
-  left: 9%;
-  right: 9%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--glimmer) 50%, transparent);
-  pointer-events: none;
-}
-
-.hs-composer-files {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 10px 12px 0;
-  max-height: 104px;
-  overflow: hidden auto;
-}
-
-.hs-composer-input {
-  margin: 14px 16px 4px;
-  padding: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  resize: none;
+.hs-composer-field {
+  position: relative;
+  margin: 10px 16px 0;
   font-family: var(--font-app);
   font-size: var(--chat-size);
   line-height: 1.55;
   color: var(--text);
 }
 
-.hs-composer-toolbar {
+.hs-composer-editor {
+  min-height: 78px;
+  max-height: 208px;
+  padding: 4px 0;
+  overflow-y: auto;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hs-composer-editor p {
+  margin: 0;
+}
+
+.hs-composer-placeholder {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  right: 0;
+  color: var(--dim);
+  pointer-events: none;
+}
+
+.hs-composer[data-answering='true'] .hs-composer-field {
+  margin-bottom: 10px;
+}
+
+.hs-composer-footer {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 8px 8px;
+  padding: 4px 8px 8px 6px;
 }
 
-.hs-composer-attach {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--r-row);
-  cursor: pointer;
+.hs-composer-fill {
+  flex: 1;
+}
+
+.hs-composer-tool {
   display: grid;
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: var(--r-row);
-  cursor: pointer;
-  color: var(--mut);
-}
-
-.hs-composer-stop {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
+  border: 0;
   border-radius: var(--r-round);
-  background: var(--bad);
-  color: #fff;
+  background: transparent;
+  color: var(--mut);
   cursor: pointer;
 }
 
+.hs-composer-stop,
 .hs-composer-send {
   display: grid;
   place-items: center;
   width: 30px;
   height: 30px;
+  border: 0;
   border-radius: var(--r-round);
+  cursor: pointer;
+}
+
+.hs-composer-stop {
+  background: var(--bad);
+  color: #fff;
+}
+
+.hs-composer-send {
   background: var(--accent-grad);
   color: var(--accent-ink);
-  cursor: pointer;
   box-shadow: var(--accent-shadow);
 }
 
-.hs-composer-disabled {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--r-round);
+.hs-composer-send:disabled {
   background: var(--accent-grad-off);
-  color: var(--accent-ink);
-  cursor: default;
   opacity: 0.6;
+  cursor: default;
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.18),
     inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
+}
+
+/* A file, a folder or a skill in the editor or a sent prompt: one unit the
+   caret steps over, in its kind's soft colour, sized by the text it sits
+   in. */
+.hs-inline-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.33em;
+  max-width: 100%;
+  height: 1.41em;
+  padding: 0 0.5em;
+  border-radius: var(--r-ctl);
+  background: var(--chip-file);
+  font-size: 0.86em;
+  font-weight: var(--fw-med);
+  line-height: 1;
+  vertical-align: -0.2em;
+  white-space: nowrap;
+  color: var(--text);
+  user-select: none;
+}
+
+.hs-inline-chip[data-kind='folder'] {
+  background: var(--chip-folder);
+}
+
+.hs-inline-chip[data-kind='skill'] {
+  background: var(--chip-skill);
+}
+
+.hs-inline-chip-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.17em;
+  height: 1.17em;
+  opacity: 0.85;
+}
+
+.hs-inline-chip-mark img {
+  width: 100%;
+  height: 100%;
+}
+
+/* The `/` and `@` menu, a drawer of rows. */
+.hs-drawer.hs-composer-menu {
+  display: block;
+  padding: 4px 4px calc(4px + var(--r-drawer));
+}
+
+.hs-composer-menu-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow: hidden auto;
+}
+
+.hs-composer-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.hs-composer-menu-row[data-active='true'] {
+  background: var(--hov);
+}
+
+.hs-composer-menu-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  color: var(--mut);
+}
+
+.hs-composer-menu-label {
+  flex: none;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.hs-composer-menu-sub {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-cap);
+  color: var(--dim);
+}
+
+.hs-composer-menu-status {
+  padding: 7px 8px;
+  color: var(--dim);
+}
+
+/* The shelf: pictures as tiles, other files as rows, and the chips of the
+   folders, review comments and terminal lines that ride the next prompt. */
+.hs-composer-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  padding: 10px 12px 0;
+  overflow: hidden auto;
+}
+
+.hs-shelf-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hs-shelf-tile {
+  position: relative;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-row);
+  overflow: hidden;
+}
+
+.hs-shelf-tile-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--hov);
+  cursor: zoom-in;
+}
+
+.hs-shelf-tile-open img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hs-shelf-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-round);
+  background: transparent;
+  color: var(--mut);
+  cursor: pointer;
+}
+
+.hs-shelf-remove:hover {
+  background: var(--hov);
+  color: var(--text);
+}
+
+.hs-shelf-tile .hs-shelf-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  background: var(--scrim);
+  color: #fff;
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.hs-shelf-tile:hover .hs-shelf-remove,
+.hs-shelf-remove:focus-visible {
+  opacity: 1;
+}
+
+.hs-shelf-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 30px;
+  padding: 0 6px 0 8px;
+  border-radius: var(--r-row);
+  background: var(--hov);
+  font-size: var(--fs-body);
+}
+
+.hs-shelf-file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.hs-shelf-file-size {
+  flex: none;
+  font-size: var(--fs-cap);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+
+.hs-shelf-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.hs-shelf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 22px;
+  padding: var(--pad-chip);
+  border-radius: var(--r-ctl);
+  font-size: var(--fs-cap);
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.hs-shelf-chip[data-kind='folder'] {
+  background: var(--chip-folder);
+}
+
+.hs-shelf-chip[data-kind='comment'] {
+  background: var(--chip-comment);
+}
+
+.hs-shelf-chip[data-kind='terminal'] {
+  background: var(--chip-terminal);
+}
+
+.hs-shelf-chip-note {
+  color: var(--mut);
+}
+
+.hs-shelf-refused {
+  font-size: var(--fs-cap);
+  color: var(--bad);
+}
+
+/* The context ring in the footer, and what its popover says. */
+.hs-ring {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-round);
+  background: transparent;
+  cursor: pointer;
+}
+
+.hs-ring-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-stack);
+  padding: 10px 12px 12px;
+  font-size: var(--fs-body);
+  color: var(--text);
+}
+
+.hs-ring-panel .hs-meter[data-variant='bar'] {
+  max-width: none;
+  height: 6px;
+}
+
+.hs-ring-title {
+  font-weight: var(--fw-semi);
+}
+
+.hs-ring-share {
+  font-variant-numeric: tabular-nums;
+  color: var(--mut);
+}
+
+.hs-ring-note {
+  line-height: var(--lh-body);
+  color: var(--mut);
+}
+
+.hs-ring-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hs-ring-answer {
+  font-size: var(--fs-cap);
+  color: var(--mut);
+}
+
+.hs-ring-details-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--mut);
+  cursor: pointer;
+}
+
+.hs-ring-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow: hidden auto;
+}
+
+.hs-ring-fact {
+  font-size: var(--fs-cap);
+  font-variant-numeric: tabular-nums;
+  color: var(--mut);
+}
+
+.hs-ring-layer {
+  display: flex;
+  flex-direction: column;
+}
+
+.hs-ring-layer-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-cap);
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.hs-ring-layer-line:hover {
+  background: var(--hov);
+}
+
+.hs-ring-layer-line[data-static='true'] {
+  color: var(--mut);
+  cursor: default;
+}
+
+.hs-ring-layer-line[data-static='true']:hover {
+  background: transparent;
+}
+
+.hs-ring-cost {
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+
+.hs-ring-text {
+  max-height: 160px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border-radius: var(--r-ctl);
+  background: var(--hov);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-xs);
+  white-space: pre-wrap;
+}
+
+/* The opening screen of a project names where the first message goes. */
+.hs-chat-destination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-inline);
+  margin: -12px 0 16px;
+  font-size: var(--fs-body);
+  color: var(--mut);
+}
+
+/* Files dragged over the chat. */
+.hs-drop-overlay {
+  position: absolute;
+  inset: 8px;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  border: 2px dashed color-mix(in srgb, var(--mut) 50%, transparent);
+  border-radius: var(--r-card);
+  background: var(--scrim-soft);
+}
+
+.hs-drop-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-inline);
+  height: 30px;
+  padding: 0 14px;
+  border: var(--bw) solid var(--tipline);
+  border-radius: var(--r-pill);
+  background: var(--pane);
+  box-shadow: var(--shadow-float);
+  font-size: var(--fs-body);
+  color: var(--text);
+  pointer-events: none;
+}
+
+/* A request: one card in the warning hue, or the information hue for an
+   app's question; docked, it is the top drawer of the composer. */
+.hs-card[data-tone='warn'] {
+  border-color: color-mix(in srgb, var(--warn) 32%, var(--cardb));
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--warn) 7%, transparent),
+    color-mix(in srgb, var(--warn) 7%, transparent)
+  );
+}
+
+.hs-card[data-tone='info'] {
+  border-color: color-mix(in srgb, var(--info) 32%, var(--cardb));
+  background-image: linear-gradient(
+    color-mix(in srgb, var(--info) 5%, transparent),
+    color-mix(in srgb, var(--info) 5%, transparent)
+  );
+}
+
+.hs-ask {
+  position: relative;
+  font-size: var(--fs-body);
+  color: var(--text);
+}
+
+.hs-ask > .hs-card {
+  gap: 10px;
+  overflow: visible;
+}
+
+.hs-composer-dock > .hs-ask {
+  margin-bottom: calc(-1 * var(--r-drawer));
+}
+
+.hs-composer-dock > .hs-ask > .hs-card {
+  padding-bottom: calc(12px + var(--r-drawer));
+  border-bottom: none;
+  border-radius: var(--r-drawer) var(--r-drawer) 0 0;
+  box-shadow: inset 0 1px 0 var(--glossline);
+}
+
+.hs-ask-float {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--scrim-soft);
+}
+
+.hs-ask[data-placement='floating'] {
+  width: min(560px, 100%);
+}
+
+.hs-ask[data-placement='floating'] > .hs-card {
+  box-shadow:
+    inset 0 1px 0 var(--glossline),
+    var(--shadow-modal);
+}
+
+.hs-ask-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hs-ask-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--warn);
+}
+
+.hs-card[data-tone='info'] .hs-ask-mark {
+  color: var(--info);
+}
+
+.hs-ask-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-row);
+  font-weight: var(--fw-semi);
+}
+
+.hs-ask-app {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-cap);
+  color: var(--dim);
+}
+
+.hs-ask-count {
+  flex: none;
+  font-size: var(--fs-cap);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}
+
+.hs-ask-body {
+  line-height: var(--lh-body);
+  color: var(--mut);
+}
+
+.hs-ask-note {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--fs-cap);
+  color: var(--warn);
+}
+
+.hs-ask-data {
+  padding: 1px 5px;
+  border-radius: var(--r-xs);
+  background: var(--hov);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.hs-ask-command {
+  max-height: 120px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border-radius: var(--r-row);
+  background: var(--hov);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.hs-ask-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.hs-ask-tool {
+  display: flex;
+  gap: 8px;
+}
+
+.hs-ask-tool-name {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
+  color: var(--text);
+}
+
+.hs-ask-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.hs-ask-keys {
+  display: flex;
+  gap: 4px;
+  margin-right: auto;
+}
+
+.hs-ask-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.hs-ask-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--h-ctl);
+  padding: 0 12px 0 6px;
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-ctl);
+  background: transparent;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+/* A request of an app page's conversation, docked where the page placed
+   its composer, over the guest. */
+.hs-realm-dock {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 var(--drawer-inset) 6px;
+}
+
+.hs-realm-mark {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* A key the person can press. */
+.hs-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: var(--bw) solid var(--line);
+  border-radius: var(--r-xs);
+  background: var(--hov);
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono-xs);
+  line-height: 1;
+  color: var(--mut);
+}
+
+/* A one-line field with a box. */
+.hs-input {
+  width: 100%;
+  height: var(--h-ctl);
+  box-sizing: border-box;
+  padding: 0 9px;
+  border: var(--bw) solid var(--cardb);
+  border-radius: var(--r-ctl);
+  outline: none;
+  background: var(--card);
+  font: inherit;
+  font-size: var(--fs-body);
+  color: var(--text);
+}
+
+.hs-input[data-variant='number'] {
+  font-variant-numeric: tabular-nums;
+}
+
+/* What a sent prompt carried besides its words, and a message that waits
+   for the running turn. */
+.hs-user-blocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.hs-user-turn[data-queued='true'] .hs-user-bubble {
+  opacity: 0.7;
+}
+
+.hs-user-queued {
+  align-self: flex-end;
+  margin-top: 4px;
+  font-size: var(--fs-cap);
+  color: var(--dim);
+}
+
+/* The ring the context meter draws. */
+.hs-meter[data-variant='ring'] {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.hs-meter[data-variant='ring'] svg {
+  display: block;
+  transform: rotate(-90deg);
+}
+
+.hs-meter[data-variant='ring'] .hs-meter-track,
+.hs-meter[data-variant='ring'] .hs-meter-fill {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.hs-meter[data-variant='ring'] .hs-meter-track {
+  stroke: color-mix(in srgb, var(--mut) 28%, transparent);
+}
+
+.hs-meter[data-variant='ring'] .hs-meter-fill {
+  stroke: var(--mut);
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--dur-slow) var(--ease);
+}
+
+.hs-meter[data-variant='ring'][data-tone='bad'] .hs-meter-fill {
+  stroke: var(--bad);
+}
+
+.hs-meter[data-variant='bar'][data-tone='bad'] .hs-meter-fill {
+  background: var(--bad);
 }
 
 .hs-chat-action {
@@ -2139,37 +2912,6 @@ span.hs-chip[data-tone]:hover {
   cursor: default;
 }
 
-/* The shell's region for the open cards: over the window's foot, above
-   the composer, wherever the person is. */
-.hs-card-layer {
-  position: absolute;
-  left: 0;
-  right: 8px;
-  bottom: 96px;
-  z-index: 7;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 0 24px;
-  pointer-events: none;
-}
-
-.hs-card-layer > * {
-  pointer-events: auto;
-  width: min(100%, 720px);
-  background: var(--pane);
-  backdrop-filter: var(--blur-surface);
-  -webkit-backdrop-filter: var(--blur-surface);
-  box-shadow: var(--shadow-float);
-}
-
-.hs-card-app {
-  font-size: var(--fs-cap);
-  color: var(--dim);
-  margin-left: 21px;
-}
-
 .hs-panel-button {
   position: relative;
   display: grid;
@@ -2662,108 +3404,10 @@ span.hs-chip[data-tone]:hover {
   margin-top: 2px;
 }
 
-/* The harness sheet: the prompt layer by layer with each one's cost. */
-.hs-sheet.hs-harness {
-  width: 640px;
-  max-width: calc(100% - 48px);
-  max-height: calc(100% - 64px);
-  border-radius: var(--r-card);
-  background: var(--tipbg);
-  backdrop-filter: var(--blur-overlay);
-  -webkit-backdrop-filter: var(--blur-overlay);
-  border: var(--bw) solid var(--tipline);
-  box-shadow:
-    inset 0 1px 0 var(--glossline),
-    var(--shadow-modal);
-  padding: 16px 18px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow: hidden;
-}
-
-.hs-harness-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--fs-body);
-}
-
-.hs-harness-row {
-  display: flex;
-  gap: 12px;
-  padding: 2px 0;
-}
-
-.hs-harness-label {
-  flex: none;
-  width: 150px;
-  color: var(--mut);
-}
-
-.hs-harness-value {
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.hs-harness-layers {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  overflow: auto;
-  min-height: 0;
-}
-
-.hs-harness-layer-line {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 5px 8px;
-  border-radius: var(--r-row);
-  font-size: var(--fs-body);
-  cursor: pointer;
-  user-select: none;
-}
-
-.hs-harness-layer-name {
-  flex: 1;
-  color: var(--text);
-  font-size: var(--fs-body);
-}
-
-.hs-harness-layer-cost {
-  color: var(--mut);
-  font-variant-numeric: tabular-nums;
-}
-
-.hs-harness-text {
-  margin: 0 0 4px;
-  padding: 8px 10px;
-  max-height: 260px;
-  overflow: auto;
-  border-radius: var(--r-ctl);
-  background: var(--barbg);
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono);
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-  color: var(--text);
-}
-
 .hs-sheet-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-
-/* The context meter in the toolbar: a bar and the share it holds. */
-/* The strip of children a conversation delegated to, under the toolbar. */
-.hs-subagents {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px 14px 2px;
 }
 
 /* A framed view takes exactly the height it asks for: its edge is a ring
@@ -2839,119 +3483,6 @@ span.hs-chip[data-tone]:hover {
   padding: 10px 14px;
   font-size: var(--fs-sm);
   color: var(--bad);
-}
-
-.hs-chat-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 0 2px 8px;
-  pointer-events: auto;
-}
-
-.hs-suggestion {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  min-height: 28px;
-  padding: 3px 6px 3px 12px;
-  font-size: var(--fs-cap);
-  color: var(--text);
-  border-radius: var(--r-row);
-  border: var(--bw) solid var(--cardb);
-  background: var(--hov);
-  backdrop-filter: var(--blur-surface);
-  -webkit-backdrop-filter: var(--blur-surface);
-}
-
-.hs-suggestion-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hs-suggestion-action {
-  flex: none;
-  padding: 2px 10px;
-  cursor: pointer;
-}
-
-.hs-suggestion-dismiss {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--r-row);
-  color: var(--mut);
-  cursor: pointer;
-}
-
-.hs-subagent {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 320px;
-  min-height: 26px;
-  padding: 2px 10px;
-  font-size: var(--fs-cap);
-  cursor: pointer;
-  user-select: none;
-}
-
-.hs-subagent-agent {
-  color: var(--dim);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.hs-subagent-title {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--text);
-}
-
-.hs-subagent-status {
-  color: var(--mut);
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  margin-right: 8px;
-  flex: none;
-  color: var(--mut);
-}
-
-.hs-context-meter {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 26px;
-  padding: 0 8px;
-  border-radius: var(--r-row);
-  cursor: pointer;
-  user-select: none;
-  color: var(--mut);
-  font-size: var(--fs-cap);
-  font-variant-numeric: tabular-nums;
-}
-
-.hs-context-bar {
-  width: 44px;
-  height: 5px;
-  border-radius: var(--r-xs);
-  background: var(--hov);
-  overflow: hidden;
-}
-
-.hs-context-fill {
-  display: block;
-  height: 100%;
-  background: var(--mut);
-  border-radius: var(--r-xs);
 }
 
 .hs-menu-position {

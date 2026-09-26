@@ -51,21 +51,23 @@ layout and glue, use inline styles that read the tokens:
 
 ### The colour axis
 
-| Group        | Tokens                                                                                                                                                                                                |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sheet        | `--bg`, `--fadeL` (the colour blobs), `--glass`, `--gloss`, `--glossline`, `--grain`, `--barbg`                                                                                                       |
-| Glass factor | `--gs` (-1..1 around the designed look, set inline by the desktop), `--glassrgb`, `--glassa`, `--wino`, `--panergb`, `--pane`, `--glimmer`                                                            |
-| Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline`                                                                                                  |
-| Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--capt` (caption symbols)                                                                                                        |
-| States       | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                                                                                             |
+| Group        | Tokens                                                                                                                                                                                        |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sheet        | `--bg`, `--fadeL` (the colour blobs), `--glass`, `--gloss`, `--glossline`, `--grain`, `--barbg`                                                                                               |
+| Glass factor | `--gs` (-1..1 around the designed look, set inline by the desktop), `--glassrgb`, `--glassa`, `--wino`, `--panergb`, `--pane`, `--glimmer`                                                    |
+| Inner window | `--win`, `--winb`, `--wshadow`, `--line` (hairline), `--card`, `--cardb` (control border), `--sline`                                                                                          |
+| Ink          | `--text` (primary), `--mut` (secondary), `--dim` (muted, captions), `--capt` (caption symbols)                                                                                                |
+| States       | `--hov`, `--act`, `--btnhov`, `--selection`, `--selection-ink`, `--scroll`, `--scrollhov`                                                                                                     |
 | Accent       | `--accent` `#ff9d2e`, `--accent-ink` (text **on** the accent), `--accent-grad` (the gradient fill), `--accent-grad-off`, `--accent-shadow`, `--accent-glow` (the glow under a primary button) |
-| Mark         | `--mark-hi`, `--mark-lo` (the mark's two gradient stops; a colourway recolours them with the accent) |
-| Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                        |
-| Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                               |
-| Bubbles      | `--bubu` / `--bubut` (the user bubble and its text), `--buba` / `--bubat` (the assistant's)                                                                                                           |
-| Popups       | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline`                                                                                                                                                          |
-| Type faces   | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono), `--font-brand` (the wordmark's face; it never follows the interface font)                                                              |
-| Chat type    | `--chat-size` (the conversation body size, set by the desktop), `--chat-lh` 1.65 (the line height it runs at)                                                                                         |
+| Mark         | `--mark-hi`, `--mark-lo` (the mark's two gradient stops; a colourway recolours them with the accent)                                                                                          |
+| Status       | `--ok`, `--info` (blue informational state), `--warn`, `--bad`                                                                                                                                |
+| Diff         | `--diff-add`, `--diff-add-gutter`, `--diff-del`, `--diff-del-gutter`, `--diff-pick` — mixed from `--ok`, `--bad` and `--accent`, so recolouring those recolours a patch                       |
+| Chips        | `--chip-file`, `--chip-folder`, `--chip-skill`, `--chip-comment`, `--chip-terminal` — the composer's chips, one soft tint per kind, mixed from the status hues                                |
+| Scrims       | `--scrim` (dark in every scheme, under a picture shown over the window), `--scrim-soft` (the window thinned, under a floating request or files dragged over the chat)                         |
+| Bubbles      | `--bubu` / `--bubut` (the user bubble and its text), `--buba` / `--bubat` (the assistant's)                                                                                                   |
+| Popups       | `--tiprgb`, `--tipa`, `--tipbg`, `--tipline`                                                                                                                                                  |
+| Type faces   | `--font-app` (Inter Variable), `--font-mono` (JetBrains Mono), `--font-brand` (the wordmark's face; it never follows the interface font)                                                      |
+| Chat type    | `--chat-size` (the conversation body size, set by the desktop), `--chat-lh` 1.65 (the line height it runs at)                                                                                 |
 
 One helper class ships for text: `hs-link` (a link that runs a handler
 instead of carrying an address).
@@ -86,18 +88,22 @@ Beside the colour axis above, `.hs-shell` declares the properties that carry
 the product's _form_. These are the ones a theme rewrites. The value in each
 row is the built-in look's own.
 
-**Shape — 7.** A corner is picked by what the surface **is**, never scaled to
+**Shape — 11.** A corner is picked by what the surface **is**, never scaled to
 how big it is, and the name says which role it serves.
 
-| Token       | Value | The role it names                                |
-| ----------- | ----- | ------------------------------------------------ |
-| `--r-ctl`   | 6px   | buttons, chips, small controls                   |
-| `--r-row`   | 8px   | rows, list items, bubbles                        |
-| `--r-mark`  | 10px  | marks, openers, logo plates                      |
-| `--r-card`  | 12px  | cards, the inner window, popups, dialogs         |
-| `--r-round` | 50%   | the send button, orbs, status dots               |
-| `--r-xs`    | 3px   | favicons, insertion pips, a prompt bubble's tail |
-| `--r-scroll` | 9px  | the scrollbar thumb                              |
+| Token          | Value | The role it names                                |
+| -------------- | ----- | ------------------------------------------------ |
+| `--r-ctl`      | 6px   | buttons, chips, small controls                   |
+| `--r-row`      | 8px   | rows, list items, bubbles                        |
+| `--r-mark`     | 10px  | marks, openers, logo plates                      |
+| `--r-card`     | 12px  | cards, the inner window, popups, dialogs         |
+| `--r-round`    | 50%   | the send button, orbs, status dots               |
+| `--r-xs`       | 3px   | favicons, insertion pips, a prompt bubble's tail |
+| `--r-scroll`   | 9px   | the scrollbar thumb                              |
+| `--r-pill`     | 999px | pills: the jump pill, the drop pill              |
+| `--r-icon`     | 22%   | an app's icon, cut to its tile                   |
+| `--r-composer` | 16px  | the composer's box                               |
+| `--r-drawer`   | 14px  | a drawer on the composer's top edge              |
 
 There is no `--corner` token. `corner-shape` is not set anywhere in the
 built-in look, so a theme reaches it with an ordinary `hs-*` selector rather
@@ -106,28 +112,30 @@ than through a variable.
 **Border — 1.** `--bw` `1px`, read by every hairline. A theme that wants no
 hairlines sets it to `0`.
 
-**Space — 17.** The insets, gaps and heights rows, cards and controls are set
+**Space — 19.** The insets, gaps and heights rows, cards and controls are set
 with. A theme reshapes a whole family of surfaces by changing one of them.
 
-| Token            | Value       | The role it names                                  |
-| ---------------- | ----------- | -------------------------------------------------- |
-| `--pad-row-y`    | 13px        | a row's inset, top and bottom                      |
-| `--pad-row-x`    | 18px        | a row's inset, left and right                      |
-| `--gap-row`      | 14px        | between a row's text and its value                 |
-| `--gap-label`    | 2px         | between a row's title and the line under it        |
-| `--pad-card`     | `13px 15px` | a card's inset                                     |
-| `--pad-ctl`      | `0 14px`    | a button's inset                                   |
-| `--pad-ctl-lg`   | `0 18px`    | a large button's inset                             |
-| `--h-ctl`        | 30px        | a small button's height                            |
-| `--h-ctl-md`     | 36px        | a medium button's height                           |
-| `--h-ctl-lg`     | 44px        | a large button's height                            |
-| `--icon-ctl-sm`  | 22px        | a small icon button's side                         |
-| `--icon-ctl-md`  | 30px        | an icon button's side                              |
-| `--icon-ctl-lg`  | 38px        | a large icon button's side                         |
-| `--gap-stack`    | 8px         | between stacked parts of one block                 |
-| `--gap-inline`   | 6px         | between a mark and its label, and between chips    |
-| `--gap-page`     | 24px        | between the blocks of a page                       |
-| `--scroll-size`  | 11px        | the scrollbar's width                              |
+| Token            | Value       | The role it names                                      |
+| ---------------- | ----------- | ------------------------------------------------------ |
+| `--pad-row-y`    | 13px        | a row's inset, top and bottom                          |
+| `--pad-row-x`    | 18px        | a row's inset, left and right                          |
+| `--gap-row`      | 14px        | between a row's text and its value                     |
+| `--gap-label`    | 2px         | between a row's title and the line under it            |
+| `--pad-card`     | `13px 15px` | a card's inset                                         |
+| `--pad-ctl`      | `0 14px`    | a button's inset                                       |
+| `--pad-ctl-lg`   | `0 18px`    | a large button's inset                                 |
+| `--h-ctl`        | 30px        | a small button's height                                |
+| `--h-ctl-md`     | 36px        | a medium button's height                               |
+| `--h-ctl-lg`     | 44px        | a large button's height                                |
+| `--icon-ctl-sm`  | 22px        | a small icon button's side                             |
+| `--icon-ctl-md`  | 30px        | an icon button's side                                  |
+| `--icon-ctl-lg`  | 38px        | a large icon button's side                             |
+| `--gap-stack`    | 8px         | between stacked parts of one block                     |
+| `--gap-inline`   | 6px         | between a mark and its label, and between chips        |
+| `--gap-page`     | 24px        | between the blocks of a page                           |
+| `--scroll-size`  | 11px        | the scrollbar's width                                  |
+| `--pad-chip`     | `1px 6px`   | a chip's inset                                         |
+| `--drawer-inset` | 22px        | how far the composer's drawers stand in from its sides |
 
 A row owns its inset: `:where(.hs-setrow)` sets `--pad-row-y` and
 `--pad-row-x` at zero specificity, so a role class that sets its own inset
@@ -164,28 +172,28 @@ background-image token: `--fadeL` **is** the background image.
 **Type — 20.** Fifteen sizes, three weights, two line heights. A size names
 the role it serves, never the pixel it holds.
 
-| Token          | Value  | The role it names                                        |
-| -------------- | ------ | -------------------------------------------------------- |
-| `--fs-pip`     | 9.5px  | the smallest badge captions                              |
-| `--fs-mono-xs` | 10.5px | mono captions                                            |
-| `--fs-mono`    | 11px   | mono labels                                              |
-| `--fs-cap`     | 11.5px | captions                                                 |
-| `--fs-sm`      | 12px   | small interface text                                     |
-| `--fs-body`    | 12.5px | body                                                     |
-| `--fs-row`     | 13px   | list rows                                                |
-| `--fs-md`      | 13.5px | menu items, section text                                 |
-| `--fs-dialog`  | 14px   | confirm and sheet titles                                 |
-| `--fs-lead`    | 15.5px | leading text                                             |
-| `--fs-title`   | 18px   | page titles                                              |
-| `--fs-hero`    | 27px   | the empty-transcript hero                                |
-| `--fs-page`    | 26px   | a page's opening heading                                 |
-| `--fs-page-hero` | 28px | a page that opens with one question                      |
-| `--fs-code`    | 22px   | the slots of a code a person types                       |
-| `--fw-med`     | 500    | the medium weight                                        |
-| `--fw-semi`    | 600    | the semibold weight                                      |
-| `--fw-strong`  | 620    | the one strong weight                                    |
-| `--chat-lh`    | 1.65   | the line height chat prose runs at, beside `--chat-size` |
-| `--lh-body`    | 1.5    | the line height of interface sentences                   |
+| Token            | Value  | The role it names                                        |
+| ---------------- | ------ | -------------------------------------------------------- |
+| `--fs-pip`       | 9.5px  | the smallest badge captions                              |
+| `--fs-mono-xs`   | 10.5px | mono captions                                            |
+| `--fs-mono`      | 11px   | mono labels                                              |
+| `--fs-cap`       | 11.5px | captions                                                 |
+| `--fs-sm`        | 12px   | small interface text                                     |
+| `--fs-body`      | 12.5px | body                                                     |
+| `--fs-row`       | 13px   | list rows                                                |
+| `--fs-md`        | 13.5px | menu items, section text                                 |
+| `--fs-dialog`    | 14px   | confirm and sheet titles                                 |
+| `--fs-lead`      | 15.5px | leading text                                             |
+| `--fs-title`     | 18px   | page titles                                              |
+| `--fs-hero`      | 27px   | the empty-transcript hero                                |
+| `--fs-page`      | 26px   | a page's opening heading                                 |
+| `--fs-page-hero` | 28px   | a page that opens with one question                      |
+| `--fs-code`      | 22px   | the slots of a code a person types                       |
+| `--fw-med`       | 500    | the medium weight                                        |
+| `--fw-semi`      | 600    | the semibold weight                                      |
+| `--fw-strong`    | 620    | the one strong weight                                    |
+| `--chat-lh`      | 1.65   | the line height chat prose runs at, beside `--chat-size` |
+| `--lh-body`      | 1.5    | the line height of interface sentences                   |
 
 Chat prose is absent from the size list on purpose: it follows `--chat-size`,
 which the reader sets, and `--chat-lh` beside it. The composer, the user's
@@ -307,7 +315,7 @@ Two places do not read a token, and neither is an oversight:
   button, menu section, status word and counter; a caption is a `<Label>`.
   `--font-mono` is for machine text only: code, commands, file paths shown as
   paths, hashes, keys; inline that is `<Mono>`. No `text-transform:
-  uppercase` and no letter-spacing on labels; headers are in sentence case.
+uppercase` and no letter-spacing on labels; headers are in sentence case.
 - **Say what is wrong and offer one remedy.** Blocked states are a `<Notice>`
   holding a sentence and one `<GoldActionButton>`. No toasts, no banners, no
   modal errors. A destructive or irreversible action asks through

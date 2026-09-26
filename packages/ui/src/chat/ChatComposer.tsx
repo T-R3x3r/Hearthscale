@@ -1,0 +1,516 @@
+/**
+ * The chat's composer and everything it drives: the `/` and `@` menus,
+ * the attach menu, the shelf, the context ring, the helpers at work, and
+ * the message a send assembles from the editor and the shelf. Review
+ * comments and terminal lines ride the prompt as blocks before the
+ * person's words; files ride as parts. ArrowUp on an empty editor recalls
+ * the conversation's earlier prompts.
+ */
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import type { JSONContent } from '@tiptap/core';
+import type {
+  ComposerTarget,
+  Session,
+  SessionRoot,
+  SkillRow,
+  UserPart,
+} from '@hearthscale/contract';
+import { SystemIcon } from '../panel/fileIcons.js';
+import { reviewBlock } from '../panel/review.js';
+import {
+  AttachPlusGlyph,
+  CommandGlyph,
+  DocGlyph,
+  FileAddGlyph,
+  FolderAddGlyph,
+  FolderGlyph,
+  PlugGlyph,
+  SkillGlyph,
+} from '../shell-icons.js';
+import { MenuSurface, MItem, MSection, MSub, type MenuAnchor } from '../ShellMenu.js';
+import { Toggle } from '../Toggle.js';
+import { COMMANDS, rank, type CommandContext } from './commands.js';
+import { Composer } from './Composer.js';
+import { ComposerMenu, type MenuRow } from './ComposerMenu.js';
+import { ContextRing, type ContextRingHandle } from './ContextRing.js';
+import { HelperBanner } from './Dock.js';
+import type { EditorTrigger, PromptEditorHandle } from './editor.js';
+import { selectionBlock, Shelf, shelfKey, type ShelfItem } from './shelf.js';
+import { useChat } from './source.js';
+import { baseName } from './tool-words.js';
+
+export interface ChatComposerProps {
+  sessionId: string | null;
+  /** Where the menus look before the conversation exists. */
+  target: ComposerTarget;
+  running: boolean;
+  /** A request waits in a drawer. */
+  answering: boolean;
+  draft: JSONContent | null;
+  onDraftChange(draft: JSONContent): void;
+  shelf: ShelfItem[];
+  onShelfChange(items: ShelfItem[]): void;
+  /** The conversation's prompts, oldest first. */
+  prompts: string[];
+  /** The last answer, where `/fork` forks. */
+  lastAnswer: string | null;
+  /** The conversation's helpers at work. */
+  helpers: Session[];
+  /** Moves whenever what the session holds or runs on may have changed,
+   *  so the ring reads again. */
+  version: number;
+  /** Requests and proposals the host docks on the composer. */
+  dock?: ReactNode;
+  leading?: ReactNode;
+  /** Posts a message: the words shown at once, and the parts built once
+   *  the conversation exists; false when it was refused. */
+  send(shown: string, build: (session: string) => Promise<UserPart[]>): Promise<boolean>;
+  /** Stops the running turn; answers the steers it had not read. */
+  interrupt(): string[];
+  /** Stops every helper at work. */
+  stopHelpers(): void;
+}
+
+const FIND_LIMIT = 50;
+const FIND_DELAY_MS = 120;
+
+const PLACEHOLDER = 'Ask anything, @ to add a file, / for a command or a skill';
+const ANSWERING = 'Answer the request above to continue';
+
+const parentOf = (path: string) => {
+  const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+  return cut > 0 ? path.slice(0, cut) : '';
+};
+
+/** What the chat hands the composer: files dropped anywhere on it. */
+export interface ChatComposerHandle {
+  take(files: File[]): void;
+}
+
+export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
+  function ChatComposer(p, ref) {
+    const { source, openSession } = useChat();
+    const editor = useRef<PromptEditorHandle | null>(null);
+    const ring = useRef<ContextRingHandle | null>(null);
+    const [empty, setEmpty] = useState(true);
+    const [trigger, setTrigger] = useState<EditorTrigger | null>(null);
+    const dismissed = useRef<number | null>(null);
+    const [rows, setRows] = useState<MenuRow[]>([]);
+    const [status, setStatus] = useState<string | null>(null);
+    const [active, setActive] = useState(0);
+    const [attach, setAttach] = useState<MenuAnchor | null>(null);
+    const [connectors, setConnectors] = useState<{ id: string; name: string; on: boolean }[]>([]);
+    const [refused, setRefused] = useState<string[]>([]);
+    const [roots, setRoots] = useState<SessionRoot[]>([]);
+    const skills = useRef<{ key: string; rows: Promise<SkillRow[]> } | null>(null);
+    const recalled = useRef<number | null>(null);
+    const latest = useRef(p);
+    latest.current = p;
+
+    const readRoots = useCallback(() => {
+      if (!p.sessionId || !source.roots) {
+        setRoots([]);
+        return;
+      }
+      void source.roots(p.sessionId).then(setRoots, () => setRoots([]));
+    }, [p.sessionId, source]);
+    useEffect(readRoots, [readRoots]);
+
+    const addToShelf = useCallback((items: ShelfItem[]) => {
+      const held = latest.current.shelf;
+      const known = new Set(held.map(shelfKey));
+      latest.current.onShelfChange([...held, ...items.filter((i) => !known.has(shelfKey(i)))]);
+    }, []);
+
+    const commands: CommandContext = useMemo(
+      () => ({
+        compact: () => ring.current?.compact(),
+        fork: () => {
+          const { sessionId, lastAnswer } = latest.current;
+          if (!sessionId || !lastAnswer || !source.fork) return;
+          void source.fork(sessionId, lastAnswer).then(
+            (id) => openSession?.(id),
+            () => undefined,
+          );
+        },
+      }),
+      [source, openSession],
+    );
+
+    // The menu's rows follow the trigger: commands then skills for `/`,
+    // files and folders for `@`, searched a moment after the typing stops.
+    const open = trigger !== null && dismissed.current !== trigger.from && !p.answering;
+    useEffect(() => {
+      if (!open || !trigger) {
+        setRows([]);
+        setStatus(null);
+        return;
+      }
+      let live = true;
+      setActive(0);
+      const range = { from: trigger.from, to: trigger.to };
+      if (trigger.kind === 'skill') {
+        const state = {
+          session: p.sessionId !== null,
+          answered: p.lastAnswer !== null,
+          running: p.running,
+        };
+        const commandRows: MenuRow[] = rank(
+          COMMANDS.filter(
+            (c) =>
+              c.ready(state) &&
+              (c.name !== 'compact' || source.compact) &&
+              (c.name !== 'fork' || source.fork),
+          ),
+          trigger.query,
+          (c) => c.name,
+          (c) => c.words,
+        ).map((c) => ({
+          key: `command:${c.name}`,
+          icon: <CommandGlyph size={14} />,
+          label: `/${c.name}`,
+          sub: c.words,
+          run: () => {
+            editor.current?.deleteRange(range);
+            c.run(commands);
+          },
+        }));
+        setRows(commandRows);
+        const key = JSON.stringify(p.target);
+        if (skills.current?.key !== key) skills.current = { key, rows: source.skills(p.target) };
+        void skills.current.rows.then(
+          (all) => {
+            if (!live) return;
+            const skillRows: MenuRow[] = rank(
+              all,
+              trigger.query,
+              (s) => s.name,
+              (s) => s.description,
+            ).map((s) => ({
+              key: `skill:${s.name}`,
+              icon: <SkillGlyph size={14} />,
+              label: s.name,
+              sub: s.description,
+              run: () => editor.current?.insertChip(range, { kind: 'skill', name: s.name }),
+            }));
+            setRows([...commandRows, ...skillRows]);
+            setStatus(commandRows.length + skillRows.length === 0 ? 'No matching skills.' : null);
+          },
+          () => live && setStatus(commandRows.length ? null : 'No matching skills.'),
+        );
+        return () => {
+          live = false;
+        };
+      }
+      setStatus('Searching files…');
+      const timer = setTimeout(() => {
+        void source.findFiles(p.target, trigger.query).then(
+          (found) => {
+            if (!live) return;
+            setRows(
+              found.entries.slice(0, FIND_LIMIT).map((entry) => ({
+                key: `file:${entry.path}`,
+                icon: entry.dir ? (
+                  <FolderGlyph size={14} />
+                ) : (
+                  <SystemIcon
+                    path={entry.path}
+                    size={16}
+                    source={source.fileIcon}
+                    fallback={<DocGlyph size={14} />}
+                  />
+                ),
+                label: baseName(entry.path),
+                sub: parentOf(entry.path),
+                run: () =>
+                  editor.current?.insertChip(range, {
+                    kind: 'file',
+                    root: found.root,
+                    path: entry.path,
+                    dir: entry.dir,
+                  }),
+              })),
+            );
+            setStatus(found.entries.length === 0 ? 'No matching files.' : null);
+          },
+          () => live && setStatus('No matching files.'),
+        );
+      }, FIND_DELAY_MS);
+      return () => {
+        live = false;
+        clearTimeout(timer);
+      };
+    }, [open, trigger?.kind, trigger?.query, trigger?.from, trigger?.to]);
+
+    const take = (files: File[]) => {
+      if (!source.takeFiles || files.length === 0) return;
+      void source.takeFiles(latest.current.sessionId, files).then(({ items, refused: words }) => {
+        addToShelf(items);
+        setRefused(words);
+      });
+    };
+    const takeRef = useRef(take);
+    takeRef.current = take;
+    useImperativeHandle(ref, () => ({ take: (files) => takeRef.current(files) }), []);
+
+    const submit = async () => {
+      const edit = editor.current;
+      if (!edit || p.answering) return;
+      const message = edit.read();
+      const shelf = p.shelf;
+      const blocks = shelf.flatMap((i) =>
+        i.kind === 'comment'
+          ? [reviewBlock(i.comment)]
+          : i.kind === 'selection'
+            ? [selectionBlock(i)]
+            : [],
+      );
+      const text = [...blocks, message.text].filter(Boolean).join('\n\n');
+      const files = shelf.filter((i) => i.kind === 'part' || i.kind === 'held');
+      if (!text && message.parts.length === 0 && files.length === 0) return;
+      edit.clear();
+      p.onShelfChange([]);
+      setRefused([]);
+      recalled.current = null;
+      const ok = await p.send(message.text, async (session) => {
+        for (const item of shelf) {
+          if (item.kind === 'folder') await source.attachFolder?.(session, item.path, item.mode);
+        }
+        const parts: UserPart[] = [
+          ...(text ? [{ kind: 'text' as const, text }] : []),
+          ...message.parts,
+        ];
+        for (const item of shelf) {
+          if (item.kind === 'part') parts.push(item.part);
+          if (item.kind === 'held' && source.attachHeld)
+            parts.push(await source.attachHeld(session, item.ref));
+        }
+        return parts;
+      });
+      if (!ok) {
+        edit.setText(message.text);
+        latest.current.onShelfChange(shelf);
+      }
+    };
+
+    const onKey = (event: KeyboardEvent, isEmpty: boolean): boolean => {
+      if (open && (rows.length > 0 || event.key === 'Escape')) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          const step = event.key === 'ArrowDown' ? 1 : -1;
+          setActive((a) => (rows.length ? (a + step + rows.length) % rows.length : 0));
+          return true;
+        }
+        if (event.key === 'Enter' || event.key === 'Tab') {
+          rows[active]?.run();
+          return true;
+        }
+        if (event.key === 'Escape') {
+          dismissed.current = trigger?.from ?? null;
+          setRows([]);
+          setStatus(null);
+          return true;
+        }
+      }
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        void submit();
+        return true;
+      }
+      // History moves while the editor is empty or still holds the prompt
+      // it recalled; once the person edits it, the arrows move the caret.
+      const prompts = p.prompts;
+      const shown = recalled.current === null ? null : prompts[recalled.current];
+      if (shown !== null && shown !== editor.current?.read().text) recalled.current = null;
+      if (event.key === 'ArrowUp' && (isEmpty || recalled.current !== null) && prompts.length > 0) {
+        const next =
+          recalled.current === null ? prompts.length - 1 : Math.max(0, recalled.current - 1);
+        recalled.current = next;
+        editor.current?.setText(prompts[next]!);
+        return true;
+      }
+      if (event.key === 'ArrowDown' && recalled.current !== null) {
+        const next = recalled.current + 1;
+        if (next >= prompts.length) {
+          recalled.current = null;
+          editor.current?.clear();
+        } else {
+          recalled.current = next;
+          editor.current?.setText(prompts[next]!);
+        }
+        return true;
+      }
+      return false;
+    };
+
+    const stop = () => {
+      const left = p.interrupt();
+      if (left.length === 0) return;
+      const now = editor.current?.read().text ?? '';
+      editor.current?.setText([...left, now].filter(Boolean).join('\n\n'));
+    };
+
+    const openAttach = (element: HTMLElement) => {
+      setAttach({ key: 'attach', element, closing: false });
+      if (source.connectors) void source.connectors().then(setConnectors, () => setConnectors([]));
+    };
+
+    const attachFolder = async (mode: 'read' | 'read-write') => {
+      setAttach(null);
+      const path = await source.pickFolder?.();
+      if (!path) return;
+      const session = latest.current.sessionId;
+      if (session && source.attachFolder) {
+        await source.attachFolder(session, path, mode);
+        readRoots();
+      } else addToShelf([{ kind: 'folder', path, mode }]);
+    };
+
+    const shelfRoots = roots.flatMap((r) =>
+      r.kind === 'folder' || r.kind === 'file'
+        ? [{ handle: r.handle, path: r.path, kind: r.kind }]
+        : [],
+    );
+    const ready = !empty || p.shelf.some((i) => i.kind !== 'folder');
+    const running = p.helpers.length;
+
+    return (
+      <Composer
+        ref={editor}
+        draft={p.draft}
+        onDraftChange={(draft, isEmpty) => {
+          setEmpty(isEmpty);
+          p.onDraftChange(draft);
+        }}
+        placeholder={p.answering ? ANSWERING : PLACEHOLDER}
+        answering={p.answering}
+        running={p.running}
+        ready={ready}
+        onSend={() => void submit()}
+        onStop={stop}
+        onKey={onKey}
+        onTrigger={(next) => {
+          if (!next) dismissed.current = null;
+          setTrigger(next);
+        }}
+        onFiles={take}
+        {...(source.fileIcon && { fileIcon: source.fileIcon })}
+        leading={p.leading}
+        dock={
+          (p.dock || running > 0 || (open && (rows.length > 0 || status))) && (
+            <>
+              {p.dock}
+              {running > 0 && (
+                <HelperBanner
+                  running={running}
+                  onView={() => openSession?.(p.helpers[0]!.id)}
+                  onStop={p.stopHelpers}
+                />
+              )}
+              {open && (rows.length > 0 || status) && (
+                <ComposerMenu rows={rows} active={active} onActive={setActive} status={status} />
+              )}
+            </>
+          )
+        }
+        shelf={
+          <Shelf
+            items={p.shelf}
+            folders={shelfRoots}
+            refused={refused}
+            onRemove={(item) =>
+              p.onShelfChange(p.shelf.filter((i) => shelfKey(i) !== shelfKey(item)))
+            }
+          />
+        }
+        tools={
+          <>
+            {(source.pickFiles || source.pickFolder || source.connectors) && (
+              <button
+                type="button"
+                className="hs-composer-tool hs-hovbox"
+                aria-label="Attach"
+                title="Attach"
+                onClick={(e) => (attach ? setAttach(null) : openAttach(e.currentTarget))}
+              >
+                <AttachPlusGlyph size={16} />
+              </button>
+            )}
+            {p.sessionId && source.harness && source.compact && (
+              <ContextRing
+                ref={ring}
+                session={p.sessionId}
+                version={p.version}
+                running={p.running}
+                harness={source.harness}
+                compact={source.compact}
+                {...(source.modelLabel && { modelLabel: source.modelLabel })}
+              />
+            )}
+            {attach && (
+              <MenuSurface
+                anchor={attach}
+                dir="up"
+                align="left"
+                keyboard
+                onDismiss={() => setAttach(null)}
+              >
+                {source.pickFiles && (
+                  <MItem
+                    icon={<FileAddGlyph size={14} />}
+                    label="Files…"
+                    onClick={() => {
+                      setAttach(null);
+                      void source
+                        .pickFiles?.(latest.current.sessionId)
+                        .then(addToShelf, () => undefined);
+                    }}
+                  />
+                )}
+                {source.pickFolder && source.attachFolder && (
+                  <MSub icon={<FolderAddGlyph size={14} />} label="A folder">
+                    <MItem label="Read only…" onClick={() => void attachFolder('read')} />
+                    <MItem
+                      label="Read and write…"
+                      onClick={() => void attachFolder('read-write')}
+                    />
+                  </MSub>
+                )}
+                {connectors.length > 0 && <MSection>Connectors</MSection>}
+                {connectors.map((c) => (
+                  <MItem
+                    key={c.id}
+                    icon={<PlugGlyph size={14} />}
+                    label={c.name}
+                    onClick={() => {
+                      const on = !c.on;
+                      setConnectors((all) => all.map((x) => (x.id === c.id ? { ...x, on } : x)));
+                      void source.setConnector?.(c.id, on);
+                    }}
+                    trailing={<Toggle checked={c.on} aria-label={`${c.name} for this app`} />}
+                  />
+                ))}
+                {source.manageConnectors && (
+                  <MItem
+                    label="Manage connectors"
+                    onClick={() => {
+                      setAttach(null);
+                      source.manageConnectors?.();
+                    }}
+                  />
+                )}
+              </MenuSurface>
+            )}
+          </>
+        }
+      />
+    );
+  },
+);

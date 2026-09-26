@@ -88,9 +88,11 @@ export interface SidebarProps {
   onReorderApps: (ids: string[]) => void;
   onSelectionArchive: () => void;
   onSelectionDelete: () => void;
-  /** Sessions with a turn running; sessions whose turn finished unseen. */
+  /** Sessions with a turn running; sessions whose turn finished unseen;
+   *  sessions a request waits in. */
   running: Set<string>;
   unread: Set<string>;
+  waiting: Set<string>;
   /** The session whose title is being edited in place. */
   renaming: string | null;
   onRename: (id: string, title: string) => void;
@@ -572,7 +574,13 @@ export function Sidebar(props: SidebarProps) {
           <span className="hs-session-mark">
             <SessionStatusGlyph
               state={
-                props.running.has(s.id) ? 'working' : props.unread.has(s.id) ? 'unread' : 'rest'
+                props.waiting.has(s.id)
+                  ? 'waiting'
+                  : props.running.has(s.id)
+                    ? 'working'
+                    : props.unread.has(s.id)
+                      ? 'unread'
+                      : 'rest'
               }
             />
           </span>

@@ -20,7 +20,7 @@ import {
   LevelManualGlyph,
   LevelSkipGlyph,
 } from './shell-icons.js';
-import { anchorFrom, MenuSurface, MItem, popupRoot, type MenuAnchor } from './ShellMenu.js';
+import { MenuSurface, MItem, popupRoot, type MenuAnchor } from './ShellMenu.js';
 import { ShellConfirm } from './ShellConfirm.js';
 
 /** The words the menu prints, for a surface that names a level beside the
@@ -76,13 +76,79 @@ export type PermissionLevelControlProps = CommonProps &
       }
   );
 
+/** The level in force as the control shows it: its mark and its name.
+ *  A press is the host's to answer; the control reads as text until its
+ *  menu is open. @category Settings */
+export function LevelMark({
+  inForce,
+  open,
+  onPress,
+}: {
+  inForce: PermissionLevel;
+  open: boolean;
+  onPress: (element: HTMLElement) => void;
+}) {
+  return (
+    <span
+      className={`hs-level-control ${open ? 'hs-glassbtn' : 'hs-hovink'}`}
+      data-open={open ? 'true' : undefined}
+      data-level={inForce}
+      onClick={(e) => onPress(e.currentTarget)}
+    >
+      {MARKS[inForce]}
+      <span>{PERMISSION_LEVEL_LABELS[inForce]}</span>
+      <ChevronDownGlyph size={11} className="hs-level-chevron" />
+    </span>
+  );
+}
+
+/** The three levels a composer's switch offers, as a menu on an anchor;
+ *  Bypass all permissions is never chosen here. @category Settings */
+export function LevelMenu({
+  anchor,
+  inForce,
+  autoUnavailable,
+  dir,
+  onPick,
+  onDismiss,
+}: {
+  anchor: MenuAnchor;
+  inForce: PermissionLevel;
+  autoUnavailable?: string;
+  dir: 'down' | 'up';
+  onPick: (level: Exclude<PermissionLevel, 'bypass'>) => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <MenuSurface
+      anchor={anchor}
+      align={dir === 'down' ? 'right' : 'left'}
+      dir={dir}
+      minWidth={330}
+      maxWidth={330}
+      onDismiss={onDismiss}
+    >
+      {ROWS.map((row) => (
+        <MItem
+          key={row.level}
+          icon={MARKS[row.level]}
+          label={PERMISSION_LEVEL_LABELS[row.level]}
+          sub={row.level === 'auto' && autoUnavailable ? autoUnavailable : row.sub}
+          disabled={row.level === 'auto' && autoUnavailable !== undefined}
+          checked={row.level === inForce}
+          onClick={() => onPick(row.level)}
+        />
+      ))}
+    </MenuSurface>
+  );
+}
+
 /** The level's mark and the menu that sets it. @category Settings */
 export function PermissionLevelControl(props: PermissionLevelControlProps) {
   const { level, inForce, onChange, autoUnavailable, dir = 'down' } = props;
   const plain = props.scope === 'app' && props.plain === true;
-  // The menu is drawn at the shell root, not beside the mark: a composer
-  // frosts its own panel, and a backdrop filter inside another one has
-  // nothing behind it to frost.
+  // The bypass warning is drawn at the root the menu opened in, where a
+  // confirmation covers the window.
   const [menu, setMenu] = useState<{ anchor: MenuAnchor; root: Element } | null>(null);
   const [warning, setWarning] = useState<Element | null>(null);
   const pick = (next: PermissionLevel | null) => {
@@ -96,62 +162,67 @@ export function PermissionLevelControl(props: PermissionLevelControlProps) {
   // only while its menu is open.
   return (
     <span className="hs-level">
-      <span
-        className={`hs-level-control ${menu ? 'hs-glassbtn' : 'hs-hovink'}`}
-        data-open={menu ? 'true' : undefined}
-        data-level={inForce}
-        onClick={(e) =>
+      <LevelMark
+        inForce={inForce}
+        open={menu !== null}
+        onPress={(element) =>
           setMenu(
-            menu ? null : { anchor: anchorFrom('level', e), root: popupRoot(e.currentTarget) },
+            menu
+              ? null
+              : { anchor: { key: 'level', element, closing: false }, root: popupRoot(element) },
           )
         }
-      >
-        {MARKS[inForce]}
-        <span>{PERMISSION_LEVEL_LABELS[inForce]}</span>
-        <ChevronDownGlyph size={11} className="hs-level-chevron" />
-      </span>
-      {menu &&
-        createPortal(
-          <MenuSurface
-            anchor={menu.anchor}
-            align={dir === 'down' ? 'right' : 'left'}
-            dir={dir}
-            minWidth={330}
-            maxWidth={330}
-            onDismiss={() => setMenu(null)}
-          >
-            {props.scope === 'app' && !plain && (
-              <MItem
-                label="Follow the global level"
-                sub="Uses whatever is set above for every app."
-                checked={level === null}
-                onClick={() => pick(null)}
-              />
-            )}
-            {ROWS.map((row) => (
-              <MItem
-                key={row.level}
-                icon={MARKS[row.level]}
-                label={PERMISSION_LEVEL_LABELS[row.level]}
-                sub={row.level === 'auto' && autoUnavailable ? autoUnavailable : row.sub}
-                disabled={row.level === 'auto' && autoUnavailable !== undefined}
-                checked={row.level === (plain ? inForce : level)}
-                onClick={() => pick(row.level)}
-              />
-            ))}
-            {props.scope === 'app' && !plain && (
-              <MItem
-                icon={MARKS.bypass}
-                label={PERMISSION_LEVEL_LABELS.bypass}
-                sub="No sandbox and no checks: the agent can do anything you can."
-                danger
-                checked={level === 'bypass'}
-                onClick={() => pick('bypass')}
-              />
-            )}
-          </MenuSurface>,
-          menu.root,
-        )}
+      />
+      {menu && plain && (
+        <LevelMenu
+          anchor={menu.anchor}
+          inForce={inForce}
+          {...(autoUnavailable && { autoUnavailable })}
+          dir={dir}
+          onPick={pick}
+          onDismiss={() => setMenu(null)}
+        />
+      )}
+      {menu && !plain && (
+        <MenuSurface
+          anchor={menu.anchor}
+          align={dir === 'down' ? 'right' : 'left'}
+          dir={dir}
+          minWidth={330}
+          maxWidth={330}
+          onDismiss={() => setMenu(null)}
+        >
+          {props.scope === 'app' && (
+            <MItem
+              label="Follow the global level"
+              sub="Uses whatever is set above for every app."
+              checked={level === null}
+              onClick={() => pick(null)}
+            />
+          )}
+          {ROWS.map((row) => (
+            <MItem
+              key={row.level}
+              icon={MARKS[row.level]}
+              label={PERMISSION_LEVEL_LABELS[row.level]}
+              sub={row.level === 'auto' && autoUnavailable ? autoUnavailable : row.sub}
+              disabled={row.level === 'auto' && autoUnavailable !== undefined}
+              checked={row.level === level}
+              onClick={() => pick(row.level)}
+            />
+          ))}
+          {props.scope === 'app' && (
+            <MItem
+              icon={MARKS.bypass}
+              label={PERMISSION_LEVEL_LABELS.bypass}
+              sub="No sandbox and no checks: the agent can do anything you can."
+              danger
+              checked={level === 'bypass'}
+              onClick={() => pick('bypass')}
+            />
+          )}
+        </MenuSurface>
+      )}
       {warning &&
         warned &&
         createPortal(

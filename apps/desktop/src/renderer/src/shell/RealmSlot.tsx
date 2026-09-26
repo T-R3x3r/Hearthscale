@@ -3,14 +3,18 @@
  * the app's partition, and above it the views the page's chat hosts, each
  * in a view-host guest the shell draws over the box the chat keeps for it,
  * cut to the slot. The shell sends the page the appearance to wear, the
- * slot to draw and what the views ask of its chat, and hears the page's
- * session and its boxes. Each guest stays mounted in one place: a
- * `<webview>` moved to another parent loads again.
+ * slot to draw, the app's level and what the views ask of its chat, and
+ * hears the page's session and its boxes. It keeps the records of the
+ * page's chat, draws the level menu at the page's mark and the request
+ * that waits on the page's composer, over the guest in the design
+ * system's look. Each guest stays mounted in one place: a `<webview>`
+ * moved to another parent loads again.
  */
-import { useEffect, useRef, useState } from 'react';
-import type { RealmAppearance, RealmSlot as Slot } from '@hearthscale/contract';
-import type { ViewMode, ViewPlacement, ViewTarget } from '@hearthscale/ui';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { PermissionLevel, RealmAppearance, RealmSlot as Slot } from '@hearthscale/contract';
+import { LevelMenu, type ViewMode, type ViewPlacement, type ViewTarget } from '@hearthscale/ui';
 import { VIEW_HOST_PARTITION, VIEW_HOST_URL } from '../../../shared/view-host.ts';
+import type { RealmRecord } from './records.ts';
 
 /** The webview element's own methods the shell drives. */
 interface Guest extends HTMLElement {
@@ -67,6 +71,24 @@ function boxOf(raw: unknown): Box | null {
 
 const keyOf = (target: { session: string; call: string }) => `${target.session}:${target.call}`;
 
+/** A rectangle the page reported in its pixels at its zoom, in the
+ *  shell's pixels. */
+function placed(raw: unknown, shellZoom: number): Rect | null {
+  const at = raw as { rect?: unknown; zoom?: unknown } | null;
+  if (!at || !isRect(at.rect) || typeof at.zoom !== 'number' || !(at.zoom > 0)) return null;
+  const scale = at.zoom / shellZoom;
+  return {
+    x: at.rect.x * scale,
+    y: at.rect.y * scale,
+    width: at.rect.width * scale,
+    height: at.rect.height * scale,
+  };
+}
+
+const sameRect = (a: Rect | null, b: Rect | null) =>
+  a === b ||
+  (!!a && !!b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+
 export function RealmSlot({
   url,
   app,
@@ -76,6 +98,11 @@ export function RealmSlot({
   onSession,
   onOpenView,
   onOpenLink,
+  records,
+  level,
+  onLevel,
+  dock,
+  onAnchor,
 }: {
   /** The daemon's address, which serves the realm document. */
   url: string;
@@ -90,13 +117,32 @@ export function RealmSlot({
   onOpenView: (target: ViewTarget, mode: ViewMode) => void;
   /** A web address the page's chat links to. */
   onOpenLink: (url: string) => void;
+  /** Where the page's chat keeps its drafts and reading places. */
+  records: {
+    read(key: string): Promise<RealmRecord | null>;
+    write(key: string, record: RealmRecord): Promise<void>;
+  };
+  /** The app's level in force, and why Auto cannot be chosen. */
+  level: { inForce: PermissionLevel; autoUnavailable?: string } | null;
+  onLevel: (level: Exclude<PermissionLevel, 'bypass'>) => void;
+  /** The request that waits in the conversation the page shows, drawn
+   *  from when its place last moved; null when none waits. */
+  dock?: ((movedAt: number) => ReactNode) | null;
+  /** Whether the page placed its composer, each time that changes. */
+  onAnchor?: (placed: boolean) => void;
 }) {
   const ref = useRef<Guest | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
   /** The page said hello, and later that its renderers are registered. */
   const stage = useRef<'loading' | 'hello' | 'ready'>('loading');
   const [boxes, setBoxes] = useState<Map<string, Box>>(() => new Map());
-  const latest = useRef({ slot, appearance, onSession, onOpenLink });
-  latest.current = { slot, appearance, onSession, onOpenLink };
+  /** Where the page placed its composer, and when that last moved. */
+  const [anchor, setAnchor] = useState<{ rect: Rect; movedAt: number } | null>(null);
+  /** The page's level mark, while the level menu is open on it. */
+  const [levelAt, setLevelAt] = useState<Rect | null>(null);
+  const [levelMark, setLevelMark] = useState<HTMLDivElement | null>(null);
+  const latest = useRef({ slot, appearance, onSession, onOpenLink, records, level, onAnchor });
+  latest.current = { slot, appearance, onSession, onOpenLink, records, level, onAnchor };
 
   useEffect(() => {
     const guest = ref.current;
@@ -112,7 +158,33 @@ export function RealmSlot({
         case 'hs:realm:ready':
           stage.current = 'ready';
           void guest.send('hs:realm:slot', latest.current.slot);
+          if (latest.current.level) void guest.send('hs:realm:level', latest.current.level.inForce);
           break;
+        case 'hs:realm:record-read':
+          if (typeof args[0] === 'number' && typeof args[1] === 'string') {
+            const id = args[0];
+            void latest.current.records.read(args[1]).then(
+              (record) => guest.send('hs:realm:record', id, record),
+              () => guest.send('hs:realm:record', id, null),
+            );
+          }
+          break;
+        case 'hs:realm:record-write':
+          if (typeof args[0] === 'string' && args[1] && typeof args[1] === 'object') {
+            void latest.current.records.write(args[0], args[1] as RealmRecord);
+          }
+          break;
+        case 'hs:realm:level-menu':
+          setLevelAt(placed(args[0], window.hearthscale.zoomFactor()));
+          break;
+        case 'hs:realm:asks-anchor': {
+          const rect = placed(args[0], window.hearthscale.zoomFactor());
+          setAnchor((held) =>
+            sameRect(held?.rect ?? null, rect) ? held : rect && { rect, movedAt: Date.now() },
+          );
+          latest.current.onAnchor?.(rect !== null);
+          break;
+        }
         case 'hs:realm:session':
           if (args[0] === null || typeof args[0] === 'string') latest.current.onSession?.(args[0]);
           break;
@@ -151,10 +223,29 @@ export function RealmSlot({
     if (stage.current === 'ready') void ref.current?.send('hs:realm:slot', slot);
   }, [slotWords]);
 
+  useEffect(() => {
+    if (stage.current === 'ready' && level) void ref.current?.send('hs:realm:level', level.inForce);
+  }, [level?.inForce]);
+
+  const docked = !!dock && anchor !== null;
+  useEffect(() => {
+    if (stage.current !== 'loading') void ref.current?.send('hs:realm:asks-docked', docked);
+  }, [docked]);
+
+  useEffect(() => () => latest.current.onAnchor?.(false), []);
+
   // The page's pixels at its zoom, in the shell's pixels.
   const zoom = window.hearthscale.zoomFactor();
+  // The request docks on the composer's top edge, kept inside the slot.
+  const width = box.current?.clientWidth ?? 0;
+  const height = box.current?.clientHeight ?? 0;
+  const dockAt = anchor && {
+    left: Math.max(0, Math.min(anchor.rect.x, width - anchor.rect.width)),
+    width: Math.min(anchor.rect.width, width),
+    bottom: height - Math.max(0, Math.min(anchor.rect.y, height)),
+  };
   return (
-    <div className="hs-realm-slot" data-shown={shown ? 'true' : 'false'}>
+    <div ref={box} className="hs-realm-slot" data-shown={shown ? 'true' : 'false'}>
       <webview
         ref={ref as never}
         className="hs-realm-guest"
@@ -173,6 +264,36 @@ export function RealmSlot({
           />
         ))}
       </div>
+      {dock && dockAt && anchor && (
+        <div className="hs-realm-dock" style={dockAt}>
+          {dock(anchor.movedAt)}
+        </div>
+      )}
+      {levelAt && level && (
+        <div
+          ref={setLevelMark}
+          className="hs-realm-mark"
+          style={{
+            left: levelAt.x,
+            top: levelAt.y,
+            width: levelAt.width,
+            height: levelAt.height,
+          }}
+        />
+      )}
+      {levelAt && level && levelMark && (
+        <LevelMenu
+          anchor={{ key: 'level', element: levelMark, closing: false }}
+          inForce={level.inForce}
+          {...(level.autoUnavailable && { autoUnavailable: level.autoUnavailable })}
+          dir="up"
+          onPick={(next) => {
+            setLevelAt(null);
+            onLevel(next);
+          }}
+          onDismiss={() => setLevelAt(null)}
+        />
+      )}
     </div>
   );
 }

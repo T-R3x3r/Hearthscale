@@ -137,7 +137,15 @@ async function once(
 function textOf(entry: Entry): string {
   if (entry.type === 'user.message') {
     return entry.parts
-      .map((p) => (p.kind === 'text' ? p.text : ''))
+      .map((p) =>
+        p.kind === 'text'
+          ? p.text
+          : p.kind === 'file'
+            ? `(attached the file ${p.path} in the root ${p.root})`
+            : p.kind === 'skill'
+              ? `(named the skill ${p.name})`
+              : '',
+      )
       .join(' ')
       .trim();
   }

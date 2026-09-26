@@ -29,11 +29,13 @@ import { FilesTab } from './FilesTab.js';
 import { TerminalTab } from './TerminalTab.js';
 import {
   newTabId,
+  type DiffSource,
   type PanelKind,
   type PanelSource,
   type PanelState,
   type PanelTab,
 } from './types.js';
+import type { ReviewComment } from './review.js';
 
 /** How much of the content area the panel may take by dragging; the
  *  main view keeps the rest, and the maximise button is the way past it.
@@ -98,10 +100,22 @@ export interface PanelProps {
   onAttach: (path: string) => void;
   /** Hands a terminal selection to the composer, under the shell's name. */
   onQuote: (shell: string, text: string) => void;
+  /** Hands rows of a diff the person commented on to the composer. */
+  onComment: (comment: ReviewComment) => void;
+  /** A diff was read again; comments whose rows moved are let go. */
+  onPatchRead: (source: DiffSource, patch: string) => void;
 }
 
 /** @category Shell */
-export function Panel({ state, onChange, source, onAttach, onQuote }: PanelProps) {
+export function Panel({
+  state,
+  onChange,
+  source,
+  onAttach,
+  onQuote,
+  onComment,
+  onPatchRead,
+}: PanelProps) {
   const [tabFade, setTabFade] = useState<'none' | 'l' | 'r' | 'lr'>('none');
   const stripRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -301,7 +315,13 @@ export function Panel({ state, onChange, source, onAttach, onQuote }: PanelProps
                   onAttach={onAttach}
                 />
               ) : tab.kind === 'diff' ? (
-                <DiffTab tab={tab} source={source} onPatch={(patch) => patchTab(tab.id, patch)} />
+                <DiffTab
+                  tab={tab}
+                  source={source}
+                  onPatch={(patch) => patchTab(tab.id, patch)}
+                  onComment={onComment}
+                  onPatchRead={onPatchRead}
+                />
               ) : tab.kind === 'app' ? (
                 <div className="hs-rview hs-panel-app">{source.renderApp(tab)}</div>
               ) : tab.kind === 'view' ? (

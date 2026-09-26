@@ -12,8 +12,9 @@ import { join } from 'node:path';
 import type { CallContext, Mount, ToolAnswer, ToolDeclaration, Usage } from '@hearthscale/contract';
 import type { GrantStore } from '../authority/grants.ts';
 import type { LocalLog } from '../boot/log.ts';
+import { Deadline } from '../env/deadline.ts';
 import type { Environment, EnvironmentProvider, EnvironmentSpec } from '../env/provider.ts';
-import { folderHandle } from '../session/roots.ts';
+import { grantedHandle } from '../session/roots.ts';
 import type { AppCatalogue } from './catalogue.ts';
 
 const ACTIVATE_MS = 5_000;
@@ -40,6 +41,9 @@ export interface RunningCall {
   onOutput?: ((output: string) => void) | undefined;
   /** The model tokens the body spent through `models.complete`. */
   usage: Usage | null;
+  /** The body's time limit, which stands still while it waits on the
+   *  person. */
+  deadline: Deadline;
   /** Set when the window running the call's surface command ended
    *  before answering: the call settles unknown whatever the body says. */
   lostExecutor?: Error;
@@ -74,7 +78,7 @@ export class HostSupervisor {
   constructor(private readonly options: HostSupervisorOptions) {}
 
   /** The mounts an app's host gets now: its data folder and the folders
-   *  the person granted it. */
+   *  and files the person granted it. */
   mountsOf(app: string): Mount[] {
     const mounts: Mount[] = [
       { handle: 'data', path: join(this.options.appDataDir, app), mode: 'read-write' },
@@ -82,7 +86,7 @@ export class HostSupervisor {
     const seen = new Map<string, Mount>();
     for (const grant of this.options.grants.forPrincipal({ kind: 'app', id: app })) {
       if (grant.right !== 'fs.read' && grant.right !== 'fs.write') continue;
-      const handle = folderHandle(grant.subject);
+      const handle = grantedHandle(grant.subject);
       const held = seen.get(handle);
       const mode = grant.right === 'fs.write' ? 'read-write' : 'read';
       if (held && (held.mode === 'read-write' || mode === 'read')) continue;
@@ -219,6 +223,7 @@ export class HostSupervisor {
       signal,
       onOutput,
       usage: null,
+      deadline: new Deadline(tool.timeoutMs ?? TOOL_MS),
     };
     running.calls.set(callId, call);
     if (running.idle) clearTimeout(running.idle);
@@ -229,7 +234,7 @@ export class HostSupervisor {
       const answer = await running.env.channel.request<ToolAnswer>(
         'tool.execute',
         { callId, name: tool.name, input, context },
-        tool.timeoutMs ?? TOOL_MS,
+        call.deadline,
       );
       if (call.lostExecutor) throw call.lostExecutor;
       return call.usage ? { ...answer, usage: call.usage } : answer;

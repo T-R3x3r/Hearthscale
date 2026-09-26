@@ -1,0 +1,242 @@
+/**
+ * The composer's shelf: what rides the next message besides its words.
+ * Pictures show as tiles that open over the window, other files as rows
+ * with their system icons, and review comments, terminal lines and the
+ * folders the conversation reaches as chips in their own soft colours.
+ * What was chosen before a conversation exists is held by the host until
+ * the first send makes it part of the conversation.
+ */
+import type { UserPart } from '@hearthscale/contract';
+import { SystemIcon } from '../panel/fileIcons.js';
+import type { ReviewComment } from '../panel/review.js';
+import {
+  CloseGlyph,
+  CommentGlyph,
+  DocGlyph,
+  FolderGlyph,
+  TerminalLinesGlyph,
+} from '../shell-icons.js';
+import { useAssetUrl } from './Media.js';
+import { useChat } from './source.js';
+import { baseName } from './tool-words.js';
+
+/** A file of the next message that is part of the conversation. */
+export type AttachedPart = Extract<UserPart, { kind: 'asset' | 'file' }>;
+
+export type ShelfItem =
+  /** A picture or a sound kept as an asset, or a file by a root the
+   *  conversation reaches. */
+  | { kind: 'part'; part: AttachedPart; name: string; size?: number }
+  /** A file chosen before the conversation exists, held by the host under
+   *  `ref`; a held item that does not last is gone after a restart. */
+  | {
+      kind: 'held';
+      ref: string;
+      name: string;
+      mediaType: string | null;
+      size?: number;
+      /** A picture's address, for its tile. */
+      picture?: string;
+      lasting: boolean;
+    }
+  /** A folder chosen before the conversation exists, with its access. */
+  | { kind: 'folder'; path: string; mode: 'read' | 'read-write' }
+  | { kind: 'comment'; comment: ReviewComment }
+  | { kind: 'selection'; id: string; shell: string; text: string };
+
+export function shelfKey(item: ShelfItem): string {
+  switch (item.kind) {
+    case 'part':
+      return item.part.kind === 'asset'
+        ? `asset:${item.part.asset}`
+        : `file:${item.part.root}:${item.part.path}`;
+    case 'held':
+      return `held:${item.ref}`;
+    case 'folder':
+      return `folder:${item.path}`;
+    case 'comment':
+      return `comment:${item.comment.root}:${item.comment.file}:${item.comment.range}`;
+    case 'selection':
+      return `selection:${item.id}`;
+  }
+}
+
+/** The block a terminal selection rides the prompt as. */
+export function selectionBlock(item: Extract<ShelfItem, { kind: 'selection' }>): string {
+  return [`<terminal_selection shell="${item.shell}">`, item.text, '</terminal_selection>'].join(
+    '\n',
+  );
+}
+
+const lines = (text: string) => text.split('\n').length;
+
+const sizeWords = (bytes: number) =>
+  bytes < 1024
+    ? `${bytes} B`
+    : bytes < 1024 * 1024
+      ? `${Math.round(bytes / 1024)} KB`
+      : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+const isPicture = (item: ShelfItem) =>
+  (item.kind === 'part' &&
+    item.part.kind === 'asset' &&
+    item.part.mediaType.startsWith('image/')) ||
+  (item.kind === 'held' && item.picture !== undefined);
+
+function Remove({ onRemove, name }: { onRemove: () => void; name: string }) {
+  return (
+    <button
+      type="button"
+      className="hs-shelf-remove"
+      aria-label={`Remove ${name}`}
+      onClick={onRemove}
+    >
+      <CloseGlyph size={10} />
+    </button>
+  );
+}
+
+function Tile({ src, name, onRemove }: { src: string | null; name: string; onRemove: () => void }) {
+  const { showPictures } = useChat();
+  return (
+    <span className="hs-shelf-tile">
+      <button
+        type="button"
+        className="hs-shelf-tile-open"
+        aria-label={`Show ${name}`}
+        onClick={() => src && showPictures([{ src, name }], 0)}
+      >
+        {src && <img src={src} alt="" />}
+      </button>
+      <Remove onRemove={onRemove} name={name} />
+    </span>
+  );
+}
+
+function AssetTile({
+  asset,
+  name,
+  onRemove,
+}: {
+  asset: string;
+  name: string;
+  onRemove: () => void;
+}) {
+  const { source } = useChat();
+  return <Tile src={useAssetUrl(source.assetUrl, asset)} name={name} onRemove={onRemove} />;
+}
+
+function PictureTile({ item, onRemove }: { item: ShelfItem; onRemove: () => void }) {
+  if (item.kind === 'part' && item.part.kind === 'asset') {
+    return <AssetTile asset={item.part.asset} name={item.name} onRemove={onRemove} />;
+  }
+  return item.kind === 'held' ? (
+    <Tile src={item.picture ?? null} name={item.name} onRemove={onRemove} />
+  ) : null;
+}
+
+export function Shelf({
+  items,
+  folders,
+  refused,
+  onRemove,
+}: {
+  items: ShelfItem[];
+  /** The folders and files the conversation reaches beyond its own. */
+  folders: { handle: string; path: string; kind: 'folder' | 'file' }[];
+  /** Files that could not be attached, in words. */
+  refused: string[];
+  onRemove: (item: ShelfItem) => void;
+}) {
+  const { source } = useChat();
+  const pictures = items.filter(isPicture);
+  const files = items.filter((i) => (i.kind === 'part' || i.kind === 'held') && !isPicture(i));
+  const chips = items.filter(
+    (i) => i.kind === 'folder' || i.kind === 'comment' || i.kind === 'selection',
+  );
+  if (!items.length && !folders.length && !refused.length) return null;
+  return (
+    <div className="hs-composer-shelf">
+      {pictures.length > 0 && (
+        <div className="hs-shelf-tiles">
+          {pictures.map((item) => (
+            <PictureTile key={shelfKey(item)} item={item} onRemove={() => onRemove(item)} />
+          ))}
+        </div>
+      )}
+      {files.map((item) => {
+        if (item.kind !== 'part' && item.kind !== 'held') return null;
+        const path = item.kind === 'part' && item.part.kind === 'file' ? item.part.path : item.name;
+        return (
+          <div key={shelfKey(item)} className="hs-shelf-file" title={path}>
+            <SystemIcon
+              path={item.name}
+              size={16}
+              source={source.fileIcon}
+              fallback={<DocGlyph size={14} />}
+            />
+            <span className="hs-shelf-file-name">{item.name}</span>
+            {item.size !== undefined && (
+              <span className="hs-shelf-file-size">{sizeWords(item.size)}</span>
+            )}
+            <Remove onRemove={() => onRemove(item)} name={item.name} />
+          </div>
+        );
+      })}
+      {(chips.length > 0 || folders.length > 0) && (
+        <div className="hs-shelf-chips">
+          {folders.map((root) => (
+            <span key={root.handle} className="hs-shelf-chip" data-kind="folder" title={root.path}>
+              {root.kind === 'folder' ? <FolderGlyph size={12} /> : <DocGlyph size={12} />}
+              {baseName(root.path)}
+            </span>
+          ))}
+          {chips.map((item) => {
+            const key = shelfKey(item);
+            if (item.kind === 'folder') {
+              return (
+                <span key={key} className="hs-shelf-chip" data-kind="folder" title={item.path}>
+                  <FolderGlyph size={12} />
+                  {baseName(item.path)}
+                  {item.mode === 'read' && <span className="hs-shelf-chip-note">read only</span>}
+                  <Remove onRemove={() => onRemove(item)} name={baseName(item.path)} />
+                </span>
+              );
+            }
+            if (item.kind === 'comment') {
+              return (
+                <span
+                  key={key}
+                  className="hs-shelf-chip"
+                  data-kind="comment"
+                  title={item.comment.lines.join('\n')}
+                >
+                  <CommentGlyph size={12} />
+                  {baseName(item.comment.file)} {item.comment.range}
+                  <Remove
+                    onRemove={() => onRemove(item)}
+                    name={`the comment on ${item.comment.file}`}
+                  />
+                </span>
+              );
+            }
+            if (item.kind !== 'selection') return null;
+            const n = lines(item.text);
+            return (
+              <span key={key} className="hs-shelf-chip" data-kind="terminal" title={item.text}>
+                <TerminalLinesGlyph size={12} />
+                {item.shell}, {n === 1 ? '1 line' : `${n} lines`}
+                <Remove onRemove={() => onRemove(item)} name={`the lines from ${item.shell}`} />
+              </span>
+            );
+          })}
+        </div>
+      )}
+      {refused.map((words) => (
+        <span key={words} className="hs-shelf-refused" role="alert">
+          {words}
+        </span>
+      ))}
+    </div>
+  );
+}

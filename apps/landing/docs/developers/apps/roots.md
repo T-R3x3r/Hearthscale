@@ -20,11 +20,13 @@ An agent names its roots in the manifest:
 | `memory`    | The app's memory folder, where the agent keeps notes across conversations.                                 |
 | `project`   | The conversation's project folder, when the conversation is in a project; an agent gets it on its own.     |
 
-The core file tools, `read`, `write`, `edit`, `find` and `grep`, work inside these roots and inside the folders the person attached to the conversation. `bash` runs in the conversation's working folder. Under Supervised, a write outside the workspace asks; under Auto, a path outside the granted folders is reviewed and refused when the review fails.
+The core file tools, `read`, `write`, `edit`, `find` and `grep`, work inside these roots and inside the folders and files the person attached to the conversation. `bash` runs in the conversation's working folder. Under Supervised, a write outside the workspace asks; under Auto, a path outside the granted folders is reviewed and refused when the review fails.
 
 An agent that names `memory` also gets the `memory` tool, the one way to keep or forget a note: it writes each note as a file with its frontmatter and a line in the folder's `index.md`, which the agent reads at the start of every conversation. The file tools read the notes and never write them.
 
-A conversation's roots grow when the person attaches a folder to it, or answers a folder card.
+A conversation's roots grow when the person attaches a folder to it, or answers a folder card. A file the person attaches from outside the folders the agent may write becomes a root of its own that holds only that file, read and write: the agent names it by the root's handle and the file's name, and reaches nothing else through it. The prompt lists each root, and says which ones hold one file.
+
+A file or a skill the person names in a message reaches the agent as words at the end of that message: the attached files as a list of roots and paths to open with `read`, and a skill as the root to read its `SKILL.md` from.
 
 ## Mounts for the backend
 
@@ -47,7 +49,7 @@ A backend that needs a folder of the person's asks for one:
 const mount = await ctx.roots.request('The photos to sort', 'folder');
 ```
 
-The person sees a card, picks a folder, and the pick becomes a grant, the grant a mount. The host restarts with the new mount, so the answer reaches the calling body only when the restart is quick; list the mounts again afterwards rather than relying on the value. `null` means the person refused or no window was open.
+The person sees a card with **Choose a folder**, or **Choose a file** when you pass `'file'`, picks one, and the pick becomes a grant, the grant a mount. Asked from a tool body, the card docks on the conversation the call runs in, and the call's time stands still until the person answers. You get a read-write mount when you ask from inside a tool body declared `mutating`, and a read-only mount otherwise. A file's mount holds that one file: name it with `path: ''` or its file name. The host restarts with the new mount, so the answer reaches the calling body only when the restart is quick; list the mounts again afterwards rather than relying on the value. `null` means the person refused or no window was open.
 
 ## What the person sees
 

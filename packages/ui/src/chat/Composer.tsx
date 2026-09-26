@@ -1,111 +1,95 @@
 /**
- * The composer: a textarea that sends on Enter and breaks on Shift+Enter,
- * the attachments riding the next message as chips, a `+` that adds one,
- * and one button that is Stop while a turn runs, Send while there is a
- * draft or an attachment, and nothing otherwise. A message sent while a
- * turn runs is a steer: it lands as the next round of that turn.
+ * The composer: one glass box that keeps its shape. Drawers sit on its
+ * top edge (requests, questions, the helpers at work, proposals, the `/`
+ * and `@` menu); inside, the shelf, the editor, and the footer: the level
+ * first, then attach, the context ring, Stop and Send. While a request
+ * waits in a drawer, the editor is disabled with its own placeholder and
+ * the footer hides. While a turn runs and the draft has words, Stop and
+ * Send both show, and Send steers the running turn.
  */
-import { useRef, type ReactNode } from 'react';
-import { FileChip } from '../FileChip.js';
-import { AttachPlusGlyph, DocGlyph, ImageGlyph, SendGlyph } from '../shell-icons.js';
-
-/** One attachment the next message carries. */
-export interface ComposerAttachment {
-  asset: string;
-  name: string;
-  mediaType: string;
-}
+import { forwardRef, type ReactNode } from 'react';
+import type { JSONContent } from '@tiptap/core';
+import type { FileIconSource } from '../panel/fileIcons.js';
+import { SendGlyph, StopGlyph } from '../shell-icons.js';
+import { PromptEditor, type EditorTrigger, type PromptEditorHandle } from './editor.js';
 
 export interface ComposerProps {
-  draft: string;
-  onDraftChange: (text: string) => void;
-  onSend: () => void;
-  running: boolean;
-  onStop: () => void;
+  /** The draft; the host keys the composer by its conversation, so a
+   *  switch opens that conversation's draft. */
+  draft: JSONContent | null;
+  onDraftChange(draft: JSONContent, empty: boolean): void;
   placeholder: string;
-  attachments: ComposerAttachment[];
-  /** Opens the host's picker; the host uploads and adds the chip. A host
-   *  with no picker leaves the control out. */
-  onAttach?: () => void;
-  onRemoveAttachment: (asset: string) => void;
-  /** What sits first in the toolbar: the level control. */
+  /** A request waits in a drawer: the editor rests and the footer hides. */
+  answering: boolean;
+  running: boolean;
+  /** Whether the draft or the shelf holds something to send. */
+  ready: boolean;
+  onSend(): void;
+  onStop(): void;
+  onKey(event: KeyboardEvent, empty: boolean): boolean;
+  onTrigger(trigger: EditorTrigger | null): void;
+  onFiles(files: File[]): void;
+  /** The drawers on the top edge. */
+  dock?: ReactNode;
+  shelf?: ReactNode;
+  /** What leads the footer: the level control. */
   leading?: ReactNode;
+  /** Attach, and the context ring, before Stop and Send. */
+  tools?: ReactNode;
+  fileIcon?: FileIconSource;
 }
 
 /** @category Chat */
-export function Composer({
-  draft,
-  onDraftChange,
-  onSend,
-  running,
-  onStop,
-  placeholder,
-  attachments,
-  onAttach,
-  onRemoveAttachment,
-  leading,
-}: ComposerProps) {
-  const taRef = useRef<HTMLTextAreaElement>(null);
-  const ready = draft.trim() || attachments.length > 0;
-  return (
-    <div className="hs-chat-composer">
-      <span className="hs-composer-glimmer" />
-      {attachments.length > 0 && (
-        <div className="hs-scroll hs-composer-files">
-          {attachments.map((a) => (
-            <FileChip
-              key={a.asset}
-              mark={
-                a.mediaType.startsWith('image/') ? <ImageGlyph size={14} /> : <DocGlyph size={14} />
-              }
-              name={a.name}
-              title={a.name}
-              onRemove={() => onRemoveAttachment(a.asset)}
-            />
-          ))}
+export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
+  function Composer(props, ref) {
+    return (
+      <div className="hs-composer" data-answering={props.answering ? 'true' : undefined}>
+        {props.dock && <div className="hs-composer-dock">{props.dock}</div>}
+        <div className="hs-composer-main">
+          {props.shelf}
+          <PromptEditor
+            ref={ref}
+            draft={props.draft}
+            placeholder={props.placeholder}
+            disabled={props.answering}
+            onChange={props.onDraftChange}
+            onTrigger={props.onTrigger}
+            onKey={props.onKey}
+            onFiles={props.onFiles}
+            {...(props.fileIcon && { fileIcon: props.fileIcon })}
+          />
+          {!props.answering && (
+            <div className="hs-composer-footer">
+              {props.leading}
+              <span className="hs-composer-fill" />
+              {props.tools}
+              {props.running && (
+                <button
+                  type="button"
+                  className="hs-composer-stop"
+                  aria-label="Stop"
+                  title="Stop"
+                  onClick={props.onStop}
+                >
+                  <StopGlyph size={14} />
+                </button>
+              )}
+              {(!props.running || props.ready) && (
+                <button
+                  type="button"
+                  className="hs-composer-send"
+                  aria-label={props.running ? 'Send to the running turn' : 'Send'}
+                  title={props.running ? 'Send to the running turn' : 'Send'}
+                  disabled={!props.ready}
+                  onClick={props.onSend}
+                >
+                  <SendGlyph size={17} />
+                </button>
+              )}
+            </div>
+          )}
         </div>
-      )}
-      <textarea
-        ref={taRef}
-        className="hs-ta hs-scroll hs-composer-input"
-        value={draft}
-        onChange={(e) => onDraftChange(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            onSend();
-          }
-        }}
-        placeholder={placeholder}
-      />
-      <div className="hs-composer-toolbar">
-        {leading}
-        {onAttach && (
-          <span className="hs-hovmut hs-composer-attach" title="Attach a file" onClick={onAttach}>
-            <AttachPlusGlyph size={16} />
-          </span>
-        )}
-        <span style={{ flex: 1 }} />
-        {running && !ready ? (
-          <span className="hs-composer-stop" onClick={onStop} title="Stop">
-            <svg width={12} height={12} viewBox="0 0 20 20">
-              <rect x={5} y={5} width={10} height={10} rx={1.5} fill="currentColor" />
-            </svg>
-          </span>
-        ) : ready ? (
-          <span
-            className="hs-composer-send"
-            onClick={onSend}
-            title={running ? 'Send as a follow-up' : 'Send'}
-          >
-            <SendGlyph size={18} />
-          </span>
-        ) : (
-          <span className="hs-composer-disabled">
-            <SendGlyph size={18} />
-          </span>
-        )}
       </div>
-    </div>
-  );
-}
+    );
+  },
+);

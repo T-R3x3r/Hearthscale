@@ -79,7 +79,7 @@ function bootScript(id: string): string {
       let gone = false;
       const mounted = import('/ui/realm/chat.js').then((m) => {
         if (gone) return;
-        chat = m.mount(element, bridge.chat, named ? { ...options, session: named } : options || {});
+        chat = m.mount(element, bridge.chat, bridge.app.id, named ? { ...options, session: named } : options || {});
         chats.add(chat);
       });
       return {
@@ -88,6 +88,18 @@ function bootScript(id: string): string {
       };
     },
     composer: bridge.composer,
+    asks: {
+      anchor(element) {
+        if (!element) { bridge.chat.asks.anchor(null); return () => {}; }
+        const report = () => { const r = element.getBoundingClientRect(); bridge.chat.asks.anchor({ x: r.x, y: r.y, width: r.width, height: r.height }); };
+        const observer = new ResizeObserver(report);
+        observer.observe(element);
+        window.addEventListener('resize', report);
+        window.addEventListener('scroll', report, true);
+        report();
+        return () => { observer.disconnect(); window.removeEventListener('resize', report); window.removeEventListener('scroll', report, true); bridge.chat.asks.anchor(null); };
+      },
+    },
     panels: bridge.panels,
     invoke: bridge.invoke,
     sessions: bridge.sessions,

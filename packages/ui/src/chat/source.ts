@@ -7,16 +7,22 @@
 import { createContext, useContext } from 'react';
 import type {
   CapabilityEntry,
+  ComposerTarget,
   DescriptionFailure,
   Entry,
+  FoundFiles,
+  HarnessView,
   PlatformEvent,
   Session,
   SessionEvent,
+  SessionRoot,
+  SkillRow,
 } from '@hearthscale/contract';
 import type { LightboxItem } from '../Lightbox.js';
 import type { FileIconSource } from '../panel/fileIcons.js';
 import type { ViewSource } from '../view/ViewFrame.js';
 import type { ViewSlotHost } from '../view/ViewSlot.js';
+import type { AttachedPart, ShelfItem } from './shelf.js';
 import type { WordContext } from './tool-words.js';
 
 /** Where a file kept as an asset draws from: an address, or one that takes
@@ -64,6 +70,38 @@ export interface ChatSource {
   /** How many lines each changed file gained and lost, for the files in a
    *  repository. */
   changeCounts?(paths: string[]): Promise<Record<string, { added: number; removed: number }>>;
+  /** The skills the conversation's agent carries, for `/`. */
+  skills(target: ComposerTarget): Promise<SkillRow[]>;
+  /** The files and folders `@` finds. */
+  findFiles(target: ComposerTarget, query: string): Promise<FoundFiles>;
+  /** The prompt as the next turn sends it, for the context ring. */
+  harness?(session: string): Promise<HarnessView>;
+  /** Folds the history now, keeping what the person names; answers what
+   *  happened, in words. */
+  compact?(session: string, focus: string): Promise<string>;
+  /** The roots of a conversation, whose attached folders and files the
+   *  composer shows. */
+  roots?(session: string): Promise<SessionRoot[]>;
+  /** Files the person chooses in the host's picker: attached to the
+   *  conversation, or held for it before it exists. */
+  pickFiles?(session: string | null): Promise<ShelfItem[]>;
+  /** Files dropped on the chat or pasted into it, by the same rule; what
+   *  cannot be attached comes back in words. */
+  takeFiles?(
+    session: string | null,
+    files: File[],
+  ): Promise<{ items: ShelfItem[]; refused: string[] }>;
+  /** Attaches a file held before the conversation existed. */
+  attachHeld?(session: string, ref: string): Promise<AttachedPart>;
+  /** The host's folder picker. */
+  pickFolder?(): Promise<string | null>;
+  attachFolder?(session: string, path: string, mode: 'read' | 'read-write'): Promise<void>;
+  /** The connectors attached to the conversation's app, each on or off
+   *  for it. */
+  connectors?(): Promise<{ id: string; name: string; on: boolean }[]>;
+  setConnector?(id: string, on: boolean): Promise<void>;
+  /** Opens the page where connectors are managed. */
+  manageConnectors?(): void;
 }
 
 /** What the chat keeps of one conversation across restarts: the groups the

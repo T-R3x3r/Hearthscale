@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import type { VcsRefs, VcsRepo } from '@hearthscale/contract';
 import { DiffView, parsePatch } from '../Diff.js';
+import { commentOn, type ReviewComment } from './review.js';
 import { BranchGlyph, ChevronDownGlyph, CloseGlyph, ReloadGlyph } from '../shell-icons.js';
 import { MDivider, MItem } from '../ShellMenu.js';
 import { baseName, joinPath } from './FilesTab.js';
@@ -62,10 +63,14 @@ export function DiffTab({
   tab,
   source,
   onPatch,
+  onComment,
+  onPatchRead,
 }: {
   tab: PanelTab;
   source: PanelSource;
   onPatch: (patch: Partial<PanelTab>) => void;
+  onComment: (comment: ReviewComment) => void;
+  onPatchRead: (source: DiffSource, patch: string) => void;
 }) {
   const [repos, setRepos] = useState<VcsRepo[]>([]);
   const [repoError, setRepoError] = useState<string | null>(null);
@@ -115,7 +120,11 @@ export function DiffTab({
     let live = true;
     setRead(null);
     void source.diff(diff).then(
-      (answer) => live && setRead(answer),
+      (answer) => {
+        if (!live) return;
+        setRead(answer);
+        onPatchRead(diff, answer.patch);
+      },
       (e: unknown) => live && setRead({ error: e instanceof Error ? e.message : String(e) }),
     );
     return () => {
@@ -253,7 +262,13 @@ export function DiffTab({
               {shown === 1 ? 'file' : 'files'}.
             </span>
           )}
-          <DiffView patch={read.patch} loadFile={loadFile} />
+          <DiffView
+            patch={read.patch}
+            loadFile={loadFile}
+            onComment={(selection) =>
+              onComment(commentOn(diff!.root, scopeLabel(diff!), selection))
+            }
+          />
         </>
       )}
     </div>

@@ -2,11 +2,11 @@
  * A fork: a new session of the same app, agent, project and budget that
  * starts with a copy of one path of the source, root to the chosen
  * entry, with fresh entry ids. It shows the source's title until its own
- * first exchange names it, and carries the chosen card, the descriptions
- * of the pictures on the path, the fold and clearing watermark when they
- * point into the path, and a reference to every asset the copied entries
- * name. The copied turns have no `turn.started` of their own. The source
- * is never touched.
+ * first exchange names it, and carries the chosen card, the folders and
+ * files attached to the source, the descriptions of the pictures on the
+ * path, the fold and clearing watermark when they point into the path,
+ * and a reference to every asset the copied entries name. The copied
+ * turns have no `turn.started` of their own. The source is never touched.
  */
 import { readFile } from 'node:fs/promises';
 import type { Entry, PrincipalRef } from '@hearthscale/contract';
@@ -63,6 +63,9 @@ export async function forkSession(
   });
   if (state.model) {
     await store.append(forked, { type: 'session.settings', model: state.model }, { by, origin });
+  }
+  if (state.roots.length > 0) {
+    await store.append(forked, { type: 'session.roots', attached: state.roots }, { by, origin });
   }
   const path = pathTo(state, leafId);
   const onPath = new Set(path.map((e) => e.id));

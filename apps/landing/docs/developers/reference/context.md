@@ -46,14 +46,14 @@ module.exports = {
 
 ## Folders and files
 
-| Member                                             | Needs   | What it does                                                                                                                     |
-| -------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `ctx.roots.list()`                                 | `roots` | The mounts as they stand.                                                                                                        |
-| `ctx.roots.request(purpose, shape)`                | `roots` | Raises the folder card for a `folder` or a `file`; the pick becomes a mount, and the host restarts with it. `null` when refused. |
-| `ctx.fs.read(path, { offset?, limit? })`           | `roots` | The text of a file inside a mount, `{ root, path }`.                                                                             |
-| `ctx.fs.list(path)`                                | `roots` | `{ dirs, files }` of a folder.                                                                                                   |
-| `ctx.fs.write(path, text)`, `edit(path, old, new)` | `roots` | Writes, or replaces one occurrence, inside a read-write mount.                                                                   |
-| `ctx.fs.export(asset, path)`                       | `roots` | Copies an asset's bytes to a path inside a read-write mount.                                                                     |
+| Member                                             | Needs   | What it does                                                                                                                                                                                                                                                         |
+| -------------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ctx.roots.list()`                                 | `roots` | The mounts as they stand.                                                                                                                                                                                                                                            |
+| `ctx.roots.request(purpose, shape)`                | `roots` | Raises the folder card for a `folder` or a `file`; the pick becomes a mount, read-write from a `mutating` tool body and read-only otherwise, and the host restarts with it. A file's mount holds that one file, named by `''` or its file name. `null` when refused. |
+| `ctx.fs.read(path, { offset?, limit? })`           | `roots` | The text of a file inside a mount, `{ root, path }`.                                                                                                                                                                                                                 |
+| `ctx.fs.list(path)`                                | `roots` | `{ dirs, files }` of a folder.                                                                                                                                                                                                                                       |
+| `ctx.fs.write(path, text)`, `edit(path, old, new)` | `roots` | Writes, or replaces one occurrence, inside a read-write mount.                                                                                                                                                                                                       |
+| `ctx.fs.export(asset, path)`                       | `roots` | Copies an asset's bytes to a path inside a read-write mount.                                                                                                                                                                                                         |
 
 ## Assets and state
 

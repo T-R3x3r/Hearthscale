@@ -84,6 +84,13 @@ export interface RealmClient<E = object> {
     /** Text a hosted view drafts into the chat's composer. */
     draft(fn: (text: string) => void): () => void;
   };
+  asks: {
+    /** Where the page's own composer is: the shell docks this app's
+     *  requests on it, drawn in the shell's look and answered only in the
+     *  shell. Answers the way to stop following the element; the standard
+     *  chat anchors its composer by itself. */
+    anchor(element: E | null): () => void;
+  };
   panels: {
     open(o: { id: string; key?: string; title?: string }): Promise<void>;
     close(o: { id: string; key?: string }): Promise<void>;

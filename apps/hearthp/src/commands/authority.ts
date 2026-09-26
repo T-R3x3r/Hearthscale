@@ -12,7 +12,7 @@ function cardWords(kind: AskKind): string {
     case 'tool':
       return 'a tool card';
     case 'root':
-      return 'a folder card';
+      return 'a folder or file card';
     case 'connector.tools':
       return 'a connector tools card';
     case 'connector.login':

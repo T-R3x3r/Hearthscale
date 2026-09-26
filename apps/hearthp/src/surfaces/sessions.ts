@@ -1,11 +1,12 @@
 /**
  * The session routes: create, list, read, the events a surface posts into
- * a session, the leaf, the filing and the delete. Session ids are UUIDs
- * minted here; anything else in `:id` never reaches the store.
+ * a session, the folders and files attached to it, the leaf, the filing
+ * and the delete. Session ids are UUIDs minted here; anything else in
+ * `:id` never reaches the store.
  */
 import { Hono } from 'hono';
 import { stream } from 'hono/streaming';
-import { resolve } from 'node:path';
+import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import { stat } from 'node:fs/promises';
 import type {
   Budget,
@@ -19,7 +20,7 @@ import type {
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
-import { folderHandle, type Roots } from '../session/roots.ts';
+import { fileHandle, folderHandle, resolveIn, rootHolds, type Roots } from '../session/roots.ts';
 import type { AssetStore } from '../session/assets.ts';
 import { forkSession } from '../session/fork.ts';
 import type { ProjectStore } from '../projects/projects.ts';
@@ -48,8 +49,8 @@ export interface SessionRoutesOptions {
   surface: Surface;
 }
 
-/** The parts of a posted message, checked: text, and attachments the
- *  session holds a reference to. */
+/** The parts of a posted message, checked: text, attachments the
+ *  session holds a reference to, and the files and skills it names. */
 function checkParts(value: unknown, session: string, assets: AssetStore): UserPart[] {
   if (!Array.isArray(value) || value.length === 0)
     throw new Refusal('invalid', 'parts is required');
@@ -59,6 +60,8 @@ function checkParts(value: unknown, session: string, assets: AssetStore): UserPa
     text?: unknown;
     asset?: unknown;
     name?: unknown;
+    root?: unknown;
+    path?: unknown;
   }[]) {
     if (part?.kind === 'text' && typeof part.text === 'string') {
       parts.push({ kind: 'text', text: part.text });
@@ -73,13 +76,21 @@ function checkParts(value: unknown, session: string, assets: AssetStore): UserPa
       parts.push({ kind: 'asset', asset: part.asset, name, mediaType: asset.mediaType });
       continue;
     }
+    if (part?.kind === 'file' && typeof part.root === 'string' && typeof part.path === 'string') {
+      parts.push({ kind: 'file', root: part.root, path: part.path });
+      continue;
+    }
+    if (part?.kind === 'skill' && typeof part.name === 'string' && part.name) {
+      parts.push({ kind: 'skill', name: part.name });
+      continue;
+    }
     throw new Refusal(
       'invalid',
-      'a part is { kind: "text", text } or { kind: "asset", asset, name }',
+      'a part is { kind: "text", text }, { kind: "asset", asset, name }, { kind: "file", root, path } or { kind: "skill", name }',
     );
   }
-  if (!parts.some((p) => (p.kind === 'text' && p.text.trim()) || p.kind === 'asset')) {
-    throw new Refusal('invalid', 'the message has no text and no attachment');
+  if (!parts.some((p) => p.kind !== 'text' || p.text.trim())) {
+    throw new Refusal('invalid', 'the message has no text, no attachment, no file and no skill');
   }
   return parts;
 }
@@ -134,6 +145,50 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     };
   };
   const presentId = (id: string): Session => present(store.summary(id)!);
+  /** The files and skills a message names, checked against what the
+   *  session reaches now: a file or a folder that exists inside one of
+   *  its roots, by a path relative to the root, and a skill its agent
+   *  carries. */
+  const checkNamed = async (id: string, parts: UserPart[]): Promise<void> => {
+    if (!parts.some((p) => p.kind === 'file' || p.kind === 'skill')) return;
+    const reach = await turns.reachOf(id);
+    if (typeof reach === 'string') throw new Refusal('refused', reach);
+    for (const part of parts) {
+      if (part.kind === 'skill' && !reach.skills.some((s) => s.name === part.name)) {
+        throw new Refusal('invalid', `this conversation's agent carries no skill "${part.name}"`);
+      }
+      if (part.kind !== 'file') continue;
+      if (isAbsolute(part.path) || part.path.startsWith('~')) {
+        throw new Refusal('invalid', `the path of a file is relative to its root: ${part.path}`);
+      }
+      const resolved = resolveIn(reach.roots, part.root, part.path);
+      if (typeof resolved === 'string') throw new Refusal('invalid', resolved);
+      if ('outside' in resolved || !(await stat(resolved.path).catch(() => null))) {
+        throw new Refusal('invalid', `nothing is at ${part.path} in the root ${part.root}`);
+      }
+    }
+  };
+  /** Adds a root to the session's attached roots, durably, as the
+   *  person's act; one with the same handle is replaced. */
+  const attach = async (
+    id: string,
+    attached: SessionRoot[],
+    root: SessionRoot,
+    by: PrincipalRef,
+  ): Promise<void> => {
+    emitEntry(
+      await store.append(
+        id,
+        {
+          type: 'session.roots',
+          attached: [...attached.filter((r) => r.handle !== root.handle), root],
+        },
+        { by, origin: 'user', fsync: true },
+      ),
+    );
+    await options.authority.append(by, { type: 'root.attached', session: id, path: root.path });
+    bus.emit({ type: 'session.changed', session: id });
+  };
   /** The session a route names, which a realm reaches only for its own app. */
   const own = (c: { get(key: 'caller'): Variables['caller'] }, id: string) => {
     const summary = store.summary(id);
@@ -211,6 +266,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     bus.emit({ type: 'session.changed', session: id });
     if (body.message !== undefined) {
       const parts = checkParts((body.message as { parts?: unknown })?.parts, id, options.assets);
+      await checkNamed(id, parts);
       await turns.post(id, { parts, by, origin });
     }
     return c.json(presentId(id), 201);
@@ -286,6 +342,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     if (event.type !== 'user.message')
       throw new Refusal('invalid', 'the event is user.message, user.interrupt or user.budget');
     const parts = checkParts(event.parts, id, options.assets);
+    await checkNamed(id, parts);
     const agent = apps.agentOf(summary.app);
     if (typeof agent === 'string') throw new Refusal('refused', agent);
     if ((await freeBytes(options.dataRoot)) < STORAGE_FLOOR_BYTES) {
@@ -343,11 +400,9 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     return c.json(view);
   });
 
-  // A folder the person picked joins the session's roots; the picker was
-  // the consent, so no card is raised. The data root, a deny-read folder
-  // and a path that leaves itself through a link are refused.
+  // The fork carries the folders and files attached to the session, so
+  // the files its messages name still resolve.
   app.post('/:id/fork', async (c) => {
-    surfaceOnly(c);
     const id = c.req.param('id');
     own(c, id);
     const body = (await c.req.json().catch(() => ({}))) as { leaf?: unknown };
@@ -364,10 +419,20 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     } catch (e) {
       throw new Refusal('invalid', e instanceof Error ? e.message : String(e));
     }
+    for (const root of store.summary(forked)?.roots ?? []) {
+      await options.authority.append(c.get('caller').principal, {
+        type: 'root.attached',
+        session: forked,
+        path: root.path,
+      });
+    }
     bus.emit({ type: 'session.changed', session: forked });
     return c.json(presentId(forked), 201);
   });
 
+  // A folder the person picked joins the session's roots; the picker was
+  // the consent, so no card is raised. The data root, a deny-read folder
+  // and a path that leaves itself through a link are refused.
   app.post('/:id/roots', async (c) => {
     surfaceOnly(c);
     const id = c.req.param('id');
@@ -382,22 +447,65 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     if (!info?.isDirectory()) throw new Refusal('invalid', `${path} is not a folder`);
     const refusal = await options.grants.fileRefusal(path);
     if (refusal) throw new Refusal('refused', refusal);
-    const handle = folderHandle(path);
-    const attached = [
-      ...state.roots.filter((r) => r.handle !== handle),
-      { handle, path, mode, kind: 'folder' as const },
-    ];
-    const by = c.get('caller').principal;
-    emitEntry(
-      await store.append(
-        id,
-        { type: 'session.roots', attached },
-        { by, origin: 'user', fsync: true },
-      ),
+    await attach(
+      id,
+      state.roots,
+      { handle: folderHandle(path), path, mode, kind: 'folder' },
+      c.get('caller').principal,
     );
-    await options.authority.append(by, { type: 'root.attached', session: id, path });
-    bus.emit({ type: 'session.changed', session: id });
     return c.json(presentId(id));
+  });
+
+  // A file the person chose in the shell, answered as the part a message
+  // names it by: inside a read-write root of the session, that root and
+  // the path in it; anywhere else, a root of its own that holds this one
+  // file, read and write. The choice was the consent, so no card is
+  // raised; a file a grant may not cover is refused. A realm's bridge
+  // sends only the path of a file the person dropped, pasted or picked.
+  app.post('/:id/files', async (c) => {
+    const id = c.req.param('id');
+    own(c, id);
+    const state = await store.open(id);
+    if (!state) throw new Refusal('not-found', 'no such session');
+    const body = (await c.req.json().catch(() => ({}))) as { path?: unknown };
+    if (typeof body.path !== 'string' || !isAbsolute(body.path))
+      throw new Refusal('invalid', 'path is the absolute path of a file');
+    const path = resolve(body.path);
+    const info = await stat(path).catch(() => null);
+    if (!info) throw new Refusal('invalid', `${path} does not exist`);
+    if (info.isDirectory()) {
+      throw new Refusal(
+        'invalid',
+        `${path} is a folder; a folder is attached to the conversation as a root`,
+      );
+    }
+    const reach = await turns.reachOf(id);
+    if (typeof reach === 'string') throw new Refusal('refused', reach);
+    const within = reach.roots
+      .filter((r) => r.mode === 'read-write' && rootHolds(r, path))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    let part: Extract<UserPart, { kind: 'file' }>;
+    if (within && within.kind !== 'file') {
+      part = {
+        kind: 'file',
+        root: within.handle,
+        path: relative(within.path, path).split(sep).join('/'),
+      };
+    } else if (within) {
+      part = { kind: 'file', root: within.handle, path: basename(within.path) };
+    } else {
+      const refusal = await options.grants.fileRefusal(path);
+      if (refusal) throw new Refusal('refused', refusal);
+      const root: SessionRoot = {
+        handle: fileHandle(path),
+        path,
+        mode: 'read-write',
+        kind: 'file',
+      };
+      await attach(id, state.roots, root, c.get('caller').principal);
+      part = { kind: 'file', root: root.handle, path: basename(path) };
+    }
+    return c.json(part);
   });
 
   app.post('/:id/leaf', async (c) => {

@@ -89,4 +89,4 @@ A repository's `connectors/<id>/` folders are packed and listed with its apps; s
 
 Hearthscale keeps the connector's log: `hearthscale logs <id>` shows what the server wrote to stderr. After three quick failed starts the connector shows **failed**; fix it and choose **Reconnect**.
 
-If it connects but an app does not use it, check that it is attached on the connector's page. A connector whose tools do not fit the model's context window is left out of that turn.
+If it connects but an app does not use it, check that it is attached on the connector's page and not switched off for that app. A connector switched off for an app stays attached, and the app's agent sees none of its tools until the person switches it on again. A connector whose tools do not fit the model's context window is left out of that turn.

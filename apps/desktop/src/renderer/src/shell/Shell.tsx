@@ -21,10 +21,10 @@ import {
   perScheme,
   type AppRecord,
   type Ask,
-  type Asset,
+  type AskAnswer,
   type EffectiveModel,
-  type HarnessView as HarnessData,
   type LevelState,
+  type PermissionLevel,
   type ModelsAnswer,
   type ProjectRecord,
   type PlatformEvent,
@@ -35,17 +35,15 @@ import { ClientError } from '@hearthscale/client';
 import {
   anchorFrom,
   ArchiveGlyph,
-  AskCard,
-  askLabel,
+  AskPanel,
+  askTitle,
   Button,
   Card,
   Chat,
   ChevronDownGlyph,
-  ContextMeter,
   DocGlyph,
   FolderGlyph,
   ForkGlyph,
-  HarnessView,
   LaptopGlyph,
   MDivider,
   MenuSurface,
@@ -65,18 +63,21 @@ import {
   ShellConfirm,
   ShellTextSheet,
   SideNarrowGlyph,
+  shelfKey,
   SideWideGlyph,
-  SubagentStrip,
-  SuggestionChip,
+  SuggestionDrawer,
+  survives,
+  textDraft,
   Tip,
   TrashGlyph,
   type AppPanel,
+  type ChatDraft,
   type ChatSource,
-  type ComposerAttachment,
   type MenuAnchor,
   type PanelSource,
   type PanelState,
   type PanelTab,
+  type ShelfItem,
   type ViewMode,
   type ViewSource,
   type ViewTarget,
@@ -90,10 +91,11 @@ import { useAppearance, useGuestAppearance } from '../appearance.tsx';
 import { client } from '../platform.ts';
 import { PlatformEvents } from '../events.ts';
 import { appPicture } from './appPicture.ts';
+import { attachHeld, pickFiles, takeFiles, takePaths } from './attach.ts';
 import { EnableCard } from './EnableCard.tsx';
 import { AppOnboarding, ClientOnboarding } from './onboarding/Onboarding.tsx';
 import { RealmSlot } from './RealmSlot.tsx';
-import { chatRecords, dropRecord } from './records.ts';
+import { chatRecords, dropRecord, readComposer, realmRecords, writeComposer } from './records.ts';
 import { registerWebview, useSurfaceExecutor } from './surfaceExecutor.ts';
 import { Sidebar, type DropTarget, type ShellApp } from './Sidebar.tsx';
 import { TitleBar } from './TitleBar.tsx';
@@ -122,6 +124,9 @@ const GREETINGS = [
   'What should we work on?',
   "What's on your mind?",
 ];
+
+/** How many files and folders `@` lists. */
+const FIND_LIMIT = 50;
 
 function dropFrom(set: Set<string>, id: string): Set<string> {
   if (!set.has(id)) return set;
@@ -166,12 +171,24 @@ function dropKey<T>(map: Record<string, T>, key: string): Record<string, T> {
   return rest;
 }
 
+/** How long the composer rests before its record is written. */
+const COMPOSER_RECORD_DELAY_MS = 400;
+
+/** The press guard's clock: when each request was first drawn, where. */
+const shownAt = new Map<string, number>();
+const firstShown = (ask: string, placement: string) => {
+  const key = `${ask}:${placement}`;
+  if (!shownAt.has(key)) shownAt.set(key, Date.now());
+  return shownAt.get(key)!;
+};
+
 interface SessionMemory {
-  draft?: string;
+  /** The composer's draft and shelf, read from the window's record the
+   *  first time the conversation shows. */
+  draft?: ChatDraft | null;
+  shelf?: ShelfItem[];
   /** The card the next message runs on, chosen before the session exists. */
   model?: string;
-  /** The attachments riding the next message, already uploaded. */
-  attachments?: ComposerAttachment[];
   /** The right panel's tabs and width. */
   panel?: PanelState;
 }
@@ -217,10 +234,11 @@ export function Shell() {
   loadsRef.current = loads;
   const [levels, setLevels] = useState<LevelState | null>(null);
   const [asks, setAsks] = useState<Ask[]>([]);
-  /** The children the selected conversation delegated to. */
+  /** The children the selected conversation delegated to, whose requests
+   *  name the helper they were raised in. */
   const [children, setChildren] = useState<Session[]>([]);
-  const [meter, setMeter] = useState<{ used: number; window: number } | null>(null);
-  const [harness, setHarness] = useState<HarnessData | null>(null);
+  /** The own apps whose page placed its composer for requests to dock on. */
+  const [anchored, setAnchored] = useState<Set<string>>(() => new Set());
   const [daemon, setDaemon] = useState<DaemonState | null>(null);
   const [restarting, setRestarting] = useState(false);
   const [collapsed, setCollapsed] = useState(
@@ -273,6 +291,8 @@ export function Shell() {
   });
   const selSessionRef = useRef<string | null>(null);
   const [memory, setMemory] = useState<Record<string, SessionMemory>>({});
+  const memoryRef = useRef(memory);
+  memoryRef.current = memory;
   const [settings, setSettings] = useState<{
     page: string;
     query: string;
@@ -308,27 +328,14 @@ export function Shell() {
   const refreshAsks = useCallback(async () => {
     setAsks(await client.asks.list());
   }, []);
-  const refreshMeter = useCallback(async (id: string) => {
-    try {
-      const view = await client.sessions.harness(id);
-      if (selSessionRef.current === id) {
-        setMeter({
-          used: view.estimate.prompt + view.estimate.history,
-          window: view.contextTokens,
-        });
-      }
-    } catch {
-      setMeter(null);
-    }
-  }, []);
   const refreshSessions = useCallback(async () => {
     const list = await client.sessions.list();
     setSessions(list);
     return list;
   }, []);
   const refreshApps = useCallback(() => client.apps.list().then(setApps), []);
-  // The children of the selected conversation, for the strip and for the
-  // cards they raise.
+  // The children of the selected conversation, for the requests they
+  // raise.
   const refreshChildren = useCallback(async () => {
     const open = selSessionRef.current;
     if (!open) return;
@@ -405,7 +412,6 @@ export function Shell() {
               setRunning((s) => dropFrom(s, entry.session));
               if (entry.session !== selSessionRef.current)
                 setUnread((s) => new Set(s).add(entry.session));
-              else void refreshMeter(entry.session);
             }
             break;
           }
@@ -413,8 +419,7 @@ export function Shell() {
             void client.sessions
               .get(event.session)
               .then((summary) => {
-                // A child of the open conversation moves its chip and no
-                // sidebar row.
+                // A child of the open conversation moves no sidebar row.
                 if (summary.spawnedBy) {
                   if (summary.spawnedBy === selSessionRef.current) {
                     setChildren((rows) => [...rows.filter((r) => r.id !== summary.id), summary]);
@@ -509,7 +514,6 @@ export function Shell() {
     refreshLevels,
     refreshRunning,
     refreshAsks,
-    refreshMeter,
   ]);
 
   // The daemon's state, for the notice a crash raises.
@@ -559,19 +563,12 @@ export function Shell() {
       const name = apps.find((a) => a.id === owner)?.manifest.name ?? owner;
       window.hearthscale.notify({
         title: `${name} is waiting for your answer`,
-        body: askLabel(ask, name),
+        body: askTitle(ask, name),
         ...(ask.session && { session: ask.session }),
         whileHidden: true,
       });
     }
   }, [asks, apps]);
-
-  // The context meter reads the platform's own estimate for the selected
-  // session, again after each of its turns.
-  useEffect(() => {
-    setMeter(null);
-    if (selSession) void refreshMeter(selSession);
-  }, [selSession, refreshMeter]);
 
   useEffect(() => {
     setChildren([]);
@@ -750,45 +747,58 @@ export function Shell() {
   const forkedFrom =
     listedFork?.title ?? (readFork && readFork.id === forkSource ? readFork.title : undefined);
   const memKey = selSession ?? `new:${selAppId}`;
+  // A conversation's composer opens from the window's record the first
+  // time it shows.
+  if (memory[memKey]?.shelf === undefined) {
+    const stored = readComposer(memKey);
+    setMemory((m) => ({ ...m, [memKey]: { ...stored, ...m[memKey] } }));
+  }
   const mem = memory[memKey] ?? {};
   const patchMem = (patch: SessionMemory) =>
     setMemory((m) => ({ ...m, [memKey]: { ...(m[memKey] ?? {}), ...patch } }));
+  const composerTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  /** Writes a composer's record once it rests. */
+  const keepComposer = (key: string) => {
+    clearTimeout(composerTimers.current.get(key));
+    composerTimers.current.set(
+      key,
+      setTimeout(() => {
+        composerTimers.current.delete(key);
+        const held = memoryRef.current[key];
+        if (held) writeComposer(key, { draft: held.draft ?? null, shelf: held.shelf ?? [] });
+      }, COMPOSER_RECORD_DELAY_MS),
+    );
+  };
+  const setDraft = (draft: ChatDraft) => {
+    patchMem({ draft });
+    keepComposer(memKey);
+  };
+  /** Changes the shelf of the conversation on screen. */
+  const patchShelf = (change: (items: ShelfItem[]) => ShelfItem[]) => {
+    const key = memKey;
+    setMemory((m) => {
+      const held = m[key]?.shelf ?? [];
+      const next = change(held);
+      return next === held ? m : { ...m, [key]: { ...(m[key] ?? {}), shelf: next } };
+    });
+    keepComposer(key);
+  };
+  const addToShelf = (items: ShelfItem[]) =>
+    patchShelf((held) => {
+      const known = new Set(held.map(shelfKey));
+      const fresh = items.filter((i) => !known.has(shelfKey(i)));
+      return fresh.length ? [...held, ...fresh] : held;
+    });
   const { prefs } = useAppearance();
   const guestAppearance = useGuestAppearance();
   /** The daemon's address while it runs: realm pages load from it. */
   const daemonUrl = daemon?.kind === 'running' ? daemon.url : null;
 
-  // An attachment is uploaded as soon as it is picked, into the session
-  // the composer belongs to; a new chat creates its session for it.
-  const attachPaths = async (paths: string[]) => {
-    if (paths.length === 0) return;
-    const id = await ensureSession();
-    const key = id;
-    for (const path of paths) {
-      const answer = await window.hearthscale.platform.uploadFile(path, id);
-      if (answer.status >= 300) continue;
-      const asset = answer.body as Asset;
-      const name = path.split(/[\\/]/).pop() ?? asset.id.slice(0, 8);
-      setMemory((m) => ({
-        ...m,
-        [key]: {
-          ...(m[key] ?? {}),
-          attachments: [
-            ...(m[key]?.attachments ?? []).filter((a) => a.asset !== asset.id),
-            { asset: asset.id, name, mediaType: asset.mediaType },
-          ],
-        },
-      }));
-    }
-  };
-  const removeAttachment = (asset: string) =>
-    patchMem({ attachments: (mem.attachments ?? []).filter((a) => a.asset !== asset) });
-
   const panelState = mem.panel ?? PANEL_DEFAULT;
   const patchPanel = (patch: Partial<PanelState>) =>
     patchMem({ panel: { ...panelState, ...patch } });
-  const patchMemRef = useRef(patchMem);
-  patchMemRef.current = patchMem;
+  const draftRef = useRef(setDraft);
+  draftRef.current = setDraft;
   /** The view source, for the panel's tabs, once it is built below. */
   const viewsRef = useRef<ViewSource | null>(null);
   /** The view over the inner window, with its title. */
@@ -835,8 +845,24 @@ export function Shell() {
     });
   };
   const scheme = useScheme();
-  const chatLive = useRef({ app: selAppId, apps, models, scheme, openLink, showChanges });
-  chatLive.current = { app: selAppId, apps, models, scheme, openLink, showChanges };
+  const chatLive = useRef({
+    app: selAppId,
+    apps,
+    models,
+    scheme,
+    openLink,
+    showChanges,
+    openSettings,
+  });
+  chatLive.current = {
+    app: selAppId,
+    apps,
+    models,
+    scheme,
+    openLink,
+    showChanges,
+    openSettings,
+  };
   const openViewRef = useRef(openView);
   openViewRef.current = openView;
   const openViewStable = useCallback(
@@ -859,6 +885,26 @@ export function Shell() {
         ),
     [apps],
   );
+
+  // A realm guest keeps its chat's records in this window and shows its
+  // app's level, which only the window's menu changes.
+  const realmRecordsOf = useRef(new Map<string, ReturnType<typeof realmRecords>>());
+  const realmHost = (app: string) => {
+    let records = realmRecordsOf.current.get(app);
+    if (!records) {
+      records = realmRecords(app);
+      realmRecordsOf.current.set(app, records);
+    }
+    return {
+      records,
+      level: levels && {
+        inForce: levels.apps[app] ?? levels.global,
+        ...(levels.autoUnavailable && { autoUnavailable: levels.autoUnavailable }),
+      },
+      onLevel: (next: Exclude<PermissionLevel, 'bypass'>) =>
+        void client.levels.set(app, next).catch(() => {}),
+    };
+  };
 
   // The panel reads files, repositories and terminals through the client,
   // for the app whose window this is.
@@ -924,11 +970,13 @@ export function Shell() {
             appearance={guestAppearance}
             onOpenView={openViewStable}
             onOpenLink={(url) => chatLive.current.openLink(url)}
+            {...realmHost(tab.app.app)}
           />
         ) : null,
     }),
     [
       selAppId,
+      levels,
       prefs.scheme,
       prefs.light,
       prefs.dark,
@@ -948,8 +996,6 @@ export function Shell() {
   panelStateRef.current = panelState;
   // The window executes the daemon's surface commands for any app,
   // against the panel of the session each command names.
-  const memoryRef = useRef(memory);
-  memoryRef.current = memory;
   useSurfaceExecutor({
     subscribe: subscribeTurn,
     selectedSession: () => selSessionRef.current,
@@ -1305,7 +1351,12 @@ export function Shell() {
     setDocs(null);
     setSettings(null);
     newSession(app);
-    setMemory((m) => ({ ...m, [`new:${app}`]: { ...(m[`new:${app}`] ?? {}), draft: text } }));
+    const key = `new:${app}`;
+    setMemory((m) => ({
+      ...m,
+      [key]: { ...readComposer(key), ...m[key], draft: textDraft(text) },
+    }));
+    keepComposer(key);
   };
   /** The installed apps a documentation page can be asked about. */
   const askIn = apps.flatMap((a) =>
@@ -1364,12 +1415,14 @@ export function Shell() {
       app: selAppId,
       ...(pendingProject && { project: pendingProject }),
     });
-    const chosen = memory[`new:${selAppId}`]?.model;
+    const unsaved = `new:${selAppId}`;
+    const chosen = memory[unsaved]?.model;
     if (chosen) await client.sessions.patch(s.id, { model: chosen }).catch(() => {});
     await refreshSessions();
-    // What the unsaved screen carried moves to the new session; the draft
-    // rides the message that creates it, so nothing is carried.
-    setMemory((m) => ({ ...m, [s.id]: {} }));
+    // The draft and the shelf ride the message that creates the session,
+    // so the unsaved screen's record goes and nothing moves across.
+    dropRecord(unsaved);
+    setMemory((m) => ({ ...dropKey(m, unsaved), [s.id]: { draft: null, shelf: [] } }));
     setSelSession(s.id);
     return s.id;
   };
@@ -1397,7 +1450,7 @@ export function Shell() {
       call: (instance, name, input, activation) =>
         client.views.call(instance, name, input, activation),
       asset: (instance, id) => client.views.asset(instance, id),
-      message: (text) => patchMemRef.current({ draft: text }),
+      message: (text) => draftRef.current(textDraft(text)),
       openLink: (url) => chatLive.current.openLink(url),
       open: openViewStable,
       appearance: guestAppearance,
@@ -1455,6 +1508,41 @@ export function Shell() {
       leaf: (id, to, expectedLeaf) => client.sessions.leaf(id, { to, expectedLeaf }),
       assetUrl: (asset) => `hs-asset://${asset}/`,
       describe: (session, asset) => client.assets.describe(asset, session),
+      skills: (target) => client.skills.of(target),
+      findFiles: (target, query) => client.fs.find(target, query, FIND_LIMIT),
+      harness: (session) => client.sessions.harness(session),
+      compact: (session, focus) =>
+        client.sessions.compact(session, focus || undefined).then(
+          (result) =>
+            result.folded
+              ? 'Compacted'
+              : result.reason === 'nothing-to-fold'
+                ? 'Nothing to compact yet'
+                : result.reason,
+          (e: unknown) =>
+            e instanceof ClientError && e.code === 'turn-running'
+              ? 'Wait for the reply to finish'
+              : e instanceof Error
+                ? e.message
+                : String(e),
+        ),
+      roots: async (session) => (await client.sessions.get(session)).roots,
+      pickFiles,
+      takeFiles,
+      attachHeld,
+      pickFolder: () => window.hearthscale.pickFolder(),
+      attachFolder: async (session, path, mode) => {
+        await client.sessions.attachRoot(session, path, mode);
+      },
+      connectors: async () => {
+        const app = chatLive.current.app;
+        return (await client.connectors.list()).flatMap((c) => {
+          const binding = c.bindings.find((b) => b.app === app);
+          return binding ? [{ id: c.config.id, name: c.config.name, on: !binding.disabled }] : [];
+        });
+      },
+      setConnector: (id, on) => client.connectors.setDisabled(id, chatLive.current.app ?? '', !on),
+      manageConnectors: () => chatLive.current.openSettings('connectors'),
     }),
     [subscribeTurn, views],
   );
@@ -1462,6 +1550,76 @@ export function Shell() {
     () => GREETINGS[Math.floor(Math.random() * GREETINGS.length)]!,
     [selSession],
   );
+
+  // A request docks on the composer of the conversation on screen that it
+  // belongs to, directly or through a helper; on an own app's page, it
+  // docks where the page placed its composer; every other one floats over
+  // the inner window.
+  const inMode = !docs && !market && !settings;
+  const shownHere = (ask: Ask) =>
+    inMode &&
+    selSession !== null &&
+    (ask.session === selSession || ask.authoritySession === selSession);
+  const dockedAsks = showChat ? asks.filter(shownHere) : [];
+  const anchoredAsks = showOwn && selAppId && anchored.has(selAppId) ? asks.filter(shownHere) : [];
+  const floatingAsks = asks.filter((a) => !dockedAsks.includes(a) && !anchoredAsks.includes(a));
+  const needsYou = useMemo(
+    () => new Set(asks.flatMap((a) => [a.session, a.authoritySession].filter(Boolean) as string[])),
+    [asks],
+  );
+  const answerAsk = (ask: Ask, answer: AskAnswer) => {
+    setAsks((open) => open.filter((a) => a.id !== ask.id));
+    void client.asks.answer(ask.id, answer).catch(() => void refreshAsks());
+  };
+  const pickFor = (shape: 'folder' | 'file') =>
+    shape === 'folder' ? window.hearthscale.pickFolder() : window.hearthscale.pickFile();
+  /** The panel of the first of several requests; a docked one counts
+   *  presses from when it appeared or its place last moved. */
+  const askPanel = (list: Ask[], placement: 'docked' | 'floating', movedAt = 0) => {
+    const ask = list[0];
+    if (!ask) return null;
+    const owner = ask.principal.kind === 'app' ? ask.principal.id : 'Hearthscale';
+    const name = apps.find((a) => a.id === owner)?.manifest.name ?? owner;
+    const helper =
+      ask.session && ask.session !== ask.authoritySession
+        ? children.find((s) => s.id === ask.session)?.title
+        : undefined;
+    return (
+      <AskPanel
+        key={ask.id}
+        ask={ask}
+        appName={name}
+        {...(helper && { helper })}
+        {...(list.length > 1 && { position: { index: 0, count: list.length } })}
+        placement={placement}
+        since={Math.max(firstShown(ask.id, placement), movedAt)}
+        keys={placement === 'floating' || floatingAsks.length === 0}
+        onAnswer={(answer) => answerAsk(ask, answer)}
+        onPick={pickFor}
+      />
+    );
+  };
+  const held = selSession ? (suggestions[selSession] ?? []) : [];
+  const chatDock =
+    dockedAsks.length > 0 || held.length > 0 ? (
+      <>
+        {askPanel(dockedAsks, 'docked')}
+        {held.map((s) => (
+          <SuggestionDrawer
+            key={s.entry}
+            name={s.name}
+            busy={suggestionNote[s.entry] === 'Installing…'}
+            {...(suggestionNote[s.entry] !== undefined &&
+              suggestionNote[s.entry] !== 'Installing…' && { note: suggestionNote[s.entry] })}
+            onInstall={() => void acceptSuggestion(s.entry)}
+            onDismiss={() => dropSuggestion(s.entry)}
+          />
+        ))}
+      </>
+    ) : undefined;
+  const pendingName = pendingProject
+    ? projects.find((p) => p.id === pendingProject)?.name
+    : undefined;
 
   selSessionRef.current = selSession;
 
@@ -1534,6 +1692,7 @@ export function Shell() {
                 onSelectionDelete={() => setDeleting(selectedIds())}
                 running={running}
                 unread={unread}
+                waiting={needsYou}
                 renaming={renaming}
                 onRename={(id, title) => {
                   setRenaming(null);
@@ -1607,6 +1766,9 @@ export function Shell() {
                       </Button>
                     </Card>
                   </div>
+                )}
+                {floatingAsks.length > 0 && (
+                  <div className="hs-ask-float">{askPanel(floatingAsks, 'floating')}</div>
                 )}
                 {sheetView && (
                   <ViewSheet
@@ -1705,18 +1867,6 @@ export function Shell() {
                           <Tip style={{ top: 34, right: 0 }} title="Toggle the panel" />
                         </span>
                       )}
-                      {showChat && selSession && meter && (
-                        <ContextMeter
-                          used={meter.used}
-                          window={meter.window}
-                          onClick={() =>
-                            void client.sessions
-                              .harness(selSession)
-                              .then(setHarness)
-                              .catch(() => {})
-                          }
-                        />
-                      )}
                       {showChat && (
                         <span
                           className={`hs-tipwrap hs-hovbox hs-model-picker${menu?.key === 'model' ? ' hs-boxsel' : ''}`}
@@ -1747,78 +1897,23 @@ export function Shell() {
 
                     <div className="hs-crow">
                       <div className="hs-main-view">
-                        {asks.length > 0 && (
-                          <div className="hs-card-layer">
-                            {asks.map((ask) => {
-                              const owner =
-                                ask.principal.kind === 'app' ? ask.principal.id : 'Hearthscale';
-                              const name = apps.find((a) => a.id === owner)?.manifest.name ?? owner;
-                              const child = children.find((s) => s.id === ask.session);
-                              const where = child
-                                ? `${child.title}, a helper of ${child.agentName}`
-                                : sessions.find((s) => s.id === ask.session)?.title;
-                              return (
-                                <div key={ask.id}>
-                                  <span className="hs-card-app">
-                                    {name}
-                                    {where ? `, ${where}` : ''}
-                                  </span>
-                                  <AskCard
-                                    ask={ask}
-                                    appName={name}
-                                    onAnswer={(answer) => {
-                                      setAsks((open) => open.filter((a) => a.id !== ask.id));
-                                      void client.asks
-                                        .answer(ask.id, answer)
-                                        .catch(() => void refreshAsks());
-                                    }}
-                                  />
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
                         {showChat ? (
                           <Chat
                             sessionId={selSession}
-                            top={
-                              <SubagentStrip
-                                children={children.flatMap((c) =>
-                                  c.status === 'running' || c.status === 'requires_action'
-                                    ? [
-                                        {
-                                          id: c.id,
-                                          title: c.title,
-                                          agent: c.agentName,
-                                          status: c.status,
-                                        },
-                                      ]
-                                    : [],
-                                )}
-                                onOpen={openSession}
-                              />
-                            }
-                            chips={(selSession ? (suggestions[selSession] ?? []) : []).map((s) => (
-                              <SuggestionChip
-                                key={s.entry}
-                                name={s.name}
-                                busy={suggestionNote[s.entry] === 'Installing…'}
-                                note={
-                                  suggestionNote[s.entry] === 'Installing…'
-                                    ? undefined
-                                    : suggestionNote[s.entry]
-                                }
-                                onInstall={() => void acceptSuggestion(s.entry)}
-                                onDismiss={() => dropSuggestion(s.entry)}
-                              />
-                            ))}
                             source={source}
                             ensureSession={ensureSession}
-                            draft={mem.draft ?? ''}
-                            onDraftChange={(text) => patchMem({ draft: text })}
-                            attachments={mem.attachments ?? []}
-                            onAttach={() => void window.hearthscale.pickFiles().then(attachPaths)}
-                            onRemoveAttachment={removeAttachment}
+                            app={selAppId!}
+                            {...(!selSession &&
+                              pendingProject && {
+                                project: pendingProject,
+                                ...(pendingName && { destination: pendingName }),
+                              })}
+                            draft={mem.draft ?? null}
+                            onDraftChange={setDraft}
+                            shelf={mem.shelf ?? []}
+                            onShelfChange={(items) => patchShelf(() => items)}
+                            dock={chatDock}
+                            answering={dockedAsks.length > 0}
                             greeting={greeting}
                             {...(waiting && { waiting })}
                             stopped={daemon?.kind === 'stopped'}
@@ -1872,6 +1967,21 @@ export function Shell() {
                                   onSession={(session) => realmSession(id, session)}
                                   onOpenView={openViewStable}
                                   onOpenLink={(url) => chatLive.current.openLink(url)}
+                                  {...realmHost(id)}
+                                  dock={
+                                    onScreen && anchoredAsks.length > 0
+                                      ? (movedAt) => askPanel(anchoredAsks, 'docked', movedAt)
+                                      : null
+                                  }
+                                  onAnchor={(placed) =>
+                                    setAnchored((held) =>
+                                      placed === held.has(id)
+                                        ? held
+                                        : placed
+                                          ? new Set(held).add(id)
+                                          : dropFrom(held, id),
+                                    )
+                                  }
                                 />
                               );
                             })}
@@ -1881,10 +1991,23 @@ export function Shell() {
                           state={panelState}
                           onChange={patchPanel}
                           source={panelSource}
-                          onAttach={(path) => void attachPaths([path])}
+                          onAttach={(path) =>
+                            void takePaths(selSession, [path]).then(({ items }) =>
+                              addToShelf(items),
+                            )
+                          }
                           onQuote={(shell, text) =>
-                            patchMem({
-                              draft: `${mem.draft ? `${mem.draft}\n\n` : ''}From ${shell}:\n\`\`\`\n${text}\n\`\`\`\n`,
+                            addToShelf([
+                              { kind: 'selection', id: crypto.randomUUID(), shell, text },
+                            ])
+                          }
+                          onComment={(comment) => addToShelf([{ kind: 'comment', comment }])}
+                          onPatchRead={(diff, patch) =>
+                            patchShelf((items) => {
+                              const kept = items.filter(
+                                (i) => i.kind !== 'comment' || survives(patch, diff, i.comment),
+                              );
+                              return kept.length === items.length ? items : kept;
                             })
                           }
                         />
@@ -1896,30 +2019,6 @@ export function Shell() {
             </div>
           </PlatformEvents.Provider>
         </div>
-
-        {harness && (
-          <HarnessView
-            view={harness}
-            onClose={() => setHarness(null)}
-            {...(selSession && {
-              onSummarise: (focus: string) =>
-                client.sessions.compact(selSession, focus || undefined).then(
-                  (result) =>
-                    result.folded
-                      ? 'Compacted'
-                      : result.reason === 'nothing-to-fold'
-                        ? 'Nothing to compact yet'
-                        : result.reason,
-                  (e: unknown) =>
-                    e instanceof ClientError && e.code === 'turn-running'
-                      ? 'Wait for the reply to finish'
-                      : e instanceof Error
-                        ? e.message
-                        : String(e),
-                ),
-            })}
-          />
-        )}
 
         {deleting && (
           <ShellConfirm

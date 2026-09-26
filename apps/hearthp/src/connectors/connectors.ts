@@ -15,7 +15,10 @@
  * description is taken per app at that app's level: Bypass all
  * permissions and Full access take it at once, Auto sends the change to
  * the reviewer, and Supervised asks, naming the connector and the app.
- * Until an app takes it, the changed tool is refused to its agent.
+ * Until an app takes it, the changed tool is refused to its agent. An
+ * attachment the person switched off gives its app none of the tools and
+ * decides on no change; it keeps its pins, and the app decides on what
+ * changed meanwhile when it is switched on again.
  */
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, realpath, rm, stat, symlink } from 'node:fs/promises';
@@ -729,10 +732,15 @@ export class ConnectorSupervisor {
     );
   }
 
+  /** The attachments of a connector that are switched on. */
+  private liveBindings(id: string): ConnectorBinding[] {
+    return this.bindingsOf(id).filter((b) => !b.disabled);
+  }
+
   /** The tools any attached app waits on, for Settings. */
   pending(id: string): LiveTool[] {
     const waiting = new Map<string, LiveTool>();
-    for (const { app } of this.bindingsOf(id)) {
+    for (const { app } of this.liveBindings(id)) {
       for (const t of this.waitingFor(id, app)) waiting.set(t.name, t);
     }
     return [...waiting.values()];
@@ -740,7 +748,7 @@ export class ConnectorSupervisor {
 
   /** Each attached app decides on the tools it waits on now. */
   review(id: string): void {
-    for (const { app } of this.bindingsOf(id)) void this.decide(id, app);
+    for (const { app } of this.liveBindings(id)) void this.decide(id, app);
   }
 
   /** One app takes the changed tools at its level. An app that holds no
@@ -903,11 +911,27 @@ export class ConnectorSupervisor {
     return true;
   }
 
+  /** Switches an attachment off, or on again: off, the app gets none of
+   *  the connector's tools and keeps the attachment and its pins; on, it
+   *  decides on the tools that changed meanwhile. False when the
+   *  connector is not attached to the app. */
+  async setDisabled(app: string, connector: string, disabled: boolean): Promise<boolean> {
+    const binding = this.grants.bindings.find((b) => b.app === app && b.connector === connector);
+    if (!binding) return false;
+    if (disabled) binding.disabled = true;
+    else delete binding.disabled;
+    await this.saveGrants();
+    this.options.emit({ type: 'connector.changed', connector });
+    if (!disabled) void this.decide(connector, app);
+    return true;
+  }
+
   // ---- What the catalogue and the bridge read --------------------------
 
   /** Every tool of every connector as one app sees it, with its
    *  definition under the `<connector>_<tool>` name the model sees,
-   *  whether the connector is up, and whether the app waits to take it. */
+   *  whether the connector is up, and whether the app waits to take it.
+   *  A connector the person switched off for the app gives it none. */
   tools(app: string): {
     connector: string;
     /** The connector's name people see. */
@@ -920,7 +944,9 @@ export class ConnectorSupervisor {
   }[] {
     const out = [];
     for (const [id, r] of this.runtimes) {
-      const attached = this.attached(app, id);
+      const binding = this.grants.bindings.find((b) => b.app === app && b.connector === id);
+      if (binding?.disabled) continue;
+      const attached = binding !== undefined;
       const pins = this.grants.pins[id]?.[app] ?? {};
       const off = new Set(this.grants.off[id] ?? []);
       for (const t of r.tools.values()) {

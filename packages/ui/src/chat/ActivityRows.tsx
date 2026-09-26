@@ -396,7 +396,10 @@ export function ActivityGroupRow({
         onClick={() => toggle(row.groupId, line.current)}
       >
         <WorkMarkIcon mark={mark} />
-        <WorkLabel on={row.active}>{label}</WorkLabel>
+        <WorkLabel on={row.active && running?.status !== 'waiting'}>{label}</WorkLabel>
+        {running?.status === 'waiting' && (
+          <StatusWord tone="warn">{STATUS_WORDS.waiting!.words}</StatusWord>
+        )}
         <span className="hs-work-chevron" data-open={row.expanded ? 'true' : 'false'}>
           <ChevronRightGlyph size={11} />
         </span>

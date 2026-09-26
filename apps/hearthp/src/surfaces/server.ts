@@ -412,7 +412,16 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     projectRoutes({ projects: options.projects, apps: options.apps, bus, store }),
   );
   app.route('/memory', memoryRoutes({ memory: options.memory, authority: options.authority }));
-  app.route('/skills', skillRoutes({ apps: options.apps, personDir: options.personSkillsDir }));
+  app.route(
+    '/skills',
+    skillRoutes({
+      apps: options.apps,
+      store,
+      projects: options.projects,
+      turns: options.turns,
+      personDir: options.personSkillsDir,
+    }),
+  );
   app.route('/readers', readerRoutes(options.readers));
   app.route('/connectors', connectorRoutes({ connectors: options.connectors, apps: options.apps }));
   app.route(
@@ -453,10 +462,12 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.route(
     '/fs',
     fileRoutes({
-      reach: options.reach,
       levels: options.levels,
       denyRead: options.denyRead,
       store,
+      apps: options.apps,
+      projects: options.projects,
+      roots: options.roots,
     }),
   );
   app.route('/vcs', vcsRoutes(options.reach));

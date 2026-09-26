@@ -27,6 +27,7 @@ export default function activate(client: RealmClient) {
 | `client.panels.close({ id, key? })`        | Closes it.                                                                                                                     |
 | `client.chat(element, options?)`           | Mounts the standard chat into an element; answers `{ open(session), dispose() }`. Options: `session`, `greeting`, `onSession`. |
 | `client.composer.draft(listener)`          | Hears text a hosted view drafts into the chat's composer.                                                                      |
+| `client.asks.anchor(element)`              | Docks this app's cards on your own composer; answers a function that stops following it. The standard chat anchors itself.     |
 
 A renderer is `(element, slot) => cleanup`. `slot` is `{ kind: 'main' | 'panel', id?, key?, session? }`; on the main view, `session` is the app's conversation selected in the sidebar, or `null`, and it opens in every mounted chat. The cleanup runs before the realm draws another surface.
 

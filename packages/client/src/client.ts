@@ -19,9 +19,11 @@ import type {
   Budget,
   CompactResult,
   CapabilityEntry,
+  ComposerTarget,
   ConnectorConfig,
   ConnectorInfo,
   Content,
+  FoundFiles,
   FsListing,
   FsRead,
   CompletionDelta,
@@ -49,6 +51,7 @@ import type {
   MemoryState,
   ReaderClaim,
   SkillIndex,
+  SkillRow,
   Right,
   Roles,
   Session,
@@ -125,6 +128,10 @@ export interface Client {
     harness(id: string): Promise<HarnessView>;
     /** Attaches a folder the person picked to the session's roots. */
     attachRoot(id: string, path: string, mode: SessionRoot['mode']): Promise<Session>;
+    /** The part a message names a file the person chose by: inside a
+     *  read-write root of the session, that root and the path in it; else
+     *  a root of its own for that one file, read and write. */
+    attachFile(id: string, path: string): Promise<Extract<UserPart, { kind: 'file' }>>;
     /** Folds the history now; the fold or its failure arrives as an entry. */
     compact(id: string, focus?: string): Promise<CompactResult>;
     /** A new session that starts with a copy of the path to `leaf`, or
@@ -151,6 +158,8 @@ export interface Client {
   };
   skills: {
     list(): Promise<SkillIndex>;
+    /** Exactly the skills the target's agent carries. */
+    of(target: ComposerTarget): Promise<SkillRow[]>;
   };
   readers: {
     list(): Promise<ReaderClaim[]>;
@@ -166,6 +175,9 @@ export interface Client {
     remove(id: string): Promise<void>;
     attach(id: string, app: string): Promise<void>;
     detach(id: string, app: string): Promise<void>;
+    /** Switches the connector off for an app it is attached to, or on
+     *  again; the attachment stays either way. */
+    setDisabled(id: string, app: string, disabled: boolean): Promise<void>;
     setToolOn(id: string, name: string, on: boolean): Promise<void>;
     reconnect(id: string): Promise<void>;
     /** Raises the card over the tools the server added; the answer names them. */
@@ -233,11 +245,8 @@ export interface Client {
     list(path: string | undefined, app: string): Promise<FsListing>;
     /** The head of a file, for the window of an app. */
     read(path: string, app: string): Promise<FsRead>;
-    find(
-      session: string,
-      q: string,
-      limit?: number,
-    ): Promise<{ entries: { path: string; dir: boolean }[]; truncated: boolean }>;
+    /** Paths inside the target's primary root, best match first. */
+    find(target: ComposerTarget, q: string, limit?: number): Promise<FoundFiles>;
   };
   vcs: {
     repo(path: string, app: string): Promise<VcsRepo | null>;
@@ -446,6 +455,7 @@ export function connect(
           .deleted,
       harness: (id) => call('GET', `/sessions/${id}/harness`),
       attachRoot: (id, path, mode) => call('POST', `/sessions/${id}/roots`, { path, mode }),
+      attachFile: (id, path) => call('POST', `/sessions/${id}/files`, { path }),
       compact: (id, focus) => call('POST', `/sessions/${id}/compact`, focus ? { focus } : {}),
       fork: (id, leaf) => call('POST', `/sessions/${id}/fork`, leaf ? { leaf } : {}),
     },
@@ -480,6 +490,7 @@ export function connect(
     },
     skills: {
       list: () => call('GET', '/skills'),
+      of: (target) => call('GET', `/skills${query(target)}`),
     },
     readers: {
       list: () => call('GET', '/readers'),
@@ -504,6 +515,9 @@ export function connect(
       },
       detach: async (id, app) => {
         await call('POST', `/connectors/${id}/detach`, { app });
+      },
+      setDisabled: async (id, app, disabled) => {
+        await call('PATCH', `/connectors/${id}/attach`, { app, disabled });
       },
       setToolOn: async (id, name, on) => {
         await call('POST', `/connectors/${id}/tools/${encodeURIComponent(name)}`, { on });
@@ -582,7 +596,7 @@ export function connect(
     fs: {
       list: (path, app) => call('GET', `/fs/list${query({ path, app })}`),
       read: (path, app) => call('GET', `/fs/read${query({ path, app })}`),
-      find: (session, q, limit) => call('GET', `/fs/find${query({ session, q, limit })}`),
+      find: (target, q, limit) => call('GET', `/fs/find${query({ ...target, q, limit })}`),
     },
     vcs: {
       repo: async (path, app) => {

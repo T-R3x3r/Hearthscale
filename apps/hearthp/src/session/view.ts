@@ -7,11 +7,24 @@
  * newest two user turns and as its description before that; a card that
  * cannot see reads the description in place of every picture, fenced as
  * untrusted with a nonce of its own, or a one-line placeholder that says
- * why there is none.
+ * why there is none. The files a person named reach the model as one
+ * block of root handles and paths to open with the read tool, and a skill
+ * named for the turn as the root to read its SKILL.md from.
  */
-import type { ChatContentPart, ChatMessage, Content, Entry } from '@hearthscale/contract';
+import { statSync } from 'node:fs';
+import type {
+  ChatContentPart,
+  ChatMessage,
+  Content,
+  Entry,
+  SessionRoot,
+  SkillRow,
+  UserPart,
+} from '@hearthscale/contract';
 import { isImage } from '../models/vision.ts';
 import { fenced } from './prompt.ts';
+import { resolveIn } from './roots.ts';
+import { skillHandle } from './skills.ts';
 import type { Described } from './store/store.ts';
 
 /** How many of the newest user turns a vision card gets pixels for. */
@@ -42,6 +55,46 @@ export interface ViewOptions {
   /** The fold's summary, sent first as derived and untrusted text, or
    *  null while nothing is folded. */
   summary: string | null;
+  /** The roots the session reaches, which the named files resolve in. */
+  roots: SessionRoot[];
+  /** The skills the session's agent carries. */
+  skills: SkillRow[];
+}
+
+/** Whether a named path is a folder of its root. */
+function isFolder(part: Extract<UserPart, { kind: 'file' }>, roots: SessionRoot[]): boolean {
+  const resolved = resolveIn(roots, part.root, part.path);
+  if (typeof resolved === 'string' || 'outside' in resolved) return false;
+  try {
+    return statSync(resolved.path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** The words a message's named files and skills become: one block for
+ *  the files, then one line per skill. Empty when it names none. */
+function namedWords(parts: UserPart[], roots: SessionRoot[], skills: SkillRow[]): string {
+  const lines: string[] = [];
+  const files = parts.filter((p): p is Extract<UserPart, { kind: 'file' }> => p.kind === 'file');
+  if (files.length > 0) {
+    lines.push(
+      'Attached files, to open with the read tool:',
+      ...files.map(
+        (f) => `- root ${f.root}, path ${f.path || '.'}${isFolder(f, roots) ? ' (a folder)' : ''}`,
+      ),
+    );
+  }
+  for (const part of parts) {
+    if (part.kind !== 'skill') continue;
+    const skill = skills.find((s) => s.name === part.name);
+    lines.push(
+      skill
+        ? `Use the skill ${part.name}: read root ${skillHandle(skill.path)}, path SKILL.md first.`
+        : `The person named the skill ${part.name}, which you no longer carry.`,
+    );
+  }
+  return lines.join('\n');
 }
 
 /** The words a picture becomes for a model that does not get its pixels. */
@@ -83,6 +136,7 @@ ${fenced('summary of earlier messages', options.summary)}`,
         const pixels = options.vision && userSeen > userTurns - PIXEL_TURNS;
         const parts: ChatContentPart[] = [];
         for (const p of entry.parts) {
+          if (p.kind === 'file' || p.kind === 'skill') continue;
           if (p.kind === 'text') {
             parts.push({ type: 'text', text: p.text });
           } else if (isImage(p.mediaType)) {
@@ -99,6 +153,8 @@ ${fenced('summary of earlier messages', options.summary)}`,
             });
           }
         }
+        const named = namedWords(entry.parts, options.roots, options.skills);
+        if (named) parts.push({ type: 'text', text: named });
         messages.push({ role: 'user', content: compact(parts) });
         newestUser = messages.length - 1;
         break;

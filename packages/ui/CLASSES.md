@@ -35,24 +35,20 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-utilbtn`                                         | a title-bar utility button (help, profile, settings)                                                 |
 | `hs-rpanel`, `hs-rview`, `hs-ptab`, `hs-tabscroll`   | the right panel, a panel view, a panel tab, the tab strip                                            |
 | `hs-crow`                                            | the content row: the inner window beside the right panel                                             |
-| `hs-card-layer`, `hs-card-app`                       | the shell's region for open cards, and the app line over a card                                      |
 | `hs-window-notice`, `hs-window-notice-text`          | a stopped platform's card over the inner window, and its sentence                                    |
 | `hs-level`, `hs-level-control`, `hs-level-chevron`   | the permission level control; `data-level` names the level in force, `data-open` marks its open menu |
 | `hs-app-bypass`                                      | the warning mark on the sidebar row of an app at Bypass all permissions                              |
-| `hs-harness`, `hs-harness-layer`, `hs-harness-text`  | the harness sheet, one prompt layer and its text                                                     |
-| `hs-context-meter`, `hs-context-bar`                 | the toolbar's context meter and its bar                                                              |
 | `hs-chat-body`                                       | the transcript's box under whatever sits above it                                                    |
-| `hs-subagents`, `hs-subagent`                        | the strip of delegated children under the toolbar, one chip each                                     |
-| `hs-chat-chips`, `hs-suggestion`                     | the chips over the composer; an agent's proposal of a store entry                                    |
 | `hs-view-frame`, `hs-view-iframe`, `hs-view-failure` | a hosted view in a view row or in a panel; its sandboxed frame                                       |
 | `hs-view-slot`                                       | the box a realm's chat keeps for a view the shell draws over it                                      |
 | `hs-view-sheet`, `hs-view-sheet-bar`                 | a view over the inner window, and the bar naming it                                                  |
 | `hs-view-sheet-title`, `hs-view-sheet-body`          | the full-screen view's title and the box its frame fills                                             |
+| `hs-ask-float`                                       | a request floating over the inner window, over the soft scrim                                        |
+| `hs-realm-dock`, `hs-realm-mark`                     | where a request docks on an app page's composer; the page's level mark, under the level menu         |
 | `hs-realm-chat`                                      | the element an app's page mounted the standard chat into                                             |
 | `hs-url`, `hs-urlin`, `hs-urlgo`, `hs-urlph`         | the panel browser's address field and its parts                                                      |
 | `hs-scroll`                                          | a scroll container with the shell's scrollbar                                                        |
 | `hs-menu`, `hs-mitem`                                | a floating menu surface and one item                                                                 |
-| `hs-filechip`                                        | an attached file's chip, in the composer and the transcript                                          |
 | `hs-waytile`, `hs-orb`                               | a colourway tile and one of its orbs; `data-sel` marks the pick                                      |
 | `hs-confirm`                                         | the backdrop of a confirmation dialog over the shell                                                 |
 | `hs-confirm-box`                                     | that dialog; `hs-confirm-title`, `hs-confirm-body` its two lines                                     |
@@ -87,61 +83,82 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 
 ## Transcript
 
-| Class                                                                                      | Marks                                                                                                                 |
-| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
-| `hs-transcript`, `hs-transcript-spacer`                                                    | the column of rows, and the room under it that holds a sent prompt near the top                                       |
-| `hs-turn`                                                                                  | one prompt or one answer, with the actions that show on hover                                                         |
-| `hs-md`, `hs-md-link`, `hs-md-picture`, `hs-md-missing`                                    | an answer's markdown; a link in it; a picture of the turn it names; a named picture that is not there                 |
-| `hs-abar`                                                                                  | the actions under a prompt or an answer                                                                               |
-| `hs-chat-action`, `hs-chat-time`, `hs-chat-pager`                                          | one of those actions; the moment on hover; the branch pager                                                           |
-| `hs-copy`, `hs-copy-tip`                                                                   | the Copy action and the "Copied" tip over it                                                                          |
-| `hs-work-row`                                                                              | one call; `data-status` is `running`, `waiting`, `completed`, `failed`, `declined`, `stopped`, `skipped` or `unknown` |
-| `hs-work-line`, `hs-work-mark`, `hs-work-label`, `hs-work-time`, `hs-work-chevron`         | a row's line, its mark, its words, the time the call took (on hover), its chevron (`data-open`)                       |
-| `hs-work-body`                                                                             | what an opened call did                                                                                               |
-| `hs-work-command`, `hs-work-path`, `hs-work-text`, `hs-work-output`                        | its blocks: the command, the path, the prompt or text, the output                                                     |
-| `hs-work-decision`, `hs-work-note`, `hs-work-more`                                         | who let it run or refused it (`data-refused`); a quiet line; the raw details' disclosure                              |
-| `hs-work-live`                                                                             | the row that names the live turn's running call                                                                       |
-| `hs-work-toggle`, `hs-work-sentence`                                                       | a finished run of calls as one sentence; `data-failure` marks a run that ended in a failure                           |
-| `hs-work-group`                                                                            | an opened run; `data-fade` is `top`, `bottom` or `both` where more calls lie beyond its edge                          |
-| `hs-activity`, `hs-activity-list`                                                          | thoughts and calls of one turn (`data-active` while live), and its opened list                                        |
-| `hs-thought`, `hs-thought-preview`, `hs-reasoning`                                         | one thought, its one-line preview, its text                                                                           |
-| `hs-spawn`, `hs-spawn-members`, `hs-spawn-member`                                          | the helpers a turn handed work to (`data-failure`), their list, one helper                                            |
-| `hs-spawn-head`, `hs-spawn-title`, `hs-spawn-agent`, `hs-spawn-preview`                    | a helper's line, its title, its agent, its latest words                                                               |
-| `hs-working`, `hs-working-clock`                                                           | the live turn's header and its clock                                                                                  |
-| `hs-turn-fold`                                                                             | a settled turn's work behind one line                                                                                 |
-| `hs-thread-mark`, `hs-thread-mark-line`, `hs-thread-mark-text`                             | a line across the transcript with a caption in it                                                                     |
-| `hs-fork-origin`, `hs-tail-mark`                                                           | where a fork came from; where the model reads word for word again                                                     |
-| `hs-compaction`, `hs-compaction-line`, `hs-compaction-body`, `hs-compaction-where`         | the separator of compacted messages, its line, the summary, who wrote it                                              |
-| `hs-notice-row`, `hs-notice-text`                                                          | something that went wrong or stopped; `data-tone` is `bad` or `warn`                                                  |
-| `hs-app-entry`                                                                             | an app's own entry                                                                                                    |
-| `hs-changed`, `hs-changed-head`, `hs-changed-title`, `hs-changed-show`, `hs-changed-files` | the files a turn changed, its head, its title, "Show changes", the file chips                                         |
-| `hs-diff-count`                                                                            | a line count beside a changed file; `data-kind` is `add` or `del`                                                     |
-| `hs-view-row`                                                                              | a result's view in the transcript                                                                                     |
-| `hs-media`, `hs-media-pictures`, `hs-media-actions`                                        | what a call made; its pictures (`data-count` is `one` or `many`); the actions over a picture                          |
-| `hs-chat-image`, `hs-chat-image-name`                                                      | a picture a call made, in a frame of its size; the name of one that did not load                                      |
-| `hs-audio`, `hs-audio-play`, `hs-audio-name`, `hs-audio-bar`, `hs-audio-fill`              | a sound's player, its play and pause, its name, its bar and the part played                                           |
-| `hs-audio-time`, `hs-audio-save`                                                           | the player's times and its Save                                                                                       |
-| `hs-user-bubble`, `hs-user-text`, `hs-user-more`                                           | a prompt, its text (`data-folded`), "Show full message"                                                               |
-| `hs-user-tiles`, `hs-user-tile-cell`, `hs-user-tile`, `hs-user-tile-name`                  | a prompt's pictures, one cell, the tile, the name of one that did not load                                            |
-| `hs-user-caption`, `hs-user-caption-toggle`, `hs-user-caption-text`                        | what a model read in a picture, its disclosure, its words                                                             |
-| `hs-user-file`, `hs-user-file-name`                                                        | another file a prompt carried, and its name                                                                           |
-| `hs-turn-rail`, `hs-turn-rail-mark`, `hs-turn-rail-line`, `hs-turn-preview`                | the rail of prompts, one mark, its line (`data-bright` for the turns on screen), the hover preview                    |
-| `hs-jump-place`, `hs-jump`                                                                 | where the "Scroll to end" pill sits, and the pill                                                                     |
-| `hs-compose-position`, `hs-compose-box`, `hs-chat-fade`                                    | the composer's column (`data-empty` on the opening screen), its box, the fade at the top                              |
-| `hs-shine`                                                                                 | a live label's shine                                                                                                  |
-| `hs-unknown-part`                                                                          | a transcript part no registered view claims                                                                           |
-| `hs-live`, `hs-shimmer`, `hs-shimmer-hi`                                                   | the live status line, its swept phrase, the bright layer                                                              |
+| Class                                                                                                | Marks                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `hs-transcript`, `hs-transcript-spacer`                                                              | the column of rows, and the room under it that holds a sent prompt near the top                                       |
+| `hs-turn`                                                                                            | one prompt or one answer, with the actions that show on hover                                                         |
+| `hs-md`, `hs-md-link`, `hs-md-picture`, `hs-md-missing`                                              | an answer's markdown; a link in it; a picture of the turn it names; a named picture that is not there                 |
+| `hs-abar`                                                                                            | the actions under a prompt or an answer                                                                               |
+| `hs-chat-action`, `hs-chat-time`, `hs-chat-pager`                                                    | one of those actions; the moment on hover; the branch pager                                                           |
+| `hs-copy`, `hs-copy-tip`                                                                             | the Copy action and the "Copied" tip over it                                                                          |
+| `hs-work-row`                                                                                        | one call; `data-status` is `running`, `waiting`, `completed`, `failed`, `declined`, `stopped`, `skipped` or `unknown` |
+| `hs-work-line`, `hs-work-mark`, `hs-work-label`, `hs-work-time`, `hs-work-chevron`                   | a row's line, its mark, its words, the time the call took (on hover), its chevron (`data-open`)                       |
+| `hs-work-body`                                                                                       | what an opened call did                                                                                               |
+| `hs-work-command`, `hs-work-path`, `hs-work-text`, `hs-work-output`                                  | its blocks: the command, the path, the prompt or text, the output                                                     |
+| `hs-work-decision`, `hs-work-note`, `hs-work-more`                                                   | who let it run or refused it (`data-refused`); a quiet line; the raw details' disclosure                              |
+| `hs-work-live`                                                                                       | the row that names the live turn's running call                                                                       |
+| `hs-work-toggle`, `hs-work-sentence`                                                                 | a finished run of calls as one sentence; `data-failure` marks a run that ended in a failure                           |
+| `hs-work-group`                                                                                      | an opened run; `data-fade` is `top`, `bottom` or `both` where more calls lie beyond its edge                          |
+| `hs-activity`, `hs-activity-list`                                                                    | thoughts and calls of one turn (`data-active` while live), and its opened list                                        |
+| `hs-thought`, `hs-thought-preview`, `hs-reasoning`                                                   | one thought, its one-line preview, its text                                                                           |
+| `hs-spawn`, `hs-spawn-members`, `hs-spawn-member`                                                    | the helpers a turn handed work to (`data-failure`), their list, one helper                                            |
+| `hs-spawn-head`, `hs-spawn-title`, `hs-spawn-agent`, `hs-spawn-preview`                              | a helper's line, its title, its agent, its latest words                                                               |
+| `hs-working`, `hs-working-clock`                                                                     | the live turn's header and its clock                                                                                  |
+| `hs-turn-fold`                                                                                       | a settled turn's work behind one line                                                                                 |
+| `hs-thread-mark`, `hs-thread-mark-line`, `hs-thread-mark-text`                                       | a line across the transcript with a caption in it                                                                     |
+| `hs-fork-origin`, `hs-tail-mark`                                                                     | where a fork came from; where the model reads word for word again                                                     |
+| `hs-compaction`, `hs-compaction-line`, `hs-compaction-body`, `hs-compaction-where`                   | the separator of compacted messages, its line, the summary, who wrote it                                              |
+| `hs-notice-row`, `hs-notice-text`                                                                    | something that went wrong or stopped; `data-tone` is `bad` or `warn`                                                  |
+| `hs-app-entry`                                                                                       | an app's own entry                                                                                                    |
+| `hs-changed`, `hs-changed-head`, `hs-changed-title`, `hs-changed-show`, `hs-changed-files`           | the files a turn changed, its head, its title, "Show changes", the file chips                                         |
+| `hs-diff-count`                                                                                      | a line count beside a changed file; `data-kind` is `add` or `del`                                                     |
+| `hs-view-row`                                                                                        | a result's view in the transcript                                                                                     |
+| `hs-media`, `hs-media-pictures`, `hs-media-actions`                                                  | what a call made; its pictures (`data-count` is `one` or `many`); the actions over a picture                          |
+| `hs-chat-image`, `hs-chat-image-name`                                                                | a picture a call made, in a frame of its size; the name of one that did not load                                      |
+| `hs-audio`, `hs-audio-play`, `hs-audio-name`, `hs-audio-bar`, `hs-audio-fill`                        | a sound's player, its play and pause, its name, its bar and the part played                                           |
+| `hs-audio-time`, `hs-audio-save`                                                                     | the player's times and its Save                                                                                       |
+| `hs-user-bubble`, `hs-user-text`, `hs-user-more`                                                     | a prompt, its text (`data-folded`), "Show full message"                                                               |
+| `hs-user-tiles`, `hs-user-tile-cell`, `hs-user-tile`, `hs-user-tile-name`                            | a prompt's pictures, one cell, the tile, the name of one that did not load                                            |
+| `hs-user-caption`, `hs-user-caption-toggle`, `hs-user-caption-text`                                  | what a model read in a picture, its disclosure, its words                                                             |
+| `hs-user-file`, `hs-user-file-name`                                                                  | another file a prompt carried, and its name                                                                           |
+| `hs-turn-rail`, `hs-turn-rail-mark`, `hs-turn-rail-line`, `hs-turn-preview`                          | the rail of prompts, one mark, its line (`data-bright` for the turns on screen), the hover preview                    |
+| `hs-jump-place`, `hs-jump`                                                                           | where the "Scroll to end" pill sits, and the pill                                                                     |
+| `hs-compose-position`, `hs-compose-box`, `hs-chat-fade`                                              | the composer's column (`data-empty` on the opening screen), its box, the fade at the top                              |
+| `hs-composer`, `hs-composer-dock`, `hs-composer-main`                                                | the composer (`data-answering` while a request waits), the drawers on its top edge, its glass box                     |
+| `hs-composer-field`, `hs-composer-editor`, `hs-composer-placeholder`                                 | the editor's box, the editor, its placeholder                                                                         |
+| `hs-composer-footer`, `hs-composer-fill`, `hs-composer-tool`, `hs-composer-stop`, `hs-composer-send` | the footer, its spacer, a tool such as attach, Stop, Send                                                             |
+| `hs-drawer`, `hs-drawer-dot`, `hs-drawer-fill`, `hs-drawer-text`                                     | a drawer on the composer (`data-tone` is `info` or `menu`), its dot, its spacer, its sentence                         |
+| `hs-composer-menu`, `hs-composer-menu-list`, `hs-composer-menu-row`                                  | the `/` and `@` menu, its list, one row (`data-active`)                                                               |
+| `hs-composer-menu-mark`, `hs-composer-menu-label`, `hs-composer-menu-sub`, `hs-composer-menu-status` | a row's mark, name and description; the searching or none-found words                                                 |
+| `hs-inline-chip`, `hs-inline-chip-mark`                                                              | a file, a folder or a skill in the editor or a sent prompt (`data-kind` is `file`, `folder` or `skill`), its mark     |
+| `hs-composer-shelf`, `hs-shelf-tiles`, `hs-shelf-tile`, `hs-shelf-tile-open`, `hs-shelf-remove`      | what rides the next prompt; its pictures, one tile, the tile's opener, a remove button                                |
+| `hs-shelf-file`, `hs-shelf-file-name`, `hs-shelf-file-size`                                          | another file on the shelf, its name, its size                                                                         |
+| `hs-shelf-chips`, `hs-shelf-chip`, `hs-shelf-chip-note`, `hs-shelf-refused`                          | the chips (`data-kind` is `folder`, `comment` or `terminal`), the "read only" note, a file refused in words           |
+| `hs-ring`, `hs-ring-panel`, `hs-ring-title`, `hs-ring-share`, `hs-ring-note`                         | the context ring, its popover, the popover's title, the share used, its sentence                                      |
+| `hs-ring-actions`, `hs-ring-answer`, `hs-ring-details-toggle`, `hs-ring-details`                     | Compact and the daemon's answer; the Details disclosure and what it holds                                             |
+| `hs-ring-fact`, `hs-ring-layer`, `hs-ring-layer-line`, `hs-ring-cost`, `hs-ring-text`                | a fact of the prompt; one layer, its line (`data-static` for a tool's), its cost, its text                            |
+| `hs-ask`, `hs-ask-head`, `hs-ask-mark`, `hs-ask-title`, `hs-ask-app`, `hs-ask-count`                 | a request (`data-placement` is `docked` or `floating`), its head, mark, title, app, and "1 of 3"                      |
+| `hs-ask-body`, `hs-ask-note`, `hs-ask-data`, `hs-ask-command`                                        | its sentence, a warning under it, a path or a code in it, the command it would run                                    |
+| `hs-ask-tools`, `hs-ask-tool`, `hs-ask-tool-name`, `hs-ask-tool-text`                                | a connector's tools, one tool, its name, its description                                                              |
+| `hs-ask-actions`, `hs-ask-keys`, `hs-ask-options`, `hs-ask-option`                                   | the request's buttons and the keys that answer it; a question's options, one option                                   |
+| `hs-chat-destination`                                                                                | the project the first message of an opening screen goes into                                                          |
+| `hs-drop-overlay`, `hs-drop-pill`                                                                    | files dragged over the chat, and the words over them                                                                  |
+| `hs-user-blocks`, `hs-user-queued`                                                                   | the comments and terminal lines a prompt carried; the words under a message that waits (`data-queued` on its turn)    |
+| `hs-shine`                                                                                           | a live label's shine                                                                                                  |
+| `hs-unknown-part`                                                                                    | a transcript part no registered view claims                                                                           |
 
-| Primitive                                                                             | Marks                                                                                     |
-| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `hs-status`                                                                           | a state in words at the end of a row; `data-tone` is `ok`, `bad`, `warn`, `info` or `dim` |
-| `hs-meter`, `hs-meter-fill`                                                           | how much of something is done; `data-variant` is `bar`                                    |
-| `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                             | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`              |
-| `hs-app-icon`                                                                         | an app's own icon, or the app mark                                                        |
-| `hs-system-icon`                                                                      | the machine's own icon for a file                                                         |
-| `hs-lightbox`, `hs-lightbox-bar`, `hs-lightbox-button`                                | pictures over the window, its bar, a control on it                                        |
-| `hs-lightbox-step`, `hs-lightbox-body`, `hs-lightbox-stage`                           | the step to a picture beside (`data-side`), the body, the stage (`data-zoomed`)           |
-| `hs-lightbox-broken`, `hs-lightbox-caption`, `hs-lightbox-note`, `hs-lightbox-reread` | a picture that did not load, the caption, the note under it, "Read the picture again"     |
+| Primitive                                                                             | Marks                                                                                                      |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `hs-status`                                                                           | a state in words at the end of a row; `data-tone` is `ok`, `bad`, `warn`, `info` or `dim`                  |
+| `hs-meter`, `hs-meter-track`, `hs-meter-fill`                                         | how much of something is done or used; `data-variant` is `bar` or `ring`, `data-tone` `bad` near its limit |
+| `hs-kbd`                                                                              | a key the person can press                                                                                 |
+| `hs-input`                                                                            | a one-line field with a box; `data-variant` is `text` or `number`                                          |
+| `hs-chip`, `hs-chip-mark`, `hs-chip-text`                                             | a small named thing; `data-tone` is `neutral`, `info`, `ok`, `warn` or `bad`                               |
+| `hs-app-icon`                                                                         | an app's own icon, or the app mark                                                                         |
+| `hs-system-icon`                                                                      | the machine's own icon for a file                                                                          |
+| `hs-lightbox`, `hs-lightbox-bar`, `hs-lightbox-button`                                | pictures over the window, its bar, a control on it                                                         |
+| `hs-lightbox-step`, `hs-lightbox-body`, `hs-lightbox-stage`                           | the step to a picture beside (`data-side`), the body, the stage (`data-zoomed`)                            |
+| `hs-lightbox-broken`, `hs-lightbox-caption`, `hs-lightbox-note`, `hs-lightbox-reread` | a picture that did not load, the caption, the note under it, "Read the picture again"                      |
 
 ## Documentation
 
@@ -166,14 +183,14 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 `hs-code-block`, `hs-diagram`, `hs-hearth-pulse`, `hs-icon-button`,
 `hs-label`, `hs-lockup`, `hs-mark`, `hs-modal`, `hs-modal-backdrop`,
-`hs-mono`, `hs-notice`, `hs-page-title`, `hs-permission-card`, `hs-pulse`,
+`hs-mono`, `hs-notice`, `hs-page-title`, `hs-pulse`,
 `hs-terminal`, `hs-text-field`, `hs-gold-action-button`.
 
 | Class                                                                | Marks                                                                                                                                     |
 | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `hs-button`                                                          | a text button; `data-variant` is `primary`, `secondary`, `ghost` or `danger`, `data-size` is `sm`, `md` or `lg`, `data-full` stretches it |
 | `hs-icon-button`                                                     | a mark-only button; `data-size` is `sm`, `md` or `lg`                                                                                     |
-| `hs-card`                                                            | a grouped surface; `data-variant` is `solid`, `glass` or `gate` (opaque)                                                                  |
+| `hs-card`                                                            | a grouped surface; `data-variant` is `solid`, `glass` or `gate` (opaque), `data-tone` `warn` or `info` for one that asks                  |
 | `hs-label`                                                           | a caption in the interface font                                                                                                           |
 | `hs-mono`                                                            | machine text inside a sentence or a row                                                                                                   |
 | `hs-page-title`, `hs-page-lead`                                      | a page's heading (`data-hero` centres and enlarges it) and the line under it                                                              |
@@ -290,17 +307,25 @@ wide and wraps beneath the title and repository subtitle in narrower panes.
 
 Removed or renamed classes, with what replaces them:
 
-| Class                                                             | Now                                                         |
-| ----------------------------------------------------------------- | ----------------------------------------------------------- |
-| `hs-daemon-bar`, `hs-daemon-bar-text`, `hs-daemon-bar-action`     | `hs-window-notice`, `hs-window-notice-text`, `hs-button`    |
-| `hs-confirm-button`                                               | `hs-button` with `hs-confirm-cancel` or `hs-confirm-action` |
-| `hs-appearance-row`, `hs-appearance-label`, `hs-appearance-value` | `hs-setrow` with `hs-range-value`                           |
-| `hs-mono-label`                                                   | `hs-label`, or `hs-mono` for machine text                   |
-| `hs-theme-author`                                                 | `hs-label`                                                  |
-| `hs-gold-text`                                                    | `hs-link`                                                   |
-| `hs-artifact-card`                                                | nothing                                                     |
-| `hs-tool-row`, `hs-tool-line`, `hs-tool-details`                  | `hs-work-row`, `hs-work-line`, `hs-work-body`               |
-| `hs-work`                                                         | `hs-work-line`, `hs-work-toggle`                            |
-| `hs-described-image`                                              | `hs-user-tile` and `hs-user-caption`                        |
-| `hs-chat-date`                                                    | `hs-thread-mark`                                            |
-| `hs-selection-controls`                                           | nothing                                                     |
+| Class                                                                                     | Now                                                                                |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `hs-daemon-bar`, `hs-daemon-bar-text`, `hs-daemon-bar-action`                             | `hs-window-notice`, `hs-window-notice-text`, `hs-button`                           |
+| `hs-confirm-button`                                                                       | `hs-button` with `hs-confirm-cancel` or `hs-confirm-action`                        |
+| `hs-appearance-row`, `hs-appearance-label`, `hs-appearance-value`                         | `hs-setrow` with `hs-range-value`                                                  |
+| `hs-mono-label`                                                                           | `hs-label`, or `hs-mono` for machine text                                          |
+| `hs-theme-author`                                                                         | `hs-label`                                                                         |
+| `hs-gold-text`                                                                            | `hs-link`                                                                          |
+| `hs-artifact-card`                                                                        | nothing                                                                            |
+| `hs-tool-row`, `hs-tool-line`, `hs-tool-details`                                          | `hs-work-row`, `hs-work-line`, `hs-work-body`                                      |
+| `hs-work`                                                                                 | `hs-work-line`, `hs-work-toggle`                                                   |
+| `hs-described-image`                                                                      | `hs-user-tile` and `hs-user-caption`                                               |
+| `hs-chat-date`                                                                            | `hs-thread-mark`                                                                   |
+| `hs-selection-controls`                                                                   | nothing                                                                            |
+| `hs-chat-composer`, `hs-composer-input`, `hs-composer-toolbar`, `hs-composer-attach`      | `hs-composer-main`, `hs-composer-editor`, `hs-composer-footer`, `hs-composer-tool` |
+| `hs-composer-files`, `hs-composer-glimmer`, `hs-composer-disabled`                        | `hs-composer-shelf`; nothing; a disabled `hs-composer-send`                        |
+| `hs-card-layer`, `hs-card-app`                                                            | `hs-composer-dock` and `hs-ask-float`; `hs-ask-app`                                |
+| `hs-permission-card`                                                                      | `hs-ask`                                                                           |
+| `hs-harness`, `hs-harness-layer`, `hs-harness-text`, `hs-context-meter`, `hs-context-bar` | `hs-ring` and its popover                                                          |
+| `hs-subagents`, `hs-subagent`, `hs-chat-chips`, `hs-suggestion`                           | `hs-drawer`                                                                        |
+| `hs-filechip`                                                                             | `hs-shelf-file`, `hs-shelf-chip`, `hs-inline-chip`                                 |
+| `hs-live`, `hs-shimmer`, `hs-shimmer-hi`                                                  | `hs-shine`                                                                         |

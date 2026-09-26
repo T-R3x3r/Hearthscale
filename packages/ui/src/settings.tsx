@@ -243,33 +243,31 @@ export function SettingsSelect<T extends string>({
         {current?.label ?? (value || placeholder)}
         <ChevronDownGlyph size={11} />
       </button>
-      {anchor &&
-        createPortal(
-          <MenuSurface
-            keyboard
-            anchor={anchor}
-            onDismiss={() => setAnchor(null)}
-            minWidth={minWidth}
-            {...(menuHeight !== undefined && { maxHeight: menuHeight })}
-          >
-            {options.map((option) => (
-              <MItem
-                key={option.value}
-                label={option.label}
-                {...(option.sub && { sub: option.sub })}
-                {...(option.trailing && { trailing: option.trailing })}
-                {...(option.disabled && { disabled: true })}
-                checked={option.value === value}
-                onClick={() => {
-                  anchor.element.focus();
-                  setAnchor(null);
-                  onPick(option.value);
-                }}
-              />
-            ))}
-          </MenuSurface>,
-          popupRoot(anchor.element),
-        )}
+      {anchor && (
+        <MenuSurface
+          keyboard
+          anchor={anchor}
+          onDismiss={() => setAnchor(null)}
+          minWidth={minWidth}
+          {...(menuHeight !== undefined && { maxHeight: menuHeight })}
+        >
+          {options.map((option) => (
+            <MItem
+              key={option.value}
+              label={option.label}
+              {...(option.sub && { sub: option.sub })}
+              {...(option.trailing && { trailing: option.trailing })}
+              {...(option.disabled && { disabled: true })}
+              checked={option.value === value}
+              onClick={() => {
+                anchor.element.focus();
+                setAnchor(null);
+                onPick(option.value);
+              }}
+            />
+          ))}
+        </MenuSurface>
+      )}
     </span>
   );
 }

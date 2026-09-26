@@ -1,0 +1,94 @@
+import type { Ask } from '@hearthscale/contract';
+import { AskPanel } from '@hearthscale/ui';
+
+// A request that waits for the person: one card in the warning hue, or the information hue for an
+// app's question. Docked, it is the top drawer of the composer; else it floats over the window.
+
+const stage: React.CSSProperties = {
+  width: 560,
+  padding: 18,
+  borderRadius: 12,
+  background: 'var(--win)',
+  border: '1px solid var(--winb)',
+};
+
+const base = {
+  principal: { kind: 'app' as const, id: 'ash' },
+  chain: [],
+  openedAt: '2026-09-26T10:00:00Z',
+};
+
+const command: Ask = {
+  ...base,
+  id: 'a1',
+  kind: 'tool',
+  facts: { tool: 'bash', command: 'npm install --save-dev vite' },
+  options: [
+    { id: 'once', label: 'Run' },
+    { id: 'session', label: 'Allow for this session' },
+    { id: 'always', label: 'Always allow' },
+  ],
+};
+
+const folder: Ask = {
+  ...base,
+  id: 'a2',
+  kind: 'root',
+  facts: { purpose: 'the notes it keeps', shape: 'folder' },
+  options: [{ id: 'pick', label: 'Choose a folder…', pick: 'folder' }],
+};
+
+const question: Ask = {
+  ...base,
+  id: 'a3',
+  kind: 'app:ash/format',
+  facts: { title: 'Which format?', text: 'The report can be written as a document or a sheet.' },
+  options: [
+    { id: 'doc', label: 'A document' },
+    { id: 'sheet', label: 'A sheet' },
+  ],
+};
+
+const noop = () => undefined;
+
+/** A command waits, with its durable answers under More. */
+export function Command() {
+  return (
+    <div className="hs-shell" style={stage}>
+      <AskPanel ask={command} appName="Ash" placement="floating" keys={false} onAnswer={noop} />
+    </div>
+  );
+}
+
+/** A backend asks for a folder; its answer opens the picker. */
+export function Folder() {
+  return (
+    <div className="hs-shell" style={stage}>
+      <AskPanel
+        ask={folder}
+        appName="Scratch Note"
+        position={{ index: 0, count: 2 }}
+        placement="floating"
+        keys={false}
+        onAnswer={noop}
+        onPick={async () => null}
+      />
+    </div>
+  );
+}
+
+/** An app's question, its options on number keys. */
+export function Question() {
+  return (
+    <div className="hs-shell" style={stage}>
+      <AskPanel
+        ask={question}
+        appName="Ash"
+        helper="Quarterly report"
+        placement="floating"
+        keys={false}
+        onAnswer={noop}
+      />
+    </div>
+  );
+}

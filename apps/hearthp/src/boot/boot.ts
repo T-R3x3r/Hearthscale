@@ -268,6 +268,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       grants,
       asks,
       roots,
+      store,
       catalogue: apps,
       denyRead,
       workspaceDir: join(dataRoot, 'workspace'),

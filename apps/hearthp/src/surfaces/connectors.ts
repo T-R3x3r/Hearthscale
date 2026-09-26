@@ -1,9 +1,9 @@
 /**
  * The connector routes: the list with each connector's attachments, an
  * install by configuration or from a folder that holds a `connector.json`,
- * the attach and detach per app, the tool switches, the connection
- * controls, and the OAuth relay's two halves for the surface that owns
- * the browser.
+ * the attach, the detach and the switch per app, the tool switches, the
+ * connection controls, and the OAuth relay's two halves for the surface
+ * that owns the browser.
  */
 import { Hono } from 'hono';
 import { cp, readFile, stat } from 'node:fs/promises';
@@ -125,6 +125,19 @@ export function connectorRoutes(options: ConnectorRoutesOptions): Hono<{ Variabl
       return c.json({ attached: act === 'attach' });
     });
   }
+
+  /** Switches the connector off for one app it is attached to, or on
+   *  again; the attachment stays either way. */
+  app.patch('/:id/attach', async (c) => {
+    const id = c.req.param('id');
+    known(id);
+    const body = (await c.req.json().catch(() => ({}))) as { app?: unknown; disabled?: unknown };
+    if (typeof body.app !== 'string' || !body.app) throw new Refusal('invalid', 'app is required');
+    if (typeof body.disabled !== 'boolean') throw new Refusal('invalid', 'disabled is a boolean');
+    if (!(await connectors.setDisabled(body.app, id, body.disabled)))
+      throw new Refusal('not-found', `the connector ${id} is not attached to ${body.app}`);
+    return c.json({ disabled: body.disabled });
+  });
 
   app.post('/:id/tools/:name', async (c) => {
     const id = c.req.param('id');
