@@ -5,9 +5,9 @@
   "description": "Integration tests of the platform daemon and the desktop client, run against the built programs of this checkout.",
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "node --experimental-transform-types --no-warnings --test --test-concurrency=1 --test-timeout=600000 tests/",
-    "test:platform": "node --experimental-transform-types --no-warnings --test --test-concurrency=1 --test-timeout=600000 tests/platform/",
-    "test:desktop": "node --experimental-transform-types --no-warnings --test --test-concurrency=1 --test-timeout=600000 tests/desktop/"
+    "test": "node --experimental-transform-types --no-warnings --test --test-concurrency=1 --test-timeout=600000 \"tests/**/*.test.ts\"",
+    "test:platform": "node --experimental-transform-types --no-warnings --test --test-concurrency=1 --test-timeout=600000 \"tests/platform/*.test.ts\"",
+    "test:desktop": "node --experimental-transform-types --no-warnings --test --test-concurrency=1 --test-timeout=600000 \"tests/desktop/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "22.20.1",
