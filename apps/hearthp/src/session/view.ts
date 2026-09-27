@@ -3,8 +3,10 @@
  * turn block on the newest user message, every tool result placed after
  * the message that proposed its call in the model's call order, and
  * adjacent messages of one role merged, because some chat templates
- * refuse two in a row. A picture reaches a vision card as pixels on the
- * newest two user turns and as its description before that; a card that
+ * refuse two in a row. A picture, the person's or one a tool answered,
+ * reaches a vision card as pixels on the newest two user turns and as its
+ * description before that; the pictures of tool results follow the
+ * results of their message as one message of their own. A card that
  * cannot see reads the description in place of every picture, fenced as
  * untrusted with a nonce of its own, or a one-line placeholder that says
  * why there is none. The files a person named reach the model as one
@@ -15,7 +17,6 @@ import { statSync } from 'node:fs';
 import type {
   ChatContentPart,
   ChatMessage,
-  Content,
   Entry,
   SessionRoot,
   SkillRow,
@@ -30,22 +31,38 @@ import type { Described } from './store/store.ts';
 /** How many of the newest user turns a vision card gets pixels for. */
 const PIXEL_TURNS = 2;
 
-/** A result's text as the model reads it. */
-function contentText(content: Content[]): string {
-  return content
-    .map((part) => {
-      switch (part.kind) {
-        case 'text':
-          return part.text;
-        case 'asset':
+type ToolResult = Extract<Entry, { type: 'tool.result' }>;
+
+/** A result as the model reads it: its text, with its structured object
+ *  written out when no text carries it, and its pictures as pixels when
+ *  `pixels` holds, else as their descriptions. */
+function resultOf(
+  result: ToolResult,
+  pixels: boolean,
+  descriptions: Map<string, Described>,
+): { text: string; pictures: ChatContentPart[] } {
+  const pictures: ChatContentPart[] = [];
+  const lines = result.content.map((part) => {
+    switch (part.kind) {
+      case 'text':
+        return part.text;
+      case 'asset': {
+        if (!isImage(part.mediaType)) {
           return `[asset ${part.asset} (${part.mediaType}${part.name ? `, ${part.name}` : ''})]`;
-        case 'json':
-          return JSON.stringify(part.json);
-        case 'resource_link':
-          return `[link ${part.uri}${part.name ? ` ${part.name}` : ''}]`;
+        }
+        const name = part.name ?? part.asset;
+        if (!pixels) return describedWords(name, descriptions.get(part.asset));
+        pictures.push({ type: 'image', asset: part.asset, mediaType: part.mediaType });
+        return `[picture "${name}", shown after the results]`;
       }
-    })
-    .join('\n');
+      case 'resource_link':
+        return `[link ${part.uri}${part.name ? ` ${part.name}` : ''}]`;
+    }
+  });
+  if (result.structured && !result.content.some((p) => p.kind === 'text')) {
+    lines.push(JSON.stringify(result.structured));
+  }
+  return { text: lines.join('\n'), pictures };
 }
 
 export interface ViewOptions {
@@ -118,7 +135,7 @@ function describedWords(name: string, described: Described | undefined): string 
 export function messagesOf(path: Entry[], turnBlock: string, options: ViewOptions): ChatMessage[] {
   const messages: ChatMessage[] = [];
   let newestUser = -1;
-  const results = new Map<string, Extract<Entry, { type: 'tool.result' }>>();
+  const results = new Map<string, ToolResult>();
   for (const entry of path) if (entry.type === 'tool.result') results.set(entry.callId, entry);
   const userTurns = path.filter((e) => e.type === 'user.message').length;
   let userSeen = 0;
@@ -175,14 +192,29 @@ ${fenced('summary of earlier messages', options.summary)}`,
           content: text,
           ...(entry.toolCalls?.length && { toolCalls: entry.toolCalls }),
         });
+        const pixels = options.vision && userSeen > userTurns - PIXEL_TURNS;
+        const pictures: ChatContentPart[] = [];
         for (const call of entry.toolCalls ?? []) {
           const result = results.get(call.id);
+          const read = result && resultOf(result, pixels, options.descriptions);
+          if (read) pictures.push(...read.pictures);
           messages.push({
             role: 'tool',
             toolCallId: call.id,
-            content: result
-              ? contentText(result.content) || '(no output)'
+            content: read
+              ? read.text || '(no output)'
               : 'This call has no result: the turn was interrupted before it finished.',
+          });
+        }
+        // A tool message carries text only, so the pictures the calls
+        // answered follow them in a message of their own.
+        if (pictures.length > 0) {
+          messages.push({
+            role: 'user',
+            content: [
+              { type: 'text', text: 'The pictures the tool results above answered:' },
+              ...pictures,
+            ],
           });
         }
         break;

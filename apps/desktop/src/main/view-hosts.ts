@@ -39,6 +39,10 @@ function targetOf(raw: unknown): ViewTarget | null {
   }
   const result = t.result as Record<string, unknown>;
   if (!Array.isArray(result.content) || typeof result.isError !== 'boolean') return null;
+  const structured =
+    result.structured && typeof result.structured === 'object' && !Array.isArray(result.structured)
+      ? (result.structured as Record<string, unknown>)
+      : null;
   return {
     app: t.app,
     view: t.view,
@@ -46,7 +50,11 @@ function targetOf(raw: unknown): ViewTarget | null {
     call: t.call,
     toolName: t.toolName,
     arguments: t.arguments as Record<string, unknown>,
-    result: { content: result.content as ViewTarget['result']['content'], isError: result.isError },
+    result: {
+      content: result.content as ViewTarget['result']['content'],
+      ...(structured && { structured }),
+      isError: result.isError,
+    },
   };
 }
 

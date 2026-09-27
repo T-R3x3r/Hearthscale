@@ -23,6 +23,7 @@ import type {
   ConnectorConfig,
   ConnectorInfo,
   Content,
+  Structured,
   FoundFiles,
   FsListing,
   FsRead,
@@ -356,7 +357,7 @@ export interface Client {
       name: string,
       input: Record<string, unknown>,
       activation: { label?: string } | null,
-    ): Promise<{ content: Content[]; isError: boolean }>;
+    ): Promise<{ content: Content[]; structured?: Structured; isError: boolean }>;
     /** An asset the owning session references, for a hosted instance:
      *  its media type and its bytes in base64. */
     asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;

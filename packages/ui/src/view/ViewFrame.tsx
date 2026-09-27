@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppBridge } from '@modelcontextprotocol/ext-apps/app-bridge';
 import { PostMessageTransport } from '@modelcontextprotocol/ext-apps';
-import type { Content, RealmAppearance } from '@hearthscale/contract';
+import type { Content, RealmAppearance, Structured } from '@hearthscale/contract';
 
 /** Where a view sits: inline in the transcript, in the sidebar's panel,
  *  or over the inner window. */
@@ -27,7 +27,14 @@ export interface ViewTarget {
   call: string;
   toolName: string;
   arguments: Record<string, unknown>;
-  result: { content: Content[]; isError: boolean };
+  result: ViewResult;
+}
+
+/** A tool result as a view receives it. */
+export interface ViewResult {
+  content: Content[];
+  structured?: Structured;
+  isError: boolean;
 }
 
 /** How a host reaches the platform on a view's behalf. */
@@ -45,7 +52,7 @@ export interface ViewSource {
     name: string,
     input: Record<string, unknown>,
     activation: { label?: string } | null,
-  ): Promise<{ content: Content[]; isError: boolean }>;
+  ): Promise<ViewResult>;
   asset(instance: string, id: string): Promise<{ mediaType: string; blob: string }>;
   /** Text the view drafts into the composer for the person to submit. */
   message(text: string): void;
@@ -180,8 +187,6 @@ function mcpContent(content: Content[]) {
     switch (part.kind) {
       case 'text':
         return { type: 'text' as const, text: part.text };
-      case 'json':
-        return { type: 'text' as const, text: JSON.stringify(part.json) };
       case 'asset':
         return {
           type: 'resource_link' as const,
@@ -195,10 +200,14 @@ function mcpContent(content: Content[]) {
   });
 }
 
-/** JSON parts as the SDK's structured content. */
-function structured(content: Content[]): Record<string, unknown> | undefined {
-  const items = content.flatMap((part) => (part.kind === 'json' ? [part.json] : []));
-  return items.length ? { items } : undefined;
+/** A result as the SDK's tool result: its content blocks, and its
+ *  structured object as its structured content. */
+function mcpResult(result: ViewResult) {
+  return {
+    content: mcpContent(result.content),
+    isError: result.isError,
+    ...(result.structured && { structuredContent: result.structured }),
+  };
 }
 
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -290,13 +299,7 @@ export function ViewFrame({
       if (disposed) return;
       void (async () => {
         await bridge.sendToolInput({ arguments: target.arguments });
-        await bridge.sendToolResult({
-          content: mcpContent(target.result.content),
-          isError: target.result.isError,
-          ...(structured(target.result.content) && {
-            structuredContent: structured(target.result.content),
-          }),
-        });
+        await bridge.sendToolResult(mcpResult(target.result));
       })();
     };
     bridge.onsizechange = (params) => {
@@ -321,11 +324,7 @@ export function ViewFrame({
         (params.arguments ?? {}) as Record<string, unknown>,
         activation,
       );
-      return {
-        content: mcpContent(answer.content),
-        isError: answer.isError,
-        ...(structured(answer.content) && { structuredContent: structured(answer.content) }),
-      };
+      return mcpResult(answer);
     };
     bridge.onreadresource = async (params) => {
       if (!params.uri.startsWith(ASSET_SCHEME))

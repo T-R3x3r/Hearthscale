@@ -48,8 +48,9 @@ require.cache['@hearthscale/app'] = {
 
 // ---- The channel ---------------------------------------------------------
 
-/** The running tool call, so a request the body makes names it and the
- *  core holds the call's flags against what the body asks for. */
+/** The running call, a tool body, a reader or a private invoke, so a
+ *  request it makes names it and the core holds the call's flags against
+ *  what it asks for. */
 const calls = new AsyncLocalStorage();
 /** callId -> { controller, flags } of the tool bodies running now. */
 const runningTools = new Map();
@@ -220,6 +221,7 @@ function connectionOf(id, state) {
 }
 
 let nextStream = 1;
+let nextCapabilityCall = 1;
 
 /** One streaming completion as an async iterable of deltas: the frames
  *  arrive as `models.delta` events for the stream id chosen here, and the
@@ -389,8 +391,33 @@ function buildContext(params) {
         }),
       describe: (names) =>
         rpc('capabilities.describe', { names: Array.isArray(names) ? names : [names] }),
-      call: async (name, input) =>
-        (await rpc('capabilities.call', { name, input: input ?? {} })).content,
+      call: async (name, input, options) => {
+        const id = `c${nextCapabilityCall++}`;
+        const signal = options?.signal;
+        const cancel = () => void rpc('capabilities.cancel', { id }).catch(() => {});
+        signal?.addEventListener('abort', cancel, { once: true });
+        try {
+          const answer = await rpc('capabilities.call', { id, name, input: input ?? {} });
+          return {
+            text: answer.content
+              .map((part) =>
+                part.kind === 'text' ? part.text : part.kind === 'resource_link' ? part.uri : '',
+              )
+              .filter(Boolean)
+              .join('\n'),
+            ...(answer.structured && { structured: answer.structured }),
+            assets: answer.content
+              .filter((part) => part.kind === 'asset')
+              .map((part) => ({
+                id: part.asset,
+                mediaType: part.mediaType,
+                ...(part.name && { name: part.name }),
+              })),
+          };
+        } finally {
+          signal?.removeEventListener('abort', cancel);
+        }
+      },
     };
   }
   ctx.ask = (question) => rpc('ask', question);
@@ -422,10 +449,10 @@ function buildContext(params) {
 /** The live readers, by format id. */
 const readers = new Map();
 
-handlers.set('reader.invoke', async ({ format, name, bytes }) => {
+handlers.set('reader.invoke', async ({ callId, format, name, bytes }) => {
   const read = readers.get(format);
   if (!read) throw new Error(`no live reader for "${format}"`);
-  const text = await read(fromB64(bytes), name);
+  const text = await calls.run({ callId }, () => read(fromB64(bytes), name));
   if (typeof text !== 'string') throw new Error('a reader answers a string');
   return { text };
 });
@@ -458,12 +485,16 @@ handlers.set('activate', async (params) => {
   return null;
 });
 
-/** What a body answered, as content for the model. */
+/** What a body answered: text, content, content with its structured
+ *  object and view, or one structured object alone. */
 function answerOf(result) {
   if (typeof result === 'string') return { content: [{ kind: 'text', text: result }] };
   if (Array.isArray(result)) return { content: result };
-  if (result && typeof result === 'object' && Array.isArray(result.content)) return result;
-  return { content: [{ kind: 'json', json: result ?? null }] };
+  if (result && typeof result === 'object') {
+    return Array.isArray(result.content) ? result : { content: [], structured: result };
+  }
+  if (result === undefined || result === null) return { content: [] };
+  return { content: [{ kind: 'text', text: JSON.stringify(result) }] };
 }
 
 handlers.set('tool.execute', async ({ callId, name, input, context: callContext }) => {
@@ -494,10 +525,10 @@ handlers.set('tool.cancel', ({ callId }) => {
   return null;
 });
 
-handlers.set('invoke', async ({ method, params }) => {
+handlers.set('invoke', async ({ callId, method, params }) => {
   const handler = backend?.invoke?.[method];
   if (typeof handler !== 'function') throw new Error(`no invoke method "${method}"`);
-  return (await handler(params, context)) ?? null;
+  return (await calls.run({ callId }, () => handler(params, context))) ?? null;
 });
 
 handlers.set('dispose', async () => {

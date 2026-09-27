@@ -11,7 +11,7 @@ import type { ModelIdentity } from './control.ts';
 import type { AgentDefinition, ChatIconRole, Manifest, ModelKind } from './manifest.ts';
 
 /** The session API major. */
-export const PLATFORM_API = 2;
+export const PLATFORM_API = 3;
 
 /** The bound on a daemon's close, from `POST /shutdown` or a signal to the
  *  end of its process: the running turns drain, then the teardown runs,
@@ -55,9 +55,10 @@ export function principalWords(principal: PrincipalRef): string {
   }
 }
 
-/** Where a message came from: the person, the person while a turn ran,
- *  an app's backend, an app's page, or an agent delegating to a child. */
-export type Origin = 'user' | 'steer' | 'app' | 'realm' | 'agent' | 'view';
+/** Where a message or a call came from: the person, the person while a
+ *  turn ran, an app's backend, an app's page, an agent, a view, or a
+ *  window's own act outside any conversation. */
+export type Origin = 'user' | 'steer' | 'app' | 'realm' | 'agent' | 'view' | 'surface';
 
 /** `POST /tokens`: a realm token bound to the calling attachment and to
  *  the guest's `webContents` id. */
@@ -76,6 +77,8 @@ export interface CallContext {
   session?: string;
   turn?: string;
   call?: string;
+  /** The call this one runs under, for a call a tool body or a view made. */
+  under?: string;
   authoritySession?: string;
 }
 
@@ -168,9 +171,13 @@ export interface AskOption {
 /** The facts a card draws, as the core established them. */
 export interface AskFacts {
   /** The tool's name; `source` names where it comes from when it is not
-   *  a core tool. */
+   *  a core tool, and `sourceName` is that app's or connector's name. */
   tool?: string;
   source?: string;
+  sourceName?: string;
+  /** The names of the apps a call made inside other calls went through,
+   *  after the conversation's app and before the tool's source. */
+  via?: string[];
   /** The words the card names the act by: a tool's manifest title, or an
    *  app question's title from its manifest. */
   title?: string;
@@ -521,6 +528,8 @@ export interface CapabilityEntry {
   description: string;
   /** Absent for a listing and for an app whose enable card is unanswered. */
   parameters?: Record<string, unknown>;
+  /** The object schema of the tool's structured result, when it declares one. */
+  output?: Record<string, unknown>;
   pin?: string;
   mutating: boolean;
   outbound: boolean;
@@ -1035,12 +1044,16 @@ export interface FoundFiles {
 /** A part of an agent message. */
 export type AgentPart = { kind: 'text'; text: string } | { kind: 'reasoning'; text: string };
 
-/** What a tool result carries: a closed union, never a bare string. */
+/** What a tool result carries: a closed union, never a bare string. A
+ *  result's one structured value travels beside its content. */
 export type Content =
   | { kind: 'text'; text: string }
   | { kind: 'asset'; asset: string; mediaType: string; name?: string }
-  | { kind: 'json'; json: unknown }
   | { kind: 'resource_link'; uri: string; name?: string };
+
+/** A tool's structured value: the object its declared output schema
+ *  describes. */
+export type Structured = Record<string, unknown>;
 
 export type ToolOutcome = 'completed' | 'failed' | 'cancelled' | 'skipped' | 'unknown';
 
@@ -1128,6 +1141,8 @@ export type Entry = EntryBase &
         type: 'call.prepared';
         callId: string;
         turn: string;
+        /** The call this one runs under; absent for a call of the turn. */
+        under?: string;
         name: string;
         /** JSON-encoded, as the model emitted them. */
         arguments: string;
@@ -1138,14 +1153,19 @@ export type Entry = EntryBase &
         type: 'call.dispatched';
         callId: string;
         turn: string;
+        under?: string;
         executor: { principal: PrincipalRef; instance: string };
       }
     | {
         type: 'tool.result';
-        parent: string | null;
+        /** The tree parent; a call under another call has none and stays
+         *  out of the tree. */
+        parent?: string | null;
         turn: string;
         callId: string;
+        under?: string;
         content: Content[];
+        structured?: Structured;
         isError: boolean;
         outcome: ToolOutcome;
         /** The provider's view that renders the result, as its manifest

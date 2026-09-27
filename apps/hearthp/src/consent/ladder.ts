@@ -53,6 +53,11 @@ export interface GateInput {
   callId: string;
   origin: Origin;
   roots: SessionRoot[];
+  /** The principals the call went through, outermost first, and the
+   *  names of the apps between the conversation's app and the tool's
+   *  source, which its card names. */
+  chain: PrincipalRef[];
+  via: string[];
   signal: AbortSignal;
   /** The ask the log holds open for this call, on a resumed turn: it is
    *  waited on under its own id instead of a new card. */
@@ -269,11 +274,13 @@ export class Ladder {
           callId: input.callId,
           kind: 'tool',
           principal,
-          chain: [principal, ...(tool.chain ?? [])],
+          chain: input.chain,
           facts: {
             tool: name,
             title: tool.title,
             ...(tool.source && { source: tool.source }),
+            ...(tool.sourceName && { sourceName: tool.sourceName }),
+            ...(input.via.length > 0 && { via: input.via }),
             arguments: input.argumentsText.slice(0, 1500),
             ...(path && { path }),
             ...(target && { root: target.root.handle }),
@@ -359,7 +366,7 @@ ${input.argumentsText.slice(0, 1500)}`,
           callId: input.callId,
           kind: 'root',
           principal,
-          chain: [principal, ...(tool.chain ?? [])],
+          chain: input.chain,
           facts: {
             tool: name,
             title: tool.title,

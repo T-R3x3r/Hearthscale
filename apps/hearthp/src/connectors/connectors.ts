@@ -11,8 +11,8 @@
  * Every connector tool is outbound and reaches an agent only through the
  * bridge, only for an app the person attached the connector to. Each
  * attached app holds its own pin of the tool set: attaching is the
- * consent to the tools listed then. A new tool name or a changed
- * description is taken per app at that app's level: Bypass all
+ * consent to the tools listed then. A new tool name, or a changed
+ * description or schema, is taken per app at that app's level: Bypass all
  * permissions and Full access take it at once, Auto sends the change to
  * the reviewer, and Supervised asks, naming the connector and the app.
  * Until an app takes it, the changed tool is refused to its agent. An
@@ -42,8 +42,10 @@ import type {
   PlatformEvent,
   PrincipalRef,
   ReviewRecord,
+  Structured,
   ToolDefinition,
 } from '@hearthscale/contract';
+import { schemaError } from '@hearthscale/contract';
 import type { LevelStore } from '../authority/levels.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { KeychainStore } from '../boot/secrets.ts';
@@ -135,8 +137,8 @@ type StoredConfig = Omit<ConnectorConfig, 'id'>;
 
 interface GrantsFile {
   bindings: ConnectorBinding[];
-  /** connector → attached app → tool name → sha256 of the description
-   *  that app took. */
+  /** connector → attached app → tool name → the pin of the tool as that
+   *  app took it. */
   pins: Record<string, Record<string, Record<string, string>>>;
   /** connector → the tool names the person switched off. */
   off: Record<string, string[]>;
@@ -146,7 +148,11 @@ export interface LiveTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
   readOnly: boolean;
+  /** Why the tool cannot be called: a schema that does not compile, or an
+   *  output schema that is not an object schema. */
+  problem?: string;
 }
 
 interface Runtime {
@@ -186,10 +192,11 @@ export interface ConnectorSupervisorOptions {
   registryChanged(config: ConnectorConfig): boolean;
 }
 
-/** What a connector call answers: the text the model reads, or the
- *  reason it failed. */
+/** What a connector call answers: the content and the structured object,
+ *  or the reason it failed. */
 export interface ConnectorCallResult {
   content: Content[];
+  structured?: Structured;
   isError: boolean;
 }
 
@@ -717,18 +724,30 @@ export class ConnectorSupervisor {
     if (!r?.client) return;
     const listed = (await r.client.listTools()).tools;
     r.tools = new Map(
-      listed.map((t) => [
-        t.name,
-        {
-          name: t.name,
-          description: (t.description ?? t.name).slice(0, DESCRIPTION_CHARS),
-          inputSchema: (t.inputSchema as Record<string, unknown>) ?? {
-            type: 'object',
-            properties: {},
+      listed.map((t) => {
+        const inputSchema = t.inputSchema as Record<string, unknown>;
+        const outputSchema = t.outputSchema as Record<string, unknown> | undefined;
+        const input = schemaError(inputSchema);
+        const output = outputSchema && schemaError(outputSchema);
+        const problem = input
+          ? `its input schema does not compile: ${input}`
+          : outputSchema && outputSchema.type !== 'object'
+            ? 'its output schema is not an object schema'
+            : output
+              ? `its output schema does not compile: ${output}`
+              : null;
+        return [
+          t.name,
+          {
+            name: t.name,
+            description: (t.description ?? t.name).slice(0, DESCRIPTION_CHARS),
+            inputSchema,
+            ...(outputSchema && { outputSchema }),
+            readOnly: t.annotations?.readOnlyHint === true,
+            ...(problem && { problem }),
           },
-          readOnly: t.annotations?.readOnlyHint === true,
-        },
-      ]),
+        ];
+      }),
     );
     await this.adoptPins(id);
     this.options.emit({ type: 'connector.changed', connector: id });
@@ -761,9 +780,7 @@ export class ConnectorSupervisor {
     if (!r) return [];
     const pins = this.grants.pins[id]?.[app] ?? {};
     const off = new Set(this.grants.off[id] ?? []);
-    return [...r.tools.values()].filter(
-      (t) => !off.has(t.name) && pins[t.name] !== descHash(t.description),
-    );
+    return [...r.tools.values()].filter((t) => !off.has(t.name) && pins[t.name] !== toolPin(t));
   }
 
   /** The attachments of a connector that are switched on. */
@@ -851,7 +868,7 @@ export class ConnectorSupervisor {
     by: PrincipalRef,
   ): Promise<void> {
     const pins = ((this.grants.pins[id] ??= {})[app] ??= {});
-    for (const t of tools) pins[t.name] = descHash(t.description);
+    for (const t of tools) pins[t.name] = toolPin(t);
     await this.saveGrants();
     await this.options.authority.append(by, {
       type: 'connector.tools',
@@ -863,8 +880,8 @@ export class ConnectorSupervisor {
   }
 
   /** Switches one tool off or on. Off deletes the pin and remembers the
-   *  name so the next listing does not offer it as new; on pins the
-   *  description the server serves now. */
+   *  name so the next listing does not offer it as new; on pins the tool
+   *  as the server serves it now. */
   async setToolOn(id: string, name: string, on: boolean, by: PrincipalRef): Promise<boolean> {
     const r = this.runtimes.get(id);
     if (!r) return false;
@@ -877,7 +894,7 @@ export class ConnectorSupervisor {
       if (kept.length > 0) this.grants.off[id] = kept;
       else delete this.grants.off[id];
       for (const { app } of this.bindingsOf(id)) {
-        (pins[app] ??= {})[name] = descHash(tool.description);
+        (pins[app] ??= {})[name] = toolPin(tool);
         await this.options.authority.append(by, {
           type: 'connector.tools',
           connector: id,
@@ -925,8 +942,7 @@ export class ConnectorSupervisor {
       this.grants.bindings.push({ app, connector });
       const off = new Set(this.grants.off[connector] ?? []);
       const pins: Record<string, string> = {};
-      for (const t of r.tools.values())
-        if (!off.has(t.name)) pins[t.name] = descHash(t.description);
+      for (const t of r.tools.values()) if (!off.has(t.name)) pins[t.name] = toolPin(t);
       (this.grants.pins[connector] ??= {})[app] = pins;
     } else {
       if (!held) return true;
@@ -995,8 +1011,8 @@ export class ConnectorSupervisor {
             parameters: t.inputSchema,
           },
           mutating: !t.readOnly,
-          available: r.state === 'connected',
-          pending: attached && pins[t.name] !== descHash(t.description),
+          available: r.state === 'connected' && t.problem === undefined,
+          pending: attached && pins[t.name] !== toolPin(t),
         });
       }
       // A connector that is not up still lists what the app took, by
@@ -1025,13 +1041,17 @@ export class ConnectorSupervisor {
     return out;
   }
 
-  /** One call on a connected connector's pinned tool. Non-text content
-   *  becomes a note; a long text is cut and the whole kept by the caller. */
+  /** One call on a connected connector's pinned tool. Every content kind
+   *  the server answers is kept: text as text, pictures, audio and
+   *  embedded resources as files through `keep`, a resource link as a
+   *  link, and the structured content beside them; a text longer than the
+   *  model reads is cut, and the whole of it kept as a file. */
   async call(
     connector: string,
     name: string,
     args: Record<string, unknown>,
     signal: AbortSignal,
+    keep: (bytes: Uint8Array, name: string, mediaType: string) => Promise<Content>,
     onProgress?: (text: string) => void,
   ): Promise<ConnectorCallResult> {
     const r = this.runtimes.get(connector);
@@ -1044,19 +1064,97 @@ export class ConnectorSupervisor {
       resetTimeoutOnProgress: true,
       onprogress: (p) => onProgress?.(p.message ?? `progress ${p.progress}`),
     });
-    const content = (result.content ?? []) as { type: string; text?: string }[];
-    const text = content
-      .map((c) => (c.type === 'text' ? (c.text ?? '') : `[${c.type} content omitted]`))
-      .join('\n');
+    const content: Content[] = [];
+    const parts = (result.content ?? []) as McpPart[];
+    for (const [i, part] of parts.entries()) {
+      const file = `${name}-${i + 1}`;
+      if (part.type === 'text') {
+        if (part.text.length <= RESULT_CHARS) {
+          content.push({ kind: 'text', text: part.text });
+          continue;
+        }
+        const whole = await keep(Buffer.from(part.text), `${file}.txt`, 'text/plain');
+        content.push(
+          {
+            kind: 'text',
+            text: `${part.text.slice(0, RESULT_CHARS)}\n[cut here; the whole text is kept as ${file}.txt]`,
+          },
+          whole,
+        );
+      } else if (part.type === 'image' || part.type === 'audio') {
+        content.push(
+          await keep(
+            Buffer.from(part.data, 'base64'),
+            fileName(file, part.mimeType),
+            part.mimeType,
+          ),
+        );
+      } else if (part.type === 'resource') {
+        const { resource } = part;
+        const mediaType =
+          resource.mimeType ?? ('text' in resource ? 'text/plain' : 'application/octet-stream');
+        const bytes =
+          'text' in resource ? Buffer.from(resource.text) : Buffer.from(resource.blob, 'base64');
+        content.push(
+          await keep(bytes, resourceName(resource.uri) ?? fileName(file, mediaType), mediaType),
+        );
+      } else if (part.type === 'resource_link') {
+        content.push({ kind: 'resource_link', uri: part.uri, name: part.title ?? part.name });
+      } else {
+        const kind = (part as { type: string }).type;
+        content.push({
+          kind: 'text',
+          text: `(a part of the kind "${kind}", which Hearthscale does not read)`,
+        });
+      }
+    }
+    const structured: unknown = result.structuredContent;
+    const isObject =
+      typeof structured === 'object' && structured !== null && !Array.isArray(structured);
     return {
-      content: [{ kind: 'text', text: text.slice(0, RESULT_CHARS) || '(no output)' }],
+      content,
+      ...(isObject && { structured: structured as Structured }),
       isError: result.isError === true,
     };
   }
 }
 
-function descHash(description: string): string {
-  return createHash('sha256').update(description).digest('hex');
+/** The content parts an MCP tool result carries. */
+type McpPart =
+  | { type: 'text'; text: string }
+  | { type: 'image' | 'audio'; data: string; mimeType: string }
+  | {
+      type: 'resource';
+      resource:
+        | { uri: string; mimeType?: string; text: string }
+        | { uri: string; mimeType?: string; blob: string };
+    }
+  | { type: 'resource_link'; uri: string; name: string; title?: string };
+
+/** A file name for a part, with the extension its media type names. */
+function fileName(base: string, mediaType: string): string {
+  const subtype = mediaType.split('/')[1]?.split(/[+;]/)[0];
+  return subtype ? `${base}.${subtype}` : base;
+}
+
+/** The last segment of a resource's URI, when it names a file. */
+function resourceName(uri: string): string | null {
+  const last = uri.split(/[/\\]/).pop();
+  return last && /\.[a-z0-9]+$/i.test(last) ? last : null;
+}
+
+/** The pin of a connector tool as an app takes it: its description and
+ *  its input and output schemas. */
+export function toolPin(tool: LiveTool): string {
+  return createHash('sha256')
+    .update(
+      JSON.stringify({
+        description: tool.description,
+        input: tool.inputSchema,
+        output: tool.outputSchema ?? null,
+      }),
+    )
+    .digest('hex');
 }
 
 function is401(e: unknown): boolean {

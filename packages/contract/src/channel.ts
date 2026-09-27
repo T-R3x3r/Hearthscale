@@ -13,6 +13,7 @@ import type {
   CompletionRequest,
   Content,
   EffectiveModel,
+  Structured,
   Job,
   JobInput,
   JobKind,
@@ -37,6 +38,7 @@ export interface MountPath {
  *  renders the result. */
 export interface ToolAnswer {
   content: Content[];
+  structured?: Structured;
   view?: string;
   /** The model tokens the body spent through `models.complete`, summed
    *  by the core. */
@@ -189,10 +191,13 @@ export interface ChannelToCore {
   };
   'capabilities.search': { params: { queries: string[]; limit?: number }; result: string };
   'capabilities.describe': { params: { names: string[] }; result: string };
+  /** One call of another app's offered tool or an attached connector's;
+   *  `id` is the host's own, which `capabilities.cancel` names. */
   'capabilities.call': {
-    params: { name: string; input: Record<string, unknown> };
-    result: { content: Content[] };
+    params: { id: string; name: string; input: Record<string, unknown> };
+    result: { content: Content[]; structured?: Structured };
   };
+  'capabilities.cancel': { params: { id: string }; result: null };
 }
 
 /** The methods the core calls on a host. */
@@ -216,11 +221,14 @@ export interface ChannelToHost {
     result: ToolAnswer;
   };
   'tool.cancel': { params: { callId: string }; result: null };
-  invoke: { params: { method: string; params: unknown; context: CallContext }; result: unknown };
+  invoke: {
+    params: { callId: string; method: string; params: unknown; context: CallContext };
+    result: unknown;
+  };
   /** A file of a claimed format, read through the app's reader; the bytes
    *  are base64. */
   'reader.invoke': {
-    params: { format: string; name: string; bytes: string };
+    params: { callId: string; format: string; name: string; bytes: string };
     result: { text: string };
   };
   dispose: { params: { reason: string }; result: null };

@@ -32,11 +32,14 @@ export class HostLost extends Error {
   }
 }
 
-/** A tool call running in a host. */
+/** A call running in a host: a tool body, a reader, or a page's private
+ *  invoke. */
 export interface RunningCall {
   callId: string;
   context: CallContext;
-  flags: { mutating: boolean; outbound: boolean };
+  /** The flags the call's requests are held to; null for a private
+   *  invoke, which declares none. */
+  flags: { mutating: boolean; outbound: boolean } | null;
   signal: AbortSignal;
   onOutput?: ((output: string) => void) | undefined;
   /** The model tokens the body spent through `models.complete`. */
@@ -206,18 +209,46 @@ export class HostSupervisor {
     return this.running.get(app)?.env ?? null;
   }
 
-  /** One tool body in the app's host, bound to the instance that took
-   *  it. A host that ends first raises `HostLost`. */
+  /** One request to a host on behalf of a call, bound to the instance
+   *  that takes it: the call's requests find it by its id while it runs.
+   *  A host that ends first raises `HostLost`. */
+  private async bound<T>(
+    app: string,
+    running: Running,
+    call: RunningCall,
+    method: string,
+    params: unknown,
+    onAbort?: () => void,
+  ): Promise<T> {
+    running.calls.set(call.callId, call);
+    if (running.idle) clearTimeout(running.idle);
+    if (onAbort) call.signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const answer = await running.env.channel.request<T>(method, params, call.deadline);
+      if (call.lostExecutor) throw call.lostExecutor;
+      return answer;
+    } catch (e) {
+      if (call.lostExecutor) throw call.lostExecutor;
+      if (this.running.get(app) !== running || running.stopping) throw new HostLost(app);
+      throw e;
+    } finally {
+      if (onAbort) call.signal.removeEventListener('abort', onAbort);
+      running.calls.delete(call.callId);
+      this.armIdle(running);
+    }
+  }
+
+  /** One tool body in the app's host. */
   async execute(
     app: string,
     tool: ToolDeclaration,
     input: unknown,
-    context: CallContext,
+    context: CallContext & { call: string },
     signal: AbortSignal,
     onOutput?: (output: string) => void,
   ): Promise<ToolAnswer> {
     const running = await this.ensure(app);
-    const callId = context.call ?? `${app}:${Date.now()}`;
+    const callId = context.call;
     const call: RunningCall = {
       callId,
       context,
@@ -227,28 +258,15 @@ export class HostSupervisor {
       usage: null,
       deadline: new Deadline(tool.timeoutMs ?? TOOL_MS),
     };
-    running.calls.set(callId, call);
-    if (running.idle) clearTimeout(running.idle);
-    const onAbort = () =>
-      void running.env.channel.request('tool.cancel', { callId }, CANCEL_MS).catch(() => {});
-    signal.addEventListener('abort', onAbort, { once: true });
-    try {
-      const answer = await running.env.channel.request<ToolAnswer>(
-        'tool.execute',
-        { callId, name: tool.name, input, context },
-        call.deadline,
-      );
-      if (call.lostExecutor) throw call.lostExecutor;
-      return call.usage ? { ...answer, usage: call.usage } : answer;
-    } catch (e) {
-      if (call.lostExecutor) throw call.lostExecutor;
-      if (this.running.get(app) !== running || running.stopping) throw new HostLost(app);
-      throw e;
-    } finally {
-      signal.removeEventListener('abort', onAbort);
-      running.calls.delete(callId);
-      this.armIdle(running);
-    }
+    const answer = await this.bound<ToolAnswer>(
+      app,
+      running,
+      call,
+      'tool.execute',
+      { callId, name: tool.name, input, context },
+      () => void running.env.channel.request('tool.cancel', { callId }, CANCEL_MS).catch(() => {}),
+    );
+    return call.usage ? { ...answer, usage: call.usage } : answer;
   }
 
   /** A private call from the app's own realm. */
@@ -256,10 +274,24 @@ export class HostSupervisor {
     app: string,
     method: string,
     params: unknown,
-    context: CallContext,
+    context: CallContext & { call: string },
+    signal: AbortSignal,
   ): Promise<unknown> {
     const running = await this.ensure(app);
-    return running.env.channel.request('invoke', { method, params, context }, INVOKE_MS);
+    const call: RunningCall = {
+      callId: context.call,
+      context,
+      flags: null,
+      signal,
+      usage: null,
+      deadline: new Deadline(INVOKE_MS),
+    };
+    return this.bound(app, running, call, 'invoke', {
+      callId: context.call,
+      method,
+      params,
+      context,
+    });
   }
 
   /** Sends an event to a running host; a stopped one has nothing to hear. */
@@ -267,15 +299,24 @@ export class HostSupervisor {
     this.running.get(app)?.env.channel.event(name, data);
   }
 
-  /** A file of a claimed format, read through the app's reader. */
+  /** A file of a claimed format, read through the app's reader, as a call
+   *  that changes nothing and reaches nowhere. */
   async readerInvoke(
     app: string,
     params: { format: string; name: string; bytes: string },
+    context: CallContext & { call: string },
+    signal: AbortSignal,
   ): Promise<{ text: string }> {
     const running = await this.ensure(app);
-    return running.env.channel.request('reader.invoke', params, TOOL_MS) as Promise<{
-      text: string;
-    }>;
+    const call: RunningCall = {
+      callId: context.call,
+      context,
+      flags: { mutating: false, outbound: false },
+      signal,
+      usage: null,
+      deadline: new Deadline(TOOL_MS),
+    };
+    return this.bound(app, running, call, 'reader.invoke', { ...params, callId: context.call });
   }
 
   /** Starts every enabled service that is not up, so its timers run with

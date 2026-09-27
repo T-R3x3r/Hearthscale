@@ -14,7 +14,14 @@ import type { Content } from '@hearthscale/contract';
 import type { Fence } from '../env/fence.ts';
 import { QUIET_WALL_MS } from '../env/fence.ts';
 import { findBash, run, type RunOutcome } from '../env/runs.ts';
-import { outputCap, stringArg, numberArg, type CoreTool, type ToolRun } from './types.ts';
+import {
+  outputCap,
+  stringArg,
+  numberArg,
+  ToolFailure,
+  type CoreTool,
+  type ToolRun,
+} from './types.ts';
 
 const DEFAULT_TIMEOUT_S = 120;
 const MAX_TIMEOUT_S = 600;
@@ -58,14 +65,6 @@ async function answer(
     throw new ToolFailure(content);
   }
   return content;
-}
-
-/** A body's failure that still carries content for the model. */
-export class ToolFailure extends Error {
-  constructor(readonly content: Content[]) {
-    super(content.map((c) => (c.kind === 'text' ? c.text : '')).join('\n'));
-    this.name = 'ToolFailure';
-  }
 }
 
 /** What bash on Windows needs of a command and of a Windows path. */

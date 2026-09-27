@@ -2,9 +2,10 @@
  * The transcript's work: one record per tool call. The call's id is stable
  * across the log, so the model's request, the decision, an open card, the
  * result, the turn's end and what the live stream says while it runs all
- * fold into the one record the transcript draws.
+ * fold into the one record the transcript draws. A call a tool body or a
+ * view made is a record under the call it ran under.
  */
-import type { Content, DecisionBy, Entry, Session } from '@hearthscale/contract';
+import type { Content, DecisionBy, Entry, Session, Structured } from '@hearthscale/contract';
 
 export type WorkStatus =
   'running' | 'waiting' | 'completed' | 'failed' | 'declined' | 'stopped' | 'skipped' | 'unknown';
@@ -32,6 +33,8 @@ export interface WorkEntry {
   output: string;
   /** The result's parts as the call answered them, for a view. */
   content: Content[];
+  /** The result's structured object, for a view. */
+  structured?: Structured;
   isError: boolean;
   media: MediaItem[];
   view?: { app: string; id: string };
@@ -45,6 +48,8 @@ export interface WorkEntry {
   child?: Session;
   /** Compaction replaced the output in the model's view. */
   cleared: boolean;
+  /** The calls made while this one ran, in the order they were made. */
+  nested: WorkEntry[];
 }
 
 /** What the live stream adds to the log while calls run. */
@@ -73,8 +78,6 @@ function resultText(content: Content[]): string {
           return part.text;
         case 'asset':
           return `${part.name ?? part.mediaType} (kept as a file)`;
-        case 'json':
-          return JSON.stringify(part.json, null, 2);
         case 'resource_link':
           return part.name ? `${part.name} (${part.uri})` : part.uri;
       }
@@ -125,81 +128,123 @@ export function settledTurns(all: Entry[]): Set<string> {
   return settled;
 }
 
-/** Every call on the path, by id. */
+/** Every call on the path, by id, each with the calls made under it. */
 export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<string, WorkEntry> {
-  const results = new Map<string, Extract<Entry, { type: 'tool.result' }>>();
+  type Result = Extract<Entry, { type: 'tool.result' }>;
+  type Prepared = Extract<Entry, { type: 'call.prepared' }>;
+  const results = new Map<string, Result>();
   for (const entry of path) if (entry.type === 'tool.result') results.set(entry.callId, entry);
   const decisions = new Map<string, Extract<Entry, { type: 'consent.decision' }>>();
   const open = new Map<string, string>();
+  const under = new Map<string, Prepared[]>();
   for (const entry of all) {
     if (entry.type === 'consent.decision') decisions.set(entry.callId, entry);
     if (entry.type === 'ask.opened' && entry.ask.callId) open.set(entry.ask.id, entry.ask.callId);
     if (entry.type === 'ask.closed') open.delete(entry.ask);
+    if (entry.type === 'call.prepared' && entry.under !== undefined) {
+      under.set(entry.under, [...(under.get(entry.under) ?? []), entry]);
+    }
+    if (entry.type === 'tool.result' && entry.under !== undefined) {
+      results.set(entry.callId, entry);
+    }
   }
   const waiting = new Set(open.values());
   const settled = settledTurns(all);
   const cleared = clearedCalls(path, all);
+
+  // A call under another always gets its result, from the platform or
+  // from the recovery at boot, so one without it still runs.
+  const record = (
+    call: { id: string; name: string; arguments: string },
+    turn: string,
+    at: string,
+    nested: boolean,
+  ): WorkEntry => {
+    const result = results.get(call.id);
+    const decision = decisions.get(call.id);
+    const status: WorkStatus = result
+      ? result.outcome === 'completed'
+        ? result.isError
+          ? 'failed'
+          : 'completed'
+        : result.outcome === 'cancelled'
+          ? 'stopped'
+          : result.outcome
+      : decision?.decision === 'refused'
+        ? 'declined'
+        : waiting.has(call.id)
+          ? 'waiting'
+          : settled.has(turn) && !nested
+            ? 'stopped'
+            : 'running';
+    const content = result?.content ?? [];
+    const child = live.children.get(call.id);
+    const progress = live.progress.get(call.id);
+    return {
+      id: call.id,
+      turn,
+      name: call.name,
+      args: parsed(call.arguments),
+      at,
+      endedAt: result?.at ?? null,
+      status,
+      output: result ? resultText(content) : (live.outputs.get(call.id) ?? ''),
+      content,
+      ...(result?.structured && { structured: result.structured }),
+      isError: result?.isError ?? false,
+      media: content.flatMap((part) =>
+        part.kind === 'asset' && MEDIA.test(part.mediaType)
+          ? [
+              {
+                asset: part.asset,
+                mediaType: part.mediaType,
+                ...(part.name && { name: part.name }),
+              },
+            ]
+          : [],
+      ),
+      ...(result?.view && { view: result.view }),
+      changedFiles: result?.wrote ?? [],
+      readFiles: result?.read ?? [],
+      ...(decision && {
+        decision: {
+          decision: decision.decision,
+          by: decision.decidedBy,
+          ...(decision.reason && { reason: decision.reason }),
+        },
+      }),
+      ...(status === 'running' && progress !== undefined && { progress }),
+      ...(child && { child }),
+      cleared: cleared.has(call.id),
+      nested: (under.get(call.id) ?? []).map((p) =>
+        record({ id: p.callId, name: p.name, arguments: p.arguments }, p.turn, p.at, true),
+      ),
+    };
+  };
+
   const out = new Map<string, WorkEntry>();
   for (const entry of path) {
     if (entry.type !== 'agent.message') continue;
     for (const call of entry.toolCalls ?? []) {
-      const result = results.get(call.id);
-      const decision = decisions.get(call.id);
-      const status: WorkStatus = result
-        ? result.outcome === 'completed'
-          ? result.isError
-            ? 'failed'
-            : 'completed'
-          : result.outcome === 'cancelled'
-            ? 'stopped'
-            : result.outcome
-        : decision?.decision === 'refused'
-          ? 'declined'
-          : waiting.has(call.id)
-            ? 'waiting'
-            : settled.has(entry.turn)
-              ? 'stopped'
-              : 'running';
-      const content = result?.content ?? [];
-      const child = live.children.get(call.id);
-      const progress = live.progress.get(call.id);
-      out.set(call.id, {
-        id: call.id,
-        turn: entry.turn,
-        name: call.name,
-        args: parsed(call.arguments),
-        at: entry.at,
-        endedAt: result?.at ?? null,
-        status,
-        output: result ? resultText(content) : (live.outputs.get(call.id) ?? ''),
-        content,
-        isError: result?.isError ?? false,
-        media: content.flatMap((part) =>
-          part.kind === 'asset' && MEDIA.test(part.mediaType)
-            ? [
-                {
-                  asset: part.asset,
-                  mediaType: part.mediaType,
-                  ...(part.name && { name: part.name }),
-                },
-              ]
-            : [],
-        ),
-        ...(result?.view && { view: result.view }),
-        changedFiles: result?.wrote ?? [],
-        readFiles: result?.read ?? [],
-        ...(decision && {
-          decision: {
-            decision: decision.decision,
-            by: decision.decidedBy,
-            ...(decision.reason && { reason: decision.reason }),
-          },
-        }),
-        ...(status === 'running' && progress !== undefined && { progress }),
-        ...(child && { child }),
-        cleared: cleared.has(call.id),
-      });
+      out.set(call.id, record(call, entry.turn, entry.at, false));
     }
   }
+  return out;
+}
+
+/** A call's pictures and sounds with those of every call made under it,
+ *  each once. */
+export function mediaOf(entry: WorkEntry): MediaItem[] {
+  const seen = new Set<string>();
+  const out: MediaItem[] = [];
+  const walk = (work: WorkEntry) => {
+    for (const item of work.media) {
+      if (seen.has(item.asset)) continue;
+      seen.add(item.asset);
+      out.push(item);
+    }
+    for (const inner of work.nested) walk(inner);
+  };
+  walk(entry);
   return out;
 }

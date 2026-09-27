@@ -197,7 +197,7 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
 }
 
 /** One call: its mark, its words, how long it took on hover, how it ended,
- *  and what it did when opened. */
+ *  what it did when opened, and under it the calls made while it ran. */
 export const WorkRow = memo(function WorkRow({ entry }: { entry: WorkEntry }) {
   const { words, open, toggle } = useChat();
   const row = useRef<HTMLDivElement | null>(null);
@@ -224,6 +224,13 @@ export const WorkRow = memo(function WorkRow({ entry }: { entry: WorkEntry }) {
         {took && <span className="hs-work-time">{took}</span>}
       </button>
       {opened && <WorkBody entry={entry} />}
+      {entry.nested.length > 0 && (
+        <div className="hs-work-nested">
+          {entry.nested.map((inner) => (
+            <WorkRow key={inner.id} entry={inner} />
+          ))}
+        </div>
+      )}
     </div>
   );
 });

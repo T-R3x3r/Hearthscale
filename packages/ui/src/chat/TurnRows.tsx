@@ -184,14 +184,7 @@ export function AppEntryRow({ row }: { row: Extract<TimelineRow, { kind: 'app-en
   }, [entry.app, source]);
   const appName =
     [...words.tools.values()].find((t) => t.source === entry.app)?.sourceName ?? entry.app;
-  const data =
-    entry.data && typeof entry.data === 'object' ? (entry.data as Record<string, unknown>) : {};
-  const title =
-    typeof data.name === 'string' ? words.tools.get(`${entry.app}_${data.name}`)?.title : undefined;
-  const what =
-    entry.kind === 'view.call' && title
-      ? `${title} from its view`
-      : entry.kind.replace(/[._-]/g, ' ');
+  const what = entry.kind.replace(/[._-]/g, ' ');
   return (
     <div className="hs-app-entry">
       <button

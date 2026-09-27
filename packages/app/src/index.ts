@@ -26,6 +26,7 @@ import type {
   RealmSlot,
   SlotRenderer as Renderer,
   SurfaceOp,
+  Structured,
   SurfaceResult,
   ToolAnswer,
 } from '@hearthscale/contract';
@@ -49,6 +50,7 @@ export type {
   RealmChat,
   RealmChatOptions,
   RealmSlot,
+  Structured,
   SurfaceOp,
   ToolAnswer,
 };
@@ -213,12 +215,18 @@ export interface AppContext {
   };
   /** With `catalogue`: the bus. Search and describe read the catalogue
    *  and never ask; a call runs another app's offered tool or an attached
-   *  connector's tool under the person's consent rules, with this app as
-   *  the caller. */
+   *  connector's tool, with this app as the caller. A call made inside a
+   *  tool body runs under that call, in its conversation and at its
+   *  level, and ends with it; the signal cancels it earlier. A refused or
+   *  failed call rejects with the words. */
   capabilities?: {
     search(queries: string | string[], limit?: number): Promise<string>;
     describe(names: string | string[]): Promise<string>;
-    call(name: string, input?: Record<string, unknown>): Promise<Content[]>;
+    call(
+      name: string,
+      input?: Record<string, unknown>,
+      options?: { signal?: AbortSignal },
+    ): Promise<CapabilityAnswer>;
   };
   /** With `readers`: a reader for a format the manifest declares under
    *  `contributes.formats`; the read tool hands it the file's bytes. */
@@ -246,12 +254,29 @@ export interface ToolRun {
   progress(output: string): void;
 }
 
-/** A tool body: the input the model sent, checked by the body, and the
- *  answer for the model: text, content, or content with a view. */
+/** What a capability call answers: its text, its structured object when
+ *  the tool answered one, and the files it answered, which this app
+ *  holds until it releases them. */
+export interface CapabilityAnswer {
+  text: string;
+  structured?: Structured;
+  assets: { id: string; mediaType: string; name?: string }[];
+}
+
+/** A tool body: the input the model sent, checked against the tool's
+ *  input schema before the body runs, and the answer: text, content,
+ *  content with its structured object and a view, or one structured
+ *  object alone. A tool that declares `output` answers a structured
+ *  object that matches it. */
 export type ToolBody = (
   input: unknown,
   run: ToolRun,
-) => Promise<string | Content[] | ToolAnswer> | string | Content[] | ToolAnswer;
+) =>
+  | Promise<string | Content[] | ToolAnswer | Structured>
+  | string
+  | Content[]
+  | ToolAnswer
+  | Structured;
 
 /** What `backend.js` exports. `activate` has five seconds; a body a
  *  manifest tool lacks, or a manifest tool with no body, fails activation

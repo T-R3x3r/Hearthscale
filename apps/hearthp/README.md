@@ -47,8 +47,11 @@ src/
                delegate, and the bridge (tool_search, tool_describe, tool_call)
   capabilities/ the catalogue of what apps offer each other: app tools, views
                and skills, connector tools, and what Marketplace listings
-               promise; the search, the per-session describes, and a call
-               from a route or a channel outside a turn
+               promise; the search and the per-session describes
+  harness/     the dispatcher: the one path of every tool call, from a turn,
+               a tool body, a view, a window or a backend, with the call it
+               runs under, the schemas, the consent, the records and the
+               results
   connectors/  MCP connectors: an http server by address, or a JavaScript
                entry in <data>/connectors/<id>/ run by the connector host in
                its own environment; the pinned tools, the attachments per app,

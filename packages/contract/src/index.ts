@@ -25,3 +25,4 @@ export * from './events.ts';
 export * from './channel.ts';
 export * from './bridge.ts';
 export * from './market.ts';
+export * from './schemas.ts';

@@ -862,7 +862,11 @@ export function Chat(props: ChatProps) {
       call: entry.id,
       toolName: entry.name,
       arguments: entry.args,
-      result: { content: entry.content, isError: entry.isError },
+      result: {
+        content: entry.content,
+        ...(entry.structured && { structured: entry.structured }),
+        isError: entry.isError,
+      },
     };
     return views.kind === 'frame' ? (
       <ViewFrame target={target} source={views.source} mode="inline" />

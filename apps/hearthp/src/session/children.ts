@@ -9,7 +9,7 @@
  * delegates proposed in one message run at once under the loop's
  * concurrency rule.
  */
-import type { AgentDefinition, Content, Entry, PrincipalRef } from '@hearthscale/contract';
+import type { AgentDefinition, Entry, PrincipalRef } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import { fenced } from './prompt.ts';
 import type { SessionStore } from './store/store.ts';
@@ -141,17 +141,15 @@ export function delegateTool(deps: ChildrenDeps): CoreTool {
           origin: 'agent',
         });
         const end = await deps.turns.wait(childId);
-        const partial = end.stopReason === 'budget';
-        const content: Content[] = [
-          ...text(
+        return {
+          content: text(
             end.text ||
               (end.stopReason === 'end_turn'
                 ? '(the child answered nothing)'
                 : `(the child ended: ${end.stopReason})`),
           ),
-          { kind: 'json', json: { session: childId, partial } },
-        ];
-        return content;
+          structured: { session: childId, partial: end.stopReason === 'budget' },
+        };
       } finally {
         run.signal.removeEventListener('abort', stop);
       }

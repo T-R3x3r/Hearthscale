@@ -25,10 +25,7 @@ import type {
   AgentDefinition,
   AgentPart,
   Ask,
-  CallContext,
-  CapabilityEntry,
   CompactResult,
-  Content,
   Entry,
   HarnessView,
   Origin,
@@ -43,12 +40,18 @@ import type {
 } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
-import { HostLost, type HostSupervisor } from '../apps/hosts.ts';
-import { ExecutorLost } from '../surface/surface.ts';
+import type { HostSupervisor } from '../apps/hosts.ts';
 import { appTools } from '../apps/tools.ts';
-import type { Ladder } from '../consent/ladder.ts';
 import { reviewAction } from '../consent/reviewer.ts';
 import type { Fence } from '../env/fence.ts';
+import {
+  contextOf,
+  failed,
+  skipped,
+  type Dispatcher,
+  type Invocation,
+  type TurnScope,
+} from '../harness/dispatch.ts';
 import type { Jobs } from '../models/jobs.ts';
 import type { Budgets } from './budget.ts';
 import type { ModelRegistry, ResolvedCard } from '../models/registry.ts';
@@ -59,10 +62,9 @@ import {
   describeImage,
   isImage,
 } from '../models/vision.ts';
-import { ToolFailure } from '../tools/bash.ts';
 import { coreTools } from '../tools/index.ts';
 import { memoryTool } from '../tools/memory.ts';
-import type { CoreTool, ToolRun } from '../tools/types.ts';
+import type { CoreTool } from '../tools/types.ts';
 import type { AssetStore } from './assets.ts';
 import { EventBus } from './bus.ts';
 import { Compaction, thresholdsOf, type Projection } from './compaction.ts';
@@ -71,11 +73,8 @@ import { projectRoot, rootWords, type Roots } from './roots.ts';
 import type { Memory } from './memory.ts';
 import { mergeSkills, scanSkills, skillRoots, skillsIndex, type SkillSwitches } from './skills.ts';
 import type { ProjectStore } from '../projects/projects.ts';
-import type { Readers } from '../readers/readers.ts';
 import type { Capabilities } from '../capabilities/index.ts';
-import { callRefusal, deferredTool, type CallDeps } from '../capabilities/call.ts';
 import type { Callable } from '../capabilities/index.ts';
-import { schemaProblem } from '../capabilities/schema.ts';
 import { shortId } from './store/ids.ts';
 import { filedProject, pathKey, type Loaded, type SessionStore } from './store/store.ts';
 import { messagesOf, type ViewOptions } from './view.ts';
@@ -135,11 +134,9 @@ export interface TurnOptions {
   hosts: HostSupervisor;
   bus: EventBus;
   log: LocalLog;
-  ladder: Ladder;
   roots: Roots;
   assets: AssetStore;
   fence: Fence | null;
-  denyRead: string[];
   /** `<data>/prompt`, the person's prompt files. */
   personPromptDir: string;
   /** `<data>/skills`, the person's own skills. */
@@ -147,11 +144,8 @@ export interface TurnOptions {
   skillSwitches: SkillSwitches;
   projects: ProjectStore;
   memory: Memory;
-  readers: Readers;
   capabilities: Capabilities;
-  calls: CallDeps;
-  /** This daemon's boot, named as the executor of every call it runs. */
-  instanceId: string;
+  dispatcher: Dispatcher;
 }
 
 export interface StartMessage {
@@ -217,8 +211,9 @@ interface Pending {
   refusal?: string;
   /** The ask the log holds open for the call, on a resumed turn. */
   ask?: Ask;
-  /** The catalogue entry a call through the bridge runs on. */
-  deferred?: CapabilityEntry;
+  /** A call through the bridge, whose tool is looked up again when it
+   *  runs. */
+  deferred?: true;
 }
 
 type RoundOutcome = {
@@ -461,8 +456,9 @@ export class TurnRunner {
 
   /**
    * Describes the pictures on the leaf path that have no description
-   * yet, or the one picture named again, and records each as an
-   * `asset.described` entry. A message's pictures share a quarter of the
+   * yet, the person's and the ones tools answered, or the one picture
+   * named again, and records each as an `asset.described` entry. A
+   * message's or a result's pictures share a quarter of the
    * usable window; the vision model is this device's own, and its absence
    * is recorded so nothing reaches the model undeclared. Descriptions are
    * made one at a time, because the vision model shares the device with
@@ -481,11 +477,7 @@ export class TurnRunner {
     const usable = thresholdsOf(card.contextTokens, prefixTokens(held)).usable;
     const by: PrincipalRef = { kind: 'core' };
     for (const entry of path) {
-      if (entry.type !== 'user.message') continue;
-      const images = entry.parts.filter(
-        (p): p is Extract<UserPart, { kind: 'asset' }> =>
-          p.kind === 'asset' && isImage(p.mediaType),
-      );
+      const images = picturesOf(entry);
       const wanted = images.filter((p) =>
         again === null ? !state.descriptions.has(p.asset) : p.asset === again,
       );
@@ -876,11 +868,27 @@ export class TurnRunner {
       // lists that show a session's state without reading its log.
       this.options.bus.emit({ type: 'session.changed', session: sessionId });
     } else {
-      batch = this.openBatch(state, turnId, held.tools);
+      batch = this.openBatch(sessionId, state, turnId, held.tools, signal);
     }
 
     // Paths read by this turn's calls before their results are durable.
     const turnRead = new Set<string>();
+    const scope: TurnScope = {
+      turn: turnId,
+      origin,
+      roots: () => held.roots,
+      contextTokens: card.contextTokens,
+      hasRead: (path) => state.readPaths.has(pathKey(path)) || turnRead.has(pathKey(path)),
+      markRead: (path) => turnRead.add(pathKey(path)),
+      cancelled: () =>
+        turn.stopWith === 'app_update'
+          ? 'cancelled: the app was updated'
+          : turn.stopWith === 'app_disabled'
+            ? 'cancelled: the app was disabled'
+            : 'cancelled by the person',
+      chained: (step) => this.chained(sessionId, step),
+    };
+    this.options.dispatcher.enterTurn(sessionId, scope);
     let stopReason: StopReason = 'end_turn';
     let recent: string[] = [];
     let overflows = 0;
@@ -890,17 +898,7 @@ export class TurnRunner {
     try {
       for (;;) {
         if (batch && batch.length > 0) {
-          const outcome = await this.runBatch(
-            sessionId,
-            turn,
-            appId,
-            state,
-            held,
-            batch,
-            turnRead,
-            origin,
-            signal,
-          );
+          const outcome = await this.runBatch(sessionId, state, turnId, held.roots, batch, signal);
           batch = null;
           if (outcome === 'cancelled') {
             stopReason = turn.stopWith ?? 'cancelled';
@@ -1122,24 +1120,15 @@ export class TurnRunner {
             } catch {
               parseError = 'the arguments are not valid JSON';
             }
-            const context: CallContext = {
-              principal: { kind: 'app', id: appId },
-              origin: 'agent',
-              chain: [{ kind: 'app', id: appId }],
-              session: sessionId,
-              turn: turnId,
-              call: call.id,
-              authoritySession: state.created.authoritySession,
-            };
+            const invocation = this.invocationOf(sessionId, state, turnId, call.id, signal);
             let tool = held.tools.find((t) => t.definition.name === call.name) ?? null;
-            let deferred: CapabilityEntry | null = null;
             let deferredRefusal: string | null = null;
             if ('deferred' in call) {
-              deferred = this.options.capabilities.resolve(appId, call.name);
-              if (!deferred) {
-                deferredRefusal = `refused: there is no tool named "${call.name}"; find it with tool_search`;
-              } else tool = deferredTool(this.options.calls, deferred, appId);
+              const resolved = this.options.dispatcher.resolve(invocation, call.name);
+              if (typeof resolved === 'string') deferredRefusal = resolved;
+              else tool = resolved;
             }
+            const context = contextOf(invocation, [...invocation.chain, ...(tool?.chain ?? [])]);
             this.emitEntry(
               await store.append(
                 sessionId,
@@ -1150,7 +1139,7 @@ export class TurnRunner {
                   name: call.name,
                   arguments: call.arguments,
                   context,
-                  ...(deferred?.pin && { pin: deferred.pin }),
+                  ...(tool?.capability && { pin: tool.capability.pin }),
                 },
                 { by, origin, fsync: true },
               ),
@@ -1171,7 +1160,7 @@ export class TurnRunner {
               args,
               tool,
               ...(refusal && { refusal }),
-              ...(deferred && { deferred }),
+              ...('deferred' in call && { deferred: true as const }),
             });
           }
           continue;
@@ -1190,13 +1179,45 @@ export class TurnRunner {
           `${sessionId}: ${e instanceof Error ? e.message : String(e)}`,
         );
       }
+    } finally {
+      this.options.dispatcher.leaveTurn(sessionId);
     }
     await finish(stopReason);
   }
 
-  /** The calls of a resumed turn that still need a result, with the ask
-   *  the log holds open for each. */
-  private openBatch(state: Loaded, turnId: string, tools: CoreTool[]): Pending[] {
+  /** A call of a turn as the dispatcher runs it: a root of the
+   *  conversation, at its app's level. */
+  private invocationOf(
+    sessionId: string,
+    state: Loaded,
+    turnId: string,
+    callId: string,
+    signal: AbortSignal,
+  ): Invocation {
+    const app = state.created.app;
+    return {
+      id: callId,
+      under: null,
+      app,
+      caller: app,
+      chain: [{ kind: 'app', id: app }],
+      depth: 0,
+      origin: 'agent',
+      session: { id: sessionId, turn: turnId, authoritySession: state.created.authoritySession },
+      signal,
+    };
+  }
+
+  /** The root calls of a resumed turn that still need a result, with the
+   *  ask the log holds open for each; a call through the bridge is looked
+   *  up in the catalogue as it is now. */
+  private openBatch(
+    sessionId: string,
+    state: Loaded,
+    turnId: string,
+    tools: CoreTool[],
+    signal: AbortSignal,
+  ): Pending[] {
     const results = new Set<string>();
     const asks = new Map<string, Ask>();
     for (const entry of state.entries) {
@@ -1207,10 +1228,12 @@ export class TurnRunner {
         for (const [callId, ask] of asks) if (ask.id === entry.ask) asks.delete(callId);
       }
     }
+    const bridged = tools.some((t) => t.definition.name === 'tool_call');
     const batch: Pending[] = [];
     for (const entry of state.entries) {
-      if (entry.type !== 'call.prepared' || entry.turn !== turnId || results.has(entry.callId))
+      if (entry.type !== 'call.prepared' || entry.turn !== turnId || entry.under !== undefined)
         continue;
+      if (results.has(entry.callId)) continue;
       let args: Record<string, unknown> = {};
       try {
         args = JSON.parse(entry.arguments) as Record<string, unknown>;
@@ -1218,12 +1241,18 @@ export class TurnRunner {
         args = {};
       }
       const ask = asks.get(entry.callId);
+      const own = tools.find((t) => t.definition.name === entry.name) ?? null;
+      const invocation = this.invocationOf(sessionId, state, turnId, entry.callId, signal);
+      const found =
+        own || !bridged ? null : this.options.dispatcher.resolve(invocation, entry.name);
       batch.push({
         callId: entry.callId,
         name: entry.name,
         arguments: entry.arguments,
         args,
-        tool: tools.find((t) => t.definition.name === entry.name) ?? null,
+        tool: own ?? (found && typeof found !== 'string' ? found : null),
+        ...(typeof found === 'string' && { refusal: found }),
+        ...(found !== null && { deferred: true as const }),
         ...(ask && { ask }),
       });
     }
@@ -1236,16 +1265,12 @@ export class TurnRunner {
    *  before every call settled. */
   private async runBatch(
     sessionId: string,
-    turn: ActiveTurn,
-    appId: string,
     state: Loaded,
-    held: HeldPrefix,
+    turnId: string,
+    roots: SessionRoot[],
     batch: Pending[],
-    turnRead: Set<string>,
-    origin: Origin,
     signal: AbortSignal,
   ): Promise<'settled' | 'cancelled'> {
-    const roots = held.roots;
     const targetOf = (call: Pending): string | null => {
       if (!call.tool) return null;
       try {
@@ -1264,8 +1289,7 @@ export class TurnRunner {
       (call, i) =>
         isWriter(call) && paths[i] !== null && paths.some((p, k) => k !== i && p === paths[i]),
     );
-    const settle = (call: Pending) =>
-      this.runCall(sessionId, turn, appId, state, roots, call, turnRead, origin, signal);
+    const settle = (call: Pending) => this.runCall(sessionId, state, turnId, call, signal);
     if (conflicts) {
       for (const call of batch) await settle(call);
       return signal.aborted ? 'cancelled' : 'settled';
@@ -1296,307 +1320,52 @@ export class TurnRunner {
     return signal.aborted ? 'cancelled' : 'settled';
   }
 
-  /** One call: the ladder, the decision entry, the dispatch, the body and
-   *  its result, each durable before the next step. */
+  /** One call of the batch through the dispatcher. A call through the
+   *  bridge is looked up again, so a connector that reconnected or an app
+   *  enabled since the call was prepared counts, and a call against a
+   *  schema the session described before it changed is refused. A call
+   *  whose executor ended without an answer ends the turn. */
   private async runCall(
     sessionId: string,
-    turn: ActiveTurn,
-    appId: string,
     state: Loaded,
-    roots: SessionRoot[],
+    turnId: string,
     call: Pending,
-    turnRead: Set<string>,
-    origin: Origin,
     signal: AbortSignal,
   ): Promise<void> {
-    const { store, ladder } = this.options;
-    const by: PrincipalRef = { kind: 'core' };
-    const turnId = turn.id;
-    const result = (
-      content: Content[],
-      isError: boolean,
-      outcome: Extract<Entry, { type: 'tool.result' }>['outcome'],
-      extra: {
-        wrote?: string[];
-        read?: string[];
-        usage?: Usage | null;
-        view?: { app: string; id: string };
-      } = {},
-    ) =>
-      this.chained(sessionId, async () => {
-        this.emitEntry(
-          await store.append(
-            sessionId,
-            {
-              type: 'tool.result',
-              parent: await store.leaf(sessionId),
-              turn: turnId,
-              callId: call.callId,
-              content,
-              isError,
-              outcome,
-              ...(extra.view && { view: extra.view }),
-              ...(extra.wrote?.length && { wrote: extra.wrote }),
-              ...(extra.read?.length && { read: extra.read }),
-              ...(extra.usage && { usage: extra.usage }),
-            },
-            { by, origin, fsync: true },
-          ),
-        );
-      });
-    if (signal.aborted)
-      return result([{ kind: 'text', text: 'skipped: interrupted' }], true, 'skipped');
-    const cancelled =
-      turn.stopWith === 'app_update'
-        ? 'cancelled: the app was updated'
-        : turn.stopWith === 'app_disabled'
-          ? 'cancelled: the app was disabled'
-          : 'cancelled by the person';
+    const { dispatcher, capabilities } = this.options;
+    const invocation = this.invocationOf(sessionId, state, turnId, call.callId, signal);
+    if (signal.aborted) {
+      await dispatcher.settle(invocation, skipped());
+      return;
+    }
     if (call.refusal || !call.tool) {
-      return result([{ kind: 'text', text: call.refusal ?? 'refused' }], true, 'failed');
+      await dispatcher.settle(invocation, failed(call.refusal ?? 'refused'));
+      return;
     }
+    let tool = call.tool;
     if (call.deferred) {
-      // The catalogue is read again here: a connector that reconnected or
-      // an app enabled since the call was prepared counts.
-      const entry = this.options.capabilities.resolve(appId, call.name) ?? call.deferred;
-      const described = this.options.capabilities.describedPin(sessionId, call.name);
-      const problem = entry.parameters ? schemaProblem(entry.parameters, call.args) : null;
-      const unavailable = callRefusal(entry, this.options.apps.manifest(appId)?.name ?? appId, [
-        { kind: 'app', id: appId },
-      ]);
-      const changed = entry.pin !== undefined && described !== null && described !== entry.pin;
-      // A call checked against the current schema counts as a describe,
-      // and a refused one carries the whole schema for the next attempt.
-      if (entry.pin && !unavailable && !changed) {
-        this.options.capabilities.markDescribed(sessionId, call.name, entry.pin);
+      const now = dispatcher.resolve(invocation, call.name);
+      if (typeof now === 'string') {
+        await dispatcher.settle(invocation, failed(now));
+        return;
       }
-      const refusal =
-        unavailable ??
-        (changed
-          ? `schema.changed: ${call.name} changed since you loaded it; load it again with tool_describe`
-          : problem
-            ? `refused: ${problem}. ${call.name} takes: ${JSON.stringify(entry.parameters)}`
-            : null);
-      if (refusal) {
-        if (entry.state === 'listed') {
-          this.options.bus.emit({
-            type: 'suggestion',
-            session: sessionId,
-            turn: turnId,
-            entry: entry.source,
-            name: entry.sourceName,
-          });
-        }
-        return result([{ kind: 'text', text: refusal }], true, 'failed');
-      }
-    }
-    const tool = call.tool;
-    const gate = await ladder.gate({
-      tool,
-      args: call.args,
-      argumentsText: call.arguments,
-      app: appId,
-      session: sessionId,
-      authoritySession: state.created.authoritySession,
-      turn: turnId,
-      callId: call.callId,
-      origin,
-      roots,
-      signal,
-      ...(call.ask && { restore: call.ask }),
-    });
-    if (gate.decidedBy !== 'silent') {
-      this.emitEntry(
-        await store.append(
-          sessionId,
-          {
-            type: 'consent.decision',
-            turn: turnId,
-            callId: call.callId,
-            decision: gate.run ? 'run' : 'refused',
-            decidedBy: gate.decidedBy,
-            ...(gate.review && { review: gate.review }),
-            ...(gate.ask && { ask: gate.ask }),
-            ...(gate.run && gate.grant && { grant: gate.grant }),
-            ...(!gate.run && { reason: gate.reason }),
-          },
-          { by: gate.run && gate.answeredBy ? gate.answeredBy : by, origin },
-        ),
-      );
-    }
-    if (!gate.run) return result([{ kind: 'text', text: gate.reason }], true, 'failed');
-    if (signal.aborted)
-      return result([{ kind: 'text', text: 'skipped: interrupted' }], true, 'skipped');
-
-    // A body that runs in an app's host binds to the host instance that
-    // takes it; a host that cannot start fails the call in words.
-    let executor: { principal: PrincipalRef; instance: string } = {
-      principal: { kind: 'core' },
-      instance: this.options.instanceId,
-    };
-    if (tool.executor) {
-      try {
-        executor = { principal: { kind: 'app', id: appId }, instance: await tool.executor() };
-      } catch (e) {
-        return result(
-          [{ kind: 'text', text: e instanceof Error ? e.message : String(e) }],
-          true,
-          'failed',
-        );
-      }
-    }
-    this.emitEntry(
-      await store.append(
-        sessionId,
-        { type: 'call.dispatched', callId: call.callId, turn: turnId, executor },
-        { by, origin, fsync: true },
-      ),
-    );
-    const wrote: string[] = [];
-    const read: string[] = [];
-    let usage: Usage | null = null;
-    const cwd = await this.options.roots.ensureWorkspace(appId);
-    // A root the ladder widened for this call stands in for the root of
-    // the same handle, and comes first among roots of equal depth.
-    const widen = gate.widen;
-    const reach = widen ? [widen, ...roots.filter((r) => r.handle !== widen.handle)] : roots;
-    const run: ToolRun = {
-      context: {
-        principal: { kind: 'app', id: appId },
-        origin: 'agent',
-        chain: [{ kind: 'app', id: appId }],
-        session: sessionId,
-        turn: turnId,
-        call: call.callId,
-        authoritySession: state.created.authoritySession,
-      },
-      roots: reach,
-      signal,
-      contextTokens: this.prefixes.get(sessionId)?.contextTokens ?? 8192,
-      denyRead: this.options.denyRead,
-      app: appId,
-      decidedBy: gate.decidedBy,
-      level: ladder.levelFor(appId),
-      cwd,
-      onUpdate: (output) =>
-        this.options.bus.emit({
-          type: 'run.output',
-          session: sessionId,
-          callId: call.callId,
-          output,
-        }),
-      spill: async (bytes, name, mediaType) => {
-        const asset = await this.options.assets.publish(
-          bytes,
-          mediaType,
-          { kind: 'session', id: sessionId },
-          name,
-        );
-        return { kind: 'asset', asset: asset.id, mediaType, name };
-      },
-      readAsset: async (id) => {
-        const { assets } = this.options;
-        if (!assets.held(id, { kind: 'session', id: sessionId })) return null;
-        const asset = assets.get(id);
-        if (!asset) return null;
-        const reference = asset.references.find(
-          (r) => r.owner.kind === 'session' && r.owner.id === sessionId,
-        );
-        return {
-          bytes: await readFile(assets.path(id)),
-          mediaType: asset.mediaType,
-          ...(reference?.name && { name: reference.name }),
-        };
-      },
-      hasRead: (path) => state.readPaths.has(pathKey(path)) || turnRead.has(pathKey(path)),
-      markRead: (path) => {
-        turnRead.add(pathKey(path));
-        read.push(path);
-      },
-      wrote: (path) => wrote.push(path),
-      charge: (spent) => {
-        usage = {
-          input: (usage?.input ?? 0) + spent.input,
-          output: (usage?.output ?? 0) + spent.output,
-        };
-      },
-      convert: (extension, name, bytes) =>
-        this.options.readers.convert(appId, extension, name, bytes),
-      keepPrevious: (path) => this.options.memory.keepPrevious(path),
-      violation: async (facts) => {
-        const verdict = await ladder.violation(
-          {
-            app: appId,
-            session: sessionId,
-            authoritySession: state.created.authoritySession,
-            turn: turnId,
-            callId: call.callId,
-            origin,
-            signal,
-          },
-          String(call.args.command ?? ''),
-          facts,
-        );
-        this.emitEntry(
-          await store.append(
-            sessionId,
-            {
-              type: 'consent.decision',
-              turn: turnId,
-              callId: call.callId,
-              decision: verdict.run ? 'run' : 'refused',
-              decidedBy: verdict.decidedBy,
-              ...(verdict.ask && { ask: verdict.ask }),
-              ...(verdict.run && verdict.grant && { grant: verdict.grant }),
-              ...(!verdict.run && { reason: verdict.reason }),
-            },
-            { by: verdict.run && verdict.answeredBy ? verdict.answeredBy : by, origin },
+      const pin = now.capability?.pin;
+      const described = capabilities.describedPin(sessionId, call.name);
+      if (pin && described !== null && described !== pin) {
+        await dispatcher.settle(
+          invocation,
+          failed(
+            `schema.changed: ${call.name} changed since you loaded it; load it again with tool_describe`,
           ),
         );
-        return verdict.run ? { allowed: true } : { allowed: false, reason: verdict.reason };
-      },
-    };
-    try {
-      const output = await tool.body(call.args, run);
-      const content = Array.isArray(output) ? output : output.content;
-      await result(content, false, 'completed', {
-        wrote,
-        read,
-        usage,
-        ...(!Array.isArray(output) && { view: output.view }),
-      });
-      for (const path of wrote) this.options.memory.changed(path);
-    } catch (e) {
-      if (e instanceof HostLost || e instanceof ExecutorLost) {
-        await result(
-          [
-            {
-              kind: 'text',
-              text:
-                e instanceof HostLost
-                  ? 'Interrupted; outcome unknown: the app host ended before it answered.'
-                  : 'Interrupted; outcome unknown: the window running this call closed before it answered.',
-            },
-          ],
-          true,
-          'unknown',
-          { wrote, read, usage },
-        );
-        throw new TurnInterrupted();
+        return;
       }
-      if (signal.aborted) {
-        return result([{ kind: 'text', text: cancelled }], true, 'cancelled', {
-          wrote,
-          read,
-          usage,
-        });
-      }
-      const content: Content[] =
-        e instanceof ToolFailure
-          ? e.content
-          : [{ kind: 'text', text: e instanceof Error ? e.message : String(e) }];
-      await result(content, true, 'failed', { wrote, read, usage });
+      // A call checked against the current schema counts as a describe.
+      if (pin) capabilities.markDescribed(sessionId, call.name, pin);
+      tool = now;
     }
+    const settled = await dispatcher.call(invocation, tool, call.args, call.arguments, call.ask);
+    if (settled.outcome === 'unknown') throw new TurnInterrupted();
   }
 
   /** Appends the queued steers as tree entries before a model call. */
@@ -1848,6 +1617,17 @@ function prefixTokens(held: HeldPrefix): number {
   return (
     held.prefix.layers.reduce((sum, l) => sum + l.tokens, 0) +
     held.prefix.toolCosts.reduce((sum, t) => sum + t.tokens, 0)
+  );
+}
+
+/** The pictures a person's message or a tool's result carries. */
+function picturesOf(entry: Entry): { asset: string; mediaType: string; name: string }[] {
+  const parts =
+    entry.type === 'user.message' ? entry.parts : entry.type === 'tool.result' ? entry.content : [];
+  return parts.flatMap((p) =>
+    p.kind === 'asset' && isImage(p.mediaType)
+      ? [{ asset: p.asset, mediaType: p.mediaType, name: p.name ?? p.asset }]
+      : [],
   );
 }
 

@@ -7,19 +7,19 @@
  * calls its app's offered tools through it, with the host app as the
  * caller and itself on the chain, and reads the assets the session
  * references. The instance id stays with the window that minted it: a
- * view never holds a token. A view's call is recorded in the owning
- * session as an app entry, outside any turn.
+ * view never holds a token. A view's call runs under the result the view
+ * renders, in that result's session.
  */
 import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
-import type { Content } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
 import type { Attachments } from '../authority/tokens.ts';
 import type { AuthorityLog } from '../authority/log.ts';
 import { Refusal, scoped, type Variables } from '../authority/principals.ts';
-import { callCapability, type CallDeps } from '../capabilities/call.ts';
+import type { Capabilities } from '../capabilities/index.ts';
+import type { Dispatcher, Invocation } from '../harness/dispatch.ts';
 import type { AssetStore } from '../session/assets.ts';
-import type { EventBus } from '../session/bus.ts';
+import { shortId } from '../session/store/ids.ts';
 import type { SessionStore } from '../session/store/store.ts';
 import { fileUnder } from './realm.ts';
 
@@ -29,8 +29,8 @@ export interface ViewRoutesOptions {
   authority: AuthorityLog;
   store: SessionStore;
   assets: AssetStore;
-  bus: EventBus;
-  calls: CallDeps;
+  capabilities: Capabilities;
+  dispatcher: Dispatcher;
 }
 
 const APP_ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -84,7 +84,7 @@ ${APPEARANCE}
 }
 
 export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variables }> {
-  const { apps, attachments, store, assets, calls } = options;
+  const { apps, attachments, store, assets, capabilities, dispatcher } = options;
   const app = new Hono<{ Variables: Variables }>();
 
   /** The view an app declares under an id, or a refusal. */
@@ -178,7 +178,7 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
         ? (body.input as Record<string, unknown>)
         : {};
     const name = `${view.app}_${body.name}`;
-    const entry = calls.capabilities.resolve(view.host, name);
+    const entry = capabilities.resolve(view.host, name);
     if (!entry || entry.source !== view.app)
       throw new Refusal('not-found', `${view.app} offers no tool ${body.name}`);
     const raw = body.activation;
@@ -197,33 +197,37 @@ export function viewRoutes(options: ViewRoutesOptions): Hono<{ Variables: Variab
         `${body.name} changes something or reaches out; it runs on a click inside the view`,
       );
     }
-    const principal = { kind: 'view' as const, id: view.app, host: view.host };
-    const outcome = await callCapability(calls, {
+    const summary = store.summary(view.session);
+    const rendered = (await store.entries(view.session))?.find(
+      (e) => e.type === 'tool.result' && e.callId === view.call,
+    );
+    if (!summary || rendered?.type !== 'tool.result')
+      throw new Refusal('not-found', 'the result this view renders is gone');
+    const invocation: Invocation = {
+      id: shortId(),
+      under: view.call,
+      app: view.host,
       caller: view.host,
-      name,
-      input,
-      chain: [{ kind: 'app', id: view.host }, principal],
+      chain: [
+        { kind: 'app', id: view.host },
+        { kind: 'view', id: view.app, host: view.host },
+      ],
+      depth: 1,
       origin: 'view',
-      by: principal,
+      session: {
+        id: view.session,
+        turn: rendered.turn,
+        authoritySession: summary.authoritySession,
+      },
       signal: new AbortController().signal,
       ...(activation && { activation }),
+    };
+    const settled = await dispatcher.callNamed(invocation, name, input);
+    return c.json({
+      content: settled.content,
+      ...(settled.structured && { structured: settled.structured }),
+      isError: settled.isError,
     });
-    const content: Content[] = outcome.refusal
-      ? [{ kind: 'text', text: outcome.refusal }]
-      : outcome.content;
-    const record = await store.append(
-      view.session,
-      {
-        type: 'app.entry',
-        parent: await store.leaf(view.session),
-        app: view.app,
-        kind: 'view.call',
-        data: { name: body.name, input, content, isError: outcome.refusal !== undefined },
-      },
-      { by: principal, origin: 'view' },
-    );
-    options.bus.emit({ type: 'entry', entry: record });
-    return c.json({ content, isError: outcome.refusal !== undefined });
   });
 
   /** An asset the owning session references, as a view's resource read

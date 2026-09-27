@@ -51,7 +51,7 @@ import { ConnectorSupervisor } from '../connectors/connectors.ts';
 import { Capabilities } from '../capabilities/index.ts';
 import { Surface } from '../surface/surface.ts';
 import { Market } from '../market/market.ts';
-import type { CallDeps } from '../capabilities/call.ts';
+import { Dispatcher } from '../harness/dispatch.ts';
 import { SessionStore } from '../session/store/store.ts';
 import { Titles } from '../session/titles.ts';
 import { TurnRunner } from '../session/turn.ts';
@@ -364,18 +364,6 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       connectors,
       listed: () => market.list().entries,
     });
-    const calls: CallDeps = {
-      capabilities,
-      catalogue: apps,
-      hosts,
-      connectors,
-      assets,
-      asks,
-      levels,
-      grants,
-      emit: (event) => bus.emit(event),
-      review: (app, session, action, signal) => turns.review(app, session, action, signal),
-    };
     const ladder: Ladder = new Ladder({
       levels,
       grants,
@@ -386,6 +374,24 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       review: (app, session, action, signal): Promise<ReviewRecord> =>
         turns.review(app, session, action, signal),
     });
+    const dispatcher = new Dispatcher({
+      store,
+      bus,
+      ladder,
+      asks,
+      grants,
+      catalogue: apps,
+      capabilities,
+      hosts,
+      connectors,
+      assets,
+      roots,
+      memory,
+      readers,
+      denyRead,
+      instanceId,
+      review: (app, session, action, signal) => turns.review(app, session, action, signal),
+    });
     const turns: TurnRunner = new TurnRunner({
       store,
       models,
@@ -395,20 +401,16 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       hosts,
       bus,
       log,
-      ladder,
       roots,
       assets,
       fence,
-      denyRead,
       personPromptDir: join(dataRoot, 'prompt'),
       personSkillsDir: join(dataRoot, 'skills'),
       skillSwitches,
       projects,
       memory,
-      readers,
       capabilities,
-      calls,
-      instanceId,
+      dispatcher,
     });
     const surface = new Surface({ attachments, bus, store, log });
     const titles = new Titles({ store, models, apps, bus, log });
@@ -432,7 +434,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       projects,
       readers,
       capabilities,
-      calls,
+      dispatcher,
     });
     // A grant that becomes a new mount restarts the host that lacks it;
     // a session an app started reports its end to that app; every move of
@@ -545,7 +547,7 @@ export async function startDaemon(options: DaemonOptions): Promise<DaemonHandle>
       skillSwitches,
       connectors,
       capabilities,
-      calls,
+      dispatcher,
       market,
       surface,
       reach,

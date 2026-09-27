@@ -18,10 +18,9 @@ import {
   type CapabilityEntry,
   type MarketEntry,
   type ToolDeclaration,
-  type ToolDefinition,
 } from '@hearthscale/contract';
 import type { AppCatalogue } from '../apps/catalogue.ts';
-import type { ConnectorSupervisor } from '../connectors/connectors.ts';
+import { toolPin, type ConnectorSupervisor } from '../connectors/connectors.ts';
 import { tokensOf } from '../session/estimate.ts';
 import { rank, type SearchRow } from './search.ts';
 
@@ -76,10 +75,6 @@ function pinOf(tool: ToolDeclaration): string {
       }),
     )
     .digest('hex');
-}
-
-function pinOfConnectorTool(description: string, parameters: Record<string, unknown>): string {
-  return createHash('sha256').update(JSON.stringify({ description, parameters })).digest('hex');
 }
 
 function firstSentence(text: string): string {
@@ -184,7 +179,11 @@ export class Capabilities {
           description: summaryOnly
             ? tool.description.slice(0, SUMMARY_CHARS)
             : tool.description.slice(0, DESCRIPTION_CHARS),
-          ...(!summaryOnly && { parameters: tool.input, pin: pinOf(tool) }),
+          ...(!summaryOnly && {
+            parameters: tool.input,
+            ...(tool.output && { output: tool.output }),
+            pin: pinOf(tool),
+          }),
           mutating: tool.mutating,
           outbound: tool.outbound,
           state: enabled ? (record.available ? 'available' : 'unavailable') : 'unenabled',
@@ -234,10 +233,12 @@ export class Capabilities {
         title: t.tool.name,
         description: t.tool.description,
         parameters: t.tool.inputSchema,
-        pin: pinOfConnectorTool(t.tool.description, t.tool.inputSchema),
+        ...(t.tool.outputSchema && { output: t.tool.outputSchema }),
+        pin: toolPin(t.tool),
         mutating: t.mutating,
         outbound: true,
         state: t.pending ? 'pending' : t.available ? 'available' : 'unavailable',
+        ...(t.tool.problem && { reason: t.tool.problem }),
         attached,
       });
     }
@@ -416,12 +417,6 @@ export class Capabilities {
   /** One entry by the name the model uses. */
   resolve(caller: string, name: string): CapabilityEntry | null {
     return this.entries(caller).find((e) => e.name === name && e.kind === 'tool') ?? null;
-  }
-
-  /** The definition of an installed tool, for a call. */
-  definitionOf(entry: CapabilityEntry): ToolDefinition | null {
-    if (!entry.parameters) return null;
-    return { name: entry.name, description: entry.description, parameters: entry.parameters };
   }
 
   /**

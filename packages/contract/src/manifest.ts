@@ -10,9 +10,10 @@
  * it for the shapes.
  */
 import { z } from 'zod';
+import { schemaError } from './schemas.ts';
 
 /** The session API major a manifest must be built against. */
-export const MANIFEST_API = 3;
+export const MANIFEST_API = 4;
 
 /** An app id, a connector id: lowercase kebab-case, never an underscore,
  *  because the model-visible tool name `<id>_<tool>` splits at the first
@@ -379,6 +380,17 @@ function crossChecks(m: Manifest): string[] {
   for (const tool of m.tools ?? []) {
     if (tool.view !== undefined && !views.has(tool.view)) {
       problems.push(`tool "${tool.name}" names the view "${tool.view}", which is not declared`);
+    }
+    const input = schemaError(tool.input);
+    if (input)
+      problems.push(`tool "${tool.name}" declares an "input" that does not compile: ${input}`);
+    // A structured result is one object, as MCP carries it.
+    if (tool.output !== undefined && tool.output.type !== 'object') {
+      problems.push(`tool "${tool.name}" declares an "output" that is not an object schema`);
+    }
+    const output = tool.output && schemaError(tool.output);
+    if (output) {
+      problems.push(`tool "${tool.name}" declares an "output" that does not compile: ${output}`);
     }
   }
   for (const name of m.capabilities?.tools ?? []) {

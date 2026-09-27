@@ -127,17 +127,13 @@ type UserMessage = Extract<Entry, { type: 'user.message' }>;
 
 /** A tool result's text as the model would read it. */
 function resultText(entry: ToolResult): string {
-  return entry.content
-    .map((c) =>
-      c.kind === 'text'
-        ? c.text
-        : c.kind === 'json'
-          ? JSON.stringify(c.json)
-          : c.kind === 'asset'
-            ? `[asset ${c.asset}]`
-            : `[link ${c.uri}]`,
-    )
-    .join('\n');
+  const lines = entry.content.map((c) =>
+    c.kind === 'text' ? c.text : c.kind === 'asset' ? `[asset ${c.asset}]` : `[link ${c.uri}]`,
+  );
+  if (entry.structured && !entry.content.some((c) => c.kind === 'text')) {
+    lines.push(JSON.stringify(entry.structured));
+  }
+  return lines.join('\n');
 }
 
 /** A file or a skill the person named, as the estimator counts it and the

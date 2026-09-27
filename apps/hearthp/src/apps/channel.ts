@@ -52,7 +52,8 @@ import { HostSupervisor, type Running, type RunningCall } from './hosts.ts';
 import type { ProjectStore } from '../projects/projects.ts';
 import type { Readers } from '../readers/readers.ts';
 import type { Capabilities } from '../capabilities/index.ts';
-import { callCapability, type CallDeps } from '../capabilities/call.ts';
+import { type Dispatcher, type Invocation } from '../harness/dispatch.ts';
+import { shortId } from '../session/store/ids.ts';
 
 /** The most one `fs.read` answers. */
 const READ_MAX_BYTES = 256 * 1024;
@@ -79,7 +80,7 @@ export interface ChannelDeps {
   projects: ProjectStore;
   readers: Readers;
   capabilities: Capabilities;
-  calls: CallDeps;
+  dispatcher: Dispatcher;
   surface: Surface;
 }
 
@@ -118,15 +119,17 @@ export function channelHandlers(deps: ChannelDeps) {
     const emit = (event: ChannelEvent) => running.env.channel.event(event.name, event.data);
     /** The completions in flight, by the stream id the host chose. */
     const streams = new Map<string, AbortController>();
+    /** The capability calls in flight, by the id the host chose. */
+    const capabilityCalls = new Map<string, AbortController>();
 
     const needs = (namespace: string) => {
       if (!uses.has(namespace as never)) throw denied(`the manifest does not use "${namespace}"`);
     };
     const mutating = (call: RunningCall | null) => {
-      if (call && !call.flags.mutating) throw denied('this tool is not declared mutating');
+      if (call?.flags && !call.flags.mutating) throw denied('this tool is not declared mutating');
     };
     const outbound = (call: RunningCall | null) => {
-      if (call && !call.flags.outbound) throw denied('this tool is not declared outbound');
+      if (call?.flags && !call.flags.outbound) throw denied('this tool is not declared outbound');
     };
     const allowedHosts = () => [
       ...running.spec.network,
@@ -281,7 +284,7 @@ export function channelHandlers(deps: ChannelDeps) {
         });
         const path = resolution.path;
         if (!resolution.allow || !path) return null;
-        const right = call?.flags.mutating ? 'fs.write' : 'fs.read';
+        const right = call?.flags?.mutating ? 'fs.write' : 'fs.read';
         await deps.asks.mint(
           {
             principal,
@@ -833,27 +836,50 @@ export function channelHandlers(deps: ChannelDeps) {
         return deps.capabilities.describe(app, `app:${app}`, names);
       },
 
+      // A call made inside a running call runs under it, in its
+      // conversation and at its level, and the outer call's time stands
+      // still meanwhile; a call the backend makes on its own is a root
+      // outside any conversation.
       'capabilities.call': async (p, call) => {
         needs('catalogue');
+        const id = str(p.id, 'id');
         const name = str(p.name, 'name');
         const input = asObject(p.input ?? {});
-        const chain: PrincipalRef[] = [...(call?.context.chain ?? []), principal].filter(
-          (x, i, all) =>
-            all.findIndex(
-              (y) => y.kind === x.kind && ('id' in y ? y.id : '') === ('id' in x ? x.id : ''),
-            ) === i,
-        );
-        const outcome = await callCapability(deps.calls, {
-          caller: app,
-          name,
-          input,
-          chain,
-          origin: 'app',
-          by: principal,
-          signal: new AbortController().signal,
-        });
-        if (outcome.refusal) throw new Error(outcome.refusal);
-        return { content: outcome.content };
+        const controller = new AbortController();
+        const invocation: Invocation | null = call
+          ? deps.dispatcher.nested(call.callId, app, 'app', controller.signal)
+          : {
+              id: shortId(),
+              under: null,
+              app,
+              caller: app,
+              chain: [principal],
+              depth: 0,
+              origin: 'app',
+              session: null,
+              signal: controller.signal,
+            };
+        if (!invocation) throw new Error('the call this request was made in has ended');
+        capabilityCalls.set(id, controller);
+        try {
+          const settling = deps.dispatcher.callNamed(invocation, name, input);
+          const settled = await (call ? call.deadline.hold(settling) : settling);
+          if (settled.isError) {
+            const words = settled.content.map((c) => (c.kind === 'text' ? c.text : '')).join('\n');
+            throw new Error(words || `${name} reported an error`);
+          }
+          return {
+            content: settled.content,
+            ...(settled.structured && { structured: settled.structured }),
+          };
+        } finally {
+          capabilityCalls.delete(id);
+        }
+      },
+
+      'capabilities.cancel': async (p) => {
+        capabilityCalls.get(str(p.id, 'id'))?.abort();
+        return null;
       },
 
       ask: async (p, call) => {
@@ -883,7 +909,7 @@ export function channelHandlers(deps: ChannelDeps) {
 
       'surface.command': async (p, call) => {
         needs('surface');
-        if (!call) throw denied('surface.command runs inside a tool call');
+        if (!call?.flags) throw denied('surface.command runs inside a tool call');
         const op = str(p.op, 'op');
         // Showing the page reaches no network, so any tool may ask for it.
         if (op !== 'show') outbound(call);

@@ -11,6 +11,7 @@ import type {
   PermissionLevel,
   PrincipalRef,
   SessionRoot,
+  Structured,
   ToolDefinition,
   Usage,
 } from '@hearthscale/contract';
@@ -18,7 +19,7 @@ import type { Outside } from '../session/roots.ts';
 
 /** What one call runs with. */
 export interface ToolRun {
-  context: CallContext;
+  context: CallContext & { call: string };
   roots: SessionRoot[];
   signal: AbortSignal;
   /** The window one request gets; output caps scale to it. */
@@ -81,9 +82,15 @@ export interface CoreTool {
    *  whose body runs in an app's host; absent for a core tool, which the
    *  daemon itself executes. */
   executor?(): Promise<string>;
-  /** Where a deferred tool comes from: the app or connector id the card
-   *  names. */
+  /** For a tool a manifest or a connector declares: its input is checked
+   *  against `definition.parameters` before the ladder, and its answer's
+   *  structured object against `output` after the body. A core tool
+   *  checks its own arguments. */
+  declared?: { output?: Record<string, unknown> };
+  /** Where a tool of another app or a connector comes from: the app or
+   *  connector id, and the name the card shows. */
   source?: string;
+  sourceName?: string;
   /** The durable allowance an "always" answer mints for a deferred tool,
    *  pinned to the tool as it was described. */
   capability?: { right: 'capability' | 'connector'; subject: string; pin: string };
@@ -93,9 +100,10 @@ export interface CoreTool {
   body(args: Record<string, unknown>, run: ToolRun): Promise<ToolOutput>;
 }
 
-/** What a body answers: content, with the provider's view that renders
- *  it where the tool declares one. */
-type ToolOutput = Content[] | { content: Content[]; view: { app: string; id: string } };
+/** What a body answers: content, or content with its structured object
+ *  and the provider's view that renders it where the tool declares one. */
+type ToolOutput =
+  Content[] | { content: Content[]; structured?: Structured; view?: { app: string; id: string } };
 
 /** The bytes a text answer may carry: a tenth of the window, four
  *  characters to a token. */
@@ -104,6 +112,14 @@ export function outputCap(contextTokens: number): number {
 }
 
 export const text = (value: string): Content[] => [{ kind: 'text', text: value }];
+
+/** A body's failure that still carries content for the model. */
+export class ToolFailure extends Error {
+  constructor(readonly content: Content[]) {
+    super(content.map((c) => (c.kind === 'text' ? c.text : '')).join('\n'));
+    this.name = 'ToolFailure';
+  }
+}
 
 /** A string argument, or the refusal. */
 export function stringArg(args: Record<string, unknown>, name: string, required = true): string {

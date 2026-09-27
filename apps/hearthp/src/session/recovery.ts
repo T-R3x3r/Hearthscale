@@ -5,7 +5,10 @@
  * unstarted calls settle `skipped`, and the turn ends `interrupted`; a
  * turn whose every dispatched call has a result resumes at its batch,
  * with a saved result projected and never re-run; a turn cut mid-stream
- * ends `interrupted` with the text its last streamed part kept.
+ * ends `interrupted` with the text its last streamed part kept. A call
+ * made inside another call is never resumed, because the body that made
+ * it is gone: a dispatched one settles `unknown` and a prepared one
+ * `skipped`, beside the tree.
  */
 import type { Entry, Origin } from '@hearthscale/contract';
 import type { SessionStore } from './store/store.ts';
@@ -31,17 +34,50 @@ export async function recoverOpenTurns(store: SessionStore): Promise<Recovered> 
     const origin: Origin = started?.origin ?? 'user';
 
     const prepared = new Map<string, Extract<Entry, { type: 'call.prepared' }>>();
+    const nested = new Map<string, string>();
     const dispatched = new Set<string>();
     const results = new Set<string>();
-    const openAsks = new Set<string>();
+    const openAsks = new Map<string, string | undefined>();
     for (const entry of state.entries) {
-      if (entry.type === 'call.prepared' && entry.turn === turn) prepared.set(entry.callId, entry);
+      if (entry.type === 'call.prepared' && entry.turn === turn) {
+        if (entry.under === undefined) prepared.set(entry.callId, entry);
+        else nested.set(entry.callId, entry.under);
+      }
       if (entry.type === 'call.dispatched' && entry.turn === turn) dispatched.add(entry.callId);
       if (entry.type === 'tool.result' && entry.turn === turn) results.add(entry.callId);
-      if (entry.type === 'ask.opened' && entry.ask.turn === turn) openAsks.add(entry.ask.id);
+      if (entry.type === 'ask.opened' && entry.ask.turn === turn)
+        openAsks.set(entry.ask.id, entry.ask.callId);
       if (entry.type === 'ask.closed') openAsks.delete(entry.ask);
     }
-    const lost = [...dispatched].filter((id) => !results.has(id));
+    for (const [callId, under] of nested) {
+      if (results.has(callId)) continue;
+      const ran = dispatched.has(callId);
+      await store.append(
+        row.id,
+        {
+          type: 'tool.result',
+          turn,
+          callId,
+          under,
+          content: [
+            { kind: 'text', text: ran ? 'Interrupted; outcome unknown' : 'skipped: interrupted' },
+          ],
+          isError: true,
+          outcome: ran ? 'unknown' : 'skipped',
+        },
+        { by, origin, fsync: true },
+      );
+      for (const [ask, call] of openAsks) {
+        if (call !== callId) continue;
+        await store.append(
+          row.id,
+          { type: 'ask.closed', ask, outcome: 'closed', allow: false },
+          { by, origin, fsync: true },
+        );
+        openAsks.delete(ask);
+      }
+    }
+    const lost = [...dispatched].filter((id) => !results.has(id) && !nested.has(id));
     const unstarted = [...prepared.keys()].filter((id) => !dispatched.has(id) && !results.has(id));
 
     if (lost.length > 0) {
@@ -75,7 +111,7 @@ export async function recoverOpenTurns(store: SessionStore): Promise<Recovered> 
           { by, origin, fsync: true },
         );
       }
-      for (const ask of openAsks) {
+      for (const ask of openAsks.keys()) {
         await store.append(
           row.id,
           { type: 'ask.closed', ask, outcome: 'closed', allow: false },

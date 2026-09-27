@@ -8,7 +8,7 @@
  * pictures, sounds and views, and the helpers it started, never folds.
  */
 import type { Entry, UserPart } from '@hearthscale/contract';
-import { settledTurns, type MediaItem, type WorkEntry } from './work.js';
+import { mediaOf, settledTurns, type MediaItem, type WorkEntry } from './work.js';
 import { formatDuration } from './tool-words.js';
 
 type UserMessage = Extract<Entry, { type: 'user.message' }>;
@@ -270,13 +270,14 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
               work: held,
             });
           }
-          if (held.media.length) {
+          const items = mediaOf(held);
+          if (items.length) {
             const media = {
               kind: 'media' as const,
               id: `media:${call.id}`,
               at: entry.at,
               turn: entry.turn,
-              items: held.media,
+              items,
               call: held,
             };
             if (finalAnswer.has(entry.turn) && !final) {

@@ -7,7 +7,7 @@
  * extension, serves every app. `.pdf` is the core's and never an app's
  * to claim. A reader's failure is the reader's, never the calling app's.
  */
-import type { PlatformEvent, PrincipalRef, ReaderClaim } from '@hearthscale/contract';
+import type { CallContext, PlatformEvent, PrincipalRef, ReaderClaim } from '@hearthscale/contract';
 import type { AuthorityLog } from '../authority/log.ts';
 import type { GrantStore } from '../authority/grants.ts';
 import type { AppCatalogue } from '../apps/catalogue.ts';
@@ -102,17 +102,17 @@ export class Readers {
     this.options.emit({ type: 'reader.changed' });
   }
 
-  /** The text of a file through the reader that serves its extension for
-   *  the reading app; null when no reader claims it. The host is started
-   *  when it is not up, so its backend can register. */
+  /** The text of a file through the reader `ownerFor` found, as a call
+   *  with its own context. The host is started when it is not up, so its
+   *  backend can register. */
   async convert(
-    readingApp: string,
+    owner: { app: string; format: string },
     extension: string,
     name: string,
     bytes: Buffer,
-  ): Promise<string | null> {
-    const owner = this.ownerFor(readingApp, extension);
-    if (!owner) return null;
+    context: CallContext & { call: string },
+    signal: AbortSignal,
+  ): Promise<string> {
     if (bytes.byteLength > READER_MAX_BYTES) {
       throw new Error(`${name} is larger than a reader takes (16 MiB)`);
     }
@@ -122,11 +122,12 @@ export class Readers {
       throw new Error(`the reader for ${extension} (${appName}) is not available`);
     }
     try {
-      const answer = await this.options.hosts.readerInvoke(owner.app, {
-        format: owner.format,
-        name,
-        bytes: bytes.toString('base64'),
-      });
+      const answer = await this.options.hosts.readerInvoke(
+        owner.app,
+        { format: owner.format, name, bytes: bytes.toString('base64') },
+        context,
+        signal,
+      );
       return answer.text;
     } catch (e) {
       throw new Error(

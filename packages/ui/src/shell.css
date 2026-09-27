@@ -2460,6 +2460,14 @@
   transform: rotate(90deg);
 }
 
+/* The calls made while a call ran, under its line, in line with its
+   words. */
+.hs-work-nested {
+  display: flex;
+  flex-direction: column;
+  margin-left: 28px;
+}
+
 /* What a call did, in blocks under its line. */
 .hs-work-body {
   display: flex;

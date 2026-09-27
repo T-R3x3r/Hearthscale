@@ -75,7 +75,7 @@ import type { Market } from '../market/market.ts';
 import type { Capabilities } from '../capabilities/index.ts';
 import type { Surface } from '../surface/surface.ts';
 import type { SurfaceResult } from '@hearthscale/contract';
-import type { CallDeps } from '../capabilities/call.ts';
+import type { Dispatcher } from '../harness/dispatch.ts';
 
 /** How many frames one stream may queue before it is told to resync. */
 const STREAM_QUEUE_MAX = 256;
@@ -115,7 +115,7 @@ export interface ServerOptions {
   readers: Readers;
   connectors: ConnectorSupervisor;
   capabilities: Capabilities;
-  calls: CallDeps;
+  dispatcher: Dispatcher;
   market: Market;
   surface: Surface;
   /** The MCP Apps SDK's browser build, for the view documents. */
@@ -452,7 +452,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
   app.route('/connectors', connectorRoutes({ connectors: options.connectors, apps: options.apps }));
   app.route(
     '/capabilities',
-    capabilityRoutes({ capabilities: options.capabilities, calls: options.calls }),
+    capabilityRoutes({ capabilities: options.capabilities, dispatcher: options.dispatcher }),
   );
   app.route('/market', marketRoutes(options.market));
   app.route(
@@ -468,6 +468,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
     attachments,
     authority: options.authority,
     bus,
+    dispatcher: options.dispatcher,
     appDataDir: options.appDataDir,
   };
   app.route('/apps', appRoutes(appRouteOptions));
@@ -480,8 +481,8 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       authority: options.authority,
       store,
       assets: options.assets,
-      bus,
-      calls: options.calls,
+      capabilities: options.capabilities,
+      dispatcher: options.dispatcher,
     }),
   );
   app.route('/assets', assetRoutes({ assets: options.assets, store, turns: options.turns }));
@@ -506,7 +507,7 @@ export async function startServer(options: ServerOptions): Promise<PlatformServe
       levels: options.levels,
       asks: options.asks,
       authority: options.authority,
-      review: options.calls.review,
+      review: (app, session, action, signal) => options.turns.review(app, session, action, signal),
     }),
   );
   app.route(

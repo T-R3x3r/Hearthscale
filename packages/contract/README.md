@@ -29,6 +29,10 @@ wire vocabulary between the platform and every surface.
 - **Manifest** (`src/manifest.ts`) — the app contract: the manifest schema
   (`parseManifest`), the package problems a build reports, the consent facts
   a listing publishes, the core-tool names.
+- **Schemas** (`src/schemas.ts`) — the JSON Schema checks of tool inputs and
+  outputs, on Ajv: whether a schema compiles, which the package problems
+  use, and what a value breaks in words, which the platform answers a call
+  with.
 - **Market** (`src/market.ts`) — the Marketplace's entries, the archive caps
   and the theme lint.
 

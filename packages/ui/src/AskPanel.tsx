@@ -150,13 +150,24 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
   }
   if (facts.label) return <>The button said: {facts.label}</>;
   if (facts.command !== undefined) return <>{appName} wants to run this command.</>;
-  return facts.path ? (
+  if (facts.path) {
+    return (
+      <>
+        {appName} wants to use <Data>{facts.path}</Data>.
+      </>
+    );
+  }
+  const tool = facts.title ?? facts.tool;
+  const from = facts.sourceName ? ` from ${facts.sourceName}` : '';
+  return facts.via?.length ? (
     <>
-      {appName} wants to use <Data>{facts.path}</Data>.
+      {appName} asked {facts.via.join(' and ')}, which wants to use {tool}
+      {from}.
     </>
   ) : (
     <>
-      {appName} wants to use {facts.title ?? facts.tool}.
+      {appName} wants to use {tool}
+      {from}.
     </>
   );
 }
