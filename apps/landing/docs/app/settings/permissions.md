@@ -38,6 +38,8 @@ At **Supervised**, these are the things an agent asks about:
 - A command when no fence is enforced, or a command the fence stopped: **Run a command?**, **The sandbox stopped a command**.
 - A tool of a plugin or a connector that changes something or reaches the network: **Let Ash use** and the tool's name.
 
+**Allow** on **The sandbox stopped a command** lets the conversation's later commands write the path it names, or create it if it does not exist yet, and reach the host it names. A command the fence kept from reading a file asks nothing: the agent is told to read that file with its file tools.
+
 A lasting answer on a request, such as **Always allow** a tool, becomes a permission. The agent does not ask again for what it covers.
 
 ## Bypass all permissions {#bypass}
