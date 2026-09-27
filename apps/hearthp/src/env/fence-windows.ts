@@ -4,7 +4,8 @@
  * sandbox account. The folders a process is given are granted to that
  * account and kept for their owner, so the next process of the same
  * owner starts at once: Windows writes a folder's grant into every file
- * below it, which on a large folder takes minutes, and that is paid once.
+ * below it, which takes seconds for a project and is paid once per
+ * folder. For the same reason commands are not given the home folder.
  * Forgetting an owner takes its folders back wherever no other owner
  * keeps them. No fenced process can open another's, so each keeps its
  * own proxy credential; the firewall lets the account reach nothing but
@@ -89,6 +90,7 @@ export class WindowsSandbox implements PlatformSandbox {
   readonly where = 'a sandbox account, file permissions and a network fence';
   readonly keeps =
     'each one keeps the hosts it started with, and reaches the folders given to any of them until their app or conversation is removed';
+  readonly reachesHome = false;
   private helper = '';
 
   constructor(private readonly floor: FenceFloor) {}
@@ -151,18 +153,11 @@ export class WindowsSandbox implements PlatformSandbox {
     options: WrapOptions,
   ) {
     const slow = setTimeout(
-      () =>
-        options.onWait?.(
-          'Giving the sandbox its folders; the first time for a large folder takes minutes',
-        ),
+      () => options.onWait?.('Preparing a folder for the sandbox; each folder is prepared once'),
       SLOW_KEEP_MS,
     );
     try {
-      await helperWith(
-        this.helper,
-        ['keep'],
-        JSON.stringify({ holders: this.holders(policy, options.label) }),
-      );
+      await this.ready(options.label, policy);
     } finally {
       clearTimeout(slow);
     }
@@ -201,6 +196,14 @@ export class WindowsSandbox implements PlatformSandbox {
       lines: () => [],
       release: () => rm(own, { recursive: true, force: true }),
     };
+  }
+
+  async ready(label: string, policy: RunPolicy): Promise<void> {
+    await helperWith(
+      this.helper,
+      ['keep'],
+      JSON.stringify({ holders: this.holders(policy, label) }),
+    );
   }
 
   async forget(owner: string): Promise<void> {

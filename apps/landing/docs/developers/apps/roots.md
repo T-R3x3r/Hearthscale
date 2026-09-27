@@ -15,7 +15,7 @@ An agent names its roots in the manifest:
 
 | Root        | What it is                                                                                                  |
 | ----------- | ----------------------------------------------------------------------------------------------------------- |
-| `home`      | The person's home folder, read-only for the file tools; a write asks.                                       |
+| `home`      | The person's home folder, read-only for the file tools; a write asks. Commands on Windows do not reach it.  |
 | `workspace` | The app's own workspace under the person's Hearthscale folder, read-write. Projects are folders inside it.  |
 | `memory`    | In a project, the project's notes, kept with the `memory` tool; outside one, the person's notes, read only. |
 | `project`   | The conversation's project folder, when the conversation is in a project; an agent gets it on its own.      |

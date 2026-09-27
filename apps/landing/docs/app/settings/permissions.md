@@ -90,7 +90,7 @@ The fence is Hearthscale's sandbox for the agent's commands. A command inside th
 
 On Windows, the fence needs a one-time setup: while it is not enforced, **Set up (administrator)** runs it after one administrator prompt. Restart Hearthscale to apply it.
 
-On Windows, the fence gives the folders of every command to one sandbox account and keeps them until you remove the conversation or the app that got them. A command of one app can therefore reach a folder that a command of another app was given. The first command in a large folder, such as your home folder, waits while Windows sets the permission on every file in it; later commands start at once.
+On Windows, a command reaches only the folders it works in: the workspace, the project folder, the folders you attached and the app's own data. It does not reach your home folder; the agent reads files there with its file tools. The fence gives these folders to one sandbox account and keeps them until you remove the conversation or the app that got them, so a command of one app can reach a folder that a command of another app was given. Windows sets the permission on every file of a folder the first time it is given, which takes a few seconds for a project; that starts when you attach the folder or file the conversation in a project, and later commands start at once.
 
 Read that status rather than assuming a command is fenced. A request for a command that no fence holds says so: "No sandbox holds this command: it runs with your own access."
 

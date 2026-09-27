@@ -108,6 +108,11 @@ export interface PlatformSandbox {
   readonly where: string;
   /** What one fenced command keeps, in the status's words. */
   readonly keeps: string;
+  /** Whether fenced commands reach the home root. A sandbox that checks
+   *  each path as it is opened does; one that writes its grants onto
+   *  every file below a folder does not, because the home folder holds
+   *  more files than a grant can walk, and the file tools read it. */
+  readonly reachesHome: boolean;
   /** The loopback ports the fence's proxy may listen on, or the reason
    *  the sandbox cannot run on this machine. */
   open(): Promise<number[] | string>;
@@ -128,6 +133,9 @@ export interface PlatformSandbox {
     lines(): string[];
     release(): Promise<void>;
   }>;
+  /** Gives the sandbox the folders of the next process under a label
+   *  and a policy ahead of that process. */
+  ready(label: string, policy: RunPolicy): Promise<void>;
   /** Takes back what the sandbox keeps for an owner that ended and for
    *  every owner inside it. */
   forget(owner: string): Promise<void>;
@@ -410,15 +418,8 @@ export class Fence {
     command: string,
     opts: WrapOptions & { cwd: string; policy: RunPolicy },
   ): Promise<Fenced> {
-    const folders: Folders[] = [
-      { owner: FENCE_OWNER, write: [this.tempDir], read: [] },
-      ...opts.policy.folders,
-    ];
-    const write = [...new Set(folders.flatMap((f) => f.write))];
-    if (!isInsideAny(opts.cwd, [...write, ...folders.flatMap((f) => f.read)])) {
-      folders.push({ owner: folders[1]?.owner ?? FENCE_OWNER, write: [], read: [opts.cwd] });
-    }
-    const policy: RunPolicy = { folders, hosts: [...new Set(opts.policy.hosts)] };
+    const policy = this.whole(opts.policy, opts.cwd);
+    const write = [...new Set(policy.folders.flatMap((f) => f.write))];
     const pass = this.proxy.open(policy.hosts);
     let wrapped;
     try {
@@ -480,6 +481,41 @@ export class Fence {
     }
     for (const host of refused) lines.push(`the proxy refused ${host}`);
     return { paths: [...paths], hosts: refused, lines };
+  }
+
+  /** A policy with the temp folder every fenced process writes, and a
+   *  working folder outside every folder read under the first owner. */
+  private whole(policy: RunPolicy, cwd?: string): RunPolicy {
+    const folders: Folders[] = [
+      { owner: FENCE_OWNER, write: [this.tempDir], read: [] },
+      ...policy.folders,
+    ];
+    const reach = folders.flatMap((f) => [...f.write, ...f.read]);
+    if (cwd && !isInsideAny(cwd, reach)) {
+      folders.push({ owner: folders[1]?.owner ?? FENCE_OWNER, write: [], read: [cwd] });
+    }
+    return { folders, hosts: [...new Set(policy.hosts)] };
+  }
+
+  /** Whether fenced commands reach the home root on this machine. */
+  reachesHome(): boolean {
+    return this.sandbox.reachesHome;
+  }
+
+  /** Gives the sandbox the folders of a process that is still to come,
+   *  in the background, so the process starts at once when it comes. */
+  ready(label: string, policy: RunPolicy): void {
+    if (!this.enforced()) return;
+    void this.sandbox
+      .ready(label, this.whole(policy))
+      .catch(
+        (e) =>
+          void this.options.log.write(
+            'fence',
+            'warn',
+            `the folders of ${label} were not given ahead: ${e instanceof Error ? e.message : String(e)}`,
+          ),
+      );
   }
 
   /** Takes back the folders an owner that ended was given, and those of

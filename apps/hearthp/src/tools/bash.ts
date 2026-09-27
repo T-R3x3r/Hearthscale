@@ -5,8 +5,9 @@
  * the background, where `bash_wait` reads it, writes to its input and
  * stops it. Under the fence a command runs once, to its end, and writes
  * the session's read-write roots, the app's own data and what the person
- * allowed in this conversation, and reaches only the hosts the person
- * allowed in it. What the fence kept it from is found by the answer that
+ * allowed in this conversation, reads the session's roots (all but the
+ * home root where the fence does not reach it), and reaches only the
+ * hosts the person allowed in it. What the fence kept it from is found by the answer that
  * reports its end: at Supervised a card asks, and a yes allows it for the
  * later commands of the conversation; the other levels refuse in words.
  * Either way the answer says what the command was kept from and that it
@@ -15,7 +16,13 @@
  */
 import { join } from 'node:path';
 import type { Content, SessionRoot } from '@hearthscale/contract';
-import { appOwner, conversationOwner, type Fence, type Violations } from '../env/fence.ts';
+import {
+  appOwner,
+  conversationOwner,
+  type Fence,
+  type RunPolicy,
+  type Violations,
+} from '../env/fence.ts';
 import { findBash } from '../env/runs.ts';
 import type { Got, Proc, Processes, ProcessSpec } from '../harness/processes.ts';
 import {
@@ -118,12 +125,53 @@ async function reply(
 const waitOf = (args: Record<string, unknown>, most: number) =>
   Math.min(Math.max(0, numberArg(args, 'yield_s') ?? YIELD_DEFAULT_S), most) * 1000;
 
+/** The label a command of an app runs under. */
+export const commandLabel = (app: string): string => `bash ${app}`;
+
+/** The folders and hosts a command of one conversation reaches: the
+ *  app's own data, its roots and what the person allowed in the
+ *  conversation. The roots the manifest names are the app's in every
+ *  conversation; the rest belong to the conversation. The home root is
+ *  left out where the fence does not reach it. */
+export function commandPolicy(
+  fence: Fence,
+  app: string,
+  conversation: string,
+  roots: SessionRoot[],
+): RunPolicy {
+  const allowed = fence.approvedIn(`session:${conversation}`);
+  const reach = fence.reachesHome() ? roots : roots.filter((r) => r.kind !== 'home');
+  const own = reach.filter((r) => r.kind === 'home' || r.kind === 'workspace');
+  const theirs = reach.filter((r) => !own.includes(r));
+  const writable = (of: SessionRoot[]) =>
+    of.filter((r) => r.mode === 'read-write').map((r) => r.path);
+  return {
+    folders: [
+      {
+        owner: appOwner(app),
+        write: [join(fence.appDataDir, app), ...writable(own)],
+        read: own.map((r) => r.path),
+      },
+      {
+        owner: conversationOwner(app, conversation),
+        write: [...writable(theirs), ...allowed.paths],
+        read: theirs.map((r) => r.path),
+      },
+    ],
+    hosts: allowed.hosts,
+  };
+}
+
 export function bashTools(fence: Fence | null, processes: Processes): CoreTool[] {
+  const noHome =
+    fence && !fence.reachesHome()
+      ? " In the sandbox a command reaches the session's folders but not the home folder: read files elsewhere with read, grep and find."
+      : '';
   const bash: CoreTool = {
     title: 'Run a command',
     definition: {
       name: 'bash',
-      description: `Runs a bash command in the session's working folder and answers its output with the exit code. A command still running after yield_s seconds keeps running in the background and answers its output so far with its process number; bash_wait then reads it, answers what it asks on its input, or stops it. So to start a long command without waiting for it, run it as it is with a small yield_s: never add &, nohup or a redirect of its output to a file, since what a command leaves running ends with it. A timeout kills the command after that many seconds, so leave it out for a command that should run to its end. Prefer read, grep and find for files.${ON_WINDOWS}`,
+      description: `Runs a bash command in the session's working folder and answers its output with the exit code. A command still running after yield_s seconds keeps running in the background and answers its output so far with its process number; bash_wait then reads it, answers what it asks on its input, or stops it. So to start a long command without waiting for it, run it as it is with a small yield_s: never add &, nohup or a redirect of its output to a file, since what a command leaves running ends with it. A timeout kills the command after that many seconds, so leave it out for a command that should run to its end. Prefer read, grep and find for files.${ON_WINDOWS}${noHome}`,
       parameters: {
         type: 'object',
         properties: {
@@ -162,33 +210,16 @@ export function bashTools(fence: Fence | null, processes: Processes): CoreTool[]
             release: async () => {},
           };
         }
-        const conversation = ctx.context.authoritySession ?? ctx.context.session!;
-        const allowed = fence.approvedIn(`session:${conversation}`);
-        // The roots the manifest names are the app's in every
-        // conversation; the rest belong to this one.
-        const own = ctx.roots.filter((r) => r.kind === 'home' || r.kind === 'workspace');
-        const theirs = ctx.roots.filter((r) => !own.includes(r));
-        const writable = (roots: SessionRoot[]) =>
-          roots.filter((r) => r.mode === 'read-write').map((r) => r.path);
         const fenced = await fence.wrap(command, {
           cwd: ctx.cwd,
-          label: `bash ${ctx.app}`,
+          label: commandLabel(ctx.app),
           ...(ctx.onUpdate && { onWait: ctx.onUpdate }),
-          policy: {
-            folders: [
-              {
-                owner: appOwner(ctx.app),
-                write: [join(fence.appDataDir, ctx.app), ...writable(own)],
-                read: own.map((r) => r.path),
-              },
-              {
-                owner: conversationOwner(ctx.app, conversation),
-                write: [...writable(theirs), ...allowed.paths],
-                read: theirs.map((r) => r.path),
-              },
-            ],
-            hosts: allowed.hosts,
-          },
+          policy: commandPolicy(
+            fence,
+            ctx.app,
+            ctx.context.authoritySession ?? ctx.context.session!,
+            ctx.roots,
+          ),
         });
         return {
           argv: fenced.argv,

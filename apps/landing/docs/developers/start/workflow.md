@@ -58,7 +58,7 @@ Write your own lines with `ctx.log(level, message)`, where the level is `debug`,
 `hearthscale doctor` lists what the daemon holds: the attached windows, the environment and what it enforces, every app with its state, the providers, the model each kind of work runs on, and the local engine.
 
 ```text
-daemon http://127.0.0.1:63499: api 2, seq 3009, 0 running
+daemon http://127.0.0.1:63499: api 3, seq 3009, 0 running
 fence: enforced, keychain blocked, port blocked, …
 environment process: files true, network true, children true, listen false
 ash@5.1.0: enabled, available

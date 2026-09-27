@@ -175,7 +175,8 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     }
   };
   /** Adds a root to the session's attached roots, durably, as the
-   *  person's act; one with the same handle is replaced. */
+   *  person's act; one with the same handle is replaced. The fence is
+   *  given the root ahead of the session's next command. */
   const attach = async (
     id: string,
     attached: SessionRoot[],
@@ -194,6 +195,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
     );
     await options.authority.append(by, { type: 'root.attached', session: id, path: root.path });
     bus.emit({ type: 'session.changed', session: id });
+    turns.readyCommands(id);
   };
   /** The session a route names, which a realm reaches only for its own app. */
   const own = (c: { get(key: 'caller'): Variables['caller'] }, id: string) => {
@@ -664,6 +666,7 @@ export function sessionRoutes(options: SessionRoutesOptions): Hono<{ Variables: 
       emitEntry(
         await store.append(id, { type: 'session.filing', ...filed }, { by, origin: 'user' }),
       );
+      if (filed.project !== (summary.project ?? null)) turns.readyCommands(id);
       // The helpers a session started follow it into the archive and out.
       if (archived !== summary.archived) {
         for (const helper of store.helpers(id)) {

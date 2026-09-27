@@ -29,6 +29,7 @@ const APPLY_SECCOMP =
 export class PosixSandbox implements PlatformSandbox {
   readonly where = process.platform === 'darwin' ? 'macOS sandbox-exec' : 'bubblewrap and seccomp';
   readonly keeps = 'each one keeps the folders and hosts it started with';
+  readonly reachesHome = true;
   private ports = { http: 0, socks: 0 };
   private initialized = false;
 
@@ -108,6 +109,9 @@ export class PosixSandbox implements PlatformSandbox {
       release: async () => {},
     };
   }
+
+  /** Nothing is given ahead of a process. */
+  async ready(): Promise<void> {}
 
   /** Nothing is kept between processes. */
   async forget(): Promise<void> {}

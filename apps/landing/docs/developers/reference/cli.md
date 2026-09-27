@@ -76,7 +76,7 @@ Lines look like `2026-09-25T01:38:08.244Z INFO  [app:hello-hearthscale] enabled`
 ## doctor
 
 ```text
-daemon http://127.0.0.1:64455: api 2, seq 8010, 0 running
+daemon http://127.0.0.1:64455: api 3, seq 8010, 0 running
 fence: enforced, keychain blocked, port blocked, …
 attachment 389c5252-…: commands true
 environment process: files true, network true, children true, listen false

@@ -83,6 +83,7 @@ import type { Callable } from '../capabilities/index.ts';
 import { shortId } from './store/ids.ts';
 import { filedProject, pathKey, type Loaded, type SessionStore } from './store/store.ts';
 import { messagesOf, type ViewOptions } from './view.ts';
+import { commandLabel, commandPolicy } from '../tools/bash.ts';
 
 /** How often and how much streamed text accrues before a durable
  *  `agent.part` snapshot is written. */
@@ -675,6 +676,33 @@ export class TurnRunner {
     if (typeof agent === 'string') return agent;
     const skills = await this.skillsOf(state.created.app, agent.agent);
     return { roots: await this.rootsOf(state, agent.agent, skills), skills };
+  }
+
+  /** Gives the fence the folders the session's next command reaches,
+   *  ahead of that command and in the background, when its agent runs
+   *  commands. */
+  readyCommands(sessionId: string): void {
+    const fence = this.options.fence;
+    if (!fence?.enforced()) return;
+    void (async () => {
+      const state = await this.options.store.open(sessionId);
+      if (!state) return;
+      const agent = this.options.apps.agentOf(state.created.app, state.created.agent);
+      if (typeof agent === 'string' || !agent.agent.tools?.includes('bash')) return;
+      const skills = await this.skillsOf(state.created.app, agent.agent);
+      const roots = await this.rootsOf(state, agent.agent, skills);
+      fence.ready(
+        commandLabel(state.created.app),
+        commandPolicy(fence, state.created.app, state.created.authoritySession ?? sessionId, roots),
+      );
+    })().catch(
+      (e) =>
+        void this.options.log.write(
+          'fence',
+          'warn',
+          `the folders of ${sessionId} were not given ahead: ${e instanceof Error ? e.message : String(e)}`,
+        ),
+    );
   }
 
   /** The project's instructions and the AGENTS.md at the project folder's

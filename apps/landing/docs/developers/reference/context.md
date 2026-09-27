@@ -39,7 +39,7 @@ module.exports = {
 | Member                    | What it is                                                            |
 | ------------------------- | --------------------------------------------------------------------- |
 | `ctx.app`                 | `{ id, version }`.                                                    |
-| `ctx.api`                 | The app API major the manifest targets, `3`.                          |
+| `ctx.api`                 | The app API major the manifest targets, `4`.                          |
 | `ctx.mounts`              | The folders the host reaches at activation: `{ handle, path, mode }`. |
 | `ctx.signal`              | Aborts when the backend stops.                                        |
 | `ctx.log(level, message)` | A line in the log: `debug`, `info`, `warn` or `error`.                |
