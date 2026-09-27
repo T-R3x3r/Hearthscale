@@ -836,10 +836,7 @@ test('switching a connector off for one app holds its tools back and keeps the a
     },
     { text: 'no echo' },
   ]);
-  assert.equal(
-    textOf(results(entries)[0]!.content),
-    'refused: there is no tool named "echo_echo"',
-  );
+  assert.equal(textOf(results(entries)[0]!.content), 'refused: there is no tool named "echo_echo"');
   assert.ok(
     !systemOf(model.turnRequests.at(-1)!).includes('echo_echo'),
     'the listing names none of its tools',

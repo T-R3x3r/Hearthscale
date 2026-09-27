@@ -90,7 +90,7 @@ export interface FenceFloor {
 }
 
 /** Folders one owner gives a fenced process. */
-export interface Folders {
+interface Folders {
   owner: string;
   /** Folders and files it writes; it reads them too. */
   write: string[];
