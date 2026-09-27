@@ -1854,6 +1854,15 @@ export function Shell() {
     setAsks((open) => open.filter((a) => a.id !== ask.id));
     void client.asks.answer(ask.id, answer).catch(() => void refreshAsks());
   };
+  /** The words that answer the first of these requests, when it is the
+   *  agent's question. */
+  const wordsFor = (list: Ask[]) => {
+    const ask = list[0];
+    return ask?.kind === 'question'
+      ? (text: string) => answerAsk(ask, { allow: true, text })
+      : undefined;
+  };
+  const chatWords = wordsFor(dockedAsks);
   const pickFor = (shape: 'folder' | 'file') =>
     shape === 'folder' ? window.hearthscale.pickFolder() : window.hearthscale.pickFile();
   /** The panel of the first of several requests; a docked one counts
@@ -2199,6 +2208,7 @@ export function Shell() {
                             onShelfChange={(items) => patchShelf(() => items)}
                             dock={chatDock}
                             answering={dockedAsks.length > 0}
+                            {...(chatWords && { answerText: chatWords })}
                             greeting={greeting}
                             {...(waiting && { waiting })}
                             stopped={daemon?.kind === 'stopped'}
@@ -2261,6 +2271,7 @@ export function Shell() {
                                       ? (movedAt) => askPanel(anchoredAsks, 'docked', movedAt)
                                       : null
                                   }
+                                  answerText={onScreen ? wordsFor(anchoredAsks) : undefined}
                                   onAnchor={(placed) =>
                                     setAnchored((held) =>
                                       placed === held.has(id)

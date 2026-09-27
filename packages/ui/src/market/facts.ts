@@ -55,6 +55,7 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   wait_agents: 'Waits for its helpers',
   stop_agent: 'Stops its helpers',
   finish: 'Answers a result to whoever started it',
+  ask: 'Asks you questions',
   memory: 'Keeps notes between conversations',
   tool_search: 'Finds tools of other apps and connectors',
   tool_call: 'Calls tools of other apps and connectors',

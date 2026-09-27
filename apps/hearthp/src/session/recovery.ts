@@ -4,7 +4,10 @@
  * without a result settles `unknown`, its turn's cards close, its
  * unstarted calls settle `skipped`, and the turn ends `interrupted`; a
  * turn whose every dispatched call has a result resumes at its batch,
- * with a saved result projected and never re-run; a turn cut mid-stream
+ * with a saved result projected and never re-run. A call that waits on
+ * the agent's question has changed nothing, so it counts as not run yet:
+ * its turn resumes and the question comes back under its id. A turn cut
+ * mid-stream
  * ends `interrupted` with the text its last streamed part kept. A call
  * made inside another call is never resumed, because the body that made
  * it is gone: a dispatched one settles `unknown` and a prepared one
@@ -38,6 +41,7 @@ export async function recoverOpenTurns(store: SessionStore): Promise<Recovered> 
     const dispatched = new Set<string>();
     const results = new Set<string>();
     const openAsks = new Map<string, string | undefined>();
+    const questions = new Set<string>();
     for (const entry of state.entries) {
       if (entry.type === 'call.prepared' && entry.turn === turn) {
         if (entry.under === undefined) prepared.set(entry.callId, entry);
@@ -45,8 +49,10 @@ export async function recoverOpenTurns(store: SessionStore): Promise<Recovered> 
       }
       if (entry.type === 'call.dispatched' && entry.turn === turn) dispatched.add(entry.callId);
       if (entry.type === 'tool.result' && entry.turn === turn) results.add(entry.callId);
-      if (entry.type === 'ask.opened' && entry.ask.turn === turn)
+      if (entry.type === 'ask.opened' && entry.ask.turn === turn) {
         openAsks.set(entry.ask.id, entry.ask.callId);
+        if (entry.ask.kind === 'question') questions.add(entry.ask.id);
+      }
       if (entry.type === 'ask.closed') openAsks.delete(entry.ask);
     }
     for (const [callId, under] of nested) {
@@ -77,8 +83,15 @@ export async function recoverOpenTurns(store: SessionStore): Promise<Recovered> 
         openAsks.delete(ask);
       }
     }
-    const lost = [...dispatched].filter((id) => !results.has(id) && !nested.has(id));
-    const unstarted = [...prepared.keys()].filter((id) => !dispatched.has(id) && !results.has(id));
+    const waiting = new Set(
+      [...openAsks].flatMap(([ask, call]) => (call && questions.has(ask) ? [call] : [])),
+    );
+    const lost = [...dispatched].filter(
+      (id) => !results.has(id) && !nested.has(id) && !waiting.has(id),
+    );
+    const unstarted = [...prepared.keys()].filter(
+      (id) => (!dispatched.has(id) || waiting.has(id)) && !results.has(id),
+    );
 
     if (lost.length > 0) {
       for (const callId of lost) {

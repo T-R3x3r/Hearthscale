@@ -4,9 +4,12 @@
  * `ask.closed` with the option and the grant the core computed, and the
  * grant is applied before the call resumes. First answer wins strictly.
  * The deadline is absolute and survives a restart; an ask raised while no
- * window is attached parks with no deadline. An abort closes the ask. A
- * pick option is answered with the path the person picked, checked before
- * the ask closes, and the caller receives the path.
+ * window is attached parks with no deadline, and the agent's question has
+ * none: it waits until it is answered or its turn stops. An abort closes
+ * the ask. A pick option is answered with the path the person picked,
+ * checked before the ask closes, and the caller receives the path. A
+ * question is answered with a choice or the person's own words, grants
+ * nothing, and stays out of the authority log.
  */
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
@@ -40,6 +43,8 @@ export interface AskResolution {
   answeredBy?: PrincipalRef;
   /** The path the person picked, on a pick option. */
   path?: string;
+  /** The person's own words, answering a question. */
+  text?: string;
 }
 
 interface OpenAsk {
@@ -90,6 +95,7 @@ export class Asks {
   async ask(input: OpenAskInput): Promise<AskResolution> {
     const now = Date.now();
     const parked = this.options.windows() === 0;
+    const question = input.kind === 'question';
     const ask: Ask = {
       id: randomUUID(),
       kind: input.kind,
@@ -102,7 +108,7 @@ export class Asks {
       facts: input.facts,
       options: input.options,
       openedAt: new Date(now).toISOString(),
-      ...(!parked && { deadline: new Date(now + ASK_DEADLINE_MS).toISOString() }),
+      ...(!parked && !question && { deadline: new Date(now + ASK_DEADLINE_MS).toISOString() }),
     };
     this.emit(
       await this.options.store.append(
@@ -119,8 +125,10 @@ export class Asks {
       this.options.bus.emit({
         type: 'notify',
         app: input.principal.kind === 'app' ? input.principal.id : '',
-        title: 'Waiting for your answer',
-        body: `${title} needs a permission before it can go on.`,
+        title: question ? 'A question for you' : 'Waiting for your answer',
+        body: question
+          ? `${title} asks: ${input.facts.question ?? ''}`
+          : `${title} needs a permission before it can go on.`,
         session: input.session,
       });
     }
@@ -213,8 +221,10 @@ export class Asks {
   async answer(id: string, answer: AskAnswer, by: PrincipalRef): Promise<boolean> {
     const held = this.open.get(id);
     if (!held) return false;
+    const question = held.ask.kind === 'question';
+    const text = question && answer.allow ? answer.text?.trim() : undefined;
     const option = answer.allow ? held.ask.options.find((o) => o.id === answer.option) : undefined;
-    if (answer.allow && !option) return false;
+    if (answer.allow && !option && !text) return false;
     if (answer.path !== undefined && !option?.pick) {
       throw new Refusal('invalid', 'a path answers a pick option only');
     }
@@ -240,13 +250,15 @@ export class Asks {
       };
       await this.mint(grant, by);
     }
-    await this.options.authority.append(by, {
-      type: 'ask.answered',
-      ask: id,
-      kind: held.ask.kind,
-      option: option?.id ?? 'no',
-      allow: answer.allow,
-    });
+    if (!question) {
+      await this.options.authority.append(by, {
+        type: 'ask.answered',
+        ask: id,
+        kind: held.ask.kind,
+        option: option?.id ?? 'no',
+        allow: answer.allow,
+      });
+    }
     await this.finish(held, {
       ask: id,
       allow: answer.allow,
@@ -255,6 +267,7 @@ export class Asks {
       ...(grant && { grant }),
       answeredBy: by,
       ...(path && { path }),
+      ...(text && { text }),
     });
     return true;
   }
@@ -309,6 +322,7 @@ export class Asks {
             ...(resolution.option && { option: resolution.option }),
             allow: resolution.allow,
             ...(resolution.grant && { grant: resolution.grant }),
+            ...(resolution.text && { text: resolution.text }),
           },
           { by: resolution.answeredBy ?? { kind: 'core' }, origin: held.origin, fsync: true },
         ),

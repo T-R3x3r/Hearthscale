@@ -50,6 +50,9 @@ export interface ToolRun {
   level: PermissionLevel;
   /** The folder a shell command starts in. */
   cwd: string;
+  /** Asks the person a question on a card and waits for the answer: the
+   *  chosen choice, their own words, or why nobody answered. */
+  question(input: { question: string; choices: string[] }): Promise<QuestionAnswer>;
   /** Raises a `sandbox.violation` card for what a fenced run tripped over
    *  and answers whether the consented run may go ahead; at Auto and Full
    *  access the answer is a refusal with its reason. */
@@ -59,6 +62,12 @@ export interface ToolRun {
     stderr?: string;
   }): Promise<{ allowed: true } | { allowed: false; reason: string }>;
 }
+
+/** How a question was answered: with a choice, with the person's own
+ *  words, or not at all, because they closed it, the turn stopped, or no
+ *  person is there to answer. */
+export type QuestionAnswer =
+  { choice: string } | { text: string } | { unanswered: 'declined' | 'stopped' | 'nobody' };
 
 /** The path a call resolves to, with the root it lies in. */
 type Target = { root: SessionRoot; path: string };

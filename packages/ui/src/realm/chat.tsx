@@ -56,10 +56,12 @@ export interface RealmChatHost {
     menu(at: PageRect): void;
   };
   /** Where the chat's composer is, so the shell docks this app's requests
-   *  on it; and whether one waits there now. */
+   *  on it; what waits there now; and the words that answer the agent's
+   *  question. */
   asks: {
     anchor(at: PageRect | null): void;
-    docked(fn: (waiting: boolean) => void): () => void;
+    docked(fn: (waiting: 'request' | 'question' | null) => void): () => void;
+    answer(text: string): void;
   };
 }
 
@@ -104,7 +106,7 @@ function RealmChatApp({
   const [loaded, setLoaded] = useState<string | null>(null);
   const [draft, setDraft] = useState<ChatDraft | null>(null);
   const [shelf, setShelf] = useState<ShelfItem[]>([]);
-  const [answering, setAnswering] = useState(false);
+  const [answering, setAnswering] = useState<'request' | 'question' | null>(null);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
   // A conversation's record is read once before its chat draws.
@@ -221,7 +223,8 @@ function RealmChatApp({
         setShelf(items);
         save({ shelf: items.filter((i) => i.kind !== 'held' || i.lasting) });
       }}
-      answering={answering}
+      answering={answering !== null}
+      {...(answering === 'question' && { answerText: (text: string) => host.asks.answer(text) })}
       composerLeading={<RealmLevel host={host} />}
       greeting={greeting}
       onOpenSession={onSession}

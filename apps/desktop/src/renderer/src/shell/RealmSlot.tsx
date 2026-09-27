@@ -102,6 +102,7 @@ export function RealmSlot({
   level,
   onLevel,
   dock,
+  answerText,
   onAnchor,
 }: {
   /** The daemon's address, which serves the realm document. */
@@ -128,6 +129,9 @@ export function RealmSlot({
   /** The request that waits in the conversation the page shows, drawn
    *  from when its place last moved; null when none waits. */
   dock?: ((movedAt: number) => ReactNode) | null;
+  /** The words a question docked on the page's composer takes as its
+   *  answer; absent while no question waits there. */
+  answerText?: ((text: string) => void) | undefined;
   /** Whether the page placed its composer, each time that changes. */
   onAnchor?: (placed: boolean) => void;
 }) {
@@ -141,8 +145,26 @@ export function RealmSlot({
   /** The page's level mark, while the level menu is open on it. */
   const [levelAt, setLevelAt] = useState<Rect | null>(null);
   const [levelMark, setLevelMark] = useState<HTMLDivElement | null>(null);
-  const latest = useRef({ slot, appearance, onSession, onOpenLink, records, level, onAnchor });
-  latest.current = { slot, appearance, onSession, onOpenLink, records, level, onAnchor };
+  const latest = useRef({
+    slot,
+    appearance,
+    onSession,
+    onOpenLink,
+    records,
+    level,
+    onAnchor,
+    answerText,
+  });
+  latest.current = {
+    slot,
+    appearance,
+    onSession,
+    onOpenLink,
+    records,
+    level,
+    onAnchor,
+    answerText,
+  };
 
   useEffect(() => {
     const guest = ref.current;
@@ -185,6 +207,9 @@ export function RealmSlot({
           latest.current.onAnchor?.(rect !== null);
           break;
         }
+        case 'hs:realm:asks-answer':
+          if (typeof args[0] === 'string') latest.current.answerText?.(args[0]);
+          break;
         case 'hs:realm:session':
           if (args[0] === null || typeof args[0] === 'string') latest.current.onSession?.(args[0]);
           break;
@@ -227,7 +252,7 @@ export function RealmSlot({
     if (stage.current === 'ready' && level) void ref.current?.send('hs:realm:level', level.inForce);
   }, [level?.inForce]);
 
-  const docked = !!dock && anchor !== null;
+  const docked = !!dock && anchor !== null ? (answerText ? 'question' : 'request') : null;
   useEffect(() => {
     if (stage.current !== 'loading') void ref.current?.send('hs:realm:asks-docked', docked);
   }, [docked]);

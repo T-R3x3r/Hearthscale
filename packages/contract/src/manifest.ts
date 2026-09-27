@@ -46,6 +46,7 @@ export const CORE_TOOL_NAMES = [
   'wait_agents',
   'stop_agent',
   'finish',
+  'ask',
   'memory',
   'tool_search',
   'tool_call',

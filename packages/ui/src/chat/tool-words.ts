@@ -68,6 +68,7 @@ const VERBS: Record<string, Verb> = {
     role: 'agent',
   },
   finish: { running: 'Finishing', done: 'Finished with a result', action: 'finish', role: 'check' },
+  ask: { running: 'Asking you', done: 'Asked you', action: 'ask you', role: 'question' },
   tool_search: {
     running: 'Looking for a tool',
     done: 'Looked for a tool',
@@ -96,6 +97,7 @@ const MEMORY_ROOT = 'memory';
 /** The handle `read` takes for an attachment. */
 const ASSET_ROOT = 'asset';
 const PROMPT_CHARS = 42;
+const QUESTION_CHARS = 60;
 
 /** The last segment of a path, by either separator. */
 export function baseName(path: string): string {
@@ -230,6 +232,8 @@ function subjectOf(name: string, args: Record<string, unknown>, ctx: WordContext
       return commandProgram(text(args.command)) ?? 'a command';
     case 'spawn_agent':
       return cut(text(args.title) || text(args.task), PROMPT_CHARS);
+    case 'ask':
+      return cut(text(args.question), QUESTION_CHARS);
     case 'message_agent':
     case 'stop_agent':
       return cut(ctx.helpers.get(text(args.agent_id)) ?? '', PROMPT_CHARS);

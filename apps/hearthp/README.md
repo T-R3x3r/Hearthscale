@@ -45,7 +45,7 @@ src/
                forks the app host, the per-app network relay, sandboxed runs,
                the fence over the sandbox runtime, terminals, git
   tools/       the core tools: read, write, edit, find, grep, bash and
-               bash_wait, exec and exec_wait, generate, and the bridge
+               bash_wait, exec and exec_wait, generate, ask, and the bridge
                (tool_search, tool_call); the helper tools live in session/
   capabilities/ the catalogue of what apps offer each other: app tools, views
                and skills, connector tools, and what Marketplace listings

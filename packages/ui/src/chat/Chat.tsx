@@ -93,6 +93,9 @@ export interface ChatProps {
   dock?: ReactNode;
   /** A request waits in the dock: the editor rests until it is answered. */
   answering?: boolean;
+  /** A question waits docked on the composer: the editor's words answer
+   *  it. */
+  answerText?(text: string): void;
   /** The opening screen's headline. */
   greeting: string;
   /** What the running turn waits on before its first words, such as a
@@ -1114,6 +1117,7 @@ export function Chat(props: ChatProps) {
                       }
                       running={live !== null && !props.stopped}
                       answering={props.answering ?? false}
+                      {...(props.answerText && { answerText: props.answerText })}
                       draft={props.draft}
                       onDraftChange={props.onDraftChange}
                       shelf={props.shelf}

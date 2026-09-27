@@ -62,6 +62,8 @@ export interface ChatComposerProps {
   running: boolean;
   /** A request waits in a drawer. */
   answering: boolean;
+  /** A question waits in a drawer: the editor's words answer it. */
+  answerText?(text: string): void;
   draft: JSONContent | null;
   onDraftChange(draft: JSONContent): void;
   shelf: ShelfItem[];
@@ -98,6 +100,7 @@ const FIND_DELAY_MS = 120;
 
 const PLACEHOLDER = 'Ask anything, @ to add a file, / for a command or a skill';
 const ANSWERING = 'Answer the request above to continue';
+const QUESTION = 'Answer in your own words, or pick an answer above';
 
 const parentOf = (path: string) => {
   const cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
@@ -291,7 +294,15 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
 
     const submit = async () => {
       const edit = editor.current;
-      if (!edit || p.answering) return;
+      if (!edit) return;
+      if (p.answerText) {
+        const words = edit.read().text.trim();
+        if (!words) return;
+        edit.clear();
+        p.answerText(words);
+        return;
+      }
+      if (p.answering) return;
       const message = edit.read();
       const shelf = p.shelf;
       const blocks = shelf.flatMap((i) =>
@@ -416,8 +427,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
           setEmpty(isEmpty);
           p.onDraftChange(draft);
         }}
-        placeholder={p.answering ? ANSWERING : PLACEHOLDER}
-        answering={p.answering}
+        placeholder={p.answerText ? QUESTION : p.answering ? ANSWERING : PLACEHOLDER}
+        answering={p.answering && !p.answerText}
+        {...(p.answerText && { sendLabel: 'Answer' })}
         running={p.running}
         ready={ready}
         onSend={() => void submit()}

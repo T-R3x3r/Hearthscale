@@ -150,6 +150,8 @@ export type AskKind =
   | 'terminal'
   | 'app.dev'
   | 'sandbox.violation'
+  /** The agent's own question to the person, which grants nothing. */
+  | 'question'
   | `app:${string}`;
 
 /** One answer a card offers, with the grant the core computed for it. */
@@ -181,6 +183,9 @@ export interface AskFacts {
   /** The words the card names the act by: a tool's manifest title, or an
    *  app question's title from its manifest. */
   title?: string;
+  /** The agent's question, on a `question` card; its options are the
+   *  choices it offers. */
+  question?: string;
   /** The label of the control the person pressed in a view, as the view
    *  reported it. */
   label?: string;
@@ -238,6 +243,8 @@ export interface AskAnswer {
   option?: string;
   /** What the person picked for a pick option. */
   path?: string;
+  /** The person's own words, answering a `question` card. */
+  text?: string;
 }
 
 /** What the fence proved, once per boot: a fenced run tried to read the
@@ -1269,6 +1276,8 @@ export type Entry = EntryBase &
         option?: string;
         allow?: boolean;
         grant?: Grant;
+        /** The person's own words, answering a question. */
+        text?: string;
       }
     | {
         type: 'app.entry';

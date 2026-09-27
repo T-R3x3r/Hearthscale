@@ -70,18 +70,22 @@ export function authorityRoutes(options: AuthorityRoutesOptions): Hono<{ Variabl
       allow?: unknown;
       option?: unknown;
       path?: unknown;
+      text?: unknown;
     };
     if (typeof body.allow !== 'boolean') throw new Refusal('invalid', 'allow is a boolean');
     if (body.option !== undefined && typeof body.option !== 'string')
       throw new Refusal('invalid', 'option is a string');
     if (body.path !== undefined && typeof body.path !== 'string')
       throw new Refusal('invalid', 'path is a string');
+    if (body.text !== undefined && typeof body.text !== 'string')
+      throw new Refusal('invalid', 'text is a string');
     const answered = await asks.answer(
       c.req.param('id'),
       {
         allow: body.allow,
         ...(typeof body.option === 'string' && { option: body.option }),
         ...(typeof body.path === 'string' && { path: body.path }),
+        ...(typeof body.text === 'string' && { text: body.text }),
       },
       c.get('caller').principal,
     );

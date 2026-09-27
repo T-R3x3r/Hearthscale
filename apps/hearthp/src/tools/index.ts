@@ -9,6 +9,7 @@ import type { ModelRegistry } from '../models/registry.ts';
 import type { Capabilities } from '../capabilities/index.ts';
 import { helperTools, type HelperDeps } from '../session/helpers.ts';
 import type { Processes } from '../harness/processes.ts';
+import { askTool } from './ask.ts';
 import { bashTools } from './bash.ts';
 import { bridgeTools, type Suggest } from './bridge.ts';
 import { editTool } from './edit.ts';
@@ -40,6 +41,7 @@ export function coreTools(names: readonly string[], deps: CoreToolDeps): CoreToo
     ...bashTools(deps.fence, deps.processes),
     generateTool(deps.jobs, deps.models),
     ...helperTools(deps.helpers),
+    askTool,
     ...bridgeTools(deps.capabilities, deps.suggest),
   ];
   return all.filter((tool) => wanted.has(tool.definition.name));

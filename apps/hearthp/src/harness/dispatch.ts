@@ -521,7 +521,13 @@ export class Dispatcher {
     const reach = widen ? [widen, ...roots.filter((r) => r.handle !== widen.handle)] : roots;
     const kept: Kept = { wrote: [], read: [], usage: null };
     const cwd = await this.options.roots.ensureWorkspace(invocation.app);
-    const run = this.runOf(invocation, args, context, { reach, cwd, scope, kept });
+    const run = this.runOf(invocation, args, context, {
+      reach,
+      cwd,
+      scope,
+      kept,
+      ...(restore && { restore }),
+    });
     this.running.set(invocation.id, { invocation, chain });
     let settled: Settled;
     try {
@@ -824,9 +830,11 @@ export class Dispatcher {
       cwd: string;
       scope: TurnScope | null;
       kept: Kept;
+      /** The card the log holds open for the call, on a resumed turn. */
+      restore?: Ask;
     },
   ): ToolRun {
-    const { assets, bus, ladder, readers, memory } = this.options;
+    const { assets, bus, ladder, readers, memory, asks, store } = this.options;
     const { scope, kept } = at;
     const session = invocation.session;
     const [owner] = this.ownersOf(invocation);
@@ -882,6 +890,35 @@ export class Dispatcher {
         );
       },
       keepPrevious: (path) => memory.keepPrevious(path),
+      question: async ({ question, choices }) => {
+        // A tree an app's backend started has no person to answer.
+        if (!session || !scope) return { unanswered: 'nobody' };
+        if (store.summary(session.authoritySession)?.startedBy?.kind === 'app') {
+          return { unanswered: 'nobody' };
+        }
+        const open = at.restore?.kind === 'question' ? at.restore : null;
+        const options = open?.options ?? choices.map((label, i) => ({ id: String(i + 1), label }));
+        const resolution = open
+          ? await asks.restore(open, scope.origin, invocation.signal)
+          : await asks.ask({
+              session: session.id,
+              authoritySession: session.authoritySession,
+              turn: session.turn,
+              callId: invocation.id,
+              kind: 'question',
+              principal: { kind: 'app', id: invocation.app },
+              chain: invocation.chain,
+              facts: { question },
+              options,
+              origin: scope.origin,
+              signal: invocation.signal,
+            });
+        if (resolution.outcome !== 'answered') return { unanswered: 'stopped' };
+        if (!resolution.allow) return { unanswered: 'declined' };
+        if (resolution.text) return { text: resolution.text };
+        const choice = options.find((o) => o.id === resolution.option)?.label;
+        return choice ? { choice } : { unanswered: 'declined' };
+      },
       violation: async (facts) => {
         if (!session) {
           return {

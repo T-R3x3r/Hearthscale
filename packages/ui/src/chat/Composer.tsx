@@ -23,6 +23,9 @@ export interface ComposerProps {
   /** A request waits in a drawer: the editor rests and the footer hides. */
   answering: boolean;
   running: boolean;
+  /** The Send button's words when it does something other than send a
+   *  message, such as answer a question. */
+  sendLabel?: string;
   /** Whether the draft or the shelf holds something to send. */
   ready: boolean;
   onSend(): void;
@@ -45,7 +48,7 @@ export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
   function Composer(props, ref) {
     const tips = useFloatingTips();
     const stop = tips('stop', 'Stop');
-    const sendLabel = props.running ? 'Send to the running turn' : 'Send';
+    const sendLabel = props.sendLabel ?? (props.running ? 'Send to the running turn' : 'Send');
     const send = tips('send', sendLabel);
     return (
       <div className="hs-composer" data-answering={props.answering ? 'true' : undefined}>
@@ -80,7 +83,7 @@ export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
                   {stop.tip}
                 </button>
               )}
-              {(!props.running || props.ready) && (
+              {(!props.running || props.ready || props.sendLabel !== undefined) && (
                 <button
                   type="button"
                   className="hs-composer-send"

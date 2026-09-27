@@ -58,6 +58,8 @@ export function askTitle(ask: Ask, appName: string): string {
   const { facts } = ask;
   if (ask.kind.startsWith('app:')) return facts.title ?? `${appName} asks`;
   switch (ask.kind) {
+    case 'question':
+      return 'Question';
     case 'root':
       return facts.purpose
         ? `Choose a ${facts.shape ?? 'folder'} for ${appName}?`
@@ -86,6 +88,8 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
   const { facts } = ask;
   if (ask.kind.startsWith('app:')) return <>{facts.text}</>;
   switch (ask.kind) {
+    case 'question':
+      return <>{facts.question}</>;
     case 'root':
       return facts.purpose ? (
         <>
@@ -188,7 +192,7 @@ export function AskPanel({
   onPick,
 }: AskPanelProps) {
   const { facts } = ask;
-  const question = ask.kind.startsWith('app:');
+  const question = ask.kind === 'question' || ask.kind.startsWith('app:');
   const [first, ...rest] = ask.options;
   const [more, setMore] = useState<MenuAnchor | null>(null);
   const [picking, setPicking] = useState(false);

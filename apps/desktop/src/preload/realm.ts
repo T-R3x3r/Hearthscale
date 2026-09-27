@@ -273,10 +273,11 @@ const levels = {
   },
 };
 
-/** Whether a request waits docked on the page's composer. */
-let docked = false;
-const dockHooks = new Set<(waiting: boolean) => void>();
-ipcRenderer.on('hs:realm:asks-docked', (_event, waiting: boolean) => {
+/** What waits docked on the page's composer: a request, the agent's
+ *  question, or nothing. */
+let docked: 'request' | 'question' | null = null;
+const dockHooks = new Set<(waiting: 'request' | 'question' | null) => void>();
+ipcRenderer.on('hs:realm:asks-docked', (_event, waiting: 'request' | 'question' | null) => {
   docked = waiting;
   for (const fn of dockHooks) fn(waiting);
 });
@@ -284,10 +285,13 @@ const asks = {
   anchor: (at: PageRect | null): void => {
     ipcRenderer.sendToHost('hs:realm:asks-anchor', at && measured(at));
   },
-  docked: (fn: (waiting: boolean) => void): (() => void) => {
+  docked: (fn: (waiting: 'request' | 'question' | null) => void): (() => void) => {
     dockHooks.add(fn);
     fn(docked);
     return () => dockHooks.delete(fn);
+  },
+  answer: (text: string): void => {
+    ipcRenderer.sendToHost('hs:realm:asks-answer', text);
   },
 };
 
