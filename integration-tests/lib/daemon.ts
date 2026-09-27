@@ -1,0 +1,267 @@
+/**
+ * A real platform daemon for one test file: the built bundle serving a
+ * fresh data root in the system's temporary folder, reached the way the
+ * desktop client and the CLI reach it (the bootstrap token from the OS
+ * keychain, a registered surface attachment, the typed client). Stopping
+ * it shuts the daemon down, removes its keychain entries and deletes the
+ * data root, so no test leaves anything behind.
+ */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { assertBuilt, hearthpBundle, repo, requireFrom } from './repo.ts';
+import { ScriptedModel } from './model.ts';
+import { connect, register, type Client } from '../../packages/client/src/index.ts';
+import type { Entry, PlatformEvent } from '../../packages/contract/src/index.ts';
+
+const keyring = requireFrom('apps/hearthp')('@napi-rs/keyring') as {
+  Entry: new (
+    service: string,
+    account: string,
+  ) => { getPassword(): string | null; deletePassword(): boolean };
+  findCredentials(service: string): { account: string; password: string }[];
+};
+
+export interface StartOptions {
+  /** Extra environment for the daemon, such as a HEARTHSCALE_MARKET_URL
+   *  that names a test's own catalogue. */
+  env?: Record<string, string>;
+  /** Serve with `--dev` (the default), which folder links need. */
+  dev?: boolean;
+  /** Reuse a data root instead of a fresh one (for restart tests). */
+  dataRoot?: string;
+}
+
+export interface RawAnswer {
+  status: number;
+  body: unknown;
+  text: string;
+}
+
+export interface Daemon {
+  url: string;
+  port: number;
+  dataRoot: string;
+  /** A folder beside the data root for a test's own files, removed with it. */
+  scratch: string;
+  /** The attachment token the client runs on. */
+  token: string;
+  surfaceId: string;
+  client: Client;
+  /** Everything the daemon printed, for a test that reads its log. */
+  output: string[];
+  process: ChildProcess;
+  /** One request with the attachment token, answered as it came. */
+  raw(method: string, path: string, body?: unknown, token?: string): Promise<RawAnswer>;
+  /** Polls a session's entries until the predicate holds. */
+  waitFor(session: string, until: (entries: Entry[]) => boolean, ms?: number): Promise<Entry[]>;
+  /** Collects the platform events that arrive while `during` runs. */
+  collectEvents(during: () => Promise<void>, settleMs?: number): Promise<PlatformEvent[]>;
+  /** Stops the daemon; with `keep`, the data root and keychain stay for a restart. */
+  stop(options?: { keep?: boolean }): Promise<void>;
+}
+
+/** A loopback port nothing listens on: the catalogue and the account
+ *  service a daemon reaches unless a test serves its own, so no test
+ *  reaches the network. */
+export const CLOSED_URL = 'http://127.0.0.1:9';
+
+const LISTENING = /hearthp listening on 127\.0\.0\.1:(\d+)/;
+const DATA_ROOT = /data root (.+)$/m;
+
+export const platformService = (dataRoot: string) => `hearthscale-platform (${dataRoot})`;
+export const appsService = (dataRoot: string) => `hearthscale-apps (${dataRoot})`;
+
+export function forgetSecrets(dataRoot: string): void {
+  for (const service of [platformService(dataRoot), appsService(dataRoot)]) {
+    for (const { account } of keyring.findCredentials(service)) {
+      try {
+        new keyring.Entry(service, account).deletePassword();
+      } catch {
+        // Already gone.
+      }
+    }
+  }
+}
+
+async function removeTree(path: string): Promise<void> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    try {
+      await rm(path, { recursive: true, force: true });
+      return;
+    } catch {
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+}
+
+export async function startDaemon(options: StartOptions = {}): Promise<Daemon> {
+  assertBuilt(hearthpBundle, 'pnpm --filter hearthp build');
+  const base = options.dataRoot
+    ? dirname(options.dataRoot)
+    : await mkdtemp(join(tmpdir(), 'hs-it-'));
+  const dataRoot = options.dataRoot ?? join(base, 'platform');
+  const scratch = join(base, 'scratch');
+  await mkdir(scratch, { recursive: true });
+  const args = [hearthpBundle, 'serve', '--data-root', dataRoot, '--port', '0'];
+  if (options.dev !== false) args.push('--dev');
+  const child = spawn(process.execPath, ['--no-warnings', ...args], {
+    cwd: repo,
+    env: {
+      ...process.env,
+      HEARTHSCALE_MARKET_URL: `${CLOSED_URL}/api/market`,
+      HEARTHSCALE_API: CLOSED_URL,
+      ...options.env,
+      HEARTHSCALE_DATA_ROOT: dataRoot,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  const output: string[] = [];
+  const started = new Promise<{ port: number; root: string }>((resolve, reject) => {
+    let seen = '';
+    const deadline = setTimeout(
+      () => reject(new Error(`the daemon did not listen in 60 s:\n${output.join('')}`)),
+      60_000,
+    );
+    const onData = (chunk: Buffer) => {
+      const text = chunk.toString('utf8');
+      output.push(text);
+      seen += text;
+      const port = LISTENING.exec(seen);
+      const root = DATA_ROOT.exec(seen);
+      if (port && root) {
+        clearTimeout(deadline);
+        resolve({ port: Number(port[1]), root: root[1]!.trim() });
+      }
+    };
+    child.stdout!.on('data', onData);
+    child.stderr!.on('data', (chunk: Buffer) => output.push(chunk.toString('utf8')));
+    child.once('exit', (code) => {
+      clearTimeout(deadline);
+      reject(new Error(`the daemon exited with ${code} before it listened:\n${output.join('')}`));
+    });
+  });
+  const { port, root } = await started;
+  const url = `http://127.0.0.1:${port}`;
+  const bootstrap = new keyring.Entry(platformService(root), 'bootstrap').getPassword();
+  if (!bootstrap) throw new Error(`no bootstrap token for ${root} in the keychain`);
+  const registered = await register(url, bootstrap, { commands: true });
+  const client = connect({ url, token: registered.token });
+
+  const raw = async (method: string, path: string, body?: unknown, token = registered.token) => {
+    const res = await fetch(`${url}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(body !== undefined && { 'content-type': 'application/json' }),
+      },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+    const text = await res.text();
+    let parsed: unknown = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = text;
+    }
+    return { status: res.status, body: parsed, text };
+  };
+
+  const waitFor = async (session: string, until: (entries: Entry[]) => boolean, ms = 60_000) => {
+    const end = Date.now() + ms;
+    let last: Entry[] = [];
+    while (Date.now() < end) {
+      last = await client.sessions.entries(session);
+      if (until(last)) return last;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    throw new Error(
+      `timed out after ${ms} ms; the session holds: ${last.map((e) => e.type).join(', ')}`,
+    );
+  };
+
+  const collectEvents = async (during: () => Promise<void>, settleMs = 500) => {
+    const controller = new AbortController();
+    const events: PlatformEvent[] = [];
+    const reading = (async () => {
+      try {
+        for await (const event of client.events((await client.hello()).seq, controller.signal)) {
+          events.push(event);
+        }
+      } catch {
+        // Aborted.
+      }
+    })();
+    await new Promise((r) => setTimeout(r, 200));
+    try {
+      await during();
+      await new Promise((r) => setTimeout(r, settleMs));
+    } finally {
+      controller.abort();
+      await reading;
+    }
+    return events;
+  };
+
+  const stop = async (stopOptions: { keep?: boolean } = {}) => {
+    if (child.exitCode === null) {
+      const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+      await client.shutdown().catch(() => {});
+      const timer = setTimeout(() => child.kill(), 30_000);
+      await exited;
+      clearTimeout(timer);
+    }
+    if (!stopOptions.keep) {
+      forgetSecrets(root);
+      await removeTree(base);
+    }
+  };
+
+  return {
+    url,
+    port,
+    dataRoot: root,
+    scratch,
+    token: registered.token,
+    surfaceId: registered.surface.id,
+    client,
+    output,
+    process: child,
+    raw,
+    waitFor,
+    collectEvents,
+    stop,
+  };
+}
+
+/** A daemon whose chat role runs on a scripted model. */
+export async function startWithModel(
+  options: StartOptions = {},
+): Promise<{ daemon: Daemon; model: ScriptedModel; card: string }> {
+  const model = await new ScriptedModel().start();
+  const daemon = await startDaemon(options);
+  const provider = await daemon.client.providers.create({
+    kind: 'openai-compatible',
+    label: 'Scripted',
+    baseUrl: model.url,
+    tools: true,
+    contextTokens: 32_768,
+  });
+  const end = Date.now() + 30_000;
+  let card: string | undefined;
+  while (!card && Date.now() < end) {
+    const models = await daemon.client.models.list();
+    card = models.cards.find((c) => c.provider === provider.id && c.state !== 'unavailable')?.id;
+    if (!card) await new Promise((r) => setTimeout(r, 200));
+  }
+  if (!card) throw new Error('the scripted provider never listed its model');
+  await daemon.client.models.setRole('chat', card);
+  const stop = daemon.stop;
+  daemon.stop = async (stopOptions) => {
+    await stop(stopOptions);
+    await model.close();
+  };
+  return { daemon, model, card };
+}

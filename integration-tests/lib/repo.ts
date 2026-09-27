@@ -1,0 +1,30 @@
+/**
+ * Where the programs under test live in this checkout. The tests run the
+ * built daemon bundle and the built desktop client, so a stale build is
+ * refused up front instead of failing somewhere deep inside a test.
+ */
+import { existsSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** The daemon and CLI bundle, `pnpm --filter hearthp build`. */
+export const hearthpBundle = join(repo, 'apps', 'hearthp', 'dist', 'hearthp.mjs');
+
+/** The desktop client's main process, `pnpm --filter @hearthscale/desktop build`. */
+export const desktopMain = join(repo, 'apps', 'desktop', 'out', 'main', 'index.js');
+export const desktopDir = join(repo, 'apps', 'desktop');
+
+/** Resolves a package the way one of the repository's own packages does. */
+export function requireFrom(pkg: string): NodeJS.Require {
+  return createRequire(join(repo, pkg, 'package.json'));
+}
+
+/** Fails loudly when a program the tests need was never built. */
+export function assertBuilt(path: string, command: string): void {
+  if (!existsSync(path) || statSync(path).size === 0) {
+    throw new Error(`${path} is missing; build it with \`${command}\` first`);
+  }
+}

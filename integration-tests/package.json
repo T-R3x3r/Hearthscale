@@ -1,0 +1,17 @@
+{
+  "name": "hearthscale-integration-tests",
+  "private": true,
+  "type": "module",
+  "description": "Integration tests of the platform daemon and the desktop client, run against the built programs of this checkout.",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --experimental-transform-types --no-warnings --test --test-concurrency=1 --test-timeout=600000 tests/",
+    "test:platform": "node --experimental-transform-types --no-warnings --test --test-concurrency=1 --test-timeout=600000 tests/platform/",
+    "test:desktop": "node --experimental-transform-types --no-warnings --test --test-concurrency=1 --test-timeout=600000 tests/desktop/"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "playwright-core": "1.63.0",
+    "typescript": "5.9.3"
+  }
+}
