@@ -54,8 +54,8 @@ Below Bypass all permissions, a write into Hearthscale's own data folder, and a 
 
 An app with no agent has no level. Its backend and its pages run what the facts of its enable card and the person's grants cover, and anything else is refused in words.
 
-:::figure{caption="A tool call under Supervised. The card names the app, the tool and its arguments."}
-![A permission card in an Ash conversation: Ash wants to use scratchpost_send, with Always allow scratchpost_send, Not now and Allow once.](/docs/images/dev-connector-card.jpg)
+:::figure{caption="A tool call under Supervised. The card names the app, the tool and the app that offers it; More holds the lasting answer."}
+![A permission card in an Ash conversation: Let Ash use Send mail?, Ash wants to use Send mail from Scratch Post, with More, Not now and Allow once.](/docs/images/dev-connector-card.jpg)
 :::
 
 ### Bypass all permissions {#bypass}

@@ -125,6 +125,12 @@ const SETUP = new Set([
   'pop-location',
 ]);
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'fish', 'cmd', 'powershell', 'pwsh']);
+/** Shell words that come before the command of a part of a compound
+ *  command, such as `do echo`. */
+const OPENERS = new Set(['do', 'then', 'else', 'elif', 'while', 'until', 'if', '!', '{', '(']);
+/** Shell words that begin or end a part of a compound command that runs
+ *  no program of its own, such as `for i in 1 2` or `done`. */
+const FRAMES = new Set(['for', 'select', 'case', 'done', 'fi', 'esac', '}', ')', '[', '[[']);
 
 /** The commands of a command line: split at `&&`, `||`, `;`, `|` and line
  *  ends outside quotes. */
@@ -154,9 +160,10 @@ function wordsOf(segment: string): string[] {
 }
 
 /** The program a command line runs, as a person names it: the first
- *  segment that is not setting up the shell, past wrappers and variable
- *  assignments, without its folder or extension. A shell asked to run a
- *  command names that command's program. */
+ *  segment that neither sets up the shell nor frames a compound command,
+ *  past wrappers, the words that open a part of a compound command and
+ *  variable assignments, without its folder or extension. A shell asked to
+ *  run a command names that command's program. */
 function commandProgram(command: string, depth = 0): string | null {
   for (const segment of segmentsOf(command)) {
     const words = wordsOf(segment.trim());
@@ -164,11 +171,11 @@ function commandProgram(command: string, depth = 0): string | null {
     while (i < words.length) {
       const word = words[i]!;
       if (/^\$?[A-Za-z_][\w:]*=/.test(word) || WRAPPERS.has(word.toLowerCase())) i += 1;
-      else if (word === '&') i += 1;
+      else if (word === '&' || OPENERS.has(word)) i += 1;
       else break;
     }
     const first = words[i];
-    if (!first || SETUP.has(first.toLowerCase())) continue;
+    if (!first || SETUP.has(first.toLowerCase()) || FRAMES.has(first)) continue;
     const program = baseName(first).replace(/\.(exe|cmd|bat|ps1|sh)$/i, '');
     if (SHELLS.has(program.toLowerCase()) && depth < 2) {
       const flag = words.findIndex((w, at) => at > i && /^(-c|\/c|-command)$/i.test(w));

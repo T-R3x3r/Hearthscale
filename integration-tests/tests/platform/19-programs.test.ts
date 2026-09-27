@@ -157,6 +157,22 @@ test("exec runs a program that calls the agent's tools and answers only what it 
   assert.deepEqual([ended.cell, ended.callId, ended.outcome], [1, id, 'finished']);
 });
 
+test('a program without a top-level await runs the calls of its un-awaited main to their end', async () => {
+  const { entries } = await run(
+    exec(
+      'async function main() {\n' +
+        "  const a = await tools.measure({ words: 'ab' });\n" +
+        "  const b = await tools.measure({ words: 'abc' });\n" +
+        "  text(a.length + ' ' + b.length);\n" +
+        '}\n' +
+        'main();',
+    ),
+    { text: 'Two and three.' },
+  );
+  const [id] = callsOf(entries, 'exec');
+  assert.match(answerOf(entries, id!), /^Program finished in \d+\.\d s\.\n2 3$/);
+});
+
 test('a program that runs past yield_s answers its cell, and exec_wait collects its end', async () => {
   const { session, entries } = await run(
     exec("text('before');\nawait tools.slow({ ms: 3000 });\ntext('after');", { yield_s: 1 }),

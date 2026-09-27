@@ -379,8 +379,12 @@ function Thought({
   const line = useRef<HTMLDivElement | null>(null);
   const id = `thought:${entry.id}`;
   const opened = !withCalls || open.has(id);
+  // Markdown marks go; an underscore inside a word, as in a tool's name,
+  // stays.
   const preview = entry.text
-    .replace(/[`*_#>]/g, '')
+    .replace(/^\s*(#+|>)\s*/gm, '')
+    .replace(/[`*]/g, '')
+    .replace(/(^|\W)_+|_+(?=\W|$)/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
   return (

@@ -121,7 +121,9 @@ function advance(result) {
   }
   const state = vm.getPromiseState(result);
   if (state.type === 'fulfilled') {
-    state.value?.dispose();
+    // A module without a top-level await evaluates to no promise; its state
+    // then holds the cell's own handle, which later answers still read.
+    if (!state.notAPromise) state.value.dispose();
     if (pending.size === 0) end('finished');
   } else if (state.type === 'rejected') {
     end('failed', words(state.error));

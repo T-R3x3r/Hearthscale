@@ -67,8 +67,11 @@ The app's own tools are the names declared under `tools`. See [Build useful tool
 With `exec`, the model can write one JavaScript program where it would otherwise make a chain of calls: read twenty files and keep a line of each, or call a search and then call a tool on each hit. The program runs in a bare JavaScript engine, with no Node, no files and no network of its own. It reaches everything through the global `tools`, one async function per tool the agent may call, and answers only what it writes with `text()`:
 
 ```javascript
-const hits = await tools.grep({ pattern: 'TODO', path: '.' });
-text(hits.text.split('\n').length + ' lines name TODO');
+const found = await tools.find({ root: 'workspace', query: '*.md' });
+for (const path of found.text.split('\n').slice(0, 20)) {
+  const file = await tools.read({ root: 'workspace', path });
+  text(path + ': ' + file.text.split('\n')[0]);
+}
 ```
 
 A tool resolves to `{ text, structured, assets }`, with the fields of its structured result beside them, and a refused or failed call rejects with the reason. Every call a program makes is an ordinary call of that tool: it runs at the app's level, a card it needs asks the person, and it shows in the transcript under the program's row. `picture(assetId)` shows a picture, and `store(key, value)` and `load(key)` keep JSON values between the programs of one conversation.

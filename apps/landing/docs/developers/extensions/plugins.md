@@ -56,7 +56,7 @@ An enabled plugin is attached to every app with an agent, and an app with an age
 Ash searches the bus, which answers the tool's definition, and calls `greeting-tools_greet`. The transcript shows the call under Ash's own tools; the plugin's backend runs it in its own environment.
 
 :::figure{caption="Ash calling a plugin's offered tool."}
-![An Ash conversation: tool_search, tool_describe, two searches of the workspace and greeting-tools_greet, then the reply Hello, Morgan!](/docs/images/dev-attach-connector.jpg)
+![An Ash conversation: the request, a search for a tool that composes a greeting, the Greet call of Greeting tools, then the reply Hello, Morgan!](/docs/images/dev-attach-connector.jpg)
 :::
 
 ## Offer a panel

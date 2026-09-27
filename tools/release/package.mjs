@@ -1,6 +1,7 @@
 // The Windows package, from the step list the release job runs, in the one
 // order that works: the design system and the shell's webview before the
-// programs that embed them, both Rust programs before the staging that
+// programs that embed them, the sandbox helper before the platform build
+// that carries it, the Server's Rust programs before the staging that
 // copies them out of the Cargo target directory, and electron-builder last,
 // over a `resources` tree that is already complete.
 //
@@ -30,6 +31,7 @@ function run(command, args, cwd) {
 run('node', ['tools/release/stamp-version.mjs']);
 run('pnpm', ['--filter', '@hearthscale/ui', 'build']);
 run('pnpm', ['--filter', '@hearthscale/inference-ui', 'build']);
+run('cargo', ['build', '--release'], join(repo, 'apps', 'srt-win'));
 run('pnpm', ['--filter', 'hearthp', 'build']);
 run('node', ['tools/release/link-resources.mjs']);
 run('pnpm', ['--filter', '@hearthscale/desktop', 'build']);
