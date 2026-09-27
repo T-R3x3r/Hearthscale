@@ -247,8 +247,14 @@ background process and two helpers. Today one run changes another's access
    the folder's ACL grants that identity, and a run's restricted token holds
    the identities of its own roots only. This is Codex's design
    (`windows-sandbox-rs/src/cap.rs`, `token.rs`), rebuilt here, not copied.
-   macOS and Linux keep a write list per run and give each run its own
-   read list instead of the daemon's union.
+   The sandbox runtime's own Windows helper, `srt-win.exe` (Rust,
+   Apache-2.0), already runs each command as the sandbox account under a
+   restricted token, but grants and denies for that one account only; its
+   `exec` gains the run's roots and puts their identities into the token.
+   The helper is kept as a Rust crate in this repository, built by the
+   release like `hearthd`, with its licence notice (HD7). macOS and Linux
+   keep a write list per run and give each run its own read list instead
+   of the daemon's union.
 4. **A command runs once.** The quiet tier's 10-second limit and the rerun
    go (W9). At Supervised a fenced command runs in the quiet tier with the
    ordinary time rules; when it reaches a folder or a host outside it, it
@@ -261,10 +267,6 @@ background process and two helpers. Today one run changes another's access
    not enforced: Supervised asks, Auto reviews, Full access runs (W10).
 6. BACKLOG lines 114-117 (one sandbox account per app) and 134-136 (one
    network policy) are closed by this slice and deleted with it.
-
-If per-run identities on Windows need native code the Node runtime cannot
-call, the slice stops and the owner decides between a helper executable in
-the release and one fenced command at a time (decision HD7).
 
 Check: two apps run fenced commands at once, one reaching an allowed host
 and one reaching another app's host: each reaches its own host only, and a
@@ -281,18 +283,20 @@ The agent writes a short JavaScript program that calls tools, waits for
 their results, filters and joins them, and hands the model only what it
 chose. Codex's code mode is the reference (codex §1).
 
-1. **The runtime.** The slice starts by choosing one maintained isolated
-   JavaScript runtime against these needs: a real boundary (no Node, no
-   files, no network, no process access from the code), a heap limit, a
+1. **The runtime.** QuickJS compiled to WebAssembly (`quickjs-emscripten`),
+   run in a worker thread (HD8). The WebAssembly memory is the boundary: the
+   code reaches nothing but the functions the harness passes in, on every
+   system and with no sandbox set-up, and a bug in the engine stays inside
+   that memory. The slice starts by checking it against these needs: no
+   Node, files, network or process access from the code, a heap limit, a
    time limit and a stop that works mid-loop, async host functions for tool
-   calls, Windows, macOS and Linux, and no build step for the person. The
-   leading candidate is QuickJS compiled to WebAssembly (`quickjs-emscripten`),
-   run in a worker thread: the WebAssembly memory is the boundary, and it
-   has memory and interrupt limits. V8 in a separate fenced process (as
-   Codex runs it) is the other; a context from Node's `vm` alone is not a
-   boundary. The choice, its version and its licence notice are written
-   into `apps/hearthp/README.md`; the runtime ships in both `hearthp`
-   bundles, and a missing runtime fails with words (HD8).
+   calls, Windows, macOS and Linux, and no build step for the person. If it
+   fails one, V8 in a separate fenced process takes its place, as Codex
+   runs it; V8 inside the daemon's own process, or a context from Node's
+   `vm`, is not a boundary, because the daemon runs as the person. The
+   runtime's version and licence notice are written into
+   `apps/hearthp/README.md`; it ships in both `hearthp` bundles, and a
+   missing runtime fails with words.
 2. **Tools.** `exec` takes `code` (JavaScript, top-level `await` allowed),
    `yield_s` (default 10, at most 30) and `max_output` (default 10,000
    characters). It answers when the code ends, or at the yield with the cell
@@ -517,20 +521,20 @@ open from Help; the suite passes.
 
 ## Decisions
 
-| #    | Subject                                    | Decision                                                                                                                                                   | Status                    |
-| ---- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| HD1  | Scope                                      | programs, discovery, background commands, helpers with typed results, questions; on one dispatcher and isolated runs                                       | owner, 2026-09-27         |
-| HD2  | Cut items                                  | the six items under Scope are never built and get no backlog line                                                                                          | owner, 2026-09-27         |
-| HD3  | The question tool                          | waits for the answer; the turn does nothing else meanwhile                                                                                                 | owner, 2026-09-27         |
-| HD4  | Typed results                              | kept, for helpers and sessions an app starts, through a `finish` tool                                                                                      | owner, 2026-09-27         |
-| HD5  | Sandbox for simultaneous runs              | in scope, before the tools that make runs simultaneous                                                                                                     | owner delegated; decided  |
-| HD6  | The model's tool list                      | fixed per conversation; found definitions arrive in the history                                                                                            | plan (ground rule 7)      |
-| HD7  | Windows per-run identity needs native code | a helper executable in the release, or one fenced command at a time                                                                                        | open, only if H2 finds it |
-| HD8  | The JavaScript runtime                     | chosen at the start of H3 against its needs; QuickJS in WebAssembly leads                                                                                  | plan, confirm with H3     |
-| HD9  | Program cells                              | outlive their turn as in Codex; calls between turns wait for the next turn; stopped with the session, the app or the daemon; never resumed after a restart | owner, 2026-09-27         |
-| HD10 | Background processes                       | live past their turn; stopped with the session, the app or the daemon; lost at a crash, never restarted                                                    | plan                      |
-| HD11 | Helper limits                              | depth 1, four open helpers per session                                                                                                                     | owner, 2026-09-27         |
-| HD12 | Tests                                      | left alone until H8, which updates, fixes and extends them                                                                                                 | owner, 2026-09-27         |
+| #    | Subject                       | Decision                                                                                                                                                                                                                               | Status                   |
+| ---- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| HD1  | Scope                         | programs, discovery, background commands, helpers with typed results, questions; on one dispatcher and isolated runs                                                                                                                   | owner, 2026-09-27        |
+| HD2  | Cut items                     | the six items under Scope are never built and get no backlog line                                                                                                                                                                      | owner, 2026-09-27        |
+| HD3  | The question tool             | waits for the answer; the turn does nothing else meanwhile                                                                                                                                                                             | owner, 2026-09-27        |
+| HD4  | Typed results                 | kept, for helpers and sessions an app starts, through a `finish` tool                                                                                                                                                                  | owner, 2026-09-27        |
+| HD5  | Sandbox for simultaneous runs | in scope, before the tools that make runs simultaneous                                                                                                                                                                                 | owner delegated; decided |
+| HD6  | The model's tool list         | fixed per conversation; found definitions arrive in the history                                                                                                                                                                        | plan (ground rule 7)     |
+| HD7  | Windows per-run identity      | the sandbox runtime's Windows helper, `srt-win.exe`, extended with per-root identities and kept as a Rust crate in the repository; running one command at a time is not an option, because a background command would hold the sandbox | default, 2026-09-27      |
+| HD8  | The JavaScript runtime        | QuickJS compiled to WebAssembly; if the check at the start of H3 shows it cannot meet a need, V8 in a separate sandboxed process, as Codex runs it                                                                                     | default, 2026-09-27      |
+| HD9  | Program cells                 | outlive their turn as in Codex; calls between turns wait for the next turn; stopped with the session, the app or the daemon; never resumed after a restart                                                                             | owner, 2026-09-27        |
+| HD10 | Background processes          | live past their turn; stopped with the session, the app or the daemon; lost at a crash, never restarted                                                                                                                                | plan                     |
+| HD11 | Helper limits                 | depth 1, four open helpers per session                                                                                                                                                                                                 | owner, 2026-09-27        |
+| HD12 | Tests                         | left alone until H8, which updates, fixes and extends them                                                                                                                                                                             | owner, 2026-09-27        |
 
 ## Backlog changes
 
