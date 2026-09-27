@@ -41,6 +41,7 @@ interface Holder {
   name: string;
   read: string[];
   write: string[];
+  create: string[];
   denyRead: string[];
   denyWrite: string[];
 }
@@ -122,21 +123,31 @@ export class WindowsSandbox implements PlatformSandbox {
       ...this.floor.denyRead.filter((p) => !isInsideAny(p, [this.floor.dataRoot])),
       this.floor.dataRoot,
     ];
-    const byOwner = new Map<string, { write: Set<string>; read: Set<string> }>();
+    const byOwner = new Map<
+      string,
+      { write: Set<string>; read: Set<string>; create: Set<string> }
+    >();
     for (const f of policy.folders) {
-      const held = byOwner.get(f.owner) ?? { write: new Set(), read: new Set() };
+      const held = byOwner.get(f.owner) ?? {
+        write: new Set(),
+        read: new Set(),
+        create: new Set(),
+      };
       for (const p of f.write) held.write.add(p);
       for (const p of f.read) held.read.add(p);
+      for (const p of f.create ?? []) held.create.add(p);
       byOwner.set(f.owner, held);
     }
     return [...byOwner].map(([owner, held]) => {
       const write = [...held.write];
       const read = [...held.read].filter((p) => !isInsideAny(p, write));
+      const create = [...held.create].filter((p) => !isInsideAny(p, write));
       const reach = [...write, ...read];
       return {
         name: `${owner} ${label}`,
         read,
         write,
+        create,
         denyRead: denied.filter((p) => isInsideAny(p, reach)),
         denyWrite: [this.floor.dataRoot, this.floor.appsDir].filter((p) => isInsideAny(p, write)),
       };

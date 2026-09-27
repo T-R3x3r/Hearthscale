@@ -14,6 +14,9 @@
 //! - `traverse` ⇒ `(A;;FILE_TRAVERSE|READ_ATTRIBUTES|SYNCHRONIZE;;;<sid>)`
 //!   (this folder only) on an ancestor so the account can stat and
 //!   walk into a granted path;
+//! - `create` ⇒ `(A;;ADD_FILE|ADD_SUBDIRECTORY|TRAVERSE;;;<sid>)` (this
+//!   folder only) so the account can add an entry to a folder without
+//!   any right on what the folder already holds;
 //! - `stamp` ⇒ `(D;OICI;mask;;;<sid>)` on a deny target plus
 //!   `(D;OICI;FILE_DELETE_CHILD;;;<sid>)` on the parent;
 //! - install-time ambient write-denies (`ambient.rs`) reuse the deny
@@ -134,6 +137,13 @@ impl Mask {
     pub const TRAVERSE: Self = Self::FILE_TRAVERSE
         .with(Self::FILE_READ_ATTRIBUTES)
         .with(Self::SYNCHRONIZE);
+
+    /// Add-entry grant: create a file or a folder in a directory, and
+    /// traverse it, with no right on the entries it already holds.
+    /// Applied this-folder-only ([`NO_INHERIT`]), so it walks nothing.
+    pub const CREATE: Self = Self::TRAVERSE
+        .with(Self(0x0000_0002))
+        .with(Self(0x0000_0004));
 
     pub const fn bits(self) -> u32 {
         self.0
@@ -705,6 +715,9 @@ pub enum SbAce {
     /// `(A;;TRAVERSE;;;<sid>)` — this-folder-only ancestor traverse
     /// (see [`Mask::TRAVERSE`]).
     Traverse,
+    /// `(A;;CREATE;;;<sid>)` — this-folder-only add-entry grant (see
+    /// [`Mask::CREATE`]).
+    Create,
     Deny(DenyMask),
     /// `(D;OICI;FILE_DELETE_CHILD;;;<sid>)` — applied to the parent
     /// of every denied target so the account cannot `del`/`ren`
@@ -756,6 +769,7 @@ impl SbAce {
         match self {
             SbAce::Grant(_) => "grant",
             SbAce::Traverse => "traverse",
+            SbAce::Create => "create",
             SbAce::Deny(_) => "deny",
             SbAce::DenyFdc => "deny_fdc",
         }
@@ -767,6 +781,7 @@ impl SbAce {
             SbAce::Grant(GrantMask::ReadOnly) => "read",
             SbAce::Grant(GrantMask::Modify) => "modify",
             SbAce::Traverse => "traverse",
+            SbAce::Create => "create",
             SbAce::Deny(DenyMask::ReadDeny) => "denyRead",
             SbAce::Deny(DenyMask::WriteDeny) => "denyWrite",
             SbAce::DenyFdc => "fdc",
@@ -777,6 +792,7 @@ impl SbAce {
             ("grant", "read") => SbAce::Grant(GrantMask::ReadOnly),
             ("grant", "modify") => SbAce::Grant(GrantMask::Modify),
             ("traverse", _) => SbAce::Traverse,
+            ("create", _) => SbAce::Create,
             ("deny", "denyRead") => SbAce::Deny(DenyMask::ReadDeny),
             ("deny", "denyWrite") => SbAce::Deny(DenyMask::WriteDeny),
             ("deny_fdc", _) => SbAce::DenyFdc,
@@ -808,6 +824,7 @@ impl SbAce {
 pub struct SbAceSet {
     pub grant: Option<GrantMask>,
     pub traverse: bool,
+    pub create: bool,
     pub deny: Option<DenyMask>,
     pub deny_fdc: bool,
 }
@@ -815,8 +832,8 @@ pub struct SbAceSet {
 impl SbAceSet {
     /// The set's entries as [`NewAce`]s for `sid`, in canonical
     /// deny → deny-fdc → allow order. `Deny`/`DenyFdc`/`Grant` carry
-    /// [`OICI`]; `Traverse` is object-only ([`NO_INHERIT`]) — see
-    /// [`Mask::TRAVERSE`].
+    /// [`OICI`]; `Traverse` and `Create` are object-only
+    /// ([`NO_INHERIT`]) — see [`Mask::TRAVERSE`] and [`Mask::CREATE`].
     fn head_aces(&self, sid: PSID) -> Vec<NewAce> {
         let mut v = Vec::with_capacity(5);
         if let Some(m) = self.deny {
@@ -830,6 +847,9 @@ impl SbAceSet {
         }
         if self.traverse {
             v.push(NewAce::Allow(sid, Mask::TRAVERSE.bits(), NO_INHERIT));
+        }
+        if self.create {
+            v.push(NewAce::Allow(sid, Mask::CREATE.bits(), NO_INHERIT));
         }
         v
     }
@@ -872,7 +892,7 @@ pub fn apply_sandbox_aces(canonical_path: &str, sandbox_sid: &str, set: SbAceSet
     let (sd, old) =
         read_file_dacl(canonical_path).with_context(|| format!("recompose '{canonical_path}'"))?;
     // A change that passes nothing down to children — the object-only
-    // `traverse` entry — is written on the object
+    // `traverse` and `create` entries — is written on the object
     // alone, so an ancestor such as a profile folder is not walked.
     let passes_down = set.deny.is_some()
         || set.deny_fdc

@@ -14,6 +14,7 @@
  * may have changed files before that. Without a fence, or at Bypass all
  * permissions, the command runs with the person's own access.
  */
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Content, SessionRoot } from '@hearthscale/contract';
 import {
@@ -24,6 +25,7 @@ import {
   type Violations,
 } from '../env/fence.ts';
 import { findBash } from '../env/runs.ts';
+import { isInside } from './paths.ts';
 import type { Got, Proc, Processes, ProcessSpec } from '../harness/processes.ts';
 import {
   outputCap,
@@ -94,6 +96,10 @@ async function reply(
   }
   const kept = !proc.reported && !end.stopped && proc.spec.violations?.(end.stderr);
   proc.reported = true;
+  if (kept && kept.reads.length > 0) {
+    text =
+      `${text}\n\nThe sandbox kept this command from reading ${kept.reads.join(', ')}. Read files outside the session's folders with read, grep and find.`.trim();
+  }
   if (kept && (kept.paths.length > 0 || kept.hosts.length > 0) && fence) {
     const verdict = await run.violation({
       ...(kept.paths.length && { paths: kept.paths }),
@@ -131,8 +137,9 @@ export const commandLabel = (app: string): string => `bash ${app}`;
 /** The folders and hosts a command of one conversation reaches: the
  *  app's own data, its roots and what the person allowed in the
  *  conversation. The roots the manifest names are the app's in every
- *  conversation; the rest belong to the conversation. The home root is
- *  left out where the fence does not reach it. */
+ *  conversation; the rest belong to the conversation. Where the fence
+ *  does not reach the home folder, a root that is the home folder or
+ *  holds it is left out. */
 export function commandPolicy(
   fence: Fence,
   app: string,
@@ -140,7 +147,8 @@ export function commandPolicy(
   roots: SessionRoot[],
 ): RunPolicy {
   const allowed = fence.approvedIn(`session:${conversation}`);
-  const reach = fence.reachesHome() ? roots : roots.filter((r) => r.kind !== 'home');
+  const home = homedir();
+  const reach = fence.reachesHome() ? roots : roots.filter((r) => !isInside(home, r.path));
   const own = reach.filter((r) => r.kind === 'home' || r.kind === 'workspace');
   const theirs = reach.filter((r) => !own.includes(r));
   const writable = (of: SessionRoot[]) =>
@@ -154,8 +162,9 @@ export function commandPolicy(
       },
       {
         owner: conversationOwner(app, conversation),
-        write: [...writable(theirs), ...allowed.paths],
+        write: [...writable(theirs), ...allowed.write],
         read: theirs.map((r) => r.path),
+        create: allowed.create,
       },
     ],
     hosts: allowed.hosts,

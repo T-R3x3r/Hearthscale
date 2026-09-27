@@ -97,9 +97,9 @@ enum Cmd {
         sub: WfpCmd,
     },
     /// Converge the kept grants of the holders named on stdin, as
-    /// `{"holders": [{"name", "read", "write", "denyRead",
-    /// "denyWrite"}]}`: each holder ends up holding exactly the read
-    /// and write grants and the denies it names, and keeps them until a
+    /// `{"holders": [{"name", "read", "write", "create", "denyRead",
+    /// "denyWrite"}]}`: each holder ends up holding exactly the read,
+    /// write and add-entry grants and the denies it names, and keeps them until a
     /// later `keep` of the same name or a `forget`. A holder that
     /// already holds its request writes no ACL; a first grant on a
     /// large tree walks every file below it.

@@ -19,10 +19,10 @@
  * reported as enforced only when both were blocked and both succeed
  * outside the fence.
  */
-import { statSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, posix, resolve } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import type { SandboxReport } from '@hearthscale/contract';
 import type { LocalLog } from '../boot/log.ts';
 import { isInsideAny } from '../tools/paths.ts';
@@ -37,10 +37,49 @@ const PROBE_WALL_MS = 10_000;
 /** The words a program prints when the file system refused it. */
 const DENIED =
   '(?:Permission denied|Operation not permitted|Read-only file system|Access is denied)';
-/** A coreutils refusal that quotes its path: `rm: cannot remove 'x': ...`. */
-const QUOTED_DENIAL = new RegExp(`^[\\w.-]+: cannot [a-z ]+ '(.+)': ${DENIED}\\.?$`);
-/** A shell refusal with a bare path: `bash: line 1: /x/y: ...`. */
-const BARE_DENIAL = new RegExp(`^(?:[\\w./-]+: )?(?:line \\d+: )?(.+?): ${DENIED}\\.?$`);
+/** A coreutils refusal that quotes its path, `rm: cannot remove 'x': ...`,
+ *  whose verb tells a read from a write. */
+const QUOTED_DENIAL = new RegExp(`^[\\w.-]+: cannot ([a-z ]+) '(.+)': ${DENIED}\\.?$`);
+/** A refusal with a bare path: a program's `cat: /x/y: ...`, the shell's
+ *  own `bash: line 1: /x/y: ...` for a redirection, or its builtin's
+ *  `bash: line 1: cd: /x/y: ...`. */
+const BARE_DENIAL = new RegExp(
+  `^(?:([\\w./-]+): )?(?:line \\d+: )?(?:(cd|source|\\.): )?(.+?): ${DENIED}\\.?$`,
+);
+/** The shell's words for a write it was refused on a file it may not
+ *  even read the attributes of: `bash: line 1: /x/f: Is a directory`. */
+const MISREPORTED = /^(?:[\w./-]+: )?(?:line \d+: )?(.+?): Is a directory$/;
+/** The verbs of a quoted refusal that only read. */
+const READ_VERBS = /^(?:open|open directory|access|stat|read|read directory|read symbolic link)$/;
+/** The programs whose bare refusal is a read. */
+const READERS = new Set([
+  'cat',
+  'head',
+  'tail',
+  'less',
+  'more',
+  'wc',
+  'grep',
+  'egrep',
+  'fgrep',
+  'rg',
+  'sort',
+  'uniq',
+  'diff',
+  'cmp',
+  'ls',
+  'find',
+  'du',
+  'file',
+  'stat',
+  'od',
+  'xxd',
+  'strings',
+  'md5sum',
+  'sha1sum',
+  'sha256sum',
+  'sha512sum',
+]);
 
 /** What no fenced process reads or writes, and the temp folder all write. */
 export interface FenceFloor {
@@ -53,10 +92,13 @@ export interface FenceFloor {
 /** Folders one owner gives a fenced process. */
 export interface Folders {
   owner: string;
-  /** Folders it writes; it reads them too. */
+  /** Folders and files it writes; it reads them too. */
   write: string[];
   /** Folders it reads beyond the ones it writes. */
   read: string[];
+  /** Folders it may add a file or a folder to, with no right on what
+   *  they already hold. */
+  create?: string[];
 }
 
 /** What one fenced process may do, fixed when it starts. */
@@ -78,7 +120,10 @@ const FENCE_OWNER = 'fence';
 
 /** What a fenced process was kept from. */
 export interface Violations {
+  /** Paths it was kept from writing, which a card may allow. */
   paths: string[];
+  /** Paths it was kept from reading, which no card widens. */
+  reads: string[];
   hosts: string[];
   /** The lines that said so. */
   lines: string[];
@@ -389,17 +434,30 @@ export class Fence {
   }
 
   /** A card's yes widens what the later processes of one scope may write
-   *  and reach. Allowing a file allows its containing folder. */
+   *  and reach, by the paths and hosts the card named. */
   approve(scope: string, paths: string[], hosts: string[]): void {
     const held = this.approvedFor(scope);
-    for (const p of paths) held.paths.add(looksLikeDir(p) ? p : dirname(p));
+    for (const p of paths) held.paths.add(p);
     for (const h of hosts) held.hosts.add(h);
   }
 
-  /** What cards allowed for one scope. */
-  approvedIn(scope: string): { paths: string[]; hosts: string[] } {
+  /** What cards allowed for one scope, as the next process gets it: a
+   *  path that exists is written, and one that does not yet may be
+   *  created in the nearest folder above it that exists. */
+  approvedIn(scope: string): { write: string[]; create: string[]; hosts: string[] } {
     const held = this.approvedFor(scope);
-    return { paths: [...held.paths], hosts: [...held.hosts] };
+    const write: string[] = [];
+    const create = new Set<string>();
+    for (const p of held.paths) {
+      if (existsSync(p)) {
+        write.push(p);
+        continue;
+      }
+      let above = dirname(p);
+      while (!existsSync(above) && dirname(above) !== above) above = dirname(above);
+      create.add(above);
+    }
+    return { write, create: [...create], hosts: [...held.hosts] };
   }
 
   private approvedFor(scope: string): Approved {
@@ -443,8 +501,10 @@ export class Fence {
     };
   }
 
-  /** The paths and hosts one process was kept from. A path inside its own
-   *  write set, or inside the data root, is a plain error of the program
+  /** The paths and hosts one process was kept from, each path as a read
+   *  or a write by the words that reported it; a refusal that does not
+   *  say it only read counts as a write. A path inside the data root, or
+   *  a write inside its own write set, is a plain error of the program
    *  rather than the fence's, and is left out. */
   private violationsOf(
     logged: string[],
@@ -453,34 +513,47 @@ export class Fence {
     cwd: string,
     own: string[],
   ): Violations {
-    const paths = new Set<string>();
+    const writes = new Set<string>();
+    const reads = new Set<string>();
     const lines: string[] = [];
     const floor = [this.options.dataRoot, this.options.appsDir];
-    const addPath = (raw: string): boolean => {
+    const pathOf = (raw: string): string => {
       const trimmed = fromPosix(raw.trim());
-      if (!trimmed) return false;
-      const path = !isAbsoluteLike(trimmed)
+      return !isAbsoluteLike(trimmed)
         ? resolve(cwd, trimmed)
         : trimmed.startsWith('/')
           ? posix.normalize(trimmed)
           : resolve(trimmed);
-      if (isInsideAny(path, own) || isInsideAny(path, floor)) return false;
-      paths.add(path);
-      return true;
+    };
+    const addPath = (raw: string, read: boolean, line: string): void => {
+      if (!raw.trim()) return;
+      const path = pathOf(raw);
+      if (isInsideAny(path, floor) || (!read && isInsideAny(path, own))) return;
+      (read ? reads : writes).add(path);
+      lines.push(line);
     };
     for (const line of logged) {
       const path = line.match(/((?:[A-Za-z]:)?[\\/][^\s'"`]+)/);
-      if (path && addPath(path[1]!)) lines.push(line);
+      if (path) addPath(path[1]!, /file-read/.test(line), line);
     }
     for (const raw of stderr.split('\n')) {
       const line = raw.trim();
       const quoted = QUOTED_DENIAL.exec(line);
-      const bare = line.includes("'") ? null : BARE_DENIAL.exec(line);
-      const candidate = quoted?.[1] ?? bare?.[1];
-      if (candidate && addPath(candidate)) lines.push(line);
+      const bare = quoted || line.includes("'") ? null : BARE_DENIAL.exec(line);
+      const misreported = MISREPORTED.exec(line);
+      if (quoted) addPath(quoted[2]!, READ_VERBS.test(quoted[1]!), line);
+      else if (bare) {
+        const reader = bare[1] !== undefined && READERS.has(posix.basename(bare[1]));
+        addPath(bare[3]!, bare[2] !== undefined || reader, line);
+      } else if (
+        misreported &&
+        statSync(pathOf(misreported[1]!), { throwIfNoEntry: false })?.isFile()
+      ) {
+        addPath(misreported[1]!, false, line);
+      }
     }
     for (const host of refused) lines.push(`the proxy refused ${host}`);
-    return { paths: [...paths], hosts: refused, lines };
+    return { paths: [...writes], reads: [...reads], hosts: refused, lines };
   }
 
   /** A policy with the temp folder every fenced process writes, and a
@@ -549,14 +622,4 @@ function isAbsoluteLike(p: string): boolean {
 function fromPosix(p: string): string {
   const m = p.match(/^\/([a-z])\/(.*)$/i);
   return m ? `${m[1]!.toUpperCase()}:\\${m[2]!.replace(/\//g, '\\')}` : p;
-}
-
-/** Whether a violation path is a directory: it exists as one, or it has
- *  no extension, because a write's target usually does not exist yet. */
-function looksLikeDir(p: string): boolean {
-  try {
-    return statSync(p).isDirectory();
-  } catch {
-    return extname(p) === '';
-  }
 }

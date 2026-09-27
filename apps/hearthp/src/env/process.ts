@@ -323,7 +323,12 @@ export class ProcessProvider implements EnvironmentProvider {
               write: [spec.appDataDir, ...own],
               read: [spec.appDir, ...spec.mounts.map((m) => m.path)],
             },
-            { owner: input.allowed.owner, write: input.allowed.paths, read: [] },
+            {
+              owner: input.allowed.owner,
+              write: input.allowed.write,
+              read: [],
+              create: input.allowed.create,
+            },
           ],
           hosts: input.allowed.hosts,
         },

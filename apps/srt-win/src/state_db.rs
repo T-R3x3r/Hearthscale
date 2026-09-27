@@ -716,6 +716,7 @@ fn recompose_at(conn: &Connection, sid: &str, canon: &str) -> Result<()> {
         match SbAce::parse(k, m)? {
             SbAce::Grant(g) => set.grant = Some(g),
             SbAce::Traverse => set.traverse = true,
+            SbAce::Create => set.create = true,
             SbAce::Deny(d) => set.deny = Some(d),
             SbAce::DenyFdc => set.deny_fdc = true,
         }

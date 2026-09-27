@@ -5,13 +5,15 @@
  * access runs it. With an enforced fence, a command inside it runs with
  * no card, a command keeps writing its folder while another
  * conversation's command is kept from a folder no conversation was given,
- * and a command at Supervised that reaches outside runs once to its end
- * before its card opens. A test of the other state skips and names why.
+ * a command at Supervised that reaches outside runs once to its end
+ * before its card opens, a read the fence keeps is told in words and never
+ * asks, and a yes for a new file lets the command create that file. A
+ * test of the other state skips and names why.
  */
 import { after, before, test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
@@ -209,4 +211,67 @@ test('with the fence, a command at Supervised that reaches outside runs once, an
     true,
     'the command ran once, to its end',
   );
+});
+
+test('with the fence, a read it keeps a command from is told in words and never asks', async (t) => {
+  if (!needs(t, true)) return;
+  await level('manual');
+  const other = join(daemon.scratch, 'fence-read');
+  await mkdir(other, { recursive: true });
+  await writeFile(join(other, 'notes.txt'), 'notes');
+  const slash = (p: string) => p.replace(/\\/g, '/');
+  const entries = await turnsDone(
+    daemon,
+    await start(`cat '${slash(other)}/notes.txt'; ls '${slash(other)}'; echo end`),
+  );
+  assert.deepEqual(await daemon.client.asks.list(), [], 'a read raises no card');
+  const { text } = bashResult(entries);
+  assert.ok(text.split('\n').includes('end'), text);
+  assert.ok(!text.includes('kept this command from writing'), text);
+  if (text.includes('Permission denied')) {
+    assert.ok(text.includes('The sandbox kept this command from reading'), text);
+  }
+});
+
+test('with the fence, a yes for a new file lets the command create it, and on Windows nothing else in its folder', async (t) => {
+  if (!needs(t, true)) return;
+  await level('manual');
+  const folder = join(daemon.scratch, 'fence-approve');
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, 'keep.txt'), 'kept');
+  const target = `${folder.replace(/\\/g, '/')}`;
+  model.queue(
+    { toolCalls: [{ name: 'bash', arguments: { command: `printf a > '${target}/new.txt'` } }] },
+    { toolCalls: [{ name: 'bash', arguments: { command: `printf a > '${target}/new.txt'` } }] },
+    { toolCalls: [{ name: 'bash', arguments: { command: `printf b >> '${target}/keep.txt'` } }] },
+    { text: 'Done.' },
+  );
+  const { id } = await daemon.client.sessions.create({ app: 'fenced' });
+  await daemon.client.sessions.post(id, {
+    type: 'user.message',
+    parts: [{ kind: 'text', text: 'Write the file.' }],
+  });
+  const card = await until(
+    () => daemon.client.asks.list(),
+    (asks) => asks.some((a) => a.session === id),
+    'the sandbox card',
+  );
+  const ask = card.find((a) => a.session === id)!;
+  assert.deepEqual(ask.facts.paths, [join(folder, 'new.txt')]);
+  await daemon.client.asks.answer(ask.id, { allow: true, option: 'yes' });
+  if (process.platform === 'win32') {
+    const second = await until(
+      () => daemon.client.asks.list(),
+      (asks) => asks.some((a) => a.session === id),
+      'the card for the file that was there before',
+    );
+    const other = second.find((a) => a.session === id)!;
+    assert.deepEqual(other.facts.paths, [join(folder, 'keep.txt')]);
+    await daemon.client.asks.answer(other.id, { allow: false });
+  }
+  await turnsDone(daemon, id);
+  assert.equal(await readFile(join(folder, 'new.txt'), 'utf8'), 'a', 'the rerun created the file');
+  if (process.platform === 'win32') {
+    assert.equal(await readFile(join(folder, 'keep.txt'), 'utf8'), 'kept');
+  }
 });

@@ -28,6 +28,10 @@ pub struct Request {
     pub read: Vec<String>,
     #[serde(default)]
     pub write: Vec<String>,
+    /// Folders the holder may add entries to, with no right on what
+    /// they already hold.
+    #[serde(default)]
+    pub create: Vec<String>,
     #[serde(default)]
     pub deny_read: Vec<String>,
     #[serde(default)]
@@ -39,6 +43,7 @@ pub struct Request {
 struct Canonical {
     read: BTreeSet<String>,
     write: BTreeSet<String>,
+    create: BTreeSet<String>,
     deny_read: BTreeSet<String>,
     deny_write: BTreeSet<String>,
 }
@@ -49,6 +54,7 @@ impl Canonical {
         for (list, into) in [
             (&req.read, &mut c.read),
             (&req.write, &mut c.write),
+            (&req.create, &mut c.create),
             (&req.deny_read, &mut c.deny_read),
             (&req.deny_write, &mut c.deny_write),
         ] {
@@ -73,6 +79,7 @@ impl Canonical {
             "sid": sid,
             "read": self.read,
             "write": self.write,
+            "create": self.create,
             "denyRead": self.deny_read,
             "denyWrite": self.deny_write,
         })
@@ -119,8 +126,11 @@ fn wants(c: &Canonical) -> Vec<Want> {
     for p in &c.read {
         add(p, SbAce::Grant(GrantMask::ReadOnly), false);
     }
+    for p in &c.create {
+        add(p, SbAce::Create, true);
+    }
     let mut above = BTreeSet::new();
-    for p in c.write.iter().chain(&c.read) {
+    for p in c.write.iter().chain(&c.read).chain(&c.create) {
         let mut anc = std::path::Path::new(p).ancestors();
         anc.next();
         for a in anc {

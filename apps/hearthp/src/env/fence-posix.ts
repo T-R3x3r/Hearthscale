@@ -65,7 +65,14 @@ export class PosixSandbox implements PlatformSandbox {
   }
 
   private filesystem(policy: RunPolicy): SandboxRuntimeConfig['filesystem'] {
-    const write = [...new Set([this.floor.tempDir, ...policy.folders.flatMap((f) => f.write)])];
+    // A folder a process may add entries to is as much as the runtime
+    // can allow: writing it.
+    const write = [
+      ...new Set([
+        this.floor.tempDir,
+        ...policy.folders.flatMap((f) => [...f.write, ...(f.create ?? [])]),
+      ]),
+    ];
     return {
       denyRead: [...this.floor.denyRead],
       allowRead: [...new Set([...policy.folders.flatMap((f) => f.read), ...write])],
