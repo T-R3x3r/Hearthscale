@@ -78,11 +78,50 @@ From `CLAUDE.md` and the rework, and binding on every slice:
 8. Each slice ends with a check by hand in the real client on this PC,
    then a commit and a push. The integration tests are left alone until
    H8: no slice runs, changes or thinks about them before it.
+9. The UI follows the rework's standing rules: every visual value from a
+   design-system token, one font, the reserved accent, no middle dot
+   between values, and plain words for people who know nothing about AI,
+   with tool names, code and schemas behind a disclosure. New UI extends
+   the components in `packages/ui` (work groups, spawn rows, the banner
+   above the composer, `AskPanel`), with T3 Code's patterns as the
+   reference for grouping, disclosure and running work (the export at
+   `C:\Users\Bebob\hs-verify\rework\t3code\`).
 
 The checks use Qwen3.5-35B-A3B Q4_K_M with a 32,768-token window on this
 PC's CUDA build, with no utility model set, and natural requests as well
 as precise ones. A slice whose feature a local model uses badly writes that
 down in its notes; the platform is not bent around one model.
+
+## Working rules
+
+- The work happens on a branch, `harness`, made from `main` at the start
+  of H1 and merged into `main` after the check of H8.
+- The rework's local catalogue serves the first-party and test apps:
+  `HEARTHSCALE_MARKET_URL=http://127.0.0.1:3999/market`, served by
+  `node C:\Users\Bebob\hs-verify\plans\rewrite\build\s6a\cat\serve.mjs`.
+  A slice that changes an app republishes it there with the rework's
+  recipe: `hearthscale pack` in the app's folder, the zip copied into
+  `cat\src\`, its entry in `cat\make.mts` updated, `make.mts` run and
+  `serve.mjs` started again. A first-party app (Ash, Browser, Schedules) is
+  also pushed to its repository and released when the slice's check
+  passes.
+- The app contract becomes api 4 and the platform API 3 in H1, the first
+  slice that changes them (the `json` part goes). Later slices change them
+  further under the same numbers, since nothing is released between the
+  slices. Every slice updates the apps it breaks, so every check runs on
+  apps that load.
+- No slice changes `hearthd`, so no slice stages a Server build.
+- The apps change in the slice whose check uses them:
+
+  | Slice | Change                                                                                                                                                                                                                                                       |
+  | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | H1    | Every first-party and test app moves to api 4. Scratch Post's backend calls Scratch Note's `search` through `capabilities.call`; a Scratch Note tool declares `output`; Scratch Echo 1.1.0 answers a picture and `structuredContent` with an `outputSchema`. |
+  | H2    | Crew and Notebook name `bash`, so two apps can run fenced commands at once.                                                                                                                                                                                  |
+  | H3    | Ash names `exec` and `exec_wait`.                                                                                                                                                                                                                            |
+  | H4    | Ash and Notebook drop `tool_describe` and `tool_call`, and Notebook names `exec`; Scratch Echo 1.1.1 changes one tool's input schema.                                                                                                                        |
+  | H5    | Ash names `bash_wait`.                                                                                                                                                                                                                                       |
+  | H6    | Ash and Crew move from `delegate` to the helper tools; Crew's `researcher` agent declares a `result` schema.                                                                                                                                                 |
+  | H7    | Ash names `ask`.                                                                                                                                                                                                                                             |
 
 ## What stays
 
@@ -212,7 +251,8 @@ one place they call.
    outside a call, jobs) are charged to no tree, as now; their usage is
    still recorded on the invocation.
 9. **Transcript.** A nested call shows under its parent's row in the work
-   group (`work.ts`), with its own state and result.
+   group (`work.ts`), named by its tool's title as a call is now, with its
+   own state and result.
 
 Check: a test app's tool called directly, the same tool called from a
 second app's tool, and a connector tool each refuse a bad input with the
@@ -333,9 +373,12 @@ chose. Codex's code mode is the reference (codex §1).
    stops the turn and the cells it waits on; a cell that outlived its turn
    stops from its own row. After a crash the next boot records a running
    cell as stopped; nothing resumes a cell or reruns its calls.
-7. **Transcript.** A cell that outlives its turn keeps its row live with
-   its output and Stop, and the banner above the composer counts running
-   programs with helpers and commands.
+7. **Transcript.** A program's row reads "Ran a program", or "Running a
+   program" while it runs, with the calls it made grouped under it; the code
+   and the output sit behind the row's disclosure. A cell that outlives its
+   turn keeps its row live with its output and Stop, and the banner above
+   the composer counts running work: "2 helpers working, 1 program
+   running".
 8. **Prompt.** The `exec` description tells the model when a program pays
    off (many calls, large results to filter, dependent steps), lists the
    tools it may call with their signatures (from the catalogue, never a
@@ -410,9 +453,10 @@ agent works on, as Codex's unified exec does (codex §3).
    daemon stops. After a daemon crash, the next boot kills what is left and
    records each process as lost; nothing is started again. Eight processes
    may run per session.
-5. The transcript shows a running process under its `bash` row with its
-   live output and Stop; the helper banner above the composer also counts
-   running processes ("1 command running").
+5. A background command's row reads "Running in the background" with the
+   command's first line, its live output behind the disclosure, and Stop;
+   when it ends the row reads as a finished command does now. The banner
+   above the composer counts it ("1 command running").
 
 Check: "Start the dev server of this project and tell me when it is up"
 starts it, the turn ends, and the server keeps serving; a later message
@@ -473,8 +517,11 @@ The agent can ask the person and wait for the answer, as Codex's
    asks. It is not a permission card: it is asked at every level and
    grants nothing. With no window open it waits and notifies, as a card
    does now.
-3. `AskPanel` gains the free-words field; the app handoff (`contributes.asks`)
-   keeps its "Done" card.
+3. The card shows the question, one button per choice, and a field for
+   own words with Send. `AskPanel` gains the field; the app handoff
+   (`contributes.asks`) keeps its "Done" card.
+4. A question never expires: it waits until it is answered, the turn is
+   stopped or the session is deleted (HD13).
 
 Check: "Plan a trip for me" makes Qwen ask where to, with choices; a choice
 and own words both reach the model; Stop during the question ends the
@@ -487,9 +534,8 @@ window is closed notifies and waits.
    and `finish`, the invocation rule for nested calls, api 4. The user
    docs: questions, helpers, background commands and programs in the
    transcript, in the words the product uses.
-2. Ash moves to api 4 with `exec`, `exec_wait`, `bash_wait`, the helper
-   tools and `ask`, and is released from its repository; the test apps in
-   the local catalogue move to api 4.
+2. Ash, Browser and Schedules are released at the versions the slices
+   made, and the local catalogue lists them with the test apps.
 3. The integration tests, for the first time in this plan: the harness
    gets api 4 fixtures, every test whose behaviour a slice changed on
    purpose is updated to the new behaviour, a failure that shows a defect
@@ -513,10 +559,18 @@ open from Help; the suite passes.
   Agent field `result` (a JSON Schema). A tool's `output` requires one
   structured value. The SDK: `capabilities.call` takes a signal and returns
   the typed result; `sessions.wait` returns `result`.
-- **Platform API 3.** Entries gain `parent` on call entries, `session.result`,
-  and process and cell records; `Content` gains `structured` and loses
-  `json`; an ask of kind `question` with free words in its answer; the stop
-  reason `no_result`.
+- **Platform API 3.** The call entries (`call.prepared`, `call.dispatched`,
+  `tool.result`) gain `parent`, the id of the call they run under. New
+  entries: `cell.ended` for a cell that ends outside any call (its cell,
+  its outcome and the tail of its output), `process.started` and
+  `process.ended` (the process, its `bash` call, the command, and the
+  exit code, `stopped` or `lost`), and `session.result` (the value).
+  `Content` gains `structured` and loses `json`. An ask of kind
+  `question` is answered with `{ choice?, text? }` in `ask.answered`. The
+  stop reason `no_result`. Routes: `POST /sessions/:id/cells/:cell/stop`
+  and `POST /sessions/:id/processes/:process/stop` for the rows' Stop; live
+  output rides `run.output`, keyed by the cell or the process. The client
+  and the CLI follow.
 - **Inference contract:** unchanged; no Rust mirror change.
 
 ## Decisions
@@ -532,9 +586,10 @@ open from Help; the suite passes.
 | HD7  | Windows per-run identity      | the sandbox runtime's Windows helper, `srt-win.exe`, extended with per-root identities and kept as a Rust crate in the repository; running one command at a time is not an option, because a background command would hold the sandbox | default, 2026-09-27      |
 | HD8  | The JavaScript runtime        | QuickJS compiled to WebAssembly; if the check at the start of H3 shows it cannot meet a need, V8 in a separate sandboxed process, as Codex runs it                                                                                     | default, 2026-09-27      |
 | HD9  | Program cells                 | outlive their turn as in Codex; calls between turns wait for the next turn; stopped with the session, the app or the daemon; never resumed after a restart                                                                             | owner, 2026-09-27        |
-| HD10 | Background processes          | live past their turn; stopped with the session, the app or the daemon; lost at a crash, never restarted                                                                                                                                | plan                     |
+| HD10 | Background processes          | live past their turn; stopped with the session, the app or the daemon; lost at a crash, never restarted                                                                                                                                | default, 2026-09-27      |
 | HD11 | Helper limits                 | depth 1, four open helpers per session                                                                                                                                                                                                 | owner, 2026-09-27        |
 | HD12 | Tests                         | left alone until H8, which updates, fixes and extends them                                                                                                                                                                             | owner, 2026-09-27        |
+| HD13 | Questions from the agent      | never expire; wait until answered, stopped, or the session is deleted                                                                                                                                                                  | default, 2026-09-27      |
 
 ## Backlog changes
 
